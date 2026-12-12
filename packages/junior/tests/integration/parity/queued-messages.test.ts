@@ -2,13 +2,13 @@
 // on both Turn engines.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { acceptedConversationMessageSchema } from "@/api/schema";
-import { stopConversationTurnResponseSchema } from "@/conversations/schema/stop";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { stopThreadTurnResponseSchema } from "@/threads/schema/stop";
 import {
-  cancelConversationPendingMessagesResponseSchema,
-  conversationDetailWithMailboxReportSchema,
-  conversationPendingMessagesReportSchema,
-} from "@/conversations/schema/pending-messages";
+  cancelThreadPendingMessagesResponseSchema,
+  threadDetailWithMailboxReportSchema,
+  threadPendingMessagesReportSchema,
+} from "@/threads/schema/pending-messages";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -26,21 +26,20 @@ async function post(fixture: Fixture, path: string, body: unknown) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-const conversationPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
 /** A new private Conversation whose first Turn waits after one step. */
-async function runningConversation(engine: Engine) {
+async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
     text: "",
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE");
-  const first = await post(fixture, "/api/conversations", {
+  const first = await post(fixture, "/api/threads", {
     idempotencyKey: "first",
     message: "WEB-FIRST",
     visibility: "private",
@@ -48,8 +47,8 @@ async function runningConversation(engine: Engine) {
   await step.requested;
   return {
     fixture,
-    path: conversationPath(first.conversationId),
-    conversationId: first.conversationId,
+    path: threadPath(first.threadId),
+    conversationId: first.threadId,
     release: step.release,
   };
 }
@@ -64,10 +63,10 @@ async function pendingReport(
     { method: "GET" },
     viewerEmail,
   );
-  return conversationPendingMessagesReportSchema.parse(await response.json());
+  return threadPendingMessagesReportSchema.parse(await response.json());
 }
 
-async function conversationDetail(fixture: Fixture, path: string) {
+async function threadDetail(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(path, { method: "GET" });
   return z.object({ status: z.string() }).parse(await response.json());
 }
@@ -84,7 +83,7 @@ describe.each(ENGINES)(
   (engine) => {
     describe("turn-lifecycle:pending-messages-list", () => {
       it("lists unread messages, redacted for a non-participant", async () => {
-        const { fixture, path, release } = await runningConversation(engine);
+        const { fixture, path, release } = await runningThread(engine);
         const queued = await post(fixture, `${path}/messages`, {
           idempotencyKey: "queued",
           message: "WEB-QUEUED",
@@ -95,7 +94,7 @@ describe.each(ENGINES)(
           path,
           "mallory@example.com",
         );
-        const detail = conversationDetailWithMailboxReportSchema.parse(
+        const detail = threadDetailWithMailboxReportSchema.parse(
           await (
             await fixture.webRequest(`${path}?mailbox=true`, { method: "GET" })
           ).json(),
@@ -142,7 +141,7 @@ describe.each(ENGINES)(
         });
         const report = await pendingReport(
           fixture,
-          conversationPath(fixture.conversationId(SLACK_THREAD_TS)),
+          threadPath(fixture.conversationId(SLACK_THREAD_TS)),
         );
         step.release();
         await fixture.drain();
@@ -185,7 +184,7 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:cancel-queued", () => {
       it("drops the messages queued up to the snapshot and runs on", async () => {
         const { fixture, path, conversationId, release } =
-          await runningConversation(engine);
+          await runningThread(engine);
         const dropped = await post(fixture, `${path}/messages`, {
           idempotencyKey: "dropped",
           message: "WEB-DROPPED",
@@ -204,7 +203,7 @@ describe.each(ENGINES)(
             cancelInit({ receivedBefore: generatedAt }),
           ),
         ).rejects.toThrow(/returned 404/);
-        const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
+        const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
               `${path}/queued-messages`,
@@ -219,7 +218,7 @@ describe.each(ENGINES)(
         expect(cancelled).toEqual({
           cancelledCount: 1,
           cancelledInboundMessageIds: [dropped.messageId],
-          conversationId,
+          threadId: conversationId,
         });
         expect(pending.messages.map((message) => message.messageId)).toEqual([
           kept.messageId,
@@ -241,13 +240,13 @@ describe.each(ENGINES)(
         let path = "";
         let statusBefore = "";
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "only",
             message: "WEB-ONLY",
             visibility: "private",
           });
-          path = conversationPath(first.conversationId);
-          statusBefore = (await conversationDetail(fixture, path)).status;
+          path = threadPath(first.threadId);
+          statusBefore = (await threadDetail(fixture, path)).status;
           await fixture.webRequest(
             `${path}/queued-messages`,
             cancelInit({ inboundMessageIds: [first.messageId] }),
@@ -256,21 +255,21 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(statusBefore).toBe("working");
-        expect((await conversationDetail(fixture, path)).status).toBe("idle");
+        expect((await threadDetail(fixture, path)).status).toBe("idle");
         expect(fixture.model.agentPrompts()).toHaveLength(0);
       });
     });
 
     describe("turn-lifecycle:edit-queued", () => {
       it("takes an edited message out of the queue unread", async () => {
-        const { fixture, path, release } = await runningConversation(engine);
+        const { fixture, path, release } = await runningThread(engine);
         const edited = await post(fixture, `${path}/messages`, {
           idempotencyKey: "edited",
           message: "WEB-ORIGINAL",
         });
         // The composer gets the text back from the pending message.
         const before = await pendingReport(fixture, path);
-        const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
+        const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
               `${path}/queued-messages`,
@@ -301,12 +300,12 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:dashboard-stop-returns-queued-text", () => {
       it("returns the viewer's queued text with the stop", async () => {
         const { fixture, path, conversationId, release } =
-          await runningConversation(engine);
+          await runningThread(engine);
         const queued = await post(fixture, `${path}/messages`, {
           idempotencyKey: "queued",
           message: "WEB-QUEUED",
         });
-        const stop = stopConversationTurnResponseSchema.parse(
+        const stop = stopThreadTurnResponseSchema.parse(
           await (
             await fixture.webRequest(`${path}/stop`, { method: "POST" })
           ).json(),
@@ -318,7 +317,7 @@ describe.each(ENGINES)(
         ).json();
 
         expect(stop).toMatchObject({
-          conversationId,
+          threadId: conversationId,
           status: "requested",
           stoppedInboundMessageIds: [queued.messageId],
           stoppedMessages: [expect.objectContaining({ text: "WEB-QUEUED" })],

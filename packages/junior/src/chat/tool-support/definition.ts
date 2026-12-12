@@ -3,7 +3,7 @@ import type { ToolExecutionMode } from "@earendil-works/pi-agent-core";
 import type { ToolAnnotations, ToolExposure } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { Action } from "@/chat/guardian/guardian";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 
 /**
  * Tool definition boundary for Pi-facing agent tools.
@@ -63,7 +63,7 @@ export type ActionDescription = Pick<
 export interface ToolExecuteOptions {
   experimental_context?: unknown;
   signal?: AbortSignal;
-  conversationPrivacy?: ConversationPrivacy;
+  conversationPrivacy?: ThreadPrivacy;
   toolCallId?: string;
 }
 
@@ -199,20 +199,6 @@ export interface AnyToolDefinition extends ToolApprovalMetadata {
     | undefined;
 }
 
-/**
- * Whether calls of `tool` run one at a time. A direct call is reviewed
- * alone, so a tool that may need review is sequential, and so is a tool that
- * asks for it.
- */
-export function isSequentialTool(
-  tool: Pick<AnyToolDefinition, "approvalMode" | "executionMode">,
-): boolean {
-  return (
-    (tool.approvalMode !== undefined && tool.approvalMode !== "approve") ||
-    tool.executionMode === "sequential"
-  );
-}
-
 /** Name-indexed mixed tool definitions that the agent runtime accepts. */
 export type ToolRegistry = Record<string, AnyToolDefinition>;
 
@@ -238,8 +224,8 @@ export function disabledToolMessage(toolName: string, reason: string): string {
 /**
  * Disable tools for this Turn without removing them from the tool list.
  *
- * The tool adapter rejects their calls, and the Turn context lists them. An
- * unset reason keeps the tools enabled.
+ * The tool adapter rejects their calls with the reason. An unset reason
+ * keeps the tools enabled.
  */
 export function disableTools(
   tools: ToolRegistry,

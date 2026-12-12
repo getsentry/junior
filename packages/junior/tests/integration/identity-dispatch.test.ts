@@ -6,15 +6,15 @@ import {
 } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { readConversationAccessFromSql } from "@/conversations/access";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
@@ -25,14 +25,11 @@ import { createTestApp } from "../fixtures/test-app";
 const testApp = useAppContext();
 
 /** Read the Conversation and the first Message that an Identity dispatch made. */
-async function readStartedConversation(
-  app: AppContext,
-  conversationId: string,
-) {
+async function readStartedThread(app: AppContext, conversationId: string) {
   const conversation = await app.stores.conversations.get({
     conversationId,
   });
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     state: app.state,
     conversationId,
   });
@@ -52,7 +49,7 @@ describe("plugin Identity dispatch", () => {
   ) => Promise<void> = async () => {};
   let app: Awaited<ReturnType<typeof createApp>>["app"];
   let appContext: AppContext;
-  let queue: ConversationWorkQueueTestAdapter;
+  let queue: ThreadWorkQueueTestAdapter;
   const waitUntil = createWaitUntilCollector();
 
   async function startApp(
@@ -60,7 +57,7 @@ describe("plugin Identity dispatch", () => {
     allowedDomains?: string[],
   ): Promise<void> {
     await context.state.close();
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       ...(allowedDomains ? { allowedDomains } : undefined),
       conversationWorkQueue: () => queue,
@@ -116,17 +113,17 @@ describe("plugin Identity dispatch", () => {
     const result = await agent.dispatchForIdentity(request);
 
     expect(result).toEqual({
-      conversationId: expect.stringMatching(/^local:web:/),
+      threadId: expect.stringMatching(/^local:web:/),
       status: "created",
     });
     if (result.status !== "created") throw new Error("Expected a dispatch");
     // The work is not in Slack.
     expect(getCapturedSlackApiCalls("conversations.open")).toEqual([]);
     expect(queue.sentRecords()).toEqual([
-      expect.objectContaining({ conversationId: result.conversationId }),
+      expect.objectContaining({ conversationId: result.threadId }),
     ]);
     await expect(
-      readStartedConversation(appContext, result.conversationId),
+      readStartedThread(appContext, result.threadId),
     ).resolves.toMatchObject({
       actor: { email: "requester@example.com" },
       destination: { platform: "local" },
@@ -134,19 +131,19 @@ describe("plugin Identity dispatch", () => {
       visibility: "public",
     });
     // The dashboard lists it for the person and shows it to everyone else.
-    const access = await readConversationAccessFromSql(
+    const access = await readThreadAccessFromSql(
       appContext.sql.db(),
-      [result.conversationId],
+      [result.threadId],
       { id: userId, email: "requester@example.com", identities: [] },
     );
-    expect(access.get(result.conversationId)).toMatchObject({
+    expect(access.get(result.threadId)).toMatchObject({
       isParticipant: true,
       visibility: "public",
     });
 
     // A redelivered webhook reuses its idempotency key.
     await expect(agent.dispatchForIdentity(request)).resolves.toEqual({
-      conversationId: result.conversationId,
+      threadId: result.threadId,
       status: "already_exists",
     });
   });
@@ -274,13 +271,13 @@ describe("plugin Identity dispatch", () => {
     await waitUntil.flush();
 
     expect(results).toEqual([
-      { conversationId: expect.any(String), status: "created" },
+      { threadId: expect.any(String), status: "created" },
       { status: "not_linked" },
       { status: "not_linked" },
     ]);
-    const [created] = results as { conversationId: string }[];
+    const [created] = results as { threadId: string }[];
     await expect(
-      readStartedConversation(appContext, created!.conversationId),
+      readStartedThread(appContext, created!.threadId),
     ).resolves.toMatchObject({
       actor: { email: "maya@example.com" },
       message: { authorId: mayaUserId, text: "Find us 30 minutes next week." },

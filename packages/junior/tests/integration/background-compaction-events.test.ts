@@ -1,4 +1,4 @@
-import { type HistoryReplacement } from "@/core/history/items";
+import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import { Agent } from "@earendil-works/pi-agent-core";
 import {
   createAssistantMessageEventStream,
@@ -19,8 +19,8 @@ import {
 } from "@/chat/services/background-compaction";
 import type { BackgroundCompactionMessage } from "@/chat/services/background-compaction-queue";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
-import { openConversationProjection } from "@/conversations/projection";
-import { contextProvenance } from "@/conversations/provenance";
+import { openThreadProjection } from "@/threads/projection";
+import { contextProvenance } from "@/threads/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
@@ -32,7 +32,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "local:web:background-compaction";
+const THREAD_ID = "local:web:background-compaction";
 
 function userMessage(text: string, timestamp: number) {
   return {
@@ -43,7 +43,7 @@ function userMessage(text: string, timestamp: number) {
   };
 }
 
-function compaction(summary: string): HistoryReplacement {
+function compaction(summary: string): CompactionReplacement {
   return {
     createdAtMs: 10,
     data: {
@@ -57,7 +57,7 @@ function compaction(summary: string): HistoryReplacement {
 describe("background compaction events", () => {
   it("round-trips bookkeeping events without adding model context", async () => {
     const events = testApp().stores.events;
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("Remember the blue option.", 1) },
       {
         createdAtMs: 2,
@@ -92,7 +92,7 @@ describe("background compaction events", () => {
       },
     ]);
 
-    const history = await events.loadCurrentHistory(CONVERSATION_ID);
+    const history = await events.loadCurrentHistory(THREAD_ID);
     expect(history.slice(1).map((event) => event.data)).toEqual([
       {
         type: "compaction_requested",
@@ -118,8 +118,8 @@ describe("background compaction events", () => {
       },
     ]);
 
-    const projection = await openConversationProjection(testApp(), {
-      conversationId: CONVERSATION_ID,
+    const projection = await openThreadProjection(testApp(), {
+      conversationId: THREAD_ID,
     });
     expect(projection.messages).toEqual([
       {
@@ -132,21 +132,21 @@ describe("background compaction events", () => {
 
   it("writes nothing when the expected history version is stale", async () => {
     const events = testApp().stores.events;
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const replaced = await events.replaceHistory(
-      CONVERSATION_ID,
+      THREAD_ID,
       compaction("Foreground summary."),
     );
 
     // A summary prepared for version 0 must not replace version 1.
     await expect(
-      events.replaceHistory(CONVERSATION_ID, compaction("Stale summary."), {
+      events.replaceHistory(THREAD_ID, compaction("Stale summary."), {
         expectedHistoryVersion: 0,
       }),
     ).resolves.toEqual({ status: "conflict", historyVersion: 1 });
-    const afterConflict = await events.loadHistory(CONVERSATION_ID);
+    const afterConflict = await events.loadHistory(THREAD_ID);
     expect(afterConflict).toHaveLength(2);
     // The result names the seq of the replacement event.
     expect(replaced).toEqual({
@@ -156,7 +156,7 @@ describe("background compaction events", () => {
     });
 
     await expect(
-      events.replaceHistory(CONVERSATION_ID, compaction("Fresh summary."), {
+      events.replaceHistory(THREAD_ID, compaction("Fresh summary."), {
         expectedHistoryVersion: 1,
       }),
     ).resolves.toEqual({
@@ -164,8 +164,8 @@ describe("background compaction events", () => {
       historyVersion: 2,
       seq: afterConflict[1]!.seq + 1,
     });
-    const projection = await openConversationProjection(testApp(), {
-      conversationId: CONVERSATION_ID,
+    const projection = await openThreadProjection(testApp(), {
+      conversationId: THREAD_ID,
     });
     expect(projection.messages).toMatchObject([
       { role: "user", content: [{ type: "text", text: "Fresh summary." }] },
@@ -248,7 +248,7 @@ function sectionsMessage(skills: string, timestamp: number): SystemMessage {
 function liveAgent(inputSize: number, history: PiMessage[] = []): Agent {
   const agent = new Agent({
     getApiKey: getGatewayApiKey,
-    sessionId: CONVERSATION_ID,
+    sessionId: THREAD_ID,
     streamFn: () => {
       throw new Error("The Turn is complete");
     },
@@ -284,7 +284,7 @@ async function completeTurn(
     contextWindowTokens: testApp().config.bot.contextWindowTokens,
     history: readAgentHistory(agent.state.messages),
     prefix: () => agentRequestPrefix(agent),
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     conversationPrivacy: "private",
     modelId: MODEL_ID,
     queue: { send: async (message) => void sent.push(message) },
@@ -293,8 +293,7 @@ async function completeTurn(
 }
 
 async function bookkeeping() {
-  const history =
-    await testApp().stores.events.loadCurrentHistory(CONVERSATION_ID);
+  const history = await testApp().stores.events.loadCurrentHistory(THREAD_ID);
   return history.flatMap((event) =>
     event.data.type === "compaction_requested" ||
     event.data.type === "compaction_prepared"
@@ -322,7 +321,7 @@ describe("background compaction job", () => {
       },
     ];
     const stored = await testApp().stores.events.append(
-      CONVERSATION_ID,
+      THREAD_ID,
       history.map((message) => ({
         createdAtMs: message.timestamp,
         data: historyItemFromPiMessage(message, contextProvenance),
@@ -340,7 +339,7 @@ describe("background compaction job", () => {
     const sent = await completeTurn(agent);
     expect(sent).toEqual([
       {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         historyVersion: 0,
         markSeq: stored.at(-1)!.seq,
       },
@@ -391,7 +390,7 @@ describe("background compaction job", () => {
 
   it("records a fixed failure label and stops after two failed attempts", async () => {
     const events = testApp().stores.events;
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const mark = getAgentBackgroundCompactionMarkTokens(
@@ -403,7 +402,7 @@ describe("background compaction job", () => {
     await processBackgroundCompaction(testApp(), firstJob!, {
       streamFn: replies(["No tags.", "Still no tags."]).streamFn,
     });
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 2, data: userMessage("Second question.", 2) },
     ]);
     const [secondJob] = await completeTurn(liveAgent(mark));
@@ -411,7 +410,7 @@ describe("background compaction job", () => {
       streamFn: replies(["No tags.", { error: "Internal server error" }])
         .streamFn,
     });
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 3, data: userMessage("Third question.", 3) },
     ]);
 
@@ -432,7 +431,7 @@ describe("background compaction job", () => {
 
   it("keeps a ready summary for later Turns below the threshold", async () => {
     const events = testApp().stores.events;
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const mark = getAgentBackgroundCompactionMarkTokens(
@@ -450,7 +449,7 @@ describe("background compaction job", () => {
       [2, "Second question."],
       [3, "Third question."],
     ] as const) {
-      await events.append(CONVERSATION_ID, [
+      await events.append(THREAD_ID, [
         { createdAtMs: seq, data: userMessage(text, seq) },
       ]);
       await expect(completeTurn(liveAgent(mark))).resolves.toEqual([]);
@@ -464,7 +463,7 @@ describe("background compaction job", () => {
 
   it("writes nothing when the history was replaced before the job ran", async () => {
     const events = testApp().stores.events;
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const [job] = await completeTurn(
@@ -475,7 +474,7 @@ describe("background compaction job", () => {
         ),
       ),
     );
-    await events.replaceHistory(CONVERSATION_ID, compaction("Foreground."));
+    await events.replaceHistory(THREAD_ID, compaction("Foreground."));
 
     const model = replies(["<summary>Late.</summary>"]);
     await processBackgroundCompaction(testApp(), job!, {
@@ -488,7 +487,7 @@ describe("background compaction job", () => {
 
   it("writes nothing when the history is replaced during the summary call", async () => {
     const events = testApp().stores.events;
-    await events.append(CONVERSATION_ID, [
+    await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const [job] = await completeTurn(
@@ -501,7 +500,7 @@ describe("background compaction job", () => {
     );
     const model = replies(["<summary>Late.</summary>"]);
     const streamFn: AgentRequestStreamFn = async (...args) => {
-      await events.replaceHistory(CONVERSATION_ID, compaction("Foreground."));
+      await events.replaceHistory(THREAD_ID, compaction("Foreground."));
       return await model.streamFn(...args);
     };
 
@@ -513,12 +512,12 @@ describe("background compaction job", () => {
 
   it("summarizes the replacement history when it keeps older messages", async () => {
     const events = testApp().stores.events;
-    const [first] = await events.append(CONVERSATION_ID, [
+    const [first] = await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("Remember the blue option.", 1) },
     ]);
     // The replacement keeps the first message, so that message keeps the
     // seq of its source event, which is older than the replacement event.
-    await events.replaceHistory(CONVERSATION_ID, {
+    await events.replaceHistory(THREAD_ID, {
       createdAtMs: 10,
       data: {
         type: "compaction",
@@ -531,7 +530,7 @@ describe("background compaction job", () => {
         ],
       },
     });
-    const [replacement] = await events.loadCurrentHistory(CONVERSATION_ID);
+    const [replacement] = await events.loadCurrentHistory(THREAD_ID);
 
     const [job] = await completeTurn(
       liveAgent(
@@ -542,7 +541,7 @@ describe("background compaction job", () => {
       ),
     );
     expect(job).toEqual({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       historyVersion: 1,
       markSeq: replacement!.seq,
     });

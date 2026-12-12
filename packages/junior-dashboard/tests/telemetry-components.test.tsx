@@ -5,28 +5,28 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
   ActorProfileReport,
-  ConversationReportEvent,
-  ConversationReportEventData,
-  ConversationSummaryReport,
+  ThreadReportEvent,
+  ThreadReportEventData,
+  ThreadSummaryReport,
   LocationDetailReport,
-  ConversationStatsReport,
+  ThreadStatsReport,
   LocationDirectoryReport,
   Plugin,
 } from "@sentry/junior/api/schema";
 
 import {
-  conversationDetailQueryKey,
-  useConversationData,
-} from "../src/client/conversations/queries";
-import { ConversationTranscriptView } from "../src/client/conversations/ConversationTranscript";
-import { Transcript } from "../src/client/conversations/TranscriptView";
-import { ConversationHeader } from "../src/client/shell/conversations/ConversationHeader";
-import { ConversationAnnotations } from "../src/client/conversations/ConversationMeta";
-import { conversationLinks } from "../src/client/conversations/ConversationLinkedWork";
+  threadDetailQueryKey,
+  useThreadData,
+} from "../src/client/threads/queries";
+import { ThreadTranscriptView } from "../src/client/threads/ThreadTranscript";
+import { Transcript } from "../src/client/threads/TranscriptView";
+import { ThreadHeader } from "../src/client/shell/threads/ThreadHeader";
+import { ThreadAnnotations } from "../src/client/threads/ThreadMeta";
+import { threadLinks } from "../src/client/threads/ThreadLinkedWork";
 import { DisplayText } from "../src/client/display-text/DisplayText";
-import { TranscriptToolView } from "../src/client/conversations/TranscriptToolView";
-import { TranscriptSearchProvider } from "../src/client/conversations/transcriptSearch";
-import { ConversationPage } from "../src/client/shell/conversations/ConversationPage";
+import { TranscriptToolView } from "../src/client/threads/TranscriptToolView";
+import { TranscriptSearchProvider } from "../src/client/threads/transcriptSearch";
+import { ThreadPage } from "../src/client/shell/threads/ThreadPage";
 import { LocationDetailPageContent } from "../src/client/pages/locations/LocationDetailPage";
 import { LocationsPageContent } from "../src/client/shell/pages/locations/LocationsPage";
 import { Profile } from "../src/client/pages/people/PersonProfilePage";
@@ -38,10 +38,7 @@ import {
 import { PluginReports } from "../src/client/pages/system/PluginReports";
 import { SkillInventory } from "../src/client/pages/system/SkillInventory";
 import { SystemPage } from "../src/client/pages/system/SystemPage";
-import type {
-  ConversationTranscript,
-  SystemPluginsData,
-} from "../src/client/types";
+import type { ThreadTranscript, SystemPluginsData } from "../src/client/types";
 
 const shimmerClass = /class="[^"]*\bshimmer\b/;
 const client = new QueryClient();
@@ -50,20 +47,20 @@ afterEach(() => client.clear());
 
 function event(
   seq: number,
-  data: ConversationReportEventData,
+  data: ThreadReportEventData,
   createdAt = `2026-01-01T00:00:${String(seq).padStart(2, "0")}.000Z`,
-  mentions?: ConversationReportEvent["mentions"],
-): ConversationReportEvent {
+  mentions?: ThreadReportEvent["mentions"],
+): ThreadReportEvent {
   return { seq, createdAt, data, ...(mentions ? { mentions } : undefined) };
 }
 
-function conversation(
-  events: ConversationReportEvent[],
-  overrides: Partial<ConversationTranscript> = {},
-): ConversationTranscript {
+function thread(
+  events: ThreadReportEvent[],
+  overrides: Partial<ThreadTranscript> = {},
+): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
     displayTitle: "Conversation",
     eventHistory: { status: "available" },
@@ -80,12 +77,12 @@ function conversation(
   };
 }
 
-function renderTranscript(detail: ConversationTranscript): string {
+function renderTranscript(detail: ThreadTranscript): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <TranscriptSearchProvider query="">
-          <ConversationTranscriptView conversation={detail} />
+          <ThreadTranscriptView conversation={detail} />
         </TranscriptSearchProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -93,7 +90,7 @@ function renderTranscript(detail: ConversationTranscript): string {
 }
 
 type SystemFixture = SystemPluginsData & {
-  conversationStats: ConversationStatsReport;
+  conversationStats: ThreadStatsReport;
 };
 
 function systemData(): SystemFixture {
@@ -120,7 +117,7 @@ function systemData(): SystemFixture {
       metricDays: [
         {
           cachedInputTokens: 9_000,
-          conversations: 2,
+          threads: 2,
           costUsd: 4.56,
           date: "2026-01-01",
           durationMs: 12_000,
@@ -349,7 +346,7 @@ describe("dashboard canonical-event components", () => {
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="search">
           <TranscriptToolView
-            conversation={conversation([], { conversationId: "slack:C1:123" })}
+            conversation={thread([], { threadId: "slack:C1:123" })}
             part={{
               id: "tool-1",
               input: { query: "regression" },
@@ -373,7 +370,7 @@ describe("dashboard canonical-event components", () => {
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="">
           <TranscriptToolView
-            conversation={conversation([], { conversationId: "slack:C1:123" })}
+            conversation={thread([], { threadId: "slack:C1:123" })}
             part={{
               id: "tool-1",
               name: "webSearch",
@@ -395,7 +392,7 @@ describe("dashboard canonical-event components", () => {
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <ConversationHeader
+          <ThreadHeader
             detailsOpen={false}
             errors={[]}
             menu={{
@@ -409,7 +406,7 @@ describe("dashboard canonical-event components", () => {
                 join: () => {},
               },
               conversation: undefined,
-              conversationId: "conversation-1",
+              threadId: "conversation-1",
               detail: undefined,
               eventLogOpen: true,
               pending: {
@@ -447,7 +444,7 @@ describe("dashboard canonical-event components", () => {
   });
 
   it("shows responding state independently from live transcript following", () => {
-    const active = conversation([], { status: "working" });
+    const active = thread([], { status: "working" });
     const liveHtml = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <Transcript live transcript={active} />
@@ -474,7 +471,7 @@ describe("dashboard canonical-event components", () => {
 
     // Once the Turn has activity, its latest step replaces the thinking row.
     // The person message links to itself, so these renders need a router.
-    const working = conversation(
+    const working = thread(
       [
         event(0, {
           messageId: "ask",
@@ -518,14 +515,14 @@ describe("dashboard canonical-event components", () => {
     expect(workingHtml).not.toContain("Assistant is thinking…");
 
     // A running Task line shows that Junior waits on it.
-    const waiting = conversation(
+    const waiting = thread(
       [
         ...working.events,
         event(2, {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "internal:span-review",
+          childThreadId: "internal:span-review",
           childKind: "task",
           subagentKind: "advisor",
           title: "Review the spans",
@@ -572,23 +569,23 @@ describe("dashboard canonical-event components", () => {
         ],
       }),
     ];
-    const partialClient = conversationQueryClient();
+    const partialClient = threadQueryClient();
     partialClient.setQueryData(
-      conversationDetailQueryKey("conversation-1"),
-      conversation(events, { previousCursor: "older-events" }),
+      threadDetailQueryKey("conversation-1"),
+      thread(events, { previousCursor: "older-events" }),
     );
-    const completeClient = conversationQueryClient();
+    const completeClient = threadQueryClient();
     completeClient.setQueryData(
-      conversationDetailQueryKey("conversation-1"),
-      conversation(events),
+      threadDetailQueryKey("conversation-1"),
+      thread(events),
     );
 
-    const partialHtml = renderConversationPageWithClient(partialClient);
-    const completeHtml = renderConversationPageWithClient(completeClient);
+    const partialHtml = renderThreadPageWithClient(partialClient);
+    const completeHtml = renderThreadPageWithClient(completeClient);
     const partialTranscriptHtml = renderTranscript(
-      conversation(events, { previousCursor: "older-events" }),
+      thread(events, { previousCursor: "older-events" }),
     );
-    const completeTranscriptHtml = renderTranscript(conversation(events));
+    const completeTranscriptHtml = renderTranscript(thread(events));
 
     // Conversation header no longer shows turn or tool totals.
     expect(partialHtml).not.toContain("1 turn");
@@ -604,7 +601,7 @@ describe("dashboard canonical-event components", () => {
 
   it("renders each user message with its own actor", () => {
     const html = renderTranscript(
-      conversation(
+      thread(
         [
           event(0, {
             type: "message",
@@ -627,7 +624,7 @@ describe("dashboard canonical-event components", () => {
 
   it("renders Slack mention tokens as names and profile links", () => {
     const html = renderTranscript(
-      conversation([
+      thread([
         event(
           0,
           {
@@ -689,7 +686,7 @@ describe("dashboard canonical-event components", () => {
 
   it("shows a provider icon for Slack and GitHub messages only", () => {
     const slackHtml = renderTranscript(
-      conversation(
+      thread(
         [
           event(0, {
             messageId: "unknown-user-source",
@@ -759,7 +756,7 @@ describe("dashboard canonical-event components", () => {
       ),
     );
     const dashboardRootHtml = renderTranscript(
-      conversation([
+      thread([
         event(0, {
           messageId: "web-message",
           role: "user",
@@ -791,10 +788,10 @@ describe("dashboard canonical-event components", () => {
   });
 
   it("omits status badges from conversation detail while retaining progress", () => {
-    const activeClient = conversationQueryClient();
+    const activeClient = threadQueryClient();
     activeClient.setQueryData(
-      conversationDetailQueryKey("conversation-1"),
-      conversation(
+      threadDetailQueryKey("conversation-1"),
+      thread(
         [
           event(0, {
             type: "turn_lifecycle",
@@ -805,14 +802,14 @@ describe("dashboard canonical-event components", () => {
         { status: "working", turnActive: true },
       ),
     );
-    const failedClient = conversationQueryClient();
+    const failedClient = threadQueryClient();
     failedClient.setQueryData(
-      conversationDetailQueryKey("conversation-1"),
-      conversation([], { status: "needs_input" }),
+      threadDetailQueryKey("conversation-1"),
+      thread([], { status: "needs_input" }),
     );
 
-    const activeHtml = renderConversationPageWithClient(activeClient);
-    const failedHtml = renderConversationPageWithClient(failedClient);
+    const activeHtml = renderThreadPageWithClient(activeClient);
+    const failedHtml = renderThreadPageWithClient(failedClient);
 
     expect(activeHtml).not.toContain(">active</span>");
     expect(activeHtml).toContain("Assistant is thinking…");
@@ -821,10 +818,10 @@ describe("dashboard canonical-event components", () => {
   });
 
   it("shows thinking for a running Turn whose Conversation needs input", () => {
-    const client = conversationQueryClient();
+    const client = threadQueryClient();
     client.setQueryData(
-      conversationDetailQueryKey("conversation-1"),
-      conversation(
+      threadDetailQueryKey("conversation-1"),
+      thread(
         [
           event(0, {
             type: "turn_lifecycle",
@@ -837,13 +834,13 @@ describe("dashboard canonical-event components", () => {
       ),
     );
 
-    expect(renderConversationPageWithClient(client)).toContain(
+    expect(renderThreadPageWithClient(client)).toContain(
       "Assistant is thinking…",
     );
   });
 
   it("labels linked object types for assistive technology without guessing from URLs", () => {
-    const detail = conversation([], {
+    const detail = thread([], {
       annotations: [
         {
           kind: "object",
@@ -886,7 +883,7 @@ describe("dashboard canonical-event components", () => {
       ],
     });
     const html = renderToStaticMarkup(
-      <ConversationAnnotations links={conversationLinks(detail)} />,
+      <ThreadAnnotations links={threadLinks(detail)} />,
     );
     expect(html).toContain('aria-label="Ticket: closed"');
     expect(html).toContain('aria-label="Code change"');
@@ -894,10 +891,10 @@ describe("dashboard canonical-event components", () => {
   });
 
   it("distinguishes initial detail failures from stale refresh failures", () => {
-    const initialClient = conversationQueryClient();
+    const initialClient = threadQueryClient();
     const initialError = new Error("initial detail failed");
     const initialQuery = initialClient.getQueryCache().build(initialClient, {
-      queryKey: conversationDetailQueryKey("conversation-1"),
+      queryKey: threadDetailQueryKey("conversation-1"),
     });
     initialQuery.setState({
       ...initialQuery.state,
@@ -907,14 +904,14 @@ describe("dashboard canonical-event components", () => {
       status: "error",
     });
 
-    const initialHtml = renderConversationPageWithClient(initialClient);
+    const initialHtml = renderThreadPageWithClient(initialClient);
     expect(initialHtml).toContain("initial detail failed");
     expect(initialHtml).not.toContain(
       "Transcript refresh failed. Showing the latest available data.",
     );
 
-    const staleClient = conversationQueryClient();
-    const staleDetail = conversation(
+    const staleClient = threadQueryClient();
+    const staleDetail = thread(
       [
         event(0, {
           type: "message",
@@ -926,11 +923,11 @@ describe("dashboard canonical-event components", () => {
       { status: "working" },
     );
     staleClient.setQueryData(
-      conversationDetailQueryKey("conversation-1"),
+      threadDetailQueryKey("conversation-1"),
       staleDetail,
     );
     const staleQuery = staleClient.getQueryCache().find({
-      queryKey: conversationDetailQueryKey("conversation-1"),
+      queryKey: threadDetailQueryKey("conversation-1"),
     });
     staleQuery?.setState({
       ...staleQuery.state,
@@ -940,7 +937,7 @@ describe("dashboard canonical-event components", () => {
       status: "error",
     });
 
-    const staleHtml = renderConversationPageWithClient(staleClient);
+    const staleHtml = renderThreadPageWithClient(staleClient);
     expect(staleHtml).toContain("cached canonical answer");
     expect(staleHtml).toContain(
       "Transcript refresh failed. Showing the latest available data.",
@@ -950,7 +947,7 @@ describe("dashboard canonical-event components", () => {
 
   it("renders redacted visible events without exposing text", () => {
     const html = renderTranscript(
-      conversation(
+      thread(
         [
           event(0, {
             type: "message",
@@ -983,7 +980,7 @@ describe("dashboard canonical-event components", () => {
     const sentryEventUrl =
       "https://my-org.sentry.io/issues/?project=4501&query=0123456789abcdef0123456789abcdef";
     const html = renderTranscript(
-      conversation([
+      thread([
         event(0, { type: "compaction" }),
         event(2, {
           type: "turn_lifecycle",
@@ -1007,7 +1004,7 @@ describe("dashboard canonical-event components", () => {
 
   it("anchors structured events to the transcript rail", () => {
     const html = renderTranscript(
-      conversation([
+      thread([
         event(0, {
           type: "structured_event",
           namespace: "example",
@@ -1029,7 +1026,7 @@ describe("dashboard canonical-event components", () => {
 
   it("renders delivered attachments as transcript media, not tool chrome", () => {
     const html = renderTranscript(
-      conversation([
+      thread([
         event(0, {
           type: "attachments_delivered",
           attachments: [
@@ -1064,22 +1061,16 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain('alt="chart.png"');
     expect(html).toContain("notes.txt");
     expect(html).toContain("text/plain · 42 B");
-    expect(html).toContain(
-      "/api/conversations/conversation-1/attachments/att-1",
-    );
+    expect(html).toContain("/api/threads/conversation-1/attachments/att-1");
     // A text file opens a preview. Other files download.
     expect(html).toContain('aria-haspopup="dialog"');
-    expect(html).not.toContain(
-      "/api/conversations/conversation-1/attachments/att-2",
-    );
-    expect(html).toContain(
-      "/api/conversations/conversation-1/attachments/att-3",
-    );
+    expect(html).not.toContain("/api/threads/conversation-1/attachments/att-2");
+    expect(html).toContain("/api/threads/conversation-1/attachments/att-3");
   });
 
   it("keeps recalled memory context collapsed on its user message", () => {
     const html = renderTranscript(
-      conversation([
+      thread([
         event(0, {
           type: "message",
           messageId: "user-1",
@@ -1120,7 +1111,7 @@ describe("dashboard canonical-event components", () => {
 
   it("renders a delivery terminal failure without treating it as an agent failure", () => {
     const html = renderTranscript(
-      conversation([
+      thread([
         event(0, {
           type: "turn_lifecycle",
           turnId: "turn-1",
@@ -1137,7 +1128,7 @@ describe("dashboard canonical-event components", () => {
 
   it("renders one in-progress row for a tool start", () => {
     const html = renderTranscript(
-      conversation(
+      thread(
         [
           event(0, {
             type: "tool_calls",
@@ -1167,7 +1158,7 @@ describe("dashboard canonical-event components", () => {
 
   it("keeps completed tool details unmounted until opened", () => {
     const html = renderTranscript(
-      conversation([
+      thread([
         event(0, {
           type: "tool_calls",
           calls: [
@@ -1213,7 +1204,7 @@ describe("dashboard canonical-event components", () => {
 
   it("shows a terminal tool failure without mounting its result", () => {
     const html = renderTranscript(
-      conversation([
+      thread([
         event(0, {
           type: "tool_calls",
           calls: [
@@ -1248,12 +1239,12 @@ describe("dashboard canonical-event components", () => {
     ["running", undefined, "running"],
     ["aborted", "aborted", "stopped"],
   ] as const)("renders the %s Task status", (_status, outcome, label) => {
-    const events: ConversationReportEvent[] = [
+    const events: ThreadReportEvent[] = [
       event(0, {
         type: "subagent",
         startedSeq: 0,
         startedAt: "2026-01-01T00:00:00.000Z",
-        childConversationId: "child-1",
+        childThreadId: "child-1",
         childKind: "task",
         subagentKind: "advisor",
         status: "running",
@@ -1265,7 +1256,7 @@ describe("dashboard canonical-event components", () => {
           type: "subagent",
           startedSeq: 0,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: outcome,
@@ -1276,8 +1267,8 @@ describe("dashboard canonical-event components", () => {
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="">
-          <ConversationTranscriptView
-            conversation={conversation(events)}
+          <ThreadTranscriptView
+            conversation={thread(events)}
             onOpenSubagentTranscript={() => {}}
           />
         </TranscriptSearchProvider>
@@ -1290,13 +1281,13 @@ describe("dashboard canonical-event components", () => {
     const parentHtml = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="">
-          <ConversationTranscriptView
-            conversation={conversation([
+          <ThreadTranscriptView
+            conversation={thread([
               event(0, {
                 type: "subagent",
                 startedSeq: 0,
                 startedAt: "2026-01-01T00:00:00.000Z",
-                childConversationId: "child-1",
+                childThreadId: "child-1",
                 childKind: "task",
                 subagentKind: "advisor",
                 status: "running",
@@ -1318,14 +1309,14 @@ describe("dashboard canonical-event components", () => {
       activityDays: [
         {
           active: 0,
-          conversations: 0,
+          threads: 0,
           date: "2026-01-01",
           durationMs: 0,
           failed: 0,
         },
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           costUsd: 0.42,
           date: "2026-01-02",
           durationMs: 1_200,
@@ -1337,23 +1328,23 @@ describe("dashboard canonical-event components", () => {
       locations: [
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           durationMs: 1_200,
           failed: 0,
           label: "#proj-alpha",
         },
         {
           active: 0,
-          conversations: 1,
+          threads: 1,
           durationMs: 400,
           failed: 0,
           label: "#proj-beta",
         },
       ],
-      recentConversations: [
+      recentThreads: [
         {
           kind: "thread",
-          conversationId: "slack:C1:123",
+          threadId: "slack:C1:123",
           cumulativeDurationMs: 1_200,
           displayTitle: "Incident triage",
           isParticipant: false,
@@ -1378,14 +1369,14 @@ describe("dashboard canonical-event components", () => {
       surfaces: [
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           durationMs: 1_200,
           failed: 0,
           label: "Conversation",
         },
         {
           active: 0,
-          conversations: 1,
+          threads: 1,
           durationMs: 400,
           failed: 0,
           label: "API",
@@ -1394,7 +1385,7 @@ describe("dashboard canonical-event components", () => {
       totals: {
         active: 0,
         activeDays: 1,
-        conversations: 2,
+        threads: 2,
         durationMs: 1_200,
         failed: 0,
       },
@@ -1456,15 +1447,15 @@ describe("dashboard canonical-event components", () => {
       activityDays: [
         {
           date: "2026-01-05",
-          privateConversations: 3,
-          publicConversations: 6,
+          privateThreads: 3,
+          publicThreads: 6,
         },
       ],
       generatedAt: "2026-01-05T00:00:00.000Z",
       locations: [
         {
           active: 1,
-          conversations: 4,
+          threads: 4,
           durationMs: 12_000,
           failed: 1,
           firstSeenAt: "2026-01-01T00:00:00.000Z",
@@ -1479,7 +1470,7 @@ describe("dashboard canonical-event components", () => {
       ],
       privateActivity: {
         active: 0,
-        conversations: 3,
+        threads: 3,
         durationMs: 2_000,
         failed: 0,
         label: "Private activity",
@@ -1507,13 +1498,13 @@ describe("dashboard canonical-event components", () => {
         {
           active: 0,
           actor: { email: "avery@example.com", fullName: "Avery" },
-          conversations: 1,
+          threads: 1,
           durationMs: 1_000,
           failed: 0,
           label: "avery@example.com",
         },
       ],
-      conversations: 1,
+      threads: 1,
       durationMs: 1_000,
       failed: 0,
       firstSeenAt: "2026-01-01T00:00:00.000Z",
@@ -1524,10 +1515,10 @@ describe("dashboard canonical-event components", () => {
       lastSeenAt: "2026-01-05T00:00:00.000Z",
       provider: "slack",
       providerDestinationId: "C1",
-      recentConversations: [
+      recentThreads: [
         {
           kind: "thread",
-          conversationId: "slack:C1:100",
+          threadId: "slack:C1:100",
           cumulativeDurationMs: 1_000,
           displayTitle: "Investigate checkout",
           isParticipant: false,
@@ -1903,7 +1894,7 @@ describe("dashboard canonical-event components", () => {
       <ContributionGrid
         days={[
           {
-            conversations: 1,
+            threads: 1,
             costUsd: 0.42,
             date: "2026-01-01",
             durationMs: 0,
@@ -1922,9 +1913,9 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("1.2k");
   });
   it("renders cached canonical conversation detail through decoded routing", () => {
-    const summary: ConversationSummaryReport = {
+    const summary: ThreadSummaryReport = {
       kind: "thread",
-      conversationId: "slack:C1:123",
+      threadId: "slack:C1:123",
       cumulativeDurationMs: 1_000,
       displayTitle: "Cached conversation",
       isParticipant: false,
@@ -1935,7 +1926,7 @@ describe("dashboard canonical-event components", () => {
       turnActive: false,
       surface: "slack",
     };
-    const detail = conversation(
+    const detail = thread(
       [
         event(0, {
           type: "message",
@@ -1945,26 +1936,23 @@ describe("dashboard canonical-event components", () => {
         }),
       ],
       {
-        conversationId: summary.conversationId,
+        threadId: summary.threadId,
         displayTitle: summary.displayTitle,
       },
     );
-    client.setQueryData(
-      conversationDetailQueryKey(summary.conversationId),
-      detail,
-    );
+    client.setQueryData(threadDetailQueryKey(summary.threadId), detail);
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={["/conversations/slack%3AC1%3A123"]}>
           <Routes>
             <Route
-              path="/conversations/:conversationId"
+              path="/conversations/:threadId"
               element={
-                <ConversationPageWithData
-                  conversationId={summary.conversationId}
+                <ThreadPageWithData
+                  threadId={summary.threadId}
                   data={{
                     conversations: {
-                      conversations: [summary],
+                      threads: [summary],
                       generatedAt: "2026-01-01T00:00:01.000Z",
                       source: "conversation_index",
                     },
@@ -1981,7 +1969,7 @@ describe("dashboard canonical-event components", () => {
   });
 });
 
-function conversationQueryClient(): QueryClient {
+function threadQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: { refetchOnMount: false, retry: false, retryOnMount: false },
@@ -1993,22 +1981,22 @@ function conversationQueryClient(): QueryClient {
  * Read the detail like the shell does, then render the page inside the
  * toast provider that the shell mounts.
  */
-function ConversationPageWithData(
-  props: Omit<Parameters<typeof ConversationPage>[0], "detail">,
+function ThreadPageWithData(
+  props: Omit<Parameters<typeof ThreadPage>[0], "detail">,
 ) {
-  const detail = useConversationData(props.conversationId);
+  const detail = useThreadData(props.threadId);
   return (
     <Toast.Provider>
-      <ConversationPage {...props} detail={detail} />
+      <ThreadPage {...props} detail={detail} />
     </Toast.Provider>
   );
 }
 
-function renderConversationPageWithClient(queryClient: QueryClient): string {
+function renderThreadPageWithClient(queryClient: QueryClient): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/conversations/conversation-1"]}>
-        <ConversationPageWithData conversationId="conversation-1" />
+        <ThreadPageWithData threadId="conversation-1" />
       </MemoryRouter>
     </QueryClientProvider>,
   );

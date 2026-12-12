@@ -10,8 +10,8 @@ import { codePersonReportSchema } from "@/api/schema";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange } from "@/chat/code/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
@@ -86,7 +86,7 @@ describe("people code API", () => {
       });
 
       const aliceChange = {
-        conversationIds: ["slack:C1:alice"],
+        threadIds: ["slack:C1:alice"],
         mergedAt: new Date("2026-08-22T12:00:00.000Z"),
         number: 11,
         openedAt: new Date("2026-08-20T12:00:00.000Z"),
@@ -100,7 +100,7 @@ describe("people code API", () => {
         updatedAt: new Date("2026-08-22T12:00:00.000Z"),
       } satisfies CodeChangeInput;
       const bobChange = {
-        conversationIds: ["slack:C1:bob"],
+        threadIds: ["slack:C1:bob"],
         number: 12,
         openedAt: new Date("2026-08-21T12:00:00.000Z"),
         providerId: "change-bob",
@@ -113,7 +113,7 @@ describe("people code API", () => {
         updatedAt: new Date("2026-08-21T12:00:00.000Z"),
       } satisfies CodeChangeInput;
       const aliceStaleChange = {
-        conversationIds: ["slack:C1:alice"],
+        threadIds: ["slack:C1:alice"],
         number: 10,
         openedAt: new Date("2026-05-01T12:00:00.000Z"),
         providerId: "change-alice-stale",
@@ -314,7 +314,7 @@ describe("people code API", () => {
       });
       const change = (number: number, ...conversationIds: string[]) =>
         ({
-          conversationIds,
+          threadIds: conversationIds,
           number,
           openedAt: new Date(nowMs - number * 60_000),
           providerId: `change-${number}`,

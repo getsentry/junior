@@ -2,8 +2,8 @@ import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { conversationVisibleTo } from "@/conversations/membership";
-import { juniorConversations, juniorTodos } from "@/db/schema";
+import { threadVisibleTo } from "@/threads/membership";
+import { juniorThreads, juniorTodos } from "@/db/schema";
 import { todoFuzzyTitle, todoSearchDocument } from "@/db/schema/todos";
 import { rankSearchMatches, scoredSearchMatches } from "@/search/match-ranking";
 import {
@@ -18,7 +18,7 @@ import { isOpenTodoStatus, type TodoStatus } from "./types";
 
 /** A To-do that matches a search. */
 export interface TodoSearchMatch {
-  conversationId: string;
+  threadId: string;
   id: number;
   status: TodoStatus;
   title: string;
@@ -27,7 +27,7 @@ export interface TodoSearchMatch {
 /**
  * Find the To-dos whose Conversation shows its private content to the
  * viewer: its root is public, or the viewer is a Participant of the root,
- * as `conversationAccessFromRows` decides. Other viewers see only redacted
+ * as `threadAccessFromRows` decides. Other viewers see only redacted
  * To-dos, so a title match must not show that the To-do exists. A word of
  * the title starts with each word of the query, or the title is close to
  * the query despite a typo. Open To-dos come first, each group best match
@@ -42,8 +42,8 @@ export async function searchTodosForViewer(
 ): Promise<TodoSearchMatch[]> {
   const db = app.sql.db();
   const todos = juniorTodos;
-  const conversation = alias(juniorConversations, "todo_conversation");
-  // `conversationVisibleTo` reads the root as `juniorConversations`. The joins
+  const conversation = alias(juniorThreads, "todo_conversation");
+  // `threadVisibleTo` reads the root as `juniorThreads`. The joins
   // keep only a valid tree:
   // the root is its own root, and the Conversation is the root or a child.
   const candidates = db
@@ -54,14 +54,11 @@ export async function searchTodosForViewer(
       eq(conversation.conversationId, todos.conversationId),
     )
     .innerJoin(
-      juniorConversations,
+      juniorThreads,
       and(
-        eq(juniorConversations.conversationId, conversation.rootConversationId),
-        eq(
-          juniorConversations.rootConversationId,
-          juniorConversations.conversationId,
-        ),
-        isNull(juniorConversations.parentConversationId),
+        eq(juniorThreads.conversationId, conversation.rootConversationId),
+        eq(juniorThreads.rootConversationId, juniorThreads.conversationId),
+        isNull(juniorThreads.parentConversationId),
       ),
     )
     .where(
@@ -74,7 +71,7 @@ export async function searchTodosForViewer(
           isNotNull(conversation.parentConversationId),
           eq(conversation.rootConversationId, conversation.conversationId),
         ),
-        conversationVisibleTo(juniorConversations, viewer.id),
+        threadVisibleTo(juniorThreads, viewer.id),
       ),
     )
     .orderBy(desc(todos.updatedAt), desc(todos.conversationId), desc(todos.id))
@@ -122,7 +119,7 @@ export async function searchTodosForViewer(
   ]
     .slice(0, limit)
     .map(({ conversationId, id, status, title }) => ({
-      conversationId,
+      threadId: conversationId,
       id,
       status,
       title,

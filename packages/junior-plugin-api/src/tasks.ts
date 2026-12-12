@@ -5,16 +5,16 @@
  * retries, and the bounded run projection.
  */
 import * as z from "zod";
-import type { PluginConversationAnnotations } from "./annotations";
+import type { PluginThreadAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
-import type { PluginConversationChanges } from "./conversation-changes";
+import type { PluginThreadChanges } from "./thread-changes";
 import type {
-  PluginConversationEvents,
+  PluginThreadEvents,
   PluginTurnEventReader,
-} from "./conversation-events";
+} from "./thread-events";
 import type { PluginContext, PluginEmbedder, PluginModel } from "./context";
 import type { EventPublisher } from "./events";
-import type { PluginConversationInboxItems } from "./inbox-items";
+import type { PluginThreadInboxItems } from "./inbox-items";
 import type { RouteRegistrationHookContext } from "./operations";
 import {
   destinationSchema,
@@ -67,9 +67,9 @@ export const pluginRunContextSchema = z
     /** User linked to the Actor, when known. */
     actorUserId: z.string().min(1).optional(),
     completedAtMs: z.number().finite(),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     destination: destinationSchema,
-    /** Location associated with this Conversation. */
+    /** Location associated with this Thread. */
     locationId: z.string().min(1).optional(),
     /**
      * All distinct actors annotated on this run's committed instruction-authority
@@ -100,7 +100,7 @@ export type PluginRunContext = z.output<typeof pluginRunContextSchema>;
 /** Runtime context passed to a plugin-owned background task. */
 export interface PluginTaskContext extends PluginContext {
   embedder: PluginEmbedder;
-  events: PluginConversationEvents;
+  events: PluginThreadEvents;
   id: string;
   model: PluginModel;
   name: string;
@@ -122,13 +122,13 @@ export interface PluginSessionTaskDefinition {
 export interface PluginStartedTaskContext<
   Payload = unknown,
 > extends PluginContext {
-  annotations: PluginConversationAnnotations;
+  annotations: PluginThreadAnnotations;
   codeChanges: PluginCodeChanges;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   /** Publishes the plugin's Events, as the heartbeat and routes do. */
   events: EventPublisher;
   /** Inbox items, as from a plugin route. */
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /**
    * True on the last delivery that Junior makes. An attempt that throws
    * now is not run again, so a task that waits for a provider can write

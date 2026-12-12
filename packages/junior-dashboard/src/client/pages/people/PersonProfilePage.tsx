@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import type {
   ActorProfileReport,
   CodePersonReport,
-  ConversationStatsItem,
+  ThreadStatsItem,
   PluginOperationalReport,
 } from "@sentry/junior/api/schema";
 
@@ -147,7 +147,7 @@ export function Profile(props: {
             range,
             emptySixHour: (date) => ({
               active: 0,
-              conversations: 0,
+              threads: 0,
               date,
               durationMs: 0,
               failed: 0,
@@ -185,7 +185,7 @@ export function Profile(props: {
               detail="Across the complete conversation index"
               icon={MessageSquare}
               label="Conversations"
-              value={formatCompactNumber(profile.totals.conversations)}
+              value={formatCompactNumber(profile.totals.threads)}
             />
             <StatCard
               detail="Cumulative persisted conversation runtime"
@@ -223,7 +223,7 @@ export function Profile(props: {
 }
 
 function LeaderboardSection(props: {
-  items: ConversationStatsItem[];
+  items: ThreadStatsItem[];
   title: string;
 }) {
   if (props.items.length <= 1) return null;
@@ -246,7 +246,7 @@ function LeaderboardSection(props: {
                 {item.label}
               </div>
               <div className="mt-1 truncate font-mono text-xs leading-tight text-dashboard-text-muted">
-                {runtimeLabel(item.durationMs, item.conversations)}
+                {runtimeLabel(item.durationMs, item.threads)}
                 {item.tokens
                   ? ` / ${formatCompactNumber(item.tokens)} tokens`
                   : ""}
@@ -256,7 +256,7 @@ function LeaderboardSection(props: {
               </div>
             </div>
             <div className="font-display text-xl font-light leading-none text-dashboard-text">
-              {formatCompactNumber(item.conversations)}
+              {formatCompactNumber(item.threads)}
             </div>
           </li>
         ))}

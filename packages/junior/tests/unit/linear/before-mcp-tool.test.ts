@@ -13,7 +13,8 @@ async function run(
   owner?: PluginWorkOwner,
 ) {
   return await footer({
-    conversationLink: { url: "https://junior.test/conversations/c1" },
+    agentName: "Junior",
+    threadLink: { url: "https://junior.test/conversations/c1" },
     resolveWorkOwner: async () => owner,
     tool: { arguments: args, name },
   } as BeforeMcpToolHookContext);
@@ -35,7 +36,7 @@ describe("Linear request footer", () => {
       ),
     ).resolves.toEqual({
       issueId: "ENG-1",
-      body: "Triaged.\n\n---\n\nvia [automation `evt_1`](https://junior.test/automations/evt_1) · Run ID `run_1` · [View Session](https://junior.test/conversations/c1)",
+      body: "Triaged.\n\n---\n\nAction taken by Junior via [automation `evt_1`](https://junior.test/automations/evt_1) · Run ID `run_1` · [View Session](https://junior.test/conversations/c1)",
     });
   });
 
@@ -49,8 +50,28 @@ describe("Linear request footer", () => {
     ).resolves.toEqual({
       team: "ENG",
       title: "Bug",
-      description: "[View Session](https://junior.test/conversations/c1)",
+      description:
+        "Action taken by Junior · [View Session](https://junior.test/conversations/c1)",
     });
+  });
+
+  it("adds the footer once", async () => {
+    const owner: PluginWorkOwner = {
+      kind: "person",
+      actor: { platform: "local", userId: "u1", fullName: "Alex" },
+    };
+    const first = await run(
+      "save_issue",
+      { team: "ENG", title: "Bug", description: "Broken." },
+      owner,
+    );
+    expect(first).toEqual({
+      team: "ENG",
+      title: "Bug",
+      description:
+        "Broken.\n\n---\n\nAction taken by Junior via **Alex** · [View Session](https://junior.test/conversations/c1)",
+    });
+    await expect(run("save_issue", first!, owner)).resolves.toBeUndefined();
   });
 
   it("keeps a template body and the text of edits", async () => {

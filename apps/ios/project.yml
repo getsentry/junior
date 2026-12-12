@@ -9,7 +9,7 @@ options:
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
 
 # Test is Debug plus the TESTING condition (Config/Project.xcconfig), for code
-# that only the UI tests use. The JuniorUITests scheme builds it.
+# that only the screenshots use. The JuniorUITests scheme builds it.
 configs:
   Debug: debug
   Test: debug
@@ -137,10 +137,24 @@ targets:
       - target: JuniorAutomations
       - target: JuniorSettings
       - target: JuniorStickers
+      - target: JuniorShare
     configFiles:
       Debug: Config/Junior.xcconfig
       Test: Config/Junior.xcconfig
       Release: Config/Junior.xcconfig
+    postBuildScripts:
+      # A local build shows its commit in the drawer, with `-dirty` when the
+      # working tree has changes. The TestFlight lane sets JUNIOR_COMMIT.
+      - name: Write the git commit
+        basedOnDependencyAnalysis: false
+        # So it runs after Xcode writes the Info.plist.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          [ -z "$JUNIOR_COMMIT" ] || exit 0
+          commit=$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null) || exit 0
+          [ -z "$(git -C "$SRCROOT" status --porcelain)" ] || commit="$commit-dirty"
+          /usr/libexec/PlistBuddy -c "Set :JuniorCommit $commit" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
   # The Messages sticker pack, with Junior and Seer art. It has no code.
   JuniorStickers:
     type: app-extension.messages-sticker-pack
@@ -151,6 +165,22 @@ targets:
       Debug: Config/JuniorStickers.xcconfig
       Test: Config/JuniorStickers.xcconfig
       Release: Config/JuniorStickers.xcconfig
+  # Junior in the share sheet: shared images and a message start a
+  # Conversation, with the app's sign-in.
+  JuniorShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JuniorShare
+      - path: Junior/App/SentryReporting.swift
+    dependencies:
+      - package: JuniorKit
+      - package: Sentry
+        product: Sentry
+    configFiles:
+      Debug: Config/JuniorShare.xcconfig
+      Test: Config/JuniorShare.xcconfig
+      Release: Config/JuniorShare.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -172,6 +202,7 @@ schemes:
         Junior: all
     run:
       config: Debug
+      debugEnabled: false
       # The variables (`LaunchEnvironment`) and flags (`LaunchArgument`) that
       # the app reads, off. Turn one on in the scheme editor, or change it in
       # the debug menu.
@@ -202,6 +233,8 @@ schemes:
         "-JuniorSignInWithoutSheet": false
         "-JuniorDisableAnimations": false
         "-JuniorSkipOnboarding": false
+        "-JuniorTypeDraft": false
+        "-JuniorAskJunior": false
   JuniorUITests:
     build:
       targets:

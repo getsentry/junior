@@ -1,34 +1,32 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ConversationReportEvent,
-  ConversationReportEventData,
+  ThreadReportEvent,
+  ThreadReportEventData,
 } from "@sentry/junior/api/schema";
 
 import {
   groupTranscriptMessages,
   messageRawText,
-} from "../src/client/conversations/transcriptRenderModel";
-import { entryMatchesSearch } from "../src/client/conversations/transcriptSearch";
-import { conversationTranscriptMessages } from "../src/client/conversations/eventTranscript";
+} from "../src/client/threads/transcriptRenderModel";
+import { entryMatchesSearch } from "../src/client/threads/transcriptSearch";
+import { threadTranscriptMessages } from "../src/client/threads/eventTranscript";
 import type {
-  ConversationTranscript,
+  ThreadTranscript,
   TranscriptViewMessage,
 } from "../src/client/types";
 
 function event(
   seq: number,
   createdAt: string,
-  data: ConversationReportEventData,
-): ConversationReportEvent {
+  data: ThreadReportEventData,
+): ThreadReportEvent {
   return { seq, createdAt, data };
 }
 
-function conversation(
-  events: ConversationReportEvent[],
-): ConversationTranscript {
+function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
     displayTitle: "Conversation",
     eventHistory: { status: "available" },
@@ -46,8 +44,8 @@ function conversation(
 
 describe("canonical event transcript reduction", () => {
   it("uses API sequence order even when timestamps are inverted", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(3, "2026-01-01T00:00:03.000Z", {
           type: "message",
           messageId: "first",
@@ -77,7 +75,7 @@ describe("canonical event transcript reduction", () => {
 
   it("resolves cards from current annotations without changing Message events", () => {
     const ref = { kind: "object" as const, plugin: "github", key: "repo#1" };
-    const current = conversation([
+    const current = thread([
       event(0, "2026-01-01T00:00:00.000Z", {
         type: "message",
         messageId: "visible",
@@ -103,14 +101,14 @@ describe("canonical event transcript reduction", () => {
       updatedAt: current.generatedAt,
     };
     current.annotations = [annotation];
-    const messages = conversationTranscriptMessages(current);
+    const messages = threadTranscriptMessages(current);
     expect(messages).toHaveLength(2);
     expect(messages[0]?.parts).toEqual([{ type: "text", text: "safe answer" }]);
     expect(messages[1]?.parts).toEqual([{ type: "text", redacted: true }]);
     expect(messages[1]?.cards).toBeUndefined();
     expect(messageRawText(messages[0]!)).toContain("open");
 
-    const updated = conversationTranscriptMessages({
+    const updated = threadTranscriptMessages({
       ...current,
       annotations: [{ ...annotation, status: "merged" }],
     });
@@ -120,7 +118,7 @@ describe("canonical event transcript reduction", () => {
     ).toBe(true);
     expect(current.events[0]?.data).toMatchObject({ cards: [ref] });
 
-    const missing = conversationTranscriptMessages({
+    const missing = threadTranscriptMessages({
       ...current,
       annotations: [],
     });
@@ -136,7 +134,7 @@ describe("canonical event transcript reduction", () => {
     ]);
 
     // A viewer who cannot read the object sees its label and its link.
-    const unreadable = conversationTranscriptMessages({
+    const unreadable = threadTranscriptMessages({
       ...current,
       annotations: [
         {
@@ -163,8 +161,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("preserves ordered reasoning and tool activity", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "tool_calls",
           calls: [
@@ -243,8 +241,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("keeps Event fields for transcript display", () => {
-    const [message] = conversationTranscriptMessages(
-      conversation([
+    const [message] = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "message",
           messageId: "event-1",
@@ -275,8 +273,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("renders a tool start as one running invocation", () => {
-    const [message] = conversationTranscriptMessages(
-      conversation([
+    const [message] = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "tool_calls",
           calls: [
@@ -303,8 +301,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("enriches one tool row in place when call details and a result arrive", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "tool_calls",
           calls: [
@@ -358,8 +356,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("moves an earlier tool start into the ordered assistant message", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "tool_calls",
           calls: [
@@ -429,8 +427,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("keeps a later operational tool row after assistant reasoning", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(1, "2026-01-01T00:00:02.000Z", {
           type: "tool_calls",
           calls: [
@@ -493,13 +491,13 @@ describe("canonical event transcript reduction", () => {
 
   it("replaces correlated tool facts with special lifecycle rows", () => {
     const entries = groupTranscriptMessages(
-      conversationTranscriptMessages(
-        conversation([
+      threadTranscriptMessages(
+        thread([
           event(1, "2026-01-01T00:00:01.000Z", {
             type: "subagent",
             startedSeq: 1,
             startedAt: "2026-01-01T00:00:01.000Z",
-            childConversationId: "child-correlated",
+            childThreadId: "child-correlated",
             childKind: "task",
             subagentKind: "advisor",
             parentToolCallId: "advisor-correlated",
@@ -509,7 +507,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 1,
             startedAt: "2026-01-01T00:00:01.000Z",
-            childConversationId: "child-correlated",
+            childThreadId: "child-correlated",
             childKind: "task",
             subagentKind: "advisor",
             parentToolCallId: "advisor-correlated",
@@ -529,7 +527,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 6,
             startedAt: "2026-01-01T00:00:06.000Z",
-            childConversationId: "child-legacy",
+            childThreadId: "child-legacy",
             childKind: "task",
             subagentKind: "advisor",
             status: "running",
@@ -574,8 +572,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("projects failures, context changes, and correlated child conversations", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "compaction",
           summary: "Preserve the release checklist.",
@@ -584,7 +582,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:02.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "running",
@@ -593,7 +591,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:02.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "completed",
@@ -615,7 +613,7 @@ describe("canonical event transcript reduction", () => {
     ]);
     expect(entries[1]).toMatchObject({
       part: {
-        childConversationId: "child-1",
+        childThreadId: "child-1",
         status: "completed",
       },
     });
@@ -626,8 +624,8 @@ describe("canonical event transcript reduction", () => {
   });
 
   it("attaches turn context without matching its hidden content", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "message",
           messageId: "user-1",
@@ -668,7 +666,7 @@ describe("canonical event transcript reduction", () => {
 
   it("keeps one card per child and shows later Parent messages as message rows", () => {
     const child = {
-      childConversationId: "child-1",
+      childThreadId: "child-1",
       childKind: "task",
       subagentKind: "agent",
     } as const;
@@ -722,13 +720,12 @@ describe("canonical event transcript reduction", () => {
       marker(5, 5, "message-1", "running"),
       call(6, "message-1", "messageAgent", "completed"),
     ];
-    const rows = (page: ConversationReportEvent[]) =>
-      groupTranscriptMessages(
-        conversationTranscriptMessages(conversation(page)),
-      ).map((entry) =>
-        entry.kind === "subagent"
-          ? { key: entry.key, status: entry.part.status }
-          : { key: entry.key },
+    const rows = (page: ThreadReportEvent[]) =>
+      groupTranscriptMessages(threadTranscriptMessages(thread(page))).map(
+        (entry) =>
+          entry.kind === "subagent"
+            ? { key: entry.key, status: entry.part.status }
+            : { key: entry.key },
       );
 
     expect(rows(events)).toEqual([
@@ -773,14 +770,14 @@ describe("canonical event transcript reduction", () => {
       type: "subagent",
       startedSeq: 5,
       startedAt: "2026-01-01T00:00:05.000Z",
-      childConversationId: "child-before-page",
+      childThreadId: "child-before-page",
       childKind: "task",
       subagentKind: "advisor",
       parentToolCallId: "advisor-before-page",
       status: "completed",
     });
-    const pageMessages = conversationTranscriptMessages(
-      conversation([
+    const pageMessages = threadTranscriptMessages(
+      thread([
         event(10, "2026-01-01T00:00:10.000Z", {
           type: "tool_calls",
           calls: [
@@ -794,13 +791,13 @@ describe("canonical event transcript reduction", () => {
         ended,
       ]),
     );
-    const fullMessages = conversationTranscriptMessages(
-      conversation([
+    const fullMessages = threadTranscriptMessages(
+      thread([
         event(5, "2026-01-01T00:00:05.000Z", {
           type: "subagent",
           startedSeq: 5,
           startedAt: "2026-01-01T00:00:05.000Z",
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           childKind: "task",
           subagentKind: "advisor",
           parentToolCallId: "advisor-before-page",
@@ -826,7 +823,7 @@ describe("canonical event transcript reduction", () => {
       timestamp: Date.parse("2026-01-01T00:00:05.000Z"),
       parts: [
         {
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           status: "completed",
           subagentKind: "advisor",
           type: "subagent",
@@ -840,8 +837,8 @@ describe("canonical event transcript reduction", () => {
 
   it("searches canonical tool, failure, context, and subagent rows", () => {
     const entries = groupTranscriptMessages(
-      conversationTranscriptMessages(
-        conversation([
+      threadTranscriptMessages(
+        thread([
           event(0, "2026-01-01T00:00:00.000Z", {
             type: "tool_calls",
             calls: [
@@ -878,7 +875,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 3,
             startedAt: "2026-01-01T00:00:03.000Z",
-            childConversationId: "child-1",
+            childThreadId: "child-1",
             childKind: "task",
             subagentKind: "advisor",
             status: "running",
@@ -937,8 +934,8 @@ describe("canonical event transcript reduction", () => {
           text: "<agent-result>done</agent-result>",
         });
       const entries = groupTranscriptMessages(
-        conversationTranscriptMessages(
-          conversation([
+        threadTranscriptMessages(
+          thread([
             result(1, "result-quiet"),
             result(2, "result-recalled"),
             event(3, "2026-01-01T00:00:06.000Z", {

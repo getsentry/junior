@@ -1,21 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ConversationReportEvent,
-  ConversationReportEventData,
+  ThreadReportEvent,
+  ThreadReportEventData,
 } from "@sentry/junior/api/schema";
 
 import {
   groupTranscriptMessages,
   messageRawText,
-} from "../src/client/conversations/transcriptRenderModel";
-import { entryMatchesSearch } from "../src/client/conversations/transcriptSearch";
-import { conversationTranscriptMessages } from "../src/client/conversations/eventTranscript";
-import { buildConversationMarkdown } from "../src/client/markdownExport";
-import type { ConversationTranscript } from "../src/client/types";
+} from "../src/client/threads/transcriptRenderModel";
+import { entryMatchesSearch } from "../src/client/threads/transcriptSearch";
+import { threadTranscriptMessages } from "../src/client/threads/eventTranscript";
+import { buildThreadMarkdown } from "../src/client/markdownExport";
+import type { ThreadTranscript } from "../src/client/types";
 
-function pluginEvent(
-  data: ConversationReportEventData,
-): ConversationReportEvent {
+function pluginEvent(data: ThreadReportEventData): ThreadReportEvent {
   return {
     seq: 1,
     createdAt: "2026-01-01T00:00:01.000Z",
@@ -23,12 +21,10 @@ function pluginEvent(
   };
 }
 
-function conversation(
-  events: ConversationReportEvent[],
-): ConversationTranscript {
+function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
     displayTitle: "Conversation",
     eventHistory: { status: "available" },
@@ -46,8 +42,8 @@ function conversation(
 
 describe("plugin event transcript projection", () => {
   it("creates a searchable standalone event entry", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         pluginEvent({
           type: "structured_event",
           namespace: "memory",
@@ -83,8 +79,8 @@ describe("plugin event transcript projection", () => {
   });
 
   it("includes shared event timestamp and offset metadata in Markdown", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         pluginEvent({
           type: "structured_event",
           namespace: "memory",
@@ -103,8 +99,8 @@ describe("plugin event transcript projection", () => {
   });
 
   it("creates a searchable standalone native authentication event entry", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         pluginEvent({
           type: "structured_event",
           namespace: "junior",
@@ -135,8 +131,8 @@ describe("plugin event transcript projection", () => {
   });
 
   it("creates a searchable AGENTS.md load event entry", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         pluginEvent({
           type: "structured_event",
           namespace: "junior",

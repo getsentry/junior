@@ -1,6 +1,6 @@
 import {
-  conversationEventPageSchema,
-  type ConversationReportEvent,
+  threadEventPageSchema,
+  type ThreadReportEvent,
   type InboxItemPayload,
 } from "@sentry/junior/api/schema";
 import { useQuery } from "@tanstack/react-query";
@@ -9,10 +9,10 @@ import { createContext, use } from "react";
 import { agentNamePossessive } from "../agentName";
 import { ClampedDisplayText } from "../display-text/DisplayText";
 import { fetchDashboardJson } from "../http";
-import { itemConversationId } from "./inboxItemFormat";
+import { itemThreadId } from "./inboxItemFormat";
 
 /** The last message that Junior sent in a Turn. */
-type TurnMessage = Pick<ConversationReportEvent, "mentions"> & {
+type TurnMessage = Pick<ThreadReportEvent, "mentions"> & {
   messageId: string;
   text: string;
 };
@@ -21,11 +21,11 @@ type TurnMessage = Pick<ConversationReportEvent, "mentions"> & {
 // the people it mentions. The page starts around the Turn's start, so a very
 // long Turn can end past it.
 function turnLastMessage(
-  events: readonly ConversationReportEvent[],
+  events: readonly ThreadReportEvent[],
   turnId: string,
 ): TurnMessage | undefined {
   let inTurn = false;
-  let message: ConversationReportEvent | undefined;
+  let message: ThreadReportEvent | undefined;
   for (const event of events) {
     const { data } = event;
     if (data.type === "turn_lifecycle" && data.turnId === turnId) {
@@ -49,7 +49,7 @@ function turnLastMessage(
  * its Turn's message from them, so it reads nothing and does not grow late.
  */
 export const TranscriptEvents = createContext<
-  readonly ConversationReportEvent[] | undefined
+  readonly ThreadReportEvent[] | undefined
 >(undefined);
 
 /**
@@ -60,18 +60,18 @@ export const TranscriptEvents = createContext<
 export function useInboxItemTurnMessage(
   item: InboxItemPayload,
 ): TurnMessage | undefined {
-  const conversationId = itemConversationId(item);
+  const threadId = itemThreadId(item);
   const turnId = item.addedByTurnId;
   const transcriptEvents = use(TranscriptEvents);
   const { data: read } = useQuery({
-    enabled: Boolean(!transcriptEvents && conversationId && turnId),
+    enabled: Boolean(!transcriptEvents && threadId && turnId),
     // Not under ["dashboard", "conversations"]: every key there is a feed,
     // and the feed updates read each one as a feed.
-    queryKey: ["dashboard", "conversation-turn", conversationId, turnId],
+    queryKey: ["dashboard", "conversation-turn", threadId, turnId],
     queryFn: ({ signal }) =>
       fetchDashboardJson(
-        conversationEventPageSchema,
-        `/api/conversations/${encodeURIComponent(conversationId!)}/events?${new URLSearchParams({ turn: turnId! })}`,
+        threadEventPageSchema,
+        `/api/threads/${encodeURIComponent(threadId!)}/events?${new URLSearchParams({ turn: turnId! })}`,
         signal,
       ),
     retry: false,

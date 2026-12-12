@@ -5,18 +5,18 @@ import {
   MCP_TEST_VIEWER,
 } from "../../../../fixtures/mcp-http";
 import {
-  seedMcpConversation,
+  seedMcpThread,
   seedMcpInboxItem,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:C123:1700000000.000500";
+const THREAD_ID = "slack:C123:1700000000.000500";
 
 async function seedRelease() {
-  await seedMcpConversation(testApp(), {
-    conversationId: CONVERSATION_ID,
+  await seedMcpThread(testApp(), {
+    conversationId: THREAD_ID,
     email: MCP_TEST_VIEWER,
     title: "Release review",
   });
@@ -26,12 +26,12 @@ describe("searchInboxItems MCP tool", () => {
   it("returns only the open Inbox items that the viewer can see", async () => {
     await seedRelease();
     const mine = await seedMcpInboxItem(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the release",
     });
     await seedMcpInboxItem(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Approve the budget",
     });
@@ -44,7 +44,8 @@ describe("searchInboxItems MCP tool", () => {
         expect.objectContaining({
           id: mine.id,
           canAct: true,
-          conversationIds: [CONVERSATION_ID],
+          threadIds: [THREAD_ID],
+          needsViewer: true,
           question: "Ship it?",
           status: "open",
           title: "Approve the release",
@@ -58,7 +59,7 @@ describe("searchInboxItems MCP tool", () => {
     await seedRelease();
     for (const title of ["Approve the release", "Approve the budget"]) {
       await seedMcpInboxItem(testApp(), {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         email: MCP_TEST_VIEWER,
         title,
       });
@@ -74,6 +75,20 @@ describe("searchInboxItems MCP tool", () => {
     expect(limited.structuredContent).toEqual({
       items: [expect.any(Object)],
       nextCursor: expect.any(String),
+    });
+    // A cursor of a Thread's list reads the next page of that list.
+    const first = await call("searchInboxItems", {
+      limit: 1,
+      threadId: THREAD_ID,
+    });
+    const { nextCursor } = first.structuredContent as { nextCursor: string };
+    const second = await call("searchInboxItems", {
+      cursor: nextCursor,
+      limit: 1,
+      threadId: THREAD_ID,
+    });
+    expect(second.structuredContent).toEqual({
+      items: [expect.any(Object)],
     });
   });
 });

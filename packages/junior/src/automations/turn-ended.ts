@@ -4,7 +4,7 @@
 // own consumer group, apart from the host's Turn-end steps.
 import type { AppContext } from "@/app/context-types";
 import {
-  getDispatchIdForConversation,
+  getDispatchIdForThread,
   getDispatchInputMessageId,
   getDispatchRecord,
   isTerminalDispatchStatus,
@@ -58,7 +58,7 @@ async function turnDispatchId(
   engineCtx: Pick<EngineContext, "executor">,
   { conversationId, turnId }: TurnRef,
 ): Promise<string | undefined> {
-  const dispatchId = getDispatchIdForConversation(conversationId);
+  const dispatchId = getDispatchIdForThread(conversationId);
   if (!dispatchId) {
     return undefined;
   }

@@ -23,9 +23,9 @@ import {
 import { Field, FieldError, FieldLabel } from "../components/ui/field";
 import { useSheet } from "../components/ui/useSheet";
 import { DashboardApiError } from "../http";
-import { useMemberSpacesData, useMoveConversationToSpace } from "./queries";
+import { useMemberSpacesData, useMoveThreadToSpace } from "./queries";
 import type { MoveToSpaceDialogProps } from "./MoveToSpaceDialog";
-import { ConversationIcon } from "../conversations/ConversationIcon";
+import { ThreadIcon } from "../threads/ThreadIcon";
 
 // The "No Space" row's value. Space ids are UUIDs, so it cannot clash.
 const NO_SPACE = "none";
@@ -36,7 +36,7 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const sheet = useSheet(props.onClose, searchRef);
   const memberSpaces = useMemberSpacesData(true);
-  const move = useMoveConversationToSpace(props.conversationId);
+  const move = useMoveThreadToSpace(props.threadId);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(props.current?.id ?? NO_SPACE);
   const { current } = props;
@@ -144,7 +144,7 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
                   row(
                     space.id,
                     space.name,
-                    <ConversationIcon
+                    <ThreadIcon
                       iconId={space.id}
                       name={space.name}
                       size="sm"

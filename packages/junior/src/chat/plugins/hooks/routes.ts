@@ -13,10 +13,10 @@ import {
   type SlackConversationLink,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
-import { createPluginConversationEventReader } from "@/chat/plugins/conversation-event-reader";
-import { createPluginConversationEventStats } from "@/chat/plugins/conversation-event-stats";
+import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
+import { createPluginThreadEventReader } from "@/chat/plugins/thread-event-reader";
+import { createPluginThreadEventStats } from "@/chat/plugins/thread-event-stats";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { createPluginState } from "@/chat/plugins/state";
 import { createPluginHttpCache } from "@/chat/plugins/http-cache";
@@ -205,19 +205,19 @@ export function getPluginRoutes(options: {
         dispatchForIdentity: (dispatchOptions) =>
           options.dispatchForIdentity(pluginName, dispatchOptions),
       },
-      annotations: createPluginConversationAnnotations({
+      annotations: createPluginThreadAnnotations({
         db: () => options.app.sql.db(),
         plugin: pluginName,
       }),
       codeChanges: createPluginCodeChanges(options.app, pluginName),
-      conversationChanges: createPluginConversationChanges(options.app, {
+      threadChanges: createPluginThreadChanges(options.app, {
         plugin: pluginName,
         show: options.showInboxItem ?? (async () => {}),
       }),
       httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(options.app, pluginName),
       inboxItems: {
-        forConversation: (conversationId) =>
+        forThread: (conversationId) =>
           createPluginInboxItems(options.app, {
             conversationId,
             plugin: pluginName,
@@ -299,8 +299,8 @@ export function getPluginApiRoutes(
     }
     const routeApp = hook({
       ...basePluginContext(app, plugin),
-      conversationEvents: createPluginConversationEventReader(app, plugin),
-      eventStats: createPluginConversationEventStats(app, plugin),
+      threadEvents: createPluginThreadEventReader(app, plugin),
+      eventStats: createPluginThreadEventStats(app, plugin),
       users: { resolve: (email) => resolveViewerUser(app, email) },
     });
     if (routeApp === undefined) {
@@ -367,7 +367,7 @@ export function getPluginSlackConversationLink(
     }
     const link = hook({
       ...basePluginContext(app, plugin),
-      conversationId,
+      threadId: conversationId,
     });
     const url = trustedSlackConversationUrl(pluginName, link);
     if (url) {

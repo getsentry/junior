@@ -18,11 +18,11 @@ import type {
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { withSpan } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { createPluginConversationEvents } from "@/chat/plugins/conversation-events";
-import { createPluginTurnEventReader } from "@/chat/plugins/conversation-event-reader";
+import { createPluginThreadEvents } from "@/chat/plugins/thread-events";
+import { createPluginTurnEventReader } from "@/chat/plugins/thread-event-reader";
 import { createPluginEmbedder, createPluginModel } from "@/chat/plugins/model";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import { createPluginState } from "@/chat/plugins/state";
@@ -37,25 +37,25 @@ import {
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
-import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
+import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/conversations/messages";
-import type { ConversationMessage } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
+import { hydrateThreadMessages } from "@/threads/messages";
+import type { ThreadMessage } from "@/chat/state/thread";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import {
   sameActorIdentity,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import {
   readCompletedTurn,
   type CompletedTurn,
-} from "@/conversations/completed-turn";
+} from "@/threads/completed-turn";
 import {
-  CONVERSATION_METADATA_TASK,
-  updateConversationMetadata,
-} from "@/conversations/metadata/task";
+  THREAD_METADATA_TASK,
+  updateThreadMetadata,
+} from "@/threads/metadata/task";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
@@ -151,7 +151,7 @@ function sanitizeText(text: string): string {
 
 /** Build the transcript provenance for a user message from its Pi provenance. */
 function messageProvenance(
-  provenance: ConversationMessageProvenance,
+  provenance: ThreadMessageProvenance,
 ): PluginRunTranscriptProvenance {
   return {
     authority: provenance.authority,
@@ -161,7 +161,7 @@ function messageProvenance(
 
 function runTranscriptEntry(
   message: PiMessage,
-  provenance: ConversationMessageProvenance,
+  provenance: ThreadMessageProvenance,
   runActor: Actor | undefined,
 ): PluginRunTranscriptEntry | undefined {
   const role = getPiMessageRole(message);
@@ -211,7 +211,7 @@ function runTranscriptEntry(
  */
 function turnMessagesWithProvenance(
   record: CompletedTurn,
-): Array<{ message: PiMessage; provenance: ConversationMessageProvenance }> {
+): Array<{ message: PiMessage; provenance: ThreadMessageProvenance }> {
   return record.messages.flatMap(({ message, provenance }) =>
     stripRuntimeTurnContext([message]).map((stripped) => ({
       message: stripped,
@@ -223,7 +223,7 @@ function turnMessagesWithProvenance(
 /** Recover the Slack context author identity from a persisted thread message. */
 function slackContextAuthor(
   location: { teamId: string },
-  message: ConversationMessage,
+  message: ThreadMessage,
 ): Actor | undefined {
   const userId = message.author?.userId?.trim();
   if (!userId) {
@@ -251,9 +251,7 @@ function slackTimestampMs(value: unknown): number | undefined {
   return Number.isFinite(timestampMs) ? timestampMs : undefined;
 }
 
-function conversationMessageTimestampMs(
-  message: ConversationMessage,
-): number | undefined {
+function threadMessageTimestampMs(message: ThreadMessage): number | undefined {
   if (message.meta?.slackTs !== undefined) {
     return slackTimestampMs(message.meta.slackTs);
   }
@@ -261,10 +259,10 @@ function conversationMessageTimestampMs(
 }
 
 function messageExistedAtRunCompletion(
-  message: ConversationMessage,
+  message: ThreadMessage,
   completedAtMs: number,
 ): boolean {
-  const messageTimestampMs = conversationMessageTimestampMs(message);
+  const messageTimestampMs = threadMessageTimestampMs(message);
   return (
     messageTimestampMs !== undefined && messageTimestampMs <= completedAtMs
   );
@@ -278,19 +276,19 @@ function messageExistedAtRunCompletion(
  * them. They are always context authority (never instruction), and private or
  * local Conversations add nothing here.
  */
-async function loadConversationContextTranscriptEntries(
+async function loadThreadContextTranscriptEntries(
   app: Pick<AppContext, "state" | "stores">,
   record: CompletedTurn,
   location: Location | undefined,
-  visibility: ConversationPrivacy | undefined,
+  visibility: ThreadPrivacy | undefined,
   runActor: Actor | undefined,
 ): Promise<PluginRunTranscriptEntry[]> {
   if (location?.provider !== "slack" || visibility !== "public") {
     return [];
   }
   const state = await getPersistedThreadState(app, record.conversationId);
-  const conversation = coerceThreadConversationState(state);
-  await hydrateConversationMessages(app, {
+  const conversation = coerceThreadState(state);
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: record.conversationId,
   });
@@ -360,7 +358,7 @@ async function loadPluginRun(
     throw new Error("Completed plugin task session record is not completed");
   }
   const conversationStore = app.stores.conversations;
-  const routing = await resolveConversationRouting(app, {
+  const routing = await resolveThreadRouting(app, {
     conversationId: params.conversationId,
     conversationStore,
   });
@@ -401,7 +399,7 @@ async function loadPluginRun(
       .map((entry) => entry.text),
   );
   const contextEntries = (
-    await loadConversationContextTranscriptEntries(
+    await loadThreadContextTranscriptEntries(
       app,
       record,
       conversation?.location,
@@ -414,7 +412,7 @@ async function loadPluginRun(
   return pluginRunContextSchema.parse({
     ...(actorUser ? { actorUserId: actorUser.id } : undefined),
     completedAtMs: record.completedAtMs,
-    conversationId: record.conversationId,
+    threadId: record.conversationId,
     destination: routing.destination,
     ...(routing.location ? { locationId: routing.location.id } : undefined),
     // Read Actors from the full run record, not the shorter transcript.
@@ -447,7 +445,7 @@ function taskPluginContext(
       onCost,
       signal: options.signal,
     }),
-    events: createPluginConversationEvents(options.app, {
+    events: createPluginThreadEvents(options.app, {
       conversationId: sessionParams.conversationId,
       operationId: pluginTaskId(message),
       plugin,
@@ -476,12 +474,10 @@ function taskPluginContext(
   };
 }
 
-function isConversationMetadataTask(
-  message: SessionPluginTaskMessage,
-): boolean {
+function isThreadMetadataTask(message: SessionPluginTaskMessage): boolean {
   return (
-    message.plugin === CONVERSATION_METADATA_TASK.plugin &&
-    message.name === CONVERSATION_METADATA_TASK.name
+    message.plugin === THREAD_METADATA_TASK.plugin &&
+    message.name === THREAD_METADATA_TASK.name
   );
 }
 
@@ -522,7 +518,7 @@ export async function scheduleSessionCompletedPluginTasks(
         .filter(([, task]) => !task.payload)
         .map(([name]) => ({ name, plugin: plugin.manifest.name })),
     ),
-    CONVERSATION_METADATA_TASK,
+    THREAD_METADATA_TASK,
   ];
   const record = await readCompletedTurn(
     app,
@@ -576,8 +572,8 @@ export async function processPluginTask(
     { conversationId: params.conversationId },
     () =>
       withPluginTaskLock(options.app, pluginTaskId(message), async () => {
-        if (isConversationMetadataTask(message)) {
-          await updateConversationMetadata(options.app, {
+        if (isThreadMetadataTask(message)) {
+          await updateThreadMetadata(options.app, {
             conversationId: params.conversationId,
             models: options.app.config.bot,
             turnId: params.sessionId,

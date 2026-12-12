@@ -5,7 +5,7 @@ import { mobile } from "../screenshot";
 import { expect, test } from "../test";
 import {
   audit,
-  conversationId,
+  threadId,
   grab,
   license,
   mockInboxItems,
@@ -18,7 +18,7 @@ import {
 const childOf = (thread: string, label: string) => ({
   owner: { id: `slack:CQA123:1770003600.${thread}`, kind: "conversation" },
   addedByLabel: label,
-  rootConversationId: conversationId,
+  rootThreadId: threadId,
 });
 const childReview = {
   ...prReview,
@@ -45,7 +45,7 @@ const other = { ...audit, createdAt: "2026-08-07T12:00:00.000Z" };
 
 const stackOf = (page: Page) =>
   // A stack's key ends with its Conversation, after its section, as `todo:`.
-  page.locator(`li[data-inbox-stack$="${conversationId}"]`);
+  page.locator(`li[data-inbox-stack$="${threadId}"]`);
 const rowOf = (page: Page, item: { id: string }) =>
   page.locator(`li[data-inbox-row="todo:${item.id}"]`);
 const dismissIn = (row: ReturnType<typeof rowOf>) =>
@@ -79,7 +79,7 @@ test.describe("new UI", () => {
     );
     await expect(stack.locator("a").first()).toHaveAttribute(
       "href",
-      `/conversations/${encodeURIComponent(conversationId)}`,
+      `/conversations/${encodeURIComponent(threadId)}`,
     );
     // A Conversation with one ask shows that ask's own row, with no stack.
     const lone = rowOf(page, other);
@@ -123,7 +123,7 @@ test.describe("new UI", () => {
     // A click on the header itself, not on anything in it.
     await stack.locator("[data-inbox-stack-head]").dispatchEvent("click");
     await expect(page).toHaveURL(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
   });
 
@@ -288,9 +288,7 @@ test.describe("new UI", () => {
   }) => {
     await mockInboxItems(page, { open: [rollout] });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const row = page.locator(
-      `li[data-inbox-row="conversation:${conversationId}"]`,
-    );
+    const row = page.locator(`li[data-inbox-row="conversation:${threadId}"]`);
     await row.hover();
     await expect(row.getByRole("button", { name: /^Archive / })).toBeVisible();
     await expect(

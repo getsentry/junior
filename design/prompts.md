@@ -6,7 +6,7 @@ and facts about their world. Plugins add guidance.
 
 ## Intent
 
-- A Conversation keeps the system prompt of its first request while its
+- A Thread keeps the system prompt of its first request while its
   prompt cache is warm, so the cache holds across deployments. It takes the
   current deployment's prompt at compaction or when the cache goes cold.
   Facts for one request come after it, each in its own tagged block.
@@ -40,6 +40,9 @@ and facts about their world. Plugins add guidance.
   as stopping early, are tested in the same evals.
 - Text names only the tools, arguments, and modes that exist where it
   shows.
+- When a person's input or an Automation names a skill, the runtime loads
+  it before the first step and gives it in an `<invoked-skill>` block, so
+  the model does not spend a step calling `loadSkill`.
 
 ## Gaps
 

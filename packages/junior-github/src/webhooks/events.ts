@@ -31,14 +31,16 @@ import { normalizeIssueUpdateEvents } from "./issue-update.js";
 
 export type {
   GitHubCheckSuiteFacts,
-  GitHubCheckSuitePullRequestFacts,
   GitHubFailingCheck,
 } from "./check-suite.js";
+export {
+  checkSuitePullRequestFactsNeed,
+  type GitHubCheckSuitePullRequestFacts,
+} from "./check-suite-pull-requests.js";
 export {
   buildCheckSuiteEvent,
   buildCheckSuiteUrl,
   loadCheckSuiteFacts,
-  needsCheckSuitePullRequestFacts,
   parseCheckSuiteFactsTarget,
   parseCheckSuitePublishTargets,
   selectFailingChecks,

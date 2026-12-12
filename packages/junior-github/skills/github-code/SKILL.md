@@ -27,7 +27,7 @@ Use `git` and `gh` for repository work.
 
 ## Always
 
-- Use the requested repo. Otherwise read `github.repo` with standalone `jr-rpc config get github.repo`.
+- Use the requested repo. Otherwise use `github.repo` from `<configuration>`.
 - Pass `--repo owner/repo` to `gh`. Use `git -C PATH` for local repos.
 - Read each applicable `AGENTS.md` before edits.
 - Keep unrelated work. Never delete refs or make destructive merges.
@@ -37,7 +37,8 @@ Use `git` and `gh` for repository work.
 - When an error names a tool, use it. Change permissions only when GitHub rejected the request.
 - Stop for an unclear target, missing access, destructive work, or a GitHub permission failure.
 - Code changes always end in a pushed branch and a PR. Do not ask whether to open one. Skip it only when the user opts out or asks for investigation only.
-- Open the PR as a draft, unless the requester asks for a ready PR. A scope or follow-up question is not a reason to stop: open the PR, and name the question in the PR body and in one line of the reply. Name each open decision of a draft in its PR body: when the required checks pass, the Watch marks a draft with no open decision ready for review. It checks the changed files against CODEOWNERS first: a draft that would ask code owners to review, or whose repo's `AGENTS.md` asks for drafts, stays a draft, and the Watch asks only the requester to review it, which adds their Inbox item. When the requester approves that draft, the Watch marks it ready.
+- A choice that does not block the work is not a reason to stop: make the conventional choice, open the PR, and name the choice in one line of the PR body. Ask a question that only a person can answer the way your instructions say to ask, not in the PR body. Do not add a section such as `## Open decisions` or `## Open questions` to a PR body: it asks nobody.
+- When the required checks of a draft pass, Junior marks it ready or asks only the requester to review it. Do not do this yourself. When the requester chooses what happens then, set `when_checks_pass` on `github_createPullRequest` or `github_updatePullRequest`: `mark_ready` or `keep_draft`. While the draft waits on your question to the requester, set `keep_draft`, and `default` after they answer.
 - Link the PR. Mention checks only when they failed or were skipped.
 
 Do not install or repair the GitHub plugin from this skill.

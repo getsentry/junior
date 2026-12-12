@@ -31,55 +31,52 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     // Saved cards may refer to a different deployment. Stay in this dashboard.
-    const conversationId = "automation-card";
-    await page.route(
-      `**/api/conversations/${conversationId}*`,
-      async (route) => {
-        const card = { key: "scheduled-1", kind: "object", plugin: "junior" };
-        await route.fulfill({
-          json: withRequestedMailbox(route, {
-            annotations: [
-              {
-                ...card,
-                createdAt: NOW,
-                label: "Weekly release digest",
-                objectType: "automation",
-                title: "Weekly release digest",
-                updatedAt: NOW,
-                url: null,
+    const threadId = "automation-card";
+    await page.route(`**/api/threads/${threadId}*`, async (route) => {
+      const card = { key: "scheduled-1", kind: "object", plugin: "junior" };
+      await route.fulfill({
+        json: withRequestedMailbox(route, {
+          annotations: [
+            {
+              ...card,
+              createdAt: NOW,
+              label: "Weekly release digest",
+              objectType: "automation",
+              title: "Weekly release digest",
+              updatedAt: NOW,
+              url: null,
+            },
+          ],
+          threadId,
+          cumulativeDurationMs: 1_000,
+          displayTitle: "Automation card",
+          kind: "thread",
+          eventHistory: { status: "available" },
+          events: [
+            {
+              createdAt: NOW,
+              data: {
+                cards: [card],
+                messageId: `${threadId}:reply`,
+                role: "assistant",
+                text: "I saved the weekly release digest.",
+                type: "message",
               },
-            ],
-            conversationId,
-            cumulativeDurationMs: 1_000,
-            displayTitle: "Automation card",
-            kind: "thread",
-            eventHistory: { status: "available" },
-            events: [
-              {
-                createdAt: NOW,
-                data: {
-                  cards: [card],
-                  messageId: `${conversationId}:reply`,
-                  role: "assistant",
-                  text: "I saved the weekly release digest.",
-                  type: "message",
-                },
-                seq: 0,
-              },
-            ],
-            generatedAt: NOW,
-            isParticipant: true,
-            lastProgressAt: NOW,
-            lastSeenAt: NOW,
-            startedAt: NOW,
-            status: "done",
-            turnActive: false,
-            surface: "internal",
-          }),
-        });
-      },
-    );
-    await page.goto(`${dashboard.baseURL}/conversations/${conversationId}`);
+              seq: 0,
+            },
+          ],
+          generatedAt: NOW,
+          isParticipant: true,
+          lastProgressAt: NOW,
+          lastSeenAt: NOW,
+          startedAt: NOW,
+          status: "done",
+          turnActive: false,
+          surface: "internal",
+        }),
+      });
+    });
+    await page.goto(`${dashboard.baseURL}/conversations/${threadId}`);
     const cardLink = page
       .getByRole("region", { name: "Weekly release digest" })
       .getByRole("link", { name: "Open automation", exact: true });

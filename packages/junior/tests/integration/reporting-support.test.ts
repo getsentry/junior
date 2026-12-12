@@ -17,17 +17,15 @@ describe("reporting support", () => {
       DATABASE_URL: TEST_DATABASE_URL,
       JUNIOR_STATE_ADAPTER: "memory",
     });
-    vi.resetModules();
     app = await createFreshAppContext();
   });
 
   afterEach(async () => {
-    vi.resetModules();
     vi.unstubAllEnvs();
   });
 
   it("lists recent conversations through the conversation reporting API", async () => {
-    const { readConversationFeed } = await import("@/conversations/list");
+    const { readThreadFeed } = await import("@/threads/list");
     const conversationId = "slack:C-reporting-support:plugin-feed";
 
     await app.stores.conversations.recordActivity({
@@ -44,12 +42,12 @@ describe("reporting support", () => {
       visibility: "public",
     });
 
-    const summary = (await readConversationFeed(app)).conversations.find(
-      (item) => item.conversationId === conversationId,
+    const summary = (await readThreadFeed(app)).threads.find(
+      (item) => item.threadId === conversationId,
     );
     expect(summary).toMatchObject({
       channelName: "reporting-support-incidents",
-      conversationId,
+      threadId: conversationId,
       displayTitle: expect.any(String),
       surface: "slack",
       status: "idle",
@@ -102,7 +100,7 @@ describe("reporting support", () => {
       visibility: undefined,
     },
   ])("redacts $name", async (testCase) => {
-    const { readConversationFeed } = await import("@/conversations/list");
+    const { readThreadFeed } = await import("@/threads/list");
 
     await app.stores.conversations.recordActivity({
       conversationId: testCase.conversationId,
@@ -120,16 +118,16 @@ describe("reporting support", () => {
         : undefined),
     });
 
-    const summaries = (await readConversationFeed(app)).conversations;
+    const summaries = (await readThreadFeed(app)).threads;
     const serialized = JSON.stringify(summaries);
     const summary = summaries.find(
-      (item) => item.conversationId === testCase.conversationId,
+      (item) => item.threadId === testCase.conversationId,
     );
 
     expect(serialized).not.toContain(testCase.channelName);
     expect(serialized).not.toContain(testCase.title);
     expect(summary).toMatchObject({
-      conversationId: testCase.conversationId,
+      threadId: testCase.conversationId,
       channelName: "Private Conversation",
       channelNameRedacted: true,
       displayTitle: "Private Conversation",

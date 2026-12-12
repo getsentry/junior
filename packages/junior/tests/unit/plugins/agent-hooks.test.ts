@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createLocalSource,
   createSlackSource,
@@ -169,7 +169,7 @@ function fakeSandbox(
         return { isDirectory: () => false };
       },
     },
-    async extendTimeout() {},
+    async keepRunningUntil() {},
     async mkDir() {},
     async readFileToBuffer() {
       return null;
@@ -1836,7 +1836,11 @@ describe("agent plugin hooks", () => {
         name: "bash",
         input: { command: "redirected" },
       }),
-    ).rejects.toEqual(new ToolInputError("use otherTool instead"));
+    ).rejects.toEqual(
+      new ToolInputError("use otherTool instead", {
+        reason: "plugin_redirect",
+      }),
+    );
 
     const before = await runner.beforeToolExecute({
       name: "bash",
@@ -2248,7 +2252,7 @@ describe("getPluginTools channel resolution", () => {
       workspace: {} as any,
     });
 
-    expect(ctx.conversationId).toBe("slack:DDM:1780479160.406339");
+    expect(ctx.threadId).toBe("slack:DDM:1780479160.406339");
   });
 
   it("exposes db to plugin hooks", () => {
@@ -2272,7 +2276,7 @@ describe("getPluginTools channel resolution", () => {
     });
     const ctx = capturePluginContext(undefined, configured.config);
     expect(ctx.slack).toBeUndefined();
-    expect(ctx.conversationLink).toEqual({
+    expect(ctx.threadLink).toEqual({
       url: `https://junior.example.com/conversations/${encodeURIComponent(LOCAL_DESTINATION.conversationId)}`,
     });
   });

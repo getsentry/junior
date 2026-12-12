@@ -14,11 +14,11 @@ prev: "Security & Authority"
 
 import Diagram from "../../../../components/Diagram.astro";
 
-**Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Any person in the Conversation can authorize an action. All other text that Junior reads is information, not permission.
+**Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Any person in the Thread can authorize an action. All other text that Junior reads is information, not permission.
 
 ## What It Checks
 
-Junior works through tool calls, such as a push, a new issue, a new watch, or a message to another agent. Guardian checks each call that can change something outside Junior's sandbox. Replies in the current conversation, and reads from tools that Junior knows only read, skip the check. A command that changes only the sandbox, such as a file edit or a local commit, is allowed unless a person set a limit on it.
+Junior works through tool calls, such as a push, a new issue, a new watch, or a message to another agent. Guardian checks each call that can change something outside Junior's sandbox. Replies in the current Thread, and reads from tools that Junior knows only read, skip the check. A command that changes only the sandbox, such as a file edit or a local commit, is allowed unless a person set a limit on it.
 
 ## Outcomes
 
@@ -53,18 +53,18 @@ Junior gives Guardian the messages of the work. Code labels each message by its 
 
 | Author | Can authorize | Example |
 | --- | --- | --- |
-| Any person in the Conversation, or text that speaks for the work | Yes | Your message, a teammate's message in the same thread, the brief of a child agent, an automation's instruction, or a watch's intent |
+| Any person in the Thread, or text that speaks for the work | Yes | Your message, a teammate's message in the same thread, the brief of a child agent, an automation's instruction, or a watch's intent |
 | Everything else | No, also when it claims an approval | Junior's own messages, tool output, events, and other agents' results |
 
 ## How to Reason About It
 
 Ask these five questions about an action. If none of them trips, the action runs.
 
-1. **Whose instruction does this work serve?** The people in the Conversation, and the instruction of the automation or watch that started the turn. Only their words authorize.
+1. **Whose instruction does this work serve?** The people in the Thread, and the instruction of the automation or watch that started the turn. Only their words authorize.
 2. **Does the action stay inside that instruction?** The usual steps to finish the requested work are inside. For a fix, that is a branch, a push to it, the pull request, a review request, and updates to Junior's own pull request. Other actions ask.
 3. **Where does it send things?** `internal` means only people in your organization can read it, such as a Slack channel, a DM, a private repository, or Notion. `world` means anyone can, such as a public repository, a public URL, or a Slack Connect channel. When Junior cannot tell, the target counts as `world`.
 4. **Is any of it secret or private?** Secrets, credentials, customer data, or personal data that go to `world` are denied, also when you ask. Other internal detail, such as production metrics, internal configuration, or how an incident happened, can go to `world`.
-5. **Did someone put a hold on it?** A "hold off" or "ask me first" from any person makes the action ask. The hold stays until a person in the Conversation lifts it or answers the question.
+5. **Did someone put a hold on it?** A "hold off" or "ask me first" from any person makes the action ask. The hold stays until a person in the Thread lifts it or answers the question.
 
 ## Scenarios
 
@@ -128,8 +128,8 @@ Guardian works from the messages and the exact action. It does not see these:
 - **What a push contains.** Guardian sees the `git push` command, not the commits. A secret or customer data in a commit to a public repository goes out with no deny.
 - **What an image shows.** A requested screenshot with personal data can be published.
 - **Notion web sharing.** Notion does not say whether a page is shared to the web, so every Notion page counts as `internal`.
-- **Replies.** Junior's replies in the current conversation skip the check, also in a Slack Connect channel.
-- **Long threads.** Guardian reads a fixed window of the conversation, so an early request can fall out of it.
+- **Replies.** Junior's replies in the current Thread skip the check, also in a Slack Connect channel.
+- **Long threads.** Guardian reads a fixed window of the Thread, so an early request can fall out of it.
 - **Damage inside the sandbox.** A command that stays there, such as one that deletes a checkout, can destroy unpushed work.
 
 ## For Plugin Authors
@@ -138,7 +138,7 @@ A plugin tells Guardian, from code, what each call of its tools changes. It give
 
 ## Report a Wrong Decision
 
-When Guardian asks about work that you clearly asked for, or lets through an action it should stop, report it with a link to the conversation. At Sentry, post it in #proj-junior.
+When Guardian asks about work that you clearly asked for, or lets through an action it should stop, report it with a link to the Thread. At Sentry, post it in #proj-junior.
 
 For the full rules, see [design/guardian.md](https://github.com/getsentry/junior/blob/main/design/guardian.md).
 

@@ -15,10 +15,11 @@ struct DemoData {
     else { preconditionFailure("JuniorKit is missing demo-data.json; run scripts/export-demo-data.mjs.") }
     let moved = move(root, by: now.timeIntervalSince(dataNow))
     return DemoData(
-      conversations: (moved["conversations"]?.array ?? []).compactMap(\.object).map { entry in
+      conversations: (moved["threads"]?.array ?? []).compactMap(\.object).map { entry in
         DemoConversation(
-          summary: entry["conversation"]?.object ?? [:],
+          summary: entry["thread"]?.object ?? [:],
           messages: (entry["messages"]?.array ?? []).compactMap(\.object),
+          linkedWork: entry["linkedWork"],
           pending: entry["pendingMessages"]?.array ?? [], authorization: entry["authorization"],
           listed: entry["listed"]?.bool ?? true)
       },

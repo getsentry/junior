@@ -2,28 +2,25 @@ import type { AppContext } from "@/app/context";
 import type { Event, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inviteToConversation } from "@/conversations/participation";
+import { inviteToThread } from "@/threads/participation";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { getInboxItem } from "@/inbox/store";
-import { listWaitingConversations } from "@/inbox/waiting";
+import { listWaitingThreads } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSpace } from "@/spaces/store";
 import { setTodoStatusByUser } from "@/chat/todos/store";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
+import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import {
-  juniorConversationParticipants,
-  juniorConversations,
-} from "@/db/schema";
-import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../../../fixtures/conversation";
+  createThreadFixture,
+  type ThreadFixture,
+} from "../../../fixtures/thread";
 import { useGitHubEvents } from "../../../fixtures/event-automations";
 import {
   addPullRequestItem,
   api,
-  conversation,
+  thread,
   linkGitHub,
   NOW_MS,
   OTHER_PULL_REQUEST,
@@ -43,14 +40,14 @@ const SPACE_THREAD = "agent:thread-in-private-space";
 describe("To-dos for a person in the Inbox", () => {
   // The test's app, or the app that a test builds with useGitHubEvents().
   let appContext: AppContext;
-  let fixture: ConversationFixture;
+  let fixture: ThreadFixture;
 
   beforeEach(async () => {
     appContext = testApp();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture(appContext);
-    await conversation(appContext, ROOT, "public");
+    fixture = await createThreadFixture(appContext);
+    await thread(appContext, ROOT, "public");
   });
 
   afterEach(async () => {
@@ -112,10 +109,10 @@ describe("To-dos for a person in the Inbox", () => {
         body: "Check the deploy calendar.",
         canAct: true,
         canTake: false,
-        conversationIds: [],
+        threadIds: [],
         kind: "action",
         owner: { id: ROOT, kind: "conversation" },
-        rootConversationId: ROOT,
+        rootThreadId: ROOT,
         status: "open",
         title: "Confirm the rollback window",
         todoId,
@@ -133,8 +130,8 @@ describe("To-dos for a person in the Inbox", () => {
       }),
     );
     expect(
-      (await listWaitingConversations(appContext.sql.db(), ana.id)).map(
-        (row) => row.conversationId,
+      (await listWaitingThreads(appContext.sql.db(), ana.id)).map(
+        (row) => row.threadId,
       ),
     ).toContain(ROOT);
 
@@ -147,7 +144,7 @@ describe("To-dos for a person in the Inbox", () => {
     // The Conversation is public, but the To-do is Ana's alone.
     expect(await asBob.items()).toEqual([]);
     expect(await asBob.items(`q=rollback`)).toEqual([]);
-    expect(await asBob.items(`conversationId=${ROOT}`)).toEqual([]);
+    expect(await asBob.items(`threadId=${ROOT}`)).toEqual([]);
     expect((await asBob.request(`/inbox-items/${item!.id}`)).status).toBe(404);
     expect((await asBob.act(item!.id, { action: "done" })).status).toBe(404);
     expect(await asBob.count()).toEqual(
@@ -156,7 +153,7 @@ describe("To-dos for a person in the Inbox", () => {
     // A To-do is not a status, so the Conversation looks the same to both.
     const statuses = async (viewer: typeof asAna) => {
       const { status, treeState } = await (
-        await viewer.request(`/conversations/${ROOT}`)
+        await viewer.request(`/threads/${ROOT}`)
       ).json();
       return { status, treeState };
     };
@@ -181,7 +178,7 @@ describe("To-dos for a person in the Inbox", () => {
       expect.objectContaining({ needsViewer: 0 }),
     );
     const todos = (await (
-      await asAna.request(`/conversations/${ROOT}/todos`)
+      await asAna.request(`/threads/${ROOT}/todos`)
     ).json()) as {
       todos: { id: number; status: string; changedBy?: string }[];
     };
@@ -413,12 +410,12 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("goes only to a person who can see the Conversation", async () => {
-    await conversation(appContext, PRIVATE_ROOT, "private");
+    await thread(appContext, PRIVATE_ROOT, "private");
     const ana = await user(appContext, "ana@example.com");
     const bob = await user(appContext, "bob@example.com");
     await appContext.sql
       .db()
-      .insert(juniorConversationParticipants)
+      .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
         rootConversationId: PRIVATE_ROOT,
@@ -437,9 +434,9 @@ describe("To-dos for a person in the Inbox", () => {
     // A root with no stored root id is its own root, so Ana still sees it.
     await appContext.sql
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ rootConversationId: null })
-      .where(eq(juniorConversations.conversationId, PRIVATE_ROOT));
+      .where(eq(juniorThreads.conversationId, PRIVATE_ROOT));
     expect(await inbox(ana).items()).toEqual([
       expect.objectContaining({ title: "Rotate the key" }),
     ]);
@@ -450,8 +447,8 @@ describe("To-dos for a person in the Inbox", () => {
     // When Ana leaves the Conversation, the item leaves her Inbox too.
     await appContext.sql
       .db()
-      .delete(juniorConversationParticipants)
-      .where(eq(juniorConversationParticipants.userId, ana.id));
+      .delete(juniorThreadParticipants)
+      .where(eq(juniorThreadParticipants.userId, ana.id));
     expect(await inbox(ana).items()).toEqual([]);
     expect(await inbox(ana).count()).toEqual(
       expect.objectContaining({ needsViewer: 0 }),
@@ -473,9 +470,9 @@ describe("To-dos for a person in the Inbox", () => {
     });
     const [root] = await appContext.sql
       .db()
-      .select({ id: juniorConversations.conversationId })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.spaceId, space.id));
+      .select({ id: juniorThreads.conversationId })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.spaceId, space.id));
     await appContext.stores.conversations.createChild({
       childConversationId: SPACE_THREAD,
       kind: "thread",
@@ -487,7 +484,7 @@ describe("To-dos for a person in the Inbox", () => {
     // Bob a Participant of the Space's root: a member. He never writes in the
     // Thread. A Thread has no Participants of its own, so nobody can be one
     // without being a member.
-    await inviteToConversation(appContext, ana, SPACE_THREAD, {
+    await inviteToThread(appContext, ana, SPACE_THREAD, {
       userId: bob.id,
     });
     await agentTodos(SPACE_THREAD)({
@@ -500,7 +497,7 @@ describe("To-dos for a person in the Inbox", () => {
     const titleFor = async (viewer: User) =>
       (
         (await inbox(viewer).json(
-          `/conversations/${encodeURIComponent(SPACE_THREAD)}`,
+          `/threads/${encodeURIComponent(SPACE_THREAD)}`,
         )) as { displayTitle: string }
       ).displayTitle;
     expect(await inbox(bob).items()).toEqual([
@@ -542,7 +539,7 @@ describe("To-dos for a person in the Inbox", () => {
         appContext,
         fixture,
         await user(appContext, "ana@example.com"),
-      ).request(`/conversations/${ROOT}/todos`)
+      ).request(`/threads/${ROOT}/todos`)
     ).json()) as {
       todos: { id: number; status: string; changedBy?: string }[];
     };

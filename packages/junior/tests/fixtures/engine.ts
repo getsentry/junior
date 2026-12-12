@@ -1,3 +1,4 @@
+import type { ArtifactComments } from "@/artifacts/comments";
 // One Junior app for one parity test, on the Turn engine that it names. The
 // test sends input only as signed Slack webhooks or dashboard API requests,
 // and reads only what people see: Slack posts and the Conversation's events.
@@ -7,18 +8,16 @@ import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
-import type { ConversationWorkQueue } from "@/api";
+import type { ThreadWorkQueue } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload";
-import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { attachmentUploadSchema } from "@/threads/schema/attachment-upload";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
 import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
-import { readConversationMetadata } from "@/conversations/metadata/store";
 import {
   createTimerWatch,
   createWatch,
@@ -28,21 +27,17 @@ import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
-  juniorConversationEvents,
-  juniorConversations,
-  juniorTurnInbox,
-} from "@/db/schema";
-import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { watchCoreQueueDelays } from "./core-queue-delays";
-import { readUnindexedEventTypes } from "./event-search";
+import { engineStores } from "./engine-stores";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
 import { engineAutomations } from "./engine-automations";
+import { engineWorkspaceSnapshots } from "./engine-workspace-snapshots";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
@@ -98,7 +93,7 @@ export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 const IDLE_TIMEOUT_MS = 10_000;
 
 /** One stored Conversation event, as the dashboard transcript reads it. */
-export interface ConversationEvent {
+export interface ThreadEvent {
   type: string;
   payload: Record<string, unknown>;
 }
@@ -203,7 +198,7 @@ export async function createEngineFixture({
   const workQueue = createInProcessWorkQueue();
   const backgroundTasks = createBackgroundTasks();
   const { errors, tasks: background, track } = backgroundTasks;
-  let appWorkQueue: ConversationWorkQueue | undefined;
+  let appWorkQueue: ThreadWorkQueue | undefined;
   const runsCoreQueue =
     engine === "core" || flippable === true || cachedPrefixTokens !== undefined;
   // Sandboxes are temp directories on this host, on both engines. Their
@@ -706,6 +701,8 @@ export async function createEngineFixture({
       conversationId?: string;
       /** The viewer who sends it; `WEB_VIEWER_EMAIL` when unset. */
       viewerEmail?: string;
+      /** Comments on selections in an artifact's dev preview. */
+      artifactComments?: ArtifactComments;
       files?: Array<{
         filename: string;
         contentType: string;
@@ -723,7 +720,7 @@ export async function createEngineFixture({
               {
                 bytes: bytes.byteLength,
                 contentType: file.contentType,
-                conversationId: args.conversationId,
+                threadId: args.conversationId,
                 filename: file.filename,
                 idempotencyKey,
               },
@@ -742,39 +739,32 @@ export async function createEngineFixture({
         idempotencyKey,
         message: args.text,
         uploadIds,
+        ...(args.artifactComments
+          ? { artifactComments: args.artifactComments }
+          : undefined),
       };
       const response = args.conversationId
         ? await postJson(
-            `/api/conversations/${encodeURIComponent(args.conversationId)}/messages`,
+            `/api/threads/${encodeURIComponent(args.conversationId)}/messages`,
             body,
             args.viewerEmail,
           )
-        : await postJson("/api/conversations", body, args.viewerEmail);
-      return acceptedConversationMessageSchema.parse(await response.json())
-        .conversationId;
+        : await postJson("/api/threads", body, args.viewerEmail);
+      return acceptedThreadMessageSchema.parse(await response.json()).threadId;
     },
-    /**
-     * The web viewer creates a Space, so they are its member, and its root
-     * becomes a Lead. Nothing in the product creates a Lead yet, so the row
-     * changes as an operator's would.
-     */
+    /** The web viewer creates a Space with a Lead root and is its member. */
     createLead: async (args: { name: string }) => {
       const space = spaceSchema.parse(
-        await (await postJson("/api/spaces", { name: args.name })).json(),
+        await (
+          await postJson("/api/spaces", { name: args.name, kind: "lead" })
+        ).json(),
       );
-      await deployed.context.sql
-        .db()
-        .update(juniorConversations)
-        .set({ kind: "lead" })
-        .where(
-          eq(juniorConversations.conversationId, space.rootConversationId),
-        );
-      return { spaceId: space.id, leadId: space.rootConversationId };
+      return { spaceId: space.id, leadId: space.rootThreadId };
     },
     /** The web viewer joins a public root Conversation, as Join does. */
     webJoin: async (conversationId: string, viewerEmail?: string) => {
       await webRequest(
-        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+        `/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
         { method: "PUT" },
         viewerEmail,
       );
@@ -864,6 +854,10 @@ export async function createEngineFixture({
       heartbeat,
       slackTeamId: SLACK_TEAM_ID,
     }),
+    ...engineWorkspaceSnapshots({
+      app: deployed.context,
+      queue: () => appWorkQueue,
+    }),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
@@ -905,13 +899,14 @@ export async function createEngineFixture({
     /** Junior's Slack posts wait while `send` runs and the route runs. */
     postsWait: holds.posts,
     /**
-     * Read or delete a path of the latest Sandbox, and count the Sandboxes
-     * made and the sessions stopped.
+     * Read or delete a path of the latest Sandbox, count the Sandboxes made
+     * and the sessions stopped, and fail the next Sandbox that is made.
      */
     sandbox: {
       readFile: sandbox.readFile,
       removePath: sandbox.removePath,
       created: sandbox.created,
+      failNextCreate: sandbox.failNextCreate,
       stopped: sandbox.stopped,
     },
     /** The app's real state store, for a test that makes one call fail. */
@@ -962,37 +957,8 @@ export async function createEngineFixture({
       const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
       return `slack:${channelId}:${slackTs(threadTs)}`;
     },
-    /** A Conversation's core Turn inputs, oldest first. */
-    turnInputs: async (conversationId: string) =>
-      await deployed.context.sql
-        .db()
-        .select({
-          actorIdentityId: juniorTurnInbox.actorIdentityId,
-          groupKey: juniorTurnInbox.groupKey,
-          payload: juniorTurnInbox.payload,
-          turnId: juniorTurnInbox.turnId,
-        })
-        .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId))
-        .orderBy(asc(juniorTurnInbox.createdAt)),
     /** A dashboard API request from the web viewer, who sends web messages. */
     webRequest,
-    /** A Conversation's stored title and summary. */
-    conversationMetadata: async (conversationId: string) =>
-      await readConversationMetadata(deployed.context.sql.db(), conversationId),
-    /** The stored events of a Conversation, oldest first. */
-    events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await deployed.context.sql
-        .db()
-        .select({
-          type: juniorConversationEvents.type,
-          payload: juniorConversationEvents.payload,
-        })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, conversationId))
-        .orderBy(asc(juniorConversationEvents.seq)),
-    /** Types of a Conversation's searchable events that have no lexemes. */
-    unindexedEvents: (conversationId: string) =>
-      readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
+    ...engineStores(deployed.context),
   };
 }

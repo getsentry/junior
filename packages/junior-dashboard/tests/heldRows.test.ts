@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { heldRows, rowPlaces } from "../src/client/inbox/heldRows";
-import type { ConversationRow } from "../src/client/inbox/inboxData";
+import type { ThreadRow } from "../src/client/inbox/inboxData";
 
-function row(conversationId: string, time: string): ConversationRow {
-  return { conversationId, time };
+function row(threadId: string, time: string): ThreadRow {
+  return { threadId, time };
 }
 
-const shown = (rows: readonly ConversationRow[]) =>
-  rows.map((item) => `${item.conversationId}@${item.time}`);
+const shown = (rows: readonly ThreadRow[]) =>
+  rows.map((item) => `${item.threadId}@${item.time}`);
 
 describe("heldRows", () => {
   it("shows the latest rows when nothing holds them", () => {

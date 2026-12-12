@@ -21,10 +21,10 @@ import { codeChangeUrl, codeRepositoryUrl } from "@/chat/code/links";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversations,
+  juniorThreads,
   juniorUsers,
 } from "@/db/schema";
-import { conversationUsageCostExpr } from "@/conversations/aggregate";
+import { threadUsageCostExpr } from "@/threads/aggregate";
 import { decodePageCursor, encodePageCursor } from "../page-cursor";
 import {
   IDLE_CHANGE_DAYS,
@@ -116,7 +116,7 @@ async function readTreeCosts(
   db: JuniorDatabase,
   conversationIds: readonly string[],
 ) {
-  const conversations = juniorConversations;
+  const conversations = juniorThreads;
   const ids = [...new Set(conversationIds)];
   const links = ids.length
     ? await db
@@ -135,7 +135,7 @@ async function readTreeCosts(
     ? await db
         .select({
           costUsd:
-            sql<number>`coalesce(sum(${conversationUsageCostExpr(conversations.usage)}), 0)`.mapWith(
+            sql<number>`coalesce(sum(${threadUsageCostExpr(conversations.usage)}), 0)`.mapWith(
               Number,
             ),
           rootId: conversations.rootConversationId,

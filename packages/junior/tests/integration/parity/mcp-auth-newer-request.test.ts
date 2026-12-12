@@ -5,7 +5,7 @@
 // dashboard message or an Event ends a dashboard Turn's wait on both.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
@@ -64,10 +64,10 @@ const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
 
 /** The dashboard's connect prompt of the Conversation, if any. */
 async function readAuthorization(fixture: Fixture, id: string) {
-  return conversationPendingMessagesReportSchema.parse(
+  return threadPendingMessagesReportSchema.parse(
     await (
       await fixture.webRequest(
-        `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
+        `/api/threads/${encodeURIComponent(id)}/queued-messages`,
         { method: "GET" },
       )
     ).json(),
@@ -75,8 +75,8 @@ async function readAuthorization(fixture: Fixture, id: string) {
 }
 
 /** A public dashboard Conversation whose Turn waits for a sign-in. */
-async function waitingWebConversation(fixture: Fixture) {
-  const accepted = await fixture.webRequest("/api/conversations", {
+async function waitingWebThread(fixture: Fixture) {
+  const accepted = await fixture.webRequest("/api/threads", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -85,8 +85,8 @@ async function waitingWebConversation(fixture: Fixture) {
       visibility: "public",
     }),
   });
-  const { conversationId } = (await accepted.json()) as {
-    conversationId: string;
+  const { threadId: conversationId } = (await accepted.json()) as {
+    threadId: string;
   };
   await fixture.drain();
   const prompt = await readAuthorization(fixture, conversationId);
@@ -183,7 +183,7 @@ describe.each(ENGINES)(
           plugins: [budgetPlugin],
         });
         fixture.model.reply(searchBudget, ANSWER, CONNECTED);
-        const { id, link } = await waitingWebConversation(fixture);
+        const { id, link } = await waitingWebThread(fixture);
 
         await fixture.webJoin(id, OTHER_WEB_VIEWER_EMAIL);
         await fixture.webMessage({
@@ -208,7 +208,7 @@ describe.each(ENGINES)(
           plugins: [budgetPlugin],
         });
         fixture.model.reply(searchBudget, "Checked.", CONNECTED);
-        const { id, link } = await waitingWebConversation(fixture);
+        const { id, link } = await waitingWebThread(fixture);
 
         await fixture.timerFires({
           conversationId: id,
@@ -237,10 +237,10 @@ describe.each(ENGINES)(
           const id = await fixture.webMessage({ text: `/eval-auth ${ASK}` });
           await fixture.drain();
           const readAuthorization = async () =>
-            conversationPendingMessagesReportSchema.parse(
+            threadPendingMessagesReportSchema.parse(
               await (
                 await fixture.webRequest(
-                  `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
+                  `/api/threads/${encodeURIComponent(id)}/queued-messages`,
                   { method: "GET" },
                 )
               ).json(),

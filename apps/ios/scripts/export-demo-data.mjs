@@ -42,12 +42,12 @@ async function call(name, args = {}) {
   return result.structuredContent;
 }
 
-async function allMessages(conversationId) {
+async function allMessages(threadId) {
   const messages = [];
   let before;
   do {
-    const page = await call("listConversationMessages", {
-      conversationId,
+    const page = await call("listThreadMessages", {
+      threadId,
       limit: 50,
       ...(before ? { before } : undefined),
     });
@@ -57,12 +57,13 @@ async function allMessages(conversationId) {
   return messages;
 }
 
-async function conversation(conversationId, listed) {
-  const state = await call("getConversation", { conversationId });
+async function conversation(threadId, listed) {
+  const state = await call("getThread", { threadId });
   if (!state) return undefined;
   return {
-    conversation: state.conversation,
-    messages: await allMessages(conversationId),
+    thread: state.thread,
+    messages: await allMessages(threadId),
+    linkedWork: state.linkedWork,
     pendingMessages: state.pendingMessages,
     authorization: state.authorization,
     listed,
@@ -70,13 +71,11 @@ async function conversation(conversationId, listed) {
 }
 
 const feed = [
-  ...(await call("searchConversations", {})).conversations,
-  ...(await call("searchConversations", { status: "archived" })).conversations,
+  ...(await call("searchThreads", {})).threads,
+  ...(await call("searchThreads", { status: "archived" })).threads,
 ]
   // Filler rows that only test paging in the UI tests.
-  .filter(
-    ({ conversationId }) => !conversationId.startsWith("internal:history-"),
-  );
+  .filter(({ threadId }) => !threadId.startsWith("internal:history-"));
 
 const { items: inboxItems } = await call("searchInboxItems", { limit: 50 });
 const automations = [];
@@ -88,12 +87,12 @@ for (let page = 1; ; page++) {
 }
 
 // Inbox items and runs can open Conversations that the feed does not list.
-const listed = new Set(feed.map(({ conversationId }) => conversationId));
+const listed = new Set(feed.map(({ threadId }) => threadId));
 const linked = new Set([
-  ...inboxItems.flatMap(({ conversationIds }) => conversationIds),
+  ...inboxItems.flatMap(({ threadIds }) => threadIds),
   ...automations.flatMap(({ automation, runs }) => [
-    automation.lastConversationId,
-    ...runs.map(({ conversationId }) => conversationId),
+    automation.lastThreadId,
+    ...runs.map(({ threadId }) => threadId),
   ]),
 ]);
 const conversations = [];
@@ -104,7 +103,12 @@ for (const id of linked) {
   if (found) conversations.push(found);
 }
 
-const data = { now: FIXTURE_NOW, conversations, inboxItems, automations };
+const data = {
+  now: FIXTURE_NOW,
+  threads: conversations,
+  inboxItems,
+  automations,
+};
 const json = JSON.stringify(data, null, 2).replaceAll(server, DEMO_ORIGIN);
 await writeFile(output, `${json}\n`);
 console.log(

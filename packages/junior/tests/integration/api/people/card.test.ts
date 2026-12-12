@@ -72,7 +72,7 @@ async function anaChange(
   },
 ) {
   await recordCodeChange(app.sql.db(), "github", {
-    conversationIds: ["slack:CPUB:1.000001"],
+    threadIds: ["slack:CPUB:1.000001"],
     ...(args.mergedAtMs ? { mergedAt: new Date(args.mergedAtMs) } : undefined),
     number: args.number,
     openedAt: new Date(args.openedAtMs),
@@ -205,14 +205,14 @@ describe("person card API", () => {
         lastActiveAt: new Date(now - HOUR_MS / 2).toISOString(),
         // Bob does not take part in the private Conversation, so it never
         // shows.
-        recentConversations: [
+        recentThreads: [
           {
-            conversationId: "slack:CPUB:1.000001",
+            threadId: "slack:CPUB:1.000001",
             lastTurnAt: new Date(now - HOUR_MS).toISOString(),
             title: "Plan the launch",
           },
           {
-            conversationId: "slack:CPUB:1.000003",
+            threadId: "slack:CPUB:1.000003",
             lastTurnAt: new Date(now - 10 * 24 * HOUR_MS).toISOString(),
             title: "Fix the old bug",
           },
@@ -241,7 +241,7 @@ describe("person card API", () => {
     const own = await (
       await cardApi(app, "ana@example.com")
     )("ana@example.com");
-    expect(own.activity.recentConversations.map((item) => item.title)).toEqual([
+    expect(own.activity.recentThreads.map((item) => item.title)).toEqual([
       "Plan the reorg",
       "Plan the launch",
       "Fix the old bug",
@@ -253,7 +253,7 @@ describe("person card API", () => {
       await cardApi(app, "bob@example.com")
     )("nobody@example.com");
     expect(card).toEqual({
-      activity: { recentConversations: [] },
+      activity: { recentThreads: [] },
       mergedChanges: [],
     });
   });

@@ -161,6 +161,7 @@ export interface GitHubPullRequestMergeState {
    * such as a sync into a long-lived branch, does not count.
    */
   baseOpen: boolean;
+  baseRefName: string;
   draft: boolean;
   /** When the head commit was made, as the time of the last push. */
   headCommittedAt?: Date;
@@ -329,6 +330,7 @@ export async function loadPullRequestMergeState(
     baseOpen:
       pull.baseRefName !== repository.defaultBranchRef?.name &&
       (pull.baseRef?.associatedPullRequests.totalCount ?? 0) > 0,
+    baseRefName: pull.baseRefName,
     draft: pull.isDraft,
     ...(headCommittedAt
       ? { headCommittedAt: new Date(headCommittedAt) }

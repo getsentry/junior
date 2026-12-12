@@ -1,5 +1,5 @@
 /**
- * Related work: open Conversations that may be about the same work, with
+ * Related work: open Threads that may be about the same work, with
  * who takes part and their open code changes. Core builds it the same way
  * for a person's first request and for plugin tools, so the agent reads
  * one shape. Keys are snake_case because the agent reads them.
@@ -13,12 +13,12 @@ export const relatedCodeChangeSchema = z.object({
   url: z.string().optional(),
 });
 
-export const relatedWorkConversationSchema = z.object({
+export const relatedWorkThreadSchema = z.object({
   conversation_id: z.string(),
   title: z.string().optional(),
   status: z.string(),
   url: z.string().optional(),
-  /** The root of a child agent, such as the Conversation a Thread is in. */
+  /** The root of a child agent, such as the Thread a Thread is in. */
   root_conversation_id: z.string().optional(),
   root_title: z.string().optional(),
   root_url: z.string().optional(),
@@ -30,7 +30,5 @@ export const relatedWorkConversationSchema = z.object({
   code_changes: z.array(relatedCodeChangeSchema),
 });
 
-/** One open Conversation that may be about the same work. */
-export type RelatedWorkConversation = z.output<
-  typeof relatedWorkConversationSchema
->;
+/** One open Thread that may be about the same work. */
+export type RelatedWorkThread = z.output<typeof relatedWorkThreadSchema>;

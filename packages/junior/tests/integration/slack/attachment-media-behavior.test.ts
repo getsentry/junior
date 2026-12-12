@@ -44,7 +44,6 @@ async function createRuntime(
     SLACK_BOT_USER_TOKEN: "",
     ...env,
   });
-  vi.resetModules();
   const app = await createFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
   return { app, ...createTestChatRuntime(app, args) };
@@ -104,7 +103,6 @@ function chunkRecordingStorage() {
 describe("Slack behavior: mixed attachment media", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    vi.resetModules();
   });
 
   it("sends images natively and gives other files a loadAttachment pointer", async () => {

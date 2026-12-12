@@ -24,8 +24,8 @@ import {
   agentTurnCostUsd,
   type AgentTurnUsage,
 } from "@/usage";
-import { withConversationEventLock } from "@/conversation-events/lock";
-import { readEventCursor } from "@/conversation-events/store";
+import { withThreadEventLock } from "@/thread-events/lock";
+import { readEventCursor } from "@/thread-events/store";
 import type { HistoryReplacement } from "@/core/history/items";
 import { appendTurnHistory, replaceAgentHistory } from "@/core/history/write";
 import type { EngineContext } from "@/core/engine-context";
@@ -535,7 +535,7 @@ export async function claimTurn(
   // Under the lock, the state before the claim is the one the claim sees.
   // Only an expired lease lets a claim take a running Turn.
   const claimed = await executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.conversationId, async () => {
       const [before] = await executor
         .db()
         .select({ state: juniorTurns.state })
@@ -569,7 +569,7 @@ export async function holdsLease(
 /** A step that adds messages to the history and goes on or ends. */
 type CommittableStep = Exclude<
   StepResult,
-  { outcome: "failed" | "failed_after_batch" | "compacted" }
+  { outcome: "failed" | "failed_after_batch" | "history_replaced" }
 >;
 
 /**
@@ -614,7 +614,7 @@ export async function commitStep(
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.conversationId, async () => {
       const next = {
         ...nextStep,
         ...(await discardedUsageUpdate({ executor }, turn, discarded)),
@@ -772,25 +772,25 @@ function opensToolBatch(step: CommittableStep): boolean {
   );
 }
 
-function compactionEventKey(turnId: string, stepSeq: number): string {
-  return `compaction:${turnId}:${stepSeq}`;
+function historyReplacementEventKey(turnId: string, stepSeq: number): string {
+  return `history_replacement:${turnId}:${stepSeq}`;
 }
 
 /**
- * Commits a compacted step in one transaction: stores `replacement` when the
- * History version is still `historyVersion`, and queues the Turn's next step.
+ * Commits a History replacement in one transaction: stores `replacement` if
+ * the History version is still `historyVersion`, and queues the next step.
  * When another replacement came first, it queues the same step again with no
  * write, as a used attempt. A superseded Turn ends instead, as at a commit.
  * Undefined, with no write, when the lease is lost.
  */
-export async function commitCompaction(
+export async function commitHistoryReplacement(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   replacement: HistoryReplacement,
   historyVersion: number,
 ): Promise<"continue" | "requeued" | "superseded" | undefined> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.conversationId, async () => {
       const cursor = await readEventCursor(executor, turn.conversationId);
       const current = cursor.historyVersion === historyVersion;
       const superseded = await isSuperseded({ executor }, turn.turnId);
@@ -823,7 +823,7 @@ export async function commitCompaction(
         await replaceAgentHistory(executor, turn.conversationId, cursor, {
           replacement,
           turnId: turn.turnId,
-          idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
+          idempotencyKey: historyReplacementEventKey(turn.turnId, turn.stepSeq),
         });
       }
       if (superseded) {
@@ -880,7 +880,7 @@ export async function releaseTurn(
   }: { discarded?: AgentTurnUsage | undefined; delayMs?: number } = {},
 ): Promise<TurnState | undefined> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, lease.conversationId, async () => {
+    withThreadEventLock(executor, lease.conversationId, async () => {
       const released = {
         ...(await discardedUsageUpdate({ executor }, lease, discarded)),
         ...LEASE_ENDED,

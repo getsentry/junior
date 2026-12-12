@@ -10,9 +10,9 @@ import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import { PULL_REQUEST_RESOURCE } from "./snooze-resources";
 
 /** One open question, and an earlier one that the viewer answered. */
-export const MOCK_QUESTION_CONVERSATION_ID = "internal:question-qa";
+export const MOCK_QUESTION_THREAD_ID = "internal:question-qa";
 /** Three open questions, so the pill says "3 questions waiting". */
-export const MOCK_QUESTIONS_CONVERSATION_ID = "internal:questions-qa";
+export const MOCK_QUESTIONS_THREAD_ID = "internal:questions-qa";
 
 /** The mock viewer, who answers and closes items. */
 export const viewer = {
@@ -37,23 +37,23 @@ export const teammate = {
 };
 
 // Fixture Conversations that the plugin asks and notices link to.
-const DEPLOY_CONVERSATION_ID = "slack:CQA777:1770014400.000500";
-const RELEASE_CONVERSATION_ID = "slack:CQA456:1770021600.000600";
-const DIGEST_CONVERSATION_ID = "scheduler:daily-ops-digest";
-const RELIABILITY_CONVERSATION_ID = "slack:CQA456:1770025200.000700";
-const SANDBOX_CONVERSATION_ID = "slack:CQA999:1770010800.000400";
+const DEPLOY_THREAD_ID = "slack:CQA777:1770014400.000500";
+const RELEASE_THREAD_ID = "slack:CQA456:1770021600.000600";
+const DIGEST_THREAD_ID = "scheduler:daily-ops-digest";
+const RELIABILITY_THREAD_ID = "slack:CQA456:1770025200.000700";
+const SANDBOX_THREAD_ID = "slack:CQA999:1770010800.000400";
 // A root and two of its Threads, so the Inbox stacks a child's items under
 // the root.
-export const SENTAUR_CONVERSATION_ID = "slack:CQA456:1770028800.000900";
+export const SENTAUR_THREAD_ID = "slack:CQA456:1770028800.000900";
 const SENTAUR_RUNS_THREAD_ID = "slack:CQA456:1770028800.000901";
 const SENTAUR_LOGS_THREAD_ID = "slack:CQA456:1770028800.000902";
 // The checkout latency Conversations: one found that p95 rose after
 // payments-v42, the other rolled it back.
-const LATENCY_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
-const ROLLBACK_CONVERSATION_ID = "slack:CQA123:1770000000.000100";
+const LATENCY_THREAD_ID = "slack:CQA123:1770003600.000200";
+const ROLLBACK_THREAD_ID = "slack:CQA123:1770000000.000100";
 // The Dashboard QA Conversation (`todos.ts`). It is not one the Lead started,
 // so its To-do for the viewer leaves the Lead's cards as they are.
-const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
+const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 const PAYMENTS_V42 = { id: "release:payments-v42", title: "payments-v42" };
 const DAY = 24 * 60;
 
@@ -101,7 +101,7 @@ export type MockItemSeed = Pick<
     /** The Thread title, for an item that a child agent added. */
     childLabel?: string;
     /** The Conversation that owns the item, unless an Automation does. */
-    conversationId?: string;
+    threadId?: string;
     createdAt: string;
     /** Linked Conversations other than the one that added the item. */
     linkedConversationIds?: string[];
@@ -125,7 +125,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       },
       body: "The canary takes about 2% of traffic.",
       closedAt: at(50),
-      conversationId: MOCK_QUESTION_CONVERSATION_ID,
+      threadId: MOCK_QUESTION_THREAD_ID,
       createdAt: at(58),
       addedByTurnId: "qa-turn-region",
       id: "qa-canary-region",
@@ -147,11 +147,11 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "The canary error rate is flat for 30 minutes.",
-      conversationId: MOCK_QUESTION_CONVERSATION_ID,
+      threadId: MOCK_QUESTION_THREAD_ID,
       createdAt: at(26),
       addedByTurnId: "qa-turn-rollout",
       id: "qa-rollout",
-      linkedConversationIds: [ROLLBACK_CONVERSATION_ID],
+      linkedConversationIds: [ROLLBACK_THREAD_ID],
       request: {
         question: "Roll out payments-v42 to every region?",
         // The related links support the suggested answer. The related
@@ -194,7 +194,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "Each window keeps the write lock for about 4 minutes.",
-      conversationId: MOCK_QUESTIONS_CONVERSATION_ID,
+      threadId: MOCK_QUESTIONS_THREAD_ID,
       createdAt: at(42),
       addedByTurnId: "qa-turn-migration",
       id: "qa-migration-window",
@@ -224,7 +224,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "Invoices and credits change shape. Refunds can wait.",
-      conversationId: MOCK_QUESTIONS_CONVERSATION_ID,
+      threadId: MOCK_QUESTIONS_THREAD_ID,
       createdAt: at(41),
       addedByTurnId: "qa-turn-migration",
       id: "qa-migration-tables",
@@ -264,7 +264,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "The dry run found 12 invoices with a negative total.",
-      conversationId: MOCK_QUESTIONS_CONVERSATION_ID,
+      threadId: MOCK_QUESTIONS_THREAD_ID,
       createdAt: at(40),
       addedByTurnId: "qa-turn-migration",
       id: "qa-migration-negative",
@@ -286,7 +286,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       // The GitHub plugin asks the opener once the pull request can merge.
       body: "#2201 is approved, and GitHub says that it can merge.\n\nhttps://github.com/getsentry/junior/pull/2201",
-      conversationId: RELEASE_CONVERSATION_ID,
+      threadId: RELEASE_THREAD_ID,
       createdAt: at(12),
       id: "qa-ready-2201",
       plugin: "github",
@@ -307,7 +307,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       // The GitHub plugin's last conflict fix of this pull request did not
       // land. Resume starts a fix and the fix count again.
       body: "#2188 conflicts with `main`, and the last fix did not land. Keep fixing tries again. Dismiss stops these asks for this pull request.",
-      conversationId: RELEASE_CONVERSATION_ID,
+      threadId: RELEASE_THREAD_ID,
       createdAt: at(40),
       id: "qa-conflict-2188",
       plugin: "github",
@@ -331,7 +331,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "GitHub asks you to review #91.\n\nhttps://github.com/getsentry/payments/pull/91",
-      conversationId: RELEASE_CONVERSATION_ID,
+      threadId: RELEASE_THREAD_ID,
       createdAt: at(89),
       id: "qa-review-91",
       plugin: "github",
@@ -351,7 +351,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       assignedToEveryone: true,
       body: "The canary deploy paused after the error budget alert. Nothing to do unless it stays paused.",
-      conversationId: DEPLOY_CONVERSATION_ID,
+      threadId: DEPLOY_THREAD_ID,
       createdAt: at(30),
       id: "qa-deploy-paused",
       kind: "notice",
@@ -360,7 +360,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "The digest skipped two alerts that fired more than 20 times today.",
-      conversationId: DIGEST_CONVERSATION_ID,
+      threadId: DIGEST_THREAD_ID,
       createdAt: at(300),
       id: "qa-digest-skipped",
       kind: "notice",
@@ -371,7 +371,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     // its Threads, so one stack holds three kinds of item.
     {
       body: "Two GoCD agents hold their lease after the canary stage failed.",
-      conversationId: SENTAUR_CONVERSATION_ID,
+      threadId: SENTAUR_THREAD_ID,
       createdAt: at(36),
       id: "qa-sentaur-restart",
       request: {
@@ -394,7 +394,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       body: "GitHub asks you to review #418.\n\nhttps://github.com/getsentry/sentaur/pull/418",
       childLabel: "Check the last ten Sentaur pipeline runs",
-      conversationId: SENTAUR_RUNS_THREAD_ID,
+      threadId: SENTAUR_RUNS_THREAD_ID,
       createdAt: at(34),
       id: "qa-sentaur-review-418",
       plugin: "github",
@@ -420,7 +420,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       body: "Agents 7 and 9 lost their lease during the last three canary stages.",
       childLabel: "Read the canary agent logs",
-      conversationId: SENTAUR_LOGS_THREAD_ID,
+      threadId: SENTAUR_LOGS_THREAD_ID,
       createdAt: at(33),
       id: "qa-sentaur-lost-agents",
       kind: "notice",
@@ -431,7 +431,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       body: "The canary stage fails on a lost agent three runs out of ten.",
       childLabel: "Check the last ten Sentaur pipeline runs",
-      conversationId: SENTAUR_RUNS_THREAD_ID,
+      threadId: SENTAUR_RUNS_THREAD_ID,
       createdAt: at(32),
       id: "qa-sentaur-pause",
       request: {
@@ -451,7 +451,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       body: "Agent 9 restarted by itself and holds no lease now.",
       childLabel: "Read the canary agent logs",
-      conversationId: SENTAUR_LOGS_THREAD_ID,
+      threadId: SENTAUR_LOGS_THREAD_ID,
       createdAt: at(31),
       id: "qa-sentaur-agent-9",
       request: {
@@ -471,7 +471,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       body: "Three canary runs failed on a lost agent this week.",
       childLabel: "Check the last ten Sentaur pipeline runs",
-      conversationId: SENTAUR_RUNS_THREAD_ID,
+      threadId: SENTAUR_RUNS_THREAD_ID,
       createdAt: at(30),
       id: "qa-sentaur-rerun",
       request: {
@@ -491,7 +491,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       assignedToEveryone: true,
       body: "Checkout p95 went from 210 ms to 890 ms after payments-v42 landed.",
-      conversationId: LATENCY_CONVERSATION_ID,
+      threadId: LATENCY_THREAD_ID,
       createdAt: at(18),
       id: "qa-p95-rose",
       kind: "notice",
@@ -502,7 +502,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     // To-do 43 of the Dashboard QA Conversation (`todos.ts`) is the viewer's.
     {
       body: "Check the preview before the deploy goes out.",
-      conversationId: DASHBOARD_QA_CONVERSATION_ID,
+      threadId: DASHBOARD_QA_ROOT_THREAD_ID,
       createdAt: at(6),
       id: "qa-todo-preview-deploy",
       // A To-do's card shows its related links, as a question's does.
@@ -521,7 +521,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       assignedToEveryone: true,
       body: "Morgan asked to hold the payments-v42 deploy until the serializer fix lands.",
-      conversationId: ROLLBACK_CONVERSATION_ID,
+      threadId: ROLLBACK_THREAD_ID,
       createdAt: at(16),
       id: "qa-hold-v42",
       kind: "notice",
@@ -533,7 +533,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       assignedToEveryone: true,
       body: "Release notes for 0.288.0 are drafted in the release PR.",
-      conversationId: RELEASE_CONVERSATION_ID,
+      threadId: RELEASE_THREAD_ID,
       createdAt: at(20),
       id: "qa-release-notes",
       kind: "notice",
@@ -542,7 +542,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "GitHub asks you to review #3052.\n\nhttps://github.com/getsentry/junior/pull/3052",
-      conversationId: SANDBOX_CONVERSATION_ID,
+      threadId: SANDBOX_THREAD_ID,
       createdAt: at(2 * DAY),
       id: "qa-review-3052",
       plugin: "github",
@@ -573,7 +573,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "**Fix the stable list order** merged into main: https://github.com/getsentry/junior/pull/3037",
-      conversationId: SANDBOX_CONVERSATION_ID,
+      threadId: SANDBOX_THREAD_ID,
       createdAt: at(3 * DAY),
       id: "qa-merged-3037",
       kind: "notice",
@@ -593,7 +593,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       assignedToEveryone: true,
       body: "The weekly reliability summary is in #project-updates.",
-      conversationId: RELIABILITY_CONVERSATION_ID,
+      threadId: RELIABILITY_THREAD_ID,
       createdAt: at(4 * DAY),
       id: "qa-reliability-weekly",
       kind: "notice",
@@ -602,7 +602,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     },
     {
       body: "p95 checkout latency is back under 600 ms for 9 days.",
-      conversationId: RELIABILITY_CONVERSATION_ID,
+      threadId: RELIABILITY_THREAD_ID,
       createdAt: at(9 * DAY),
       id: "qa-latency-alert",
       request: {
@@ -628,7 +628,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       body: "The release job failed once on a network timeout.",
       closeReason: "The next run passed, so no retry is needed.",
       closedAt: at(2 * DAY),
-      conversationId: RELEASE_CONVERSATION_ID,
+      threadId: RELEASE_THREAD_ID,
       createdAt: at(2 * DAY + 90),
       id: "qa-release-retry",
       status: "dismissed",
@@ -637,7 +637,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       body: "The on-call handoff notes for last week are in the runbook.",
       closedAt: at(12 * DAY),
-      conversationId: DEPLOY_CONVERSATION_ID,
+      threadId: DEPLOY_THREAD_ID,
       createdAt: at(13 * DAY),
       id: "qa-handoff-notes",
       kind: "notice",
@@ -647,7 +647,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
     {
       assignedToEveryone: true,
       body: "Three sandboxes rebuilt their dependency snapshot after the lockfile change.",
-      conversationId: SANDBOX_CONVERSATION_ID,
+      threadId: SANDBOX_THREAD_ID,
       createdAt: at(11 * DAY),
       id: "qa-sandbox-snapshot",
       kind: "notice",

@@ -13,7 +13,7 @@ import { buildInboxItemHeads } from "@/inbox/subject-heads";
  * to its Conversation in its own table, such as GitHub's opener rows.
  */
 export const TEST_PLUGIN_INBOX_OWNER: PluginInboxSubjectOwner = {
-  conversationId: "conversation_id",
+  threadId: "conversation_id",
   subjectId: "subject_id",
   table: "test_plugin_inbox_owners",
 };

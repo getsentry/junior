@@ -11,7 +11,7 @@ returns a result that shows the model its next step.
   can skip.
 - The model sees only the tools and arguments that can work in the current
   Turn. Each direct tool costs context in every Turn, so a tool that few
-  Conversations use waits behind tool search.
+  Threads use waits behind tool search.
 - A result tells the model what happened and what to do next. The model
   never needs a second call to check that a call worked, or to guess why it
   failed.
@@ -58,7 +58,7 @@ returns a result that shows the model its next step.
   learns only from a separate note, or from a failed call, that it cannot
   use it. This breaks "the model sees only the tools and arguments that can
   work in the current Turn".
-- Some results cut long text and add only "…", such as Conversation
+- Some results cut long text and add only "…", such as Thread
   summaries in search results. The model does not learn how much is
   missing or how to get it. This breaks "no part of a result is lost
   without notice".

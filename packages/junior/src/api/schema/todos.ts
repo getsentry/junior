@@ -6,7 +6,7 @@ const todoAssigneeSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("agent"),
-      conversationId: z.string().min(1),
+      threadId: z.string().min(1),
       name: z.string().min(1).optional(),
     })
     .strict(),
@@ -25,7 +25,7 @@ const todoAssigneeSchema = z.discriminatedUnion("kind", [
  * get the status, assignee kind, and times, but not the title, notes, or
  * names.
  */
-export const conversationTodoSchema = z
+export const threadTodoSchema = z
   .object({
     id: z.number().int().positive(),
     title: z.string().min(1).optional(),
@@ -48,14 +48,12 @@ export const conversationTodoSchema = z
   });
 
 /** The open To-dos of one Conversation, then every closed one. */
-export const conversationTodosReportSchema = z
+export const threadTodosReportSchema = z
   .object({
-    conversationId: z.string().min(1),
-    todos: z.array(conversationTodoSchema),
+    threadId: z.string().min(1),
+    todos: z.array(threadTodoSchema),
   })
   .strict();
 
-export type ConversationTodo = z.infer<typeof conversationTodoSchema>;
-export type ConversationTodosReport = z.infer<
-  typeof conversationTodosReportSchema
->;
+export type ThreadTodo = z.infer<typeof threadTodoSchema>;
+export type ThreadTodosReport = z.infer<typeof threadTodosReportSchema>;

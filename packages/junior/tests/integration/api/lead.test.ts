@@ -2,29 +2,26 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createAcpConversations } from "@/api/acp/conversations";
+import { createAcpThreads } from "@/api/acp/threads";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  acceptedConversationMessageSchema,
+  acceptedThreadMessageSchema,
   actorProfileReportSchema,
-  conversationDetailReportSchema,
-  conversationFeedSchema,
+  threadDetailReportSchema,
+  threadFeedSchema,
   spaceSchema,
 } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import {
-  createAndEnqueueConversation,
-  webActorFromUser,
-} from "@/conversations/web-input";
+import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { juniorCodeRepositories } from "@/db/schema";
-import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../../fixtures/thread-work";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const queue = createConversationWorkQueueTestAdapter();
+const queue = createThreadWorkQueueTestAdapter();
 
 function apiFor(email?: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -62,7 +59,7 @@ async function readLeadId(
 ): Promise<string> {
   const response = await app.request(spacePath(spaceId));
   expect(response.status).toBe(200);
-  return spaceSchema.parse(await response.json()).rootConversationId;
+  return spaceSchema.parse(await response.json()).rootThreadId;
 }
 
 async function postMessage(
@@ -71,7 +68,7 @@ async function postMessage(
   idempotencyKey: string,
 ): Promise<Response> {
   return await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
     {
       body: JSON.stringify({ idempotencyKey, message: "Check the deploy." }),
       headers: { "content-type": "application/json" },
@@ -106,18 +103,18 @@ describe("Lead API", () => {
     );
     expect(renamed.status).toBe(200);
     const leadDetail = await ana.request(
-      `http://localhost/api/conversations/${encodeURIComponent(leadId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(leadId)}`,
     );
     expect(
-      conversationDetailReportSchema.parse(await leadDetail.json())
-        .displayTitle,
+      threadDetailReportSchema.parse(await leadDetail.json()).displayTitle,
     ).toBe("Billing cutover");
 
     const sent = await postMessage(ana, leadId, "lead-api-ana-message");
     expect(sent.status).toBe(200);
-    expect(
-      acceptedConversationMessageSchema.parse(await sent.json()),
-    ).toMatchObject({ conversationId: leadId, status: "accepted" });
+    expect(acceptedThreadMessageSchema.parse(await sent.json())).toMatchObject({
+      threadId: leadId,
+      status: "accepted",
+    });
     // Only members message a Lead, as any root.
     expect((await postMessage(bo, leadId, "lead-api-bo-message")).status).toBe(
       403,
@@ -127,7 +124,7 @@ describe("Lead API", () => {
     const state = testApp().state;
     await state.connect();
     await expect(
-      createAcpConversations(testApp(), {
+      createAcpThreads(testApp(), {
         sql: testApp().sql,
         eventStore: testApp().stores.events,
         queue,
@@ -164,7 +161,7 @@ describe("Lead API", () => {
       metrics: { durationMs: 100, usage: { totalTokens: 1 } },
       updatedAtMs: nowMs,
     });
-    const work = await createAndEnqueueConversation(
+    const work = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(viewer),
@@ -175,20 +172,20 @@ describe("Lead API", () => {
     );
 
     const feedIds = async (query: string) =>
-      conversationFeedSchema
+      threadFeedSchema
         .parse(
           await (
-            await api.request(`http://localhost/api/conversations${query}`)
+            await api.request(`http://localhost/api/threads${query}`)
           ).json(),
         )
-        .conversations.map((conversation) => conversation.conversationId);
-    expect(await feedIds("")).toEqual([work.conversationId]);
+        .threads.map((conversation) => conversation.threadId);
+    expect(await feedIds("")).toEqual([work.threadId]);
     expect(await feedIds(`?spaceId=${spaceId}`)).toEqual([]);
     // A search finds the Space by its Lead, whose title is the Space's name.
     expect(await feedIds("?q=Release")).toEqual([leadId]);
     // A repository's search has no membership, so it leaves the Lead out.
     await recordCodeChange(testApp().sql.db(), "github", {
-      conversationIds: [leadId],
+      threadIds: [leadId],
       number: 1,
       openedAt: new Date(nowMs),
       providerId: "lead-api-lists-change",
@@ -216,8 +213,8 @@ describe("Lead API", () => {
         )
       ).json(),
     );
-    expect(
-      profile.recentConversations.map((item) => item.conversationId),
-    ).not.toContain(leadId);
+    expect(profile.recentThreads.map((item) => item.threadId)).not.toContain(
+      leadId,
+    );
   });
 });

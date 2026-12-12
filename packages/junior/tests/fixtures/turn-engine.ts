@@ -14,10 +14,10 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
-import { instructionProvenanceFor } from "@/conversations/provenance";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import { instructionProvenanceFor } from "@/threads/provenance";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
@@ -32,7 +32,7 @@ import {
 import type { StepTools, ToolDefinition } from "@/core/tool";
 import type { TurnToolsBuilder } from "@/turn-steps/consumer";
 import {
-  advanceConversation,
+  advanceThread,
   runNextStep,
   STEP_DEADLINE_BUFFER_MS,
   type AdvanceTurnOptions,
@@ -41,15 +41,15 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { readEventCursor } from "@/conversation-events/store";
+import { readEventCursor } from "@/thread-events/store";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -70,7 +70,7 @@ import {
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
 
-export const CONVERSATION_ID = "slack:C123:1718123456.000000";
+export const THREAD_ID = "slack:C123:1718123456.000000";
 // The default function duration, so one wake has the time for several steps.
 export const LEASE_MS = 300_000;
 export const MAX_ATTEMPTS = 4;
@@ -181,12 +181,12 @@ export async function startTurnEngine(
   });
   await fixture.sql
     .db()
-    .insert(juniorConversations)
-    .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+    .insert(juniorThreads)
+    .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
   const turnId: string = randomUUID();
   await fixture.sql.db().insert(juniorTurns).values({
     id: turnId,
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     state: "queued",
     priority: 0,
   });
@@ -233,7 +233,7 @@ export async function startTurnEngine(
       .insert(juniorTurnInbox)
       .values({
         id: inputId,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -274,8 +274,8 @@ export async function startTurnEngine(
         ? { captureFailure: step.captureFailure }
         : undefined),
       ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
-      ...(step.compactHistory
-        ? { compactHistory: step.compactHistory }
+      ...(step.beforeModelCall
+        ? { beforeModelCall: step.beforeModelCall }
         : undefined),
       reportStep: (facts) => stepFacts.push(facts),
     };
@@ -283,10 +283,10 @@ export async function startTurnEngine(
 
   async function advance(step: Step, leaseMs = LEASE_MS) {
     // One step is its own wake.
-    const { nextSeq } = await readEventCursor(fixture.sql, CONVERSATION_ID);
+    const { nextSeq } = await readEventCursor(fixture.sql, THREAD_ID);
     await runNextStep(
       engineCtx,
-      CONVERSATION_ID,
+      THREAD_ID,
       {
         deadlineAtMs: Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
         startSeq: nextSeq,
@@ -296,9 +296,9 @@ export async function startTurnEngine(
   }
 
   function wake(step: Step, leaseMs = LEASE_MS) {
-    return advanceConversation(
+    return advanceThread(
       { ...engineCtx, leaseMs },
-      { conversationId: CONVERSATION_ID },
+      { conversationId: THREAD_ID },
       options(step),
     );
   }
@@ -337,11 +337,11 @@ export function messageTurnId(payload: unknown): string | undefined {
 }
 
 async function loadMessages(app: AppContext, fixture: LocalJuniorSqlFixture) {
-  const events = await createSqlConversationEventStore(
+  const events = await createSqlThreadEventStore(
     fixture.sql,
     app.state,
-  ).loadCurrentHistory(CONVERSATION_ID);
-  return projectConversationEvents(events).messages;
+  ).loadCurrentHistory(THREAD_ID);
+  return projectThreadEvents(events).messages;
 }
 
 /** Formats an input as an instruction of the test Actor with its text. */

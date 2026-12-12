@@ -1,0 +1,509 @@
+import { eq } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { artifactFileKey } from "@/artifacts/upload";
+import { readThreadDetail } from "@/threads/detail";
+import {
+  juniorArtifactPreviews,
+  juniorArtifacts,
+  juniorArtifactVersions,
+} from "@/db/schema/artifacts";
+import { juniorUsers } from "@/db/schema/users";
+import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
+import { useAppContext } from "../fixtures/app-context";
+import { createEngineFixture } from "../fixtures/engine";
+import { testViewer } from "../fixtures/user";
+
+// The artifact tools in a real Turn. The Sandbox is a temp directory, its
+// checkout pushes to a bare repository there through `insteadOf`, and
+// `pnpm build:publish` is a package script that writes two files.
+
+const testApp = useAppContext();
+
+const THREAD_TS = "1712345.000200";
+const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
+const REPOSITORY = "https://git.example.com/acme/artifacts";
+// The scp form of REPOSITORY, in other case, which still matches it.
+const ORIGIN = "git@git.example.com:Acme/Artifacts.git";
+/** The engine fixture's web viewer. */
+const VIEWER = "alice@example.com";
+
+type Args = Record<string, unknown>;
+
+/** A step that calls a tool, with arguments that can read the request. */
+function call(name: string, args: Args | ((prompt: AgentPrompt) => Args)) {
+  return {
+    text: "",
+    toolCalls: [{ name, arguments: args }],
+  } satisfies AgentStep;
+}
+
+/** A step that calls a catalog tool through `executeTool`. */
+function catalogCall(name: string, args: () => Args): AgentStep {
+  return call("executeTool", () => ({ tool_name: name, arguments: args() }));
+}
+
+/** The value that the newest tool result returned, as JSON. */
+function lastResult(prompt: AgentPrompt): Record<string, unknown> {
+  const content = prompt.messages.at(-1)?.content;
+  const block = Array.isArray(content)
+    ? content.find((part) => part["type"] === "tool_result")
+    : undefined;
+  return JSON.parse(String(block?.["content"]));
+}
+
+/** Tool results that the model read after the first step, in order. */
+function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
+  return prompts.slice(1).flatMap((prompt) => {
+    const content = prompt.messages.at(-1)?.content;
+    if (!Array.isArray(content)) return [];
+    return content.flatMap((block) =>
+      block["type"] === "tool_result" ? [block["content"]] : [],
+    );
+  });
+}
+
+// A checkout of artifact/<slug> with one commit, pushed or not.
+function checkoutScript(slug: string, push: boolean, origin = ORIGIN): string {
+  const branch = `artifact/${slug}`;
+  const build =
+    "mkdir -p dist/assets && echo '<title>Ingest latency</title><h1>hi</h1>' > dist/index.html && echo 'run()' > dist/assets/index-1a2b.js";
+  return [
+    "set -e",
+    "git init -q --bare /vercel/sandbox/origin.git",
+    `git init -q -b ${branch} ${CHECKOUT}`,
+    `cd ${CHECKOUT}`,
+    "git config user.email ada@example.com && git config user.name Ada",
+    `mkdir -p artifacts/${slug} && echo page > artifacts/${slug}/main.tsx`,
+    "cat > package.json <<'JSON'",
+    JSON.stringify({
+      private: true,
+      scripts: { "build:publish": build, "dev:preview": "node dev-server.cjs" },
+    }),
+    "JSON",
+    "echo dist > .gitignore",
+    "git add -A && git commit -qm init",
+    `git remote add origin ${origin}`,
+    // A variable, so the sandbox path in the config key maps too.
+    "bare=/vercel/sandbox/origin.git",
+    `git config "url.$bare.insteadOf" ${origin}`,
+    ...(push ? [`git push -q origin HEAD:${branch}`] : []),
+  ].join("\n");
+}
+
+describe("artifact tools", { timeout: 60_000 }, () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function createFixture() {
+    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
+    vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
+    vi.stubEnv("JUNIOR_ARTIFACTS_REPOSITORY", REPOSITORY);
+    return await createEngineFixture({ engine: "core" });
+  }
+
+  it("creates, publishes, and unpublishes an artifact", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency!" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, true) };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      catalogCall("unpublishArtifact", () => ({ slug: created })),
+      "Done.",
+    );
+
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    expect(created).toMatch(/^ingest-latency-[a-z0-9]{4}$/);
+    const results = toolResults(fixture.model.agentPrompts()).map((result) =>
+      typeof result === "string" ? JSON.parse(result) : result,
+    );
+    const [first, , published, unpublished] = results;
+    expect(first).toEqual({
+      branch: `artifact/${created}`,
+      directory: `artifacts/${created}`,
+      repository: REPOSITORY,
+      slug: created,
+      url: `https://${created}.artifacts.test/`,
+    });
+    expect(published).toEqual({
+      commit_sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+      files: 2,
+      // The card takes its title from the page.
+      objectCards: [
+        expect.objectContaining({
+          key: `artifact:${created}`,
+          objectType: "web_page",
+          plugin: "junior",
+          subject: { id: created, kind: "artifact" },
+          title: "Ingest latency",
+          url: `https://${created}.artifacts.test/`,
+        }),
+      ],
+      slug: created,
+      url: `https://${created}.artifacts.test/`,
+    });
+    expect(unpublished).toEqual({ published: false, slug: created });
+
+    const db = testApp().sql.db();
+    const [artifact] = await db
+      .select()
+      .from(juniorArtifacts)
+      .where(eq(juniorArtifacts.slug, created));
+    expect(artifact?.ownerUserId).toEqual(expect.any(String));
+    const versions = await db
+      .select()
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(versions).toEqual([
+      expect.objectContaining({
+        commitSha: published.commit_sha,
+        published: false,
+      }),
+    ]);
+    const index = versions[0]!.manifest["index.html"]!;
+    const stored = await fixture.attachmentStorage.get(
+      artifactFileKey(created, index.sha256),
+    );
+    expect(await new Response(stored).text()).toBe(
+      "<title>Ingest latency</title><h1>hi</h1>\n",
+    );
+  });
+
+  it("lets a person in the Thread pick the published version, and only the owner unpublish", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, true) };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      call("bash", () => ({
+        command: [
+          `cd ${CHECKOUT}`,
+          `echo two > artifacts/${created}/main.tsx`,
+          `git commit -qam "Add the chart" && git push -q origin HEAD:artifact/${created}`,
+        ].join(" && "),
+      })),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const db = testApp().sql.db();
+    const conversationId = fixture.conversationId(THREAD_TS);
+    await db.insert(juniorArtifactPreviews).values({
+      conversationId,
+      sandboxId: "sbx-1",
+      slug: created,
+      updatedAt: new Date(),
+      upstreamUrl: "https://sb-1.vercel.run",
+    });
+    await fixture.webJoin(conversationId);
+    const base = `/api/artifacts/${created}`;
+    const post = (path: string) =>
+      fixture.dashboardRequest(VIEWER, `${base}${path}`, { method: "POST" });
+
+    const listed = await (
+      await fixture.dashboardRequest(VIEWER, `${base}/versions`)
+    ).json();
+    const [second, first] = listed.versions;
+    expect(listed).toEqual({
+      canUnpublish: false,
+      versions: [
+        {
+          commitSha: expect.stringMatching(/^[0-9a-f]{40}$/),
+          createdAt: expect.any(String),
+          message: "Add the chart",
+          published: true,
+          url: expect.any(String),
+        },
+        expect.objectContaining({ message: "init", published: false }),
+      ],
+    });
+    expect(first.url).toBe(
+      `https://${first.commitSha.slice(0, 7)}--${created}.artifacts.test/`,
+    );
+    const restored = await post(`/versions/${first.commitSha}/publish`);
+    expect(await restored.json()).toEqual({
+      publishedCommitSha: first.commitSha,
+    });
+    const published = await db
+      .select({
+        commitSha: juniorArtifactVersions.commitSha,
+        published: juniorArtifactVersions.published,
+      })
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(published).toEqual(
+      expect.arrayContaining([
+        { commitSha: first.commitSha, published: true },
+        { commitSha: second.commitSha, published: false },
+      ]),
+    );
+    // A commit that was never published has no saved version.
+    await expect(post(`/versions/${"c".repeat(40)}/publish`)).rejects.toThrow(
+      /returned 409/,
+    );
+
+    await expect(post("/unpublish")).rejects.toThrow(/returned 403/);
+    const [viewer] = await db
+      .select({ id: juniorUsers.id })
+      .from(juniorUsers)
+      .where(eq(juniorUsers.primaryEmailNormalized, VIEWER));
+    await db
+      .update(juniorArtifacts)
+      .set({ ownerUserId: viewer!.id })
+      .where(eq(juniorArtifacts.slug, created));
+    expect(await (await post("/unpublish")).json()).toEqual({
+      publishedCommitSha: null,
+    });
+  });
+
+  it("starts a dev preview of the checkout, and a viewer starts it again", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    // A dev server that answers only with the preview's secret, like
+    // junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
+    // It also needs the dashboard origin that its comment script talks to.
+    const devServer = [
+      "const http = require('node:http');",
+      "http.createServer((req, res) => {",
+      "  const ok = req.headers['x-junior-preview-secret'] === process.env.JUNIOR_PREVIEW_SECRET",
+      "    && process.env.JUNIOR_DASHBOARD_ORIGIN === 'https://junior.example.com';",
+      "  res.statusCode = ok ? 200 : 403;",
+      "  res.end(process.env.JUNIOR_PREVIEW_HOST);",
+      "}).listen(5173, '127.0.0.1');",
+      "setTimeout(() => process.exit(0), 30000).unref();",
+    ].join("\n");
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return {
+          command: [
+            checkoutScript(created, false),
+            // Not committed: the preview shows the checkout as it is.
+            `echo '<title>Ingest latency dev</title>' > artifacts/${created}/index.html`,
+            "cat > dev-server.cjs <<'JS'",
+            devServer,
+            "JS",
+          ].join("\n"),
+        };
+      }),
+      catalogCall("openArtifactPreview", () => ({
+        slug: created,
+        path: CHECKOUT,
+      })),
+      call("bash", () => ({
+        command:
+          'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
+      })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts()).map((result) =>
+      typeof result === "string" ? JSON.parse(result) : result,
+    );
+    expect(results[2]).toEqual({
+      // The card, which the dashboard opens beside the Conversation, takes
+      // its title from the checkout's page.
+      objectCards: [
+        expect.objectContaining({
+          key: `artifact-preview:${created}`,
+          subject: { id: created, kind: "artifact_preview" },
+          title: "Ingest latency dev",
+          url: `https://dev--${created}.artifacts.test/`,
+        }),
+      ],
+      slug: created,
+      url: `https://dev--${created}.artifacts.test/`,
+    });
+    const [preview] = await testApp()
+      .sql.db()
+      .select()
+      .from(juniorArtifactPreviews)
+      .where(eq(juniorArtifactPreviews.slug, created));
+    // The server answered only because it got the secret and the origin.
+    expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
+    expect(preview?.checkoutPath).toBe(CHECKOUT);
+
+    // The Turn stopped the server. A viewer starts it again with no Turn.
+    await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    const detail = await readThreadDetail(
+      testApp(),
+      fixture.conversationId(THREAD_TS),
+      { viewer: testViewer(VIEWER) },
+    );
+    expect(detail?.annotations).toContainEqual(
+      expect.objectContaining({
+        key: `artifact-preview:${created}`,
+        subject: { id: created, kind: "artifact_preview" },
+      }),
+    );
+    const path = `/api/artifacts/${created}/preview`;
+    const status = async () =>
+      await (await fixture.dashboardRequest(VIEWER, path)).json();
+    expect(await status()).toEqual({ status: "stopped" });
+    const start = await fixture.dashboardRequest(VIEWER, `${path}/start`, {
+      method: "POST",
+    });
+    expect(await start.json()).toEqual({ status: "starting" });
+    await expect
+      .poll(status, { timeout: 15_000 })
+      .toEqual({ status: "running" });
+    // A start while it runs leaves it running.
+    const again = await fixture.dashboardRequest(VIEWER, `${path}/start`, {
+      method: "POST",
+    });
+    expect(await again.json()).toEqual({ status: "running" });
+  });
+
+  it("shows the dev server's output when it does not start", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, false) };
+      }),
+      catalogCall("openArtifactPreview", () => ({
+        slug: created,
+        path: CHECKOUT,
+      })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[2])).toContain("The dev server did not start.");
+    expect(String(results[2])).toContain("dev-server.cjs");
+    const previews = await testApp()
+      .sql.db()
+      .select()
+      .from(juniorArtifactPreviews)
+      .where(eq(juniorArtifactPreviews.slug, created));
+    expect(previews).toEqual([]);
+  });
+
+  it("refuses a commit that is not pushed", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, false) };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[2])).toContain(
+      `artifact/${created} on origin is not at HEAD`,
+    );
+  });
+
+  it("refuses a checkout of another repository", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return {
+          command: checkoutScript(
+            created,
+            false,
+            "https://x-access-token:secret@git.example.com/acme/other.git",
+          ),
+        };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[2])).toBe(
+      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, check out artifact/${created}, and call this tool from there.`,
+    );
+  });
+
+  it("refuses a commit older than the published one", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    // Publish a second commit, then move the branch back to the first.
+    const rollBack = () =>
+      [
+        `cd ${CHECKOUT}`,
+        "git reset -q --hard HEAD~1",
+        `git push -q -f origin HEAD:artifact/${created}`,
+      ].join(" && ");
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return {
+          command: [
+            checkoutScript(created, true),
+            `echo two > artifacts/${created}/main.tsx`,
+            `git commit -qam two && git push -q origin HEAD:artifact/${created}`,
+          ].join("\n"),
+        };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      call("bash", () => ({ command: rollBack() })),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results.at(-1))).toBe(
+      `A newer commit of artifact/${created} is published. Fetch and merge origin/artifact/${created}, push, then publish again.`,
+    );
+    const versions = await testApp()
+      .sql.db()
+      .select({ published: juniorArtifactVersions.published })
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(versions).toEqual([{ published: true }]);
+  });
+
+  it("lets only the owner unpublish", async () => {
+    const fixture = await createFixture();
+    // An imported artifact, whose owner nobody verified.
+    await testApp()
+      .sql.db()
+      .insert(juniorArtifacts)
+      .values({ createdAt: new Date(), slug: "imported-a1b2" });
+    fixture.model.reply(
+      catalogCall("unpublishArtifact", () => ({ slug: "imported-a1b2" })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Unpublish it.", ts: THREAD_TS });
+    await fixture.drain();
+
+    expect(toolResults(fixture.model.agentPrompts())).toEqual([
+      "Only the owner of artifact imported-a1b2 can unpublish it. Ask them to.",
+    ]);
+  });
+});

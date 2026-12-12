@@ -9,16 +9,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/conversations/kind-behavior";
-import { recordConversationParticipant } from "@/conversations/sql/participants";
+import { turnBehavior } from "@/threads/kind-behavior";
+import { recordThreadParticipant } from "@/threads/sql/participants";
 import { patchConfig } from "../fixtures/config";
 import { actOnInboxItem } from "@/inbox/actions";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import type { InboxItemPayload } from "@/api/schema";
 import {
-  juniorConversationAnnotations,
-  juniorConversations,
+  juniorThreadAnnotations,
+  juniorThreads,
   juniorDestinations,
   juniorIdentities,
   juniorInboxItemAssignees,
@@ -26,13 +26,13 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import {
-  prepareSlackParentConversation,
+  prepareSlackParentThread,
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
-import { seedConversation } from "../fixtures/conversation-retention";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
+import { seedThread } from "../fixtures/thread-retention";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
@@ -80,7 +80,7 @@ async function createIssue(context: AppContext): Promise<string> {
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async ({ request }) => {
@@ -210,9 +210,9 @@ async function inboxOf(
 }
 
 /** Make the issue's Conversation and its Destination private. */
-async function makeConversationPrivate(app: AppContext): Promise<void> {
+async function makeThreadPrivate(app: AppContext): Promise<void> {
   await app.sql.db().update(juniorDestinations).set({ visibility: "private" });
-  await app.sql.db().update(juniorConversations).set({ visibility: "private" });
+  await app.sql.db().update(juniorThreads).set({ visibility: "private" });
 }
 
 describe("the Inbox item of an issue that Junior created", () => {
@@ -250,7 +250,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       linked: { handle: "sam", provider: "github", subjectId: "2003" },
       slackUserId: "U_SAM",
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     // Only the people in the issue's Conversation can be on its item.
     const people = await appContext.sql
       .db()
@@ -260,10 +260,10 @@ describe("the Inbox item of an issue that Junior created", () => {
         inArray(juniorIdentities.providerSubjectId, [person.userId, "U_SAM"]),
       );
     for (const identity of people) {
-      await recordConversationParticipant(appContext.sql, {
+      await recordThreadParticipant(appContext.sql, {
         actorIdentityId: identity.id,
         atMs: Date.now(),
-        conversationId: slackParentConversationId,
+        conversationId: slackParentThreadId,
       });
     }
     // The footer that links the issue to its Conversation needs a
@@ -287,13 +287,13 @@ describe("the Inbox item of an issue that Junior created", () => {
       const body = await createIssue(configured);
       // Another Conversation attached a link to the issue before the card
       // was saved. A link does not make that Conversation the item's owner.
-      await seedConversation(configured.sql, {
+      await seedThread(configured.sql, {
         conversationId: "slack:C999:1.0001",
         lastActivityAtMs: Date.now(),
       });
       await configured.sql
         .db()
-        .insert(juniorConversationAnnotations)
+        .insert(juniorThreadAnnotations)
         .values({
           annotation: { key: "getsentry/junior#4254", kind: "resource_link" },
           conversationId: "slack:C999:1.0001",
@@ -429,7 +429,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       // issue with no item, and GitHub gets no failure to retry.
       await configured.sql
         .db()
-        .update(juniorConversationAnnotations)
+        .update(juniorThreadAnnotations)
         .set({
           annotation: {
             key: "getsentry/junior#4254",
@@ -438,9 +438,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           },
           kind: "object",
         })
-        .where(
-          eq(juniorConversationAnnotations.conversationId, "slack:C999:1.0001"),
-        );
+        .where(eq(juniorThreadAnnotations.conversationId, "slack:C999:1.0001"));
       await sendGitHubWebhook(
         "issues",
         issueEvent(body, "assigned", ["pat"], { assignee: { login: "pat" } }),
@@ -465,18 +463,18 @@ describe("the Inbox item of an issue that Junior created", () => {
       linked: { handle: "out", provider: "github", subjectId: "2004" },
       slackUserId: "U_OUT",
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     const [creator] = await appContext.sql
       .db()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(appContext.sql, {
+    await recordThreadParticipant(appContext.sql, {
       actorIdentityId: creator!.id,
       atMs: Date.now(),
-      conversationId: slackParentConversationId,
+      conversationId: slackParentThreadId,
     });
-    await makeConversationPrivate(appContext);
+    await makeThreadPrivate(appContext);
     const configured = patchConfig(appContext, {
       dashboard: { baseURL: "https://junior.example.com" },
     });
@@ -522,7 +520,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       );
       expect(card).toMatchObject({
         canAct: true,
-        conversationIds: [],
+        threadIds: [],
         body: expect.stringContaining(ISSUE_URL),
         subject: {
           kind: "github:issue",
@@ -553,7 +551,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       await actOnInboxItem(configured, {
         action: "dismiss",
         delivery: {
-          queue: createConversationWorkQueueTestAdapter(),
+          queue: createThreadWorkQueueTestAdapter(),
           show: async () => {},
         },
         firstCloseOnly: true,

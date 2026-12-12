@@ -69,11 +69,11 @@ Prefer high-fidelity behavior coverage when it is stable.
 - Use a named fault from the shared harness. Mark each use with an
   `Injected fault:` comment.
 - Killed worker (function timeout, OOM, deploy): fake `setInterval`, call
-  `killWorker()` from `createConversationWorkHarness`, then
+  `killWorker()` from `createThreadWorkHarness`, then
   `runHeartbeatAfterLeasesExpire()`. Do not take the lease through store
   calls.
 - Host request near its deadline: call `processNearRequestDeadline()` from
-  `createConversationWorkHarness`. It runs one wake in a host request with
+  `createThreadWorkHarness`. It runs one wake in a host request with
   the time left that you give.
 - An error thrown by the agent runner is a failure that the worker catches.
   It is not a killed worker.
@@ -97,8 +97,8 @@ Prefer high-fidelity behavior coverage when it is stable.
   accessibility state, request or response shape, auth gating, or a realistic
   failure path.
 - Browser and mobile E2E cover critical journeys only, one representative
-  path each. They are not a catalog of states. The iOS app's UI tests live in
-  `apps/ios/JuniorUITests/README.md`.
+  path each. They are not a catalog of states. The iOS app has no UI journey
+  tests: test its logic in `apps/ios/Packages/JuniorKit`.
 - Assert the outcome the journey names. Do not fail on unrelated console or
   page errors.
 - Do not assert CSS classes, DOM tag counts, markup, pixel geometry, size, or

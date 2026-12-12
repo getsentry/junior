@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackDestination, User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
-import type { ConversationSourceTask } from "@/conversations/schema/conversation";
+import type { ThreadSourceTask } from "@/threads/schema/thread";
 import type {
   AutomationExecutionList,
   AutomationExecutionStatusDay,
@@ -27,7 +27,7 @@ import { fallbackShortTitle } from "@/chat/services/short-title";
 import { automationTaskDescription, automationTaskSchema } from "./task";
 import {
   emptyAutomationRunWindows,
-  readAutomationExecutionByConversationId,
+  readAutomationExecutionByThreadId,
   readAutomationExecutions,
   readAutomationExecutionStatusDays,
   readAutomationExecutionStatusHours,
@@ -45,7 +45,7 @@ import {
   readUserAvatarUrls,
 } from "@/chat/identities/avatar";
 import {
-  getDispatchIdForConversation,
+  getDispatchIdForThread,
   getDispatchInputMessageId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
@@ -259,7 +259,7 @@ function rowStatsFields(stats: AutomationRowStats | undefined) {
   return {
     lastRunStatus: stats?.lastRunStatus,
     ...(stats?.lastConversationId
-      ? { lastConversationId: stats.lastConversationId }
+      ? { lastThreadId: stats.lastConversationId }
       : undefined),
     ...(stats?.lastExecutedAtMs
       ? { lastRunAt: new Date(stats.lastExecutedAtMs).toISOString() }
@@ -908,7 +908,7 @@ async function readRunCredential(
     slackUserId: string;
     userName?: string | undefined;
   },
-): Promise<Pick<ConversationSourceTask, "credentialMode" | "credentialUser">> {
+): Promise<Pick<ThreadSourceTask, "credentialMode" | "credentialUser">> {
   if (!dispatchId) return {};
   const dispatch = await getDispatchRecord(app, dispatchId);
   if (!dispatch) return {};
@@ -924,18 +924,18 @@ async function readRunCredential(
 }
 
 /** Resolve the source task for one conversation when an Automation run links it. */
-export async function readConversationSourceTask(
+export async function readThreadSourceTask(
   app: Pick<AppContext, "sql" | "state">,
   args: {
     conversationId: string;
     viewer?: User;
   },
-): Promise<ConversationSourceTask | undefined> {
-  const execution = await readAutomationExecutionByConversationId(app, {
+): Promise<ThreadSourceTask | undefined> {
+  const execution = await readAutomationExecutionByThreadId(app, {
     conversationId: args.conversationId,
   });
   if (!execution) return undefined;
-  const dispatchId = getDispatchIdForConversation(args.conversationId);
+  const dispatchId = getDispatchIdForThread(args.conversationId);
   const base = {
     kind: execution.kind,
     ...(dispatchId

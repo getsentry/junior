@@ -2,8 +2,8 @@ import JuniorAutomations
 import JuniorComponents
 import JuniorConversations
 import JuniorInbox
-import JuniorSettings
 import JuniorState
+import Sentry
 import SwiftUI
 
 /// The screen for a route, pushed or open beside the list.
@@ -18,9 +18,9 @@ struct RouteScreen: View {
       case .conversation(let id): ConversationScreen(conversationId: id)
       case .inboxItem(let id): InboxItemScreen(itemId: id)
       case .automation(let id): AutomationScreen(automationId: id)
-      case .settings: SettingsScreen()
       }
     }
+    .sentryTrace(screenName)
     .environment(\.splitColumn, column)
     .environment(\.showsSystemBack, showsSystemBack)
     // With vertical bars, the system Back replaces the header's. Its item
@@ -36,9 +36,16 @@ struct RouteScreen: View {
     .background(SwipeBackEnabler().frame(width: 0, height: 0))
   }
 
-  /// Every route but Settings, a drawer place, has a Back header.
+  /// The name of the screen's load transaction in Sentry.
+  private var screenName: String {
+    switch route {
+    case .conversation: "Conversation"
+    case .inboxItem: "Inbox item"
+    case .automation: "Automation"
+    }
+  }
+
   private var showsSystemBack: Bool {
-    if case .settings = route { return false }
-    return verticalBarEdge != nil && column != .detailRoot
+    verticalBarEdge != nil && column != .detailRoot
   }
 }

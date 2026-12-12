@@ -12,7 +12,7 @@ declare global {
 }
 
 // The page shell starts the first read of a Conversation or Inbox page before
-// this module loads (see `conversationOpenScript` and `inboxOpenScript`).
+// this module loads (see `threadOpenScript` and `inboxOpenScript`).
 // The first request for the same path takes it, once, so later reads see
 // fresh data.
 function takeEarlyResponse(path: string): Promise<Response> | undefined {

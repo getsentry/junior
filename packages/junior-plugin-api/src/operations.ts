@@ -10,15 +10,15 @@ import type {
 import { nonBlankStringSchema } from "./schemas";
 import type { PluginReadState, PluginState } from "./state";
 import type { EventPublisher } from "./events";
-import type { PluginConversationAnnotations } from "./annotations";
+import type { PluginThreadAnnotations } from "./annotations";
 import type {
-  PluginConversationEventReader,
-  PluginConversationEventStats,
-} from "./conversation-events";
+  PluginThreadEventReader,
+  PluginThreadEventStats,
+} from "./thread-events";
 import type { PluginCodeChanges } from "./code";
-import type { PluginConversationChanges } from "./conversation-changes";
+import type { PluginThreadChanges } from "./thread-changes";
 import type { PluginHttpCache } from "./http-cache";
-import type { PluginConversationInboxItems } from "./inbox-items";
+import type { PluginThreadInboxItems } from "./inbox-items";
 import type { PluginTaskStarter } from "./tasks";
 
 /** People that a plugin reads outside a Turn. */
@@ -47,26 +47,26 @@ export interface HeartbeatHookContext extends PluginContext {
     dispatch(options: DispatchOptions): Promise<DispatchResult>;
     get(id: string): Promise<Dispatch | undefined>;
     /**
-     * Start a public Conversation for one person. Each call counts toward the
+     * Start a public Thread for one person. Each call counts toward the
      * dispatch limit of this heartbeat. See the route context version.
      */
     dispatchForIdentity(
       options: IdentityDispatchOptions,
     ): Promise<IdentityDispatchResult>;
   };
-  /** Conversation annotations, as from a plugin route. */
-  annotations: PluginConversationAnnotations;
+  /** Thread annotations, as from a plugin route. */
+  annotations: PluginThreadAnnotations;
   /** Junior's native code index, as from a plugin route. */
   codeChanges: PluginCodeChanges;
   /** Annotation and Inbox item changes in one write, as from a plugin route. */
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   /** Host embedder bound to the configured embedding model. */
   embedder: PluginEmbedder;
   /** Publish events, as from a plugin route. */
   events: EventPublisher;
   nowMs: number;
   /** Inbox items, as from a plugin route. */
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   state: PluginState;
   /** People, as from a plugin route. */
   users: PluginUsers;
@@ -82,31 +82,31 @@ export interface UnfinishedWorkHookContext extends PluginContext {
   /** Junior's native code index, as from a plugin route. */
   codeChanges: PluginCodeChanges;
   /**
-   * Bounded conversation candidates selected by the host, with the child
-   * conversations of candidate roots. Work in a child counts for its root.
+   * Bounded Thread candidates selected by the host, with the child
+   * Threads of candidate roots. Work in a child counts for its root.
    */
-  conversationIds: string[];
+  threadIds: string[];
 }
 
 export interface UnfinishedWorkResult {
-  /** Candidate conversations that have plugin-owned work to finish. */
-  conversationIds: string[];
+  /** Candidate Threads that have plugin-owned work to finish. */
+  threadIds: string[];
   /**
-   * Candidate conversations that have any associated plugin-owned work,
+   * Candidate Threads that have any associated plugin-owned work,
    * finished or unfinished. Omit when the plugin cannot distinguish assignment.
    *
    * The host uses this with unfinished work and finish times to set feed
    * `isPriority`. Finished assigned work stays out of Priority unless the
-   * conversation has activity after the finish time.
+   * Thread has activity after the finish time.
    */
-  assignedConversationIds?: string[];
+  assignedThreadIds?: string[];
   /**
-   * Latest time when all known work finished, keyed by conversation id.
-   * ISO-8601 timestamps. Used with conversation activity to decide whether
+   * Latest time when all known work finished, keyed by Thread id.
+   * ISO-8601 timestamps. Used with Thread activity to decide whether
    * finished work still belongs in Priority, and whether auto-archive may
-   * archive the conversation for users who turned it on.
+   * archive the Thread for users who turned it on.
    */
-  finishedWorkAtByConversationId?: Record<string, string>;
+  finishedWorkAtByThreadId?: Record<string, string>;
 }
 
 export type PluginOperationalTone = "danger" | "good" | "neutral" | "warning";
@@ -172,7 +172,7 @@ export interface PluginOperationalReport extends PluginOperationalReportContent 
 }
 
 export interface OperationalReportHookContext extends PluginContext {
-  eventStats: PluginConversationEventStats;
+  eventStats: PluginThreadEventStats;
   nowMs: number;
   state: PluginReadState;
 }
@@ -218,7 +218,7 @@ export type PluginRouteApp = {
 export interface RouteRegistrationHookContext extends PluginContext {
   agent: {
     /**
-     * Start a public Conversation for one person, as if they sent `input` from
+     * Start a public Thread for one person, as if they sent `input` from
      * the dashboard. It has no Slack Destination. Core starts work only when
      * the person maps to exactly one current Slack member on the allowed
      * domains: through an Identity of this plugin's provider that the OAuth
@@ -230,17 +230,17 @@ export interface RouteRegistrationHookContext extends PluginContext {
       options: IdentityDispatchOptions,
     ): Promise<IdentityDispatchResult>;
   };
-  annotations: PluginConversationAnnotations;
+  annotations: PluginThreadAnnotations;
   /** Provider-neutral boundary for Junior's native code index. */
   codeChanges: PluginCodeChanges;
   /** Annotation and Inbox item changes that readers must see together. */
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   /** Core-owned delivery boundary for provider webhook events. */
   events: EventPublisher;
   /** Junior's HTTP cache, for reads with a token that the plugin minted. */
   httpCache: PluginHttpCache;
   /** Inbox items that the plugin adds and closes from its events. */
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /** Plugin-namespaced state, the same as in heartbeats. */
   state: PluginState;
   /**
@@ -252,8 +252,8 @@ export interface RouteRegistrationHookContext extends PluginContext {
 }
 
 export interface ApiRouteRegistrationHookContext extends PluginContext {
-  conversationEvents: PluginConversationEventReader;
-  eventStats: PluginConversationEventStats;
+  threadEvents: PluginThreadEventReader;
+  eventStats: PluginThreadEventStats;
   users: {
     /** Resolve or create the canonical user for one verified email. */
     resolve(email: string): Promise<User | undefined>;
@@ -289,5 +289,5 @@ export interface SlackConversationLink {
 }
 
 export interface SlackConversationLinkHookContext extends PluginContext {
-  conversationId: string;
+  threadId: string;
 }

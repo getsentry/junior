@@ -1,8 +1,8 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import {
-  isConversationWorkDone,
-  listConversationWork,
+  isThreadWorkDone,
+  listThreadWork,
   listUnfinishedWork,
 } from "@/chat/plugins/unfinished-work";
 import { createTestAppContext } from "../../fixtures/app-context";
@@ -23,13 +23,13 @@ describe("plugin unfinished work", () => {
           hooks: {
             unfinishedWork() {
               return {
-                assignedConversationIds: [
+                assignedThreadIds: [
                   "conversation-a",
                   "conversation-finished",
                   "not-a-candidate",
                 ],
-                conversationIds: ["conversation-a", "not-a-candidate"],
-                finishedWorkAtByConversationId: {
+                threadIds: ["conversation-a", "not-a-candidate"],
+                finishedWorkAtByThreadId: {
                   "conversation-finished": "2026-08-03T11:30:00.000Z",
                   "not-a-candidate": "2026-08-03T12:00:00.000Z",
                 },
@@ -45,7 +45,7 @@ describe("plugin unfinished work", () => {
           },
           hooks: {
             unfinishedWork() {
-              return { conversationIds: ["conversation-b", "conversation-a"] };
+              return { threadIds: ["conversation-b", "conversation-a"] };
             },
           },
         }),
@@ -53,7 +53,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork(app, [
+      listThreadWork(app, [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -93,8 +93,8 @@ describe("plugin unfinished work", () => {
           hooks: {
             unfinishedWork() {
               return {
-                assignedConversationIds: ["conversation-a", "conversation-c"],
-                conversationIds: ["conversation-a"],
+                assignedThreadIds: ["conversation-a", "conversation-c"],
+                threadIds: ["conversation-a"],
               };
             },
           },
@@ -115,7 +115,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork(app, [
+      listThreadWork(app, [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -134,13 +134,13 @@ const cutoffMs = Date.parse("2026-01-02T00:00:00.000Z");
 describe("isConversationWorkDone", () => {
   it("requires finished assigned work before the cutoff", () => {
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         { assignedWork: true, finishedWorkAt: "2026-01-01T00:00:00.000Z" },
         cutoffMs,
       ),
     ).toBe(true);
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         {
           assignedWork: true,
           finishedWorkAt: "2026-01-01T00:00:00.000Z",
@@ -150,7 +150,7 @@ describe("isConversationWorkDone", () => {
       ),
     ).toBe(false);
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         { assignedWork: true, finishedWorkAt: "2026-01-03T00:00:00.000Z" },
         cutoffMs,
       ),
@@ -158,12 +158,12 @@ describe("isConversationWorkDone", () => {
   });
 
   it("treats a conversation without reported work as done", () => {
-    expect(isConversationWorkDone({}, cutoffMs)).toBe(true);
+    expect(isThreadWorkDone({}, cutoffMs)).toBe(true);
   });
 
   it("keeps conversations where a person replied after the work finished", () => {
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         {
           assignedWork: true,
           finishedWorkAt: "2026-01-01T00:00:00.000Z",

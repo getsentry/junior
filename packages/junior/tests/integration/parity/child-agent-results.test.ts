@@ -396,9 +396,9 @@ describe.each(ENGINES)(
         );
         const childEvents = await fixture.events(childId);
         expect(JSON.stringify(childEvents)).toContain("CHILD-FINAL-TEXT");
-        // The child keeps its root's Slack Location for the read tools, but
-        // gets no tool that posts there. Its files stay in its own
-        // Conversation, and its parent decides whether to post them.
+        // The child keeps its root's Slack Location for the read tools. Its
+        // files stay in its own Conversation, and its parent decides whether
+        // to post them.
         expect(
           promptWith(prompts, "TASK-QUIET")!.tools.map(({ name }) => name),
         ).toEqual(expect.arrayContaining(["slackThreadRead", "sendFiles"]));
@@ -406,8 +406,6 @@ describe.each(ENGINES)(
           result.includes("slackListCreate"),
         );
         expect(slackCatalog).toBeDefined();
-        expect(slackCatalog).not.toContain("addReaction");
-        expect(slackCatalog).not.toContain("slackCanvasCreate");
         expect(
           getCapturedSlackApiCalls().filter(({ method }) =>
             method.startsWith("files."),

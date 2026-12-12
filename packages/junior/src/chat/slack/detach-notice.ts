@@ -1,5 +1,5 @@
 import type { SlackLocation } from "@sentry/junior-plugin-api";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 // ast-grep-ignore: no-raw-slack-turn-post -- detach notice, not Turn output
 import { postSlackMessage } from "@/chat/slack/outbound";
@@ -10,7 +10,7 @@ function detachNoticeText(
   conversationId: string,
   actorName: string,
 ): string {
-  const url = getDashboardConversationLink(app, conversationId);
+  const url = getDashboardThreadLink(app, conversationId);
   const dashboard = url
     ? formatSlackLink(url, "the dashboard")
     : "the dashboard";
@@ -54,7 +54,7 @@ export async function postSlackMovedNotice(
   },
 ): Promise<void> {
   const { location } = args;
-  const url = getDashboardConversationLink(app, args.conversationId);
+  const url = getDashboardThreadLink(app, args.conversationId);
   if (!location.threadTs || !url) return;
   // ast-grep-ignore: no-raw-slack-turn-post -- moved notice, not Turn output
   await postSlackMessage(app, {

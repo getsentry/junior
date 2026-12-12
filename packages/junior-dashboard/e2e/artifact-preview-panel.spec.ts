@@ -1,0 +1,384 @@
+import {
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+  CONVERSATION_VERSION_HEADER,
+} from "@sentry/junior/api/schema";
+import type { Page } from "@playwright/test";
+
+import {
+  openThreadInApp,
+  requestedThreadIds,
+  withRequestedMailbox,
+} from "./harness";
+import { mobile, desktop } from "./screenshot";
+import { expect, test } from "./test";
+import { mockThreadDetail } from "./mock-reports";
+import { NOW_MS } from "../src/mock-reporting/fixtures";
+
+// The mock Conversation's last reply already holds this dev preview card.
+const THREAD_ID = "internal:object-cards-qa";
+const PREVIEW_KEY = "artifact-preview:ingest-latency-a1b2";
+const PREVIEW_TITLE = "Ingest latency";
+
+test.use({ controlTimers: true });
+
+/**
+ * Open the mock Conversation and return a step that posts a new reply with
+ * the dev preview card, as a tool call does while the reader watches.
+ */
+async function openWithLiveReply(page: Page, baseURL: string) {
+  let version = 1;
+  let replied = false;
+  let versionReads = 0;
+  await page.route("**/api/versions*", async (route) => {
+    await route.fulfill({
+      json: {
+        threads: "feed-1",
+        inboxItems: "review-1",
+        spend: "spend-1",
+        threadDetails: Object.fromEntries(
+          requestedThreadIds(route).map((id) => [id, `1:${version}`]),
+        ),
+      },
+    });
+    versionReads += 1;
+  });
+  await page.route(
+    (url) => url.pathname === `/api/threads/${encodeURIComponent(THREAD_ID)}`,
+    async (route) => {
+      const report = withRequestedMailbox(route, await mockThreadDetail(route));
+      if (replied) {
+        report.events.push({
+          seq: 100_000,
+          createdAt: report.lastSeenAt,
+          data: {
+            type: "message",
+            messageId: "preview-reply",
+            role: "assistant",
+            text: "The dev server is up.",
+            cards: [{ kind: "object", plugin: "junior", key: PREVIEW_KEY }],
+          },
+        });
+      }
+      await route.fulfill({
+        headers: { [CONVERSATION_VERSION_HEADER]: `1:${version}` },
+        json: report,
+      });
+    },
+  );
+  // Opened in the app, so the page reads the detail through the route.
+  await openThreadInApp(page, baseURL, THREAD_ID);
+  await expect(
+    page.getByRole("button", { name: PREVIEW_TITLE }).first(),
+  ).toBeVisible();
+  // Move the clock one poll and wait for the check it starts.
+  const tick = async () => {
+    const reads = versionReads;
+    await page.clock.runFor(5_000);
+    await expect.poll(() => versionReads).toBeGreaterThan(reads);
+  };
+  // The first check learns the version that the page opened at.
+  await tick();
+  return async () => {
+    replied = true;
+    version += 1;
+    await tick();
+    await expect(page.getByText("The dev server is up.")).toBeVisible();
+  };
+}
+
+test("a dev preview that a reply posts opens beside the transcript", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  const reply = await openWithLiveReply(page, dashboard.baseURL);
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  // The card that was there at open stays closed.
+  await expect(panel).toHaveCount(0);
+  await reply();
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});
+
+test("a dev preview that a reply posts stays closed on a phone", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(mobile);
+  const reply = await openWithLiveReply(page, dashboard.baseURL);
+  await reply();
+  await expect(page.getByRole("dialog", { name: PREVIEW_TITLE })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("complementary", { name: "Dev preview" }),
+  ).toHaveCount(0);
+});
+
+test("a resize drag over the dev preview frame moves the divider", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize({ height: 1000, width: 1920 });
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const frame = page
+    .getByRole("complementary", { name: "Dev preview" })
+    .getByTitle(PREVIEW_TITLE);
+  await expect(frame).toBeVisible();
+  const handle = page.getByRole("separator", { name: "Resize details panel" });
+  const transcriptSize = async () =>
+    Number(await handle.getAttribute("aria-valuenow"));
+  const before = await transcriptSize();
+  // The pointer ends over the frame, which would take its moves.
+  // The frame lets go of the pointer during the drag, so skip the hit check.
+  await handle.dragTo(frame, {
+    force: true,
+    targetPosition: { x: 300, y: 200 },
+  });
+  await expect.poll(transcriptSize).toBeGreaterThan(before + 5);
+});
+
+test("Details lists the artifacts, and a row opens the dev preview", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  const details = page.getByRole("complementary", {
+    name: "Conversation details",
+  });
+  // Artifacts are not outside work, so Linked work leaves them out.
+  await details.getByRole("button", { name: /^All \d+/ }).click();
+  await expect(details.getByRole("link").first()).toBeVisible();
+  await expect(details.getByText(PREVIEW_TITLE)).toHaveCount(0);
+  await details.getByRole("button", { name: "Back to details" }).click();
+  const artifacts = details.getByRole("region", { name: "Artifacts" });
+  await artifacts.getByRole("button", { name: PREVIEW_TITLE }).click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  // Closing the preview brings Details back.
+  await panel.getByRole("button", { name: "Close dev preview" }).click();
+  await expect(artifacts).toBeVisible();
+});
+
+/**
+ * Serve a stopped preview's status, and start it as `start` says.
+ * Returns the routes' state, which a spec moves between steps.
+ */
+async function routePreviewStatus(
+  page: Page,
+  start: "starting" | "unavailable",
+) {
+  const state = { status: "stopped", starts: 0 };
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    await route.fulfill({ json: { status: state.status } });
+  });
+  await page.route("**/api/artifacts/*/preview/start", async (route) => {
+    state.starts += 1;
+    await route.fulfill({ json: { status: start } });
+  });
+  return state;
+}
+
+async function openStoppedPreview(page: Page, baseURL: string) {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByText("Opening the preview")).toBeVisible();
+  // Nothing to open in a new tab while it does not run.
+  await expect(
+    panel.getByRole("link", { name: "Open in a new tab" }),
+  ).toHaveCount(0);
+  return panel;
+}
+
+test("a stopped dev preview starts again when it opens", async ({
+  page,
+  dashboard,
+}) => {
+  const state = await routePreviewStatus(page, "starting");
+  const panel = await openStoppedPreview(page, dashboard.baseURL);
+  await expect.poll(() => state.starts).toBe(1);
+  state.status = "running";
+  await page.clock.runFor(2_000);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "Open in a new tab" }),
+  ).toBeVisible();
+});
+
+test("a dev preview that exits while it starts offers Try again", async ({
+  page,
+  dashboard,
+}) => {
+  const state = await routePreviewStatus(page, "starting");
+  const panel = await openStoppedPreview(page, dashboard.baseURL);
+  await expect.poll(() => state.starts).toBe(1);
+  // Still stopped after the start: its dev server exited.
+  await page.clock.runFor(2_000);
+  await expect(panel.getByText("The preview didn't open")).toBeVisible();
+  state.status = "running";
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});
+
+test("a dev preview that only Junior can open asks Junior", async ({
+  page,
+  dashboard,
+}) => {
+  const state = await routePreviewStatus(page, "unavailable");
+  const send = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
+  );
+  const panel = await openStoppedPreview(page, dashboard.baseURL);
+  const body: { message?: string } = (await send).postDataJSON();
+  expect(body.message).toBe(
+    "Open the dev preview of artifact ingest-latency-a1b2 again.",
+  );
+  // Junior's Turn has not opened it yet, so the panel keeps waiting.
+  await page.clock.runFor(2_000);
+  await expect(panel.getByText("Opening the preview")).toBeVisible();
+  state.status = "running";
+  await page.clock.runFor(2_000);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});
+
+test("the URL names the open dev preview, so a link opens it", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(
+    page,
+    dashboard.baseURL,
+    THREAD_ID,
+    "?preview=ingest-latency-a1b2",
+  );
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  await panel.getByRole("button", { name: "Close dev preview" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).not.toHaveURL(/preview=/);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  await expect(page).toHaveURL(/[?&]preview=ingest-latency-a1b2/);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});
+
+test("a saved version shows in the panel, and its button publishes or unpublishes it", async ({
+  page,
+  dashboard,
+}) => {
+  const slug = "ingest-latency-a1b2";
+  const version = (sha: string, message: string, published: boolean) => ({
+    commitSha: sha.repeat(40),
+    createdAt: new Date(NOW_MS - 60 * 60_000).toISOString(),
+    message,
+    published,
+    url: `https://${sha.repeat(7)}--${slug}.junior-artifacts.test/`,
+  });
+  const state = {
+    versions: [
+      version("b", "Add the stage timings chart", true),
+      version("a", "First draft", false),
+    ],
+  };
+  const changes: string[] = [];
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({ json: { canUnpublish: true, ...state } });
+  });
+  await page.route("**/api/artifacts/*/versions/*/publish", async (route) => {
+    const sha = new URL(route.request().url()).pathname.split("/").at(-2)!;
+    changes.push(`publish ${sha.slice(0, 1)}`);
+    state.versions = state.versions.map((row) => ({
+      ...row,
+      published: row.commitSha === sha,
+    }));
+    await route.fulfill({ json: { publishedCommitSha: sha } });
+  });
+  await page.route("**/api/artifacts/*/unpublish", async (route) => {
+    changes.push("unpublish");
+    state.versions = state.versions.map((row) => ({
+      ...row,
+      published: false,
+    }));
+    await route.fulfill({ json: { publishedCommitSha: null } });
+  });
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  const frame = panel.getByTitle(PREVIEW_TITLE);
+  await expect(frame).toHaveAttribute("src", /host=dev--/);
+
+  await panel.getByRole("button", { name: "Unpublished changes" }).click();
+  await page.getByRole("button", { name: /^First draft/ }).click();
+  await expect(frame).toHaveAttribute(
+    "src",
+    new RegExp(`host=aaaaaaa--${slug}`),
+  );
+  await expect(
+    panel.getByText(/You're looking at the version from/),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Publish this version" }).click();
+  await expect(panel.getByRole("button", { name: "Live" })).toBeVisible();
+  await panel.getByRole("button", { name: "Unpublish" }).click();
+  await expect(
+    panel.getByRole("button", { name: "First draft" }),
+  ).toBeVisible();
+  expect(changes).toEqual(["publish a", "unpublish"]);
+
+  // Unpublished changes publish in a Turn, so the button asks Junior.
+  const send = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
+  );
+  await panel
+    .getByRole("button", { name: "Back to unpublished changes" })
+    .click();
+  await expect(frame).toHaveAttribute("src", /host=dev--/);
+  await panel.getByRole("button", { name: "Publish", exact: true }).click();
+  const body: { message?: string } = (await send).request().postDataJSON();
+  expect(body.message).toBe(`Publish the latest changes of artifact ${slug}.`);
+  await expect(
+    panel.getByRole("button", { name: "Publishing…" }),
+  ).toBeDisabled();
+});
+
+test("a frame that cannot sign in offers a new tab", async ({
+  page,
+  dashboard,
+}) => {
+  const origin = "https://dev--ingest-latency-a1b2.junior-artifacts.dev";
+  await page.route(
+    (url) => url.pathname === "/_junior/artifacts/open",
+    (route) =>
+      // A routed redirect skips the routes, so the page moves itself.
+      route.fulfill({
+        body: `<script>location.replace("${origin}/")</script>`,
+        contentType: "text/html",
+      }),
+  );
+  // Stands in for the sign-in check page of a browser that dropped the
+  // artifact host's cookie.
+  await page.route(
+    (url) => url.origin === origin,
+    (route) =>
+      route.fulfill({
+        body: `<script>parent.postMessage({ type: "${ARTIFACT_SIGN_IN_BLOCKED_MESSAGE}" }, "*")</script>`,
+        contentType: "text/html",
+      }),
+  );
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByText("Open the preview in a new tab")).toBeVisible();
+  await expect(
+    panel.getByRole("status").getByRole("link", { name: "Open in a new tab" }),
+  ).toHaveAttribute("href", `${origin}/`);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toHaveCount(0);
+});

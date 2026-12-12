@@ -1,5 +1,359 @@
 # Changelog
 
+## 0.341.0
+
+### New Features ✨
+
+#### Dashboard
+
+- Drop files anywhere on a Conversation into its composer by @joshcirre with @sentry-junior in [#5633](https://github.com/getsentry/junior/pull/5633)
+- Open the composer menus on a bare trigger, and on / for skills by @joshcirre with @sentry-junior in [#5525](https://github.com/getsentry/junior/pull/5525)
+
+#### Other
+
+- (agent) Read the System page numbers with deferred tools by @BYK with @sentry-junior in [#5635](https://github.com/getsentry/junior/pull/5635)
+- (ios) Trace Junior calls and name screens in Sentry by @armcknight with @sentry-junior in [#5625](https://github.com/getsentry/junior/pull/5625)
+
+### Bug Fixes 🐛
+
+#### GitHub
+
+- Resolve the review thread when feedback marks it addressed by @BYK with @sentry-junior in [#5531](https://github.com/getsentry/junior/pull/5531)
+- Fix merge conflicts on drafts too by @BYK with @sentry-junior in [#5629](https://github.com/getsentry/junior/pull/5629)
+
+#### Tools
+
+- List the same tools on every Turn of every kind by @dcramer with @sentry-junior in [#5607](https://github.com/getsentry/junior/pull/5607)
+- Stop listing disabled tools in every Turn's context by @dcramer with @sentry-junior in [#5603](https://github.com/getsentry/junior/pull/5603)
+
+#### Other
+
+- (ios) Open the drawer with an edge swipe on iPad, and show a sent message by @armcknight with @sentry-junior in [#5576](https://github.com/getsentry/junior/pull/5576)
+- (mcp) Save binary MCP resources in the Sandbox by @BYK with @sentry-junior in [#5631](https://github.com/getsentry/junior/pull/5631)
+- (notion) Read page images and files with get-file-content by @BYK with @sentry-junior in [#5632](https://github.com/getsentry/junior/pull/5632)
+- (prompt) Name the people that a request mentions by @BYK with @sentry-junior in [#5637](https://github.com/getsentry/junior/pull/5637)
+- (steering) Restore the no-sleep rule for watched events by @dcramer with @sentry-junior in [#5636](https://github.com/getsentry/junior/pull/5636)
+
+### Internal Changes 🔧
+
+- (api) Rename Conversation to Thread in the REST and MCP API by @dcramer and @armcknight with @sentry-junior in [#5615](https://github.com/getsentry/junior/pull/5615)
+- (ios) Remove the promote workflow, and keep each beta's external notes by @armcknight with @sentry-junior in [#5457](https://github.com/getsentry/junior/pull/5457)
+- Point leftover Conversation paths and names at their Thread renames by @sentry-junior in [#5626](https://github.com/getsentry/junior/pull/5626)
+
+## 0.340.0
+
+### New Features ✨
+
+- (artifacts) Add a Routing Middleware entry for artifact files by @thomasjiangcy with @sentry-junior in [#5619](https://github.com/getsentry/junior/pull/5619)
+- (github) Publish sandbox images in GitHub text by @BYK with @sentry-junior in [#5530](https://github.com/getsentry/junior/pull/5530)
+- (mcp) Connect a tool's provider from callMcpTool by @BYK with @sentry-junior in [#5535](https://github.com/getsentry/junior/pull/5535)
+- (sandbox) Record CPU and memory use on bash spans by @thomasjiangcy with @sentry-junior in [#5613](https://github.com/getsentry/junior/pull/5613)
+- (skills) Load invoked skills before the first step by @BYK with @sentry-junior in [#5543](https://github.com/getsentry/junior/pull/5543)
+- (workspaces) Switch in code when a pending Workspace snapshot is ready by @BYK with @sentry-junior in [#5537](https://github.com/getsentry/junior/pull/5537)
+
+### Bug Fixes 🐛
+
+#### Sandbox
+
+- Keep the keepalive deadline one interval from now by @BYK with @sentry-junior in [#5620](https://github.com/getsentry/junior/pull/5620)
+- Stop every sandbox acquisition step when its caller aborts by @thomasjiangcy with @sentry-junior in [#5618](https://github.com/getsentry/junior/pull/5618)
+
+#### Other
+
+- (core) Keep one hold wake per Conversation while main's Run lasts by @thomasjiangcy with @sentry-junior in [#5616](https://github.com/getsentry/junior/pull/5616)
+- (dashboard) Keep the subject of a card on a page load, so a dev preview opens by @thomasjiangcy with @sentry-junior in [#5617](https://github.com/getsentry/junior/pull/5617)
+- (github) Read GitHub once per burst for next actions and commit check values by @BYK with @sentry-junior in [#5570](https://github.com/getsentry/junior/pull/5570)
+- (slack) Read blocks that a message's text leaves out by @thomasjiangcy with @sentry-junior in [#5621](https://github.com/getsentry/junior/pull/5621)
+
+### Internal Changes 🔧
+
+- (deps) Bump Sentry JavaScript SDK to 11.27.0 by @sentry-junior in [#5624](https://github.com/getsentry/junior/pull/5624)
+- (logging) Add trace ids and deployment identity only to console lines by @mydea with @sentry-junior in [#5585](https://github.com/getsentry/junior/pull/5585)
+- (skills) Drop steering text that code already handles by @BYK with @sentry-junior in [#5533](https://github.com/getsentry/junior/pull/5533)
+- (telemetry) Stop binding the incoming request to the log context by @mydea with @sentry-junior in [#5582](https://github.com/getsentry/junior/pull/5582)
+
+## 0.339.0
+
+### New Features ✨
+
+#### Dashboard
+
+- Keep unsent preview comments across reloads by @thomasjiangcy with @sentry-junior in [#5614](https://github.com/getsentry/junior/pull/5614)
+- Keep the open dev preview in the URL by @sentry-junior in [#5612](https://github.com/getsentry/junior/pull/5612)
+- Start a stopped dev preview when its panel opens by @thomasjiangcy with @sentry-junior in [#5610](https://github.com/getsentry/junior/pull/5610)
+- List a Conversation's artifacts in Details by @thomasjiangcy with @sentry-junior in [#5605](https://github.com/getsentry/junior/pull/5605)
+- Comment on selections in the dev preview by @sentry-junior in [#5589](https://github.com/getsentry/junior/pull/5589)
+
+#### Other
+
+- (artifacts) Let a viewer start a stopped dev preview again by @sentry-junior in [#5608](https://github.com/getsentry/junior/pull/5608)
+- (lead) Give the Lead a root's tools and rewrite its prompt by @dcramer with @sentry-junior in [#5596](https://github.com/getsentry/junior/pull/5596)
+- (limits) Rate-limit automated Turns per hour, not in a row by @dcramer with @sentry-junior in [#5600](https://github.com/getsentry/junior/pull/5600)
+- (spaces) Let a person pick a Lead root when they create a Space by @dcramer with @sentry-junior in [#5599](https://github.com/getsentry/junior/pull/5599)
+- (tools) Run the tool calls of a model message at the same time by @thomasjiangcy with @sentry-junior in [#5604](https://github.com/getsentry/junior/pull/5604)
+
+### Bug Fixes 🐛
+
+- (hex) Give hex_runQuery an internal Guardian target by @dcramer with @sentry-junior in [#5594](https://github.com/getsentry/junior/pull/5594)
+- (retention) Keep a source while a Quick question reads its history by @dcramer with @sentry-junior in [#5595](https://github.com/getsentry/junior/pull/5595)
+
+### Documentation 📚
+
+- Say Thread instead of Conversation in TERMINOLOGY and design by @sentry-junior in [#5606](https://github.com/getsentry/junior/pull/5606)
+
+### Internal Changes 🔧
+
+- (conversations) Make forks core, and Quick questions one use of them by @dcramer with @sentry-junior in [#5598](https://github.com/getsentry/junior/pull/5598)
+- Rename Conversation code names and paths to Thread by @dcramer with @sentry-junior in [#5602](https://github.com/getsentry/junior/pull/5602)
+
+## 0.338.0
+
+### Breaking Changes 🛠
+
+- (hex) Run Hex threads and wait for them in hex_runQuery by @BYK with @sentry-junior in [#5540](https://github.com/getsentry/junior/pull/5540)
+
+### New Features ✨
+
+#### Artifacts
+
+- Carry artifact comments on web messages by @thomasjiangcy with @sentry-junior in [#5587](https://github.com/getsentry/junior/pull/5587)
+- Pass the dashboard origin to the dev preview by @thomasjiangcy with @sentry-junior in [#5586](https://github.com/getsentry/junior/pull/5586)
+- Keep a dev preview's sandbox running while people view it by @sentry-junior in [#5584](https://github.com/getsentry/junior/pull/5584)
+- Relay a dev preview's hot reload socket to its dev server by @thomasjiangcy with @sentry-junior in [#5580](https://github.com/getsentry/junior/pull/5580)
+- Add a tool that opens a dev preview of an artifact by @sentry-junior in [#5579](https://github.com/getsentry/junior/pull/5579)
+- Proxy a dev host to its preview's dev server by @thomasjiangcy with @sentry-junior in [#5577](https://github.com/getsentry/junior/pull/5577)
+
+#### Dashboard
+
+- Open an artifact's dev preview in the side panel by @thomasjiangcy with @sentry-junior in [#5581](https://github.com/getsentry/junior/pull/5581)
+- Open New conversation with the N key by @juraj-blahunka with @sentry-junior in [#5493](https://github.com/getsentry/junior/pull/5493)
+
+#### Other
+
+- (github) Publish merge conflicts that Junior's push leaves by @BYK with @sentry-junior in [#5539](https://github.com/getsentry/junior/pull/5539)
+- (maintenance) Run the self-update fixed steps from a bundled script by @BYK with @sentry-junior in [#5536](https://github.com/getsentry/junior/pull/5536)
+- (telemetry) Record the size of the tool result text the model reads by @BYK with @sentry-junior in [#5517](https://github.com/getsentry/junior/pull/5517)
+
+### Bug Fixes 🐛
+
+#### GitHub
+
+- Drop the request_review param and the stale draft clause by @BYK with @sentry-junior in [#5541](https://github.com/getsentry/junior/pull/5541)
+- Batch the merge conflict heartbeat's history reads by @BYK with @sentry-junior in [#5569](https://github.com/getsentry/junior/pull/5569)
+
+#### Telemetry
+
+- Give plugin redirects a tool error reason by @BYK with @sentry-junior in [#5515](https://github.com/getsentry/junior/pull/5515)
+- Name what started an Automation run on its spans by @BYK with @sentry-junior in [#5514](https://github.com/getsentry/junior/pull/5514)
+
+#### Other
+
+- (dashboard) Reset copy button status after 3 seconds by @joshcirre with @sentry-junior in [#5526](https://github.com/getsentry/junior/pull/5526)
+- (google) Let guests edit older Calendar events on any update by @BYK with @sentry-junior in [#5568](https://github.com/getsentry/junior/pull/5568)
+- (sandbox) Kill a stopped command's whole process tree on Vercel by @thomasjiangcy with @sentry-junior in [#5578](https://github.com/getsentry/junior/pull/5578)
+
+### Internal Changes 🔧
+
+#### Telemetry
+
+- Keep log context only in the Sentry scope by @mydea with @sentry-junior in [#5571](https://github.com/getsentry/junior/pull/5571)
+- Bind span context with Sentry scope attributes by @mydea with @sentry-junior in [#5491](https://github.com/getsentry/junior/pull/5491)
+
+#### Other
+
+- (dashboard) Hold later To do pages before counting the first page by @BYK with @sentry-junior in [#5575](https://github.com/getsentry/junior/pull/5575)
+- (ios) Upload TestFlight betas on server releases, not main pushes by @armcknight with @sentry-junior in [#5574](https://github.com/getsentry/junior/pull/5574)
+
+## 0.337.0
+
+### New Features ✨
+
+#### Artifacts
+
+- Show a published artifact as a card by @thomasjiangcy with @sentry-junior in [#5564](https://github.com/getsentry/junior/pull/5564)
+- Name the artifacts repository and publish only from it by @thomasjiangcy with @sentry-junior in [#5562](https://github.com/getsentry/junior/pull/5562)
+
+#### iOS
+
+- Show the running Turn's latest reasoning in the transcript by @armcknight with @sentry-junior in [#3924](https://github.com/getsentry/junior/pull/3924)
+- Open the drawer with an edge swipe on the phone by @armcknight with @sentry-junior and @claude in [#5560](https://github.com/getsentry/junior/pull/5560)
+- Paste images into the composer and send them over MCP by @armcknight with @sentry-junior and @claude in [#5556](https://github.com/getsentry/junior/pull/5556)
+- Show listening Junior without focus, focus on a composer tap, and type while dictating by @armcknight with @sentry-junior and @claude in [#5553](https://github.com/getsentry/junior/pull/5553)
+- Load earlier messages and more Inbox items as the reader scrolls by @armcknight with @sentry-junior and @claude in [#5554](https://github.com/getsentry/junior/pull/5554)
+- Keep the server version in the drawer current by @armcknight with @sentry-junior in [#4246](https://github.com/getsentry/junior/pull/4246)
+
+#### Other
+
+- (mcp) Return needsViewer on Inbox items and cap the iOS badge at 50+ by @armcknight with @sentry-junior in [#4152](https://github.com/getsentry/junior/pull/4152)
+
+### Bug Fixes 🐛
+
+#### iOS
+
+- Match each screen corner, and read them again on iPhone Duo's other display by @armcknight with @sentry-junior and @claude in [#5565](https://github.com/getsentry/junior/pull/5565)
+- Let the side edge swipes start on iPhone Duo's inner display by @armcknight with @sentry-junior in [#5566](https://github.com/getsentry/junior/pull/5566)
+- Show profile photos in the transcript by @armcknight with @sentry-junior in [#3923](https://github.com/getsentry/junior/pull/3923)
+- Keep the composer above the keyboard on the phone by @armcknight with @sentry-junior in [#5563](https://github.com/getsentry/junior/pull/5563)
+- Show Ask Junior as a card with the home composer by @armcknight with @sentry-junior and @claude in [#5548](https://github.com/getsentry/junior/pull/5548)
+
+#### Other
+
+- (artifacts) Send signed-out people to sign-in from an artifact host by @thomasjiangcy with @sentry-junior in [#5558](https://github.com/getsentry/junior/pull/5558)
+- (google) Let guests edit Calendar events that Junior creates by @BYK with @sentry-junior in [#5557](https://github.com/getsentry/junior/pull/5557)
+
+### Internal Changes 🔧
+
+- (junior) Shard the integration tests into four jobs by @thomasjiangcy with @sentry-junior in [#5559](https://github.com/getsentry/junior/pull/5559)
+- Remove test coverage collection and Codecov uploads by @thomasjiangcy with @sentry-junior in [#5422](https://github.com/getsentry/junior/pull/5422)
+
+## 0.336.0
+
+### New Features ✨
+
+#### Artifacts
+
+- Add tools that create, publish, and unpublish artifacts by @thomasjiangcy with @sentry-junior in [#5550](https://github.com/getsentry/junior/pull/5550)
+- Serve published artifacts on their hosts by @sentry-junior in [#5542](https://github.com/getsentry/junior/pull/5542)
+- Sign people in to artifact hosts by @thomasjiangcy with @sentry-junior in [#5501](https://github.com/getsentry/junior/pull/5501)
+- Add the upload of a build output by @sentry-junior in [#5497](https://github.com/getsentry/junior/pull/5497)
+- Add tables for artifacts and their versions by @thomasjiangcy with @sentry-junior in [#5487](https://github.com/getsentry/junior/pull/5487)
+
+#### Dashboard
+
+- Mark Slack and Automation rows in In flight by @dcramer with @sentry-junior in [#5547](https://github.com/getsentry/junior/pull/5547)
+- Attach a long text paste as a file by @joshcirre with @sentry-junior in [#5407](https://github.com/getsentry/junior/pull/5407)
+
+#### iOS
+
+- Let Send stop dictation and send the final text by @armcknight with @sentry-junior in [#5462](https://github.com/getsentry/junior/pull/5462)
+- Show linked work in conversation details and the transcript by @armcknight with @sentry-junior and @claude in [#5467](https://github.com/getsentry/junior/pull/5467)
+- Open dashboard and event links in the default browser by @armcknight with @sentry-junior in [#5466](https://github.com/getsentry/junior/pull/5466)
+- Composer zen mode by @armcknight with @sentry-junior and @claude in [#5461](https://github.com/getsentry/junior/pull/5461)
+
+#### Other
+
+- (agents) Give a fork child its parent's calling message on core by @dcramer with @sentry-junior in [#5545](https://github.com/getsentry/junior/pull/5545)
+- (events) End every Watch on a resource when a terminal Event arrives by @BYK with @sentry-junior in [#5519](https://github.com/getsentry/junior/pull/5519)
+- (sentry) Show which account a Sentry sign-in connects by @joshcirre with @sentry-junior in [#5507](https://github.com/getsentry/junior/pull/5507)
+
+### Bug Fixes 🐛
+
+#### Agents
+
+- List one tool set for roots, Threads, and child agents by @sentry-junior in [#5551](https://github.com/getsentry/junior/pull/5551)
+- Pick a fork child's History base at the spawn call by @dcramer with @sentry-junior in [#5504](https://github.com/getsentry/junior/pull/5504)
+
+#### GitHub
+
+- Read a commit's check suites once per burst by @BYK with @sentry-junior in [#5521](https://github.com/getsentry/junior/pull/5521)
+- Check merge conflicts in the pull request patch by @BYK with @sentry-junior in [#5520](https://github.com/getsentry/junior/pull/5520)
+- Sync a burst of check suites on one pull request once by @BYK with @sentry-junior in [#5512](https://github.com/getsentry/junior/pull/5512)
+- Take check suite draft state from the cached pull request by @BYK with @sentry-junior in [#5511](https://github.com/getsentry/junior/pull/5511)
+- Stop draft-only Watch events once the pull request is ready by @BYK with @sentry-junior in [#5452](https://github.com/getsentry/junior/pull/5452)
+
+#### iOS
+
+- Stay on the Conversations list after starting a Conversation by @armcknight with @sentry-junior in [#5459](https://github.com/getsentry/junior/pull/5459)
+- Show listening Junior in the Ask Junior sheet by @armcknight with @sentry-junior in [#5458](https://github.com/getsentry/junior/pull/5458)
+
+#### Other
+
+- (artifacts) Refuse to publish a commit older than the published one by @thomasjiangcy with @sentry-junior in [#5552](https://github.com/getsentry/junior/pull/5552)
+- (events) Say how watches and event automations differ where searchTools shows it by @BYK with @sentry-junior in [#5508](https://github.com/getsentry/junior/pull/5508)
+- (linear) Add the agent line to the Linear request footer by @BYK with @sentry-junior in [#5529](https://github.com/getsentry/junior/pull/5529)
+- (search) Do not cut an emoji in half in embedding text by @thomasjiangcy with @sentry-junior in [#5499](https://github.com/getsentry/junior/pull/5499)
+- (tests) Stop resetting modules in integration tests by @BYK with @sentry-junior in [#5527](https://github.com/getsentry/junior/pull/5527)
+
+### Internal Changes 🔧
+
+#### Evals
+
+- Let the parent resend the request after a child's block by @BYK with @sentry-junior in [#5516](https://github.com/getsentry/junior/pull/5516)
+- Save update-doc changes in the eval docs fixture by @BYK with @sentry-junior in [#5506](https://github.com/getsentry/junior/pull/5506)
+- Rerun the eval-oauth identity check after authorization completes by @BYK with @sentry-junior in [#5503](https://github.com/getsentry/junior/pull/5503)
+
+#### GitHub
+
+- Share the 5 s task window of debounced tasks by @BYK with @sentry-junior in [#5523](https://github.com/getsentry/junior/pull/5523)
+- Finish Junior's drafts in code, not in a Turn by @BYK with @sentry-junior in [#5450](https://github.com/getsentry/junior/pull/5450)
+
+#### Other
+
+- (guardian) Keep two near-miss cases on their own rule by @dcramer with @sentry-junior in [#5305](https://github.com/getsentry/junior/pull/5305)
+- (ios) Drop the UI journey tests, and skip unchanged JuniorKit tests by @armcknight with @sentry-junior in [#5475](https://github.com/getsentry/junior/pull/5475)
+- (lint) Time out a hung lint run after 10 minutes by @armcknight with @sentry-junior in [#5538](https://github.com/getsentry/junior/pull/5538)
+- (mcp) Return previews for all but the top searchMcpTools match by @BYK with @sentry-junior in [#5414](https://github.com/getsentry/junior/pull/5414)
+- (parity) Keep stop polls out of the stopped-parent note case by @BYK with @sentry-junior in [#5518](https://github.com/getsentry/junior/pull/5518)
+- (search) Prove the event index moves past an emoji at the embedding cut by @BYK with @sentry-junior in [#5509](https://github.com/getsentry/junior/pull/5509)
+
+### Other
+
+- impr(ios): jr dictation animation by @armcknight with @sentry-junior and @claude in [#5549](https://github.com/getsentry/junior/pull/5549)
+
+## 0.335.0
+
+### New Features ✨
+
+#### Telemetry
+
+- Use Sentry vercelAIIntegration for AI SDK spans by @mydea with @sentry-junior in [#3558](https://github.com/getsentry/junior/pull/3558)
+- Use Sentry piAiIntegration for gen_ai.chat spans by @mydea with @sentry-junior in [#3555](https://github.com/getsentry/junior/pull/3555)
+
+#### Other
+
+- (dashboard) Show the reply selection menu for one word by @thomasjiangcy with @sentry-junior in [#5469](https://github.com/getsentry/junior/pull/5469)
+
+### Bug Fixes 🐛
+
+- (core) Run the steps after a Turn once its replies are sent by @thomasjiangcy with @sentry-junior in [#5420](https://github.com/getsentry/junior/pull/5420)
+- (dashboard) Size the composer Send and Stop buttons to their labels by @szokeasaurusrex with @sentry-junior in [#5485](https://github.com/getsentry/junior/pull/5485)
+- (slack) Keep a web Turn's files out of the Slack thread by @thomasjiangcy with @sentry-junior in [#5465](https://github.com/getsentry/junior/pull/5465)
+- (telemetry) Name the agent on each model call span by @dcramer with @sentry-junior in [#5468](https://github.com/getsentry/junior/pull/5468)
+
+### Internal Changes 🔧
+
+#### Core
+
+- Replace the compaction hook with a beforeModelCall hook by @thomasjiangcy with @sentry-junior in [#5482](https://github.com/getsentry/junior/pull/5482)
+- Skip the Markdown parse of a reply with no thinking block by @thomasjiangcy with @sentry-junior in [#5486](https://github.com/getsentry/junior/pull/5486)
+
+#### Dashboard
+
+- Merge four more E2E tests into the test on the same page by @dcramer with @sentry-junior in [#5479](https://github.com/getsentry/junior/pull/5479)
+- Check the phone Space header in the phone Lead test by @sentry-junior in [#5481](https://github.com/getsentry/junior/pull/5481)
+- Merge two more E2E tests into the test on the same page by @sentry-junior in [#5480](https://github.com/getsentry/junior/pull/5480)
+- Close each link sweep step's hover card before the next by @sentry-junior in [#5477](https://github.com/getsentry/junior/pull/5477)
+- Cut and merge E2E tests that repeat other coverage by @dcramer with @sentry-junior in [#5471](https://github.com/getsentry/junior/pull/5471)
+- Shoot linked object cards in three page loads by @dcramer with @sentry-junior in [#5473](https://github.com/getsentry/junior/pull/5473)
+
+#### Deps
+
+- Bump Sentry JavaScript SDK to 11.25.0 by @andreiborza with @sentry-junior in [#5489](https://github.com/getsentry/junior/pull/5489)
+- Bump Sentry JavaScript SDK to 11.24.0 by @mydea with @sentry-junior in [#5488](https://github.com/getsentry/junior/pull/5488)
+
+#### Evals
+
+- Run evals on eval changes, labels, and a daily schedule by @dcramer with @sentry-junior in [#5464](https://github.com/getsentry/junior/pull/5464)
+- Install the GitHub plugin in the GitHub review skill invocation case by @thomasjiangcy with @sentry-junior in [#5428](https://github.com/getsentry/junior/pull/5428)
+
+#### Parity
+
+- Name what a drain still waits for when it times out by @thomasjiangcy with @sentry-junior in [#5483](https://github.com/getsentry/junior/pull/5483)
+- Cover the remaining gap and untested rows on both engines by @thomasjiangcy with @sentry-junior in [#5476](https://github.com/getsentry/junior/pull/5476)
+
+#### Telemetry
+
+- Label stopped core wakes and name their Turn by @thomasjiangcy with @sentry-junior in [#5484](https://github.com/getsentry/junior/pull/5484)
+- Label cache warmups by engine and cover core tool waits by @thomasjiangcy with @sentry-junior in [#5472](https://github.com/getsentry/junior/pull/5472)
+
+#### Other
+
+- (chat) Skip the Markdown parse of a reply with no thinking block by @thomasjiangcy with @sentry-junior in [#5478](https://github.com/getsentry/junior/pull/5478)
+- (files) Rename conversation artifacts to files by @thomasjiangcy with @sentry-junior in [#5490](https://github.com/getsentry/junior/pull/5490)
+- (ios) Record the commit in each screenshot artifact by @armcknight with @sentry-junior in [#5456](https://github.com/getsentry/junior/pull/5456)
+- Skip unrelated CI jobs for lint-only, prose, and other-workflow changes by @dcramer with @sentry-junior in [#5463](https://github.com/getsentry/junior/pull/5463)
+- Move workflows back to GitHub-hosted runners by @dcramer with @sentry-junior in [#5460](https://github.com/getsentry/junior/pull/5460)
+
 ## 0.334.0
 
 ### Breaking Changes 🛠

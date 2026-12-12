@@ -11,7 +11,7 @@ import {
   listDescendantAgents,
   type DescendantAgent,
 } from "@/chat/child-agents/list";
-import { addConversationNote } from "@/conversations/notes";
+import { addThreadNote } from "@/threads/notes";
 import {
   cancelWatch,
   getWatch,
@@ -91,7 +91,7 @@ export async function stopOwnedWatch(
     stopped?.status === "cancelled" &&
     stopped.conversationId !== input.conversationId
   ) {
-    await addConversationNote(app, {
+    await addThreadNote(app, {
       conversationId: stopped.conversationId,
       createdAtMs: stopped.updatedAtMs,
       key: `watch_stopped:${stopped.id}`,

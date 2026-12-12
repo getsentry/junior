@@ -2,6 +2,7 @@ import { objectIconImages } from "./object-icon-images";
 import { Hono, type Context, type Next } from "hono";
 import { routePath } from "hono/route";
 import {
+  authenticateApiBearerToken,
   authenticatePersonalToken,
   createJuniorApi,
   jsonResponse,
@@ -15,12 +16,12 @@ import {
   updateViewerDisplayName,
   type UserSettings,
   type AppContext,
-  type ConversationWorkQueue,
+  type ThreadWorkQueue,
   type JuniorApiVariables,
 } from "@sentry/junior/api";
 import {
   apiErrorSchema,
-  CONVERSATION_DETAIL_VERSION_HEADER,
+  THREAD_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import {
@@ -30,11 +31,8 @@ import {
 } from "@sentry/junior/instrumentation";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { DASHBOARD_VERSION_HEADER } from "./dashboard-version";
-import { revalidateConversation } from "./conversation-cache";
-import {
-  conversationOpenReadPath,
-  type ConversationOpenDetail,
-} from "./conversation-open";
+import { revalidateThread } from "./thread-cache";
+import { threadOpenReadPath, type ThreadOpenDetail } from "./thread-open";
 import type {
   PluginApiRouteRequestContext,
   PluginRouteApp,
@@ -51,7 +49,7 @@ import {
 } from "./api/schema";
 import {
   dashboardBearerSession,
-  dashboardPersonalBearerToken,
+  dashboardBearerToken,
   dashboardSessionIsAuthorized,
   sanitizeDashboardSession,
   verifiedDashboardSessionEmail,
@@ -59,18 +57,18 @@ import {
   type DashboardSession,
 } from "./auth";
 import { isAuthPath, type AuthenticatedRoute } from "./authenticated-routes";
-import { resetMockConversationViewerState } from "./mock-reporting/fixtures";
+import { resetMockThreadViewerState } from "./mock-reporting/fixtures";
 import { resetMockReadPositions } from "./mock-reporting/read-positions";
 import { resetMockTodos } from "./mock-reporting/todos";
 import { resetMockSpaces } from "./mock-reporting/spaces";
 import { readMockCodeRepository } from "./mock-reporting/code-repository";
 import {
-  readMockConversationDetailReport,
-  readMockConversationFeedPage,
-} from "./mock-reporting/conversation-reports";
+  readMockThreadDetailReport,
+  readMockThreadFeedPage,
+} from "./mock-reporting/thread-reports";
 import { readMockPeopleCode } from "./mock-reporting/fixtures";
 import { readMockObjectLinks } from "./mock-reporting/objects";
-import { readMockConversationOutline } from "./mock-reporting/outline";
+import { readMockThreadOutline } from "./mock-reporting/outline";
 import { readMockSearchRows } from "./mock-reporting/search-routes";
 import { readMockInboxItemCount } from "./mock-reporting/inbox-item-routes";
 import { resetMockInboxItems } from "./mock-reporting/inbox-items";
@@ -108,10 +106,10 @@ const LOGIN_NEXT_PARAM = "next";
 const LOCAL_VIEWER_EMAIL = "dev@example.com";
 // After this, the page reads the detail itself. A slow read would be as slow
 // again from the client, so this only ends a read that hangs.
-const CONVERSATION_OPEN_DETAIL_TIMEOUT_MS = 10_000;
+const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
 // The headers of a detail response that the client reads.
-const CONVERSATION_OPEN_DETAIL_HEADERS = [
-  CONVERSATION_DETAIL_VERSION_HEADER,
+const THREAD_OPEN_DETAIL_HEADERS = [
+  THREAD_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
   DASHBOARD_VERSION_HEADER,
 ];
@@ -128,7 +126,7 @@ const mockUserSettingsByEmail = new Map<string, UserSettings>();
  */
 export function resetMockDashboardState(): void {
   mockDisplayNamesByEmail.clear();
-  resetMockConversationViewerState();
+  resetMockThreadViewerState();
   mockUserSettingsByEmail.clear();
   resetMockReadPositions();
   resetMockTodos();
@@ -145,9 +143,9 @@ export function resetMockDashboardState(): void {
  */
 export const mockReports = {
   codeRepository: readMockCodeRepository,
-  conversationDetail: readMockConversationDetailReport,
-  conversationFeedPage: readMockConversationFeedPage,
-  conversationOutline: readMockConversationOutline,
+  conversationDetail: readMockThreadDetailReport,
+  conversationFeedPage: readMockThreadFeedPage,
+  conversationOutline: readMockThreadOutline,
   inboxItemCount: readMockInboxItemCount,
   notificationSettings: readMockNotificationSettings,
   objectLinks: readMockObjectLinks,
@@ -174,7 +172,7 @@ interface DashboardRuntimeOptions extends JuniorDashboardOptions {
   allowedDomains?: string[];
   authenticatedRoutes?: readonly AuthenticatedRoute[];
   /** The queue `createApp()` uses, so web input reaches the same worker. */
-  conversationWorkQueue?: ConversationWorkQueue;
+  conversationWorkQueue?: ThreadWorkQueue;
   pluginRoutes?: DashboardPluginRoute[];
 }
 
@@ -186,7 +184,7 @@ interface DashboardPluginRoute {
 
 type Variables = JuniorApiVariables & { authSession: DashboardSession };
 
-function hasSentryConversationLinks(): boolean {
+function hasSentryThreadLinks(): boolean {
   return Boolean(
     process.env["SENTRY_DSN"]?.trim() && process.env["SENTRY_ORG_SLUG"]?.trim(),
   );
@@ -581,16 +579,27 @@ export function createDashboardApp(
       });
     }
     const browserSession = await auth.getSession(c.req.raw);
-    const token = dashboardPersonalBearerToken(c.req.raw);
-    const tokenEmail =
+    const token = dashboardBearerToken(c.req.raw);
+    const bearerApi =
       !appRoute &&
       !browserSession &&
       token &&
-      (c.req.method === "GET" || c.req.method === "HEAD") &&
       pathname.startsWith("/api/") &&
       !pathname.startsWith("/api/personal-tokens")
-        ? await authenticatePersonalToken(options.app, token)
+        ? token
         : undefined;
+    // An OAuth token for the REST API, such as the iOS app's, reads and
+    // writes. A personal token only reads.
+    const tokenEmail = bearerApi
+      ? ((await authenticateApiBearerToken(
+          options.app,
+          c.req.raw,
+          bearerApi,
+        )) ??
+        (c.req.method === "GET" || c.req.method === "HEAD"
+          ? await authenticatePersonalToken(options.app, bearerApi)
+          : undefined))
+      : undefined;
     const session =
       browserSession ??
       (tokenEmail ? dashboardBearerSession(tokenEmail) : null);
@@ -618,10 +627,10 @@ export function createDashboardApp(
   // reporting has no stored version, so it revalidates on content instead.
   // Mock reads skip the core routes and their `revalidateContent`.
   if (options.mockConversations) {
-    for (const path of ["/api/conversations", ...REVALIDATED_READ_PATHS]) {
+    for (const path of ["/api/threads", ...REVALIDATED_READ_PATHS]) {
       app.use(path, revalidateContent);
     }
-    app.use("/api/conversations/:conversationId", revalidateConversation);
+    app.use("/api/threads/:threadId", revalidateThread);
   }
 
   for (const route of authenticatedRoutes) {
@@ -662,14 +671,14 @@ export function createDashboardApp(
     }
   };
   // The first detail read of a Conversation page starts with the page, and
-  // its response ends the streamed document (`conversationOpenScript`). It
+  // its response ends the streamed document (`threadOpenScript`). It
   // goes through this app with the page's cookie, so it gets the auth, access
   // check, and headers of the client's own read. Any other answer than 200 is
   // left out, and the client then reads the detail itself and reports it.
   const readConversationOpenDetail = async (
     c: Context<{ Variables: Variables }>,
     path: string,
-  ): Promise<ConversationOpenDetail | undefined> => {
+  ): Promise<ThreadOpenDetail | undefined> => {
     const headers = new Headers();
     const cookie = c.req.header("cookie");
     if (cookie) headers.set("cookie", cookie);
@@ -686,7 +695,7 @@ export function createDashboardApp(
       if (response.status !== 200) return undefined;
       return {
         body: await response.text(),
-        headers: CONVERSATION_OPEN_DETAIL_HEADERS.flatMap(
+        headers: THREAD_OPEN_DETAIL_HEADERS.flatMap(
           (name): Array<[string, string]> => {
             const value = response.headers.get(name);
             return value === null ? [] : [[name, value]];
@@ -695,7 +704,7 @@ export function createDashboardApp(
         path,
       };
     };
-    const timeout = AbortSignal.timeout(CONVERSATION_OPEN_DETAIL_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(THREAD_OPEN_DETAIL_TIMEOUT_MS);
     try {
       return await Promise.race([
         read(),
@@ -721,17 +730,15 @@ export function createDashboardApp(
       sentry: getBrowserSentryConfig(),
     });
   };
-  // The client router's `/conversations/:conversationId` route, ahead of the
+  // The client router's `/conversations/:threadId` route, ahead of the
   // nested `/conversations/*` page route. `new` is the composer.
   app.get(
-    `${basePath === "/" ? "" : basePath}/conversations/:conversationId`,
+    `${basePath === "/" ? "" : basePath}/conversations/:threadId`,
     (c) => {
-      const conversationId = c.req.param("conversationId");
+      const threadId = c.req.param("threadId");
       return renderPage(
         c,
-        conversationId === "new"
-          ? undefined
-          : conversationOpenReadPath(conversationId),
+        threadId === "new" ? undefined : threadOpenReadPath(threadId),
       );
     },
   );
@@ -777,7 +784,7 @@ export function createDashboardApp(
     authRequired,
     authPath,
     basePath,
-    sentryConversationLinks: hasSentryConversationLinks(),
+    sentryConversationLinks: hasSentryThreadLinks(),
     version: JUNIOR_VERSION,
   });
   app.get("/api/config", () =>

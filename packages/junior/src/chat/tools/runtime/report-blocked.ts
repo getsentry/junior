@@ -2,22 +2,15 @@ import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 
-const DESCRIPTIONS = {
-  parent: {
-    tool: "End this Turn as blocked, not with a final text reply. Call this when missing access, credentials, input, or a decision stops the task, also when a search for the missing part found nothing. Do not guess, mock, or fake results to work around it.",
-    missing:
-      "What the task needs and who can give it. Add the work you already did, so the parent does not repeat it.",
-  },
-  automation: {
-    tool: "End this Turn and block the Automation until someone fixes it. Call this when a provider, tool, account, or access that the job needs is missing, a target no longer exists, or the instruction cannot be done. Do not call it for a temporary failure or a condition that is not met.",
-    missing:
-      "What the Automation needs and who can give it. One sentence for the creator.",
-  },
-} as const;
+// Every Turn lists one `reportBlocked`, so it covers both reports.
+const DESCRIPTION =
+  "End this Turn as blocked, not with a final text reply. A child agent's report goes to its parent; an Automation run's blocks the Automation until someone fixes it. Call it when missing access, credentials, input, or a decision stops the task, when a search for the missing part found nothing, when a target no longer exists, or when the instruction cannot be done. Do not call it for a temporary failure or a condition that is not met. Do not guess, mock, or fake results instead.";
 
-/** Static definition of `reportBlocked` for one report target. */
-export function reportBlockedToolDefinition(target: "parent" | "automation") {
-  const descriptions = DESCRIPTIONS[target];
+const MISSING =
+  "What the task needs and who can give it. Add the work you already did, so the parent does not repeat it. For an Automation, one sentence for its creator.";
+
+/** Static definition of `reportBlocked`. */
+export function reportBlockedToolDefinition() {
   return zodToolDefinition({
     annotations: {
       destructiveHint: false,
@@ -25,11 +18,11 @@ export function reportBlockedToolDefinition(target: "parent" | "automation") {
       openWorldHint: false,
       readOnlyHint: false,
     },
-    description: descriptions.tool,
+    description: DESCRIPTION,
     exposure: "modelOnly",
     inputSchema: z
       .object({
-        missing: z.string().trim().min(1).describe(descriptions.missing),
+        missing: z.string().trim().min(1).describe(MISSING),
       })
       .strict(),
     outputSchema: juniorToolOutputSchema.extend({ missing: z.string() }),
@@ -37,12 +30,12 @@ export function reportBlockedToolDefinition(target: "parent" | "automation") {
 }
 
 /**
- * Create the tool that ends a Turn as blocked. `parent`: a child agent reports
- * to its parent. `automation`: the Automation is blocked.
+ * Create the tool that ends a Turn as blocked. A child agent's report goes to
+ * its parent, and an Automation run's blocks the Automation.
  */
-export function createReportBlockedTool(target: "parent" | "automation") {
+export function createReportBlockedTool() {
   return zodTool({
-    ...reportBlockedToolDefinition(target),
+    ...reportBlockedToolDefinition(),
     execute: async (input) => ({ missing: input.missing }),
   });
 }

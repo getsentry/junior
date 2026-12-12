@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
-import { conversationPath } from "../conversations/conversationRoutes";
+import { threadPath } from "../threads/threadRoutes";
 import { useDocumentTitle } from "../documentTitle";
 import { InlineError } from "../components/InlineError";
 import { recordContentShown } from "../sentry";
@@ -14,12 +14,8 @@ import { Skeleton } from "../components/ui/skeleton";
 import { MessageObjectsProvider } from "../display-text/DisplayText";
 import { useMobileLayout } from "../layoutMedia";
 import { cn } from "../styles";
-import type { Conversation } from "../types";
-import {
-  useInboxData,
-  type ConversationRow,
-  type InboxFeedPages,
-} from "./inboxData";
+import type { Thread } from "../types";
+import { useInboxData, type ThreadRow, type InboxFeedPages } from "./inboxData";
 import { InboxDoneView } from "./InboxDoneView";
 import {
   DOCK_GUTTER,
@@ -33,7 +29,7 @@ import { heldRows, rowPlaces, type RowPlaces } from "./heldRows";
 import {
   askTypeOf,
   hasListFilters,
-  inConversationState,
+  inThreadState,
   ListFilters,
   listFiltersOf,
   withoutFilters,
@@ -177,7 +173,7 @@ export function InboxList(props: {
       ? data.rowsOf(
           (item) =>
             (type === "all" || askTypeOf(item) === type) &&
-            (!pinnedOnly || data.isPinned(item.rootConversationId)),
+            (!pinnedOnly || data.isPinned(item.rootThreadId)),
         )
       : { fyi: data.fyiRows, grabs: data.grabRows, todo: data.todoRows };
   // While the pointer is on the list, a feed refresh moves no row under it.
@@ -189,7 +185,7 @@ export function InboxList(props: {
       ? data.conversationRows.filter(
           (row) =>
             (!pinnedOnly || row.conversation?.pinnedAt) &&
-            inConversationState(
+            inThreadState(
               row.conversation,
               row.bundle?.needsYou ?? false,
               conversationState,
@@ -249,7 +245,7 @@ export function InboxList(props: {
     itemNeedsViewer(linked.data) ||
     data.todoRows.some(
       (row) =>
-        row.conversationId === linked.data?.rootConversationId &&
+        row.threadId === linked.data?.rootThreadId &&
         row.items.some(
           (item) =>
             !(includedExtra && item.id === includedId) && itemNeedsViewer(item),
@@ -258,9 +254,7 @@ export function InboxList(props: {
   // Stream rows show a page at a time, so a linked row can be past them.
   const linkedStreamIndex =
     linkedOpen && linkedRowKey?.startsWith("conversation:")
-      ? streamRows.findIndex(
-          (row) => row.conversationId === linkedOpen.rootConversationId,
-        )
+      ? streamRows.findIndex((row) => row.threadId === linkedOpen.rootThreadId)
       : -1;
   const { expandedKey, listPath, loaded, scroller, setExpandedKey, showMore } =
     state;
@@ -403,7 +397,7 @@ export function InboxList(props: {
   const bundleRow = (
     row: InboxBundle,
     options: {
-      conversation?: Conversation;
+      conversation?: Thread;
       itemRow?: boolean;
       key?: string;
       /** Rows that leave with this one, as its stack in To do. */
@@ -422,10 +416,10 @@ export function InboxList(props: {
   ) => {
     const key = options.key ?? row.key;
     rowItems.set(key, row.items);
-    const title = titleOf(row.conversationId) ?? row.newest.title;
+    const title = titleOf(row.threadId) ?? row.newest.title;
     const acted = { items: row.items, key, passing: options.passing, title };
     const head = options.itemRow
-      ? codeChangeHead(row.newest, conversationOf(row.conversationId))
+      ? codeChangeHead(row.newest, conversationOf(row.threadId))
       : undefined;
     const expanded = state.expandedKey === key;
     // An opened item stops saying why it woke once its row closes.
@@ -456,9 +450,9 @@ export function InboxList(props: {
           // stack's title names its Conversation.
           options.stacked || options.itemRow
             ? undefined
-            : (options.conversation ?? conversationOf(row.conversationId))
+            : (options.conversation ?? conversationOf(row.threadId))
         }
-        conversationId={row.conversationId}
+        threadId={row.threadId}
         expanded={expanded}
         foldedNotices={data.foldedNotices}
         itemHead={head}
@@ -474,7 +468,7 @@ export function InboxList(props: {
                 // title, or after its root's title on its own.
                 options.stacked
                   ? row.newest.addedByLabel
-                  : childOf(titleOf(row.conversationId), row.newest),
+                  : childOf(titleOf(row.threadId), row.newest),
               )
             : undefined
         }
@@ -528,7 +522,7 @@ export function InboxList(props: {
     row: InboxBundle,
     keyOf: (id: string) => string,
     options: {
-      conversation?: Conversation;
+      conversation?: Thread;
       snoozed?: boolean;
       take?: string;
       time?: string;
@@ -547,10 +541,10 @@ export function InboxList(props: {
         key: rows[0]!.key,
         passing: rows[0]!.passing,
       });
-    const title = titleOf(row.conversationId) ?? row.newest.title;
+    const title = titleOf(row.threadId) ?? row.newest.title;
     return (
       <InboxStack
-        conversation={conversationOf(row.conversationId)}
+        conversation={conversationOf(row.threadId)}
         expandedKey={state.expandedKey}
         key={stackKey}
         keys={rows.map((stacked) => stacked.key)}
@@ -571,9 +565,7 @@ export function InboxList(props: {
         onOpen={() => snoozes.openWoken(row.items)}
         onSnoozeMenu={(open) => setSnoozeKey(open ? stackKey : undefined)}
         path={
-          row.conversationId
-            ? conversationPath(row.conversationId)
-            : itemOwnerPath(row.newest)
+          row.threadId ? threadPath(row.threadId) : itemOwnerPath(row.newest)
         }
         snoozeMenuOpen={snoozeKey === stackKey}
         title={title}
@@ -591,8 +583,8 @@ export function InboxList(props: {
       </InboxStack>
     );
   };
-  const conversationRow = (row: ConversationRow) => {
-    const key = `conversation:${row.conversationId}`;
+  const conversationRow = (row: ThreadRow) => {
+    const key = `conversation:${row.threadId}`;
     if (row.bundle)
       return bundleRow(row.bundle, {
         conversation: row.conversation,
@@ -602,7 +594,7 @@ export function InboxList(props: {
     return (
       <InboxRow
         conversation={row.conversation}
-        conversationId={row.conversationId}
+        threadId={row.threadId}
         expanded={state.expandedKey === key}
         key={key}
         onSnoozeMenu={() => undefined}

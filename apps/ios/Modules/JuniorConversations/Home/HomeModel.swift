@@ -3,7 +3,7 @@ import JuniorState
 import Observation
 import SwiftUI
 
-/// The home list (`searchConversations`): up to 50 Conversations, newest
+/// The home list (`searchThreads`): up to 50 Conversations, newest
 /// activity first, and the search query.
 @MainActor
 @Observable
@@ -40,7 +40,7 @@ final class HomeModel {
     let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
     do {
       let list = try await app.call(
-        "searchConversations", trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ConversationList.self)
+        "searchThreads", trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ConversationList.self)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
       rows = list.conversations
@@ -63,7 +63,7 @@ final class HomeModel {
       // `lastSeenAt` is the exact text from the server; archive compares it to
       // the millisecond and fails when the Conversation has newer activity.
       _ = try await app.call(
-        "archiveConversations",
+        "archiveThreads",
         ArchiveResult.arguments(conversationId: row.conversationId, archived: archived, lastSeenAt: row.lastSeenAt),
         as: ArchiveResult.self)
     } catch {
@@ -75,14 +75,14 @@ final class HomeModel {
   func setPinned(_ row: MCPConversation, pinned: Bool, app: AppModel) async throws {
     struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
     let result = try await app.call(
-      "pinConversation", ["conversationId": .string(row.conversationId), "pinned": .bool(pinned)], as: Pinned.self)
+      "pinThread", ["threadId": .string(row.conversationId), "pinned": .bool(pinned)], as: Pinned.self)
     update(row.conversationId) { $0.pinnedAt = result.pinnedAt }
   }
 
   func rename(_ row: MCPConversation, title: String, app: AppModel) async throws {
     struct Renamed: Decodable, Sendable { var title: String }
     let result = try await app.call(
-      "updateConversation", ["conversationId": .string(row.conversationId), "title": .string(title)], as: Renamed.self)
+      "updateThread", ["threadId": .string(row.conversationId), "title": .string(title)], as: Renamed.self)
     update(row.conversationId) { $0.title = result.title }
     app.didRename(SavedTitle(conversationId: row.conversationId, title: result.title))
   }

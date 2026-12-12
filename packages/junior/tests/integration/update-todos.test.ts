@@ -11,23 +11,19 @@ import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {
   spawnInput,
-  parentConversationId,
-  prepareParentConversation,
+  parentThreadId,
+  prepareParentThread,
   createPublishChildTurn,
 } from "../fixtures/child-agents";
-import { createConversationWorkHarness } from "../fixtures/conversation-work";
+import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
 async function createHarness() {
-  const { conversationStore, fixture } =
-    await prepareParentConversation(testApp());
-  const work = await createConversationWorkHarness(
-    testApp(),
-    neverRunAgentRunner(),
-  );
+  const { conversationStore, fixture } = await prepareParentThread(testApp());
+  const work = await createThreadWorkHarness(testApp(), neverRunAgentRunner());
   const spawn = async (agentName: string) =>
     (
       await spawnChildAgent(
@@ -50,12 +46,12 @@ async function createHarness() {
   );
   const tool = createUpdateTodosTool(
     testApp(),
-    { conversationId: parentConversationId },
+    { conversationId: parentThreadId },
     findMentionedUserId,
   );
   const childContext = {
     conversationId: childConversationId,
-    parentConversationId,
+    parentConversationId: parentThreadId,
   };
   const childListAgents = createListAgentsTool(testApp(), childContext);
   const childUpdateTodos = createUpdateTodosTool(
@@ -182,7 +178,7 @@ describe("updateTodos", () => {
       const { agents } = await harness.childListAgents();
       expect(agents.find((agent) => agent.relation === "parent")).toMatchObject(
         {
-          conversation_id: parentConversationId,
+          conversation_id: parentThreadId,
           todos: [
             { id: review!.id, status: "in_progress", assignee: "self" },
             { ...approval },
@@ -201,7 +197,7 @@ describe("updateTodos", () => {
       // A person's status that the agent replaces shows in the result, since
       // no later To-do delta can show it.
       await setTodoStatusByUser(testApp(), testApp().sql, {
-        conversationId: parentConversationId,
+        conversationId: parentThreadId,
         id: parseTodoRef(approval!.id),
         nowMs: Date.now(),
         status: "done",
@@ -274,9 +270,9 @@ describe("updateTodos", () => {
       await expect(harness.updateTodos({ add: big })).rejects.toThrow(
         /^The open To-dos would take \d+ characters, over the limit of 8000\. Close, remove, or shorten To-dos, then try again\.$/,
       );
-      expect(
-        await listTodos(testApp(), testApp().sql, parentConversationId),
-      ).toEqual([]);
+      expect(await listTodos(testApp(), testApp().sql, parentThreadId)).toEqual(
+        [],
+      );
 
       const { todos } = await harness.updateTodos({ add: big.slice(0, 4) });
       await expect(
@@ -302,9 +298,9 @@ describe("updateTodos", () => {
       });
       const [draft, tests, brief] = todos;
       const seen = Math.max(
-        ...(
-          await listTodos(testApp(), testApp().sql, parentConversationId)
-        ).map((todo) => todo.version),
+        ...(await listTodos(testApp(), testApp().sql, parentThreadId)).map(
+          (todo) => todo.version,
+        ),
       );
 
       await expect(
@@ -335,7 +331,7 @@ describe("updateTodos", () => {
       const parentTodos = await listTodos(
         testApp(),
         testApp().sql,
-        parentConversationId,
+        parentThreadId,
       );
       expect(parentTodos.map((todo) => [todo.title, todo.status])).toEqual([
         ["Review the draft", "done"],
@@ -407,7 +403,7 @@ describe("updateTodos", () => {
       const parentTodos = await listTodos(
         testApp(),
         testApp().sql,
-        parentConversationId,
+        parentThreadId,
       );
       expect(
         parentTodos.map((todo) => [

@@ -6,7 +6,7 @@ export type CodeChangeState = z.output<typeof codeChangeStateSchema>;
 export const codeChangeInputSchema = z
   .object({
     closedAt: z.date().optional(),
-    conversationIds: z.array(z.string().min(1)).default([]),
+    threadIds: z.array(z.string().min(1)).default([]),
     mergedAt: z.date().optional(),
     number: z.number().int().positive(),
     openedAt: z.date(),
@@ -38,8 +38,8 @@ export type CodeRepositoryInput = z.input<typeof codeRepositoryInputSchema>;
 
 export const codeChangeFilterSchema = z
   .object({
-    /** Code changes linked to any of these Conversations. */
-    conversationIds: z.array(z.string().min(1)).min(1).optional(),
+    /** Code changes linked to any of these Threads. */
+    threadIds: z.array(z.string().min(1)).min(1).optional(),
     /** Code changes with any of these provider ids. */
     providerIds: z.array(z.string().min(1)).min(1).optional(),
     repository: z
@@ -61,7 +61,7 @@ export type CodeChangeFilter = z.input<typeof codeChangeFilterSchema>;
 /** A code change of a plugin, as Junior's code records hold it now. */
 export interface CodeChange {
   closedAt: Date | undefined;
-  conversationIds: string[];
+  threadIds: string[];
   mergedAt: Date | undefined;
   number: number;
   providerId: string;
@@ -72,8 +72,8 @@ export interface CodeChange {
 
 /** A plugin's code changes in Junior's code records. */
 export interface PluginCodeChanges {
-  associateConversations(input: {
-    conversationIds: string[];
+  associateThreads(input: {
+    threadIds: string[];
     providerId: string;
   }): Promise<void>;
   /**

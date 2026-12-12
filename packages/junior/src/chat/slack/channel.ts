@@ -163,7 +163,7 @@ export function isPublicSlackChannel(info: SlackConversationInfo): boolean {
 }
 
 /** Load conversation metadata used for cross-channel read access checks. */
-export async function getConversationInfo(
+export async function getThreadInfo(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
 ): Promise<SlackConversationInfo> {
@@ -225,7 +225,7 @@ export async function joinPublicChannel(
 const MAX_MEMBER_PAGES = 5;
 
 /** Return whether a Slack user is a member of a channel, DM, or group DM. */
-export async function isConversationMember(
+export async function isThreadMember(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
   userId: string,

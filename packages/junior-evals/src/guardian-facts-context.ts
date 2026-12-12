@@ -58,7 +58,7 @@ export function designGuardianContext(
             const [name = ref, number] = ref.split("#");
             return {
               closedAt: undefined,
-              conversationIds: [],
+              threadIds: [],
               mergedAt: undefined,
               number: Number(number),
               providerId: ref,
@@ -79,7 +79,7 @@ export function designGuardianContext(
         repo,
       }));
     },
-    async conversationIds() {
+    async threadIds() {
       return ["guardian-eval"];
     },
     egress: {

@@ -282,6 +282,81 @@ test.describe("new UI", () => {
     );
   });
 
+  test("N opens New conversation unless the reader types or a menu is open", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${dashboard.baseURL}/automations`);
+    const composer = page.getByLabel("Start a conversation");
+
+    // An open menu owns the key.
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const search = palette.getByRole("combobox");
+    await expect(search).toBeFocused();
+    await page.keyboard.press("n");
+    await expect(search).toHaveValue("n");
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+
+    await page.keyboard.press("n");
+    await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
+    await expect(composer).toBeFocused();
+    // In the composer, N is text.
+    await page.keyboard.press("n");
+    await expect(composer).toHaveText("n", { useInnerText: true });
+
+    // The New button names the key.
+    const newButton = page.getByRole("button", { name: "New conversation" });
+    await expect(newButton).toHaveAttribute("aria-keyshortcuts", "N");
+    await newButton.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(/New conversation\s*N/);
+
+    // N asks for a new message, so a failed send's error does not come back.
+    await page.route("**/api/threads", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        json: { error: "temporary failure" },
+        status: 500,
+      });
+    });
+    await page.getByRole("button", { name: "Send" }).click();
+    const failed = page.getByText("Message failed to send. Try again.");
+    await expect(failed).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: /^Inbox,/ })
+      .click();
+    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
+    await page.keyboard.press("n");
+    await expect(composer).toBeFocused();
+    await expect(failed).toBeHidden();
+
+    // Settings turns single-key shortcuts off: N does nothing, and the
+    // tooltip stops naming it.
+    await page.goto(`${dashboard.baseURL}/settings`);
+    const singleKeys = page.getByRole("checkbox", {
+      name: "Single-key shortcuts",
+    });
+    await expect(singleKeys).toBeChecked();
+    await singleKeys.click();
+    await expect(singleKeys).not.toBeChecked();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: /^Inbox,/ })
+      .click();
+    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
+    await page.keyboard.press("n");
+    await expect(newButton).not.toHaveAttribute("aria-keyshortcuts");
+    await newButton.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("New conversation");
+    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
+  });
+
   test("hides the pane and keeps the choice", async ({ page, dashboard }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${dashboard.baseURL}/automations`);
@@ -452,9 +527,9 @@ test.describe("new UI", () => {
       open: [
         {
           ...license,
-          conversationIds: [triage],
+          threadIds: [triage],
           owner: { id: triage, kind: "conversation" },
-          rootConversationId: triage,
+          rootThreadId: triage,
         },
       ],
     });

@@ -14,13 +14,10 @@ import {
 } from "../components/ui/alert-dialog";
 import { ContextMenuItem } from "../components/ui/context-menu";
 import { useToastManager } from "../components/ui/toast";
-import {
-  conversationDetailQueryKey,
-  type ConversationSnapshot,
-} from "../conversations/queries";
+import { threadDetailQueryKey, type ThreadSnapshot } from "../threads/queries";
 import { DashboardApiError } from "../http";
 import { inboxViewPath } from "../inbox/inboxModel";
-import { conversationIdFromPath } from "../shell/inboxMobileHeader";
+import { threadIdFromPath } from "../shell/inboxMobileHeader";
 import { useArchiveSpace, useLeaveSpace } from "./queries";
 import { spacePath } from "./spaceRoutes";
 
@@ -51,12 +48,11 @@ export function useSpaceActions(space: SpaceReport | undefined) {
   // before a leave, which drops the cached details of a private Space.
   const pageInSpace = (spaceId: string) => {
     if (pathname === spacePath(spaceId)) return true;
-    const conversationId = conversationIdFromPath(pathname);
+    const threadId = threadIdFromPath(pathname);
     return (
-      conversationId !== undefined &&
-      queryClient.getQueryData<ConversationSnapshot>(
-        conversationDetailQueryKey(conversationId),
-      )?.space?.id === spaceId
+      threadId !== undefined &&
+      queryClient.getQueryData<ThreadSnapshot>(threadDetailQueryKey(threadId))
+        ?.space?.id === spaceId
     );
   };
   // A Lead's menu acts on its Space, which can still be loading or fail to

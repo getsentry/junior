@@ -1,7 +1,7 @@
 import { type AppContext } from "@/app/context";
 import { createOAuthWork } from "./oauth-work";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   waitUntilCallbacks,
   testWaitUntil,
@@ -15,7 +15,7 @@ export async function runMcpOauthCallbackRoute(
     state: string;
     code: string;
     agentRunner?: AgentRunner;
-    conversationWorkQueue?: ConversationWorkQueue;
+    conversationWorkQueue?: ThreadWorkQueue;
     expectBackgroundWork?: boolean;
     relayed?: boolean;
   },
@@ -55,14 +55,14 @@ export async function runMcpOauthCallbackRoute(
 /**
  * The person opens an MCP authorization link and approves. The fake provider
  * redirects to the MCP OAuth callback route, which queues the resumed Turn on
- * `conversationWorkQueue`.
+ * `threadWorkQueue`.
  */
 export async function approveMcpAuthorizationLink(
   app: AppContext,
   args: {
     link: string;
     provider: string;
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
   },
 ): Promise<void> {
   const approval = await fetch(args.link, { redirect: "manual" });

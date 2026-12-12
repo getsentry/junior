@@ -5,7 +5,7 @@ import {
   PAGE_SIZE,
   MAX_MOUNTED_ROWS,
   MEMORY_CAPTURE_SEQ,
-  mockLongConversation,
+  mockLongThread,
   mountedRows,
   row,
   distanceFromBottom,
@@ -17,11 +17,11 @@ test("mounts only the rows near the viewport of a long transcript", async ({
   dashboard,
 }) => {
   await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: false,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
@@ -140,11 +140,11 @@ test("keeps a Reply rating while its row unmounts", async ({
   });
   await page.clock.install();
   await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: false,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   const reply = row(transcript, EVENT_COUNT - 1);
   const good = reply.getByRole("button", { name: "Good reply" });
@@ -180,7 +180,7 @@ test("opens an event link on its row, or past the last event on the last row, an
   dashboard,
 }) => {
   await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
@@ -190,7 +190,7 @@ test("opens an event link on its row, or past the last event on the last row, an
   });
   const rowMarks = await recordRowMarks(page);
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}#event-1200`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}#event-1200`,
   );
   const transcript = page.getByLabel("Conversation transcript");
   // The latest page does not hold the row, so the read around it loads it.
@@ -208,7 +208,7 @@ test("opens an event link on its row, or past the last event on the last row, an
   // A link past the last event reads around its seq, which holds the last
   // events, so the last row shows and the link reads no more.
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}#event-5000`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}#event-5000`,
   );
   await expect(row(transcript, EVENT_COUNT - 1)).toBeInViewport();
   await expect.poll(rowMarks).toEqual([1_200, EVENT_COUNT - 1]);
@@ -223,11 +223,11 @@ test("holds the top row while earlier pages load above it", async ({
   dashboard,
 }) => {
   await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
@@ -269,7 +269,7 @@ test("keeps the current search match while earlier pages load, and in view when 
   dashboard,
 }) => {
   await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
@@ -277,7 +277,7 @@ test("keeps the current search match while earlier pages load, and in view when 
   mock.holdEarlier = new Promise((resolve) => {
     release = resolve;
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
@@ -329,13 +329,11 @@ test.describe("on a touch screen", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockLongConversation(page, {
+    const mock = await mockLongThread(page, {
       lastReadSeq: EVENT_COUNT - 1,
       paged: false,
     });
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${mock.conversationId}`,
-    );
+    await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
     const transcript = page.getByLabel("Conversation transcript");
     await expect(
       transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),

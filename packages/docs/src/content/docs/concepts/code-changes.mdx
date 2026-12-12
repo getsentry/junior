@@ -4,7 +4,7 @@ description: How Junior turns a request into a pull request and brings it to a p
 type: conceptual
 summary: Understand how Junior delivers code changes, which steps it owns, and how it gets guidance at each step.
 prerequisites:
-  - /concepts/conversations/
+  - /concepts/threads/
   - /concepts/watches/
 related:
   - /extend/github-plugin/
@@ -37,7 +37,7 @@ A **code change** is a change that Junior proposes to a repository, such as a Gi
   review --> merge([A person merges])`}
 />
 
-Junior makes the change in a Sandbox, runs the checks, and opens a draft pull request. Then it [watches](/concepts/watches/) the pull request. Each Event, such as a failed check or a review comment, starts a turn in the same conversation, so Junior keeps the context of the request.
+Junior makes the change in a Sandbox, runs the checks, and opens a draft pull request. Then it [watches](/concepts/watches/) the pull request. Each Event, such as a failed check or a review comment, starts a turn in the same Thread, so Junior keeps the context of the request.
 
 When the required checks pass, Junior asks the requester to review, on GitHub and in their Inbox. When the pull request merges and the request has work left, Junior continues it.
 
@@ -45,7 +45,7 @@ The parts:
 
 - **Sandbox**: runs the edits and checks. It has no real token. The runtime adds credentials when a command leaves it.
 - **GitHub App**: pushes branches and opens pull requests as Junior.
-- **Watch**: sends pull request Events to the conversation that opened the pull request.
+- **Watch**: sends pull request Events to the Thread that opened the pull request.
 - **Webhooks**: store the pull request state, and decide what to ask of a person.
 - **Inbox**: shows each review or merge ask to the person who must act.
 
@@ -54,7 +54,8 @@ The parts:
 A model turn costs time and money, so code handles each step that does not need judgment. Most pull request activity starts no turn.
 
 - A watch drops Events that do not match its filters before the agent wakes.
-- Approvals and closes are quiet Events. They start no turn. Junior saves each one as a conversation note.
+- Approvals and closes are quiet Events. They start no turn. Junior saves each one as a Thread note.
+- A merge or close ends every watch on the pull request.
 - Code decides each Inbox ask, such as "Review" or "Ready to merge", from webhook data. No turn runs to ask a person.
 - A scheduled check finds merge conflicts. It starts a turn only when a watched pull request has a conflict.
 - Passing checks wake only a draft, so Junior can mark it ready. A ready pull request does not wake on each passing check.
@@ -62,9 +63,9 @@ A model turn costs time and money, so code handles each step that does not need 
 
 ## Quiet by Default
 
-When a turn runs but nobody needs to know the result, such as a check fix that worked, Junior ends the turn with no reply. It posts nothing in Slack and keeps a short note in the conversation. Junior posts only when a person must decide or act.
+When a turn runs but nobody needs to know the result, such as a check fix that worked, Junior ends the turn with no reply. It posts nothing in Slack and keeps a short note in the Thread. Junior posts only when a person must decide or act.
 
-Quiet does not mean out of date. Each Event goes to the same conversation, so the agent keeps the full history. The next turn reads the notes from quiet Events, and its history shows each quiet turn, so Junior does not call an approved pull request unreviewed, or a closed one open.
+Quiet does not mean out of date. Each Event goes to the same Thread, so the agent keeps the full history. The next turn reads the notes from quiet Events, and its history shows each quiet turn, so Junior does not call an approved pull request unreviewed, or a closed one open.
 
 ## Just-in-Time Steering
 

@@ -47,7 +47,7 @@ import {
 } from "@/core/turn/schedule";
 import {
   claimTurn,
-  commitCompaction,
+  commitHistoryReplacement,
   commitStep,
   findOpenTurn,
   releaseTurn,
@@ -62,7 +62,7 @@ import { runStep, type ReportStep, type StepRequest } from "@/core/turn/step";
 import { announceWait, expireWaits } from "@/core/turn/wait";
 import { whileLeased } from "@/core/turn/lease-watch";
 import { publishWake } from "@/core/turn/wake";
-import { readEventCursor } from "@/conversation-events/store";
+import { readEventCursor } from "@/thread-events/store";
 
 /**
  * How long before its lease ends an invocation stops its step: the time it
@@ -78,16 +78,24 @@ export const STEP_DEADLINE_BUFFER_MS = 20_000;
  */
 export const MIN_STEP_BUDGET_MS = 120_000;
 
-/** What the host decides a compaction on, before one model request. */
-export type CompactionRequest = {
+/** What a model request would send, as `beforeModelCall` gets it. */
+export type ModelCallRequest = {
   /** The History version that `history` belongs to. */
   historyVersion: number;
   history: AgentHistoryEntry[];
+  /**
+   * The seq of the History replacement that starts the version. Undefined
+   * when it starts with none.
+   */
+  replacementSeq?: number;
   /** The request's system prompt, with the history's system message in it. */
   systemPrompt: string;
   /** The layout's system prompt, before that fold. */
   baseSystemPrompt: string;
-  /** The step's new messages. A compacted step stores none of them. */
+  /**
+   * The step's new messages. A step that replaces the History stores none
+   * of them.
+   */
   newMessages: PromptMessage[];
   /** The tool declarations that the request sends. */
   tools: Tool[];
@@ -101,7 +109,7 @@ type HostStepRequest = StepRequest<PromptMessage> & {
   baseSystemPrompt: string;
 };
 
-/** What the host gives `advanceConversation` to run its steps. */
+/** What the host gives `advanceThread` to run its steps. */
 export type AdvanceTurnOptions = {
   /** Decide which waiting inputs wait, drop or take a Turn, at each pass. */
   placement: PlacementRules;
@@ -141,7 +149,7 @@ export type AdvanceTurnOptions = {
    */
   maxModelAttempts: number;
   /**
-   * The longest time that one `advanceConversation` call runs steps. Its
+   * The longest time that one `advanceThread` call runs steps. Its
    * deadline is this long after it starts, or `STEP_DEADLINE_BUFFER_MS`
    * before its lease ends when that comes first.
    */
@@ -167,14 +175,15 @@ export type AdvanceTurnOptions = {
   /**
    * Called before each model request with what it would send. A History
    * replacement that it gives is committed instead of the request, and the
-   * Turn's next step runs on the new history. Core does not call it when the
-   * current History version has no item after its replacement.
+   * Turn's next step builds its request from the new History. Core calls it
+   * again there, so the host must not replace a History that is already as
+   * short as it makes it.
    */
-  compactHistory?: (
+  beforeModelCall?: (
     turn: ClaimedTurn,
-    request: CompactionRequest,
+    request: ModelCallRequest,
     signal: AbortSignal,
-  ) => Promise<HistoryReplacement | undefined>;
+  ) => Promise<{ replacement: HistoryReplacement } | undefined>;
 };
 
 /**
@@ -217,7 +226,7 @@ export type WakeBounds = StepWake & { deadlineAtMs: number };
  * yields to a new wake when less than `MIN_STEP_BUDGET_MS` is left before
  * the deadline.
  */
-export async function advanceConversation(
+export async function advanceThread(
   ctx: Pick<
     EngineContext,
     | "executor"
@@ -504,7 +513,7 @@ async function runClaimedStep(
     traceSection = (_section, run) => run(),
     captureFailure,
     reportStep,
-    compactHistory,
+    beforeModelCall,
   } = options;
   const { executor, queue, queueSecret, tracer, reportTurnEnded, log } = ctx;
   if (unread.length > 0) {
@@ -520,8 +529,8 @@ async function runClaimedStep(
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
   });
-  // The step's assembled prompt. A failure in compaction comes before the
-  // save, so the end commit writes it and keeps the input. After the save,
+  // The step's assembled prompt. A failure in `beforeModelCall` comes before
+  // the save, so the end commit writes it and keeps the input. After the save,
   // its idempotency keys make that write a no-op.
   let assembledPrompt: PromptMessage[] = [];
   const step = await endTurnOnTurnFailedError(
@@ -535,26 +544,26 @@ async function runClaimedStep(
         await findTurnInputs({ executor }, claim.turnId),
         { startSeq, history: history.entries.map((entry) => entry.message) },
       );
-      // A replacement with nothing after it is already as short as the host
-      // makes it, so compacting it again would not end.
-      const compact =
-        compactHistory && history.itemsAfterReplacement !== 0
-          ? (request: HostStepRequest, signal: AbortSignal) =>
-              compactHistory(
-                claim,
-                {
-                  historyVersion: history.historyVersion,
-                  history: history.entries,
-                  systemPrompt: request.systemPrompt,
-                  baseSystemPrompt: request.baseSystemPrompt,
-                  newMessages: request.newMessages,
-                  tools: stepTools.definitions.map(toToolDeclaration),
-                  model: request.model,
-                  session: history.session,
-                },
-                signal,
-              )
-          : undefined;
+      const beforeRequest =
+        beforeModelCall &&
+        ((request: HostStepRequest, signal: AbortSignal) =>
+          beforeModelCall(
+            claim,
+            {
+              historyVersion: history.historyVersion,
+              history: history.entries,
+              ...(history.replacementSeq === undefined
+                ? undefined
+                : { replacementSeq: history.replacementSeq }),
+              systemPrompt: request.systemPrompt,
+              baseSystemPrompt: request.baseSystemPrompt,
+              newMessages: request.newMessages,
+              tools: stepTools.definitions.map(toToolDeclaration),
+              model: request.model,
+              session: history.session,
+            },
+            signal,
+          ));
       const messages = history.entries.map((entry) => entry.message);
       try {
         return await whileLeased(
@@ -613,7 +622,7 @@ async function runClaimedStep(
               deadlineAtMs,
               captureFailure,
               reportStep,
-              compact,
+              beforeModelCall: beforeRequest,
               save: async (newMessages) => {
                 if (!(await savePrompt(ctx, claim, newMessages))) {
                   leaseLost();
@@ -671,8 +680,8 @@ async function runClaimedStep(
     undefined,
   );
   switch (result.outcome) {
-    case "compacted": {
-      const committed = await commitCompaction(
+    case "history_replaced": {
+      const committed = await commitHistoryReplacement(
         { executor },
         claim,
         result.replacement,

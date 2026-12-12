@@ -3,7 +3,7 @@
  * work for the pull request, with code changes in its repository only.
  */
 import {
-  relatedWorkConversationSchema,
+  relatedWorkThreadSchema,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -16,7 +16,7 @@ const RELATED_WORK_NOTE =
 /** Schema of `related_work` in the `createPullRequest` result. */
 export const relatedWorkSchema = z.object({
   note: z.string(),
-  conversations: z.array(relatedWorkConversationSchema),
+  conversations: z.array(relatedWorkThreadSchema),
 });
 
 export type RelatedWork = z.output<typeof relatedWorkSchema>;
@@ -33,7 +33,7 @@ export async function readRelatedWork(
   // its result or its Watch. The notice is only advice.
   try {
     const conversations =
-      (await ctx.conversations?.findRelated({
+      (await ctx.threads?.findRelated({
         query: [input.title, input.body].filter(Boolean).join("\n"),
         repository: input.repo,
       })) ?? [];

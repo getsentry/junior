@@ -1,17 +1,17 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createConversationId,
-  recordWebConversationActivity,
+  createThreadId,
+  recordWebThreadActivity,
   webActorFromUser,
-} from "@/conversations/web-input";
-import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
+} from "@/threads/web-input";
+import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import {
-  juniorConversationEvents,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreads,
   juniorIdentities,
 } from "@/db/schema";
 import { GET as handleOAuthCallback } from "@/handlers/oauth-callback";
@@ -132,11 +132,11 @@ describe("oauth identity link", () => {
       .where(eq(juniorIdentities.provider, "eval-oauth"));
     expect(linked?.userId).toBe(viewer?.user?.id);
 
-    const conversationId = createConversationId({
+    const conversationId = createThreadId({
       actorEmail: actor.email!,
       idempotencyKey: "web-identity-link",
     });
-    await recordWebConversationActivity(configured, {
+    await recordWebThreadActivity(configured, {
       actor,
       conversationId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
@@ -162,14 +162,14 @@ describe("oauth identity link", () => {
     ]);
     const [conversation] = await configured.sql
       .db()
-      .select({ actorIdentityId: juniorConversations.actorIdentityId })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, conversationId));
+      .select({ actorIdentityId: juniorThreads.actorIdentityId })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, conversationId));
     const [event] = await configured.sql
       .db()
-      .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.conversationId, conversationId));
+      .select({ actorIdentityId: juniorThreadEvents.actorIdentityId })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.conversationId, conversationId));
     expect(conversation?.actorIdentityId).toBe(viewer?.identity.id);
     expect(event?.actorIdentityId).toBe(viewer?.identity.id);
   });

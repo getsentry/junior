@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import JuniorKit
 
 @Suite struct DictationTextTests {
@@ -9,6 +10,12 @@ import Testing
     #expect(appendDictation("deploy it", to: "Please\n") == "Please\ndeploy it")
     #expect(appendDictation(" deploy it", to: "Please") == "Please deploy it")
     #expect(appendDictation("", to: "Please") == "Please")
+  }
+
+  @Test func removesOnlyTheSentText() {
+    #expect(removingSent("Deploy it", from: "Deploy it") == "")
+    #expect(removingSent("Deploy it", from: " Deploy it and check") == "and check")
+    #expect(removingSent("Deploy it", from: "Deploy now") == "Deploy now")
   }
 
   @Test func fillsTheCursorOrSelection() {
@@ -23,6 +30,27 @@ import Testing
     #expect(fill("Hello", 0, 0, "Well") == ("Well Hello", 4))
     #expect(fill("Hi", 10, 0, "there") == ("Hi there", 8))
     #expect(fill("Hi 👋", 5, 0, "there") == ("Hi 👋 there", 11))
+  }
+
+  @Test func dropsLeadingWords() {
+    #expect(droppingWords(0, from: " deploy it now") == " deploy it now")
+    #expect(droppingWords(1, from: "deploy it now") == "it now")
+    #expect(droppingWords(2, from: "deploy  it\nnow") == "now")
+    #expect(droppingWords(5, from: "deploy it") == "")
+    #expect(wordCount(" deploy  it\n") == 2)
+  }
+
+  @Test func gapIsWhatFillingAdds() {
+    func gap(_ text: String, _ location: Int, _ dictated: String) -> String {
+      let slot = DictationSlot(text: text, selection: NSRange(location: location, length: 0))
+      #expect(slot.before + slot.gap(for: dictated) + slot.after == slot.filled(with: dictated).text)
+      return slot.gap(for: dictated)
+    }
+    #expect(gap("Please the deploy", 7, "check") == "check ")
+    #expect(gap("Please", 6, "check") == " check")
+    #expect(gap("Ship it.", 7, "now") == " now")
+    #expect(gap("Hi 👋", 5, "there") == " there")
+    #expect(gap("", 0, "Listening…") == "Listening…")
   }
 
   @Test func unchangedTextHasNoRevisions() {
@@ -46,9 +74,23 @@ import Testing
     #expect(dictationRevisions(from: "", to: final).map(\.text).joined() == final)
   }
 
+  @Test func acceptsOnlyAPolish() {
+    #expect(isPolish("So check the deploy.", of: "um so check the deploy"))
+    #expect(!isPolish("", of: "check the deploy"))
+    #expect(!isPolish("I can't check the weather.", of: "what is the weather"))
+    #expect(!isPolish("Deploy it. Respond using the following JSON format: {", of: "deploy it"))
+  }
+
   @Test func measuresKeptWords() {
     #expect(keptWordShare(of: "", in: "anything") == 1)
     #expect(keptWordShare(of: "um so check the deploy", in: "So check the deploy.") == 0.8)
     #expect(keptWordShare(of: "what is the weather", in: "I can't check the weather.") == 0.5)
+  }
+
+  @Test func hearsTheSendCommand() {
+    #expect(isSendCommand("Send."))
+    #expect(isSendCommand("send it"))
+    #expect(!isSendCommand("send the deploy log"))
+    #expect(!isSendCommand(""))
   }
 }

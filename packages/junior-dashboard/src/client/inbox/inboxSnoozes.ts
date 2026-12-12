@@ -14,7 +14,7 @@ import { useToastManager } from "../components/ui/toast";
 import { useDebouncedValue } from "../debouncedValue";
 import { deleteDashboardResource, fetchDashboardJson, post } from "../http";
 import { inboxItemQueryKey, invalidateInboxItemCollections } from "./queries";
-import { itemConversationId, type InboxBundle } from "./inboxItemFormat";
+import { itemThreadId, type InboxBundle } from "./inboxItemFormat";
 import type { CustomSnoozeEnd } from "./snoozeChoices";
 
 const SNOOZES_PATH = "/api/inbox/snoozes";
@@ -49,8 +49,8 @@ interface SnoozedRead {
 
 /** The snooze subject of one item: its item in its root's row, or itself. */
 function itemSubject(item: InboxItemPayload): InboxSnoozeSubjectBody {
-  return item.rootConversationId
-    ? { conversationId: item.rootConversationId, inboxItemId: item.id }
+  return item.rootThreadId
+    ? { conversationId: item.rootThreadId, inboxItemId: item.id }
     : { inboxItemId: item.id };
 }
 
@@ -60,10 +60,10 @@ function itemSubject(item: InboxItemPayload): InboxSnoozeSubjectBody {
  * Automation, has one open alert at a time, so its stack is that item.
  */
 function rowSubject(bundle: InboxBundle): InboxSnoozeSubjectBody {
-  if (!bundle.conversationId) return { inboxItemId: bundle.newest.id };
-  return bundle.key === bundle.conversationId
-    ? { conversationId: bundle.conversationId }
-    : { conversationId: bundle.conversationId, inboxItemId: bundle.key };
+  if (!bundle.threadId) return { inboxItemId: bundle.newest.id };
+  return bundle.key === bundle.threadId
+    ? { conversationId: bundle.threadId }
+    : { conversationId: bundle.threadId, inboxItemId: bundle.key };
 }
 
 /**
@@ -209,12 +209,9 @@ export function useInboxSnoozes(read: SnoozedRead) {
      * those leave when the lists refresh.
      */
     hides: (item: InboxItemPayload) =>
-      [
-        item.id,
-        item.rootConversationId,
-        itemConversationId(item),
-        ...item.conversationIds,
-      ].some((key) => key !== undefined && hiddenNow(key)),
+      [item.id, item.rootThreadId, itemThreadId(item), ...item.threadIds].some(
+        (key) => key !== undefined && hiddenNow(key),
+      ),
     /**
      * A snooze hides this item from the viewer. Undefined while that is
      * unknown: until Snoozed reads every page after the viewer's last

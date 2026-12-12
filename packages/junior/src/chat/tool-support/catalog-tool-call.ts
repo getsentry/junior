@@ -3,6 +3,7 @@ import * as z from "zod";
 import { nestedArgumentsErrorMap } from "@/chat/tool-support/dispatcher-envelope";
 import type { TSchema } from "@sinclair/typebox";
 import {
+  disabledToolMessage,
   isTypeBoxInputSchema,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
@@ -114,6 +115,12 @@ export function prepareCatalogToolCall(
   call: CatalogToolCall,
   dispatcherName = "executeTool",
 ): CatalogToolCall {
+  // A disabled tool's call fails before its arguments are checked.
+  if (call.definition.disabledReason) {
+    throw new ToolInputError(
+      disabledToolMessage(call.toolName, call.definition.disabledReason),
+    );
+  }
   const prepared = call.definition.prepareArguments
     ? call.definition.prepareArguments(call.arguments)
     : call.arguments;

@@ -10,7 +10,7 @@ import {
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { pickOption } from "../pick-option";
-import { mockConversationDetail, mockFeedPage } from "../mock-reports";
+import { mockThreadDetail, mockFeedPage } from "../mock-reports";
 import { scrollListUntil } from "./scroll-until";
 
 test.describe("new UI", () => {
@@ -163,7 +163,7 @@ test.describe("new UI", () => {
   }) => {
     let firstPage = 0;
     let olderPage = 0;
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const url = new URL(route.request().url());
       if (url.searchParams.get("cursor") === "older") {
         olderPage += 1;
@@ -171,14 +171,14 @@ test.describe("new UI", () => {
           route,
           new URL(url.origin + url.pathname),
         );
-        const template = feed.conversations.at(-1);
+        const template = feed.threads.at(-1);
         return route.fulfill({
           json: {
             ...feed,
-            conversations: [
+            threads: [
               {
                 ...template,
-                conversationId: "slack:COLD:1700000000.000100",
+                threadId: "slack:COLD:1700000000.000100",
                 displayTitle: "An older conversation",
                 lastProgressAt: "2026-06-01T09:00:00.000Z",
                 lastSeenAt: "2026-06-01T09:00:00.000Z",
@@ -236,7 +236,7 @@ test.describe("new UI", () => {
     const other = {
       ...rollout,
       owner: { id: "slack:COTHER:1770000000.000100", kind: "conversation" },
-      rootConversationId: "slack:COTHER:1770000000.000100",
+      rootThreadId: "slack:COTHER:1770000000.000100",
       assignees: [],
       canAct: false,
       canAnswer: false,
@@ -406,15 +406,15 @@ test.describe("new UI", () => {
   }) => {
     // Newer Conversations fill the first rows the list shows, so the linked
     // Conversation renders only after the list shows more.
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
-      const linked = feed.conversations.find(
-        (conversation: { conversationId: string }) =>
-          conversation.conversationId === rollout.owner.id,
+      const linked = feed.threads.find(
+        (conversation: { threadId: string }) =>
+          conversation.threadId === rollout.owner.id,
       );
       const newer = Array.from({ length: 40 }, (_, index) => ({
         ...linked,
-        conversationId: `slack:CNEWER:${1770000000 + index}.000100`,
+        threadId: `slack:CNEWER:${1770000000 + index}.000100`,
         displayTitle: `Newer conversation ${index + 1}`,
         pinnedAt: null,
         status: "done",
@@ -422,7 +422,7 @@ test.describe("new UI", () => {
       return route.fulfill({
         json: {
           ...feed,
-          conversations: [
+          threads: [
             ...newer,
             {
               ...linked,
@@ -453,7 +453,7 @@ test.describe("new UI", () => {
     // The lists share the feed pages, but each shows its own number of rows.
     const older = Array.from({ length: 40 }, (_, index) => index + 1);
     let oldestAttempts = 0;
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const url = new URL(route.request().url());
       const cursor = url.searchParams.get("cursor");
       if (cursor === "oldest") {
@@ -467,10 +467,10 @@ test.describe("new UI", () => {
           route,
           new URL(url.origin + url.pathname),
         );
-        const template = feed.conversations.at(-1);
+        const template = feed.threads.at(-1);
         const row = (id: string, title: string, day: number) => ({
           ...template,
-          conversationId: `slack:COLD:${id}`,
+          threadId: `slack:COLD:${id}`,
           displayTitle: title,
           lastProgressAt: `2026-06-${String(day).padStart(2, "0")}T09:00:00.000Z`,
           lastSeenAt: `2026-06-${String(day).padStart(2, "0")}T09:00:00.000Z`,
@@ -483,14 +483,14 @@ test.describe("new UI", () => {
             cursor === "older"
               ? {
                   ...feed,
-                  conversations: older.map((index) =>
+                  threads: older.map((index) =>
                     row(String(index), `Older conversation ${index}`, 28),
                   ),
                   nextCursor: "oldest",
                 }
               : {
                   ...feed,
-                  conversations: [row("oldest", "The oldest conversation", 1)],
+                  threads: [row("oldest", "The oldest conversation", 1)],
                   nextCursor: undefined,
                 },
         });
@@ -705,16 +705,14 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    const conversationId = "internal:question-qa";
+    const threadId = "internal:question-qa";
     const ask = "Approve the payments-v42 rollout";
     // Long replies after the ask put it far above the latest message, where
     // the transcript opens.
     await page.route(
-      (url) =>
-        url.pathname ===
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+      (url) => url.pathname === `/api/threads/${encodeURIComponent(threadId)}`,
       async (route) => {
-        const report = await mockConversationDetail(route);
+        const report = await mockThreadDetail(route);
         const last = report.events.at(-1)!;
         const later = Array.from({ length: 40 }, (_, index) => ({
           createdAt: last.createdAt,
@@ -757,7 +755,7 @@ test.describe("new UI", () => {
       .first();
     await openRow(row.locator("[data-inbox-head]").first());
     await expect(page).toHaveURL(
-      new RegExp(`/conversations/${encodeURIComponent(conversationId)}$`),
+      new RegExp(`/conversations/${encodeURIComponent(threadId)}$`),
     );
     const record = page
       .getByLabel("Conversation transcript")

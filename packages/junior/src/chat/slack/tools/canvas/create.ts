@@ -1,6 +1,6 @@
 import { logError } from "@/chat/logging";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
-import { isConversationScopedChannel } from "@/chat/slack/client";
+import { isThreadScopedChannel } from "@/chat/slack/client";
 import { createCanvas } from "@/chat/slack/tool-support/canvas/api";
 import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
 import * as z from "zod";
@@ -45,7 +45,7 @@ export function createSlackCanvasCreateTool(
     outputSchema: juniorToolOutputSchema,
     execute: async ({ title, markdown }) => {
       const targetChannelId = context.destinationChannelId;
-      if (!isConversationScopedChannel(targetChannelId)) {
+      if (!isThreadScopedChannel(targetChannelId)) {
         logError("slack.canvas.create.context_invalid", {
           "gen_ai.tool.name": "slackCanvasCreate",
           "messaging.destination.name": targetChannelId ?? "none",

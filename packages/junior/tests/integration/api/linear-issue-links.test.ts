@@ -12,12 +12,9 @@ import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { putMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { juniorConversationAnnotations } from "@/db/schema";
+import { juniorThreadAnnotations } from "@/db/schema";
 import { defineJuniorPlugins } from "@/plugins";
-import {
-  BASE_MS,
-  seedConversation,
-} from "../../fixtures/conversation-retention";
+import { BASE_MS, seedThread } from "../../fixtures/thread-retention";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
 import { createTestApp } from "../../fixtures/test-app";
@@ -168,7 +165,7 @@ async function seedIdentifierTicket(
   url = `https://linear.app/acme/issue/${identifier}`,
 ) {
   const conversationId = `conversation-${randomUUID()}`;
-  await seedConversation(app.sql, {
+  await seedThread(app.sql, {
     conversationId,
     lastActivityAtMs: BASE_MS,
   });
@@ -191,13 +188,13 @@ async function savedTicket(app: AppContext, conversationId: string) {
   return await app.sql
     .db()
     .select({
-      annotation: juniorConversationAnnotations.annotation,
-      subjectId: juniorConversationAnnotations.subjectId,
-      subjectKind: juniorConversationAnnotations.subjectKind,
-      updatedAt: juniorConversationAnnotations.updatedAt,
+      annotation: juniorThreadAnnotations.annotation,
+      subjectId: juniorThreadAnnotations.subjectId,
+      subjectKind: juniorThreadAnnotations.subjectKind,
+      updatedAt: juniorThreadAnnotations.updatedAt,
     })
-    .from(juniorConversationAnnotations)
-    .where(eq(juniorConversationAnnotations.conversationId, conversationId));
+    .from(juniorThreadAnnotations)
+    .where(eq(juniorThreadAnnotations.conversationId, conversationId));
 }
 
 describe("Linear issue link cards", () => {

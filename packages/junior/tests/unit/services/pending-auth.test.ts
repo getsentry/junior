@@ -4,7 +4,7 @@ import {
   abandonReplacedPendingAuth,
   canReusePendingAuthLink,
 } from "@/chat/services/pending-auth";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import {
   getTurnRecord,
   upsertTurnRecord,
@@ -28,7 +28,7 @@ function pendingAuth(
     sessionId: string;
     linkSentAtMs: number;
   }> = {},
-): ConversationPendingAuthState {
+): ThreadPendingAuthState {
   const { kind = "mcp", ...rest } = overrides;
   const value = {
     provider: "eval-auth",
@@ -42,7 +42,7 @@ function pendingAuth(
     : { ...value, kind };
 }
 
-function pendingAuthState(sessionId: string): ConversationPendingAuthState {
+function pendingAuthState(sessionId: string): ThreadPendingAuthState {
   return {
     kind: "plugin",
     provider: "eval-auth",

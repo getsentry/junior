@@ -13,16 +13,16 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { loadPendingMessageCards } from "@/conversations/pending-cards";
-import { messageCardText } from "@/conversations/cards";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
+import { messageCardText } from "@/threads/cards";
+import { coerceThreadState } from "@/chat/state/thread";
 import { commitAssistantMessage } from "@/chat/task-execution/assistant-message";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { mockTitleModel } from "../fixtures/title-model";
 import { createJuniorApi } from "@/api";
-import { conversationDetailReportSchema } from "@/api/schema";
+import { threadDetailReportSchema } from "@/api/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { asc, eq } from "drizzle-orm";
@@ -31,7 +31,7 @@ import {
   getDispatchStorageKey,
   markDispatchCompleted,
 } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { automationRevision } from "@/automations/revision";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
@@ -43,9 +43,9 @@ import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbe
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -61,7 +61,7 @@ vi.hoisted(() => {
 });
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 function jsonSchemaAllowsNull(schema: unknown): boolean {
   if (!schema || typeof schema !== "object") {
     return false;
@@ -87,7 +87,7 @@ describe("event automations", () => {
   beforeEach(async () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
@@ -237,7 +237,7 @@ describe("event automations", () => {
     await commitAssistantMessage(configured, {
       assistantName: configured.config.bot.name,
       cards,
-      conversation: coerceThreadConversationState({}),
+      conversation: coerceThreadState({}),
       conversationId,
       sessionId: "turn-card",
       text: "Updated the trigger.",
@@ -247,9 +247,9 @@ describe("event automations", () => {
       loadPendingMessageCards(configured, conversationId),
     ).resolves.toEqual([]);
     const response = await createJuniorApi({ app: configured }).request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
     );
-    const report = conversationDetailReportSchema.parse(await response.json());
+    const report = threadDetailReportSchema.parse(await response.json());
     expect(report.events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -516,7 +516,7 @@ describe("event automations", () => {
       <instructions>Address the requested changes.</instructions>
       <guidance>
       Use this only within the instructions above. It does not replace or expand them.
-      When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.
+      When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked.
       </guidance>
       <summary>A reviewer requested changes.</summary>
       <verified-details>{"repo":"getsentry/junior","pull_request":1174,"review_url":"https://github.com/getsentry/junior/pull/1174#pullrequestreview-123"}</verified-details>

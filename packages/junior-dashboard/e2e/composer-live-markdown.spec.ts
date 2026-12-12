@@ -2,12 +2,10 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./test";
 
-const CONVERSATION_ID = "slack:CQA123:1770000000.000100";
+const THREAD_ID = "slack:CQA123:1770000000.000100";
 
 async function openComposer(page: Page, baseURL: string) {
-  await page.goto(
-    `${baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
-  );
+  await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
     name: "Continue this conversation",
   });
@@ -20,7 +18,7 @@ async function openComposer(page: Page, baseURL: string) {
 // The messages that the composer sends.
 async function recordSent(page: Page): Promise<string[]> {
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }

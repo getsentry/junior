@@ -1,9 +1,6 @@
 import * as Sentry from "@/chat/sentry";
-import {
-  configureLogging,
-  getLogContextAttributesForSpan,
-} from "@/chat/logging";
-import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import { configureLogging } from "@/chat/logging";
+import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import {
   setChatSpanEndAttributes,
   setChatSpanStartAttributes,
@@ -98,13 +95,12 @@ export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
   };
 }
 
-// Runs for every AI SDK span, in the async context of the call. A named call
-// sets its own `gen_ai.agent.name`.
+// Runs for every AI SDK span, in the async context of the call.
 function setAiSdkSpanAttributes(span: Sentry.Span): void {
-  span.setAttributes({
-    ...getLogContextAttributesForSpan("gen_ai.chat"),
-    "app.conversation.privacy": getCurrentConversationPrivacy() ?? "private",
-  });
+  span.setAttribute(
+    "app.conversation.privacy",
+    getCurrentThreadPrivacy() ?? "private",
+  );
 }
 
 /** Junior's Sentry SDK options for `env`. `initSentry()` passes them to `Sentry.init`. */

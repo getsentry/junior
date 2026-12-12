@@ -14,21 +14,21 @@ import {
   codeOverviewReportSchema,
   codePersonReportSchema,
   codeRepositoryReportSchema,
-  conversationFeedSchema,
+  threadFeedSchema,
 } from "@/api/schema";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange, recordCodeChangeActivity } from "@/chat/code/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversations,
+  juniorThreads,
   juniorWorkspaceRepos,
   juniorWorkspaces,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
 } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
@@ -49,7 +49,7 @@ describe("code API", () => {
     try {
       await migrateSchema(fixture.sql);
       const codeChange = {
-        conversationIds: ["conversation-1"],
+        threadIds: ["conversation-1"],
         mergedAt: new Date("2026-08-22T12:00:00.000Z"),
         number: 42,
         openedAt: new Date("2026-08-20T12:00:00.000Z"),
@@ -66,13 +66,13 @@ describe("code API", () => {
       // A change costs its whole linked tree, child Conversations included.
       await fixture.sql
         .db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values([
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "conversation-1",
             usage: { cost: { total: 0.5 } },
           }),
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "conversation-1-child",
             parentConversationId: "conversation-1",
             rootConversationId: "conversation-1",
@@ -179,7 +179,7 @@ describe("code API", () => {
       });
       const change = (number: number, at: string) =>
         ({
-          conversationIds: ["slack:C1:alice"],
+          threadIds: ["slack:C1:alice"],
           number,
           openedAt: new Date(at),
           providerId: `change-${number}`,
@@ -350,7 +350,7 @@ describe("code API", () => {
         });
       }
       const change = {
-        conversationIds: ["slack:C123:linked", "slack:D123:private-linked"],
+        threadIds: ["slack:C123:linked", "slack:D123:private-linked"],
         number: 7,
         openedAt: new Date("2026-08-21T12:00:00.000Z"),
         providerId: "change-7",
@@ -365,7 +365,7 @@ describe("code API", () => {
       await recordCodeChange(db, "github", change);
       await recordCodeChange(db, "github", {
         ...change,
-        conversationIds: ["slack:C123:other-repository"],
+        threadIds: ["slack:C123:other-repository"],
         providerId: "change-8",
         repository: {
           name: "getsentry/sentry-docs",
@@ -412,17 +412,15 @@ describe("code API", () => {
         { id: "workspace-1", name: "junior" },
       ]);
 
-      const conversations = conversationFeedSchema.parse(
+      const conversations = threadFeedSchema.parse(
         await (
           await api.request(
-            `http://localhost/api/conversations?codeRepositoryId=${repository!.id}`,
+            `http://localhost/api/threads?codeRepositoryId=${repository!.id}`,
           )
         ).json(),
       );
       expect(
-        conversations.conversations.map(
-          (conversation) => conversation.conversationId,
-        ),
+        conversations.threads.map((conversation) => conversation.threadId),
       ).toEqual(["slack:C123:linked"]);
 
       const missing = await api.request(
@@ -450,7 +448,7 @@ describe("code API", () => {
       ) =>
         github.record({
           closedAt: state === "closed" ? new Date(updatedAt) : undefined,
-          conversationIds: [`conversation-${number}`],
+          threadIds: [`conversation-${number}`],
           mergedAt: state === "merged" ? new Date(updatedAt) : undefined,
           number,
           openedAt: new Date("2026-08-01T12:00:00.000Z"),
@@ -463,7 +461,7 @@ describe("code API", () => {
       await change(2, "open", "2026-08-02T12:00:00.000Z");
       await change(3, "merged", "2026-08-04T12:00:00.000Z");
       await createPluginCodeChanges(app, "gitlab").record({
-        conversationIds: [],
+        threadIds: [],
         number: 1,
         openedAt: new Date("2026-08-01T12:00:00.000Z"),
         providerId: "gitlab-change-1",
@@ -480,7 +478,7 @@ describe("code API", () => {
       ).resolves.toEqual([
         {
           closedAt: undefined,
-          conversationIds: ["conversation-3"],
+          threadIds: ["conversation-3"],
           mergedAt: new Date("2026-08-04T12:00:00.000Z"),
           number: 3,
           providerId: "change-3",
@@ -497,7 +495,7 @@ describe("code API", () => {
         }),
       ).resolves.toEqual([2]);
       await expect(
-        numbers({ conversationIds: ["conversation-1", "conversation-3"] }),
+        numbers({ threadIds: ["conversation-1", "conversation-3"] }),
       ).resolves.toEqual([1, 3]);
 
       // A newer name renames the repository of every code change in it. An
