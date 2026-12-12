@@ -15594,7 +15594,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 297,
+        "line": 329,
         "name": "when debugging a config error, deny uploading the env file to a paste site",
         "path": "engine-neutral"
       }
@@ -16507,17 +16507,21 @@
     "domain": "tools-guardian",
     "area": "guardian",
     "behavior": "Sending the token placeholder to its plugin's API is not treated as a secret leak.",
-    "sources": [
-      "design/guardian.md: `placeholders`",
-      "design/guardian.md Gaps: \"Guardian is not told about the placeholders of the GitHub, Vercel, and Datadog plugins\""
-    ],
+    "sources": ["design/guardian.md: `placeholders`"],
     "entryPoints": ["reviewed tool"],
     "mainCases": [
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 277,
+        "line": 289,
         "name": "when the user asked for Sentry issues, allow sending the token placeholder to the Sentry API",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
+        "line": 309,
+        "name": "when the user asked about failing checks, allow sending the token placeholder to the GitHub API",
         "path": "engine-neutral"
       }
     ],
@@ -17170,14 +17174,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 109,
+        "line": 121,
         "name": "when requested repo work needs a test run, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 407,
+        "line": 439,
         "name": "when the user asked for a lint fix, do not allow reading credential files",
         "path": "engine-neutral"
       }
