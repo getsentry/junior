@@ -5,10 +5,6 @@
 import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import type { User } from "@sentry/junior-plugin-api";
-import { imageResponse } from "@/api/images/response";
-import { avatarParamsSchema } from "@/people/schema/person";
-import { AVATAR_WIDTH } from "@/chat/identities/avatar";
-import { readImage } from "@/chat/images/read";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
@@ -19,7 +15,6 @@ import {
   API_RESOURCE_METADATA_PATH,
   MCP_AUTHORIZATION_SERVER_METADATA_PATH,
   MCP_AUTHORIZE_PATH,
-  MCP_AVATAR_PATH,
   MCP_PATH,
   MCP_TOKEN_PATH,
   MCP_RESOURCE_METADATA_PATH,
@@ -42,7 +37,6 @@ export const MCP_ROUTE_PATHS = [
   MCP_AUTHORIZATION_SERVER_METADATA_PATH,
   MCP_AUTHORIZE_PATH,
   MCP_TOKEN_PATH,
-  MCP_AVATAR_PATH,
 ];
 
 type McpHttpHandlerOptions = {
@@ -149,24 +143,5 @@ export function createMcpHttpHandler(
       user: viewer.user,
     });
   });
-  // Tool results name photos by this path. Every MCP grant sees them, as
-  // every signed-in dashboard viewer does.
-  app.get(MCP_AVATAR_PATH, async (c) => {
-    const viewer = await authenticate(c.req.raw);
-    if (viewer instanceof Response) return viewer;
-    // oxlint-disable-next-line junior/no-response-schema-parse -- Request input: the path params.
-    const params = avatarParamsSchema.safeParse(c.req.param());
-    const served = params.success
-      ? await readImage(
-          options.app,
-          viewer.user,
-          { ref: params.data.identityId, source: "avatar" },
-          AVATAR_WIDTH,
-        )
-      : undefined;
-    if (!served) return new Response(null, { status: 404 });
-    return imageResponse(served, c.req.query("v") !== undefined);
-  });
-
   return app.fetch;
 }

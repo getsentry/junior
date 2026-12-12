@@ -8,8 +8,9 @@ import { readThreadRecordFromSql } from "@/threads/record";
 import {
   mcpThreadIdSchema,
   mcpMessages,
+  mcpAgentMessage,
+  mcpAgentMessageSchema,
   mcpMessageSchema,
-  withMcpAvatarPaths,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
@@ -98,6 +99,16 @@ export const listThreadMessagesOperation = defineOperation({
   mcp: {
     title: "List thread messages",
     scope: "conversations:read",
-    output: { schema: messagePageSchema, toOutput: withMcpAvatarPaths },
+    // Photo paths, cards, and Event counts exist for the iOS app, which
+    // reads them from the REST API.
+    output: {
+      schema: messagePageSchema.extend({
+        messages: z.array(mcpAgentMessageSchema),
+      }),
+      toOutput: ({ messages, ...page }) => ({
+        ...page,
+        messages: messages.map(mcpAgentMessage),
+      }),
+    },
   },
 });

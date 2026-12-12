@@ -15,12 +15,15 @@ import {
   mcpLinkedWork,
   mcpLinkedWorkSchema,
   mcpMessages,
+  mcpAgentMessage,
+  mcpAgentMessageSchema,
+  mcpAgentPendingMessages,
+  mcpAgentPendingMessagesSchema,
   mcpMessageSchema,
   type McpAuthors,
   type McpMessage,
   mcpPendingMessagesSchema,
   readMcpPendingWork,
-  withMcpAvatarPaths,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
@@ -105,19 +108,15 @@ const afterSchema = z
 const includeReasoningDescription =
   "Also return `reasoning` while a Turn runs.";
 
+const LAST_REPLY_DESCRIPTION =
+  "Newest assistant message in the recent events. Set only without `after`.";
+const MESSAGES_DESCRIPTION =
+  "User and assistant messages after `after`, oldest first. Set only with `after`.";
+
 const threadStateSchema = z.object({
   thread: mcpThreadSchema,
-  lastReply: mcpMessageSchema
-    .optional()
-    .describe(
-      "Newest assistant message in the recent events. Set only without `after`.",
-    ),
-  messages: z
-    .array(mcpMessageSchema)
-    .optional()
-    .describe(
-      "User and assistant messages after `after`, oldest first. Set only with `after`.",
-    ),
+  lastReply: mcpMessageSchema.optional().describe(LAST_REPLY_DESCRIPTION),
+  messages: z.array(mcpMessageSchema).optional().describe(MESSAGES_DESCRIPTION),
   hasMore: z
     .boolean()
     .optional()
@@ -136,6 +135,21 @@ const threadStateSchema = z.object({
   cursor: mcpCursorSchema,
 });
 
+// MCP is for agents. The reasoning, linked work, photo paths, cards, and
+// Event counts exist for the iOS app, which reads them from the REST API.
+const mcpThreadStateSchema = threadStateSchema
+  .omit({ linkedWork: true, reasoning: true })
+  .extend({
+    lastReply: mcpAgentMessageSchema
+      .optional()
+      .describe(LAST_REPLY_DESCRIPTION),
+    messages: z
+      .array(mcpAgentMessageSchema)
+      .optional()
+      .describe(MESSAGES_DESCRIPTION),
+    pendingMessages: mcpAgentPendingMessagesSchema,
+  });
+
 /**
  * Read one Thread for a client that follows it: metadata, the summary, and
  * the last Reply or the Messages after a cursor, not the whole transcript.
@@ -143,7 +157,7 @@ const threadStateSchema = z.object({
 export const getThreadOperation = defineOperation({
   name: "getThread",
   description:
-    "Get one thread: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
+    "Get one thread: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
   input: z.object({
     threadId: mcpThreadIdSchema,
     after: afterSchema,
@@ -214,21 +228,25 @@ export const getThreadOperation = defineOperation({
   mcp: {
     title: "Get thread",
     scope: "conversations:read",
-    // MCP clients send a JSON boolean. REST reads it from the query.
     input: {
-      schema: z.object({
-        threadId: mcpThreadIdSchema,
-        after: afterSchema,
-        includeReasoning: z
-          .boolean()
-          .default(false)
-          .describe(includeReasoningDescription),
-      }),
-      toInput: ({ includeReasoning, ...input }) => ({
-        ...input,
-        includeReasoning: String(includeReasoning),
+      schema: z.object({ threadId: mcpThreadIdSchema, after: afterSchema }),
+      toInput: (input) => ({ ...input, includeReasoning: "false" }),
+    },
+    output: {
+      schema: mcpThreadStateSchema,
+      toOutput: ({
+        lastReply,
+        linkedWork: _linkedWork,
+        messages,
+        pendingMessages,
+        reasoning: _reasoning,
+        ...state
+      }) => ({
+        ...state,
+        pendingMessages: mcpAgentPendingMessages(pendingMessages),
+        ...(lastReply ? { lastReply: mcpAgentMessage(lastReply) } : undefined),
+        ...(messages ? { messages: messages.map(mcpAgentMessage) } : undefined),
       }),
     },
-    output: { schema: threadStateSchema, toOutput: withMcpAvatarPaths },
   },
 });
