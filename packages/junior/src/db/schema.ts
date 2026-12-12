@@ -20,6 +20,7 @@ import { juniorApiTokens } from "./schema/api-tokens";
 import { juniorThreadEvents } from "./schema/thread-events";
 import { juniorThreadMetrics } from "./schema/thread-metrics";
 import { juniorThreadEmbeddings } from "./schema/thread-embeddings";
+import { juniorThreadEventEmbeddingSkips } from "./schema/thread-event-embedding-skips";
 import { juniorThreadEventEmbeddings } from "./schema/thread-event-embeddings";
 import { juniorThreadEventLexemes } from "./schema/thread-event-lexemes";
 import { juniorThreadBindings } from "./schema/thread-bindings";
@@ -74,6 +75,7 @@ export {
   juniorThreadEvents,
   juniorThreadMetrics,
   juniorThreadEmbeddings,
+  juniorThreadEventEmbeddingSkips,
   juniorThreadEventEmbeddings,
   juniorThreadEventLexemes,
   juniorThreadBindings,
@@ -130,6 +132,7 @@ export const juniorSqlSchema = {
   juniorConversationEvents: juniorThreadEvents,
   juniorConversationMetrics: juniorThreadMetrics,
   juniorConversationEmbeddings: juniorThreadEmbeddings,
+  juniorThreadEventEmbeddingSkips,
   juniorConversationEventEmbeddings: juniorThreadEventEmbeddings,
   juniorConversationEventLexemes: juniorThreadEventLexemes,
   juniorConversationBindings: juniorThreadBindings,

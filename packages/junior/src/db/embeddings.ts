@@ -11,6 +11,11 @@ import type {
   PluginEmbedder,
   PluginEmbeddingInputType,
 } from "@sentry/junior-plugin-api";
+import {
+  findProviderError,
+  isProviderInputRejection,
+  type ProviderError,
+} from "@/chat/services/provider-error";
 
 type PgvectorType = "vector" | "halfvec";
 
@@ -185,15 +190,7 @@ export interface EmbeddingRefresh {
   embedded: number;
 }
 
-/**
- * Embed items that have no current vector, one batch at a time, and store
- * each batch before the next starts. `listMissing` returns the next items in
- * the caller's order, after the last item of the previous page, so each run
- * ends even when a write leaves an item missing. Text that trims to nothing
- * is skipped, because the embedder rejects it. A provider failure stops the
- * run and keeps the batches stored before it, so a later run continues.
- */
-export async function refreshEmbeddings<TItem extends { text: string }>(args: {
+interface RefreshArgs<TItem extends { text: string }> {
   batchSize: number;
   /** Do not start a batch at or after this time. */
   deadlineMs?: number | undefined;
@@ -207,11 +204,28 @@ export async function refreshEmbeddings<TItem extends { text: string }>(args: {
   /** Most items to embed in one run. */
   maxItems?: number;
   now?: () => number;
+  /**
+   * Store an item that the provider rejects for its input, so that no run
+   * sends it again. With it, such a rejection does not stop the run.
+   */
+  reject?(item: TItem, error: ProviderError): Promise<void>;
   write(
     rows: Array<{ item: TItem; vector: number[] }>,
     batch: EmbeddingBatch,
   ): Promise<void>;
-}): Promise<EmbeddingRefresh> {
+}
+
+/**
+ * Embed items that have no current vector, one batch at a time, and store
+ * each batch before the next starts. `listMissing` returns the next items in
+ * the caller's order, after the last item of the previous page, so each run
+ * ends even when a write leaves an item missing. Text that trims to nothing
+ * is skipped, because the embedder rejects it. A provider failure stops the
+ * run and keeps the batches stored before it, so a later run continues.
+ */
+export async function refreshEmbeddings<TItem extends { text: string }>(
+  args: RefreshArgs<TItem>,
+): Promise<EmbeddingRefresh> {
   const now = args.now ?? Date.now;
   let after: TItem | undefined;
   let embedded = 0;
@@ -236,23 +250,102 @@ export async function refreshEmbeddings<TItem extends { text: string }>(args: {
     if (items.length === 0) {
       continue;
     }
-    const batch = parseEmbeddingBatch(
-      // oxlint-disable-next-line no-await-in-loop -- one batch at a time, so a provider failure keeps the batches stored before it.
-      await args.embedder.embedTexts({
-        inputType: "document",
-        texts: items.map((item) => item.text),
-      }),
-      {
-        ...(args.dimensions ? { dimensions: args.dimensions } : undefined),
-        expected: args.embedder,
-        textCount: items.length,
-      },
-    );
-    // oxlint-disable-next-line no-await-in-loop -- stores the batch embedded above before the next batch starts.
-    await args.write(
-      items.map((item, index) => ({ item, vector: batch.vectors[index]! })),
-      batch,
-    );
-    embedded += items.length;
+    // oxlint-disable-next-line no-await-in-loop -- one batch at a time, so a provider failure keeps the batches stored before it.
+    embedded += await embedPage(args, items);
   }
+}
+
+async function embedItems<TItem extends { text: string }>(
+  args: RefreshArgs<TItem>,
+  texts: string[],
+): Promise<EmbeddingBatch> {
+  return parseEmbeddingBatch(
+    await args.embedder.embedTexts({ inputType: "document", texts }),
+    {
+      ...(args.dimensions ? { dimensions: args.dimensions } : undefined),
+      expected: args.embedder,
+      textCount: texts.length,
+    },
+  );
+}
+
+function inputRejection(error: unknown): ProviderError | undefined {
+  const providerError = findProviderError(error);
+  return providerError && isProviderInputRejection(providerError)
+    ? providerError
+    : undefined;
+}
+
+// Embed and store one page. Return how many items it stored.
+async function embedPage<TItem extends { text: string }>(
+  args: RefreshArgs<TItem>,
+  items: TItem[],
+): Promise<number> {
+  let batch: EmbeddingBatch;
+  try {
+    batch = await embedItems(
+      args,
+      items.map((item) => item.text),
+    );
+  } catch (error) {
+    const { reject } = args;
+    const rejection = inputRejection(error);
+    if (!reject || !rejection) throw error;
+    return await embedRejectedBatch(args, items, { reject, rejection });
+  }
+  await args.write(
+    items.map((item, index) => ({ item, vector: batch.vectors[index]! })),
+    batch,
+  );
+  return items.length;
+}
+
+// Text that the provider accepts, to tell an input rejection from a model
+// or setup failure that rejects every text.
+const PROBE_TEXT = "Embedding probe.";
+
+/**
+ * Embed each item of a batch that the provider rejected for its input. Store
+ * the vectors, and pass each item that the provider rejects alone to
+ * `reject`. When it rejects every item, a probe text checks the model: when
+ * the probe fails too, the failure is not about the input, so the run stops
+ * and a later run sends the items again.
+ */
+async function embedRejectedBatch<TItem extends { text: string }>(
+  args: RefreshArgs<TItem>,
+  items: TItem[],
+  batchFailure: {
+    reject: NonNullable<RefreshArgs<TItem>["reject"]>;
+    rejection: ProviderError;
+  },
+): Promise<number> {
+  const { reject, rejection } = batchFailure;
+  const rows: Array<{ item: TItem; vector: number[] }> = [];
+  const rejected: Array<{ error: ProviderError; item: TItem }> = [];
+  let last: EmbeddingBatch | undefined;
+  if (items.length === 1) {
+    rejected.push({ error: rejection, item: items[0]! });
+  } else {
+    for (const item of items) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one item at a time, so each rejection names its item.
+        last = await embedItems(args, [item.text]);
+        rows.push({ item, vector: last.vectors[0]! });
+      } catch (error) {
+        const itemRejection = inputRejection(error);
+        if (!itemRejection) throw error;
+        rejected.push({ error: itemRejection, item });
+      }
+    }
+  }
+  if (last) {
+    await args.write(rows, { ...last, vectors: rows.map((row) => row.vector) });
+  } else {
+    await embedItems(args, [PROBE_TEXT]);
+  }
+  for (const { error, item } of rejected) {
+    // oxlint-disable-next-line no-await-in-loop -- few items, in order.
+    await reject(item, error);
+  }
+  return rows.length;
 }

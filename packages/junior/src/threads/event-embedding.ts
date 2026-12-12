@@ -14,13 +14,14 @@ import { and, desc, eq, lt, notExists, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { JuniorDatabase } from "@/db/db";
 import {
+  juniorThreadEventEmbeddingSkips,
   juniorThreadEventEmbeddings,
   juniorThreadEventLexemes,
   juniorThreadEvents,
 } from "@/db/schema";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
-import { logInfo, withSpan } from "@/chat/logging";
+import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import {
   advanceSearchWatermark,
@@ -52,7 +53,9 @@ export function eventIndexLockKey(conversationId: string): string {
 
 /**
  * Embed the newest events of one Conversation that have lexemes with text and
- * no vector of the embedder's model. Return how many it stored.
+ * no vector of the embedder's model. An event that the provider rejects for
+ * its input gets a skip row, so no later run sends it again. Return how many
+ * vectors it stored.
  */
 export async function embedThreadEvents(
   db: JuniorDatabase,
@@ -63,6 +66,7 @@ export async function embedThreadEvents(
   const events = juniorThreadEvents;
   const embeddings = juniorThreadEventEmbeddings;
   const lexemes = juniorThreadEventLexemes;
+  const skips = juniorThreadEventEmbeddingSkips;
   const text = sql<
     string | null
   >`left(${eventSearchTextSql()}, ${MAX_EMBEDDED_CHARS})`;
@@ -96,6 +100,17 @@ export async function embedThreadEvents(
                   ),
                 ),
             ),
+            notExists(
+              db
+                .select({ seq: skips.seq })
+                .from(skips)
+                .where(
+                  and(
+                    eq(skips.conversationId, lexemes.conversationId),
+                    eq(skips.seq, lexemes.seq),
+                  ),
+                ),
+            ),
             after ? lt(lexemes.seq, after.seq) : undefined,
           ),
         )
@@ -118,6 +133,21 @@ export async function embedThreadEvents(
         seq,
         text: textBySeq.get(seq) ?? "",
       }));
+    },
+    reject: async (item, error) => {
+      const [stored] = await db
+        .insert(skips)
+        .values({ conversationId, reason: error.kind, seq: item.seq })
+        .onConflictDoNothing()
+        .returning({ seq: skips.seq });
+      if (!stored) return;
+      logWarn("event_search.index.event_rejected", {
+        "app.event_search.event.seq": item.seq,
+        "app.ai.provider_error.kind": error.kind,
+        ...(error.status !== undefined
+          ? { "app.ai.provider_error.status": error.status }
+          : undefined),
+      });
     },
     write: async (rows, batch) => {
       await db

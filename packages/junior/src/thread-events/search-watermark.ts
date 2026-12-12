@@ -5,6 +5,7 @@
 // a run for each Conversation where the two differ.
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
+import { juniorThreadEventEmbeddingSkips } from "@/db/schema/thread-event-embedding-skips";
 import { juniorThreadEventEmbeddings } from "@/db/schema/thread-event-embeddings";
 import { juniorThreadEventLexemes } from "@/db/schema/thread-event-lexemes";
 import { juniorThreadEvents } from "@/db/schema/thread-events";
@@ -120,8 +121,8 @@ export async function readSearchIndexedSeq(
 
 /**
  * Move the watermark up to just below the first searchable event that has
- * no lexemes, or no vector of `embedding` when it is set and the event has
- * text. It checks the stored rows, not what a run did, so a run that read a
+ * no lexemes, or text with neither a vector of `embedding` nor a skip. It
+ * checks the stored rows, not what a run did, so a run that read a
  * watermark before a purge or another run cannot move it past events that
  * are not indexed. Return the watermark and the newest searchable seq.
  */
@@ -134,6 +135,7 @@ export async function advanceSearchWatermark(
   const events = juniorThreadEvents;
   const lexemes = juniorThreadEventLexemes;
   const embeddings = juniorThreadEventEmbeddings;
+  const skips = juniorThreadEventEmbeddingSkips;
   return await withThreadEventLock(executor, conversationId, async () => {
     const db = executor.db();
     // A left join, not `not exists`: under `or`, Postgres hashes every
@@ -159,6 +161,13 @@ export async function advanceSearchWatermark(
           eq(embeddings.model, embedding.model),
         ),
       );
+      unindexed = unindexed.leftJoin(
+        skips,
+        and(
+          eq(skips.conversationId, events.conversationId),
+          eq(skips.seq, events.seq),
+        ),
+      );
     }
     const firstUnindexed = unindexed.where(
       and(
@@ -169,7 +178,11 @@ export async function advanceSearchWatermark(
         or(
           isNull(lexemes.seq),
           embedding
-            ? and(sql`length(${lexemes.lexemes}) > 0`, isNull(embeddings.seq))
+            ? and(
+                sql`length(${lexemes.lexemes}) > 0`,
+                isNull(embeddings.seq),
+                isNull(skips.seq),
+              )
             : undefined,
         ),
       ),
