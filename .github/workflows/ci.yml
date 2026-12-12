@@ -564,7 +564,7 @@ jobs:
           # run times differ by file, so these shares of the tests give
           # each shard about the same run time. Playwright's own CI uses
           # this variable.
-          PWTEST_SHARD_WEIGHTS: "23:20:32:25"
+          PWTEST_SHARD_WEIGHTS: "22:21:32:25"
         run: pnpm test:e2e:dashboard --shard="$PLAYWRIGHT_SHARD/$PLAYWRIGHT_SHARD_TOTAL"
       - name: Upload dashboard screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
