@@ -11,7 +11,7 @@ import { cn } from "../styles";
 import { formatRelativeTime } from "../time";
 import type { ArtifactVersion, useArtifactVersions } from "./artifactVersions";
 
-/** Name a version by its commit message, or its short commit when it has none. */
+/** Name a version by its commit message, or else its short commit. */
 export function versionTitle(version: ArtifactVersion): string {
   return version.message ?? version.commitSha.slice(0, 7);
 }
