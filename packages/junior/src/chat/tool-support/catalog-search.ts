@@ -467,11 +467,14 @@ export interface CatalogSearch {
    * which tool fits. Empty when one tool clearly wins or nothing matched.
    */
   unclearCandidates: string[];
+  /** The tool whose name is the whole query. It is the first match. */
+  exactToolName?: string;
 }
 
 /**
  * Rank the deferred catalog tools that match the query by word match. Says
- * when the word match cannot tell which tool fits, so the model reranks.
+ * when the word match cannot tell which tool fits, so the model reranks. A
+ * query that is a tool's exact name puts that tool first, with no rerank.
  */
 export function searchCatalogTools(
   tools: Record<string, AnyToolDefinition>,
@@ -505,6 +508,23 @@ export function searchCatalogTools(
     namesActionAndObject(documents, searchTerms);
   const minScore = (ranked[0]?.score ?? 0) * MIN_RELATIVE_SCORE;
   const fitting = noFit ? [] : ranked.filter(({ score }) => score >= minScore);
+  // The model already knows the tool and wants its schema. Tools with the
+  // same source prefix score close to it, so the word match is not clear.
+  const exactToolName = documents.find(
+    ({ name }) => name === query.trim(),
+  )?.name;
+  if (exactToolName) {
+    return {
+      matches: [
+        exactToolName,
+        ...fitting
+          .map(({ name }) => name)
+          .filter((name) => name !== exactToolName),
+      ],
+      unclearCandidates: [],
+      exactToolName,
+    };
+  }
   const [best, next] = ranked;
   const clear =
     !noFit &&
