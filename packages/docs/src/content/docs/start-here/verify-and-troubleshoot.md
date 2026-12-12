@@ -10,9 +10,9 @@ related:
   - /start-here/deploy-to-vercel/
   - /operate/observability/
   - /operate/reliability-runbooks/
-  - /concepts/conversations/execution-model/
+  - /concepts/threads/execution-model/
   - /concepts/security-and-authority/
-next: "Conversations"
+next: "Threads"
 ---
 
 ## Verification sequence
@@ -49,4 +49,4 @@ next: "Conversations"
 
 ## Next step
 
-For runtime internals, read [Execution Model](/concepts/conversations/execution-model/).
+For runtime internals, read [Execution Model](/concepts/threads/execution-model/).

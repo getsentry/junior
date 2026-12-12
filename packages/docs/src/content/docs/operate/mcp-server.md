@@ -2,18 +2,18 @@
 title: MCP Server
 description: Connect Claude Code and other MCP clients to Junior at /api/mcp.
 type: tutorial
-summary: Connect an MCP client to the remote Junior MCP server, sign in with Google, and read and work with your Conversations, Inbox items, and Automations.
+summary: Connect an MCP client to the remote Junior MCP server, sign in with Google, and read and work with your Threads, Inbox items, and Automations.
 prerequisites:
   - /operate/dashboard/
 related:
-  - /concepts/conversations/
+  - /concepts/threads/
   - /reference/handler-surface/
   - /operate/security-hardening/
 ---
 
-Junior has a remote MCP server at `/api/mcp`. An MCP client, such as Claude Code, can use it to read your Junior Conversations, Inbox items, and Automations. The client signs in through your Junior dashboard with Google. It can see only the Conversations that you started or take part in.
+Junior has a remote MCP server at `/api/mcp`. An MCP client, such as Claude Code, can use it to read your Junior Threads, Inbox items, and Automations. The client signs in through your Junior dashboard with Google. It can see only the Threads that you started or take part in.
 
-Only the `:write` scopes start agent work. With `conversations:write`, a client can start a Conversation and send messages as you. With `automations:write`, it can create an Automation and run one now. No tool answers an Inbox item.
+Only the `:write` scopes start agent work. With `conversations:write`, a client can start a Thread and send messages as you. With `automations:write`, it can create an Automation and run one now. No tool answers an Inbox item.
 
 ## Before you start
 
@@ -41,18 +41,18 @@ The browser returns to Claude Code, and the server shows as connected.
 
 ## Verify
 
-Ask Claude Code to list your Junior Conversations:
+Ask Claude Code to list your Junior Threads:
 
 ```text
-Use the junior MCP server to list my conversations.
+Use the junior MCP server to list my threads.
 ```
 
-Claude Code calls the `searchThreads` tool. The result shows up to 50 Conversations, newest activity first. Each one has its title, status, roll-up status, location, timestamps, and a dashboard link when the dashboard URL is known.
+Claude Code calls the `searchThreads` tool. The result shows up to 50 Threads, newest activity first. Each one has its title, status, roll-up status, location, timestamps, and a dashboard link when the dashboard URL is known.
 
-Then ask for one Conversation:
+Then ask for one Thread:
 
 ```text
-Use junior to summarize my latest conversation.
+Use junior to summarize my latest thread.
 ```
 
 Claude Code calls `getThread`. It returns the summary and the last assistant reply, not the full transcript.
@@ -70,15 +70,15 @@ The first request returns `401` with a `WWW-Authenticate` header. The second req
 
 A client gets only the tools of the scopes that you allow. A client that does not ask for a scope asks for all of them.
 
-| Scope                  | Tools                                                                                                                                                                                                 | Effect                                                                                                                                        |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `conversations:read`   | `searchThreads`, `getThread`, `listThreadMessages`, `readThreadAttachment`, `getCurrentUser`                                                                                                                | Read the Conversations that you started or take part in, their text files, and your own email and name.                                                         |
-| `conversations:manage` | `archiveThreads`, `updateThread`, `pinThread`, `setThreadAutoArchive`, `joinThread`, `leaveThread`, `markThreadRead`, `stopThread`, `cancelQueuedMessages`, `updateSpace` | Archive a Conversation, change its title, Space, or Slack replies, join or leave it, pin it or mark it read for you, set its auto-archive, stop its running Turn, or drop its queued messages. Rename a Space that you are a member of, or change its instructions. |
-| `conversations:write`  | `createThread`, `sendMessage`, `createAttachmentUpload`                                                                                                                                         | Start a Conversation or send a message as you, with files. Junior starts a Turn for it.                                                       |
-| `inbox_items:read` | `searchInboxItems`, `getInboxItem` | Read the Inbox items that you can see. |
-| `automations:read`     | `searchAutomations`, `getAutomation`, `listAutomationRuns`, `listAutomationVersions` | Read the Automations that you can see, their settings, runs, and versions. |
-| `automations:manage`   | `updateAutomation`, `setAutomationLifecycle`, `deleteAutomation`, `activateAutomationVersion` | Edit, pause, resume, or delete an Automation that you can see, or restore one of its versions. |
-| `automations:write`    | `createAutomation`, `runAutomationNow` | Create an Automation in a public channel, or run a scheduled Automation now. Each run starts agent work. |
+| Scope                  | Tools                                                                                                                                                                     | Effect                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversations:read`   | `searchThreads`, `getThread`, `listThreadMessages`, `readThreadAttachment`, `getCurrentUser`                                                                              | Read the Threads that you started or take part in, their text files, and your own email and name.                                                                                                                                                             |
+| `conversations:manage` | `archiveThreads`, `updateThread`, `pinThread`, `setThreadAutoArchive`, `joinThread`, `leaveThread`, `markThreadRead`, `stopThread`, `cancelQueuedMessages`, `updateSpace` | Archive a Thread, change its title, Space, or Slack replies, join or leave it, pin it or mark it read for you, set its auto-archive, stop its running Turn, or drop its queued messages. Rename a Space that you are a member of, or change its instructions. |
+| `conversations:write`  | `createThread`, `sendMessage`, `createAttachmentUpload`                                                                                                                   | Start a Thread or send a message as you, with files. Junior starts a Turn for it.                                                                                                                                                                             |
+| `inbox_items:read`     | `searchInboxItems`, `getInboxItem`                                                                                                                                        | Read the Inbox items that you can see.                                                                                                                                                                                                                        |
+| `automations:read`     | `searchAutomations`, `getAutomation`, `listAutomationRuns`, `listAutomationVersions`                                                                                      | Read the Automations that you can see, their settings, runs, and versions.                                                                                                                                                                                    |
+| `automations:manage`   | `updateAutomation`, `setAutomationLifecycle`, `deleteAutomation`, `activateAutomationVersion`                                                                             | Edit, pause, resume, or delete an Automation that you can see, or restore one of its versions.                                                                                                                                                                |
+| `automations:write`    | `createAutomation`, `runAutomationNow`                                                                                                                                    | Create an Automation in a public channel, or run a scheduled Automation now. Each run starts agent work.                                                                                                                                                      |
 
 Junior also accepts `review_items:read`, the old name of `inbox_items:read`, so clients and grants from before the rename keep working.
 
@@ -86,9 +86,9 @@ Junior also accepts `review_items:read`, the old name of `inbox_items:read`, so 
 
 A message lists its files in `attachments`. The files that Junior sends in a reply are on that reply. While a Turn runs, the files that it sent before its reply are a message with no text. Pass a file's `id` as `attachmentId` to `readThreadAttachment` to read a text file, such as a patch or a log. It returns the first 512 KiB, and sets `truncated` when the file is longer. It cannot read other files, such as images. Open those from the dashboard link.
 
-Archive and rename apply to everyone in the Conversation. A rename changes only the title that Junior shows, not the Slack thread, and later Turns keep it. Join, Leave, pin, the auto-archive choice, and read position are yours. `leaveThread` removes a Conversation from your feed. In a private Conversation, it also ends your access, and only another Participant can invite you back. `joinThread` puts a public Conversation in your feed again. Your next mention of Junior in a Conversation also joins you. When the last Participant leaves, the Conversation is archived for everyone. But when any person pins a Conversation or turns its auto-archive off, auto-archive does not archive it. `archiveThreads` archives or restores the Conversations that you list. With `filter: "done"`, it archives your done Conversations once, the same as **Archive done now** in Settings. `markThreadRead` marks every message read when you omit `lastReadSeq`.
+Archive and rename apply to everyone in the Thread. A rename changes only the title that Junior shows, not the Slack thread, and later Turns keep it. Join, Leave, pin, the auto-archive choice, and read position are yours. `leaveThread` removes a Thread from your feed. In a private Thread, it also ends your access, and only another Participant can invite you back. `joinThread` puts a public Thread in your feed again. Your next mention of Junior in a Thread also joins you. When the last Participant leaves, the Thread is archived for everyone. But when any person pins a Thread or turns its auto-archive off, auto-archive does not archive it. `archiveThreads` archives or restores the Threads that you list. With `filter: "done"`, it archives your done Threads once, the same as **Archive done now** in Settings. `markThreadRead` marks every message read when you omit `lastReadSeq`.
 
-`createThread` starts a private Conversation by default. Pass `title` to name it. When you omit `title`, Junior generates one from the message. `createThread` and `sendMessage` return when Junior accepts the message, not when Junior answers. Both return the messages that no Turn has read yet. A message sent while a Turn runs waits for that Turn. To add it to the running Turn at its next safe step, pass `delivery: interrupt` to `sendMessage`. Your message has the same `messageId` in these results and in the transcript. To read the reply, call `getThread` with `after` set to the returned `cursor`. Call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. `turnActive` is true while a Turn runs or waits to start. `status` is the Conversation's own status: `idle`, `working`, `needs_input`, `failed`, `done`, or `stopped`; see [Conversation Lifecycle](/concepts/conversations/lifecycle/). Everyone sees the same status. `treeState` rolls up the status of the Conversation and its child agents: `needs_input`, then `failed`, then `working`, then `idle`, and else `stopped` or `done`. A list should show `treeState`, not `status`. To retry a send without sending the message twice, pass the same `idempotencyKey`.
+`createThread` starts a private Thread by default. Pass `title` to name it. When you omit `title`, Junior generates one from the message. `createThread` and `sendMessage` return when Junior accepts the message, not when Junior answers. Both return the messages that no Turn has read yet. A message sent while a Turn runs waits for that Turn. To add it to the running Turn at its next safe step, pass `delivery: interrupt` to `sendMessage`. Your message has the same `messageId` in these results and in the transcript. To read the reply, call `getThread` with `after` set to the returned `cursor`. Call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. `turnActive` is true while a Turn runs or waits to start. `status` is the Thread's own status: `idle`, `working`, `needs_input`, `failed`, `done`, or `stopped`; see [Thread Lifecycle](/concepts/threads/lifecycle/). Everyone sees the same status. `treeState` rolls up the status of the Thread and its child agents: `needs_input`, then `failed`, then `working`, then `idle`, and else `stopped` or `done`. A list should show `treeState`, not `status`. To retry a send without sending the message twice, pass the same `idempotencyKey`.
 
 To attach a file, first pick the `idempotencyKey` of the message. Call `createAttachmentUpload` with that key, the file facts, and the `threadId` of a reply. Send the file bytes with the request in `target`. Then pass each `uploadId` in `uploadIds` to `createThread` or `sendMessage`, with the same key. A message can have up to 10 files, and its text can be empty. The server must use storage that signs uploads, such as Vercel Blob or S3. Otherwise `createAttachmentUpload` fails.
 
@@ -118,4 +118,4 @@ To attach a file, first pick the `idempotencyKey` of the message. Call `createAt
 
 ## Next step
 
-Read [Conversations](/concepts/conversations/) to learn which Conversations you can see and why.
+Read [Threads](/concepts/threads/) to learn which Threads you can see and why.

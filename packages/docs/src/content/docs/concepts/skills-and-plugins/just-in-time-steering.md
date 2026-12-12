@@ -35,8 +35,8 @@ Steering never grants access. It cannot add credentials, widen an instruction, o
 - **Redirects**, before a tool runs. `git clone` gets the exact next call: `switchWorkspace` when a Workspace includes the repository, or else `github_cloneRepository`.
 - **Tool errors**, when a call fails. A denied push says to push a new branch and open a pull request.
 - **Nudges**, after a tool runs. A plugin adds a note under the result, and the result does not change.
-- **Event guidance**, when an Event wakes a conversation. A failed check says to fix only failures that the pull request caused, and never to skip a check.
-- **Conversation notes**, when the next turn starts. A quiet approval tells the next turn that the pull request is approved.
+- **Event guidance**, when an Event wakes a Thread. A failed check says to fix only failures that the pull request caused, and never to skip a check.
+- **Thread notes**, when the next turn starts. A quiet approval tells the next turn that the pull request is approved.
 - **People**, at any time. A new message in the thread steers the active turn at the next safe point.
 
 ## Add Your Own
@@ -62,4 +62,4 @@ Keep each rule short. Say what to do and, when it is not obvious, why.
 
 ## Next Step
 
-Read [Watches](/concepts/watches/) to see how Events reach a conversation, or [Code Changes](/concepts/code-changes/) to see steering at each step of a pull request.
+Read [Watches](/concepts/watches/) to see how Events reach a Thread, or [Code Changes](/concepts/code-changes/) to see steering at each step of a pull request.

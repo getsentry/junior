@@ -3,13 +3,14 @@ import JuniorState
 import SwiftUI
 
 /// Start a Conversation by voice, as the Ask Junior App Intent asks: the home
-/// composer, which listens at once. Tap Send to stop and send, or tap the
-/// text or the mic to stop and fix a word first.
+/// composer, which listens at once. A send, by Send, "send", or the end of
+/// the countdown, opens the new Conversation. Tap the text or the mic to
+/// stop and fix a word first.
 ///
-/// Shown in a full-screen cover, not a sheet: a sheet with the keyboard up
-/// goes to its largest detent, and animates only between detents it already
-/// has. Here the card sits on Junior or the keyboard and grows up, as the
-/// docked composers do.
+/// A layer in the window, not a sheet: a sheet with the keyboard up goes to
+/// its largest detent, and animates only between detents it already has.
+/// Here the card sits on Junior or the keyboard and grows up, as the docked
+/// composers do. The window slides it up and down.
 public struct DictationSheet: View {
   @Environment(WindowModel.self) private var window
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,8 +26,7 @@ public struct DictationSheet: View {
         .accessibilityHidden(true)
       card
     }
-    .presentationBackground(.clear)
-    // The cover slides up, so only the dim fades in.
+    // The card slides up, so only the dim fades in.
     .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { dimmed = true } }
   }
 
@@ -53,7 +53,8 @@ public struct DictationSheet: View {
         // A send that ends after you leave does not move the window.
         guard window.dictating else { return }
         window.dictating = false
-        // The list, as the home composer does: the Turn is not streamed.
+        // The list. The composer then opens the Conversation when it sent
+        // during dictation.
         window.go(.conversations)
       }
     }

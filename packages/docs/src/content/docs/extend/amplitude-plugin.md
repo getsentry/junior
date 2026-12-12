@@ -32,7 +32,7 @@ import { defineJuniorPlugins } from "@sentry/junior";
 export const plugins = defineJuniorPlugins(["@sentry/junior-amplitude"]);
 ```
 
-No Amplitude API key or secret key is required. Each user authorizes through Amplitude's hosted MCP OAuth flow, and Junior resumes the original conversation after authorization completes.
+No Amplitude API key or secret key is required. Each user authorizes through Amplitude's hosted MCP OAuth flow, and Junior resumes the original Thread after authorization completes.
 
 ## Config
 
@@ -125,13 +125,13 @@ Every other Amplitude MCP tool is unavailable through the plugin. When Amplitude
 - guides, surveys, customer feedback, and agent analytics
 - individual user activity when the connected account has access
 
-Render, create, update, archive, delete, launch, stop, sync-trigger, and configuration operations are unavailable through this plugin. The skill also instructs Junior not to expose deployment API keys, credential fields, or unrelated raw feedback and conversation content returned by read tools.
+Render, create, update, archive, delete, launch, stop, sync-trigger, and configuration operations are unavailable through this plugin. The skill also instructs Junior not to expose deployment API keys, credential fields, or unrelated raw feedback and Thread content returned by read tools.
 
 ## Verify
 
 1. Ask Junior for an Amplitude metric, such as active users for the last seven days.
 2. Complete the private Amplitude OAuth flow when Junior prompts for it.
-3. Confirm the original conversation resumes with an analytics result.
+3. Confirm the original Thread resumes with an analytics result.
 4. Ask Junior to create or edit an Amplitude chart and confirm it explains that the plugin is read-only.
 
 ## Failure modes
