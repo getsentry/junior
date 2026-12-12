@@ -26,6 +26,7 @@ import type { SkillMetadata } from "@/chat/skills";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
 import { createTranscribeAudioTool } from "@/chat/tools/transcribe-audio";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
+import { planToolExposure } from "@/chat/tool-exposure";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
@@ -181,6 +182,8 @@ interface ToolRun {
   automation: AutomationToolContext;
   automationDisabledReason: string | undefined;
   inboxItemServices: () => ReturnType<typeof createSlackInboxItemToolServices>;
+  /** The catalog tools of the registry that `createTools` returns. */
+  catalogTools: () => Record<string, AnyToolDefinition>;
 }
 
 type ToolBinder = (run: ToolRun) => AnyToolDefinition | undefined;
@@ -608,6 +611,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   loadSkill: (run) =>
     createLoadSkillTool(run.context.app, run.availableSkills, {
       onSkillLoaded: run.hooks.onSkillLoaded,
+      catalogTools: run.catalogTools,
     }),
   createAutomation: (run) =>
     withDisabledReason(
@@ -831,6 +835,7 @@ export function createTools(
 ) {
   const slack = getSlackToolContext(context);
   const listedTools = context.listedTools ?? context.turnTools;
+  const tools: ToolRegistry = {};
   const run: ToolRun = {
     availableSkills,
     hooks,
@@ -859,6 +864,7 @@ export function createTools(
           createVercelThreadWorkQueue(context.app),
       ),
     ),
+    catalogTools: () => planToolExposure(tools).catalogTools,
   };
 
   // A web fork of a Slack Conversation lists its source's Slack tools,
@@ -878,7 +884,6 @@ export function createTools(
         )
       : [],
   );
-  const tools: ToolRegistry = {};
   for (const slot of coreToolSlots({
     app: context.app,
     platform: slack || forkSlack ? "slack" : "local",
