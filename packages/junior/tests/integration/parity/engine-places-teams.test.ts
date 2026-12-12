@@ -241,7 +241,11 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await second.requested;
-        await fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS });
+        // Slack's stop is handled after its ack. Release the held steps only
+        // once the stop is stored, so each Turn's next step check sees it.
+        await fixture.settleNewWork(() =>
+          fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS }),
+        );
         first.release();
         second.release();
         await settle(fixture);
