@@ -1,3 +1,4 @@
+import { replaceFileFromStream } from "@/chat/sandbox/file-stream";
 import type { AppContext } from "@/app/context-types";
 import {
   missingFileResult,
@@ -805,6 +806,11 @@ export function createSandbox(
       await runWorkspaceOperation("workspace.writeFiles", async (sandbox) => {
         await sandbox.writeFiles(files);
       }),
+    writeFileStream: async (file) =>
+      await runWorkspaceOperation(
+        "workspace.writeFileStream",
+        async (sandbox) => await replaceFileFromStream(sandbox, file),
+      ),
   };
 
   return {

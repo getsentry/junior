@@ -1,6 +1,6 @@
-// Module overview: the small part of the tar format that the Docker archive
-// API needs. `packTar` writes regular files. `unpackFirstFile` reads the first
-// regular file from an archive that Docker returns.
+// Module overview: the small part of the tar format that the sandbox file
+// APIs need. `packTar` writes regular files, `tarFileStream` streams one, and
+// `unpackFirstFile` reads the first regular file from an archive.
 
 const BLOCK = 512;
 
@@ -76,29 +76,77 @@ function paxRecord(key: string, value: string): Buffer {
   return Buffer.from(`${length}${body}`);
 }
 
+/** The headers of one regular file, with a PAX path when it is long. */
+function fileHeaders(file: Omit<TarFile, "content">, size: number): Buffer[] {
+  if (Buffer.byteLength(file.path) <= 99) {
+    return [header({ ...file, name: file.path, size, type: "0" })];
+  }
+  const pax = paxRecord("path", file.path);
+  return [
+    header({ ...file, name: "PaxHeader", size: pax.length, type: "x" }),
+    pax,
+    padding(pax.length),
+    header({ ...file, name: file.path.slice(-99), size, type: "0" }),
+  ];
+}
+
 /** Write regular files into one uncompressed tar archive. */
 export function packTar(files: TarFile[]): Buffer {
   const parts: Buffer[] = [];
   for (const file of files) {
     const content = Buffer.from(file.content);
-    let name = file.path;
-    if (Buffer.byteLength(name) > 99) {
-      const pax = paxRecord("path", name);
-      parts.push(
-        header({ ...file, name: "PaxHeader", size: pax.length, type: "x" }),
-        pax,
-        padding(pax.length),
-      );
-      name = name.slice(-99);
-    }
     parts.push(
-      header({ ...file, name, size: content.length, type: "0" }),
+      ...fileHeaders(file, content.length),
       content,
       padding(content.length),
     );
   }
   parts.push(Buffer.alloc(BLOCK * 2));
   return Buffer.concat(parts);
+}
+
+/** One regular file whose content streams into a tar archive. */
+export interface TarFileStream extends Omit<TarFile, "content"> {
+  /** Exact length of `content`, which the header states up front. */
+  bytes: number;
+  content: ReadableStream<Uint8Array>;
+}
+
+/**
+ * Stream one regular file as an uncompressed tar archive. The archive errors
+ * when `content` yields more or fewer than `bytes` bytes, so a reader never
+ * gets a complete archive with the wrong content.
+ */
+export function tarFileStream(file: TarFileStream): ReadableStream<Uint8Array> {
+  let total = 0;
+  return file.content.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      start(controller) {
+        for (const part of fileHeaders(file, file.bytes)) {
+          controller.enqueue(part);
+        }
+      },
+      transform(chunk, controller) {
+        total += chunk.byteLength;
+        if (total > file.bytes) {
+          throw new Error(
+            `The file streamed more than the ${file.bytes} bytes it states.`,
+          );
+        }
+        controller.enqueue(chunk);
+      },
+      flush(controller) {
+        if (total !== file.bytes) {
+          throw new Error(
+            `The file streamed ${total} bytes, expected ${file.bytes}.`,
+          );
+        }
+        controller.enqueue(
+          Buffer.concat([padding(total), Buffer.alloc(BLOCK * 2)]),
+        );
+      },
+    }),
+  );
 }
 
 function readOctal(block: Buffer, offset: number, length: number): number {

@@ -482,7 +482,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -755,7 +755,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 387,
+        "line": 388,
         "name": "sends a Lead the tools of a root",
         "path": "main-only"
       }
@@ -5125,7 +5125,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 422,
+        "line": 423,
         "name": "keeps files in the Conversation without posting to a detached thread",
         "path": "main-only"
       }
@@ -9671,14 +9671,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       },
@@ -10300,14 +10300,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10487,14 +10487,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -12730,7 +12730,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -14097,28 +14097,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 93,
+        "line": 94,
         "name": "checks the finished call against the active Workspace and nudges the agent",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 152,
+        "line": 153,
         "name": "rejects the result on denial and ignores a check that fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 214,
+        "line": 215,
         "name": "keeps the finished result when the run aborts during a check",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 243,
+        "line": 244,
         "name": "keeps a JSON result intact for a Code Mode script and puts the nudge in the codemode result",
         "path": "main-only"
       }
@@ -15187,7 +15187,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -15748,7 +15748,7 @@
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/tools/sandbox/view-image.test.ts",
-        "line": 39,
+        "line": 40,
         "name": "checks the active model when the tool executes",
         "path": "engine-neutral"
       }
@@ -15837,28 +15837,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 424,
+        "line": 420,
         "name": "refuses a Slack file over the file limit before it downloads it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 457,
+        "line": 453,
         "name": "reports a deleted Slack file as a tool error",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 500,
+        "line": 496,
         "name": "loads an attachment of its parent Conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 545,
+        "line": 541,
         "name": "starts a Slack download only from a row this conversation can read",
         "path": "main-only"
       },
@@ -17113,7 +17113,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 441,
+        "line": 442,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17351,14 +17351,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 695,
+        "line": 696,
         "name": "reports a missing sendFiles path as repairable tool input",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 714,
+        "line": 715,
         "name": "requires at least one file",
         "path": "main-only"
       },
@@ -17386,14 +17386,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 478,
+        "line": 479,
         "name": "does not re-upload or mint a second delivery item on a cached retry",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 670,
+        "line": 671,
         "name": "does not deduplicate changed file contents at the same path",
         "path": "main-only"
       }
@@ -17597,21 +17597,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 136,
+        "line": 137,
         "name": "sends file-only messages without posting empty text",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 200,
+        "line": 201,
         "name": "uses the Conversation Location thread when Destination differs",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 318,
+        "line": 319,
         "name": "stores files and records delivered attachment transcript items",
         "path": "main-only"
       },
@@ -17625,14 +17625,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 254,
+        "line": 255,
         "name": "uploads files into the current Slack thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 478,
+        "line": 479,
         "name": "does not re-upload or mint a second delivery item on a cached retry",
         "path": "main-only"
       }
@@ -18149,14 +18149,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/threads/web-files.test.ts",
-        "line": 64,
+        "line": 65,
         "name": "attaches sandbox files to a web Conversation without Slack or public publishing",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/threads/web-files.test.ts",
-        "line": 142,
+        "line": 143,
         "name": "does not report delivery when storage fails and can retry the same files",
         "path": "main-only"
       },

@@ -55,6 +55,7 @@ async function webFiles() {
       readFileToBuffer: async ({ path }) => files.get(path) ?? null,
       runCommand: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
       writeFiles: async () => undefined,
+      writeFileStream: async () => undefined,
     },
   };
   return { ...fixture, context, storage, conversationId };

@@ -34,7 +34,10 @@ file names the requester, anyone with the link can open it, or the
 requester's domain can open it and owns it. Access through a Google group
 does not count.
 One tool, `readGoogleFile`, reads all three. It takes the type from the link,
-or from Drive for a bare file id.
+or from Drive for a bare file id. Any other Drive file, such as a PDF, an
+Office file, or a video, is saved in the sandbox, and the tool returns its
+path. An Office file opens with a normal Docs, Sheets, or Slides link, but
+those APIs cannot read it, so it is saved too. Files over 2 GB are refused.
 Search finds only files that any employee could already find in Drive, and
 files shared with the requester by name. Files shared by link, or only with
 other people or groups, never show up in search. Search also drops every file

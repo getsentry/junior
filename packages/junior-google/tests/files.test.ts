@@ -26,14 +26,35 @@ const SEARCH_DOC = {
 function toolsFor(email: string | undefined, ...responses: Response[]) {
   const fetch = vi.fn();
   for (const response of responses) fetch.mockResolvedValueOnce(response);
+  const streamed: Array<{ bytes: number; content: Buffer; path: string }> = [];
+  const sandbox = {
+    root: "/sandbox",
+    run: vi.fn(async () => ({ exitCode: 0, stderr: "", stdout: "" })),
+    writeFile: vi.fn(async () => undefined),
+    // Reads the stream, as the sandbox does, and records what it got.
+    writeFileStream: vi.fn(
+      async (input: {
+        bytes: number;
+        content: ReadableStream<Uint8Array>;
+        path: string;
+      }) => {
+        streamed.push({
+          bytes: input.bytes,
+          content: Buffer.from(await new Response(input.content).arrayBuffer()),
+          path: input.path,
+        });
+      },
+    ),
+  };
   const tools = bindPluginTools(googlePlugin().hooks!.tools!(), {
     egress: { fetch: withReadCheck(fetch, [DOC_ID, SHEET_ID, SLIDES_ID]) },
+    sandbox,
     users: {
       resolveActor: async () => (email ? { user: { email } } : undefined),
       resolveTimezone: async () => "America/Los_Angeles",
     },
   } as never);
-  return { fetch, tools };
+  return { fetch, sandbox, streamed, tools };
 }
 
 /** Slides API text with one run. */
@@ -371,8 +392,8 @@ describe("Google Docs, Sheets, and Slides tools", () => {
       }),
       Response.json({
         id: DOC_ID,
-        mimeType: "application/pdf",
-        name: "Scan",
+        mimeType: "application/vnd.google-apps.drawing",
+        name: "Org chart",
       }),
       Response.json({
         id: DOC_ID,
@@ -404,7 +425,7 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(tools, "readGoogleFile", { file: DOC_ID }),
     ).rejects.toThrow(
-      '"Scan" is not a Google Doc or Google Slides presentation or Google Sheet (application/pdf).',
+      '"Org chart" is not a Google Doc or Google Slides presentation or Google Sheet (application/vnd.google-apps.drawing).',
     );
     // A range is only for a Sheet, so the Doc is not read.
     await expect(
@@ -414,6 +435,65 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(tools, "readGoogleFile", { file: DOC_ID }),
     ).rejects.toThrow("An admin must reconnect it");
+  });
+
+  it("streams any other Drive file into the sandbox", async () => {
+    const pptx = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+    const { fetch, streamed, tools } = docsTools(
+      Response.json({
+        id: SLIDES_ID,
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        name: "Offsite deck.pptx",
+        size: "4",
+        webViewLink: `https://docs.google.com/presentation/d/${SLIDES_ID}/edit`,
+      }),
+      new Response(pptx, {
+        headers: { "content-type": "application/octet-stream" },
+      }),
+    );
+
+    // Slides opens an Office file with a normal Slides link.
+    const result = await run(tools, "readGoogleFile", {
+      file: `https://docs.google.com/presentation/d/${SLIDES_ID}/edit?rtpof=true&resourcekey=0-key`,
+    });
+
+    const directory = `/sandbox/google-files/${SLIDES_ID}`;
+    const path = `${directory}/Offsite_deck.pptx`;
+    expect(result).toMatchObject({
+      path,
+      title: "Offsite deck.pptx",
+      type: "file",
+    });
+    const download = fetch.mock.calls[1][0];
+    expect(download.operation).toBe("google.drive.file.download");
+    expect(new URL(download.request.url).searchParams.get("alt")).toBe("media");
+    expect(download.request.headers.get("X-Goog-Drive-Resource-Keys")).toBe(
+      `${SLIDES_ID}/0-key`,
+    );
+    expect(streamed).toEqual([{ bytes: 4, content: Buffer.from(pptx), path }]);
+
+    // A file with no size cannot stream, because the length comes first.
+    fetch.mockResolvedValueOnce(
+      Response.json({ id: SLIDES_ID, mimeType: "video/mp4", name: "Demo.mp4" }),
+    );
+    await expect(
+      run(tools, "readGoogleFile", { file: SLIDES_ID }),
+    ).rejects.toThrow('Google reported no size for "Demo.mp4".');
+
+    // A file too large for the sandbox is refused before the download.
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        id: SLIDES_ID,
+        mimeType: "video/mp4",
+        name: "Meet recording",
+        size: "3000000000",
+      }),
+    );
+    await expect(
+      run(tools, "readGoogleFile", { file: SLIDES_ID }),
+    ).rejects.toThrow('"Meet recording" is larger than 2 GB');
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("reads every tab of a Sheet as CSV, and the text and notes of each slide", async () => {

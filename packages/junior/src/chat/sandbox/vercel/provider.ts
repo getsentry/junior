@@ -3,6 +3,7 @@ import { runSessionCommand } from "@/chat/sandbox/vercel/command";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { vercelSandboxErrors } from "@/chat/sandbox/vercel/errors";
+import { writeVercelFileStream } from "@/chat/sandbox/vercel/stream-write";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type {
   CreateWorkspaceSnapshotBuilderInput,
@@ -163,6 +164,12 @@ function adaptSession(
     },
     writeFiles(files, callOptions) {
       return run(async () => await session.writeFiles(files, callOptions));
+    },
+    writeFileStream(file, callOptions) {
+      return run(
+        async () =>
+          await writeVercelFileStream(session, file, callOptions?.signal),
+      );
     },
   };
 }

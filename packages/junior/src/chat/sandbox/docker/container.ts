@@ -10,7 +10,7 @@ import {
   DOCKER_SANDBOX_LABEL,
   dockerSandboxExtraCaFile,
 } from "@/chat/sandbox/docker/settings";
-import { packTar } from "@/chat/sandbox/docker/tar";
+import { packTar } from "@/chat/sandbox/tar";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { sleep } from "@/chat/sleep";
 import { mapBounded } from "@/fan-out";

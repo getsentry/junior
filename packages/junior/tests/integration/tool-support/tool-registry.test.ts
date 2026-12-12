@@ -52,6 +52,7 @@ function fullContext(
       readFileToBuffer: unavailable,
       runCommand: unavailable,
       writeFiles: unavailable,
+      writeFileStream: unavailable,
     },
     // Memory storage cannot sign download URLs. Production storage can.
     attachmentStorage: {
