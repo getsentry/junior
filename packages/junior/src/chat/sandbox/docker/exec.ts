@@ -18,7 +18,7 @@ import type { AppContext } from "@/app/context-types";
 /** Directory for command state in each sandbox. The runtime image creates it. */
 export const COMMAND_STATE_DIR = "/var/tmp/junior-commands";
 /** User for commands without `sudo`. It matches Vercel Sandbox. */
-export const SANDBOX_USER = "vercel-sandbox";
+export const SANDBOX_USER = "ubuntu";
 const KILL_GRACE_MS = 2_000;
 const EXIT_POLL_MS = 250;
 

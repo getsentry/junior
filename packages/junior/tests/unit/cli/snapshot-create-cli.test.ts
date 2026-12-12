@@ -69,7 +69,7 @@ describe("snapshot create cli", () => {
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
     expect(sandboxCreateMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        runtime: SANDBOX_RUNTIME,
+        image: SANDBOX_RUNTIME,
         timeout: 10 * 60 * 1000,
       }),
     );

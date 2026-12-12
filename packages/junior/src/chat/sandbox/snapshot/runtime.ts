@@ -1,2 +1,5 @@
-/** Runtime used to build and start reusable Sandbox snapshots. */
-export const SANDBOX_RUNTIME = "node24";
+/**
+ * Vercel Container Registry image that new Sandboxes and reusable snapshots
+ * start from. Every snapshot profile hash includes it.
+ */
+export const SANDBOX_RUNTIME = "vercel/sandbox/node:24";

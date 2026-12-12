@@ -45,12 +45,12 @@ Typical logs look like this:
 Loaded plugins (2): agent-browser, notion
 Sandbox snapshot inputs: plugins=1 system_dependencies=1 npm_dependencies=1 postinstall_commands=1
 Snapshot plugins (1): agent-browser
-System dependencies (1): gtk3
+System dependencies (1): libgtk-3-0t64
 NPM dependencies (1): agent-browser@latest
 Runtime postinstall (1): agent-browser install
 Resolving sandbox snapshot profile...
 Building sandbox snapshot...
-Sandbox snapshot create complete: runtime=node24 resolve_outcome=rebuilt cache_hit=false dependency_count=2 profile_hash=abc snapshot_id=snap_123 rebuild_reason=cache_miss
+Sandbox snapshot create complete: runtime=vercel/sandbox/node:24 resolve_outcome=rebuilt cache_hit=false dependency_count=2 profile_hash=abc snapshot_id=snap_123 rebuild_reason=cache_miss
 ```
 
 The profile always includes Junior's core sandbox tools, so every build resolves a snapshot. The scaffolded build script runs it:

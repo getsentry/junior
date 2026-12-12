@@ -16,49 +16,68 @@ import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type { AppContext } from "@/app/context-types";
 
 // Module overview: build the local image that stands in for a Vercel Sandbox
-// runtime. It matches the parts of Vercel's `node24` image that Junior uses:
-// Amazon Linux 2023, Node 24, `dnf`, passwordless `sudo`, the
-// `vercel-sandbox` user, and the workspace directory.
+// image. It matches the parts of `vercel/sandbox/node:24` that Junior uses:
+// Ubuntu 26.04, Node 24 in `/usr/local`, `apt-get`, passwordless `sudo`, the
+// `ubuntu` user with home `/vercel`, and the workspace directory.
 
-const BASE_IMAGE = { name: "amazonlinux", tag: "2023" };
+const BASE_IMAGE = { name: "ubuntu", tag: "26.04" };
 const RUNTIME_REPOSITORY = "junior-sandbox-runtime";
-/** System packages for each runtime, installed on top of the base image. */
-const RUNTIME_PACKAGES: Record<string, string[]> = {
-  node24: ["nodejs24", "nodejs24-npm"],
+/**
+ * Node.js release for each runtime. Ubuntu 26.04 packages Node 22, so the
+ * image installs the official build, as the Vercel image does.
+ */
+const NODE_RELEASES: Record<
+  string,
+  { version: string; sha256: { x64: string; arm64: string } }
+> = {
+  "vercel/sandbox/node:24": {
+    version: "24.24.0",
+    sha256: {
+      x64: "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17",
+      arm64: "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31",
+    },
+  },
 };
 const COMMON_PACKAGES = [
-  "coreutils",
-  "diffutils",
-  "findutils",
+  "ca-certificates",
+  "curl",
   "git",
-  "gzip",
-  "iptables-nft",
+  "iptables",
   "openssl",
-  "procps-ng",
-  "shadow-utils",
+  "procps",
   // The egress relay runs `socat`. See `relay.ts`.
   "socat",
   "sudo",
-  "tar",
   "unzip",
-  "util-linux",
-  "which",
+  "xz-utils",
 ];
 
 function buildScript(runtime: string): string {
-  const packages = RUNTIME_PACKAGES[runtime];
-  if (!packages) {
+  const node = NODE_RELEASES[runtime];
+  if (!node) {
     throw new Error(`The Docker sandbox provider has no runtime ${runtime}`);
   }
+  const archive = `node-v${node.version}-linux-$arch.tar.xz`;
   return [
     "set -eu",
-    `dnf install -y --allowerasing ${[...packages, ...COMMON_PACKAGES].join(" ")}`,
-    "dnf clean all",
-    `useradd --create-home --uid 1000 ${SANDBOX_USER}`,
+    "export DEBIAN_FRONTEND=noninteractive",
+    "apt-get update",
+    `apt-get install -y --no-install-recommends ${COMMON_PACKAGES.join(" ")}`,
+    "rm -rf /var/lib/apt/lists/*",
+    'case "$(uname -m)" in',
+    `  x86_64) arch=x64; sha256=${node.sha256.x64} ;;`,
+    `  aarch64) arch=arm64; sha256=${node.sha256.arm64} ;;`,
+    '  *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;',
+    "esac",
+    `curl --fail --location --silent --show-error --output /tmp/node.tar.xz "https://nodejs.org/dist/v${node.version}/${archive}"`,
+    'echo "$sha256  /tmp/node.tar.xz" | sha256sum -c - >/dev/null',
+    "tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner",
+    "rm /tmp/node.tar.xz",
+    `usermod --home /vercel ${SANDBOX_USER}`,
+    `mkdir -p ${SANDBOX_WORKSPACE_ROOT}`,
+    `chown -R ${SANDBOX_USER}:${SANDBOX_USER} /vercel`,
     `echo '${SANDBOX_USER} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/${SANDBOX_USER}`,
     `chmod 0440 /etc/sudoers.d/${SANDBOX_USER}`,
-    `mkdir -p ${SANDBOX_WORKSPACE_ROOT}`,
-    `chown ${SANDBOX_USER}:${SANDBOX_USER} ${SANDBOX_WORKSPACE_ROOT}`,
     `mkdir -p -m 1777 ${COMMAND_STATE_DIR}`,
   ].join("\n");
 }
@@ -68,7 +87,8 @@ function runtimeTag(runtime: string): string {
     .update(`${BASE_IMAGE.name}:${BASE_IMAGE.tag}\n${buildScript(runtime)}`)
     .digest("hex")
     .slice(0, 12);
-  return `${runtime}-${hash}`;
+  // A Docker tag allows only letters, digits, `_`, `.`, and `-`.
+  return `${runtime.replace(/[^\w.-]/g, "-")}-${hash}`;
 }
 
 async function imageExists(
