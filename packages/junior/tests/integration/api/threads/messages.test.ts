@@ -209,6 +209,51 @@ describe("conversation messages API", () => {
       }),
     ]);
   });
+
+  it("lets a REST client follow a sent Message the way an MCP client does", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = await api.request("http://localhost/api/threads", {
+      body: JSON.stringify({ idempotencyKey: "follow-rest", message: "Hi" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(created.status).toBe(200);
+    const accepted = (await created.json()) as {
+      cursor: string;
+      messageId: string;
+      pendingMessages?: Array<{ messageId: string }>;
+      threadId: string;
+    };
+    expect(accepted.pendingMessages).toEqual([
+      expect.objectContaining({ messageId: accepted.messageId }),
+    ]);
+
+    const thread = encodeURIComponent(accepted.threadId);
+    const state = await api.request(
+      `http://localhost/api/threads/${thread}/state?after=${encodeURIComponent(accepted.cursor)}&includeReasoning=true`,
+    );
+    expect(state.status).toBe(200);
+    expect(await state.json()).toMatchObject({
+      cursor: expect.any(String),
+      messages: [],
+      pendingMessages: [
+        expect.objectContaining({ messageId: accepted.messageId }),
+      ],
+      thread: expect.objectContaining({ threadId: accepted.threadId }),
+    });
+
+    const messages = await api.request(
+      `http://localhost/api/threads/${thread}/messages?limit=5`,
+    );
+    expect(messages.status).toBe(200);
+    expect(await messages.json()).toEqual({ messages: [] });
+
+    const invalid = await api.request(
+      `http://localhost/api/threads/${thread}/state?after=bogus`,
+    );
+    expect(invalid.status).toBe(400);
+  });
 });
 
 describe("conversation messages on the core Turn engine", () => {

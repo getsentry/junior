@@ -139,6 +139,8 @@ The current authenticated product API slices are:
 | `/api/plugin-reports`                | Sanitized plugin operational summaries.                                                                                                                                                   |
 | `/api/threads/:threadId`             | Thread header metadata and expiring transcript; private transcripts are participant-authorized.                                                                                           |
 | `/api/threads/:threadId/events`      | Transcript event pages selected with a signed cursor, an event seq, or a Turn id.                                                                                                         |
+| `/api/threads/:threadId/state`       | The MCP `getThread` view: metadata, the last reply or the messages after `after`, pending messages, and a `cursor`. |
+| `/api/threads/:threadId/messages`    | `GET` pages user and assistant messages backward, like the MCP `listThreadMessages` tool. `POST` sends a message and returns a `cursor` for `state`. |
 | `/api/config`                        | Safe dashboard config signals and feature readiness.                                                                                                                                      |
 | `/api/me`                            | Signed-in dashboard identity.                                                                                                                                                             |
 

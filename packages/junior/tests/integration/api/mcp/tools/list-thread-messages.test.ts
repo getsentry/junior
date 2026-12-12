@@ -1,6 +1,9 @@
+import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { createJuniorApi } from "@/api";
+import type { JuniorApiEnv } from "@/api/route";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
 import {
@@ -19,6 +22,7 @@ import {
   seedMcpThread,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
+import { signedInViewer } from "../../../../fixtures/user";
 
 const testApp = useAppContext();
 
@@ -144,6 +148,22 @@ describe("listThreadMessages MCP tool", () => {
     expect(photo.status).toBe(200);
     expect(photo.headers.get("content-type")).toBe("image/webp");
     expect(signedOut.status).toBe(401);
+
+    // REST names the REST path, which a REST token can read.
+    const api = new Hono<JuniorApiEnv>();
+    api.use("*", async (context, next) => {
+      context.set("viewer", await signedInViewer(testApp(), MCP_TEST_VIEWER));
+      await next();
+    });
+    api.route("/", createJuniorApi({ app: testApp(), waitUntil: () => {} }));
+    const page = (await (
+      await api.request(
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/messages`,
+      )
+    ).json()) as { messages: { authorAvatarUrl?: string }[] };
+    expect(page.messages[0]?.authorAvatarUrl).toMatch(
+      /^\/api\/people\/avatars\/slack-viewer\?v=[0-9a-f]{16}$/,
+    );
   });
 
   it("rejects a cursor from another Conversation and hides other Conversations", async () => {

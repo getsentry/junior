@@ -34,6 +34,7 @@ test.describe("new UI", () => {
     canAct: true,
     canAnswer: true,
     canTake: false,
+    needsViewer: false,
     threadIds: [CLOSED_ISSUE_ID],
     createdAt: "2026-08-07T08:00:00.000Z",
     id: "item-rollback",

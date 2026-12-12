@@ -75,6 +75,11 @@ export const inboxItemSchema = z
      * woken. It stays open for the other people it is for.
      */
     snoozedByViewer: inboxViewerSnoozeSchema.optional(),
+    /**
+     * True when it waits on the viewer: an open action item assigned to
+     * them that they did not snooze. The Inbox badge counts these.
+     */
+    needsViewer: z.boolean(),
     id: z.string().min(1),
     kind: z.enum(["notice", "action"]),
     /** People that the title, body, and question mention. */

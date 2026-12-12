@@ -25,6 +25,7 @@ const replyNotice = {
   canAct: true,
   canAnswer: true,
   canTake: false,
+  needsViewer: false,
   threadIds: [replyThreadId],
   createdAt: "2026-08-07T09:40:00.000Z",
   id: "item-reply-notice",
