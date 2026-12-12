@@ -437,13 +437,17 @@ describe("triggers with no identifier", () => {
         ...github,
         events: {
           "deployment.failed": { reach: { anyOf: ["isDraft"] } },
-          "pull_request.opened": { reach: "all" },
+          "pull_request.opened": {
+            reach: "all",
+            coveredBy: ["pull_request.reopened"],
+          },
           "issue.closed": { reach: "all" },
         },
       }),
     ).toEqual([
       'Event type "pull_request.merged" has no declaration in events.',
       'Reach filter "isDraft" is not set on "deployment.failed".',
+      'Covering event type "pull_request.reopened" has no declaration in events.',
       'Declared event type "issue.closed" is not supported.',
     ]);
   });
