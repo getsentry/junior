@@ -89,12 +89,12 @@ export function ArtifactVersionPicker(props: {
             <>
               <p
                 className="m-0 border-t border-dashboard-border px-2.5 pt-2.5 pb-1 text-2xs font-semibold tracking-wide text-dashboard-text-faint uppercase"
-                id="artifact-published-versions"
+                id="artifact-versions"
               >
-                Published versions
+                Versions
               </p>
               <ul
-                aria-labelledby="artifact-published-versions"
+                aria-labelledby="artifact-versions"
                 className="m-0 list-none p-0"
               >
                 {versions.versions.map((version) => (
