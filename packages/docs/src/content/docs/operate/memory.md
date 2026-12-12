@@ -2,17 +2,17 @@
 title: Memory
 description: Configure long-term memory storage and recall.
 type: tutorial
-summary: Set up pgvector-backed memory storage so Junior can recall preferences and context across conversations.
+summary: Set up pgvector-backed memory storage so Junior can recall preferences and context across Threads.
 related:
   - /reference/config-and-env/
   - /start-here/quickstart/
 ---
 
-Memory uses the Junior Postgres database with the pgvector extension to store and retrieve long-term memories across conversations. Memory is always on. Before each Turn, Junior searches with the request of that Turn: what a person wrote, the task of a parent agent, or the instructions of an automation. It combines semantic and full-text matches, and includes only memories that directly help with the current request. It skips memories that the Conversation history still holds: memories it already added since the last compaction, and memories captured from the same Conversation since then. Turns with no request, such as Events, timers, and child agent results, get no recalled memories. Junior also has explicit memory tools (remember, list, search, remove) and passively extracts memories from completed sessions in public Conversations.
+Memory uses the Junior Postgres database with the pgvector extension to store and retrieve long-term memories across Threads. Memory is always on. Before each Turn, Junior searches with the request of that Turn: what a person wrote, the task of a parent agent, or the instructions of an automation. It combines semantic and full-text matches, and includes only memories that directly help with the current request. It skips memories that the Thread history still holds: memories it already added since the last compaction, and memories captured from the same Thread since then. Turns with no request, such as Events, timers, and child agent results, get no recalled memories. Junior also has explicit memory tools (remember, list, search, remove) and passively extracts memories from completed sessions in public Threads.
 
-All memories are public. Junior recalls them in every Conversation, but it stores new memories only in public Conversations. In private Conversations, such as DMs and private channels, the remember and remove tools are disabled and passive extraction does not run.
+All memories are public. Junior recalls them in every Thread, but it stores new memories only in public Threads. In private Threads, such as DMs and private channels, the remember and remove tools are disabled and passive extraction does not run.
 
-Passive extraction also retires stale memories. When a user message or a successful tool result in a Turn shows that a recalled memory is no longer true, Junior archives that memory. When a Turn says that a fact changed, such as a renamed option, the new memory replaces the old one, even when another Conversation taught the old one. The Turn's capture event in the transcript lists each archived memory and the reason, and the memory database records the reason and the Conversation that showed it. A retried write does not bring back an archived memory.
+Passive extraction also retires stale memories. When a user message or a successful tool result in a Turn shows that a recalled memory is no longer true, Junior archives that memory. When a Turn says that a fact changed, such as a renamed option, the new memory replaces the old one, even when another Thread taught the old one. The Turn's capture event in the transcript lists each archived memory and the reason, and the memory database records the reason and the Thread that showed it. A retried write does not bring back an archived memory.
 
 ## Prerequisites
 
@@ -151,7 +151,7 @@ archives the memory for everyone, so Junior no longer recalls it.
 
 The **Archived** tab lists archived memories, with the date and the reason.
 **Restore** makes one active again, so Junior recalls it again. In a public
-Conversation, a person can also ask Junior to restore a memory.
+Thread, a person can also ask Junior to restore a memory.
 
 Junior also exposes authenticated REST resources:
 
@@ -196,7 +196,7 @@ Then verify recall by listing memories directly:
 what memories do you have about me?
 ```
 
-Junior should list the stored preference. To confirm cross-conversation recall, start a new conversation as the same actor and ask:
+Junior should list the stored preference. To confirm cross-Thread recall, start a new Thread as the same actor and ask:
 
 ```text
 What do you remember about my preferences?
@@ -204,7 +204,7 @@ What do you remember about my preferences?
 
 Junior should recall the preference without prompting.
 
-Memories are public. A durable fact remembered in a public Conversation can be recalled from any Conversation, including DMs, Conversations outside Slack, and other Slack workspaces. The upgrade deletes private memories from older versions.
+Memories are public. A durable fact remembered in a public Thread can be recalled from any Thread, including DMs, Threads outside Slack, and other Slack workspaces. The upgrade deletes private memories from older versions.
 
 ## Failure modes
 
@@ -215,7 +215,7 @@ Memories are public. A durable fact remembered in a public Conversation can be r
 - **Vector recall misses memories after a model change**: the heartbeat has not embedded all memories with the new model yet. Wait a few minutes. Look for `plugin.heartbeat.failed` in the logs if it does not finish.
 - **Migration error — The Memory plugin migrations are not complete**: the database ran only part of the `@sentry/junior-memory` migrations. Run `junior upgrade` with `@sentry/junior` 0.310.0 and `@sentry/junior-memory` 0.310.0, then upgrade again.
 - **Unsupported embedding vector size**: the model returns vectors that are not 1024 or 1536 numbers long. Pick a model or output size that matches.
-- **Memories not recalled**: first confirm that the last deploy build log shows `junior upgrade` succeeded. If migrations are current, the memories may be outside the configured vector distance, their reranking score may be below the recall threshold, or the Conversation history may already hold them. Look for `memory_recall_rerank_failed` in the logs.
+- **Memories not recalled**: first confirm that the last deploy build log shows `junior upgrade` succeeded. If migrations are current, the memories may be outside the configured vector distance, their reranking score may be below the recall threshold, or the Thread history may already hold them. Look for `memory_recall_rerank_failed` in the logs.
 
 ## Next step
 
