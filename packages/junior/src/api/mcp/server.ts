@@ -18,6 +18,7 @@ import { registerCreateThreadTool } from "./tools/create-thread";
 import { registerGetAutomationTool } from "./tools/get-automation";
 import { registerGetThreadTool } from "./tools/get-thread";
 import { registerListThreadMessagesTool } from "./tools/list-thread-messages";
+import { registerReadThreadAttachmentTool } from "./tools/read-thread-attachment";
 import { registerSearchThreadsTool } from "./tools/search-threads";
 import { registerSendMessageTool } from "./tools/send-message";
 
@@ -32,6 +33,7 @@ const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
     registerSearchThreadsTool,
     registerGetThreadTool,
     registerListThreadMessagesTool,
+    registerReadThreadAttachmentTool,
   ],
   "conversations:manage": [],
   "conversations:write": [registerCreateThreadTool, registerSendMessageTool],

@@ -167,6 +167,11 @@ const mcpAttachmentsSchema = z
   .array(
     z
       .object({
+        id: z
+          .string()
+          .describe(
+            "Pass as `attachmentId` to readThreadAttachment to read a text file.",
+          ),
         filename: z.string(),
         contentType: z.string(),
         bytes: z.number().int(),
@@ -179,7 +184,8 @@ function mcpAttachments(
   attachments: readonly MessageAttachment[] | undefined,
 ): z.output<typeof mcpAttachmentsSchema> {
   return attachments?.length
-    ? attachments.map(({ bytes, contentType, filename }) => ({
+    ? attachments.map(({ bytes, contentType, filename, id }) => ({
+        id,
         bytes,
         contentType,
         filename,
@@ -260,22 +266,73 @@ export const mcpMessageSchema = z
 /** One user or assistant Message in an MCP result. */
 export type McpMessage = z.output<typeof mcpMessageSchema>;
 
+/** One MCP Message and the seq of the oldest report event that it holds. */
+type McpMessageEntry = { firstSeq: number; message: McpMessage };
+
+type DeliveredFiles = {
+  attachments: MessageAttachment[];
+  createdAt: string;
+  seq: number;
+};
+
+// Files that a Turn delivered with `sendFiles`, as a Message of their own.
+// The id comes from the seq, so each read names it the same way.
+function deliveredFilesEntry(files: DeliveredFiles): McpMessageEntry {
+  return {
+    firstSeq: files.seq,
+    message: {
+      seq: files.seq,
+      messageId: `attachments:${files.seq}`,
+      createdAt: files.createdAt,
+      role: "assistant",
+      text: "",
+      attachments: mcpAttachments(files.attachments),
+    },
+  };
+}
+
 /**
- * Keep the user and assistant Messages of a report event page, in order.
- * System Messages and Messages with no text, attachment, or card are left out.
+ * Keep the user and assistant Messages of a report event page, in order,
+ * without System Messages or empty ones. Files that `sendFiles` delivered
+ * join the next assistant Message of their Turn, or are a Message of their
+ * own when none follows in the page, such as while the Turn runs.
  */
-export function mcpMessages(
+export function mcpMessageEntries(
   events: readonly ThreadReportEvent[],
   authors: McpAuthors,
-): McpMessage[] {
-  return events.flatMap((event) => {
+): McpMessageEntry[] {
+  const entries: McpMessageEntry[] = [];
+  let delivered: DeliveredFiles[] = [];
+  const flushDelivered = () => {
+    entries.push(...delivered.map(deliveredFilesEntry));
+    delivered = [];
+  };
+  for (const event of events) {
     const data = event.data;
-    if (data.type !== "message" || data.role === "system") return [];
+    if (data.type === "attachments_delivered") {
+      delivered.push({
+        attachments: data.attachments,
+        createdAt: event.createdAt,
+        seq: event.seq,
+      });
+      continue;
+    }
+    if (data.type === "turn_lifecycle" && data.state === "started") {
+      flushDelivered();
+      continue;
+    }
+    if (data.type !== "message" || data.role === "system") continue;
+    if (data.role === "user") flushDelivered();
+    const files =
+      data.role === "assistant"
+        ? delivered.flatMap((entry) => entry.attachments)
+        : [];
     const text = data.text ?? "";
-    const attachments = mcpAttachments(data.attachments);
-    if (!text && !attachments && !data.cards?.length) return [];
-    return [
-      {
+    const attachments = mcpAttachments([...files, ...(data.attachments ?? [])]);
+    if (!text && !attachments && !data.cards?.length) continue;
+    entries.push({
+      firstSeq: delivered[0]?.seq ?? event.seq,
+      message: {
         seq: event.seq,
         messageId: data.messageId,
         createdAt: event.createdAt,
@@ -290,8 +347,19 @@ export function mcpMessages(
           ? { events: data.events?.length || 1 }
           : undefined),
       },
-    ];
-  });
+    });
+    delivered = [];
+  }
+  flushDelivered();
+  return entries;
+}
+
+/** Keep the user and assistant Messages of a report event page, in order. */
+export function mcpMessages(
+  events: readonly ThreadReportEvent[],
+  authors: McpAuthors,
+): McpMessage[] {
+  return mcpMessageEntries(events, authors).map((entry) => entry.message);
 }
 
 /** Message text param shared by the tools that send a message. */
