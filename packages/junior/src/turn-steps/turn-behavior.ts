@@ -1,9 +1,22 @@
 // The behavior that main gives a core Turn, from its Conversation's kind and
 // its requester's input. The tools, Guardian review and prompt read it.
-import type { Platform, Source } from "@sentry/junior-plugin-api";
+import type {
+  Platform,
+  SlackLocation,
+  Source,
+} from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
-import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
+import {
+  loadForkSource,
+  turnPrompt,
+  type TurnPrompt,
+} from "@/threads/fork-prompt";
+import {
+  isPersonSource,
+  turnBehavior,
+  type TurnBehavior,
+} from "@/threads/kind-behavior";
 import { locationSchema, type Location } from "@/threads/location";
 import { threadKindFromRow } from "@/threads/sql/thread-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -57,4 +70,27 @@ export function turnPromptPlatform(
 ): Platform {
   if (mode !== "conversation") return promptPlatform({ location }, mode);
   return location?.provider === "slack" ? "slack" : "local";
+}
+
+/**
+ * Reads the system prompt of a Turn: a fork's source's, or its own. Returns
+ * the platform of that system prompt and the fork's Slack source Location.
+ */
+export async function readTurnPrompt(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "conversationId">,
+  thread: { location: Location | undefined; behavior: TurnBehavior },
+): Promise<{
+  prompt: TurnPrompt;
+  platform: Platform;
+  forkSlackLocation: SlackLocation | undefined;
+}> {
+  const fork = await loadForkSource(executor, turn.conversationId);
+  const prompt = turnPrompt(thread.behavior, fork);
+  return {
+    prompt,
+    platform:
+      prompt.platform ?? turnPromptPlatform(thread.location, prompt.promptMode),
+    forkSlackLocation: fork?.slackLocation,
+  };
 }

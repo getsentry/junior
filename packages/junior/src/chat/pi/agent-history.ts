@@ -85,14 +85,21 @@ export function foldSystemMessages(
 /**
  * Return a system message that sets each section of `sections` that differs
  * from the current state of Junior history, or none when all match. A null
- * section removes it; a section that history does not have needs no removal.
+ * section removes it. `base` holds the sections that the system prompt has
+ * before any system message; a section that neither has needs no removal.
  */
 export function systemSectionsUpdate(
   history: readonly PiMessage[],
   sections: Record<string, string | null>,
   timestamp: number,
+  base: Record<string, string> = {},
 ): SystemMessage | undefined {
-  const current = getCurrentSystemMessage(history)?.sections ?? {};
+  const current: Record<string, string | null> = { ...base };
+  for (const message of history) {
+    if ("role" in message && message.role === "system") {
+      Object.assign(current, message.sections);
+    }
+  }
   const changed = Object.entries(sections).filter(
     ([name, value]) => (current[name] ?? null) !== value,
   );

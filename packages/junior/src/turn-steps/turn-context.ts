@@ -51,7 +51,7 @@ import { juniorThreads } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
 import { readsSteeredInputs } from "./steered-inputs";
-import { readTurnThread } from "./turn-behavior";
+import { readTurnPrompt, readTurnThread } from "./turn-behavior";
 import {
   findTurnRequester,
   instructionText,
@@ -242,10 +242,11 @@ async function loadTurnContext(
   ctx: PromptBuildContext,
 ): Promise<{ text: string | null; contexts: PluginTurnContext[] }> {
   const requester = await findTurnRequester(deps, ctx.turn);
-  const [{ context, location }, { behavior }] = await Promise.all([
+  const [{ context, location }, thread] = await Promise.all([
     promptHookContext(deps, ctx, requester),
     readTurnThread(deps, ctx.turn, requester.requester),
   ]);
+  const { prompt } = await readTurnPrompt(deps, ctx.turn, thread);
   const { actor } = context;
   const includeSessionContext = !hasRuntimeTurnContext(ctx.history);
   const [
@@ -289,13 +290,13 @@ async function loadTurnContext(
     pluginPromptContributions,
     userCustomization,
     runtime: {
-      slackChannel: behavior.slackFacts
+      slackChannel: thread.behavior.slackFacts
         ? slackChannelContext(deps.app, requester.inputs, location)
         : undefined,
     },
     actor: isUserActor(actor) ? actor : undefined,
     referenceFiles: listReferenceFiles(deps.app.paths.home),
-    turnInput: behavior.sender,
+    turnInput: prompt.sender,
     dispatch,
     space,
   });

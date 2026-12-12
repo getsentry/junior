@@ -3,7 +3,6 @@
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
-import { loadForkPromptLocation } from "@/threads/fork-prompt";
 import type { Destination, Location, Source } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
@@ -47,7 +46,8 @@ import {
   type TurnContextDeps,
 } from "./turn-context";
 import { openSlackActionToken } from "@/chat/slack/action-token";
-import { readTurnThread } from "./turn-behavior";
+import { readTurnPrompt, readTurnThread } from "./turn-behavior";
+import type { TurnPrompt } from "@/threads/fork-prompt";
 
 // On the core Turn engine, main's mailbox writes append core inputs and send
 // nothing on a work queue. Main's Inbox item tools and messageAgent still
@@ -125,21 +125,15 @@ export async function buildTurnToolContext(
 ): Promise<{
   context: ToolRuntimeContext;
   behavior: TurnBehavior;
+  prompt: TurnPrompt;
 }> {
   const conversationRead = readTurnThread(deps, turn, requester);
-  const [conversation, space, configuration, forkPromptLocation] =
-    await Promise.all([
-      conversationRead,
-      readThreadSpace(deps.app, turn.conversationId),
-      resolveTurnConfiguration(deps.app, turn.conversationId, destination),
-      conversationRead.then(({ behavior }) =>
-        loadForkPromptLocation(
-          deps.executor,
-          turn.conversationId,
-          behavior.promptMode,
-        ),
-      ),
-    ]);
+  const [conversation, space, configuration, turnPrompt] = await Promise.all([
+    conversationRead,
+    readThreadSpace(deps.app, turn.conversationId),
+    resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+    conversationRead.then((thread) => readTurnPrompt(deps, turn, thread)),
+  ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
@@ -164,7 +158,7 @@ export async function buildTurnToolContext(
       visibility: conversation.visibility,
     }),
     spaceId: space?.id,
-    forkPromptLocation,
+    forkPromptLocation: turnPrompt.forkSlackLocation,
     ...(locationConfiguration ? { locationConfiguration } : undefined),
     userText: requestText(inputs),
     // As on main, tools read the Turn's configuration here, and
@@ -216,7 +210,7 @@ export async function buildTurnToolContext(
       },
     }),
   };
-  return { context, behavior };
+  return { context, behavior, prompt: turnPrompt.prompt };
 }
 
 // As main, an Automation run with no outcomes posts nothing, so it cannot

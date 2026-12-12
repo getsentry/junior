@@ -4,6 +4,7 @@ import {
   LISTED_TURN_TOOLS,
   turnBehavior,
 } from "@/threads/kind-behavior";
+import { turnPrompt } from "@/threads/fork-prompt";
 import type { ThreadKind } from "@/threads/store";
 
 const KINDS = [
@@ -218,5 +219,70 @@ describe("turnBehavior", () => {
     expect(
       ["slack", "web", "event", "local", undefined].map(isPersonInput),
     ).toEqual([true, true, false, false, false]);
+  });
+});
+
+describe("turnPrompt", () => {
+  const childTurn = turnBehavior({
+    kind: "task",
+    hasParent: true,
+    personInput: false,
+  });
+  const quickQuestion = turnBehavior({
+    kind: "quick_question",
+    hasParent: false,
+    personInput: true,
+  });
+  // The tags that the update sets, and the tags that it removes.
+  const changes = (sections: Record<string, string | null>) => {
+    const base = Object.entries(sections);
+    return {
+      set: base.flatMap(([tag, text]) => (text === null ? [] : [tag])),
+      removed: base.flatMap(([tag, text]) => (text === null ? [tag] : [])),
+    };
+  };
+
+  it("keeps a Conversation that is not a fork on its own prompt", () => {
+    expect(turnPrompt(childTurn, undefined)).toEqual({
+      promptMode: "child_agent",
+      sender: undefined,
+      sections: {},
+      baseSections: {},
+    });
+  });
+
+  it("updates a root's system prompt to a fork child's rules", () => {
+    const prompt = turnPrompt(childTurn, {
+      promptMode: "conversation",
+      platform: "slack",
+    });
+    expect(prompt).toMatchObject({
+      promptMode: "conversation",
+      platform: "slack",
+      sender: undefined,
+    });
+    const { set, removed } = changes(prompt.sections);
+    expect(set).toContain("child-agent-run");
+    expect(removed).toEqual(
+      expect.arrayContaining(["task-execution", "slack-actions"]),
+    );
+  });
+
+  it("uses the sender of a source mode that has the fork's rules", () => {
+    const prompt = turnPrompt(childTurn, {
+      promptMode: "thread",
+      platform: "local",
+    });
+    expect(prompt.sender).toBe("agent");
+    expect(prompt.sections).toEqual(prompt.baseSections);
+  });
+
+  it("updates a Slack source's system prompt for a Quick question on the web", () => {
+    const prompt = turnPrompt(quickQuestion, {
+      promptMode: "conversation",
+      platform: "slack",
+    });
+    expect(changes(prompt.sections).removed).toEqual(["slack-actions"]);
+    expect(prompt.sections["output"]).not.toBe(prompt.baseSections["output"]);
   });
 });

@@ -43,7 +43,7 @@ import {
 import type { Workspace } from "@/workspaces/types";
 import {
   buildIdentityHeader,
-  buildRuleBlocks,
+  buildRuleSections,
   SLACK_MENTION_FORMAT_RULE,
   type PromptMode,
   type TurnInputSender,
@@ -624,12 +624,6 @@ function buildContextSection(params: {
   return renderTagBlock("context", body);
 }
 
-// A web fork of a Slack Conversation, such as a Quick question, keeps its
-// source's Slack system prompt and cached prompt prefix. This section
-// corrects the rules that the prompt gets wrong for it.
-const REPLIES_ON_WEB =
-  "This Conversation replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
-
 /**
  * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,
  * and script tools the model can use now, or null when empty. At Turn start,
@@ -644,8 +638,6 @@ export function buildCapabilitySections(params: {
   scriptTools: string;
   toolGuidance: ToolPromptContext[];
   workspaces: PromptWorkspace[];
-  /** A web fork that has its Slack source's system prompt. */
-  repliesOnWeb?: boolean;
 }): Record<string, string | null> {
   const contents: Record<CapabilitySectionTag, string | null> = {
     [CAPABILITY_SECTION_TAG.availableSkills]: formatAvailableSkillsForPrompt(
@@ -664,9 +656,6 @@ export function buildCapabilitySections(params: {
     // Runtime declarations go in raw, like a tool description.
     [CAPABILITY_SECTION_TAG.scriptTools]: params.scriptTools
       ? escapeClosingTag(params.scriptTools, CAPABILITY_SECTION_TAG.scriptTools)
-      : null,
-    [CAPABILITY_SECTION_TAG.replyPlatform]: params.repliesOnWeb
-      ? REPLIES_ON_WEB
       : null,
   };
   return Object.fromEntries(
@@ -858,7 +847,7 @@ export function buildCoreSystemPromptSections(
       text: buildIdentityHeader(platform, mode),
     },
     { name: "identity", text: buildIdentitySection(platform, bot) },
-    { name: "rules", text: buildRuleBlocks(platform, mode).join("\n\n") },
+    { name: "rules", text: buildRuleSections(platform, mode).join("\n\n") },
     { name: "personality", text: buildPersonalitySection(files.soul) },
     ...(world ? [{ name: "world", text: world }] : []),
   ];

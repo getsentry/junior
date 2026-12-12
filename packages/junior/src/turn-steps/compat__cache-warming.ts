@@ -17,7 +17,7 @@ import type { ModelClient, SendModelRequest } from "@/core/model/client";
 import type { AfterCallInput, ToolCallEnd } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { findTurnRequesterSource } from "./requester";
-import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
+import { readTurnPrompt, readTurnThread } from "./turn-behavior";
 
 /** Wraps the function that sends a model request, such as to record it. */
 export type WrapModelSend = (send: SendModelRequest) => SendModelRequest;
@@ -116,6 +116,10 @@ async function startRecorder(
   const { location, behavior } = await readTurnThread(deps, turn, {
     source,
   });
+  const { platform } = await readTurnPrompt(deps, turn, {
+    location,
+    behavior,
+  });
   return createCacheWarmingRecorder(
     deps.app,
     turn.conversationId,
@@ -127,7 +131,7 @@ async function startRecorder(
       engine: "core",
     },
     {
-      platform: turnPromptPlatform(location, behavior.promptMode),
+      platform,
     },
   );
 }

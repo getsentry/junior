@@ -395,13 +395,12 @@ async function turnTools(
   const modelId =
     facts.filter((fact) => fact.kind === "refusal_fallback").at(-1)?.modelId ??
     deps.app.config.bot.modelId;
-  const { context: turnContext, behavior } = await buildTurnToolContext(
-    deps,
-    turn,
-    requester,
-    sandbox,
-    place,
-    () => resolveGatewayModel(modelId).input.includes("image"),
+  const {
+    context: turnContext,
+    behavior,
+    prompt,
+  } = await buildTurnToolContext(deps, turn, requester, sandbox, place, () =>
+    resolveGatewayModel(modelId).input.includes("image"),
   );
   const { destination } = place;
   const mcp = openTurnMcp(deps, turn, requester, {
@@ -451,7 +450,7 @@ async function turnTools(
   );
   const plan = planStepTools(deps.app, turn, tools, {
     activeMcpCatalogs,
-    repliesOnWeb: Boolean(toolContext.forkPromptLocation),
+    prompt,
     sandbox,
     switchedEvents: pendingSwitches.facts,
   });

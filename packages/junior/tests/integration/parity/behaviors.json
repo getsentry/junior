@@ -2266,7 +2266,7 @@
     "id": "agent-teams:spawn-fork-history",
     "domain": "agent-teams",
     "area": "spawn",
-    "behavior": "fork: true starts the child with the parent's history at the spawn call, which it reads through a History base stored with the spawn and does not copy, and fork instructions; sandbox, approvals, and credentials do not carry over.",
+    "behavior": "fork: true starts the child with the parent's history at the spawn call, which it reads through a History base stored with the spawn and does not copy, and fork instructions. It sends its parent's tools and system prompt, and a later system message updates the system prompt sections to its child agent rules; sandbox, approvals, and credentials do not carry over.",
     "sources": [
       "src/chat/child-agents/fork-history.ts:commitForkHistory, forkHistoryBase, FORK_INSTRUCTIONS",
       "src/chat/child-agents/create.ts:spawnChildAgent",
@@ -3829,9 +3829,9 @@
     "id": "delivery:reader-fork-source-prompt-cache",
     "domain": "delivery",
     "area": "turn-readers",
-    "behavior": "While a Quick question reads its source's history, its model requests use its source's session and start with its source's cached prefix: completed sign-in notes, and for a Slack source the Slack tools (disabled) and Slack system prompt, with a section that says it replies on the web.",
+    "behavior": "While a Quick question reads its source's history, its model requests use its source's session and start with its source's cached prefix: completed sign-in notes, and for a Slack source the Slack tools (disabled) and Slack system prompt. A later system message updates the system prompt sections for the web, such as removing slack-actions.",
     "sources": [
-      "packages/junior/src/threads/fork-prompt.ts:loadForkPromptLocation",
+      "packages/junior/src/threads/fork-prompt.ts:loadForkSource, turnPrompt",
       "packages/junior/src/core/history/base.ts:loadModelSession"
     ],
     "entryPoints": ["Quick question"],

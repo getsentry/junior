@@ -107,9 +107,9 @@ interface BaseToolRuntimeContext {
   /** Location associated with this Conversation. */
   location?: Location;
   /**
-   * The source's Slack Location when a web fork, such as a Quick question,
-   * gets its source's tools (`loadForkPromptLocation`). It lists their Slack
-   * tools, disabled.
+   * The source's Slack Location when a fork gets its source's Slack system
+   * prompt and tools (`loadForkSource`). A fork with no Slack context lists
+   * their Slack tools, disabled.
    */
   forkPromptLocation?: SlackLocation | undefined;
   // TODO(dcramer): Remove locationId after memory and plugin contexts read

@@ -20,6 +20,7 @@ import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
 import type { ClaimedTurn } from "@/core/turn/state";
+import type { TurnPrompt } from "@/threads/fork-prompt";
 import type { JuniorSqlExecutor } from "@/db/db";
 
 /** Directories that a host keeps its app content in. */
@@ -101,8 +102,8 @@ export interface AppContext {
     ClaimedTurn,
     ToolPlan & {
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
-      /** A web fork with its Slack source's system prompt. */
-      repliesOnWeb: boolean;
+      /** From `turnPrompt`. */
+      prompt: TurnPrompt;
       sandbox: Pick<
         AgentSandbox,
         "captureRepositoryInstructions" | "sandboxRef"
