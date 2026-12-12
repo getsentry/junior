@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.342.0
+
+### Breaking Changes 🛠
+
+- (plugin-api) Rename Conversation to Thread in the plugin API by @dcramer with @sentry-junior in [#5645](https://github.com/getsentry/junior/pull/5645)
+
+### New Features ✨
+
+#### iOS
+
+- Send while dictating, lock dictation, and add Prompt Junior for Siri by @armcknight with @sentry-junior and @claude in [#5628](https://github.com/getsentry/junior/pull/5628)
+- Attach photos in the composer and share images to Junior by @armcknight with @sentry-junior and @claude in [#5627](https://github.com/getsentry/junior/pull/5627)
+
+#### Other
+
+- (agent) Read model spend with the System tools by @sentry-junior in [#5638](https://github.com/getsentry/junior/pull/5638)
+- (artifacts) Pick the published version from the dev preview panel by @thomasjiangcy with @sentry-junior in [#5622](https://github.com/getsentry/junior/pull/5622)
+- (auth) Issue OAuth tokens for the REST API to the iOS app by @armcknight with @sentry-junior in [#4298](https://github.com/getsentry/junior/pull/4298)
+- (dashboard) Open artifacts on their live version, and edit on demand by @thomasjiangcy with @sentry-junior in [#5656](https://github.com/getsentry/junior/pull/5656)
+- (github) Open drafts on the default branch by default by @BYK with @sentry-junior in [#5532](https://github.com/getsentry/junior/pull/5532)
+- (model) Keep a history on the AI Gateway provider that holds its cache by @BYK with @sentry-junior in [#5644](https://github.com/getsentry/junior/pull/5644)
+
+### Bug Fixes 🐛
+
+#### iOS
+
+- Settings as a card, Ask Junior over the drawer, and no focus after a swipe back by @armcknight with @sentry-junior and @claude in [#5646](https://github.com/getsentry/junior/pull/5646)
+- Label every TestFlight build with its build number by @armcknight with @sentry-junior in [#5642](https://github.com/getsentry/junior/pull/5642)
+- Call servers from before 0.341.0 by their Conversation names by @armcknight with @sentry-junior in [#5640](https://github.com/getsentry/junior/pull/5640)
+
+#### Other
+
+- (agent) Keep the final reply when AGENTS.md changes after it by @jan-auer with @sentry-junior in [#5623](https://github.com/getsentry/junior/pull/5623)
+- (artifacts) Offer a new tab when the preview frame cannot sign in by @thomasjiangcy with @sentry-junior in [#5647](https://github.com/getsentry/junior/pull/5647)
+
+### Documentation 📚
+
+- Say Thread instead of Conversation in public docs by @dcramer with @sentry-junior in [#5655](https://github.com/getsentry/junior/pull/5655)
+
+### Internal Changes 🔧
+
+- (dashboard) Say Thread instead of Conversation in dashboard copy by @dcramer with @sentry-junior in [#5654](https://github.com/getsentry/junior/pull/5654)
+- (ios) Drop the Conversation names for servers before 0.341.0 by @armcknight with @sentry-junior in [#5641](https://github.com/getsentry/junior/pull/5641)
+- (parity) Record sign-off on core intended differences by @thomasjiangcy with @sentry-junior in [#5660](https://github.com/getsentry/junior/pull/5660)
+- (slack) Rename SlackConversation names to Slack channel and Thread names by @dcramer with @sentry-junior in [#5657](https://github.com/getsentry/junior/pull/5657)
+
 ## 0.341.0
 
 ### New Features ✨
