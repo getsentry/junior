@@ -343,7 +343,9 @@ describe("artifact tools", { timeout: 60_000 }, () => {
           createdAt: expect.any(String),
           message: "Add the chart",
           published: true,
-          url: expect.any(String),
+          // The live version serves from the published host, which the CDN
+          // caches.
+          url: `https://${created}.artifacts.test/`,
         },
         expect.objectContaining({ message: "init", published: false }),
       ],
