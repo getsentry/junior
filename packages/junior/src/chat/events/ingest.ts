@@ -8,7 +8,8 @@ import {
   addQuietEventNote,
   enqueueEventNotification,
 } from "@/chat/events/notification";
-import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { deliveredQuietEvents, isChildAgent } from "@/chat/events/quiet-events";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
   completeResourceWatches,
@@ -97,10 +98,16 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
-  const quietIn = await quietThreads(app, subscriptions, event.eventType);
+  const declarations = buildEventCatalog(app)[event.namespace]?.events;
+  const children = declarations?.[event.eventType]?.terminal
+    ? await childAgents(app, subscriptions, event.eventType)
+    : new Set<string>();
   const isQuiet = (subscription: Watch) =>
-    quietIn.has(subscription.conversationId) &&
-    isQuietEvent(subscription, event.eventType);
+    deliveredQuietEvents(
+      subscription,
+      declarations,
+      children.has(subscription.conversationId),
+    ).includes(event.eventType);
   const ordered = [...subscriptions].sort(
     (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
   );
@@ -161,8 +168,8 @@ export async function ingestEvent(
   return { enqueued };
 }
 
-/** Return the Conversations whose Watches may get this Event quietly. */
-async function quietThreads(
+/** Child agents among the Conversations that list this Event as quiet. */
+async function childAgents(
   app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,
@@ -174,13 +181,11 @@ async function quietThreads(
         .map((subscription) => subscription.conversationId),
     ),
   ];
-  const quiet = await Promise.all(
+  const child = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
-    conversationIds.map((conversationId) =>
-      receivesQuietEvents(app, conversationId),
-    ),
+    conversationIds.map((conversationId) => isChildAgent(app, conversationId)),
   );
-  return new Set(conversationIds.filter((_, index) => quiet[index]));
+  return new Set(conversationIds.filter((_, index) => child[index]));
 }
 
 /**

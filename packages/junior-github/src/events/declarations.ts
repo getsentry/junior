@@ -78,6 +78,14 @@ export function gitHubEventDeclarations(
     };
     const guidance = pullRequestGuidance[eventType];
     if (guidance) declaration.guidance = guidance;
+    // The webhook marks these Events terminal, and a close is quiet on the
+    // Watch that Junior creates with its pull request.
+    if (
+      eventType === "pull_request.merged" ||
+      eventType === "pull_request.closed_unmerged"
+    ) {
+      declaration.terminal = true;
+    }
     declarations[eventType] = declaration;
   }
   return declarations;
