@@ -10,7 +10,7 @@ const EDITOR_CHUNK = "**/chunks/ComposerEditor-*.js";
 async function openStandIn(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.click();
   await expect(composer).not.toHaveAttribute("contenteditable", "true");

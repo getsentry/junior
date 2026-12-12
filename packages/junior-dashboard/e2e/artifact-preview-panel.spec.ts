@@ -142,7 +142,7 @@ test("Details lists the artifacts, and a row opens the dev preview", async ({
   await page.setViewportSize(desktop);
   await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   // Artifacts are not outside work, so Linked work leaves them out.
   await details.getByRole("button", { name: /^All \d+/ }).click();

@@ -88,7 +88,7 @@ test.describe("new UI", () => {
         /^Inbox/,
         /^Snoozed/,
         /^Done$/,
-        /^Conversations$/,
+        /^Threads$/,
         /^Code$/,
         /^Automations/,
         // The viewer's Spaces.
@@ -142,10 +142,10 @@ test.describe("new UI", () => {
       page,
     }) => {
       await primaryNav(page)
-        .getByRole("link", { name: "Conversations", exact: true })
+        .getByRole("link", { name: "Threads", exact: true })
         .click();
       await expect(
-        page.getByRole("heading", { level: 1, name: "Conversations" }),
+        page.getByRole("heading", { level: 1, name: "Threads" }),
       ).toBeVisible();
       // The row's own link; its summary can link the same Conversation.
       await expect(
@@ -697,7 +697,7 @@ test.describe("new UI", () => {
     // view pins its Conversation.
     await page
       .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { name: /^Conversations/ })
+      .getByRole("link", { name: /^Threads/ })
       .click();
     const conversationRow = page.locator(
       `li[data-inbox-row="conversation:${rollout.rootThreadId}"]`,

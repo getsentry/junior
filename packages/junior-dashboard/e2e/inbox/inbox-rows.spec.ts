@@ -46,7 +46,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" });
     const title = row.locator('[data-inbox-slot="title"]');
@@ -76,7 +76,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" });
     // Each pull request ask says its kind in short words, then names its
@@ -167,7 +167,7 @@ test.describe("new UI", () => {
     );
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const summary = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" })
       .locator('[data-inbox-slot="summary"]');
@@ -370,7 +370,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const title = "Investigate checkout latency";
     const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("listitem")
       .filter({ has: page.getByRole("link", { exact: true, name: title }) })
       // Another row's summary links to it, after it.
@@ -407,7 +407,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .locator("li[data-inbox-row]")
       .filter({ hasText: "Package release and self-update" })
       .first();
@@ -509,7 +509,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .locator("li[data-inbox-row]")
       .filter({ hasText: "Package release and self-update" })
       .first();

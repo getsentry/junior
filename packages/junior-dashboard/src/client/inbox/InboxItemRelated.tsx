@@ -129,10 +129,7 @@ export function InboxItemRelated(props: { item: InboxItemPayload }) {
     ...relatedConversationIds.map((threadId, index) => ({
       key: `conversation:${threadId}`,
       node: (
-        <ThreadLink
-          threadId={threadId}
-          label={titles[index] ?? "Conversation"}
-        />
+        <ThreadLink threadId={threadId} label={titles[index] ?? "Thread"} />
       ),
     })),
   ];

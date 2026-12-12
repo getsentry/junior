@@ -30,7 +30,7 @@ test("opens links outside the loaded rows from the page around them", async ({
     `${dashboard.baseURL}/conversations/${mock.threadId}?event=70`,
   );
   await expect(linked).toContainText("Transcript message 70 ");
-  const log = page.getByRole("region", { name: "Conversation event log" });
+  const log = page.getByRole("region", { name: "Thread event log" });
   await expect(
     log.getByRole("button", { name: "Event 70: message", exact: true }),
   ).toBeInViewport();
@@ -58,9 +58,7 @@ test("opens links outside the loaded rows from the page around them", async ({
     `${dashboard.baseURL}/conversations/${mock.threadId}?message=message-51`,
   );
   await expect(
-    page
-      .getByLabel("Conversation transcript")
-      .getByText("Transcript message 51 "),
+    page.getByLabel("Thread transcript").getByText("Transcript message 51 "),
   ).toBeInViewport();
   expect(
     pageRequests.filter((query) => !/^\?(after|before)=/.test(query)),
@@ -85,7 +83,7 @@ test("opens a Message link at the start of its reply", async ({
     lastReadSeq: 10,
   });
   mock.pagedDetail = true;
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
 
   // Tasks of the Turn show under its reply, so the row ends at a Task.
   mock.taskSeqs = [82, 83];
@@ -136,7 +134,7 @@ test("opens a link that the cached latest page holds at its row", async ({
   ).toContainText("Transcript message 100 ");
   await expect(
     page
-      .getByRole("region", { name: "Conversation event log" })
+      .getByRole("region", { name: "Thread event log" })
       .getByRole("button", { name: "Event 100: message", exact: true }),
   ).toBeInViewport();
   // The link wins over the read position, so no page around it loads.
@@ -173,7 +171,7 @@ test("opens at the latest event when a link at open fails", async ({
   await expect(page).not.toHaveURL(/[?&](turn|event)=/);
   await expect(
     page
-      .getByRole("region", { name: "Conversation event log" })
+      .getByRole("region", { name: "Thread event log" })
       .getByRole("button", { name: "Event 119: message", exact: true }),
   ).toBeInViewport();
   await screenshot(page, "conversation-failed-link-opens-at-latest");
@@ -193,11 +191,11 @@ test("opens a memory outside the loaded rows from the page around it", async ({
   mock.memoryCaptureSeq = 13;
   const pageRequests = recordPageRequests(page);
   await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
   await expect(transcript.getByText("Transcript message 119 ")).toBeVisible();
 
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
     exact: true,
   });
   await details.getByRole("button", { name: /^Memories/ }).click();

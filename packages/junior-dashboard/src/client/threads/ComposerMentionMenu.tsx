@@ -166,7 +166,7 @@ function useThreadSource(
       };
       return {
         key: `conversation:${row.threadId}`,
-        group: "Conversations",
+        group: "Threads",
         icon: <ReferenceIcon reference={reference} />,
         label: title,
         labelMatches: quickOpenMatch(title, query)?.indices,

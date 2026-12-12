@@ -52,8 +52,8 @@ export function McpSettings() {
       description={
         <>
           Connect Claude Code or another MCP client to list your{" "}
-          {getDashboardAgentName()} conversations. The client signs in through
-          this dashboard. Personal API tokens do not work here.
+          {getDashboardAgentName()} threads. The client signs in through this
+          dashboard. Personal API tokens do not work here.
         </>
       }
       title="MCP"

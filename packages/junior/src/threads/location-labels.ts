@@ -29,5 +29,5 @@ export function surfaceFallbackLabel(surface: ThreadSurface): string {
   if (surface === "scheduler") return "Scheduler";
   if (surface === "api") return "API";
   if (surface === "internal") return "Internal";
-  return "Conversation";
+  return "Thread";
 }

@@ -219,7 +219,7 @@ export function agentMessageThreadTitle(
   ) {
     return message.to;
   }
-  return "Conversation";
+  return "Thread";
 }
 
 // A `to` that names a top-level agent is its Conversation id, such as

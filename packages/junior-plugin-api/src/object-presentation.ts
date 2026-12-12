@@ -29,7 +29,7 @@ const objectTypeLabels = {
   automation: "Automation",
   deployment: "Deployment",
   calendar_event: "Calendar event",
-  conversation: "Conversation",
+  conversation: "Thread",
   person: "Person",
   document: "Document",
   message: "Message",

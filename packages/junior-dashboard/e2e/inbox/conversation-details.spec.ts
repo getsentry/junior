@@ -14,10 +14,10 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
 
     await expect(page.getByRole("link", { name: "Junior home" })).toBeVisible();
-    await expect(page).toHaveTitle(/^\(\d+\) Conversations - Junior$/);
+    await expect(page).toHaveTitle(/^\(\d+\) Threads - Junior$/);
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     // The lock and the status sit in the row's meta, outside its title link.
     const rowOf = (name: RegExp) =>
@@ -25,13 +25,13 @@ test.describe("new UI", () => {
         .getByRole("listitem")
         .filter({ has: page.getByRole("link", { name }) });
     await expect(
-      rowOf(/Direct Message/).getByLabel("Private conversation"),
+      rowOf(/Direct Message/).getByLabel("Private thread"),
     ).toBeVisible();
     const publicConversation = list.getByRole("link", {
       name: /Checkout latency triage/,
     });
     const publicRow = rowOf(/Checkout latency triage/);
-    await expect(publicRow.getByLabel("Private conversation")).toHaveCount(0);
+    await expect(publicRow.getByLabel("Private thread")).toHaveCount(0);
     await expect(
       list
         .getByRole("listitem")
@@ -59,11 +59,11 @@ test.describe("new UI", () => {
     await expect(page.getByRole("note")).toHaveCount(0);
 
     const detailsButton = page.getByRole("button", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     const closeDetails = details.getByRole("button", {
@@ -128,7 +128,7 @@ test.describe("new UI", () => {
           ),
       });
     });
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await page.getByRole("menuitem", { name: "Share", exact: true }).click();
     await expect(
       page.getByRole("status").filter({ hasText: "Could not copy the link" }),
@@ -143,7 +143,7 @@ test.describe("new UI", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       conversationUrl,
     );
-    await page.getByRole("button", { name: "Close conversation menu" }).click();
+    await page.getByRole("button", { name: "Close thread menu" }).click();
 
     // Details show memory counts. The full list replaces details in place.
     const memories = details.getByText("Use pnpm for repository commands.");
@@ -156,7 +156,7 @@ test.describe("new UI", () => {
     await details.getByRole("button", { name: "Back to details" }).click();
     await expect(memories).toBeHidden();
     await page.setViewportSize({ width: 1024, height: 900 });
-    const sheet = page.getByRole("dialog", { name: "Conversation details" });
+    const sheet = page.getByRole("dialog", { name: "Thread details" });
     await expect(sheet).toBeVisible();
     const sheetLinks = sheet.getByRole("region", { name: "Linked work" });
     await sheetLinks.getByRole("button", { name: /^All \d+$/ }).click();
@@ -177,7 +177,7 @@ test.describe("new UI", () => {
     // With the `⋯` menu open, Escape closes the menu and leaves details open.
     await detailsButton.click();
     await expect(details).toBeVisible();
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await expect(
       page.getByRole("menuitem", { name: "Open event log", exact: true }),
     ).toBeVisible();
@@ -187,7 +187,7 @@ test.describe("new UI", () => {
       page.getByRole("menuitem", { name: "Open event log", exact: true }),
     ).toBeHidden();
     await expect(
-      page.getByRole("button", { name: "Conversation menu" }),
+      page.getByRole("button", { name: "Thread menu" }),
     ).toBeFocused();
     await expect(details).toBeVisible();
     await closeDetails.click();
@@ -195,7 +195,7 @@ test.describe("new UI", () => {
 
     // A phone shows the menu as a bottom sheet.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     const menuSheet = page.getByRole("dialog", {
       name: "Checkout latency triage",
     });
@@ -221,27 +221,27 @@ test.describe("new UI", () => {
     await expect(
       page
         .getByRole("navigation", { name: "Primary" })
-        .getByRole("link", { name: "Conversations", exact: true }),
+        .getByRole("link", { name: "Threads", exact: true }),
     ).toHaveAttribute("aria-current", "true");
     await expect(page.getByRole("link", { name: "Plugins" })).toHaveCount(0);
 
     await detailsButton.click();
     await expect(details).toBeVisible();
-    await page.getByRole("link", { name: "Back to Conversations" }).click();
+    await page.getByRole("link", { name: "Back to Threads" }).click();
     await openRow(list.getByRole("link", { name: /Direct Message/ }));
     // Each conversation opens with details beside the chat.
     await expect(details).toBeVisible();
-    await expect(page.getByRole("note")).toContainText("Private conversation");
+    await expect(page.getByRole("note")).toContainText("Private thread");
     // The viewer is not a participant, so the dock says why there is no
     // reply box.
     await expect(
-      page.getByText("Only participants can reply to a private conversation."),
+      page.getByText("Only participants can reply to a private thread."),
     ).toBeVisible();
     await expect(
-      page.getByRole("textbox", { name: "Continue this conversation" }),
+      page.getByRole("textbox", { name: "Continue this thread" }),
     ).toHaveCount(0);
     // Only an Invite lets them in, so the menu offers no Join.
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     const menu = page.getByRole("menu");
     await expect(menu.getByRole("menuitem", { name: "Share" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Join" })).toHaveCount(0);
@@ -257,7 +257,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA456:1770025200.000700")}`,
     );
     const composer = page.getByRole("textbox", {
-      name: "Continue this conversation",
+      name: "Continue this thread",
     });
     const join = page.getByRole("button", { name: "Join", exact: true });
     // Only a Participant posts, so the dock offers Join instead.
@@ -284,7 +284,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:dashboard-qa")}`,
     );
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     // The watched pull request is open, so it leads Linked work once. Its
@@ -322,7 +322,7 @@ test.describe("new UI", () => {
     );
     const details = page.getByRole("complementary", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     // The overview shows only a count. A child agent's To-do stays out:
     // Agents shows that child.
@@ -360,10 +360,10 @@ test.describe("new UI", () => {
 
     // A phone shows the same section in the details sheet.
     await page.setViewportSize({ height: 844, width: 390 });
-    await page.getByRole("button", { name: "Conversation menu" }).click();
-    await threadMenuRow(page, "Conversation details").click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
+    await threadMenuRow(page, "Thread details").click();
     const sheetLink = page
-      .getByRole("dialog", { name: "Conversation details" })
+      .getByRole("dialog", { name: "Thread details" })
       .getByRole("button", { name: /^To-dos\s*3$/ });
     await sheetLink.scrollIntoViewIfNeeded();
     await expect(sheetLink).toBeInViewport();
@@ -382,7 +382,7 @@ test.describe("new UI", () => {
     );
     const details = page.getByRole("complementary", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     const child = details
       .getByRole("region", { exact: true, name: "Finished" })
@@ -436,7 +436,7 @@ test.describe("new UI", () => {
     );
     const details = page.getByRole("complementary", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     // A child's ask blocks its parent's work, so the parent shows it, with
     // the child's name. Details show the first three of the five items, and
@@ -490,7 +490,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA456:1770028800.000900")}`,
     );
     const needsYou = page
-      .getByRole("complementary", { exact: true, name: "Conversation details" })
+      .getByRole("complementary", { exact: true, name: "Thread details" })
       .getByRole("region", { name: "Needs you" });
     const card = needsYou.getByRole("button", {
       name: /Pause canary rollouts/,
@@ -535,7 +535,7 @@ test.describe("new UI", () => {
     );
     const details = page.getByRole("complementary", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     await details
       .getByRole("region", { name: "Needs you" })
@@ -575,9 +575,9 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:questions-qa")}`,
     );
-    await page.getByRole("button", { name: "Conversation menu" }).click();
-    await threadMenuRow(page, "Conversation details").click();
-    const details = page.getByRole("dialog", { name: "Conversation details" });
+    await page.getByRole("button", { name: "Thread menu" }).click();
+    await threadMenuRow(page, "Thread details").click();
+    const details = page.getByRole("dialog", { name: "Thread details" });
     await details
       .getByRole("region", { name: "Needs you" })
       .getByRole("button", { name: /Handle the negative invoices/ })
@@ -630,7 +630,7 @@ test.describe("new UI", () => {
     );
     const details = page.getByRole("complementary", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     await expect(
       details.getByRole("link", {
@@ -652,9 +652,9 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:dashboard-qa")}`,
     );
-    await page.getByRole("button", { name: "Conversation menu" }).click();
-    await threadMenuRow(page, "Conversation details").click();
-    const details = page.getByRole("dialog", { name: "Conversation details" });
+    await page.getByRole("button", { name: "Thread menu" }).click();
+    await threadMenuRow(page, "Thread details").click();
+    const details = page.getByRole("dialog", { name: "Thread details" });
     const memoryCard = details.getByRole("button", { name: /^Memories/ });
 
     // Memories replace details in the sheet, with a way back.
@@ -676,7 +676,7 @@ test.describe("new UI", () => {
     await reviewerRow.click();
     const reviewer = page.getByRole("dialog", { name: "reviewer" });
     await expect(
-      reviewer.getByRole("link", { name: "Open conversation" }),
+      reviewer.getByRole("link", { name: "Open thread" }),
     ).toBeVisible();
     await screenshot(page, "conversation-details-task", { view: "mobile" });
     await reviewer.getByRole("button", { exact: true, name: "Back" }).click();
@@ -700,7 +700,7 @@ test.describe("new UI", () => {
     );
 
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await details.getByRole("button", { name: /^Memories/ }).click();
@@ -725,7 +725,7 @@ test.describe("new UI", () => {
       .getByRole("button", { name: "Go to message" })
       .click();
     const highlighted = page
-      .getByLabel("Conversation transcript")
+      .getByLabel("Thread transcript")
       .locator("[data-transcript-seq][data-highlighted]");
     await expect(highlighted).toBeInViewport();
     // The mark lasts a moment, so it can end between the desktop and the

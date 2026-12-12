@@ -23,7 +23,7 @@ test.describe("new UI", () => {
     });
     const toggle = page.getByRole("button", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     await expect(close.or(toggle)).toBeVisible();
     if ((await close.isVisible()) !== open)
@@ -51,7 +51,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     await page.setViewportSize({ height: 560, width: 1440 });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = page.getByRole("region", { name: "Conversations" });
+    const list = page.getByRole("region", { name: "Threads" });
     const scroller = list.locator(".overflow-y-auto").first();
     const head = rowHead(list, checkout);
     await expandRow(head);
@@ -68,7 +68,7 @@ test.describe("new UI", () => {
     // read the place once it holds.
     await triage.hover();
     const row = triage.locator("xpath=ancestor::*[@data-inbox-row][1]");
-    const open = row.getByRole("link", { name: "Open conversation" }).first();
+    const open = row.getByRole("link", { name: "Open thread" }).first();
     await open.scrollIntoViewIfNeeded();
     const target = await row.elementHandle();
     await steady(() =>
@@ -82,7 +82,7 @@ test.describe("new UI", () => {
     expect(top).toBeGreaterThan(0);
     await open.click();
     await expect(page).toHaveURL(/\/conversations\/slack%3ACQA123/);
-    const back = page.getByRole("link", { name: "Back to Conversations" });
+    const back = page.getByRole("link", { name: "Back to Threads" });
     await expect(back).toBeVisible();
     // A phone view would reset the place that Back restores.
     await screenshot(page, "inbox-conversation-open", {
@@ -126,7 +126,7 @@ test.describe("new UI", () => {
     await page.locator("body").focus();
     await page.keyboard.press("Escape");
     await expect(
-      page.getByRole("button", { exact: true, name: "Conversation details" }),
+      page.getByRole("button", { exact: true, name: "Thread details" }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/conversations\//);
     await page.keyboard.press("Escape");
@@ -139,12 +139,12 @@ test.describe("new UI", () => {
   }) => {
     await mockInboxItems(page);
     await page.goto(`${dashboard.baseURL}/inbox`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New thread" }).click();
     await expect(page).toHaveURL(/\/conversations\/new$/);
     await expect(
       page.getByRole("heading", { name: "What do you need?" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Start a conversation")).toBeFocused();
+    await expect(page.getByLabel("Start a thread")).toBeFocused();
     // The pane keeps its entries beside the composer. The composer is no
     // Conversation yet, so the Inbox row stays the page.
     await expect(
@@ -199,7 +199,7 @@ test.describe("new UI", () => {
     const older = page.getByRole("link", { name: /An older conversation/ });
     await expect(older).toHaveCount(0);
     expect(olderPage).toBe(0);
-    const list = page.getByRole("region", { name: "Conversations" });
+    const list = page.getByRole("region", { name: "Threads" });
     // The list shows its loaded rows first, then reads the next page.
     await scrollListUntil(
       () =>
@@ -502,7 +502,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     const retry = page.getByRole("button", { name: "Try again" });
     const conversationRows = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("link");
     const scrollToEnd = (name: string) =>
       page
@@ -516,7 +516,7 @@ test.describe("new UI", () => {
     // Conversations loads every page it can, until one fails.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await scrollListUntil(
-      () => scrollToEnd("Conversations"),
+      () => scrollToEnd("Threads"),
       conversationRows,
       retry,
     );
@@ -533,9 +533,9 @@ test.describe("new UI", () => {
     expect(oldestAttempts).toBe(1);
 
     // Back in Conversations, Try again loads the failed page.
-    await nav.getByRole("link", { name: /^Conversations\b/ }).click();
+    await nav.getByRole("link", { name: /^Threads\b/ }).click();
     await scrollListUntil(
-      () => scrollToEnd("Conversations"),
+      () => scrollToEnd("Threads"),
       conversationRows,
       retry,
     );
@@ -570,7 +570,7 @@ test.describe("new UI", () => {
       await rowHead(todo, rollout.title).click();
       const asks = page.getByRole("region", { name: `${checkout}: asks` });
       await expect(asks).toContainText(rollout.request.question);
-      await asks.getByRole("link", { name: "Open conversation" }).click();
+      await asks.getByRole("link", { name: "Open thread" }).click();
       await expect(page).toHaveURL(/\/conversations\//);
       await page.getByRole("link", { name: "Back to Inbox" }).click();
       await expect(page).toHaveURL(/\/inbox\?view=inbox$/);
@@ -615,8 +615,8 @@ test.describe("new UI", () => {
     }) => {
       await mockInboxItems(page);
       await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
-      const composer = page.getByLabel("Start a conversation");
-      await page.getByRole("button", { name: "New conversation" }).click();
+      const composer = page.getByLabel("Start a thread");
+      await page.getByRole("button", { name: "New thread" }).click();
       await expect(page).toHaveURL(/\/conversations\/new$/);
       await expect(composer).toBeFocused();
 
@@ -629,14 +629,14 @@ test.describe("new UI", () => {
       // "+" asks again after the composer has shown. So does New in the
       // palette, from a page outside the Inbox that the composer replaces.
       await page.getByRole("link", { name: "Back to Inbox" }).click();
-      await page.getByRole("button", { name: "New conversation" }).click();
+      await page.getByRole("button", { name: "New thread" }).click();
       await expect(composer).toBeFocused();
       await page.goto(`${dashboard.baseURL}/settings`);
       await page.keyboard.press("ControlOrMeta+k");
       await pickOption(
         page
-          .getByRole("dialog", { name: "Go to conversation" })
-          .getByRole("option", { name: "New conversation" }),
+          .getByRole("dialog", { name: "Go to thread" })
+          .getByRole("option", { name: "New thread" }),
       );
       await expect(page).toHaveURL(/\/conversations\/new$/);
       await expect(composer).toBeFocused();
@@ -651,7 +651,7 @@ test.describe("new UI", () => {
     // item.
     await mockInboxItems(page, { open: [rollout] });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = page.getByRole("region", { name: "Conversations" });
+    const list = page.getByRole("region", { name: "Threads" });
     const head = rowHead(list, checkout);
     const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
     const asks = page.getByRole("region", { name: `${checkout}: asks` });
@@ -694,7 +694,7 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
-    await asks.getByRole("link", { name: "Open conversation" }).click();
+    await asks.getByRole("link", { name: "Open thread" }).click();
     await expect(page).toHaveURL(/\/conversations\//);
     await page.goBack();
     await openRow(head);
@@ -758,7 +758,7 @@ test.describe("new UI", () => {
       new RegExp(`/conversations/${encodeURIComponent(threadId)}$`),
     );
     const record = page
-      .getByLabel("Conversation transcript")
+      .getByLabel("Thread transcript")
       .locator("[data-inbox-item-ask]")
       .filter({ hasText: ask });
     // The record gets its mark once it scrolls into view. The transcript can

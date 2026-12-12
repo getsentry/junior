@@ -19,7 +19,7 @@ export function ArchiveChildDialog(props: {
   onConfirm(): void;
 }) {
   const title = props.hasChildren
-    ? "Also archive its child conversations?"
+    ? "Also archive its child threads?"
     : "Archive for everyone?";
   return (
     <AlertDialog
@@ -31,9 +31,9 @@ export function ArchiveChildDialog(props: {
       <AlertDialogContent>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>
-          This hides the conversation
-          {props.hasChildren ? " and its child conversations" : ""} for
-          everyone. A new message from a person restores it.
+          This hides the thread
+          {props.hasChildren ? " and its child threads" : ""} for everyone. A
+          new message from a person restores it.
         </AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

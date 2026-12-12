@@ -493,7 +493,7 @@ export function ThreadPage(props: {
   );
   // The event log sits inside its Conversation, so mobile back leaves it.
   useRegisterMobileHeaderBack(
-    view === "raw" ? "Back to conversation" : undefined,
+    view === "raw" ? "Back to thread" : undefined,
     () => onViewChange("rich"),
   );
   // A linked event, Turn, or memory can be outside the loaded rows. Then the
@@ -831,7 +831,7 @@ export function ThreadPage(props: {
             ) : undefined
           }
           scrollMinTall
-          scrollAriaLabel="Conversation transcript"
+          scrollAriaLabel="Thread transcript"
           scrollRef={scrollRef}
           scrollClassName={
             view === "raw" ? "thin-scrollbar" : transcriptScrollClassName

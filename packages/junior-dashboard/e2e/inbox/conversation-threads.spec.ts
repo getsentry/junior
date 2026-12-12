@@ -14,14 +14,14 @@ test.describe("new UI", () => {
 
   /** The Conversations bundle, which nests each Thread under its parent. */
   function conversationsList(page: Page) {
-    return page.getByRole("region", { exact: true, name: "Conversations" });
+    return page.getByRole("region", { exact: true, name: "Threads" });
   }
 
   /** Open the Conversations bundle from the Inbox entries, in the app. */
   async function openConversations(page: Page) {
     await page
       .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { exact: true, name: "Conversations" })
+      .getByRole("link", { exact: true, name: "Threads" })
       .click();
   }
 
@@ -56,7 +56,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await details
@@ -104,7 +104,7 @@ test.describe("new UI", () => {
     );
 
     // A person can message a Thread, unlike a Task.
-    await page.getByLabel("Continue this conversation").fill(message);
+    await page.getByLabel("Continue this thread").fill(message);
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect
       .poll(() => sends)
@@ -170,11 +170,11 @@ test.describe("new UI", () => {
       name: /Dashboard QA edge cases/,
     });
     const openMenu = page.getByRole("button", {
-      name: "Conversation menu",
+      name: "Thread menu",
       exact: true,
     });
     const openMenus = page.getByRole("button", {
-      name: "Close conversation menu",
+      name: "Close thread menu",
     });
     await expect(threadRow).toBeVisible();
     await expect(nestedRow).toBeVisible();
@@ -188,7 +188,7 @@ test.describe("new UI", () => {
     await expect(openMenus).toHaveCount(0);
     await page
       .getByRole("alertdialog", {
-        name: "Also archive its child conversations?",
+        name: "Also archive its child threads?",
       })
       .getByRole("button", { name: "Archive" })
       .click();
@@ -244,7 +244,7 @@ test.describe("new UI", () => {
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(openMenus).toHaveCount(0);
     // The direct link has no origin, so Back goes to Conversations.
-    await page.getByRole("link", { name: "Back to Conversations" }).click();
+    await page.getByRole("link", { name: "Back to Threads" }).click();
     await openConversations(page);
     await expect(threadRow).toBeVisible();
     await expect(nestedRow).toBeVisible();
@@ -280,7 +280,7 @@ test.describe("new UI", () => {
     );
 
     await page
-      .getByRole("button", { name: "Conversation menu", exact: true })
+      .getByRole("button", { name: "Thread menu", exact: true })
       .click();
     await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
     await page
@@ -331,7 +331,7 @@ test.describe("new UI", () => {
       .click();
     await page
       .getByRole("alertdialog", {
-        name: "Also archive its child conversations?",
+        name: "Also archive its child threads?",
       })
       .getByRole("button", { name: "Archive" })
       .click();
@@ -361,7 +361,7 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
     );
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
 
     // A Thread card shows the Thread's own title and its runtime status.
     const threadCard = transcript.getByRole("link", {
@@ -394,7 +394,7 @@ test.describe("new UI", () => {
       name: "Review the dashboard plan",
     });
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     // A held Esc closes only the drawer. Its repeats leave Details open.
@@ -491,9 +491,9 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
     );
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await expect(details).toBeVisible();
@@ -537,7 +537,7 @@ test.describe("new UI", () => {
     await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
 
     // The parent agent started the first Turn; a person started the next.
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const parentInput = transcript.getByRole("group", {
       name: "Message from Dashboard QA edge cases",
     });
@@ -581,7 +581,7 @@ test.describe("new UI", () => {
     const header = page.locator("header").filter({ has: breadcrumb });
     await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
     // Only the parent agent gives a Task its input.
-    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
+    await expect(page.getByLabel("Continue this thread")).toHaveCount(0);
     await screenshot(page, "conversation-task-page");
   });
 });

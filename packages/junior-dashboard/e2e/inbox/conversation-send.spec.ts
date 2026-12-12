@@ -117,7 +117,7 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "What do you need?" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Private" }).click();
-    const startComposer = page.getByLabel("Start a conversation");
+    const startComposer = page.getByLabel("Start a thread");
     const imageBase64 = mockChartPng.toString("base64");
     // Any file type goes. A file over the per-file cap does not. Build large
     // files in the page: sending their bytes from the test is slow.
@@ -230,7 +230,7 @@ test.describe("new UI", () => {
     // The new Conversation shows at once with the message and Junior at work.
     // The draft stays in the hidden composer while the first accept is
     // open, so a later submit cannot send it twice.
-    const transcriptView = page.getByLabel("Conversation transcript");
+    const transcriptView = page.getByLabel("Thread transcript");
     await expect(transcriptView.getByText("Check the deploy")).toBeVisible();
     await expect(
       page.getByRole("status").filter({ hasText: "Junior is thinking" }),
@@ -313,14 +313,14 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(createdConversationId)}`,
     );
     await expect(
-      page.getByLabel("Conversation transcript").getByText("Check the deploy"),
+      page.getByLabel("Thread transcript").getByText("Check the deploy"),
     ).toBeVisible();
     // The cursor stays in the reply box from send to the opened Conversation.
-    const replyBox = page.getByLabel("Continue this conversation");
+    const replyBox = page.getByLabel("Continue this thread");
     await expect(replyBox).toBeFocused();
     // Coming back from the event log does not ask for the reply box again.
     await chooseTranscriptView(page, "Event log");
-    await chooseTranscriptView(page, "Conversation");
+    await chooseTranscriptView(page, "Thread");
     await expect(replyBox).toBeVisible();
     await expect(replyBox).not.toBeFocused();
     expect(createRequests).toHaveLength(2);
@@ -357,13 +357,13 @@ test.describe("new UI", () => {
         "This reply stays in Junior. It will not be posted to Slack.",
       ),
     ).toHaveCount(0);
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
     await composer.fill("Continue in Junior");
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
     });
     await expect(details).toBeVisible();
     await expect(composer).toHaveText("Continue in Junior", {
@@ -396,7 +396,7 @@ test.describe("new UI", () => {
         },
         { data: imageBase64, type },
       );
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const dropHint = page.getByText("Drop files to attach");
     await dragFiles(transcript, "dragenter");
     await dragFiles(transcript, "dragover");
@@ -471,7 +471,7 @@ test.describe("new UI", () => {
     await screenshot(page, "conversation-outbox-author");
 
     await page.reload();
-    await expect(page.getByLabel("Continue this conversation")).toHaveText("", {
+    await expect(page.getByLabel("Continue this thread")).toHaveText("", {
       useInnerText: true,
     });
   });
@@ -610,7 +610,7 @@ test.describe("new UI", () => {
       const observer = new MutationObserver(() => {
         if (
           document.body?.textContent?.includes(
-            "No transcript is available for this conversation.",
+            "No transcript is available for this thread.",
           )
         ) {
           state.sawEmptyTranscript = true;
@@ -623,9 +623,9 @@ test.describe("new UI", () => {
       });
     });
     await openThreadInApp(page, dashboard.baseURL, threadId);
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
     const pending = page.getByLabel("Pending messages");
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const thinking = page
       .getByRole("status")
       .filter({ hasText: "Junior is thinking" });
@@ -816,7 +816,7 @@ test.describe("new UI", () => {
     committed = [waiting, web, second, external];
     // Even a stale mailbox containing the consumed input must not duplicate it.
     await expect(
-      page.getByLabel("Conversation transcript").getByText(external.text),
+      page.getByLabel("Thread transcript").getByText(external.text),
     ).toBeVisible();
     await expect(pending).toBeHidden();
 
@@ -894,7 +894,7 @@ test.describe("new UI", () => {
       },
     );
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
     });
 
     await page.goto(
@@ -907,9 +907,9 @@ test.describe("new UI", () => {
     await expect(details).toBeHidden();
 
     await page.goto(`${dashboard.baseURL}/conversations/new`);
-    await page.getByLabel("Start a conversation").fill("Check the deploy");
+    await page.getByLabel("Start a thread").fill("Check the deploy");
     await page.getByRole("button", { name: "Send" }).click();
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(transcript.getByText("Check the deploy")).toBeVisible();
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     // The pending view follows the saved choice, as the page does.

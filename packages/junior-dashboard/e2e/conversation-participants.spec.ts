@@ -32,7 +32,7 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await page.goto(`${dashboard.baseURL}${threadPath(PUBLIC_THREAD_ID)}`);
   const details = page.getByRole("complementary", {
     exact: true,
-    name: "Conversation details",
+    name: "Thread details",
   });
   const trigger = details
     .getByRole("region", { name: "Participants" })
@@ -145,10 +145,10 @@ test("the Participants sheet opens from a phone's details sheet", async ({
 }) => {
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${threadPath(PUBLIC_THREAD_ID)}`);
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await threadMenuRow(page, "Conversation details").click();
+  await page.getByRole("button", { name: "Thread menu" }).click();
+  await threadMenuRow(page, "Thread details").click();
   await page
-    .getByRole("dialog", { name: "Conversation details" })
+    .getByRole("dialog", { name: "Thread details" })
     .getByRole("region", { name: "Participants" })
     .getByRole("button", { name: /^Participants/ })
     .click();
@@ -188,7 +188,7 @@ for (const [name, change] of [
     await page.setViewportSize(desktop);
     await page.goto(`${dashboard.baseURL}${threadPath(PARTICIPANT_THREAD_ID)}`);
     await page
-      .getByRole("complementary", { exact: true, name: "Conversation details" })
+      .getByRole("complementary", { exact: true, name: "Thread details" })
       .getByRole("region", { name: "Participants" })
       .getByRole("button", { name: /^Participants/ })
       .click();

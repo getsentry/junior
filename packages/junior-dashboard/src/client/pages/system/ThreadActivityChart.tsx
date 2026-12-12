@@ -19,7 +19,7 @@ import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 import { formatActivityChartAverage, formatCompactNumber } from "../../format";
 
 const chartConfig = {
-  conversations: { color: "var(--color-cyan-400)", label: "Conversations" },
+  conversations: { color: "var(--color-cyan-400)", label: "Threads" },
 };
 
 /** Plot root conversations with recorded activity each day or hour. */
@@ -36,8 +36,8 @@ export function ThreadActivityChart(props: {
   return (
     <Card>
       <ChartHeader
-        description={`Root conversations with recorded activity, per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}.`}
-        title="Conversation activity"
+        description={`Root threads with recorded activity, per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}.`}
+        title="Thread activity"
         total={formatCompactNumber(total)}
       />
       <div className="px-2 py-2">
@@ -46,7 +46,7 @@ export function ThreadActivityChart(props: {
           config={chartConfig}
         >
           <BarChart
-            aria-label={`Conversations per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}`}
+            aria-label={`Threads per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}`}
             data={props.days}
             margin={activityChartMargin}
             role="img"
@@ -57,9 +57,7 @@ export function ThreadActivityChart(props: {
             <ChartTooltip
               content={
                 <ActivityChartTooltipContent
-                  rows={(day: ThreadMetricDay) => [
-                    ["conversations", day.threads],
-                  ]}
+                  rows={(day: ThreadMetricDay) => [["threads", day.threads]]}
                 />
               }
             />

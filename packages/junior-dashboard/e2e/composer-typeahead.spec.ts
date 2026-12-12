@@ -8,7 +8,7 @@ const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
 async function openComposer(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   // The editor loads after the page. A textarea stands in until then.
   await expect(composer).toHaveAttribute("contenteditable", "true");
@@ -58,7 +58,7 @@ test("text typed before the editor loads stays in the editor", async ({
     `${dashboard.baseURL}/conversations/${encodeURIComponent(PUBLIC_THREAD_ID)}`,
   );
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.click();
   await composer.pressSequentially("Typed early");

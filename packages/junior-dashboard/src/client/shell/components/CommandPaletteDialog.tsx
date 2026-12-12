@@ -263,9 +263,9 @@ function CommandPaletteBody(props: {
     // Rows are already filtered and ranked in `paletteItems`.
     <Command loop shouldFilter={false} vimBindings={false}>
       <CommandInput
-        aria-label="Conversation or page"
+        aria-label="Thread or page"
         onValueChange={setQuery}
-        placeholder="Search conversations, Inbox, automations, and more…"
+        placeholder="Search threads, Inbox, automations, and more…"
         spellCheck={false}
         value={query}
       >
@@ -354,7 +354,7 @@ function paletteItems(input: {
     {
       icon: SquarePen,
       key: "new-conversation",
-      label: "New conversation",
+      label: "New thread",
       state: FOCUS_REPLY_STATE,
       to: COMPOSER_PATH,
     },
@@ -444,15 +444,13 @@ function paletteItems(input: {
   );
   const conversations = [
     ...others(input.repositorySearched).map((conversation) => {
-      const item = threadItem(conversation, "Conversations", query);
+      const item = threadItem(conversation, "Threads", query);
       return { ...item, score: Math.max(item.score, 1) };
     }),
     ...ranked(
       others(input.feed)
         .filter((conversation) => !inRepository.has(conversation.id))
-        .map((conversation) =>
-          threadItem(conversation, "Conversations", query),
-        ),
+        .map((conversation) => threadItem(conversation, "Threads", query)),
     ),
   ];
   const matchedPages = ranked(
@@ -477,9 +475,7 @@ function paletteItems(input: {
         !isSpaceRoot(conversation) && !shown.has(conversation.id),
     )
     .slice(0, MORE_LIMIT)
-    .map((conversation) =>
-      threadItem(conversation, "More conversations", query),
-    );
+    .map((conversation) => threadItem(conversation, "More threads", query));
   // The server ranks its matches. Closed matches open in Done, after the
   // open ones.
   const matchedInbox = input.inboxSearched

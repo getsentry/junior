@@ -144,7 +144,7 @@ export function ThreadLinkedWork(props: {
 }
 
 // Providers name states differently, so the full list groups by kind.
-const leadingKinds = ["Code change", "Ticket", "Conversation"];
+const leadingKinds = ["Code change", "Ticket", "Thread"];
 
 function linkGroups(
   links: readonly ThreadLink[],

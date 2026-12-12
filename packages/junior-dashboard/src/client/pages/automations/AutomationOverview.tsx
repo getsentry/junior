@@ -262,9 +262,9 @@ function AutomationRunLine(props: {
       </span>
       {run.threadId ? (
         <Link
-          aria-label="Open conversation"
+          aria-label="Open thread"
           className="grid size-9 place-items-center rounded-md text-dashboard-text-muted hover:bg-dashboard-fill-strong hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
-          title="Open conversation"
+          title="Open thread"
           to={threadPath(run.threadId)}
         >
           <MessageSquareText aria-hidden="true" size={15} />

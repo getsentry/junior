@@ -37,7 +37,7 @@ test.describe("new UI", () => {
       .poll(() => mock.detailRequests)
       .toEqual(["?unreadPage=true&mailbox=true"]);
     releaseClient();
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const marker = transcript.getByRole("separator", { name: "New messages" });
     const firstUnread = transcript.getByText("Transcript message 21 ");
     const latest = transcript.getByText("Transcript message 59 ");
@@ -100,7 +100,7 @@ test.describe("new UI", () => {
     );
 
     await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const offer = transcript.getByRole("button", { name: "Catch me up" });
     // Seqs 21 to 59 are unread, and two of them finish Turns.
     await expect(offer).toHaveAccessibleName("Catch me up, 37 new messages");
@@ -141,7 +141,7 @@ test.describe("new UI", () => {
         lastReadSeq: 39,
       });
       await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-      const transcript = page.getByLabel("Conversation transcript");
+      const transcript = page.getByLabel("Thread transcript");
       const marker = transcript.getByRole("separator", {
         name: "New messages",
       });
@@ -156,7 +156,7 @@ test.describe("new UI", () => {
       // after the read position loads, and the transcript opens there.
       // A direct link has no origin, so Back returns to Conversations, which
       // lists the row.
-      await page.getByRole("link", { name: "Back to Conversations" }).click();
+      await page.getByRole("link", { name: "Back to Threads" }).click();
       mock.eventCount = 120;
       mock.pagedDetail = true;
       let releaseDetail = () => {};
@@ -225,7 +225,7 @@ test.describe("new UI", () => {
       const reportsBeforeHold = mock.reported.length;
       await page.clock.fastForward(1_000);
       expect(mock.reported.slice(reportsBeforeHold)).toEqual([]);
-      await page.getByLabel("Continue this conversation").focus();
+      await page.getByLabel("Continue this thread").focus();
       releaseDetail();
       await expect(
         transcript.getByText("Transcript message 199 "),
@@ -272,7 +272,7 @@ test.describe("new UI", () => {
       // with no read of the page around the read position. It only checks for
       // newer events.
       await openRow(row);
-      const transcript = page.getByLabel("Conversation transcript");
+      const transcript = page.getByLabel("Thread transcript");
       const marker = transcript.getByRole("separator", {
         name: "New messages",
       });
@@ -305,7 +305,7 @@ test.describe("new UI", () => {
     mock.pagedDetail = true;
     const pageRequests = recordPageRequests(page);
     await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(
       transcript.getByText("Transcript message 79 "),
     ).toBeInViewport();
@@ -319,7 +319,7 @@ test.describe("new UI", () => {
 
     // The earlier page stays cached. It is not the latest page, so the
     // transcript still needs the newer pages after the read position.
-    await page.getByRole("link", { name: "Back to Conversations" }).click();
+    await page.getByRole("link", { name: "Back to Threads" }).click();
     mock.eventCount = 200;
     mock.newerGateAfter = 80;
     let releaseNewer = () => {};
@@ -341,9 +341,7 @@ test.describe("new UI", () => {
     // page at once, without the newer pages. On mobile, the composer focus
     // already shows it, so this part runs on desktop.
     await page.setViewportSize(desktop);
-    await page
-      .getByLabel("Continue this conversation")
-      .fill("Sent while behind");
+    await page.getByLabel("Continue this thread").fill("Sent while behind");
     await page.getByRole("button", { name: "Send" }).click();
     const pending = page.getByLabel("Pending messages");
     await expect(pending.getByText("Sent while behind")).toBeVisible();
@@ -379,7 +377,7 @@ test.describe("new UI", () => {
     });
     const pageRequests = recordPageRequests(page);
     await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(
       transcript.getByRole("separator", { name: "New messages" }),
     ).toBeInViewport();
@@ -563,7 +561,7 @@ test.describe("new UI", () => {
     // On a direct load, the shell fetches the detail before the page mounts.
     // The page uses that fetch and does not fetch again.
     await page.goto(`${dashboard.baseURL}/conversations/${threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const marker = transcript.getByRole("separator", { name: "New messages" });
     const firstUnread = transcript.getByText("Transcript message 21 ");
     await expect(marker).toBeInViewport();

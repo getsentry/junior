@@ -575,7 +575,7 @@ function Shell() {
                 element={
                   loading ? (
                     <SystemRouteLoading
-                      description="Public destinations and their conversation activity."
+                      description="Public destinations and their thread activity."
                       label="Loading locations"
                       title="Locations"
                       variant="stats"

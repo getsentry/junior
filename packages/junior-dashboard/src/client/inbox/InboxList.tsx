@@ -604,7 +604,7 @@ export function InboxList(props: {
         showThreads
         snoozeMenuOpen={false}
         time={row.time}
-        title={row.conversation?.displayTitle ?? "Conversation"}
+        title={row.conversation?.displayTitle ?? "Thread"}
       />
     );
   };
@@ -704,7 +704,7 @@ export function InboxList(props: {
     body = <RowsLoading />;
   } else if (pinnedOnly && data.pinned.length === 0) {
     body = (
-      <InboxEmptyState label="Nothing pinned. Pin a conversation from its row or its menu." />
+      <InboxEmptyState label="Nothing pinned. Pin a thread from its row or its menu." />
     );
   } else if (view === "inbox") {
     const nothingLeft =
@@ -775,8 +775,8 @@ export function InboxList(props: {
         <InboxEmptyState
           label={
             conversationState === "all" && !pinnedOnly
-              ? "No conversations yet"
-              : "No conversations match these filters"
+              ? "No threads yet"
+              : "No threads match these filters"
           }
         />
       ) : (
