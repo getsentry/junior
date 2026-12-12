@@ -152,6 +152,10 @@ attributes. Nested logs and spans inherit them.
   trace of its `chat.turn`. A core step's `gen_ai.usage.*` and `app.cost.*`
   are the sum of its model requests, and its `gen_ai.input.*` is the system
   prompt and the messages after the last reply.
+- A core step builds its tools in `agent.step.tools`, which has
+  `mcp.restore`. Its sandbox stays open for the Turn's later steps in the wake.
+  Core's `agent.step.prepare` builds the prompt of each model request. Main's
+  builds no prompt, so do not compare the two.
 - `chat.turn` continues the trace of its oldest input and links to the
   others and to `queue.process`. An Event Turn is a child of `queue.process`.
 - A core Turn gets one `chat.turn` when it ends, with `app.turn.id` and
