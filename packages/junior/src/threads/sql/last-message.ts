@@ -82,3 +82,19 @@ export async function refreshLastMessageAt(
     .set({ lastMessageAt: lastMessageAtSql(db) })
     .where(eq(juniorThreads.conversationId, conversationId));
 }
+
+/**
+ * Read when the Conversation last got a Message that a reader would notice
+ * (`lastMessageAtSql`), from its row. Undefined when it has none.
+ */
+export async function readLastMessageAtMs(
+  executor: JuniorSqlDatabase,
+  conversationId: string,
+): Promise<number | undefined> {
+  const [row] = await executor
+    .db()
+    .select({ lastMessageAt: juniorThreads.lastMessageAt })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
+  return row?.lastMessageAt?.getTime();
+}

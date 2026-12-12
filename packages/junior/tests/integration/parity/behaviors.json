@@ -7532,6 +7532,39 @@
     ]
   },
   {
+    "id": "intake:timer-quiet-wake-backoff",
+    "domain": "intake",
+    "area": "timers-heartbeat",
+    "behavior": "A timer Turn that sets the next timer with no Message that a reader would notice since its timer was set is a quiet wake. From the third quiet wake in a row, watchTimer at least doubles the delay, up to 4 hours, and says so in its result. At 12 it refuses. A visible reply or a person's message starts a new chain.",
+    "sources": [
+      "packages/junior/src/chat/tools/watch-timer.ts:priorQuietWakes"
+    ],
+    "entryPoints": ["watchTimer in a timer Turn"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/timer-backoff.test.ts",
+        "line": 84,
+        "name": "doubles the delay from the third quiet wake, up to 4 hours, and refuses the thirteenth",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/timer-backoff.test.ts",
+        "line": 108,
+        "name": "starts a new chain after a visible reply",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/timer-backoff.test.ts",
+        "line": 124,
+        "name": "starts a new chain after a person's message",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
     "id": "intake:unknown-webhook-platform",
     "domain": "intake",
     "area": "provider-webhooks",
