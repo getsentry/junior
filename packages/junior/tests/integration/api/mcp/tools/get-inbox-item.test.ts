@@ -1,4 +1,7 @@
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { createJuniorApi } from "@/api";
+import type { JuniorApiEnv } from "@/api/route";
 import { snoozeInboxItems } from "@/inbox/snoozes/store";
 import {
   connectMcpTools,
@@ -10,8 +13,25 @@ import {
   seedMcpInboxItem,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
+import { signedInViewer } from "../../../../fixtures/user";
 
 const testApp = useAppContext();
+
+/** Read Inbox items over REST, as the iOS app does. */
+function connectInboxRoutes() {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
+    context.set("viewer", await signedInViewer(testApp(), MCP_TEST_VIEWER));
+    await next();
+  });
+  api.route("/", createJuniorApi({ app: testApp(), waitUntil: () => {} }));
+  return async (id: string) =>
+    await (
+      await api.request(
+        `http://localhost/api/inbox-items/${encodeURIComponent(id)}`,
+      )
+    ).json();
+}
 
 const THREAD_ID = "slack:C123:1700000000.000500";
 
@@ -114,6 +134,16 @@ describe("getInboxItem MCP tool", () => {
     expect(snoozedResult.structuredContent).toEqual({
       item: expect.objectContaining({ canAct: true, needsViewer: false }),
     });
+
+    const read = connectInboxRoutes();
+    expect(await read(notice.id)).toMatchObject({ needsViewer: false });
+    expect(await read(forEveryoneAndViewer.id)).toMatchObject({
+      needsViewer: true,
+    });
+    expect(await read(forEveryoneOnly.id)).toMatchObject({
+      needsViewer: false,
+    });
+    expect(await read(snoozed.id)).toMatchObject({ needsViewer: false });
   });
 
   it("refuses another person's private Inbox item", async () => {

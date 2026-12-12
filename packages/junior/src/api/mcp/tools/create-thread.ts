@@ -10,6 +10,7 @@ import {
   mcpSendInputError,
   mcpUploadIdsSchema,
   readSentMessageFollowUp,
+  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
@@ -80,11 +81,13 @@ export function registerCreateThreadTool(
       } catch (error) {
         return apiToolError(error);
       }
-      return mcpToolResult({
-        ...accepted,
-        // A new Thread has no events yet.
-        ...(await readSentMessageFollowUp(app, user, accepted, -1)),
-      });
+      return mcpToolResult(
+        withMcpAvatarPaths({
+          ...accepted,
+          // A new Thread has no events yet.
+          ...(await readSentMessageFollowUp(app, user, accepted, -1)),
+        }),
+      );
     },
   );
 }

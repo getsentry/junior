@@ -166,7 +166,7 @@ function inboxItemPayload(
   wake: InboxSnoozeWakeReason | undefined,
   views: ReadonlyMap<string, InboxSubjectView>,
   hidden: ReadonlySet<string>,
-): InboxItemPayload {
+): Omit<InboxItemPayload, "needsViewer"> {
   const owner = ownerThreadId(item);
   // The viewer sees the item but not its Conversation, so the payload names
   // no Conversation, Turn, or tree.
@@ -278,8 +278,19 @@ export async function inboxItemPayloads(
       hidden,
     );
     const snooze = snoozes.snoozed.get(item.id);
-    return snooze
-      ? { ...payload, snoozedByViewer: viewerSnoozePayload(app, snooze) }
-      : payload;
+    // The Inbox badge (`countInboxItems`) counts the same items. A snoozed
+    // item does not count until it wakes.
+    const needsViewer =
+      item.status === "open" &&
+      item.kind === "action" &&
+      !snooze &&
+      payload.assignees.some((person) => person.userId === viewer.id);
+    return {
+      ...payload,
+      needsViewer,
+      ...(snooze
+        ? { snoozedByViewer: viewerSnoozePayload(app, snooze) }
+        : undefined),
+    };
   });
 }
