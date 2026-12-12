@@ -26,9 +26,10 @@ import type { AppContext } from "@/app/context-types";
 // sandbox's inner Docker daemon uses.
 
 const SUBNET_PREFIX = "10.213";
-const CA_ANCHOR = "/etc/pki/ca-trust/source/anchors/junior-docker-sandbox.pem";
-/** Amazon Linux's combined CA bundle, rebuilt by `update-ca-trust`. */
-const SYSTEM_CA_BUNDLE = "/etc/pki/tls/certs/ca-bundle.crt";
+/** `update-ca-certificates` reads only files that end in `.crt`. */
+const CA_ANCHOR = "/usr/local/share/ca-certificates/junior-docker-sandbox.crt";
+/** Ubuntu's combined CA bundle, rebuilt by `update-ca-certificates`. */
+const SYSTEM_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
 /** Runtimes that ignore the system trust store but read these env vars. */
 const CA_BUNDLE_ENV = [
   "NODE_EXTRA_CA_CERTS",
@@ -293,7 +294,7 @@ async function trustEgressCa(
         "set -eu",
         `if cmp -s ${CA_ANCHOR}.new ${CA_ANCHOR}; then rm ${CA_ANCHOR}.new; exit 0; fi`,
         `mv ${CA_ANCHOR}.new ${CA_ANCHOR}`,
-        "update-ca-trust extract",
+        "update-ca-certificates",
       ].join("\n"),
     ],
     root: true,

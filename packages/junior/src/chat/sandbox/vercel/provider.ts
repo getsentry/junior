@@ -14,6 +14,7 @@ import type {
   SandboxSession,
   SandboxSessionOptions,
 } from "@/chat/sandbox/workspace";
+import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
@@ -168,25 +169,31 @@ function adaptSession(
 }
 
 /**
- * Each new VM session runs `update-ca-trust` from the guest init process, and
- * the session accepts commands before it finishes. While it rebuilds
- * `/etc/pki/ca-trust/extracted`, `/etc/ssl/certs/ca-certificates.crt` is
- * briefly missing, and an HTTPS client that starts then fails, such as curl
- * with exit 77. The `[u]` keeps the pattern from matching this command.
+ * The guest init refreshes the CA store after the session accepts commands,
+ * and HTTPS clients fail until it ends, such as curl with exit 77. Vercel
+ * images also lack `SANDBOX_WORKSPACE_ROOT`. The `[u]` keeps the pattern from
+ * matching this command.
  */
-const WAIT_FOR_BOOT_CA_REFRESH =
-  "while grep -qsa '[u]pdate-ca-trust' /proc/[0-9]*/cmdline; do sleep 0.05; done";
+const PREPARE_GUEST = [
+  "while grep -qsa '[u]pdate-ca-' /proc/[0-9]*/cmdline; do sleep 0.05; done",
+  `mkdir -p ${SANDBOX_WORKSPACE_ROOT}`,
+].join("\n");
 
-/** Wait until the guest's boot CA refresh is done, so HTTPS works. */
-async function waitForBootCaRefresh(
+/** Wait for the boot CA refresh and create the workspace root. */
+async function prepareGuest(
   session: SandboxSession,
   signal?: AbortSignal,
 ): Promise<void> {
-  await session.runCommand({
+  const result = await session.runCommand({
     cmd: "sh",
-    args: ["-c", WAIT_FOR_BOOT_CA_REFRESH],
+    args: ["-c", PREPARE_GUEST],
     signal,
   });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `Sandbox guest preparation failed (exit ${result.exitCode}): ${result.stderr.trim()}`,
+    );
+  }
 }
 
 /** Create a Sandbox and return a session pinned to its first VM session. */
@@ -216,11 +223,11 @@ async function createSandboxSession(
         }
       : {
           ...shared,
-          ...(input.runtime ? { runtime: input.runtime } : undefined),
+          ...(input.runtime ? { image: input.runtime } : undefined),
         },
   );
   const session = adaptSession(app, sdk, sandbox, input);
-  await waitForBootCaRefresh(session, input.signal);
+  await prepareGuest(session, input.signal);
   return session;
 }
 
@@ -236,7 +243,7 @@ async function getSandboxSession(
     ...clientOptions(app, input.scopeSignal),
   });
   const session = adaptSession(app, sdk, sandbox, input);
-  await waitForBootCaRefresh(session);
+  await prepareGuest(session);
   return session;
 }
 
@@ -285,15 +292,16 @@ async function createWorkspaceSnapshotBuilder(
   sdk: VercelSandboxSdk,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
-  await sdk.create({
+  const sandbox = await sdk.create({
     name: input.name,
     persistent: true,
     timeout: input.timeoutMs,
-    runtime: input.runtime,
+    image: input.runtime,
     signal: input.signal,
     ...clientOptions(app),
     ...(input.resources ? { resources: input.resources } : undefined),
   });
+  await prepareGuest(adaptSession(app, sdk, sandbox), input.signal);
 }
 
 /** Resume the named Sandbox that owns one Workspace snapshot build. */

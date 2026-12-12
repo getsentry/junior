@@ -86,7 +86,7 @@ set -eu
 if command -v junior-ensure-docker >/dev/null 2>&1; then
   junior-ensure-docker
 fi
-exec /usr/local/libexec/junior-docker-compose "$@"
+exec /usr/libexec/docker/cli-plugins/docker-compose "$@"
 `;
 
 /**
