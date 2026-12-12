@@ -4,13 +4,13 @@ import * as z from "zod";
 import { createThreadForViewer } from "@/threads/create";
 import { threadTitleSchema } from "@/threads/schema/title";
 import {
-  mcpAcceptedMessageSchema,
+  mcpAgentAcceptedMessageSchema,
+  mcpAgentPendingMessages,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   mcpSendInputError,
   mcpUploadIdsSchema,
   readSentMessageFollowUp,
-  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
@@ -49,7 +49,7 @@ export function registerCreateThreadTool(
         idempotencyKey: mcpIdempotencyKeySchema,
         uploadIds: mcpUploadIdsSchema.optional(),
       },
-      outputSchema: mcpAcceptedMessageSchema,
+      outputSchema: mcpAgentAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -81,13 +81,20 @@ export function registerCreateThreadTool(
       } catch (error) {
         return apiToolError(error);
       }
-      return mcpToolResult(
-        withMcpAvatarPaths({
-          ...accepted,
-          // A new Thread has no events yet.
-          ...(await readSentMessageFollowUp(app, user, accepted, -1)),
-        }),
+      // A new Thread has no events yet.
+      const { pendingMessages, ...followUp } = await readSentMessageFollowUp(
+        app,
+        user,
+        accepted,
+        -1,
       );
+      return mcpToolResult({
+        ...accepted,
+        ...followUp,
+        ...(pendingMessages
+          ? { pendingMessages: mcpAgentPendingMessages(pendingMessages) }
+          : undefined),
+      });
     },
   );
 }

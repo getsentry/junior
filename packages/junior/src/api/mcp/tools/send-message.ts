@@ -4,14 +4,14 @@ import { appendThreadMessageForViewer } from "@/threads/create";
 import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import {
-  mcpAcceptedMessageSchema,
+  mcpAgentAcceptedMessageSchema,
+  mcpAgentPendingMessages,
   mcpThreadIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   mcpSendInputError,
   mcpUploadIdsSchema,
   readSentMessageFollowUp,
-  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
@@ -46,7 +46,7 @@ export function registerSendMessageTool(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
       },
-      outputSchema: mcpAcceptedMessageSchema,
+      outputSchema: mcpAgentAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -83,12 +83,19 @@ export function registerSendMessageTool(
       } catch (error) {
         return apiToolError(error);
       }
-      return mcpToolResult(
-        withMcpAvatarPaths({
-          ...accepted,
-          ...(await readSentMessageFollowUp(app, user, accepted, lastSeq)),
-        }),
+      const { pendingMessages, ...followUp } = await readSentMessageFollowUp(
+        app,
+        user,
+        accepted,
+        lastSeq,
       );
+      return mcpToolResult({
+        ...accepted,
+        ...followUp,
+        ...(pendingMessages
+          ? { pendingMessages: mcpAgentPendingMessages(pendingMessages) }
+          : undefined),
+      });
     },
   );
 }

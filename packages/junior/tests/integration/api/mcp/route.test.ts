@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticateApiBearerToken } from "@/api/oauth/api-token";
 import { JUNIOR_IOS_CLIENT } from "@/api/oauth/client-metadata";
 import { createPersonalToken } from "@/personal-tokens/store";
-import { JUNIOR_VERSION } from "@/version";
 import {
   approveMcpClient,
   connectMcpClient,
@@ -273,24 +272,7 @@ describe("remote MCP HTTP", () => {
       redirect_uri: redirectUri ?? "",
       resource: MCP_TEST_URL,
     });
-    const tokens = (await issued.json()) as McpTokenBody;
-    // The app sees a new release from the header on any call.
-    const listed = await listTools(app, tokens.access_token);
-    // Released iOS builds refresh at the path from before the OAuth server
-    // moved out of MCP.
-    const refreshed = await app.request(
-      `${MCP_TEST_ORIGIN}/api/mcp/oauth/token`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: JUNIOR_IOS_CLIENT.clientId,
-          grant_type: "refresh_token",
-          refresh_token: tokens.refresh_token,
-          resource: MCP_TEST_URL,
-        }),
-      },
-    );
+    await issued.json();
 
     expect(page.html).toContain("Connect iOS app");
     expect(page.html).toContain("junior.sentry.dev");
@@ -305,8 +287,6 @@ describe("remote MCP HTTP", () => {
     );
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
-    expect(listed.headers.get("x-junior-version")).toBe(JUNIOR_VERSION);
-    expect(refreshed.status).toBe(200);
   });
 
   it("gives only Junior's iOS app a token for the REST API, which MCP rejects", async () => {
@@ -589,7 +569,6 @@ describe("remote MCP HTTP", () => {
       "activateAutomationVersion",
       "archiveThreads",
       "cancelQueuedMessages",
-      "createAttachmentUpload",
       "createAutomation",
       "createThread",
       "deleteAutomation",

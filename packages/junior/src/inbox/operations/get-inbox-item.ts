@@ -42,8 +42,8 @@ export const getInboxItemOperation = defineOperation({
     scope: "inbox_items:read",
     output: {
       schema: z.object({ item: mcpInboxItemSchema }).strict(),
-      toOutput: (item, { app }, viewer) => ({
-        item: mcpInboxItem(app, item, viewer),
+      toOutput: (item, { app }) => ({
+        item: mcpInboxItem(app, item),
       }),
     },
   },

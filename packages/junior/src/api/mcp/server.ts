@@ -47,7 +47,6 @@ function writeInstructions(agentName: string): string {
  * Each authenticated MCP response carries the server version, the same as
  * `initialize`, so a client sees a new release on its next call.
  */
-const MCP_SERVER_VERSION_HEADER = "x-junior-version";
 
 /** Build the MCP server for one authenticated user and granted scopes. */
 function createMcpServer(
@@ -86,9 +85,7 @@ export async function handleMcpServerRequest(
   });
   await server.connect(transport);
   try {
-    const response = await transport.handleRequest(request);
-    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
-    return response;
+    return await transport.handleRequest(request);
   } finally {
     await server.close();
   }

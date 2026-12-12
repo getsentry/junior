@@ -1,4 +1,7 @@
 import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { createJuniorApi } from "@/api";
+import type { JuniorApiEnv } from "@/api/route";
 import { describe, expect, it } from "vitest";
 import type { McpMessage } from "@/api/mcp/thread";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
@@ -16,8 +19,37 @@ import {
   seedMcpThread,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
+import { signedInViewer } from "../../../../fixtures/user";
 
 const testApp = useAppContext();
+
+/**
+ * Call the REST routes of the Thread views like MCP tools. The reasoning,
+ * linked work, cards, and Event counts are only in the REST API.
+ */
+function connectThreadRoutes() {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
+    context.set("viewer", await signedInViewer(testApp(), MCP_TEST_VIEWER));
+    await next();
+  });
+  api.route("/", createJuniorApi({ app: testApp(), waitUntil: () => {} }));
+  return async (
+    tool: "getThread" | "listThreadMessages",
+    { threadId, ...args }: { threadId: string } & Record<string, unknown>,
+  ) => {
+    const query = new URLSearchParams(
+      Object.entries(args).map(([key, value]) => [key, String(value)]),
+    );
+    const response = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/${tool === "getThread" ? "state" : "messages"}?${query}`,
+    );
+    return {
+      status: response.status,
+      structuredContent: await response.json(),
+    };
+  };
+}
 
 const THREAD_ID = "slack:C123:1700000000.000300";
 
@@ -94,7 +126,7 @@ describe("getThread MCP tool", () => {
         },
       },
     ]);
-    const call = await connectMcpTools();
+    const call = connectThreadRoutes();
 
     const result = await call("getThread", {
       threadId: THREAD_ID,
@@ -124,6 +156,17 @@ describe("getThread MCP tool", () => {
         },
       ]),
     });
+    // MCP is for agents: it has no linked work or cards.
+    const mcp = await (
+      await connectMcpTools()
+    )("getThread", { threadId: THREAD_ID });
+    expect(mcp.structuredContent).not.toHaveProperty("linkedWork");
+    expect(mcp.structuredContent).toMatchObject({
+      lastReply: { text: "I opened the rollback." },
+    });
+    expect(
+      (mcp.structuredContent as { lastReply: object }).lastReply,
+    ).not.toHaveProperty("cards");
   });
 
   it("reports a running Turn apart from the status, with its latest reasoning", async () => {
@@ -138,7 +181,7 @@ describe("getThread MCP tool", () => {
     ]);
     await appendMcpReasoning(testApp(), THREAD_ID, "Find the deploy.");
     await appendMcpReasoning(testApp(), THREAD_ID, "Revert it.");
-    const call = await connectMcpTools();
+    const call = connectThreadRoutes();
     const idle = await call("getThread", {
       threadId: THREAD_ID,
       includeReasoning: true,
@@ -218,7 +261,7 @@ describe("getThread MCP tool", () => {
       { role: "user", text: "What broke?" },
       { role: "assistant", text: "The relay deploy broke ingestion." },
     ]);
-    const call = await connectMcpTools();
+    const call = connectThreadRoutes();
     const { cursor } = (await call("getThread", { threadId: THREAD_ID }))
       .structuredContent as { cursor: string };
     await appendMcpMessages(testApp(), THREAD_ID, [
@@ -290,7 +333,16 @@ describe("getThread MCP tool", () => {
       cursor: next,
       messages: [],
     });
-    expect(invalid).toMatchObject({ isError: true });
+    expect(invalid.status).toBe(400);
+
+    // MCP is for agents: its messages have no Event counts.
+    const mcpHistory = await (
+      await connectMcpTools()
+    )("listThreadMessages", { threadId: THREAD_ID, limit: 5 });
+    const mcpMessages = (mcpHistory.structuredContent as { messages: object[] })
+      .messages;
+    expect(mcpMessages).toHaveLength(5);
+    expect(mcpMessages.filter((message) => "events" in message)).toEqual([]);
   });
 
   it("reports another person's Conversation as not found", async () => {
