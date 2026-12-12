@@ -68,6 +68,58 @@ describe("Linear plugin package", () => {
     expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
   });
 
+  it("gives a write that names an issue by UUID the team Junior read", async () => {
+    const entries = new Map<string, unknown>();
+    const cache = {
+      async get(key: string) {
+        return entries.get(key);
+      },
+      async update(
+        key: string,
+        next: (current: unknown) => { value: unknown } | undefined,
+      ) {
+        const entry = next(entries.get(key));
+        if (entry) entries.set(key, entry.value);
+      },
+    };
+    const registration = linearPlugin({ publicTeams: ["PY"] });
+    const read = (id: string, uuid: string) =>
+      registration.hooks!.afterMcpTool!({
+        cache,
+        tool: { name: "get_issue", arguments: { id } },
+        // Hosted MCP returns the issue as JSON text, without a URL when
+        // the call asks for some fields.
+        result: {
+          content: [{ type: "text", text: JSON.stringify({ id, uuid }) }],
+        },
+      } as never);
+    const comment = (issueId: string) =>
+      registration.hooks!.guardian!.tools!["save_comment"]!(
+        { issueId, body: "x" },
+        { cache } as never,
+      );
+    const internal = "b1036ed8-4f46-43c8-89ac-01f666447012";
+    const synced = "995c4942-ca1a-4c30-b908-145acc70bcbb";
+
+    await read("JS-4254", internal);
+    await read("PY-7", synced);
+
+    await expect(comment(internal)).resolves.toEqual({
+      target: "Linear team JS",
+      audience: "internal",
+    });
+    await expect(comment(synced)).resolves.toEqual({
+      target: "Linear team PY",
+      audience: "world",
+    });
+    // An issue that Junior did not read could be in any team.
+    const unread = "2fc32f18-ed2c-44cf-881b-9c57cbba04b6";
+    await expect(comment(unread)).resolves.toEqual({
+      target: `Linear ${unread}`,
+      audience: "world",
+    });
+  });
+
   it("tells Guardian the public teams when the host gives no text", () => {
     expect(
       linearPlugin({ publicTeams: ["SDK", "DOCS"] }).manifest.reviewContext,
