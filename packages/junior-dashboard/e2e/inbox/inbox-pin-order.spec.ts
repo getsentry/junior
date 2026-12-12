@@ -97,7 +97,7 @@ test.describe("new UI", () => {
     // Pinned lists every pin, and no other row.
     const pinned = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await expect(pinned.locator("[data-inbox-row]")).toHaveCount(4);
     await expect(rowHead(pinned, "Recent conversation")).toHaveCount(0);

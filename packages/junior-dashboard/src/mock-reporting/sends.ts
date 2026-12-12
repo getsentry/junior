@@ -59,7 +59,7 @@ function mockThreadId(...parts: string[]): string {
 
 function titleFromMessage(text: string): string {
   const line = text.trim().split("\n")[0]?.trim() ?? "";
-  if (!line) return "New conversation";
+  if (!line) return "New thread";
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
@@ -272,7 +272,7 @@ function createdThread(
   if (!created.fork) {
     return {
       ...base,
-      displayTitle: created.title ?? "New conversation",
+      displayTitle: created.title ?? "New thread",
       events: created.lead?.events ?? [],
     };
   }

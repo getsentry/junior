@@ -219,4 +219,22 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
       }).toEqual(CUT_OFF_CALL_HISTORY[engine]);
     });
   });
+
+  describe("tools-guardian:sandbox-old-session-replaced", () => {
+    it("keeps one Sandbox open for the steps of a Turn", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        bash({ command: "echo one" }),
+        bash({ command: "echo two" }),
+        bash({ command: "echo three" }),
+        "Done.",
+      );
+
+      await fixture.mention({ text: "Run them.", ts: "1712345.000100" });
+      await fixture.drain();
+
+      expect(fixture.sandbox.created()).toBe(1);
+      expect(fixture.sandbox.resumed()).toBe(0);
+    });
+  });
 });

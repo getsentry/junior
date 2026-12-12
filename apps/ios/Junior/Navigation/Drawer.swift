@@ -50,7 +50,7 @@ struct Drawer: View {
           // Beside the list, an open Conversation keeps Conversations current.
           NavRow(
             label: "Conversations",
-            active: window.place == .conversations && (split ? window.path.first != .settings : window.path.isEmpty)
+            active: window.place == .conversations && (split || window.path.isEmpty)
           ) {
             window.go(.conversations)
           }
@@ -63,12 +63,11 @@ struct Drawer: View {
           Rectangle().fill(Tokens.borderSubtle).frame(height: 1)
             .padding(.top, 12)
             .padding(.bottom, 8)
-          NavRow(label: "Settings", active: window.path.last == .settings) {
-            window.drawerOpen = false
-            window.path = [.settings]
+          NavRow(label: "Settings", active: false) {
+            withAnimation(.snappy(duration: 0.3)) { window.settingsOpen = true }
           }
-          NavRow(label: "Code", active: false) { window.openOnWeb("/code") }
-          NavRow(label: "System", active: false) { window.openOnWeb("/system") }
+          NavRow(label: "Code", active: false, external: true) { window.openOnWeb("/code") }
+          NavRow(label: "System", active: false, external: true) { window.openOnWeb("/system") }
           ThemeRow(theme: $app.theme)
             .padding(.top, 4)
           NavRow(label: "Log out", active: false, action: app.signOut)

@@ -78,7 +78,7 @@ async function executeTool(
   return await tool.execute(tool.prepareArguments(input), {});
 }
 
-async function recordSlackConversation(args: {
+async function recordSlackThread(args: {
   channelId: string;
   conversationId: string;
   nowMs?: number;
@@ -123,7 +123,7 @@ const embedder: PluginEmbedder = {
 
 describe("searchConversationEvents", () => {
   it("queries bounded stored events and omits replacement history", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
@@ -389,7 +389,7 @@ describe("searchConversationEvents", () => {
   });
 
   it("finds history that compaction replaced by words and by meaning", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
@@ -668,7 +668,7 @@ describe("searchConversationEvents", () => {
   });
 
   it("omits replacement history from unknown event versions", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
@@ -707,19 +707,19 @@ describe("searchConversationEvents", () => {
   });
 
   it("exposes public conversations of every surface and isolates private ones", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const publicConversationId = "slack:C999:1700000000.200000";
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C999",
       conversationId: publicConversationId,
       visibility: "public",
     });
     const otherWorkspaceConversationId = "slack:C888:1700000000.250000";
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C888",
       conversationId: otherWorkspaceConversationId,
       teamId: "T999",
@@ -815,7 +815,7 @@ describe("searchConversationEvents", () => {
     });
 
     const privateConversationId = "slack:D999:1700000000.300000";
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "D999",
       conversationId: privateConversationId,
       visibility: "private",
@@ -842,7 +842,7 @@ describe("searchConversationEvents", () => {
     // Another Conversation in the same private channel or DM has the same
     // audience, so it reads the private Conversation.
     const privateNeighborId = "slack:D999:1700000000.350000";
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "D999",
       conversationId: privateNeighborId,
       visibility: "private",

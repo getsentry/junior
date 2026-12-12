@@ -305,7 +305,7 @@ export function ThreadWorkspace(props: {
       {sidebarFits ? (
         <ListPane
           newAction={{
-            label: "New conversation",
+            label: "New thread",
             onClick: openCreate,
             shortcut: newConversationShortcut,
           }}
@@ -324,7 +324,7 @@ export function ThreadWorkspace(props: {
         {selectedId || pendingCreate ? (
           <section
             aria-busy={home || undefined}
-            aria-label="Selected conversation"
+            aria-label="Selected thread"
             className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden bg-dashboard-bg"
           >
             {selectedId ? (
@@ -391,7 +391,7 @@ const ESCAPE_OWNERS =
 function PhoneNewButton(props: { onClick(): void }) {
   return (
     <button
-      aria-label="New conversation"
+      aria-label="New thread"
       className="absolute right-4 bottom-5 grid size-14 place-items-center rounded-md bg-dashboard-text-solid text-2xl text-dashboard-text-inverse focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
       onClick={props.onClick}
       type="button"
@@ -416,7 +416,7 @@ function NewThreadView(props: {
 
   return (
     <section
-      aria-label="New conversation"
+      aria-label="New thread"
       className="relative mx-auto grid w-full max-w-3xl gap-3"
     >
       <h2 className="m-0 text-center font-display text-2xl font-medium tracking-[-0.03em] text-dashboard-text md:text-3xl">
@@ -427,7 +427,7 @@ function NewThreadView(props: {
         error={props.error}
         footerStart={
           <ToggleGroup
-            aria-label="Conversation visibility"
+            aria-label="Thread visibility"
             className="inline-flex shrink-0 gap-0.5 rounded-lg border border-dashboard-border bg-dashboard-surface-panel p-0.5"
             onValueChange={([next]) => {
               if (next) setVisibility(next);
@@ -444,7 +444,7 @@ function NewThreadView(props: {
             </ToggleGroupItem>
           </ToggleGroup>
         }
-        label="Start a conversation"
+        label="Start a thread"
         holdDraftUntilAccept
         ref={props.composerRef}
         submitLabel="Send"

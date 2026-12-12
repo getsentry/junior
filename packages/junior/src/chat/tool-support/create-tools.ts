@@ -26,6 +26,7 @@ import type { SkillMetadata } from "@/chat/skills";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
 import { createTranscribeAudioTool } from "@/chat/tools/transcribe-audio";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
+import { planToolExposure } from "@/chat/tool-exposure";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
@@ -47,8 +48,8 @@ import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
-import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
-import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
+import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
+import { createSlackThreadMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
   getSlackToolContext,
@@ -108,6 +109,7 @@ import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { createPublishImageTool } from "@/chat/tools/publish-image";
 import { createCreateArtifactTool } from "@/artifacts/tools/create-artifact";
 import { createOpenArtifactPreviewTool } from "@/artifacts/tools/open-artifact-preview";
+import type { PreviewToolArgs } from "@/artifacts/open-preview";
 import { createPublishArtifactTool } from "@/artifacts/tools/publish-artifact";
 import { createUnpublishArtifactTool } from "@/artifacts/tools/unpublish-artifact";
 import {
@@ -180,6 +182,8 @@ interface ToolRun {
   automation: AutomationToolContext;
   automationDisabledReason: string | undefined;
   inboxItemServices: () => ReturnType<typeof createSlackInboxItemToolServices>;
+  /** The catalog tools of the registry that `createTools` returns. */
+  catalogTools: () => Record<string, AnyToolDefinition>;
 }
 
 type ToolBinder = (run: ToolRun) => AnyToolDefinition | undefined;
@@ -408,7 +412,7 @@ const STATIC_TOOL_BINDERS = {
     createListAgentsTool(run.context.app, {
       ...(run.slack
         ? {
-            channels: createSlackConversationSearchChannelPort(
+            channels: createSlackThreadSearchChannelPort(
               run.context.app,
               run.slack.teamId,
             ),
@@ -441,7 +445,7 @@ const STATIC_TOOL_BINDERS = {
     createSlackChannelJoinTool(run.context.app, slackOf(run)),
   searchConversationMessages: (run) =>
     isPublic(run)
-      ? createSlackConversationMessageSearchTool(
+      ? createSlackThreadMessageSearchTool(
           run.context.app,
           slackOf(run).teamId,
           run.context.conversationId,
@@ -561,9 +565,31 @@ function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
         app: run.context.app,
         conversationId: run.context.conversationId,
         ...config,
-        resolveUserId: async () => (await resolveActorIdentity?.())?.user?.id,
+        resolveUser: async () => {
+          const actor = await resolveActorIdentity?.();
+          return actor?.user
+            ? {
+                id: actor.user.id,
+                name:
+                  actor.user.displayName ??
+                  actor.identity.displayName ??
+                  actor.user.email,
+              }
+            : undefined;
+        },
         workspace: run.context.workspace,
       }
+    : undefined;
+}
+
+// Artifact tools that start a dev preview, when the Sandbox can serve one.
+function artifactPreviewToolArgs(run: ToolRun): PreviewToolArgs | undefined {
+  const artifacts = artifactToolArgs(run);
+  const { workspace } = run.context;
+  const createPreview = workspace.createPreview?.bind(workspace);
+  const activeSandboxId = workspace.activeSandboxId?.bind(workspace);
+  return artifacts && createPreview && activeSandboxId
+    ? { ...artifacts, activeSandboxId, createPreview }
     : undefined;
 }
 
@@ -585,6 +611,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   loadSkill: (run) =>
     createLoadSkillTool(run.context.app, run.availableSkills, {
       onSkillLoaded: run.hooks.onSkillLoaded,
+      catalogTools: run.catalogTools,
     }),
   createAutomation: (run) =>
     withDisabledReason(
@@ -689,7 +716,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined;
   },
   createArtifact: (run) => {
-    const artifacts = artifactToolArgs(run);
+    const artifacts = artifactPreviewToolArgs(run);
     return artifacts ? createCreateArtifactTool(artifacts) : undefined;
   },
   publishArtifact: (run) => {
@@ -700,17 +727,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined;
   },
   openArtifactPreview: (run) => {
-    const artifacts = artifactToolArgs(run);
-    const { workspace } = run.context;
-    const createPreview = workspace.createPreview?.bind(workspace);
-    const activeSandboxId = workspace.activeSandboxId?.bind(workspace);
-    return artifacts && createPreview && activeSandboxId
-      ? createOpenArtifactPreviewTool({
-          ...artifacts,
-          activeSandboxId,
-          createPreview,
-        })
-      : undefined;
+    const artifacts = artifactPreviewToolArgs(run);
+    return artifacts ? createOpenArtifactPreviewTool(artifacts) : undefined;
   },
   unpublishArtifact: (run) => {
     const artifacts = artifactToolArgs(run);
@@ -817,6 +835,7 @@ export function createTools(
 ) {
   const slack = getSlackToolContext(context);
   const listedTools = context.listedTools ?? context.turnTools;
+  const tools: ToolRegistry = {};
   const run: ToolRun = {
     availableSkills,
     hooks,
@@ -845,6 +864,7 @@ export function createTools(
           createVercelThreadWorkQueue(context.app),
       ),
     ),
+    catalogTools: () => planToolExposure(tools).catalogTools,
   };
 
   // A web fork of a Slack Conversation lists its source's Slack tools,
@@ -864,7 +884,6 @@ export function createTools(
         )
       : [],
   );
-  const tools: ToolRegistry = {};
   for (const slot of coreToolSlots({
     app: context.app,
     platform: slack || forkSlack ? "slack" : "local",

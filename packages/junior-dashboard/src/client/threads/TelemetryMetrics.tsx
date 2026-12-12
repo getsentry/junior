@@ -88,7 +88,7 @@ function agentSplitLines(
     { value: "By agent", valueStyle: "heading" },
     { label: "this agent", value: format(total - subagents) },
     {
-      label: plural("child conversation", childAgentTotals.count),
+      label: plural("child thread", childAgentTotals.count),
       value: format(subagents),
     },
   ];
@@ -326,13 +326,13 @@ export function auxiliaryOperationLabel(
   operation: ThreadAuxiliaryCosts["operations"][number],
 ): string {
   const knownLabels: Readonly<Record<string, string>> = {
-    "junior/conversation_embedding": "Conversation embedding",
-    "junior/conversation_metadata": "Conversation metadata",
+    "junior/conversation_embedding": "Thread embedding",
+    "junior/conversation_metadata": "Thread metadata",
     "junior/cache_warmup": "Cache warmup",
     "junior/compaction": "Compaction",
     "junior/conversation_catch_up": "Catch-up",
-    "junior/conversation_search_embedding": "Conversation search",
-    "junior/conversation_title": "Conversation title",
+    "junior/conversation_search_embedding": "Thread search",
+    "junior/conversation_title": "Thread title",
     "junior/guardian_action_reviewed": "Guardian",
     "junior/image_generation": "Image generation",
     "junior/image_prompt_enrichment": "Image prompt",
@@ -474,7 +474,7 @@ export function SubagentsMetric(props: {
   childAgentTotals: ThreadChildAgentTotals | undefined;
 }) {
   if (!props.childAgentTotals) return null;
-  const label = plural("child conversation", props.childAgentTotals.count);
+  const label = plural("child thread", props.childAgentTotals.count);
   return (
     <MetricValue
       tooltip={[

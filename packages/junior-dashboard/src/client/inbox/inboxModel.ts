@@ -37,7 +37,7 @@ const INBOX_VIEWS: readonly InboxView[] = [
 
 /** The list heading of each entry. The Inbox itself has no heading. */
 export const INBOX_VIEW_LABELS: Record<InboxView, string> = {
-  conversations: "Conversations",
+  conversations: "Threads",
   decisions: "Decisions",
   done: "Done",
   inbox: "Inbox",

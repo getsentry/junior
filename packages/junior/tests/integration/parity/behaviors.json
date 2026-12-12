@@ -812,7 +812,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/list-agents-search.test.ts",
-        "line": 527,
+        "line": 524,
         "name": "finds a linked resource by its reference or link, also after its repository is renamed",
         "path": "main-only"
       },
@@ -2488,7 +2488,7 @@
     "sources": [
       "src/chat/task-execution/thread-turn.ts:createThreadTurnWorker (visibility, destination)",
       "src/threads/kind-behavior.ts:copiesRootVisibility",
-      "packages/docs/src/content/docs/concepts/conversations.md:70"
+      "packages/docs/src/content/docs/concepts/threads.md:70"
     ],
     "entryPoints": ["child Turn"],
     "mainCases": [
@@ -4016,7 +4016,7 @@
     "behavior": "Conversation status reads `working` while input waits or a Turn runs, `failed` after its latest Turn fails, and `done` again after a later Turn succeeds.",
     "sources": [
       "packages/junior/src/threads/sql/stored-status.ts:eventStatus (turn_failed sets failed)",
-      "packages/docs/.../concepts/conversations.md Status table"
+      "packages/docs/.../concepts/threads.md Status table"
     ],
     "entryPoints": ["dashboard, MCP get-conversation, API", "dashboard", "MCP"],
     "mainCases": [
@@ -4230,7 +4230,7 @@
     ],
     "note": "Main throws AssistantMessageDeliveryError from the message_end listener, so the agent asks the model nothing more; a refusal fails the Turn with delivery_failed and posts main's failure notice, and the undrained steer runs as a new Turn. Core records the refusal and its notice when the row fails (src/delivery/reply-failed.ts), and the host fails the Turn before its next step takes inputs (src/turn-steps/step-delivery.ts), so the steer is returned and placed in a new Turn; the compat labels write main's turn_failed delivery_failed, and no second notice is sent (src/turn-steps/failure-notice.ts getsFailureNotice). Intended difference, decided by the Lead: on a retryable failure, core retries delivering the same row, for up to five tries (src/delivery/deliver.ts), while the Turn goes on, and the Turn fails this way only once the row fails; main instead re-runs the step from its last safe boundary once (src/chat/agent/resume.ts:383-470), and fails on a second failure. Core does not re-run the step, because a re-run costs a model request and can repeat tool side effects.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. On a retryable mid-Turn send failure, core retries the same outbox row while the Turn goes on, and main re-runs the step. A re-run costs a model request and can repeat tool side effects."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "delivery:reply-input-during-final-reply",
@@ -4313,8 +4313,8 @@
       "#host-limit",
       "#worker-killed",
       "packages/junior/src/chat/task-execution/worker.ts",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
+      "packages/docs/.../concepts/threads/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
     ],
     "entryPoints": ["Slack mention", "web message", "dashboard composer"],
     "mainCases": [
@@ -4393,7 +4393,7 @@
     "sources": [
       "packages/junior/src/chat/services/assistant-reply.ts:decideReply",
       "packages/junior/src/core/turn/replies.ts:assistantReplyText",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
     ],
     "entryPoints": ["any Turn"],
     "mainCases": [
@@ -4416,7 +4416,7 @@
       "packages/junior/src/chat/slack/assistant-thread/status.ts:createSlackAdapterAssistantStatusSession",
       "packages/junior/src/chat/providers/slack/turn.ts (status.update / status.clear)",
       "packages/junior/src/chat/runtime/report-progress.ts",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Progress updates are status, not final replies.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Progress updates are status, not final replies.\""
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [
@@ -4780,7 +4780,7 @@
       "packages/junior/src/chat/slack/reply.ts:resolveSlackReplyTarget",
       "packages/junior/src/chat/providers/slack/turn.ts:createSlackTurn (replyTarget)",
       "design/slack.md Intent: \"Junior answers in the Slack thread of the request\"",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Completed replies return to the original destination.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Completed replies return to the original destination.\""
     ],
     "entryPoints": ["Slack mention / thread message"],
     "mainCases": [
@@ -4958,9 +4958,9 @@
         "path": "core-only"
       }
     ],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply (decided on delivery:slack-reply-retryable-failure-retried). Several Destinations: the intended difference above.",
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply (decided on delivery:slack-reply-retryable-failure-retried). Several Destinations: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another.",
     "coreFlag": "intended-difference",
-    "decision": "Pending sign-off by Thomas Jiang: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another. Keep core's?"
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "delivery:slack-reply-outbound-normalization",
@@ -5054,7 +5054,7 @@
       "packages/junior/src/chat/providers/slack/turn.ts (RetryableDeliveryError)",
       "packages/junior/src/chat/agent/resume.ts",
       "packages/junior/src/delivery/deliver.ts (MAX_DELIVERY_ATTEMPTS=5, retryDelayMs cap 60s)",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"delivery fails and can be retried\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"delivery fails and can be retried\""
     ],
     "entryPoints": ["any Slack reply"],
     "mainCases": [
@@ -5967,21 +5967,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 103,
+        "line": 104,
         "name": "connects a CIMD client and lists only the signed-in user's Conversations",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 331,
+        "line": 398,
         "name": "rejects a personal token and a token for a domain that is no longer allowed",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 457,
+        "line": 524,
         "name": "shows the requested scopes and lists only their tools",
         "path": "engine-neutral"
       },
@@ -6864,7 +6864,7 @@
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage",
       "packages/junior/src/turn-steps/ingress.ts:slackFacts",
       "design/slack.md Intent: 'A user talks to Junior in Slack, in a DM or by a mention in a channel.'",
-      "packages/docs/src/content/docs/concepts/conversations.md 'Mention Junior to start work in a channel thread.'"
+      "packages/docs/src/content/docs/concepts/threads.md 'Mention Junior to start work in a channel thread.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack app_mention/message"],
     "mainCases": [
@@ -7141,7 +7141,7 @@
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
       "packages/junior/src/chat/task-execution/state.ts:upgradedPendingMessage (a pending twin with files replaces one without)",
       "packages/junior/src/turn-steps/input-redelivery.ts:keepFilesOfDuplicateInput (core adds the files to an unclaimed payload with none)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7260,7 +7260,7 @@
     "behavior": "A Slack input's Source visibility follows the channel type: a public channel is public, and a private channel or DM is private. A missing type is private.",
     "sources": [
       "packages/junior/src/turn-steps/ingress.ts:slackFacts (threadVisibilityFromSlackChannelType ?? \"private\")",
-      "packages/docs/src/content/docs/concepts/conversations.md 'missing visibility is treated as private'"
+      "packages/docs/src/content/docs/concepts/threads.md 'missing visibility is treated as private'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7323,7 +7323,7 @@
     "area": "slack-routing",
     "behavior": "A message in a Slack thread goes to the Conversation that owns the thread, such as a dispatch or a moved dashboard Conversation. A first mention in an unowned thread claims the thread for its new Conversation, so later replies do not split.",
     "sources": [
-      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveSlackConversationId (findSlackThreadOwnerId, claimProviderConversation)"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveThreadIdForSlackThread (findSlackThreadOwnerId, claimProviderConversation)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7963,7 +7963,7 @@
     "behavior": "A web input's Source takes its Conversation's privacy. A child with no stored privacy is private, because its parent's task can carry the root's private content.",
     "sources": [
       "packages/junior/src/turn-steps/ingress.ts:webVisibility",
-      "packages/docs/src/content/docs/concepts/conversations.md Visibility"
+      "packages/docs/src/content/docs/concepts/threads.md Visibility"
     ],
     "entryPoints": ["POST /api/threads[/:id/messages]"],
     "mainCases": [
@@ -9085,7 +9085,7 @@
     ],
     "note": "Main saves the prompt before the model call (src/chat/agent/index.ts:1432-1446), and a stop does not undo it. Core saves it in a lease-checked commit before the model call; a stop that lands before the save blocks it, and the input drops. The parity test checks on both engines that the next Turn gets the input of a Turn stopped during its model call. Intended difference (turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn): core aborts the stopped model request and its tools, while main finishes the step first.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. A stop during a model step aborts core's model request and the step's tools, and the step writes nothing. Main finishes the step and runs its tool calls after the stop. A stop must actually stop."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "model-prompt:failed-turn-note",
@@ -12234,7 +12234,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-tools.test.ts",
-        "line": 222,
+        "line": 220,
         "name": "lists each installed skill in the skill input of createAutomation",
         "path": "switchable"
       }
@@ -12640,7 +12640,7 @@
     "sources": [
       "packages/junior/src/inbox/tools/ask-user-question.ts:publishWaiting",
       "packages/junior/src/inbox/waiting.ts:listWaitingThreads",
-      "packages/docs/src/content/docs/concepts/conversations.md:28 '`needs_input` | It waits on a person: an open action Inbox item that it added'"
+      "packages/docs/src/content/docs/concepts/threads.md:28 '`needs_input` | It waits on a person: an open action Inbox item that it added'"
     ],
     "entryPoints": ["askUserQuestion tool", "dashboard status/tree state"],
     "mainCases": [
@@ -15334,14 +15334,14 @@
     "id": "tools-guardian:execute-tool-bad-arguments",
     "domain": "tools-guardian",
     "area": "tool-catalog",
-    "behavior": "executeTool arguments that do not match the catalog tool's schema, or that are not an object, fail with a tool input error that names the bad path; the tool does not run.",
+    "behavior": "executeTool or Code Mode script arguments that do not match the tool's schema fail with a tool input error that names the bad path and the tool's expected arguments; executeTool arguments that are not an object fail too. The tool does not run.",
     "sources": [
       "packages/junior/src/chat/tool-support/catalog-tool-call.ts:prepareCatalogToolCall",
       "packages/junior/src/chat/tool-support/dispatcher-envelope.ts:nestedArgumentsErrorMap"
     ],
-    "entryPoints": ["executeTool"],
+    "entryPoints": ["executeTool", "codemode"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool arguments that miss the catalog tool's schema, or that are not an object, fail with main's tool input error. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments. Parity case: parity/tool-catalog.test.ts:74, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool and Code Mode script arguments that miss the tool's schema fail with main's tool input error and the tool's expected arguments, and that executeTool arguments that are not an object fail. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments. Parity case: parity/tool-catalog.test.ts:74, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:execute-tool-runs-catalog",
@@ -16139,7 +16139,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. After the sign-in, core replays the waited call with its auth gate's \"call this tool again to keep waiting\" result, and main replays the call's original result. The intended rows tools-guardian:mcp-auth-newer-request and tools-guardian:mcp-pending-provider-not-restored depend on it: the text tells the woken Turn to call the tool again and answer the newest request.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "The parity cases check on both engines that a sign-in parks the Turn, the approval resumes it with its context once, and the answer uses the provider's result; a grant revoked during a call parks it again. Intended difference: the resumed prompt replays the waited searchMcpTools call with main's original result on main, and with the auth gate's wait text on core (src/turn-steps/auth-gate.ts)."
   },
   {
@@ -18737,7 +18737,7 @@
     "mergedIds": ["turn-lifecycle:stop-ends-running-turn"],
     "note": "Covered on both engines in dashboard-stop.test.ts through the dashboard stop. MCP stopThread runs the same operation; ACP cancel is not exercised. Both engines end the Turn cancelled with no reply and no second model request, but they differ inside the step: core's lease check aborts the running model request and its tools (src/core/turn/lease-watch.ts:whileLeased), so the Turn has no tool rows; main finishes the step and runs its systemTime call after the stop, and only then sees the stop.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. A stop during a model step aborts core's model request and the step's tools, and the step writes nothing. Main finishes the step and runs its tool calls after the stop. A stop must actually stop."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "turn-lifecycle:dashboard-other-participant-waits",
@@ -18845,7 +18845,7 @@
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
       "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md ('Duplicate inbound events should resolve to the same work')"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
     "mainCases": [
@@ -19307,7 +19307,7 @@
     ],
     "coreFlag": "intended-difference",
     "proof": "main-only",
-    "decision": "Marked 2026-12-06 (Lead): intended difference. Core's sweep recovers the lost wake, so the person gets the Turn's reply and no error notice.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "Main's case drives main's old runtime. On the webhook path both engines recover a failed wake send with no notice (turn-lifecycle:heartbeat-requeues-stranded-input)."
   },
   {
@@ -19621,7 +19621,7 @@
     "proof": "main-only",
     "note": "Main-only mechanism (src/chat/task-execution/state.ts:recordThreadRetry drops all pending input). Core: a wake that comes again takes over a Turn whose invocation died mid-step, and after its last attempt the Turn fails attempts_exhausted; it moves only inputs that came after its last claim, which wait for a new Turn (src/core/turn/advance.ts:runNextStep, takeUnreadInputs).",
     "coreFlag": "intended-difference",
-    "decision": "Marked 2026-12-06 (Lead): intended difference. Core has no slices. A Turn that runs out of attempts fails alone, and later input still gets its own Turn."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "turn-lifecycle:mcp-send-defer-default",
@@ -19910,7 +19910,7 @@
     "area": "steering",
     "behavior": "Another person's mention during a multi-step Turn ends that Turn at its next step, and the mention then runs as its own Turn with its author's credentials.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (yieldForSlackInterrupt)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (yieldForSlackInterrupt)",
       "packages/junior/src/chat/task-execution/supersede-turns.ts:supersedeTurnForInput",
       "packages/junior/src/core/turn/schedule.ts:assignTurn (supersede)"
     ],
@@ -19984,7 +19984,7 @@
     "area": "steering",
     "behavior": "A steered dashboard message stays pending during a Slack Turn, and Events never steer; each waits for its own Turn.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker ('steered messages from other sources ... stay pending')"
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker ('steered messages from other sources ... stay pending')"
     ],
     "entryPoints": ["dashboard steer", "Watch Events"],
     "mainCases": [
@@ -20044,7 +20044,7 @@
     "behavior": "Waiting person input runs before Event input that reached the mailbox earlier; Events run only when no other input waits.",
     "sources": [
       "packages/junior/src/chat/task-execution/attempt-selection.ts:selectAttemptMessages (nonEventMessages first)",
-      "packages/docs/src/content/docs/concepts/conversations.md:60 ('Other input, such as Events, waits for the current turn to finish')"
+      "packages/docs/src/content/docs/concepts/threads.md:60 ('Other input, such as Events, waits for the current turn to finish')"
     ],
     "entryPoints": ["Watch Events", "Slack mention"],
     "mainCases": [
@@ -20326,9 +20326,9 @@
     "area": "steering",
     "behavior": "A mention from the running Turn's author joins that Turn at its next step, and the transcript keeps it as its own message.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (drainSteeringMessages, canShareTurn)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (drainSteeringMessages, canShareTurn)",
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (mention -> interrupt)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md:30"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md:30"
     ],
     "entryPoints": ["Slack mention"],
     "mainCases": [
@@ -20833,7 +20833,7 @@
     "behavior": "A Conversation's status is `working` while a Turn is queued or running, and live views keep polling (turnActive) until it ends.",
     "sources": [
       "packages/junior/src/threads/sql/status.ts:threadIsActiveSql/executionIsActive (execution_status pending|running|paused)",
-      "packages/docs/src/content/docs/concepts/conversations.md (status table)",
+      "packages/docs/src/content/docs/concepts/threads.md (status table)",
       "packages/docs/src/content/docs/operate/mcp-server.md:87 ('turnActive is true while a Turn runs or waits to start')"
     ],
     "entryPoints": ["dashboard", "MCP getThread", "feeds"],
@@ -21336,7 +21336,7 @@
     "entryPoints": ["Slack mention"],
     "mainCases": [],
     "coreFlag": "intended-difference",
-    "decision": "Follows turn-lifecycle:stop-sent-before-received-after (Decided 2026-11-28, Thomas Jiang): core drops that input, so it clears its receipt. Main runs the input, and its receipt settles with the Turn.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "Added with getsentry/junior#4992, which clears the receipts of input that placement drops. parity/slack-receipts.test.ts:334 asserts each engine's side (:349): main runs the late mention and its receipt shows completed; core drops it and clears its receipt."
   },
   {
@@ -21565,7 +21565,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/worker.ts:processThreadWorkInContext (shouldYield / yieldWork / requestAnotherSlice)",
       ".agents/skills/verify-junior/features/background-work.md#host-limit",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Recovery: 'work exceeds one execution window')"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md (Recovery: 'work exceeds one execution window')"
     ],
     "entryPoints": ["AGENT_TURN_TIMEOUT_MS", "host request deadline"],
     "mainCases": [

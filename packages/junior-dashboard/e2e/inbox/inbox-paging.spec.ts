@@ -418,7 +418,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await expect(
       page
-        .getByRole("region", { exact: true, name: "Conversations" })
+        .getByRole("region", { exact: true, name: "Threads" })
         .locator("[data-inbox-row]")
         .first(),
     ).toBeVisible();
@@ -466,13 +466,13 @@ test.describe("new UI", () => {
     );
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await older;
-    await expect(list.getByText("No conversations match")).toHaveCount(0);
+    await expect(list.getByText("No threads match")).toHaveCount(0);
     releaseOlder();
     await expect(rowHead(list, "Investigate checkout latency")).toBeVisible();
-    await expect(list.getByText("No conversations match")).toHaveCount(0);
+    await expect(list.getByText("No threads match")).toHaveCount(0);
   });
 
   /** Twelve questions, each in its own Conversation, two to a page. */

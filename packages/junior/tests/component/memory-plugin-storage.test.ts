@@ -142,7 +142,9 @@ function memoryToolsFor(args: {
   });
 }
 
-describe("packaged plugin migrations", () => {
+// Each test migrates an empty database through every core migration. That
+// takes about 2 s on a CI runner and more than 5 s when the runner is busy.
+describe("packaged plugin migrations", { timeout: 15_000 }, () => {
   it("adopts exact legacy migration hashes without replaying them", async () => {
     const fixture = await createEmptyJuniorSqlFixture();
     const migrations = readMigrationFiles({
@@ -266,7 +268,7 @@ WHERE table_name = 'junior_github_pull_requests'
     } finally {
       await fixture.close();
     }
-  }, 15_000);
+  });
 
   it("reports core and nonempty plugin migration journals", async () => {
     // Upgrade opens its own connection to `DATABASE_URL`.
@@ -343,7 +345,7 @@ WHERE setdatabase = 0
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
       await fixture.close();
     }
-  }, 15_000);
+  });
 });
 
 describe("memory host wiring", () => {

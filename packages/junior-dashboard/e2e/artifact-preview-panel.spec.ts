@@ -1,4 +1,7 @@
-import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
+import {
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+  CONVERSATION_VERSION_HEADER,
+} from "@sentry/junior/api/schema";
 import type { Page } from "@playwright/test";
 
 import {
@@ -94,6 +97,8 @@ test("a dev preview that a reply posts opens beside the transcript", async ({
   await expect(panel).toHaveCount(0);
   await reply();
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  // Junior works on it right then, so it opens to edit.
+  await expect(page).toHaveURL(/[?&]edit=1/);
 });
 
 test("a dev preview that a reply posts stays closed on a phone", async ({
@@ -142,7 +147,7 @@ test("Details lists the artifacts, and a row opens the dev preview", async ({
   await page.setViewportSize(desktop);
   await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   // Artifacts are not outside work, so Linked work leaves them out.
   await details.getByRole("button", { name: /^All \d+/ }).click();
@@ -182,7 +187,7 @@ async function openStoppedPreview(page: Page, baseURL: string) {
   await openThreadInApp(page, baseURL, THREAD_ID);
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   const panel = page.getByRole("complementary", { name: "Dev preview" });
-  await expect(panel.getByText("Opening the preview")).toBeVisible();
+  await expect(panel.getByText("Getting it ready to edit")).toBeVisible();
   // Nothing to open in a new tab while it does not run.
   await expect(
     panel.getByRole("link", { name: "Open in a new tab" }),
@@ -237,7 +242,7 @@ test("a dev preview that only Junior can open asks Junior", async ({
   );
   // Junior's Turn has not opened it yet, so the panel keeps waiting.
   await page.clock.runFor(2_000);
-  await expect(panel.getByText("Opening the preview")).toBeVisible();
+  await expect(panel.getByText("Getting it ready to edit")).toBeVisible();
   state.status = "running";
   await page.clock.runFor(2_000);
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
@@ -264,7 +269,7 @@ test("the URL names the open dev preview, so a link opens it", async ({
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
 });
 
-test("a saved version shows in the panel, and its button publishes or unpublishes it", async ({
+test("an artifact opens live, and Edit opens its draft", async ({
   page,
   dashboard,
 }) => {
@@ -303,14 +308,38 @@ test("a saved version shows in the panel, and its button publishes or unpublishe
     }));
     await route.fulfill({ json: { publishedCommitSha: null } });
   });
+  const previewReads: string[] = [];
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    previewReads.push(route.request().url());
+    await route.fulfill({ json: { status: "running" } });
+  });
   await page.setViewportSize(desktop);
   await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   const panel = page.getByRole("complementary", { name: "Dev preview" });
   const frame = panel.getByTitle(PREVIEW_TITLE);
-  await expect(frame).toHaveAttribute("src", /host=dev--/);
 
-  await panel.getByRole("button", { name: "Unpublished changes" }).click();
+  // It opens on what people see, and starts nothing.
+  await expect(frame).toHaveAttribute(
+    "src",
+    new RegExp(`host=bbbbbbb--${slug}`),
+  );
+  await expect(panel.getByText(/Live · updated/)).toBeVisible();
+  expect(previewReads).toEqual([]);
+
+  // Edit opens the draft, and Done goes back to the live version.
+  await panel.getByRole("button", { name: "Edit" }).click();
+  await expect(page).toHaveURL(/[?&]edit=1/);
+  await expect(frame).toHaveAttribute("src", /host=dev--/);
+  await expect(panel.getByText("· not live yet")).toBeVisible();
+  await panel.getByRole("button", { name: "Done" }).click();
+  await expect(frame).toHaveAttribute(
+    "src",
+    new RegExp(`host=bbbbbbb--${slug}`),
+  );
+
+  // History shows an older version, which can go live again.
+  await panel.getByRole("button", { name: "History" }).click();
   await page.getByRole("button", { name: /^First draft/ }).click();
   await expect(frame).toHaveAttribute(
     "src",
@@ -320,27 +349,60 @@ test("a saved version shows in the panel, and its button publishes or unpublishe
     panel.getByText(/You're looking at the version from/),
   ).toBeVisible();
   await panel.getByRole("button", { name: "Publish this version" }).click();
-  await expect(panel.getByRole("button", { name: "Live" })).toBeVisible();
-  await panel.getByRole("button", { name: "Unpublish" }).click();
-  await expect(
-    panel.getByRole("button", { name: "First draft" }),
-  ).toBeVisible();
+  await expect(panel.getByText(/Live · updated/)).toBeVisible();
+
+  // Unpublished, it has no live version, so it opens to edit.
+  await panel.getByRole("button", { name: "History" }).click();
+  await page.getByRole("button", { name: "Unpublish" }).click();
+  await expect(panel.getByText("· not published yet")).toBeVisible();
+  await expect(frame).toHaveAttribute("src", /host=dev--/);
   expect(changes).toEqual(["publish a", "unpublish"]);
 
-  // Unpublished changes publish in a Turn, so the button asks Junior.
+  // Publishing the draft asks Junior, which builds it in a Turn.
   const send = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
       response.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
   );
-  await panel
-    .getByRole("button", { name: "Back to unpublished changes" })
-    .click();
-  await expect(frame).toHaveAttribute("src", /host=dev--/);
   await panel.getByRole("button", { name: "Publish", exact: true }).click();
   const body: { message?: string } = (await send).request().postDataJSON();
   expect(body.message).toBe(`Publish the latest changes of artifact ${slug}.`);
   await expect(
     panel.getByRole("button", { name: "Publishing…" }),
   ).toBeDisabled();
+});
+
+test("a frame that cannot sign in offers a new tab", async ({
+  page,
+  dashboard,
+}) => {
+  const origin = "https://dev--ingest-latency-a1b2.junior-artifacts.dev";
+  await page.route(
+    (url) => url.pathname === "/_junior/artifacts/open",
+    (route) =>
+      // A routed redirect skips the routes, so the page moves itself.
+      route.fulfill({
+        body: `<script>location.replace("${origin}/")</script>`,
+        contentType: "text/html",
+      }),
+  );
+  // Stands in for the sign-in check page of a browser that dropped the
+  // artifact host's cookie.
+  await page.route(
+    (url) => url.origin === origin,
+    (route) =>
+      route.fulfill({
+        body: `<script>parent.postMessage({ type: "${ARTIFACT_SIGN_IN_BLOCKED_MESSAGE}" }, "*")</script>`,
+        contentType: "text/html",
+      }),
+  );
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByText("Open the preview in a new tab")).toBeVisible();
+  await expect(
+    panel.getByRole("status").getByRole("link", { name: "Open in a new tab" }),
+  ).toHaveAttribute("href", `${origin}/`);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toHaveCount(0);
 });

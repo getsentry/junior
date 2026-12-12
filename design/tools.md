@@ -51,6 +51,9 @@ returns a result that shows the model its next step.
 - Code adds the attribution, not the model. A `via` footer on the text that
   Junior writes is one way, and a provider's own author field is another.
 - A write with no Work owner names nobody. Junior never guesses one.
+- A skill may list the catalog tools that it calls. Loading the skill
+  returns their schemas, so the model does not search for them. The list
+  grants no tool: a tool that the Turn cannot call stays out.
 
 ## Gaps
 

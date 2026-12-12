@@ -398,7 +398,7 @@ function ReplyFooter(props: {
         }
         conversation={props.conversation}
         ref={composerRef}
-        label="Continue this conversation"
+        label="Continue this thread"
         placeholder={props.placeholder}
         submitLabel="Send"
         onFocus={onComposerFocus}

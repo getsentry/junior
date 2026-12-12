@@ -73,7 +73,7 @@ function TitleField(props: {
       }}
     >
       <Input
-        aria-label="Conversation title"
+        aria-label="Thread title"
         // The visible copy takes focus; a hidden one cannot.
         autoFocus
         className={cn(

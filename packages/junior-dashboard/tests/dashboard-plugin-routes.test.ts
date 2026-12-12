@@ -1,5 +1,11 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
+import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
+import {
+  exchangeAuthorizationCode,
+  issueAuthorizationCode,
+} from "@/api/mcp/oauth/grants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { findUserByEmail, setUserAdminFromSql } from "@/chat/plugins/viewer";
@@ -19,6 +25,30 @@ let appContext: AppContext;
 beforeEach(() => {
   appContext = createTestAppContext();
 });
+
+/** Issue an OAuth access token to the iOS app for one resource. */
+async function issueOAuthToken(resource: string, scope: string) {
+  const verifier = randomBytes(32).toString("base64url");
+  const redirectUri = JUNIOR_IOS_CLIENT.redirectUris[0]!;
+  const code = await issueAuthorizationCode({
+    clientId: JUNIOR_IOS_CLIENT.clientId,
+    codeChallenge: createHash("sha256").update(verifier).digest("base64url"),
+    email: "person@sentry.io",
+    redirectUri,
+    resource,
+    scope,
+    state: appContext.state,
+  });
+  const result = await exchangeAuthorizationCode({
+    clientId: JUNIOR_IOS_CLIENT.clientId,
+    code,
+    codeVerifier: verifier,
+    redirectUri,
+    state: appContext.state,
+  });
+  if (!result.ok) throw new Error(result.description);
+  return result.tokens.access_token;
+}
 
 function notesRoutes() {
   const app = new Hono();
@@ -162,15 +192,20 @@ describe("dashboard plugin routes", () => {
     });
   });
 
-  it("rejects personal bearer token writes before plugin dispatch", async () => {
+  it("lets a REST API OAuth token write, and rejects other bearer writes, before plugin dispatch", async () => {
     const { token } = await createPersonalToken(appContext, {
       email: "person@sentry.io",
       name: "CLI",
     });
-    let dispatched = false;
+    const apiToken = await issueOAuthToken("http://localhost/api", "api");
+    const mcpToken = await issueOAuthToken(
+      "http://localhost/api/mcp",
+      "conversations:read",
+    );
+    let dispatched = 0;
     const pluginApp = new Hono();
     pluginApp.delete("/memories/:id", (c) => {
-      dispatched = true;
+      dispatched += 1;
       return c.body(null, 204);
     });
     const app = createDashboardApp({
@@ -186,19 +221,25 @@ describe("dashboard plugin routes", () => {
         },
       ],
     });
+    const remove = (bearer: string) =>
+      app.fetch(
+        new Request("http://localhost/api/plugins/notes/memories/memory-1", {
+          headers: { authorization: `Bearer ${bearer}` },
+          method: "DELETE",
+        }),
+      );
 
-    const response = await app.fetch(
-      new Request("http://localhost/api/plugins/notes/memories/memory-1", {
-        headers: { authorization: `Bearer ${token}` },
-        method: "DELETE",
-      }),
-    );
-    expect(response.status).toBe(401);
+    const personal = await remove(token);
+    const mcp = await remove(mcpToken);
+    expect(personal.status).toBe(401);
+    expect(mcp.status).toBe(401);
     // Authenticating a token records its use, so the token was never read.
     expect(
       await listPersonalTokens(appContext, "person@sentry.io"),
     ).toMatchObject([{ lastUsedAt: null }]);
-    expect(dispatched).toBe(false);
+    expect(dispatched).toBe(0);
+    expect((await remove(apiToken)).status).toBe(204);
+    expect(dispatched).toBe(1);
   });
 
   it("passes sanitized auth context to plugin API route apps", async () => {

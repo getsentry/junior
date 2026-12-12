@@ -275,7 +275,7 @@ export function ThreadOutline(props: {
         // `ChatLayout` hides the scrollbar beside this attribute.
         data-replaces-scrollbar={replacesScrollbar ? "" : undefined}
         activeIndex={activeIndex}
-        aria-label="Conversation outline"
+        aria-label="Thread outline"
         // From `md`, the transcript has side padding that holds the rail, so
         // it shows beside narrow transcripts too.
         className={cn(

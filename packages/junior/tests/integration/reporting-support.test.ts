@@ -128,9 +128,9 @@ describe("reporting support", () => {
     expect(serialized).not.toContain(testCase.title);
     expect(summary).toMatchObject({
       threadId: testCase.conversationId,
-      channelName: "Private Conversation",
+      channelName: "Private Thread",
       channelNameRedacted: true,
-      displayTitle: "Private Conversation",
+      displayTitle: "Private Thread",
     });
   });
 });

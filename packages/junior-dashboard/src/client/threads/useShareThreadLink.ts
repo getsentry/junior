@@ -23,7 +23,7 @@ export function useShareThreadLink(threadId: string) {
           : "Share";
   const feedback =
     status === "copied"
-      ? "Conversation link copied. Access has not changed."
+      ? "Thread link copied. Access has not changed."
       : status === "copy-failed"
         ? "Could not copy the link. Try again or copy it from the address bar."
         : status === "share-failed"

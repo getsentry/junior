@@ -22,7 +22,7 @@ import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { createThreadTurnWorker } from "@/chat/task-execution/thread-turn";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import { runNextPausedTurn } from "@/chat/task-execution/paused-turn";
-import { createSlackConversationWorker } from "@/chat/task-execution/slack-work";
+import { createSlackThreadWorker } from "@/chat/task-execution/slack-work";
 import { appendInboundMessage } from "@/chat/task-execution/store";
 import { consumeThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
@@ -201,7 +201,7 @@ describe("conversation work telemetry", () => {
     await consumeThreadQueueMessage(testApp(), queue.takeMessage(), {
       messageId: "msg_1",
       queue,
-      run: createSlackConversationWorker(testApp(), {
+      run: createSlackThreadWorker(testApp(), {
         getSlackAdapter: () => adapter,
         runNextPausedTurn: async () => false,
         runtime: {

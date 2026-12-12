@@ -257,7 +257,7 @@ describe("agentMessageConversationTitle", () => {
         { events: [subagent({ title: "Review it" })] },
         { threadId: "root-9", to: "root-9" },
       ),
-    ).toBe("Conversation");
+    ).toBe("Thread");
   });
 
   it("names a refused message by the target that it used", () => {
@@ -273,6 +273,6 @@ describe("agentMessageConversationTitle", () => {
         { events: [] },
         { delivery: "refused", to: "slack:C123:1700000000.000100" },
       ),
-    ).toBe("Conversation");
+    ).toBe("Thread");
   });
 });

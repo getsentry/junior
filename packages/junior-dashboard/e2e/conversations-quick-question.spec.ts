@@ -251,7 +251,7 @@ test("a quick question finds this workspace's people, and closing it shows detai
     `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
   );
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   await expect(details).toBeVisible();
   await expect(
@@ -300,7 +300,7 @@ test("quotes selected reply text in the message box", async ({
   ).toBeVisible();
   const respond = page.getByRole("button", { name: "Respond", exact: true });
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
 
   // One word is enough: people ask what a term means.
@@ -395,7 +395,7 @@ test.describe("on a touch screen", () => {
     );
     await respond.tap();
     await expect(
-      page.getByRole("textbox", { name: "Continue this conversation" }),
+      page.getByRole("textbox", { name: "Continue this thread" }),
     ).toHaveText(`> ${quote}\n\n`, { useInnerText: true });
     await readSaved;
   });

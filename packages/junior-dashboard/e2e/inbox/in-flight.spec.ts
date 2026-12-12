@@ -21,7 +21,7 @@ test.describe("new UI", () => {
     // A pin from a row joins In flight.
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await list.getByRole("link", { name: /^Roll out payments-v42/ }).hover();
     await list

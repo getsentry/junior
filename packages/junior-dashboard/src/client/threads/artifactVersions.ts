@@ -90,6 +90,8 @@ export function useArtifactVersions(conversationId: string, slug: string) {
   return {
     busy: change.isPending || askedAt !== undefined,
     canUnpublish: query.data?.canUnpublish ?? false,
+    // A failed read counts as loaded, so the panel can still edit.
+    loaded: !query.isPending,
     publish: (commitSha: string) => change.mutate(commitSha),
     publishChanges,
     unpublish: () => change.mutate(null),

@@ -438,7 +438,7 @@ function readEventPage(
       (after && page.nextCursor === after) ||
       (before && page.previousCursor === before)
     ) {
-      throw new Error("Conversation history cursor did not advance");
+      throw new Error("Thread history cursor did not advance");
     }
     return page;
   });

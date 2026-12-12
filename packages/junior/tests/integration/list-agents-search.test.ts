@@ -13,7 +13,7 @@ import {
 } from "@/chat/plugins/model";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
+import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";
 import { slackSpawnInput } from "../fixtures/child-agents";
@@ -218,7 +218,7 @@ describe("listAgents query", () => {
     });
 
     const tool = createListAgentsTool(configured, {
-      channels: createSlackConversationSearchChannelPort(configured, teamId),
+      channels: createSlackThreadSearchChannelPort(configured, teamId),
       conversationId: "slack:CREQUEST:1700000000.900000",
     });
     expect(tool.inputSchema["properties"]).toHaveProperty("channel_id");
@@ -267,10 +267,7 @@ describe("listAgents query", () => {
       }),
     });
     const toolWithoutDashboard = createListAgentsTool(withoutDashboard, {
-      channels: createSlackConversationSearchChannelPort(
-        withoutDashboard,
-        teamId,
-      ),
+      channels: createSlackThreadSearchChannelPort(withoutDashboard, teamId),
       conversationId: "slack:CREQUEST:1700000000.900000",
     });
     const resultWithThreadUrl = await executeTool(toolWithoutDashboard, {
