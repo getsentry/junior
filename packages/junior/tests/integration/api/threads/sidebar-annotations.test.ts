@@ -51,10 +51,10 @@ describe("conversation list sidebar annotations", () => {
               description: "GitHub sidebar test plugin",
             },
             hooks: {
-              conversationSidebar(ctx) {
+              threadSidebar(ctx) {
                 return {
-                  annotationsByConversationId: Object.fromEntries(
-                    Object.keys(ctx.annotationsByConversationId).map(
+                  annotationsByThreadId: Object.fromEntries(
+                    Object.keys(ctx.annotationsByThreadId).map(
                       (conversationId) => [
                         conversationId,
                         [

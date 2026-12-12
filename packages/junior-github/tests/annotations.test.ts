@@ -1,5 +1,5 @@
 import {
-  conversationSidebarAnnotationSchema,
+  threadSidebarAnnotationSchema,
   type LiveAnnotation,
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
@@ -81,7 +81,7 @@ describe("GitHub conversation sidebar", () => {
       },
     ]);
     expect(() =>
-      conversationSidebarAnnotationSchema.array().parse(sidebar),
+      threadSidebarAnnotationSchema.array().parse(sidebar),
     ).not.toThrow();
   });
 

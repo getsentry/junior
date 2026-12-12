@@ -185,7 +185,7 @@ describe("Lead API", () => {
     expect(await feedIds("?q=Release")).toEqual([leadId]);
     // A repository's search has no membership, so it leaves the Lead out.
     await recordCodeChange(testApp().sql.db(), "github", {
-      conversationIds: [leadId],
+      threadIds: [leadId],
       number: 1,
       openedAt: new Date(nowMs),
       providerId: "lead-api-lists-change",

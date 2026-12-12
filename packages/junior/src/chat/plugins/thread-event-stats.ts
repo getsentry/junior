@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import {
   isPluginModelCostEventName,
-  type PluginConversationEventCostDay,
-  type PluginConversationEventStats,
+  type PluginThreadEventCostDay,
+  type PluginThreadEventStats,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
@@ -113,7 +113,7 @@ async function readCostBuckets(
     start: Date;
     unit: BucketUnit;
   },
-): Promise<PluginConversationEventCostDay[]> {
+): Promise<PluginThreadEventCostDay[]> {
   const { count, eventName, namespace, unit } = args;
   const startMs = args.start.getTime();
   const buckets = Array.from({ length: count }, (_, index) =>
@@ -154,7 +154,7 @@ async function readCostBuckets(
       costUsd: value?.costUsd ?? 0,
       date,
       events: value?.events ?? 0,
-    } satisfies PluginConversationEventCostDay;
+    } satisfies PluginThreadEventCostDay;
   });
   await setStateValues(
     state,
@@ -175,7 +175,7 @@ function registeredEventName(
 ): string {
   if (
     !isPluginModelCostEventName(eventName) &&
-    !plugin.conversationEvents?.some(
+    !plugin.threadEvents?.some(
       (definition) => definition.eventName === eventName,
     )
   ) {
@@ -191,7 +191,7 @@ export function createPluginThreadEventStats(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   now: () => number = Date.now,
-): PluginConversationEventStats {
+): PluginThreadEventStats {
   return {
     async costsByHour(input) {
       const nowMs = now();

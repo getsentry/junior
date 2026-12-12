@@ -28,6 +28,10 @@ export {
   artifactPreviewStartSchema,
   artifactPreviewStatusSchema,
 } from "../artifacts/preview-schema";
+export {
+  artifactPublishedSchema,
+  artifactVersionsSchema,
+} from "../artifacts/version-schema";
 export type {
   UserInputAnswer,
   UserInputField,

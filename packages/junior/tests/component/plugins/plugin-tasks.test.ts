@@ -242,7 +242,7 @@ describe("plugin background tasks", () => {
 
     expect(loadedRuns).toEqual([
       expect.objectContaining({
-        conversationId: runConversationId,
+        threadId: runConversationId,
         destination: runDestination,
         runId: runSessionId,
         // Exposed from the full-run provenance: the single instruction author.
@@ -683,7 +683,7 @@ describe("plugin background tasks", () => {
     expect(loadedRuns[0]).not.toHaveProperty("actor");
     expect(loadedRuns[0]).toMatchObject({
       actors: [],
-      conversationId: runConversationId,
+      threadId: runConversationId,
       runId: runSessionId,
       transcript: [
         {

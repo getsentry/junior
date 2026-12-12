@@ -168,7 +168,7 @@ describe("conversation auto-archive API", () => {
           },
           hooks: {
             unfinishedWork: () => ({
-              assignedConversationIds: [
+              assignedThreadIds: [
                 doneId,
                 unfinishedId,
                 optedOutId,
@@ -178,8 +178,8 @@ describe("conversation auto-archive API", () => {
                 `${childDoneId}:child`,
                 `${childOpenId}:child`,
               ],
-              conversationIds: [unfinishedId, `${childOpenId}:child`],
-              finishedWorkAtByConversationId: {
+              threadIds: [unfinishedId, `${childOpenId}:child`],
+              finishedWorkAtByThreadId: {
                 [`${childDoneId}:child`]: finishedAt,
                 [busyChildId]: finishedAt,
                 [pinnedId]: finishedAt,
@@ -441,9 +441,9 @@ describe("conversation auto-archive API", () => {
           },
           hooks: {
             unfinishedWork: () => ({
-              assignedConversationIds: ids,
-              conversationIds: [unfinishedId],
-              finishedWorkAtByConversationId: {
+              assignedThreadIds: ids,
+              threadIds: [unfinishedId],
+              finishedWorkAtByThreadId: {
                 [doneId]: finishedAt,
                 [optedOutId]: finishedAt,
                 [waitingId]: finishedAt,

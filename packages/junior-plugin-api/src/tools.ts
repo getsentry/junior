@@ -11,7 +11,7 @@ import type {
 import type { PluginCredentialSubject } from "./credentials";
 import type { PluginAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
-import type { RelatedWorkConversation } from "./related-work";
+import type { RelatedWorkThread } from "./related-work";
 import {
   annotatedObjectSchema,
   type ObjectSubject,
@@ -133,7 +133,7 @@ export interface PluginEgress {
   }): Promise<Response>;
 }
 
-/** Public images that a plugin tool publishes for the conversation. */
+/** Public images that a plugin tool publishes for the Thread. */
 export interface PluginPublicImages {
   /**
    * Publish image bytes at a public HTTPS URL that anyone with the URL can
@@ -145,7 +145,7 @@ export interface PluginPublicImages {
     /** ISO time when the URL stops serving. Absent when it does not expire. */
     expiresAt?: string;
   }>;
-  /** Stop serving an image that this conversation published, by its URL. */
+  /** Stop serving an image that this Thread published, by its URL. */
   unpublishImage(url: string): Promise<void>;
 }
 
@@ -327,8 +327,8 @@ export interface AfterToolExecuteHookContext extends PluginContext {
 export interface BeforeMcpToolHookContext extends PluginContext {
   /** The configured name of the agent, such as `Junior`. */
   agentName: string;
-  /** Dashboard link to this conversation, when the dashboard is enabled. */
-  conversationLink?: { url: string };
+  /** Dashboard link to this Thread, when the dashboard is enabled. */
+  threadLink?: { url: string };
   /** Resolve whose work this Turn does, as in tool registration. */
   resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
   tool: {
@@ -342,15 +342,15 @@ export interface BeforeMcpToolHookContext extends PluginContext {
  * Context for post-success MCP tool processing.
  *
  * Runs after a hosted MCP tool succeeds on the model-facing path. Use for
- * junior-owned side effects such as conversation annotations without replacing
+ * junior-owned side effects such as Thread annotations without replacing
  * the provider tool contract.
  */
 export interface AfterMcpToolHookContext extends PluginContext {
   /**
-   * Opaque Junior conversation/session identity for this turn.
+   * Opaque Junior Thread identity for this turn.
    * Interactive Slack turns use `slack:{channelId}:{threadTs}`.
    */
-  conversationId?: string;
+  threadId?: string;
   annotations?: PluginAnnotations;
   result: {
     /** Provider content before model-facing truncation. */
@@ -478,8 +478,8 @@ export interface GuardianContext {
   egress: PluginEgress;
   /** This plugin's code changes in Junior's records. */
   codeChanges: Pick<PluginCodeChanges, "list">;
-  /** The Conversations of the work that makes the call. */
-  conversationIds(): Promise<string[]>;
+  /** The Threads of the work that makes the call. */
+  threadIds(): Promise<string[]>;
 }
 
 /** What a plugin tells Guardian about one call. */
@@ -533,7 +533,7 @@ export interface PluginToolDefinition<
   /**
    * Only core registrations may set it: `approve` runs the tool with no
    * Guardian review, for a core tool whose effects stay in the current
-   * Conversation. Every app plugin tool is reviewed (`review-by-default`).
+   * Thread. Every app plugin tool is reviewed (`review-by-default`).
    */
   approvalMode?: "approve";
   description: string;
@@ -783,7 +783,7 @@ export function definePluginTool<
 
 export interface SlackToolRegistrationHookContext {
   /**
-   * What Slack tools can do in the Conversation Location.
+   * What Slack tools can do in the Thread Location.
    * Computed from Location, not from Source or Destination.
    */
   channelCapabilities: {
@@ -800,7 +800,7 @@ export interface SlackToolRegistrationHookContext {
 export interface PluginEventToolContext {
   /** Whether this invocation can create a working watch. */
   canSubscribe: boolean;
-  /** Create a temporary watch for the current conversation. */
+  /** Create a temporary watch for the current Thread. */
   subscribe(input: {
     events: string[];
     intent: string;
@@ -819,7 +819,7 @@ export interface PluginEventToolContext {
     match?: EventMatch;
     /**
      * Event types, from `events`, that this Watch delivers quietly: core
-     * saves each one as a Conversation note and starts no Turn. Use it for
+     * saves each one as a Thread note and starts no Turn. Use it for
      * outcomes that a later Turn must know but that need no action. A child
      * agent's Watch starts a Turn for them, so its parent hears.
      */
@@ -840,27 +840,27 @@ export interface PluginWorkspaceToolContext {
   }): Promise<string[]>;
 }
 
-/** One Conversation that the current Conversation may find. */
-export interface PluginConversationMatch {
-  conversationId: string;
-  /** Root of a child agent. Missing for a root Conversation. */
-  rootConversationId?: string;
-  /** Its Conversation status. See `design/thread-status.md`. */
+/** One Thread that the current Thread may find. */
+export interface PluginThreadMatch {
+  threadId: string;
+  /** Root of a child agent. Missing for a root Thread. */
+  rootThreadId?: string;
+  /** Its Thread status. See `design/thread-status.md`. */
   status: "working" | "needs_input" | "failed" | "stopped" | "idle" | "done";
-  /** Conversation summary, when it has one. */
+  /** Thread summary, when it has one. */
   summary?: string;
   title?: string;
   /** ISO time of the latest activity. */
   updatedAt: string;
 }
 
-export interface PluginConversationToolContext {
+export interface PluginThreadToolContext {
   /**
-   * Find other Conversations that have an Annotation of one object of this
+   * Find other Threads that have an Annotation of one object of this
    * plugin, by its subject, so a renamed object still matches. A root does
    * not match for the Annotation of its child agent. Core applies the
-   * Conversation access rules, and leaves out archived Conversations and
-   * the current tree. Working Conversations (pending, running, paused)
+   * Thread access rules, and leaves out archived Threads and
+   * the current tree. Working Threads (pending, running, paused)
    * first, then newest activity.
    */
   search(input: {
@@ -868,17 +868,17 @@ export interface PluginConversationToolContext {
     subject: ObjectSubject;
     /** The object's link, to also match a card saved without its subject. */
     url?: string;
-  }): Promise<PluginConversationMatch[]>;
+  }): Promise<PluginThreadMatch[]>;
   /**
    * Find the related work for `query`, in the shape that a person's first
-   * request gets: at most three open Conversations, best match first. With
+   * request gets: at most three open Threads, best match first. With
    * `repository`, only their code changes there. Core applies the access
    * rules and leaves out the current tree. None when search models fail.
    */
   findRelated(input: {
     query: string;
     repository?: string;
-  }): Promise<RelatedWorkConversation[]>;
+  }): Promise<RelatedWorkThread[]>;
 }
 
 /**
@@ -914,25 +914,25 @@ export type PluginLinkedHandleLookup =
 
 interface BaseToolRegistrationHookContext extends PluginContext {
   /**
-   * Opaque Junior conversation/session identity for this turn.
+   * Opaque Junior Thread identity for this turn.
    * Interactive Slack turns use `slack:{channelId}:{threadTs}`.
    * Scheduled/web turns use an internal id such as `agent-dispatch:{id}`.
    * Do not parse as Slack unless the value starts with `slack:`.
    */
-  conversationId?: string;
+  threadId?: string;
   annotations?: PluginAnnotations;
-  /** Other Conversations. Set only when the turn has a `conversationId`. */
-  conversations?: PluginConversationToolContext;
+  /** Other Threads. Set only when the turn has a `threadId`. */
+  threads?: PluginThreadToolContext;
   /**
    * Resolve whose work this Turn does: the person who runs it, else the
-   * person who started its root Conversation, else the system record that
+   * person who started its root Thread, else the system record that
    * started the root. Returns nothing when nobody did.
    */
   resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
   /** The plugin's code changes in Junior's code records. */
   codeChanges: PluginCodeChanges;
-  /** Host-owned dashboard link to this conversation, when the dashboard is enabled. */
-  conversationLink?: { url: string };
+  /** Host-owned dashboard link to this Thread, when the dashboard is enabled. */
+  threadLink?: { url: string };
   /** Absent when the install has no attachment storage or public base URL. */
   publicImages?: PluginPublicImages;
   /** Decision model for narrow choices, such as checks on text a tool writes. */
@@ -977,6 +977,6 @@ interface BaseToolRegistrationHookContext extends PluginContext {
 
 export type ToolRegistrationHookContext = BaseToolRegistrationHookContext &
   InvocationContext & {
-    /** Slack tool details when the Conversation has a Slack Location. */
+    /** Slack tool details when the Thread has a Slack Location. */
     slack?: SlackToolRegistrationHookContext;
   };

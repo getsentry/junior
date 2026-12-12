@@ -52,7 +52,7 @@ export async function runPluginInboxItemAction(
     ...basePluginContext(app, plugin),
     action: args.action,
     codeChanges: createPluginCodeChanges(app, pluginName),
-    conversationId,
+    threadId: conversationId,
     subject: {
       id: item.subject.id,
       kind: item.subject.kind.slice(pluginName.length + 1),
@@ -61,7 +61,7 @@ export async function runPluginInboxItemAction(
     itemId: item.id,
     nowMs: args.nowMs,
     inboxItems: {
-      forConversation: (conversationId) =>
+      forThread: (conversationId) =>
         createPluginInboxItems(app, {
           conversationId,
           plugin: pluginName,

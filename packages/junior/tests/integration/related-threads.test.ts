@@ -92,7 +92,7 @@ describe("related conversations", () => {
       );
     // The root opened a pull request for the Thread's work.
     await recordCodeChange(testApp().sql.db(), "github", {
-      conversationIds: [INBOX_THREAD_ID],
+      threadIds: [INBOX_THREAD_ID],
       number: 5401,
       openedAt: new Date(),
       providerId: "5401",

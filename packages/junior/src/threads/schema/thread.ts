@@ -17,9 +17,9 @@ import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { threadChildAgentTotalsSchema } from "@/api/schema/child-agent-totals";
 import {
-  conversationSidebarAnnotationSchema,
+  threadSidebarAnnotationSchema,
   liveAnnotationSchema,
-  conversationEventPresentationSchema,
+  threadEventPresentationSchema,
 } from "@sentry/junior-plugin-api";
 import { objectPreviewImageSchema } from "@/api/schema/object-preview-image";
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
@@ -282,7 +282,7 @@ export const threadSummaryReportSchema = z
      * Plugin-selected annotations for the compact conversation row. The feed
      * sends only these; the detail also sends the full `annotations`.
      */
-    sidebarAnnotations: z.array(conversationSidebarAnnotationSchema).optional(),
+    sidebarAnnotations: z.array(threadSidebarAnnotationSchema).optional(),
     assignedWork: z.boolean().optional(),
     finishedWorkAt: z.string().datetime().optional(),
     /**
@@ -566,7 +566,7 @@ const threadReportStructuredEventDataSchema = z
     name: z.string().min(1),
     version: z.number().int().positive(),
     turnId: z.string().min(1).optional(),
-    presentation: conversationEventPresentationSchema,
+    presentation: threadEventPresentationSchema,
   })
   .strict();
 

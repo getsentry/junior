@@ -1,5 +1,5 @@
 import type {
-  PluginConversationEventCostDay,
+  PluginThreadEventCostDay,
   PluginOperationalReportContent,
 } from "@sentry/junior-plugin-api";
 import { and, gt, gte, isNull, lt, or, sql } from "drizzle-orm";
@@ -82,7 +82,7 @@ function formatUsd(value: number): string {
 /** Build aggregate memory storage and indexing diagnostics for the System page. */
 export async function buildMemoryOperationalReport(args: {
   db: MemoryDb;
-  extractionDays: Promise<PluginConversationEventCostDay[]>;
+  extractionDays: Promise<PluginThreadEventCostDay[]>;
   nowMs: number;
 }): Promise<PluginOperationalReportContent> {
   const active = and(

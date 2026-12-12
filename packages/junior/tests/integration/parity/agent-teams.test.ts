@@ -97,7 +97,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       const [result] = rootResults(prompts, 1);
       const child = JSON.parse(result!).conversation_id;
       expect(promptWith(prompts, "TASK-QUIET")).toBeDefined();
-      const ran = new Set(runs.map((each) => each.conversationId));
+      const ran = new Set(runs.map((each) => each.threadId));
       expect(ran).toEqual(new Set([fixture.conversationId(THREAD_TS)]));
       expect(ran).not.toContain(child);
     });

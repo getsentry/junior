@@ -76,7 +76,7 @@ export function createIdentityDispatcher(
     );
     const { threadId } = accepted;
     return {
-      conversationId: threadId,
+      threadId,
       status: accepted.status === "duplicate" ? "already_exists" : "created",
     };
   };

@@ -1,5 +1,5 @@
 import {
-  conversationAnnotationInputSchema,
+  threadAnnotationInputSchema,
   objectAnnotationSchema,
   objectFactFields,
   objectPresentation,
@@ -15,13 +15,13 @@ describe("conversation annotations", () => {
     };
 
     expect(() =>
-      conversationAnnotationInputSchema.parse({
+      threadAnnotationInputSchema.parse({
         ...annotation,
         url: "javascript:alert(1)",
       }),
     ).toThrow("URL must use HTTP or HTTPS.");
     expect(
-      conversationAnnotationInputSchema.parse({
+      threadAnnotationInputSchema.parse({
         ...annotation,
         url: "https://github.com/getsentry/junior/pull/1081",
       }),

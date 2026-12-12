@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import {
   eventTriggerProblems,
   normalizeEventIdentifier,
-  type PluginConversationWatches,
+  type PluginThreadWatches,
   type PluginEventToolContext,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
@@ -102,7 +102,7 @@ export function createPluginThreadWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,
-): PluginConversationWatches {
+): PluginThreadWatches {
   return {
     ...createPluginWatches(app, plugin, conversationId),
     async watching({ eventType, identifier }) {

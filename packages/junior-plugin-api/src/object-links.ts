@@ -239,7 +239,7 @@ export interface ObjectLinkContext extends PluginContext {
   /**
    * True when a page load or a poll reads the card. Read only your cache,
    * such as objects that webhooks keep: `egress`, `viewerEgress`, and
-   * `viewerMcp` throw. The viewer can read the Conversation or Inbox item
+   * `viewerMcp` throw. The viewer can read the Thread or Inbox item
    * of the link, so show the stored card with no access check.
    * Junior calls only link types that set `cacheOnlyReads`.
    */

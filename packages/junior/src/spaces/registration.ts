@@ -52,11 +52,11 @@ export function spaceInstructionsRegistration(
     },
     hooks: {
       async userPrompt(ctx) {
-        if (!ctx.conversationId) return undefined;
+        if (!ctx.threadId) return undefined;
         const sent = ctx.historyMessages
           ? latestSentInstructions(ctx.historyMessages())
           : undefined;
-        const space = await readThreadSpace(app, ctx.conversationId);
+        const space = await readThreadSpace(app, ctx.threadId);
         const instructions = space?.instructions ?? null;
         if (instructions === null)
           return sent ? [{ text: REMOVED }] : undefined;

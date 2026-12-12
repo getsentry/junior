@@ -7,7 +7,7 @@
  */
 import type {
   EventPublisher,
-  PluginConversationWatches,
+  PluginThreadWatches,
   PluginLogger,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -47,7 +47,7 @@ export async function resumeGitHubConflictFixes(args: {
   /** The Watch that Junior makes for its pull requests, if the app has one. */
   subscription: GitHubPullRequestSubscriptionConfig | undefined;
   /** Watches of the item's Conversation. */
-  watches: PluginConversationWatches;
+  watches: PluginThreadWatches;
 }): Promise<void> {
   const t = juniorGitHubPullRequests;
   const pullRequest = eq(t.pullRequestId, args.pullRequestId);

@@ -116,7 +116,7 @@ export const objectFactsSchema = z.discriminatedUnion("type", [
     when: text.optional(),
     attendees: z.array(text).max(5).optional(),
   }),
-  // Conversations: only what the viewer may read. Never copy Messages.
+  // Threads: only what the viewer may read. Never copy Messages.
   z.strictObject({
     type: z.literal("conversation"),
     summary: summary.optional(),

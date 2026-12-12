@@ -72,7 +72,7 @@ async function anaChange(
   },
 ) {
   await recordCodeChange(app.sql.db(), "github", {
-    conversationIds: ["slack:CPUB:1.000001"],
+    threadIds: ["slack:CPUB:1.000001"],
     ...(args.mergedAtMs ? { mergedAt: new Date(args.mergedAtMs) } : undefined),
     number: args.number,
     openedAt: new Date(args.openedAtMs),

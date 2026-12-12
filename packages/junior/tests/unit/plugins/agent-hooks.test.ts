@@ -2253,7 +2253,7 @@ describe("getPluginTools channel resolution", () => {
       workspace: {} as any,
     });
 
-    expect(ctx.conversationId).toBe("slack:DDM:1780479160.406339");
+    expect(ctx.threadId).toBe("slack:DDM:1780479160.406339");
   });
 
   it("exposes db to plugin hooks", () => {
@@ -2277,7 +2277,7 @@ describe("getPluginTools channel resolution", () => {
     });
     const ctx = capturePluginContext(undefined, configured.config);
     expect(ctx.slack).toBeUndefined();
-    expect(ctx.conversationLink).toEqual({
+    expect(ctx.threadLink).toEqual({
       url: `https://junior.example.com/conversations/${encodeURIComponent(LOCAL_DESTINATION.conversationId)}`,
     });
   });

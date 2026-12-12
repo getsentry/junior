@@ -382,7 +382,7 @@ describe("merge conflict check after a push to the default branch", () => {
 
   const resume = {
     action: "resume",
-    conversationId: "slack:C1:1.0",
+    threadId: "slack:C1:1.0",
     itemId: "item-1",
     subject: { id: "9460", kind: "merge_conflict" },
     nowMs: pushedAt + day + hour,
@@ -711,7 +711,7 @@ describe("merge conflict check after a push to the default branch", () => {
     // No pull request with the item's id was opened in this Conversation,
     // so the Resume starts no fix. Core closed the item already.
     const published = conflicts().length;
-    await h.act({ ...resume, conversationId: "slack:C9:9.0" });
+    await h.act({ ...resume, threadId: "slack:C9:9.0" });
     expect(conflicts()).toHaveLength(published);
     await checkAt(pushedAt + day + hour + 10 * minute, "1");
     expect(h.notices).toHaveLength(2);

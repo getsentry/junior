@@ -62,8 +62,8 @@ export async function addRequestFooter(
   const field = bodyField(ctx.tool.name, args);
   if (!field) return;
   const label = ownerLabel(await ctx.resolveWorkOwner());
-  const link = ctx.conversationLink
-    ? `[View Session](${ctx.conversationLink.url})`
+  const link = ctx.threadLink
+    ? `[View Session](${ctx.threadLink.url})`
     : undefined;
   const action = `Action taken by ${ctx.agentName}${label ? ` via ${label}` : ""}`;
   const line = [action, link].filter(Boolean).join(" · ");

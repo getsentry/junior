@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type {
-  PluginConversationMatch,
-  PluginConversationToolContext,
+  PluginThreadMatch,
+  PluginThreadToolContext,
   PluginEmbedder,
   PluginReranker,
 } from "@sentry/junior-plugin-api";
@@ -18,12 +18,12 @@ import { pluginSubjectKind } from "@/inbox/subjects";
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
 
-function toMatch(match: ThreadSearchResult): PluginConversationMatch {
+function toMatch(match: ThreadSearchResult): PluginThreadMatch {
   return {
-    conversationId: match.conversationId,
+    threadId: match.conversationId,
     // Only a child agent has a different root.
     ...(match.rootConversationId !== match.conversationId
-      ? { rootConversationId: match.rootConversationId }
+      ? { rootThreadId: match.rootConversationId }
       : undefined),
     status: match.status,
     ...(match.summary ? { summary: match.summary } : undefined),
@@ -47,7 +47,7 @@ export function createPluginThreads(
     requesterUserId: () => Promise<string | undefined>;
     reranker: PluginReranker;
   },
-): PluginConversationToolContext {
+): PluginThreadToolContext {
   return {
     async findRelated(input) {
       try {

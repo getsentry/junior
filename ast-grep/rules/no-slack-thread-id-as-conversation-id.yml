@@ -22,8 +22,15 @@ utils:
       - pattern: $A.thread?.id
       - pattern: $A?.thread?.id
       - pattern: $A?.thread.id
-      - pattern: $A.threadId
-      - pattern: $A?.threadId
+      # Only the Chat SDK Message and lock name the Slack thread `threadId`.
+      # Elsewhere `threadId` is the Junior Thread id.
+      - pattern: message.threadId
+      - pattern: message?.threadId
+      - pattern: $A.message.threadId
+      - pattern: $A.message?.threadId
+      - pattern: $A?.message?.threadId
+      - pattern: lock.threadId
+      - pattern: $A.lock.threadId
       - pattern: slackThread.id
       - pattern: slackThread?.id
       - pattern: $A.slackThread.id
