@@ -89,7 +89,6 @@ export interface SandboxFileStream {
   /** Exact length of `content`. Any other length fails the write. */
   bytes: number;
   content: ReadableStream<Uint8Array>;
-  mode?: number;
   path: string;
 }
 
@@ -156,7 +155,7 @@ export interface SandboxSession extends SandboxWorkspace {
     }>,
     options?: { signal?: AbortSignal | undefined },
   ): Promise<void>;
-  /** Stream one file to `path` in one request. A failure can leave a part. */
+  /** Stream one file to `path`. A failure can leave part of it. */
   writeFileStream(
     file: SandboxFileStream,
     options?: { signal?: AbortSignal | undefined },

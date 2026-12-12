@@ -123,7 +123,7 @@ async function writeFileStream(
       bytes: file.bytes,
       content: file.content,
       gid: SANDBOX_FILE_OWNER.gid,
-      mode: file.mode ?? 0o644,
+      mode: 0o644,
       path: target.replace(/^\/+/, ""),
       uid: SANDBOX_FILE_OWNER.uid,
     }),

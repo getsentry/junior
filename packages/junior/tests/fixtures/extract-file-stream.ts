@@ -28,7 +28,7 @@ export async function extractFileStream(
           bytes: file.bytes,
           content: file.content,
           gid: process.getgid?.() ?? 0,
-          mode: file.mode ?? 0o644,
+          mode: 0o644,
           path: target.replace(/^\/+/, ""),
           uid: process.getuid?.() ?? 0,
         }),

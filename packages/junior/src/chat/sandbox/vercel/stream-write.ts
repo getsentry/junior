@@ -1,120 +1,136 @@
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import zlib from "node:zlib";
-import { APIError, type Sandbox } from "@vercel/sandbox";
+import type { Sandbox } from "@vercel/sandbox";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
-import { tarFileStream } from "@/chat/sandbox/tar";
 import type { SandboxFileStream } from "@/chat/sandbox/workspace";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 
 type VmSession = ReturnType<Sandbox["currentSession"]>;
 
-/** The request call of the SDK's API client. */
-interface SdkApiClient {
-  request(
-    path: string,
-    params: Omit<RequestInit, "body"> & {
-      body: NodeReadableStream;
-      duplex: "half";
-      retry: { retries: number };
-    },
-  ): Promise<Response>;
-}
+// Vercel rejects a request body above about 4.5 MB with 413
+// FUNCTION_PAYLOAD_TOO_LARGE, so each upload carries one part of this size.
+const PART_BYTES = 4 * 1024 * 1024;
 
-// Workaround: `writeFiles` in `@vercel/sandbox` 4.0.0 loads the whole archive
-// into memory before it sends it, and 5.x streams only a file on the host's
-// disk. So this sends the archive through the session's own API client, which
-// owns auth and token refresh. Remove it when `writeFiles` takes a stream.
-async function sdkApiClient(session: VmSession): Promise<SdkApiClient> {
-  // `ensureClient` is private in the SDK's types.
-  const internal: object = session;
-  const client: unknown =
-    "ensureClient" in internal && typeof internal.ensureClient === "function"
-      ? await internal.ensureClient.call(session)
-      : undefined;
-  if (!isSdkApiClient(client)) {
-    throw new Error(
-      "@vercel/sandbox changed its API client, so files cannot stream to the sandbox.",
-    );
+/**
+ * Split `content` into parts of `PART_BYTES`; only the last can be shorter.
+ * Fails when `content` yields more or fewer than `bytes` bytes.
+ */
+async function* fileParts(
+  content: ReadableStream<Uint8Array>,
+  bytes: number,
+): AsyncGenerator<Buffer> {
+  let total = 0;
+  let emitted = 0;
+  let part = Buffer.allocUnsafe(Math.min(PART_BYTES, bytes));
+  let filled = 0;
+  for await (const chunk of content) {
+    total += chunk.byteLength;
+    if (total > bytes) {
+      throw new Error(
+        `The file streamed more than the ${bytes} bytes it states.`,
+      );
+    }
+    let offset = 0;
+    while (offset < chunk.byteLength) {
+      const take = Math.min(part.length - filled, chunk.byteLength - offset);
+      part.set(chunk.subarray(offset, offset + take), filled);
+      filled += take;
+      offset += take;
+      if (filled === part.length) {
+        yield part;
+        emitted += part.length;
+        part = Buffer.allocUnsafe(Math.min(PART_BYTES, bytes - emitted));
+        filled = 0;
+      }
+    }
   }
-  return client;
+  if (total !== bytes) {
+    throw new Error(`The file streamed ${total} bytes, expected ${bytes}.`);
+  }
 }
 
-function isSdkApiClient(value: unknown): value is SdkApiClient {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "request" in value &&
-    typeof value.request === "function"
-  );
+async function run(
+  session: VmSession,
+  cmd: string,
+  args: string[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const result = await session.runCommand({ cmd, args, signal });
+  if (result.exitCode !== 0) {
+    throw new Error(`${cmd} failed in the sandbox: ${await result.stderr()}`);
+  }
 }
 
 /**
- * Stream one file to a Vercel Sandbox session as one gzip tar upload, the
- * format of the SDK's `writeFiles`. The gzip stores the bytes uncompressed:
- * deflate runs at about 35 MiB/s on files that are already compressed, such
- * as video, which would cap the write speed.
+ * Stream one file to a Vercel Sandbox session. Up to `FAN_OUT_CONCURRENCY`
+ * parts upload at once, and `dd` writes each part at its offset in the file.
+ * So the host holds that many parts, and the sandbox holds the file and that
+ * many parts.
  */
 export async function writeVercelFileStream(
   session: VmSession,
   file: SandboxFileStream,
   signal?: AbortSignal,
 ): Promise<void> {
-  const client = await sdkApiClient(session);
-  const archive = tarFileStream({
-    bytes: file.bytes,
-    content: file.content,
-    gid: 0,
-    mode: file.mode ?? 0o644,
-    path: path.posix
-      .resolve(SANDBOX_WORKSPACE_ROOT, file.path)
-      .replace(/^\/+/, ""),
-    uid: 0,
-  });
-  const gzip = zlib.createGzip({ level: zlib.constants.Z_NO_COMPRESSION });
-  // A packing failure, such as a wrong length, also fails the upload. It is
-  // the cause to report. Each failure path destroys `gzip` with its own error,
-  // so `packError` holds whichever failed first.
-  let packError: unknown;
-  const packing = pipeline(Readable.from(archive), gzip).catch(
-    (error: unknown) => {
-      packError = error;
-    },
-  );
-  const fail = async (error: Error): Promise<never> => {
-    gzip.destroy(error);
-    await packing;
-    throw packError ?? error;
+  const target = path.posix.resolve(SANDBOX_WORKSPACE_ROOT, file.path);
+  const partsDir = `${target}.parts`;
+  const stop = new AbortController();
+  const partSignal = signal
+    ? AbortSignal.any([signal, stop.signal])
+    : stop.signal;
+  const writePart = async (part: Buffer, index: number) => {
+    const partPath = `${partsDir}/${index}`;
+    await session.writeFiles([{ path: partPath, content: part }], {
+      signal: partSignal,
+    });
+    await run(
+      session,
+      "dd",
+      [
+        `if=${partPath}`,
+        `of=${target}`,
+        `bs=${PART_BYTES}`,
+        `seek=${index}`,
+        "conv=notrunc",
+        "status=none",
+      ],
+      partSignal,
+    );
+    await run(session, "rm", ["-f", "--", partPath], partSignal);
   };
-  let response: Response;
+
+  const inFlight = new Set<Promise<void>>();
+  let failure: { error: unknown } | undefined;
   try {
-    response = await client.request(
-      `/v2/sandboxes/sessions/${session.sessionId}/fs/write`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/gzip", "x-cwd": "/" },
-        body: Readable.toWeb(gzip),
-        duplex: "half",
-        // A stream can be read once, so a retry would send an empty body.
-        retry: { retries: 0 },
-        ...(signal ? { signal } : undefined),
-      },
+    await run(session, "mkdir", ["-p", "--", partsDir], signal);
+    await run(
+      session,
+      "truncate",
+      ["-s", `${file.bytes}`, "--", target],
+      signal,
     );
+    let index = 0;
+    for await (const part of fileParts(file.content, file.bytes)) {
+      const write: Promise<void> = writePart(part, index)
+        .catch((error: unknown) => {
+          failure ??= { error };
+          stop.abort();
+        })
+        .finally(() => inFlight.delete(write));
+      inFlight.add(write);
+      index += 1;
+      if (inFlight.size >= FAN_OUT_CONCURRENCY) await Promise.race(inFlight);
+      if (failure) break;
+    }
+    await Promise.all(inFlight);
+    if (failure) throw failure.error;
   } catch (error) {
-    return await fail(
-      error instanceof Error ? error : new Error(String(error)),
-    );
+    stop.abort();
+    await Promise.all(inFlight);
+    // The first failed part is the cause; the aborts it caused are not.
+    throw failure ? failure.error : error;
+  } finally {
+    await session
+      .runCommand({ cmd: "rm", args: ["-rf", "--", partsDir] })
+      .catch(() => undefined);
   }
-  const text = await response.text().catch(() => "");
-  if (!response.ok) {
-    return await fail(
-      new APIError(response, {
-        message: `Failed to write ${file.path}: status ${response.status}`,
-        text,
-      }),
-    );
-  }
-  await packing;
-  if (packError) throw packError;
 }

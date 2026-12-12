@@ -1,11 +1,10 @@
-import { gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { unpackFirstFile } from "@/chat/sandbox/tar";
 import { createTestAppContext } from "../../fixtures/app-context";
 import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
 
 const STARTED_AT = new Date("2026-01-01T00:00:00Z");
 const MIB = 1024 * 1024;
+const TARGET = "/vercel/sandbox/.junior/attachments/a1/clip.mp4";
 
 /** A body that yields `count` one-MiB chunks, each filled with its index. */
 function chunked(count: number): ReadableStream<Uint8Array> {
@@ -18,29 +17,75 @@ function chunked(count: number): ReadableStream<Uint8Array> {
   });
 }
 
-/** A Vercel session whose SDK API client records each request. */
-async function vercelSession(status: number | "unreachable" = 200) {
-  const uploads: Array<{ body: Buffer; init: RequestInit; path: string }> = [];
-  const request = vi.fn(async (path: string, init: RequestInit) => {
-    if (status === "unreachable") throw new Error("connect ECONNREFUSED");
-    uploads.push({
-      body: Buffer.from(await new Response(init.body).arrayBuffer()),
-      init,
-      path,
-    });
-    return new Response(status === 200 ? "{}" : "denied", { status });
-  });
+function expected(count: number): Buffer {
+  return Buffer.concat(
+    Array.from({ length: count }, (_, index) => Buffer.alloc(MIB, index + 1)),
+  );
+}
+
+/** Options of a `dd` command, such as `seek`, by name. */
+function ddOptions(args: string[]): Map<string, string> {
+  return new Map(
+    args.flatMap((arg) => {
+      const [name, value] = arg.split("=");
+      return name && value !== undefined ? [[name, value]] : [];
+    }),
+  );
+}
+
+/**
+ * A Vercel session whose files live in memory. Its commands do what the
+ * stream write runs in the sandbox: mkdir, truncate, dd, and rm.
+ */
+async function vercelSession(options: { failUpload?: number } = {}) {
+  const files = new Map<string, Buffer>();
+  const dirs = new Set<string>();
+  let uploads = 0;
+  let active = 0;
+  let maxActive = 0;
+  const writeFiles = vi.fn(
+    async (writes: Array<{ content: Buffer; path: string }>) => {
+      const upload = uploads++;
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+      if (upload === options.failUpload) {
+        throw new Error("Request Entity Too Large");
+      }
+      for (const write of writes) files.set(write.path, write.content);
+    },
+  );
+  const runCommand = vi.fn(
+    async ({ args, cmd }: { args: string[]; cmd: string }) => {
+      const operands = args.filter((arg) => !arg.startsWith("-"));
+      if (cmd === "mkdir") dirs.add(operands[0]!);
+      if (cmd === "truncate") files.set(args.at(-1)!, Buffer.alloc(+args[1]!));
+      if (cmd === "dd") {
+        const dd = ddOptions(args);
+        const part = files.get(dd.get("if")!)!;
+        const target = files.get(dd.get("of")!)!;
+        part.copy(target, Number(dd.get("seek")) * Number(dd.get("bs")));
+      }
+      if (cmd === "rm") {
+        for (const operand of operands) {
+          files.delete(operand);
+          for (const key of files.keys()) {
+            if (key.startsWith(`${operand}/`)) files.delete(key);
+          }
+          dirs.delete(operand);
+        }
+      }
+      return { exitCode: 0, stderr: async () => "", stdout: async () => "" };
+    },
+  );
   const session = {
     createdAt: STARTED_AT,
-    ensureClient: async () => ({ request }),
-    runCommand: vi.fn(async () => ({
-      exitCode: 0,
-      stderr: async () => "",
-      stdout: async () => "",
-    })),
+    runCommand,
     sessionId: "sbx_stream_session",
     startedAt: STARTED_AT,
     timeout: 60_000,
+    writeFiles,
   };
   const get = vi.fn();
   get.mockResolvedValue({
@@ -52,45 +97,53 @@ async function vercelSession(status: number | "unreachable" = 200) {
     sandboxProvider: fakeVercelSandboxProvider({ create: vi.fn(), get }),
   });
   return {
+    dirs,
+    files,
+    maxActive: () => maxActive,
     session: await app.sandboxProvider.getSession({ name: "sbx_stream" }),
-    uploads,
+    writeFiles,
   };
 }
 
 describe("writeFileStream on Vercel", () => {
-  it("sends the file as one gzip tar upload with no retry", async () => {
-    const { session, uploads } = await vercelSession();
+  it("uploads 4 MiB parts and writes each at its offset", async () => {
+    const { dirs, files, session, writeFiles } = await vercelSession();
 
     await session.writeFileStream({
-      bytes: 3 * MIB,
-      content: chunked(3),
+      bytes: 9 * MIB,
+      content: chunked(9),
       path: ".junior/attachments/a1/clip.mp4",
     });
 
-    expect(uploads).toHaveLength(1);
-    const [upload] = uploads;
-    expect(upload?.path).toBe(
-      "/v2/sandboxes/sessions/sbx_stream_session/fs/write",
-    );
-    expect(upload?.init).toMatchObject({
-      duplex: "half",
-      headers: { "content-type": "application/gzip", "x-cwd": "/" },
-      method: "POST",
-      retry: { retries: 0 },
-    });
-    const archive = gunzipSync(upload!.body);
-    expect(archive.subarray(0, 100).toString("utf8")).toContain(
-      "vercel/sandbox/.junior/attachments/a1/clip.mp4",
-    );
     expect(
-      unpackFirstFile(archive)?.equals(
-        Buffer.concat([1, 2, 3].map((fill) => Buffer.alloc(MIB, fill))),
+      writeFiles.mock.calls.map(([writes]) =>
+        writes.map((write) => [write.path, write.content.length]),
       ),
-    ).toBe(true);
+    ).toEqual([
+      [[`${TARGET}.parts/0`, 4 * MIB]],
+      [[`${TARGET}.parts/1`, 4 * MIB]],
+      [[`${TARGET}.parts/2`, MIB]],
+    ]);
+    expect(files.get(TARGET)?.equals(expected(9))).toBe(true);
+    expect([...files.keys()]).toEqual([TARGET]);
+    expect(dirs.size).toBe(0);
+  });
+
+  it("uploads at most 8 parts at once", async () => {
+    const { files, maxActive, session } = await vercelSession();
+
+    await session.writeFileStream({
+      bytes: 48 * MIB,
+      content: chunked(48),
+      path: ".junior/attachments/a1/clip.mp4",
+    });
+
+    expect(maxActive()).toBe(8);
+    expect(files.get(TARGET)?.equals(expected(48))).toBe(true);
   });
 
   it("fails when the stream is shorter than it states", async () => {
-    const { session } = await vercelSession();
+    const { files, session } = await vercelSession();
 
     await expect(
       session.writeFileStream({
@@ -101,21 +154,26 @@ describe("writeFileStream on Vercel", () => {
     ).rejects.toThrow(
       `The file streamed ${3 * MIB} bytes, expected ${4 * MIB}.`,
     );
+    expect([...files.keys()].filter((key) => key.includes(".parts"))).toEqual(
+      [],
+    );
   });
 
-  it("reports a failed request, not the archive it cut short", async () => {
-    const { session } = await vercelSession("unreachable");
+  it("reports the failed upload and removes the parts", async () => {
+    const { files, session, writeFiles } = await vercelSession({
+      failUpload: 1,
+    });
 
     await expect(
-      session.writeFileStream({ bytes: MIB, content: chunked(1), path: "a" }),
-    ).rejects.toThrow("connect ECONNREFUSED");
-  });
-
-  it("reports the status of a refused upload", async () => {
-    const { session } = await vercelSession(403);
-
-    await expect(
-      session.writeFileStream({ bytes: MIB, content: chunked(1), path: "a" }),
-    ).rejects.toThrow("Failed to write a: status 403");
+      session.writeFileStream({
+        bytes: 40 * MIB,
+        content: chunked(40),
+        path: ".junior/attachments/a1/clip.mp4",
+      }),
+    ).rejects.toThrow("Request Entity Too Large");
+    expect(writeFiles.mock.calls.length).toBeLessThan(10);
+    expect([...files.keys()].filter((key) => key.includes(".parts"))).toEqual(
+      [],
+    );
   });
 });
