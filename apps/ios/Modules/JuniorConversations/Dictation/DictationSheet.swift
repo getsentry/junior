@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Start a Conversation by voice, as the Ask Junior App Intent asks: the home
 /// composer, which listens at once. A send, by Send, "send", or the end of
-/// the countdown, goes on dictating in the new Conversation. Tap the text or
-/// the mic to stop and fix a word first.
+/// the countdown, opens the new Conversation. Tap the text or the mic to
+/// stop and fix a word first.
 ///
 /// Shown in a full-screen cover, not a sheet: a sheet with the keyboard up
 /// goes to its largest detent, and animates only between detents it already

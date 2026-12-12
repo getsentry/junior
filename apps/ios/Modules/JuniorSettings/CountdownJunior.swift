@@ -1,7 +1,7 @@
 import JuniorComponents
 import SwiftUI
 
-/// Junior beside the dictation switch that sends when the countdown ends. At the shortest time it is
+/// Junior beside the dictation countdown slider, while the countdown sends. At the shortest time it is
 /// on fire, sweats, and shakes. In the middle it is calm. Toward the longest
 /// time it shivers in the snow, and at the end it is frozen in an ice cube.
 struct CountdownJunior: View {
@@ -17,12 +17,21 @@ struct CountdownJunior: View {
 
   /// Where `seconds` is in `range`, from 0 to 1.
   private var position: Double {
-    Double(seconds - range.lowerBound) / Double(range.upperBound - range.lowerBound)
+    clamp(Double(seconds - range.lowerBound) / Double(range.upperBound - range.lowerBound))
   }
-  /// 1 at the shortest time. 0 from 30% of the range on.
-  private var heat: Double { clamp((0.3 - position) / 0.3) }
-  /// 0 up to 45% of the range. 1 at the longest time.
-  private var cold: Double { clamp((position - 0.45) / 0.55) }
+  /// 1 at the shortest time, down to `minimumMood` just under the middle.
+  /// 0 from the middle on.
+  private var heat: Double { position < 0.5 ? mood(rising: (0.5 - position) / 0.5) : 0 }
+  /// 0 under the middle. From `minimumMood` at the middle to 1 at the
+  /// longest time.
+  private var cold: Double { position >= 0.5 ? mood(rising: (position - 0.5) / 0.5) : 0 }
+
+  /// Every time shows fire or snow, never Junior alone.
+  private static let minimumMood = 0.25
+
+  private func mood(rising share: Double) -> Double {
+    Self.minimumMood + (1 - Self.minimumMood) * clamp(share)
+  }
   /// The ice cube shows over the last part of the cold.
   private var ice: Double { clamp((cold - 0.6) / 0.4) }
 
@@ -79,7 +88,8 @@ struct CountdownJunior: View {
           .foregroundStyle(
             LinearGradient(
               colors: [Color.palette(.yellow, 500), Color.palette(.orange, 500), Color.palette(.red, 500)],
-              startPoint: .bottom, endPoint: .top))
+              startPoint: .bottom, endPoint: .top)
+          )
           .scaleEffect(0.6 + 0.6 * (1 - phase), anchor: .bottom)
           .opacity((1 - phase) * min(1, heat * 2))
           .offset(x: (fraction(seed * 0.73) - 0.5) * 110, y: -phase * 70 - 6)

@@ -11,7 +11,7 @@ let dictationLog = Logger(subsystem: "io.sentry.junior", category: "dictation")
 /// When they stop, the final transcript is polished, and the composer
 /// reveals how it differs from the preview before it takes the text. A send
 /// while it listens, by Send, "send", or the end of `autoSendCountdown`,
-/// takes the words heard so far and keeps listening.
+/// ends it, unless it is `locked`.
 @MainActor @Observable
 public final class Dictation {
   enum Phase: Equatable {
@@ -47,6 +47,9 @@ public final class Dictation {
   /// Words that Send cut while dictation listens, polished, for the
   /// composer to send with `takeHeard()`.
   private(set) var heardToSend: String?
+  /// Dictation stays on through sends, as a double tap on Shift locks
+  /// capitals. Unlocked, a send ends it. Stopping it ends the lock.
+  var locked = false
   /// A Send while listening is cutting and polishing its words.
   private var sendingHeard = false
   /// How many final results came in, so `settle()` sees a new one.
@@ -73,10 +76,12 @@ public final class Dictation {
     (isActive ? text + preview : text).contains { !$0.isWhitespace }
   }
 
-  /// The countdown to the next send by itself, from the last new words.
-  /// Nil when nothing waits to send, or while the person types.
+  /// The countdown to the next send by itself. It starts when the
+  /// transcriber makes a phrase final with no newer guess, as it does at a
+  /// pause, so it does not start again at each word. Nil while the person
+  /// speaks or types, or when nothing waits to send.
   public var autoSendCountdown: ClosedRange<Date>? {
-    guard let autoSendAfter, phase == .listening, !typing, !sendingHeard,
+    guard let autoSendAfter, phase == .listening, !typing, !sendingHeard, tentative.isEmpty,
       preview.contains(where: { !$0.isWhitespace })
     else { return nil }
     return lastHeard...lastHeard.addingTimeInterval(autoSendAfter)
@@ -119,13 +124,13 @@ public final class Dictation {
     }
   }
 
-  /// Sends what the person dictated. While it listens, it hands the words
-  /// heard so far to the composer and keeps listening, so the person can
-  /// dictate and send with no gap. After recording ended, the composer sends
-  /// the final text when it takes it.
+  /// Sends what the person dictated. Locked, it hands the words heard so
+  /// far to the composer and keeps listening, so the person can dictate and
+  /// send with no gap. Otherwise the composer sends the final text when it
+  /// takes it, and dictation ends.
   public func finishAndSend() {
     guard isActive else { return }
-    if phase == .listening { return sendHeard() }
+    if phase == .listening { return sendWhileListening() }
     sendsWhenDone = true
     finish()
   }
@@ -215,7 +220,7 @@ public final class Dictation {
       // "Send" on its own is the command, not words to send.
       if isSendCommand(text) {
         tentative = ""
-        return sendHeard()
+        return sendWhileListening()
       }
       heardSettled = appendDictation(text, to: heardSettled)
       tentative = ""
@@ -228,8 +233,15 @@ public final class Dictation {
   private func watchCountdown() async {
     while phase == .listening {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-      if let countdown = autoSendCountdown, Date() >= countdown.upperBound { sendHeard() }
+      if let countdown = autoSendCountdown, Date() >= countdown.upperBound { sendWhileListening() }
     }
+  }
+
+  /// A send by Send, "send", or the countdown while it listens.
+  private func sendWhileListening() {
+    if locked { return sendHeard() }
+    sendsWhenDone = true
+    finish()
   }
 
   /// Cuts the settled words after the last cut, polishes them, and puts
@@ -306,6 +318,7 @@ public final class Dictation {
     revisions = []
     sendsWhenDone = false
     heardToSend = nil
+    locked = false
     typing = false
     session = nil
     results = nil

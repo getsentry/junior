@@ -22,6 +22,10 @@ public final class AppModel {
   public var sendCountdown: Int {
     didSet { UserDefaults.standard.set(sendCountdown, forKey: "sendCountdown") }
   }
+  /// Ask Junior starts with dictation locked on through sends.
+  public var locksAskJuniorDictation: Bool {
+    didSet { UserDefaults.standard.set(locksAskJuniorDictation, forKey: "locksAskJuniorDictation") }
+  }
   /// Dictation sends the words heard when the countdown ends.
   public var sendsAfterCountdown: Bool {
     didSet { UserDefaults.standard.set(sendsAfterCountdown, forKey: "sendsAfterCountdown") }
@@ -92,6 +96,7 @@ public final class AppModel {
     self.theme = launch.theme ?? ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
     self.sendCountdown = defaults.object(forKey: "sendCountdown") as? Int ?? 3
     self.sendsAfterCountdown = defaults.bool(forKey: "sendsAfterCountdown")
+    self.locksAskJuniorDictation = defaults.bool(forKey: "locksAskJuniorDictation")
     self.fixedNow = launch.fixedNow
     self.changelogBadge = BundledChangelog.hasUnseen()
   }

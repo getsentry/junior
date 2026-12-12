@@ -6,7 +6,7 @@ import SwiftUI
 /// The Conversation composer: field, Stop while a Turn runs, and a column
 /// of expand, dictation, and Send. While a Turn runs, Send queues the
 /// message; "Send now" joins the running Turn. During dictation, Send and
-/// Return send the words heard so far, and dictation keeps listening. Pasted and
+/// Return send it, and locked dictation keeps listening. Pasted and
 /// attached images show above the field and send with the message.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
