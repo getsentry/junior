@@ -15,7 +15,10 @@ import {
 } from "undici";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { checkArtifactFileRequest } from "@/artifacts/edge";
-import { ARTIFACT_OPEN_PATH } from "@/artifacts/open-path";
+import {
+  ARTIFACT_OPEN_PATH,
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+} from "@/artifacts/open-path";
 import {
   artifactPreviewSecret,
   PREVIEW_SECRET_HEADER,
@@ -171,12 +174,33 @@ describe("artifact hosts", () => {
       new Request(callbackUrl, { headers: navigate }),
     );
     expect(signedInResponse.status).toBe(302);
-    expect(signedInResponse.headers.get("location")).toBe("/charts?tab=2");
+    const checkUrl = new URL(
+      signedInResponse.headers.get("location")!,
+      `https://${HOST}`,
+    );
     const setCookie = signedInResponse.headers.get("set-cookie")!;
     expect(setCookie).toMatch(
       /^__Host-junior-artifact=[^;]+; Path=\/; Max-Age=28800; Secure; HttpOnly; SameSite=None; Partitioned$/,
     );
     const cookie = setCookie.split(";", 1)[0]!;
+
+    // A browser that kept the cookie goes on to the page.
+    const checked = await app.fetch(
+      new Request(checkUrl, { headers: { ...navigate, cookie } }),
+    );
+    expect(checked.status).toBe(302);
+    expect(checked.headers.get("location")).toBe("/charts?tab=2");
+
+    // A browser that dropped it, such as Safari in a frame, gets a page that
+    // tells the dashboard and links to a new tab, not another sign-in.
+    const dropped = await app.fetch(
+      new Request(checkUrl, { headers: navigate }),
+    );
+    expect(dropped.status).toBe(401);
+    expect(dropped.headers.get("location")).toBeNull();
+    const page = await dropped.text();
+    expect(page).toContain(ARTIFACT_SIGN_IN_BLOCKED_MESSAGE);
+    expect(page).toContain(`href="https://${HOST}/charts?tab=2"`);
 
     // Signed in: the host answers itself and never reaches the dashboard.
     // Nothing is published yet.

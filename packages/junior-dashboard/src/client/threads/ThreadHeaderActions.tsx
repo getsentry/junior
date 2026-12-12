@@ -71,7 +71,7 @@ export function ThreadHeaderActions(props: {
           onClick={props.onDetailsClick}
         >
           <Info aria-hidden="true" />
-          Conversation details
+          Thread details
         </DropdownMenuItem>
       ) : null}
       {groups.map((items, index) => (
@@ -137,7 +137,7 @@ export function TranscriptViewToggle(props: {
       }}
       value={[props.value]}
     >
-      <ViewModeItem label="Conversation" value="rich">
+      <ViewModeItem label="Thread" value="rich">
         <MessagesSquare aria-hidden="true" size={14} strokeWidth={2} />
       </ViewModeItem>
       <ViewModeItem label="Event log" value="raw">

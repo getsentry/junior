@@ -137,6 +137,9 @@ export const THREAD_ASK_PARAM = "ask";
 /** Query param that opens one artifact's dev preview by its slug. */
 export const THREAD_PREVIEW_PARAM = "preview";
 
+/** Query param that opens that artifact to edit, not its live version. */
+export const THREAD_PREVIEW_EDIT_PARAM = "edit";
+
 /** Find the sequence number of the event that stored a Message. */
 export function messageEventSeq(
   events: readonly ThreadReportEvent[] | undefined,

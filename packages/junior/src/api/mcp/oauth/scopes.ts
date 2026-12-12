@@ -67,9 +67,24 @@ export function parseMcpScopes(value: string): McpScope[] | undefined {
   return MCP_SCOPES.filter((scope) => names.includes(scope));
 }
 
-/** A stored scope value: known scopes, space-separated, in canonical order. */
+/** A stored MCP scope value: known scopes, space-separated, in order. */
 export const mcpScopeValueSchema = z
   .string()
   .refine(
     (value) => parseMcpScopes(value)?.join(" ") === scopeNames(value).join(" "),
   );
+
+/**
+ * The only scope of a REST API grant. The REST API has no scopes of its
+ * own, so the grant acts with the user's full access, like the dashboard.
+ */
+export const API_SCOPE = "api";
+
+export const API_SCOPE_DESCRIPTION =
+  "Act as you, with the same access as the dashboard";
+
+/** A stored grant scope: MCP scopes, or the REST API scope. */
+export const grantScopeValueSchema = z.union([
+  mcpScopeValueSchema,
+  z.literal(API_SCOPE),
+]);

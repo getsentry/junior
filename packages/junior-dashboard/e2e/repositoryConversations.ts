@@ -38,7 +38,7 @@ export async function openRepositoryThreads(page: Page, baseURL: string) {
     .click();
   await page
     .getByRole("navigation", { name: "Repository navigation" })
-    .getByRole("link", { name: "Conversations" })
+    .getByRole("link", { name: "Threads" })
     .click();
-  return page.getByRole("region", { name: "Conversations", exact: true });
+  return page.getByRole("region", { name: "Threads", exact: true });
 }

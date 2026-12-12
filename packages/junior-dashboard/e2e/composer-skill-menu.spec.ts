@@ -50,7 +50,7 @@ test("shows skill details and opens SKILL.md from the composer", async ({
   await page.setViewportSize(desktop);
   await routeSkills(page);
   await page.goto(`${dashboard.baseURL}${LEAD_PAGE}`);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   // The editor loads after the page. A textarea stands in until then.
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.fill("Run $");
@@ -103,7 +103,7 @@ test("describes the skill reference at the caret", async ({
   await page.setViewportSize(desktop);
   await routeSkills(page);
   await page.goto(`${dashboard.baseURL}${LEAD_PAGE}`);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   // The editor loads after the page. A textarea stands in until then.
   await expect(composer).toHaveAttribute("contenteditable", "true");
   const skills = page.getByRole("grid", { name: "Skills" });
@@ -163,7 +163,7 @@ test("a skill reference in the draft is styled and stays plain text", async ({
   await page.setViewportSize(desktop);
   await routeSkills(page);
   await page.goto(`${dashboard.baseURL}${LEAD_PAGE}`);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   await expect(composer).toHaveAttribute("contenteditable", "true");
   const text = "Run $release-check now, not `$diff-quality` or $missing";
   await composer.fill(text);
@@ -228,7 +228,7 @@ test("a caret move before the skill list loads shows the card", async ({
     await route.fallback();
   });
   await page.goto(`${dashboard.baseURL}${LEAD_PAGE}`);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   // The editor loads after the page. A textarea stands in until then.
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.fill("Run $release-check now");
@@ -254,7 +254,7 @@ test.describe("on a touch screen", () => {
     await page.setViewportSize(mobile);
     await routeSkills(page);
     await page.goto(`${dashboard.baseURL}${LEAD_PAGE}`);
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
     await expect(composer).toHaveAttribute("contenteditable", "true");
     await composer.fill("$");
     const skills = page.getByRole("grid", { name: "Skills" });
@@ -321,7 +321,7 @@ test("Esc closes the menu, not the question in the transcript", async ({
     .getByRole("region", { name: "Question" });
   await expect(question).toBeVisible();
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await expect(composer).toHaveAttribute("contenteditable", "true");
   // Type, so the caret is where a person leaves it.
@@ -350,7 +350,7 @@ test("the pane follows the pointer only after it rests on a row", async ({
   await page.setViewportSize(desktop);
   await routeSkills(page);
   await page.goto(`${dashboard.baseURL}${LEAD_PAGE}`);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.pressSequentially("Run $");
   const skills = page.getByRole("grid", { name: "Skills" });
@@ -387,10 +387,10 @@ test("the reply composer with Details open stays split", async ({
     `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:questions-qa")}`,
   );
   await expect(
-    page.getByRole("complementary", { name: "Conversation details" }),
+    page.getByRole("complementary", { name: "Thread details" }),
   ).toBeVisible();
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await expect(composer).toHaveAttribute("contenteditable", "true");
   // Typing in the composer counts as reading, so the page saves the read

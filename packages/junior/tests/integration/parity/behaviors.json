@@ -812,7 +812,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/list-agents-search.test.ts",
-        "line": 527,
+        "line": 524,
         "name": "finds a linked resource by its reference or link, also after its repository is renamed",
         "path": "main-only"
       },
@@ -2488,7 +2488,7 @@
     "sources": [
       "src/chat/task-execution/thread-turn.ts:createThreadTurnWorker (visibility, destination)",
       "src/threads/kind-behavior.ts:copiesRootVisibility",
-      "packages/docs/src/content/docs/concepts/conversations.md:70"
+      "packages/docs/src/content/docs/concepts/threads.md:70"
     ],
     "entryPoints": ["child Turn"],
     "mainCases": [
@@ -4016,7 +4016,7 @@
     "behavior": "Conversation status reads `working` while input waits or a Turn runs, `failed` after its latest Turn fails, and `done` again after a later Turn succeeds.",
     "sources": [
       "packages/junior/src/threads/sql/stored-status.ts:eventStatus (turn_failed sets failed)",
-      "packages/docs/.../concepts/conversations.md Status table"
+      "packages/docs/.../concepts/threads.md Status table"
     ],
     "entryPoints": ["dashboard, MCP get-conversation, API", "dashboard", "MCP"],
     "mainCases": [
@@ -4313,8 +4313,8 @@
       "#host-limit",
       "#worker-killed",
       "packages/junior/src/chat/task-execution/worker.ts",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
+      "packages/docs/.../concepts/threads/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
     ],
     "entryPoints": ["Slack mention", "web message", "dashboard composer"],
     "mainCases": [
@@ -4393,7 +4393,7 @@
     "sources": [
       "packages/junior/src/chat/services/assistant-reply.ts:decideReply",
       "packages/junior/src/core/turn/replies.ts:assistantReplyText",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
     ],
     "entryPoints": ["any Turn"],
     "mainCases": [
@@ -4416,7 +4416,7 @@
       "packages/junior/src/chat/slack/assistant-thread/status.ts:createSlackAdapterAssistantStatusSession",
       "packages/junior/src/chat/providers/slack/turn.ts (status.update / status.clear)",
       "packages/junior/src/chat/runtime/report-progress.ts",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Progress updates are status, not final replies.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Progress updates are status, not final replies.\""
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [
@@ -4780,7 +4780,7 @@
       "packages/junior/src/chat/slack/reply.ts:resolveSlackReplyTarget",
       "packages/junior/src/chat/providers/slack/turn.ts:createSlackTurn (replyTarget)",
       "design/slack.md Intent: \"Junior answers in the Slack thread of the request\"",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Completed replies return to the original destination.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Completed replies return to the original destination.\""
     ],
     "entryPoints": ["Slack mention / thread message"],
     "mainCases": [
@@ -5054,7 +5054,7 @@
       "packages/junior/src/chat/providers/slack/turn.ts (RetryableDeliveryError)",
       "packages/junior/src/chat/agent/resume.ts",
       "packages/junior/src/delivery/deliver.ts (MAX_DELIVERY_ATTEMPTS=5, retryDelayMs cap 60s)",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"delivery fails and can be retried\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"delivery fails and can be retried\""
     ],
     "entryPoints": ["any Slack reply"],
     "mainCases": [
@@ -5967,21 +5967,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 103,
+        "line": 104,
         "name": "connects a CIMD client and lists only the signed-in user's Conversations",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 331,
+        "line": 398,
         "name": "rejects a personal token and a token for a domain that is no longer allowed",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 457,
+        "line": 524,
         "name": "shows the requested scopes and lists only their tools",
         "path": "engine-neutral"
       },
@@ -6864,7 +6864,7 @@
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage",
       "packages/junior/src/turn-steps/ingress.ts:slackFacts",
       "design/slack.md Intent: 'A user talks to Junior in Slack, in a DM or by a mention in a channel.'",
-      "packages/docs/src/content/docs/concepts/conversations.md 'Mention Junior to start work in a channel thread.'"
+      "packages/docs/src/content/docs/concepts/threads.md 'Mention Junior to start work in a channel thread.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack app_mention/message"],
     "mainCases": [
@@ -7141,7 +7141,7 @@
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
       "packages/junior/src/chat/task-execution/state.ts:upgradedPendingMessage (a pending twin with files replaces one without)",
       "packages/junior/src/turn-steps/input-redelivery.ts:keepFilesOfDuplicateInput (core adds the files to an unclaimed payload with none)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7260,7 +7260,7 @@
     "behavior": "A Slack input's Source visibility follows the channel type: a public channel is public, and a private channel or DM is private. A missing type is private.",
     "sources": [
       "packages/junior/src/turn-steps/ingress.ts:slackFacts (threadVisibilityFromSlackChannelType ?? \"private\")",
-      "packages/docs/src/content/docs/concepts/conversations.md 'missing visibility is treated as private'"
+      "packages/docs/src/content/docs/concepts/threads.md 'missing visibility is treated as private'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7323,7 +7323,7 @@
     "area": "slack-routing",
     "behavior": "A message in a Slack thread goes to the Conversation that owns the thread, such as a dispatch or a moved dashboard Conversation. A first mention in an unowned thread claims the thread for its new Conversation, so later replies do not split.",
     "sources": [
-      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveSlackConversationId (findSlackThreadOwnerId, claimProviderConversation)"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveThreadIdForSlackThread (findSlackThreadOwnerId, claimProviderConversation)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7930,7 +7930,7 @@
     "behavior": "A web input's Source takes its Conversation's privacy. A child with no stored privacy is private, because its parent's task can carry the root's private content.",
     "sources": [
       "packages/junior/src/turn-steps/ingress.ts:webVisibility",
-      "packages/docs/src/content/docs/concepts/conversations.md Visibility"
+      "packages/docs/src/content/docs/concepts/threads.md Visibility"
     ],
     "entryPoints": ["POST /api/threads[/:id/messages]"],
     "mainCases": [
@@ -12607,7 +12607,7 @@
     "sources": [
       "packages/junior/src/inbox/tools/ask-user-question.ts:publishWaiting",
       "packages/junior/src/inbox/waiting.ts:listWaitingThreads",
-      "packages/docs/src/content/docs/concepts/conversations.md:28 '`needs_input` | It waits on a person: an open action Inbox item that it added'"
+      "packages/docs/src/content/docs/concepts/threads.md:28 '`needs_input` | It waits on a person: an open action Inbox item that it added'"
     ],
     "entryPoints": ["askUserQuestion tool", "dashboard status/tree state"],
     "mainCases": [
@@ -18812,7 +18812,7 @@
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
       "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md ('Duplicate inbound events should resolve to the same work')"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
     "mainCases": [
@@ -19877,7 +19877,7 @@
     "area": "steering",
     "behavior": "Another person's mention during a multi-step Turn ends that Turn at its next step, and the mention then runs as its own Turn with its author's credentials.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (yieldForSlackInterrupt)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (yieldForSlackInterrupt)",
       "packages/junior/src/chat/task-execution/supersede-turns.ts:supersedeTurnForInput",
       "packages/junior/src/core/turn/schedule.ts:assignTurn (supersede)"
     ],
@@ -19951,7 +19951,7 @@
     "area": "steering",
     "behavior": "A steered dashboard message stays pending during a Slack Turn, and Events never steer; each waits for its own Turn.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker ('steered messages from other sources ... stay pending')"
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker ('steered messages from other sources ... stay pending')"
     ],
     "entryPoints": ["dashboard steer", "Watch Events"],
     "mainCases": [
@@ -20011,7 +20011,7 @@
     "behavior": "Waiting person input runs before Event input that reached the mailbox earlier; Events run only when no other input waits.",
     "sources": [
       "packages/junior/src/chat/task-execution/attempt-selection.ts:selectAttemptMessages (nonEventMessages first)",
-      "packages/docs/src/content/docs/concepts/conversations.md:60 ('Other input, such as Events, waits for the current turn to finish')"
+      "packages/docs/src/content/docs/concepts/threads.md:60 ('Other input, such as Events, waits for the current turn to finish')"
     ],
     "entryPoints": ["Watch Events", "Slack mention"],
     "mainCases": [
@@ -20293,9 +20293,9 @@
     "area": "steering",
     "behavior": "A mention from the running Turn's author joins that Turn at its next step, and the transcript keeps it as its own message.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (drainSteeringMessages, canShareTurn)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (drainSteeringMessages, canShareTurn)",
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (mention -> interrupt)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md:30"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md:30"
     ],
     "entryPoints": ["Slack mention"],
     "mainCases": [
@@ -20800,7 +20800,7 @@
     "behavior": "A Conversation's status is `working` while a Turn is queued or running, and live views keep polling (turnActive) until it ends.",
     "sources": [
       "packages/junior/src/threads/sql/status.ts:threadIsActiveSql/executionIsActive (execution_status pending|running|paused)",
-      "packages/docs/src/content/docs/concepts/conversations.md (status table)",
+      "packages/docs/src/content/docs/concepts/threads.md (status table)",
       "packages/docs/src/content/docs/operate/mcp-server.md:87 ('turnActive is true while a Turn runs or waits to start')"
     ],
     "entryPoints": ["dashboard", "MCP getThread", "feeds"],
@@ -21532,7 +21532,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/worker.ts:processThreadWorkInContext (shouldYield / yieldWork / requestAnotherSlice)",
       ".agents/skills/verify-junior/features/background-work.md#host-limit",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Recovery: 'work exceeds one execution window')"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md (Recovery: 'work exceeds one execution window')"
     ],
     "entryPoints": ["AGENT_TURN_TIMEOUT_MS", "host request deadline"],
     "mainCases": [

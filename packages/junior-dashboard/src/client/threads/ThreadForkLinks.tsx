@@ -12,7 +12,7 @@ export function ThreadForkLinks(props: {
 }) {
   return (
     <nav
-      aria-label="Conversation forks"
+      aria-label="Thread forks"
       className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-snug text-dashboard-text-muted"
     >
       <GitFork aria-hidden="true" size={12} className="shrink-0" />
@@ -23,7 +23,7 @@ export function ThreadForkLinks(props: {
             className={linkClassName}
             to={threadPath(props.forkedFrom.threadId)}
           >
-            {props.forkedFrom.title ?? "source conversation"}
+            {props.forkedFrom.title ?? "source thread"}
           </Link>
         </span>
       ) : null}

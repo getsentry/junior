@@ -202,7 +202,7 @@ export function PersonSpendCharts(props: {
       <Card className="flex flex-col">
         <ChartHeader
           className="grow content-start"
-          description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
+          description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Thread."
           title="Spend by Actor"
           trailing={
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">

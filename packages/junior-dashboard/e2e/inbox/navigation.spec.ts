@@ -37,7 +37,7 @@ test.describe("new UI", () => {
       /^Inbox, \d+ waiting$/,
       "Snoozed",
       "Done",
-      "Conversations",
+      "Threads",
       "Code",
       /^Automations/,
     ];
@@ -253,9 +253,7 @@ test.describe("new UI", () => {
     await expect(
       primary.getByRole("link", { name: /^Automations/ }),
     ).toHaveAttribute("aria-current", "page");
-    await primary
-      .getByRole("link", { name: "Conversations", exact: true })
-      .click();
+    await primary.getByRole("link", { name: "Threads", exact: true }).click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
@@ -264,8 +262,8 @@ test.describe("new UI", () => {
   test("names New after the page that shows", async ({ page, dashboard }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const [path, name] of [
-      ["/", "New conversation"],
-      ["/inbox", "New conversation"],
+      ["/", "New thread"],
+      ["/inbox", "New thread"],
       ["/automations", "New automation"],
     ] as const) {
       await page.goto(`${dashboard.baseURL}${path}`);
@@ -276,7 +274,7 @@ test.describe("new UI", () => {
     // New on Automations starts the ask in a new conversation.
     await page.getByRole("button", { name: "New automation" }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
-    await expect(page.getByLabel("Start a conversation")).toHaveText(
+    await expect(page.getByLabel("Start a thread")).toHaveText(
       /^Set up an automation that /,
       { useInnerText: true },
     );
@@ -288,11 +286,11 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${dashboard.baseURL}/automations`);
-    const composer = page.getByLabel("Start a conversation");
+    const composer = page.getByLabel("Start a thread");
 
     // An open menu owns the key.
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     const search = palette.getByRole("combobox");
     await expect(search).toBeFocused();
     await page.keyboard.press("n");
@@ -308,10 +306,10 @@ test.describe("new UI", () => {
     await expect(composer).toHaveText("n", { useInnerText: true });
 
     // The New button names the key.
-    const newButton = page.getByRole("button", { name: "New conversation" });
+    const newButton = page.getByRole("button", { name: "New thread" });
     await expect(newButton).toHaveAttribute("aria-keyshortcuts", "N");
     await newButton.hover();
-    await expect(page.getByRole("tooltip")).toHaveText(/New conversation\s*N/);
+    await expect(page.getByRole("tooltip")).toHaveText(/New thread\s*N/);
 
     // N asks for a new message, so a failed send's error does not come back.
     await page.route("**/api/threads", async (route) => {
@@ -353,7 +351,7 @@ test.describe("new UI", () => {
     await page.keyboard.press("n");
     await expect(newButton).not.toHaveAttribute("aria-keyshortcuts");
     await newButton.hover();
-    await expect(page.getByRole("tooltip")).toHaveText("New conversation");
+    await expect(page.getByRole("tooltip")).toHaveText("New thread");
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
   });
 
@@ -369,7 +367,7 @@ test.describe("new UI", () => {
     const show = page.getByRole("button", { name: "Show sidebar" });
     await expect(show).toBeFocused();
     await expect(
-      page.getByRole("button", { name: "Go to conversation" }),
+      page.getByRole("button", { name: "Go to thread" }),
     ).toBeVisible();
     // The header keeps the spend totals where it has room for them.
     const spend = page.getByRole("group", { name: SPEND_LABEL, exact: true });
@@ -426,7 +424,7 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: /^Search/ }).click();
     await expect(
       page
-        .getByRole("dialog", { name: "Go to conversation" })
+        .getByRole("dialog", { name: "Go to thread" })
         .getByRole("group", { name: "Automations" })
         .getByRole("option")
         .first(),
@@ -444,13 +442,13 @@ test.describe("new UI", () => {
     const inbox = primary.getByRole("link", { name: /^Inbox/ });
     const conversations = primary.getByRole("link", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     const title = page.getByRole("heading", {
       name: "Checkout latency triage",
     });
     const backToConversations = page.getByRole("link", {
-      name: "Back to Conversations",
+      name: "Back to Threads",
     });
     const backToInbox = page.getByRole("link", { name: "Back to Inbox" });
 
@@ -474,7 +472,7 @@ test.describe("new UI", () => {
     // Forward.
     await openRow(
       page
-        .getByRole("region", { exact: true, name: "Conversations" })
+        .getByRole("region", { exact: true, name: "Threads" })
         .getByRole("link", { name: /Checkout latency triage/ }),
     );
     await expect(page).toHaveURL(conversationUrl);
@@ -561,7 +559,7 @@ test.describe("new UI", () => {
     await expect(root).toHaveAttribute("data-density", "compact");
     // Comfortable gives a row's summary more lines.
     const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("listitem")
       .filter({
         has: page.getByRole("link", { name: /Checkout latency triage/ }),
@@ -607,7 +605,7 @@ test.describe("new UI", () => {
     const pane = page.getByRole("navigation", { name: "Primary" });
     const details = page.getByRole("complementary", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     const title = page.getByRole("heading", {
       name: "Checkout latency triage",

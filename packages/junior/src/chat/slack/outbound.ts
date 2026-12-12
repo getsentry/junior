@@ -6,7 +6,7 @@ import { slackEntitySchema, type SlackEntity } from "./work-object";
 
 import {
   getSlackClient,
-  normalizeSlackConversationId,
+  normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
 import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
@@ -19,11 +19,11 @@ import type { AppContext } from "@/app/context-types";
 
 const MAX_SLACK_MESSAGE_TEXT_CHARS = 40_000;
 
-function requireSlackConversationId(
+function requireSlackChannelId(
   channelId: string,
   action: string,
 ): SlackChannelId {
-  const normalized = normalizeSlackConversationId(channelId);
+  const normalized = normalizeSlackChannelId(channelId);
   if (!normalized) {
     throw new Error(`${action} requires a valid channel ID`);
   }
@@ -121,7 +121,7 @@ export async function postSlackMessage(
     includePermalink?: boolean;
   },
 ): Promise<{ ts: SlackMessageTs; permalink?: string | undefined }> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack message posting",
   );
@@ -203,10 +203,7 @@ export async function unfurlSlackLinks(
     unfurls: Record<string, { blocks: KnownBlock[] }>;
   },
 ): Promise<void> {
-  const channelId = requireSlackConversationId(
-    input.channelId,
-    "Slack link unfurl",
-  );
+  const channelId = requireSlackChannelId(input.channelId, "Slack link unfurl");
   const ts = requireSlackMessageTimestamp(input.messageTs, "Slack link unfurl");
   const target = input.unfurlId
     ? { source: "conversations_history" as const, unfurl_id: input.unfurlId }
@@ -234,7 +231,7 @@ export async function deleteSlackMessage(
     timestamp: SlackMessageTs;
   },
 ): Promise<void> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack message deletion",
   );
@@ -271,7 +268,7 @@ export async function updateSlackMessage(
     timestamp: SlackMessageTs;
   },
 ): Promise<void> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack message update",
   );
@@ -338,7 +335,7 @@ export async function postSlackEphemeralMessage(
     threadTs?: string | undefined;
   },
 ): Promise<{ messageTs?: string | undefined }> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack ephemeral message posting",
   );
@@ -396,10 +393,7 @@ export async function uploadFilesToThread(
     files: Array<{ data: Buffer; filename: string }>;
   },
 ): Promise<{ files?: SlackUploadedFile[] }> {
-  const channelId = requireSlackConversationId(
-    input.channelId,
-    "Slack file upload",
-  );
+  const channelId = requireSlackChannelId(input.channelId, "Slack file upload");
   const threadTs = input.threadTs
     ? requireSlackThreadTimestamp(input.threadTs, "Slack file upload")
     : undefined;
@@ -469,10 +463,7 @@ export async function addReactionToMessage(
     timeoutMs?: number | undefined;
   },
 ): Promise<{ ok: true }> {
-  const channelId = requireSlackConversationId(
-    input.channelId,
-    "Slack reaction",
-  );
+  const channelId = requireSlackChannelId(input.channelId, "Slack reaction");
   const timestamp = requireSlackMessageTimestamp(
     input.timestamp,
     "Slack reaction",
@@ -526,7 +517,7 @@ export async function removeReactionFromMessage(
     emoji: string;
   },
 ): Promise<{ ok: true }> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack reaction removal",
   );

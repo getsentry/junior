@@ -80,7 +80,7 @@ export function PendingAuthorization(props: {
 export function ThreadPrivacyChip(props: { visibility: Thread["visibility"] }) {
   if (props.visibility !== "private") return null;
   const label =
-    "Private conversation. Only members of this conversation can see this transcript.";
+    "Private thread. Only members of this thread can see this transcript.";
   return (
     <span
       className="inline-flex items-center text-dashboard-text-muted"
@@ -823,7 +823,7 @@ function threadStatItems(props: ThreadStatsProps): ThreadStatItem[] {
       ? {
           content: <SubagentsMetric childAgentTotals={childAgentTotals} />,
           key: "subagents",
-          label: "Child conversations",
+          label: "Child threads",
         }
       : undefined,
   ];

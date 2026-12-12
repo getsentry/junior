@@ -205,9 +205,7 @@ export function itemOwnerPath(
 export function itemOwnerLinkLabel(
   item: Pick<InboxItemPayload, "owner">,
 ): string {
-  return item.owner.kind === "automation"
-    ? "Open automation"
-    : "Open conversation";
+  return item.owner.kind === "automation" ? "Open automation" : "Open thread";
 }
 
 /**

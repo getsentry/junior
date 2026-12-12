@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { PluginCredentialSubject } from "@sentry/junior-plugin-api";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import { isDmChannel, normalizeSlackConversationId } from "@/chat/slack/client";
+import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack/client";
 import { isActorUserId, parseActorUserId } from "@/chat/actor";
 import type { AppContext } from "@/app/context-types";
 
@@ -37,7 +37,7 @@ export function createSlackDirectCredentialSubject(input: {
   teamId: string | undefined;
   userId: string | undefined;
 }): SlackDirectPluginCredentialSubject | undefined {
-  const channelId = normalizeSlackConversationId(input.channelId);
+  const channelId = normalizeSlackChannelId(input.channelId);
   const teamId = input.teamId?.trim();
   const userId = parseActorUserId(input.userId);
   if (!channelId || !teamId || !userId || !isDmChannel(channelId)) {
@@ -60,7 +60,7 @@ export function bindSlackDirectCredentialSubject(
     teamId: string;
   },
 ): CredentialSubject | undefined {
-  const channelId = normalizeSlackConversationId(input.channelId);
+  const channelId = normalizeSlackChannelId(input.channelId);
   const teamId = input.teamId.trim();
   const secret = app.config.secrets.juniorSecret;
   const { subject } = input;
@@ -102,7 +102,7 @@ export function verifySlackDirectCredentialSubject(
     teamId: string;
   },
 ): boolean {
-  const channelId = normalizeSlackConversationId(input.channelId);
+  const channelId = normalizeSlackChannelId(input.channelId);
   const secret = app.config.secrets.juniorSecret;
   if (!channelId || !secret) {
     return false;

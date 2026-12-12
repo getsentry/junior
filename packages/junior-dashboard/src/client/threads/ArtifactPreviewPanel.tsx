@@ -1,4 +1,5 @@
 import {
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
   artifactOpenPath,
   type OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
@@ -6,6 +7,7 @@ import {
   CircleAlert,
   ExternalLink,
   MousePointer2,
+  Pencil,
   RotateCw,
 } from "lucide-react";
 import {
@@ -20,7 +22,7 @@ import { DetailsPanel } from "../components/DetailsPanel";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { formatRelativeTime } from "../time";
-import { ArtifactVersionPicker } from "./ArtifactVersionPicker";
+import { ArtifactHistoryMenu } from "./ArtifactHistoryMenu";
 import { useArtifactComments } from "./artifactComments";
 import { useArtifactVersions } from "./artifactVersions";
 import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
@@ -48,138 +50,279 @@ export function isArtifactPreviewCard(
   );
 }
 
-/** Show an artifact's dev preview beside its Conversation. */
+/**
+ * Show an artifact beside its Conversation: its live version, or its dev
+ * preview to edit. Editing starts the dev preview, so only a person's Edit,
+ * a reply that posts the card, or an artifact with no live version starts it.
+ */
 export function ArtifactPreviewPanel(props: {
   card: ArtifactPreviewCard;
   conversationId: string;
+  editing: boolean;
   onClose(): void;
+  onEditingChange(editing: boolean): void;
 }) {
   const slug = props.card.subject?.id ?? "";
   const comments = useArtifactComments();
-  const opening = useArtifactPreviewOpening(props.conversationId, slug);
   const versions = useArtifactVersions(props.conversationId, slug);
-  const [selectedSha, setSelectedSha] = useState<string>();
-  const selected = versions.versions.find(
-    (version) => version.commitSha === selectedSha,
+  const live = versions.versions.find((version) => version.published);
+  const editing = props.editing || (versions.loaded && !live);
+  const opening = useArtifactPreviewOpening(
+    props.conversationId,
+    slug,
+    editing,
   );
-  const url = new URL(selected?.url ?? props.card.url);
+  const [selectedSha, setSelectedSha] = useState<string>();
+  const shown = editing
+    ? undefined
+    : (versions.versions.find((version) => version.commitSha === selectedSha) ??
+      live);
+  const href = editing ? props.card.url : shown?.url;
+  const url = href ? new URL(href) : undefined;
   // A saved version serves whether or not the dev preview runs.
-  const running = selected !== undefined || opening.state === "running";
+  const running = editing ? opening.state === "running" : url !== undefined;
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const [blockedHref, setBlockedHref] = useState<string>();
+  const blocked = url !== undefined && blockedHref === url.href;
+  const frameHref = url?.href;
+  const frameOrigin = url?.origin;
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!running || !frame || !frameHref) return undefined;
+    const onMessage = (event: MessageEvent<unknown>) => {
+      if (
+        event.source !== frame.contentWindow ||
+        event.origin !== frameOrigin
+      ) {
+        return;
+      }
+      if (
+        typeof event.data === "object" &&
+        event.data !== null &&
+        "type" in event.data &&
+        event.data.type === ARTIFACT_SIGN_IN_BLOCKED_MESSAGE
+      ) {
+        setBlockedHref(frameHref);
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [running, frameHref, frameOrigin]);
   const connect = comments?.connect;
   useEffect(() => {
     if (!running || !frameRef.current || !connect) return undefined;
     return connect(frameRef.current);
-  }, [connect, running, url.href]);
+  }, [connect, running, frameHref]);
+  const edit = () => {
+    setSelectedSha(undefined);
+    props.onEditingChange(true);
+  };
+  const openInTab =
+    running && url ? (
+      <a
+        aria-label="Open in a new tab"
+        className={buttonVariants({ size: "icon", variant: "ghost" })}
+        href={url.href}
+        rel="noreferrer"
+        target="_blank"
+        title="Open in a new tab"
+      >
+        <ExternalLink aria-hidden="true" size={15} />
+      </a>
+    ) : null;
   return (
     <DetailsPanel
       actions={
-        <>
-          <ArtifactVersionPicker
-            onSelect={(version) => setSelectedSha(version?.commitSha)}
-            selected={selected}
-            versions={versions}
-          />
-          {/* Only a page with the comments script answers `ready`. */}
-          {running && comments?.ready ? (
-            <button
-              aria-pressed={comments.selecting}
-              className={buttonVariants({
-                variant: "outline",
-                className:
-                  "h-8 gap-1.5 px-2.5 aria-pressed:border-dashboard-accent aria-pressed:bg-dashboard-accent/15 aria-pressed:text-dashboard-accent-text",
-              })}
-              onClick={() => comments.setSelecting(!comments.selecting)}
-              title="Select an element or text to comment on"
-              type="button"
+        editing ? (
+          <>
+            {/* Only a page with the comments script answers `ready`. */}
+            {running && comments?.ready ? (
+              <button
+                aria-pressed={comments.selecting}
+                className={buttonVariants({
+                  variant: "outline",
+                  className:
+                    "h-8 gap-1.5 px-2.5 aria-pressed:border-dashboard-accent aria-pressed:bg-dashboard-accent/15 aria-pressed:text-dashboard-accent-text",
+                })}
+                onClick={() => comments.setSelecting(!comments.selecting)}
+                title="Select an element or text to comment on"
+                type="button"
+              >
+                <MousePointer2 aria-hidden="true" size={14} />
+                Select
+              </button>
+            ) : null}
+            {openInTab}
+            <Button
+              className="h-8 px-3"
+              disabled={versions.busy || !running}
+              onClick={() => void versions.publishChanges()}
             >
-              <MousePointer2 aria-hidden="true" size={14} />
-              Select
-            </button>
-          ) : null}
-          {running ? (
-            <a
-              aria-label="Open in a new tab"
-              className={buttonVariants({ size: "icon", variant: "ghost" })}
-              href={url.href}
-              rel="noreferrer"
-              target="_blank"
-              title="Open in a new tab"
-            >
-              <ExternalLink aria-hidden="true" size={15} />
-            </a>
-          ) : null}
-        </>
+              {versions.busy ? "Publishing…" : "Publish"}
+            </Button>
+          </>
+        ) : (
+          <>
+            {versions.versions.length > 0 ? (
+              <ArtifactHistoryMenu
+                onSelect={(version) => setSelectedSha(version.commitSha)}
+                shown={shown}
+                versions={versions}
+              />
+            ) : null}
+            {openInTab}
+            {shown && !shown.published ? (
+              <Button
+                className="h-8 px-3"
+                disabled={versions.busy}
+                onClick={() => versions.publish(shown.commitSha)}
+                variant="outline"
+              >
+                Publish this version
+              </Button>
+            ) : null}
+            <Button className="h-8 gap-1.5 px-3" onClick={edit}>
+              <Pencil aria-hidden="true" size={14} />
+              Edit
+            </Button>
+          </>
+        )
       }
       label="Dev preview"
       onClose={props.onClose}
       sheetTitle={props.card.title}
       title={
-        <h2 className="m-0 truncate text-base font-semibold text-dashboard-text">
-          {props.card.title}
-        </h2>
+        <div className="flex min-w-0 items-center gap-3">
+          <h2 className="m-0 truncate text-base font-semibold text-dashboard-text">
+            {props.card.title}
+          </h2>
+          {shown?.published ? (
+            <span className="flex flex-none items-center gap-1.5 text-sm text-dashboard-text-muted">
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full bg-emerald-400"
+              />
+              Live · updated {formatRelativeTime(shown.createdAt)}
+            </span>
+          ) : null}
+        </div>
       }
     >
-      {!running && opening.state === "opening" ? (
-        <PreviewStatus
-          description="Getting it ready to work on. This can take a minute."
-          icon={<Spinner className="size-5 text-dashboard-text-muted" />}
-          title="Opening the preview"
-        />
-      ) : !running && opening.state === "failed" ? (
-        <PreviewStatus
-          action={
-            <Button
-              className="gap-1.5"
-              onClick={opening.retry}
-              variant="outline"
-            >
-              <RotateCw aria-hidden="true" size={14} />
-              Try again
-            </Button>
-          }
-          description="It didn't start running."
-          icon={
-            <CircleAlert aria-hidden="true" className="size-5 text-rose-400" />
-          }
-          title="The preview didn't open"
-        />
-      ) : (
-        <div className="flex h-full flex-col">
-          {selected && !selected.published ? (
-            <div className="flex flex-none items-center gap-3 border-b border-dashboard-border bg-dashboard-surface-raised px-4 py-2 text-sm text-dashboard-text-muted">
-              <span className="min-w-0 flex-1 truncate">
-                You're looking at the version from{" "}
-                {formatRelativeTime(selected.createdAt)}.
+      <div className="flex h-full flex-col">
+        {editing ? (
+          <div className="flex flex-none items-center gap-2 border-b border-dashboard-needs-you/25 bg-dashboard-needs-you/10 py-1.5 pr-2 pl-4 text-sm text-dashboard-text-subtle">
+            <span
+              aria-hidden="true"
+              className="size-2 flex-none rounded-full border-2 border-dashboard-needs-you"
+            />
+            <span className="min-w-0 flex-1 truncate">
+              <span className="font-semibold text-dashboard-needs-you">
+                Draft
               </span>
+              {live ? " · not live yet" : " · not published yet"}
+            </span>
+            {live ? (
+              <Button
+                className="h-7 px-2.5"
+                onClick={() => props.onEditingChange(false)}
+                variant="ghost"
+              >
+                Done
+              </Button>
+            ) : null}
+          </div>
+        ) : shown && !shown.published ? (
+          <div className="flex flex-none items-center gap-3 border-b border-dashboard-border bg-dashboard-surface-raised px-4 py-2 text-sm text-dashboard-text-muted">
+            <span className="min-w-0 flex-1 truncate">
+              You're looking at the version from{" "}
+              {formatRelativeTime(shown.createdAt)}.
+            </span>
+            {live ? (
               <button
                 className="flex-none cursor-pointer text-dashboard-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
                 onClick={() => setSelectedSha(undefined)}
                 type="button"
               >
-                Back to unpublished changes
+                Back to live
               </button>
-            </div>
-          ) : null}
-          {/* The frame starts at the dashboard, where the viewer is signed in,
-          so the artifact host can sign the frame in too. A frame takes the
-          pointer from the page, so it lets go while a resize drag runs. */}
-          <iframe
-            className="block min-h-[60dvh] w-full flex-1 border-0 [body:has([data-separator=active])_&]:pointer-events-none"
-            key={url.href}
-            ref={frameRef}
-            src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
-            title={props.card.title}
-          />
+            ) : null}
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1">
+          {!running && editing && opening.state === "failed" ? (
+            <PreviewStatus
+              action={
+                <Button
+                  className="gap-1.5"
+                  onClick={opening.retry}
+                  variant="outline"
+                >
+                  <RotateCw aria-hidden="true" size={14} />
+                  Try again
+                </Button>
+              }
+              description="It didn't start running."
+              icon={
+                <CircleAlert
+                  aria-hidden="true"
+                  className="size-5 text-rose-400"
+                />
+              }
+              title="The preview didn't open"
+            />
+          ) : !running || !url ? (
+            <PreviewStatus
+              description={editing ? "This can take a minute." : undefined}
+              icon={<Spinner className="size-5 text-dashboard-text-muted" />}
+              title={editing ? "Getting it ready to edit" : "Opening"}
+            />
+          ) : blocked ? (
+            <PreviewStatus
+              action={
+                <a
+                  className={buttonVariants({
+                    variant: "outline",
+                    className: "gap-1.5",
+                  })}
+                  href={url.href}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  <ExternalLink aria-hidden="true" size={14} />
+                  Open in a new tab
+                </a>
+              }
+              description="This browser can't show it here."
+              icon={
+                <ExternalLink
+                  aria-hidden="true"
+                  className="size-5 text-dashboard-text-muted"
+                />
+              }
+              title="Open the preview in a new tab"
+            />
+          ) : (
+            /* The frame starts at the dashboard, where the viewer is
+            signed in, so the artifact host can sign the frame in too. A
+            frame takes the pointer from the page, so it lets go while a
+            resize drag runs. */
+            <iframe
+              className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
+              key={url.href}
+              ref={frameRef}
+              src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
+              title={props.card.title}
+            />
+          )}
         </div>
-      )}
+      </div>
     </DetailsPanel>
   );
 }
 
 function PreviewStatus(props: {
   action?: ReactNode;
-  description: string;
+  description?: string;
   icon: ReactNode;
   title: string;
 }) {
@@ -193,9 +336,11 @@ function PreviewStatus(props: {
         <p className="m-0 text-sm font-medium text-dashboard-text">
           {props.title}
         </p>
-        <p className="m-0 mt-1 text-sm text-dashboard-text-muted">
-          {props.description}
-        </p>
+        {props.description ? (
+          <p className="m-0 mt-1 text-sm text-dashboard-text-muted">
+            {props.description}
+          </p>
+        ) : null}
       </div>
       {props.action}
     </div>

@@ -355,7 +355,7 @@ test.describe("new UI", () => {
   }) => {
     await page.goto(`${dashboard.baseURL}/settings`);
     const autoArchive = page.getByRole("checkbox", {
-      name: /Auto-archive conversations when done/,
+      name: /Auto-archive threads when done/,
     });
     const waitTime = page.getByLabel("Wait time", { exact: true });
     await expect(autoArchive).not.toBeChecked();
@@ -372,12 +372,10 @@ test.describe("new UI", () => {
     await expect(waitTime).toHaveValue("72");
 
     await page.getByRole("button", { name: "Archive done now" }).click();
-    await expect(page.getByRole("status")).toHaveText(
-      "Archived 1 conversation.",
-    );
+    await expect(page.getByRole("status")).toHaveText("Archived 1 thread.");
     await screenshot(page, "settings-auto-archive", {
       target: page
-        .getByRole("heading", { exact: true, name: "Conversations" })
+        .getByRole("heading", { exact: true, name: "Threads" })
         .locator(".."),
       view: "desktop",
     });
@@ -402,7 +400,7 @@ test.describe("new UI", () => {
 
     await page.goto(`${dashboard.baseURL}/settings#conversations`);
     await expect(
-      page.getByRole("heading", { exact: true, name: "Conversations" }),
+      page.getByRole("heading", { exact: true, name: "Threads" }),
     ).toBeInViewport();
 
     // The Interface section holds the dashboard choices, and links
@@ -410,12 +408,12 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/settings#open-conversations-at`);
     const openAt = page.getByRole("heading", {
       exact: true,
-      name: "Open conversations at",
+      name: "Open threads at",
     });
     await expect(openAt).toBeInViewport();
     const ui = page.getByRole("region", { exact: true, name: "Interface" });
-    await expect(ui).toContainText("Open conversations at");
-    await expect(ui).toContainText("Scroll conversations with");
+    await expect(ui).toContainText("Open threads at");
+    await expect(ui).toContainText("Scroll threads with");
     await expect(ui).toContainText("Message box");
     await expect(ui).toContainText("Browser tab");
     await screenshot(page, "settings-interface", {

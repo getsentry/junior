@@ -15,7 +15,7 @@ const PULL_REQUEST = "https://github.com/getsentry/junior/pull/3842";
 async function openThread(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.click();
@@ -54,7 +54,7 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
 
   await composer.pressSequentially("inves");
-  const conversations = mentions.getByRole("group", { name: "Conversations" });
+  const conversations = mentions.getByRole("group", { name: "Threads" });
   await expect(conversations.getByRole("option").first()).toHaveText(
     /Investigate checkout latency/,
   );
@@ -202,7 +202,7 @@ test("the active row stays put when a source above it loads", async ({
 
   release();
   await expect(
-    mentions.getByRole("group", { name: "Conversations" }).getByRole("option"),
+    mentions.getByRole("group", { name: "Threads" }).getByRole("option"),
   ).not.toHaveCount(0);
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
   await expect(task).toHaveAttribute("aria-selected", "true");
@@ -322,7 +322,7 @@ test("a draft keeps the kind of a chip inserted last", async ({
   await page.reload();
   await expect(
     page
-      .getByRole("textbox", { name: "Continue this conversation" })
+      .getByRole("textbox", { name: "Continue this thread" })
       .locator("[data-reference='task']"),
   ).toHaveText("Recheck pin order in Safari");
 });

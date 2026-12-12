@@ -20,7 +20,7 @@ import {
   SANDBOX_DATA_ROOT,
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
-import type { SlackConversationContext } from "@/chat/slack/conversation-context";
+import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { SkillMetadata } from "@/chat/skills";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
@@ -401,21 +401,21 @@ function buildWorldSection(world: string | null): string | null {
 
 function buildRuntimeSection(params: {
   conversationId?: string | undefined;
-  slackConversation?: SlackConversationContext | undefined;
+  slackChannel?: SlackChannelContext | undefined;
 }): string | null {
   const lines = [
     `- sandbox.workspace_root: ${escapeTagTextAndQuotes(SANDBOX_WORKSPACE_ROOT)}`,
     params.conversationId
       ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.conversationId)}`
       : "",
-    params.slackConversation?.type
-      ? `- slack.conversation.type: ${escapeTagTextAndQuotes(params.slackConversation.type)}`
+    params.slackChannel?.type
+      ? `- slack.conversation.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
       : "",
-    params.slackConversation?.name
-      ? `- slack.conversation.name: ${escapeTagTextAndQuotes(params.slackConversation.name)}`
+    params.slackChannel?.name
+      ? `- slack.conversation.name: ${escapeTagTextAndQuotes(params.slackChannel.name)}`
       : "",
-    params.slackConversation?.botUserId
-      ? `- slack.bot_user_id: ${escapeTagTextAndQuotes(params.slackConversation.botUserId)}`
+    params.slackChannel?.botUserId
+      ? `- slack.bot_user_id: ${escapeTagTextAndQuotes(params.slackChannel.botUserId)}`
       : "",
   ].filter(Boolean);
 
@@ -431,14 +431,12 @@ function buildRuntimeSection(params: {
  * write them, so they render as untrusted data apart from `<runtime>` facts.
  */
 function buildSlackChannelDetailsSection(
-  slackConversation: SlackConversationContext | undefined,
+  slackChannel: SlackChannelContext | undefined,
 ): string | null {
   const lines = [
-    slackConversation?.topic
-      ? `topic: ${escapeTagText(slackConversation.topic)}`
-      : "",
-    slackConversation?.description
-      ? `description: ${escapeTagText(slackConversation.description)}`
+    slackChannel?.topic ? `topic: ${escapeTagText(slackChannel.topic)}` : "",
+    slackChannel?.description
+      ? `description: ${escapeTagText(slackChannel.description)}`
       : "",
   ].filter(Boolean);
 
@@ -807,7 +805,7 @@ type TurnContextPromptInput = {
   turnInput?: TurnInputSender;
   runtime?: {
     conversationId?: string | undefined;
-    slackConversation?: SlackConversationContext | undefined;
+    slackChannel?: SlackChannelContext | undefined;
   };
   dispatch?: {
     actor?: SystemActor;
@@ -904,7 +902,7 @@ export function buildTurnContextPrompt(
       : null,
     includeSessionContext ? buildRuntimeSection(params.runtime ?? {}) : null,
     includeSessionContext
-      ? buildSlackChannelDetailsSection(params.runtime?.slackConversation)
+      ? buildSlackChannelDetailsSection(params.runtime?.slackChannel)
       : null,
     includeSessionContext ? buildSpaceDetailsSection(params.space) : null,
   ].filter((section): section is string => Boolean(section));
