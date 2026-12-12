@@ -20,7 +20,11 @@ import {
   readPublishedCommit,
   unpublishArtifact,
 } from "./store";
-import { artifactToolConfig, artifactVersionUrl } from "./tool-support";
+import {
+  artifactToolConfig,
+  artifactUrl,
+  artifactVersionUrl,
+} from "./tool-support";
 import {
   artifactPublishedSchema,
   artifactVersionsSchema,
@@ -66,7 +70,11 @@ export const listArtifactVersionsOperation = defineOperation({
         createdAt: version.createdAt.toISOString(),
         message: version.message,
         published: version.published,
-        url: artifactVersionUrl(config.domain, slug, version.commitSha),
+        // The published version serves from the published host, where the
+        // CDN keeps its files. Version hosts are never cached.
+        url: version.published
+          ? artifactUrl(config.domain, slug)
+          : artifactVersionUrl(config.domain, slug, version.commitSha),
       })),
     };
   },
