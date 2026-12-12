@@ -166,7 +166,7 @@ test.describe("new UI", () => {
     );
     expect(hover[0]).toBe("Dismiss");
     expect(hover.at(-1)).toBe("Review on GitHub");
-    expect(hover).not.toContain("Open conversation");
+    expect(hover).not.toContain("Open thread");
     await expect(
       review.locator('[data-inbox-slot="meta"] a').last(),
     ).toHaveAttribute("href", breakingReview.subject.url);
@@ -179,14 +179,14 @@ test.describe("new UI", () => {
     await expect(open).toHaveAttribute("href", breakingReview.subject.url);
     await expect(open).toHaveAttribute("target", "_blank");
     const conversation = review.getByRole("link", {
-      name: "Open conversation",
+      name: "Open thread",
     });
-    await expect(conversation).toHaveText("Conversation");
+    await expect(conversation).toHaveText("Thread");
     const actions = await actionNames(
       review.locator("[data-inbox-card] :is(a, button)"),
     );
-    const order = ["Dismiss", "Open conversation", "Review on GitHub"].map(
-      (name) => actions.indexOf(name),
+    const order = ["Dismiss", "Open thread", "Review on GitHub"].map((name) =>
+      actions.indexOf(name),
     );
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order[0]).toBeGreaterThanOrEqual(0);

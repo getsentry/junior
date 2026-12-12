@@ -182,13 +182,13 @@ export function Profile(props: {
         <aside className="grid min-w-0 gap-4 lg:order-2">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1">
             <StatCard
-              detail="Across the complete conversation index"
+              detail="Across the complete thread index"
               icon={MessageSquare}
-              label="Conversations"
+              label="Threads"
               value={formatCompactNumber(profile.totals.threads)}
             />
             <StatCard
-              detail="Cumulative persisted conversation runtime"
+              detail="Cumulative persisted thread runtime"
               icon={Clock3}
               label="Runtime"
               value={<Duration value={profile.totals.durationMs} />}

@@ -78,7 +78,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
   });
 
   await openThreadInApp(page, dashboard.baseURL, threadId);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   await expect(pending.getByText(queuedMessage.text)).toBeVisible();
@@ -108,7 +108,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
   // them hidden, also after leaving the view remounts the footer.
   queued = [queuedMessage, sentMessage];
   await chooseTranscriptView(page, "Event log");
-  await chooseTranscriptView(page, "Conversation");
+  await chooseTranscriptView(page, "Thread");
   await expect(composer).toBeVisible();
   await expect(pending).toBeHidden();
 
@@ -190,7 +190,7 @@ test("edits a queued message back into the composer", async ({
   });
 
   await openThreadInApp(page, dashboard.baseURL, threadId);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   await pending.getByRole("button", { name: "2 queued messages" }).click();
   await expect(pending.getByText(queuedMessage.text)).toBeVisible();
@@ -336,7 +336,7 @@ test("moves queued text to the composer before the cancel lands", async ({
   });
 
   await openThreadInApp(page, dashboard.baseURL, threadId);
-  const composer = page.getByLabel("Continue this conversation");
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   const edit = pending.getByRole("button", { name: "Edit queued message" });
 
@@ -363,7 +363,7 @@ test("moves queued text to the composer before the cancel lands", async ({
   // The retry does not add the text a second time, also after leaving the
   // view remounts the reply box.
   await chooseTranscriptView(page, "Event log");
-  await chooseTranscriptView(page, "Conversation");
+  await chooseTranscriptView(page, "Thread");
   await expect(composer).toHaveText(`${queuedMessage.text} now`, {
     useInnerText: true,
   });

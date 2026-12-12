@@ -123,7 +123,7 @@ function rowOpenTarget(props: InboxRowProps): RowOpenTarget {
     };
   return {
     automation: false,
-    label: "Open conversation",
+    label: "Open thread",
     onClick: props.onOpen,
     path: threadPath(id!, {
       askItemId: newest && itemThreadId(newest) === id ? newest.id : undefined,

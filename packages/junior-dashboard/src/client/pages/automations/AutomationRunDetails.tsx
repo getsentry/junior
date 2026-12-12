@@ -109,7 +109,7 @@ export function RunThreadLink(props: { threadId?: string | undefined }) {
       <TooltipTrigger
         render={
           <Link
-            aria-label="Open conversation"
+            aria-label="Open thread"
             className={cn(
               buttonVariants({ size: "icon", variant: "ghost" }),
               "size-8",
@@ -120,7 +120,7 @@ export function RunThreadLink(props: { threadId?: string | undefined }) {
           </Link>
         }
       />
-      <TooltipContent size="compact">Open conversation</TooltipContent>
+      <TooltipContent size="compact">Open thread</TooltipContent>
     </Tooltip>
   );
 }
@@ -196,9 +196,7 @@ export function AutomationRunDetails(props: {
       width="wide"
     >
       {run ? (
-        <EmptyTelemetry>
-          No Conversation was recorded for this run.
-        </EmptyTelemetry>
+        <EmptyTelemetry>No Thread was recorded for this run.</EmptyTelemetry>
       ) : props.loading ? (
         <PageContentSkeleton label="Loading run details" variant="panel" />
       ) : (

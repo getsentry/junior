@@ -530,7 +530,7 @@ export async function mockDashboardApis(
       json: {
         pages: [
           {
-            description: "Public memories Junior can use across conversations.",
+            description: "Public memories Junior can use across threads.",
             id: "memories",
             label: "Memories",
             navigation: "profile",

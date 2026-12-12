@@ -324,7 +324,7 @@ export function ThreadUsageBreakdown(props: {
               cost: formatCost(subagentCost),
               count: formatTokens(subagentTokens),
               key: "subagents",
-              label: `${formatCompactNumber(childAgentTotals.count)} child conversation${childAgentTotals.count === 1 ? "" : "s"}`,
+              label: `${formatCompactNumber(childAgentTotals.count)} child thread${childAgentTotals.count === 1 ? "" : "s"}`,
             },
           ]}
           total={{
@@ -409,7 +409,7 @@ export function ThreadUsageBreakdown(props: {
       <p className="m-0 text-xs leading-relaxed text-dashboard-text-muted">
         Estimated costs.
         {childAgentTotals
-          ? " Totals include child conversations at any depth."
+          ? " Totals include child threads at any depth."
           : null}
         {compactions
           ? ` ${formatCompactNumber(compactions)} compaction${compactions === 1 ? "" : "s"}.`

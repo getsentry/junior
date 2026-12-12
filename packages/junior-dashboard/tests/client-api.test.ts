@@ -207,7 +207,7 @@ describe("dashboard client API", () => {
 
     await expect(
       readThreadEvents("slack:C1:123", "same-cursor"),
-    ).rejects.toThrow("Conversation history cursor did not advance");
+    ).rejects.toThrow("Thread history cursor did not advance");
   });
 
   it("revalidates detail without caching the mailbox or bypassing sign-in", async () => {

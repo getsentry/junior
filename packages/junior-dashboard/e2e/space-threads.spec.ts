@@ -79,7 +79,7 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   const work = details.getByRole("region", { exact: true, name: "Agents" });
 
@@ -127,10 +127,10 @@ test("a phone shows a Space's Threads in its details sheet", async ({
   await seedThreads(page);
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await threadMenuRow(page, "Conversation details").click();
+  await page.getByRole("button", { name: "Thread menu" }).click();
+  await threadMenuRow(page, "Thread details").click();
   const work = page
-    .getByRole("dialog", { name: "Conversation details" })
+    .getByRole("dialog", { name: "Thread details" })
     .getByRole("region", { exact: true, name: "Agents" });
   await expect(work.getByRole("link").first()).toHaveText(
     /Check refund webhooks/,

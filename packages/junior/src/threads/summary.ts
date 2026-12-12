@@ -28,7 +28,7 @@ import type { SpaceRef } from "@/spaces/threads";
 import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
 import { leaveEndsAccess, type ThreadAccess } from "./access";
 import { canPauseThreadDelivery } from "./delivery-pause";
-const PRIVATE_CONVERSATION_LABEL = "Private Conversation";
+const PRIVATE_CONVERSATION_LABEL = "Private Thread";
 
 type ThreadProjectionSource = Pick<
   StoredConversation,

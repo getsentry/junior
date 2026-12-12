@@ -34,7 +34,7 @@ function detail(): ThreadDetailReport {
     actorIdentity: { email: "stale@example.com" },
     threadId: "conversation-1",
     cumulativeDurationMs: 10,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events: [event(3), event(4)],
     generatedAt,
@@ -90,7 +90,7 @@ describe("conversation transcript", () => {
     ];
 
     expect(buildThreadTranscript(detail(), historyPages)).toMatchObject({
-      displayTitle: "Conversation",
+      displayTitle: "Thread",
       events: [event(1), event(2), event(3), event(4)],
       previousCursor: undefined,
     });

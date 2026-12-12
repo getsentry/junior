@@ -524,7 +524,7 @@ test.describe("new UI", () => {
 
     // Pinned is a tab of the state filters, which start on All.
     const rows = list.getByRole("navigation", {
-      name: "Conversations to show",
+      name: "Threads to show",
     });
     const all = rows.getByRole("link", { exact: true, name: "All" });
     const pinnedTab = rows.getByRole("link", { exact: true, name: "Pinned" });
@@ -552,7 +552,7 @@ test.describe("new UI", () => {
       list.getByRole("link", { name: /^Open / }).first(),
     ).toBeVisible();
     await list
-      .getByRole("navigation", { name: "Conversations to show" })
+      .getByRole("navigation", { name: "Threads to show" })
       .getByRole("link", { exact: true, name: "Pinned" })
       .click();
     await expect(list.getByText(/^Nothing pinned\./)).toBeVisible();
@@ -592,7 +592,7 @@ test.describe("new UI", () => {
     await expect(done).toBeVisible();
 
     const filters = list.getByRole("navigation", {
-      name: "Conversations to show",
+      name: "Threads to show",
     });
     // All, the default, is at the right edge, after Pinned.
     await expect(filters.getByRole("link")).toHaveText([
@@ -619,7 +619,7 @@ test.describe("new UI", () => {
     await expect(working).toHaveCount(0);
     await filters.getByRole("link", { name: "Watching" }).click();
     await expect(
-      list.getByText("No conversations match these filters."),
+      list.getByText("No threads match these filters."),
     ).toBeVisible();
     await filters.getByRole("link", { name: "All" }).click();
     await expect(page).not.toHaveURL(/[?&]state=/);

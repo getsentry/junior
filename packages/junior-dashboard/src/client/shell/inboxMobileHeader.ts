@@ -21,7 +21,7 @@ export function inboxMobileHeader(
     backTo: to,
   });
   if (pathname === COMPOSER_PATH)
-    return { ...back(returnPath), title: "New conversation" };
+    return { ...back(returnPath), title: "New thread" };
   if (threadIdFromPath(pathname)) return back(returnPath);
   if (pathname === NAV_PAGES.code.to)
     return {

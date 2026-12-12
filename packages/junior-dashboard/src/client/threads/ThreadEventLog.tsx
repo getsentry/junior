@@ -84,13 +84,13 @@ export const ThreadEventLog = memo(function ConversationEventLog(props: {
   if (conversation.eventHistory.status === "expired") {
     return (
       <p className="text-sm text-dashboard-text-muted">
-        Event history expired for this conversation.
+        Event history expired for this thread.
       </p>
     );
   }
 
   return (
-    <section aria-label="Conversation event log" className="@container min-w-0">
+    <section aria-label="Thread event log" className="@container min-w-0">
       <div className="sticky top-0 z-10 bg-dashboard-bg">
         <div className="flex flex-wrap items-center gap-2 border-b border-dashboard-border px-4 py-2">
           <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-xs text-dashboard-text-muted @max-[28rem]:w-full @max-[28rem]:justify-between">

@@ -77,8 +77,8 @@ test.describe("new UI", () => {
         .getByRole("main")
         .getByRole("heading", { name: "System", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Conversation activity")).toBeVisible();
-    await expect(page.getByLabel("Conversations per day")).toBeVisible();
+    await expect(page.getByText("Thread activity")).toBeVisible();
+    await expect(page.getByLabel("Threads per day")).toBeVisible();
     await expect(page.getByText("Input cache")).toBeVisible();
     await expect(
       page.getByText(/6 merged changes used \d+% of spend\. Lines are/),
@@ -537,7 +537,7 @@ test.describe("new UI", () => {
       page,
       async () => {
         await page.goto(`${dashboard.baseURL}/system`);
-        await expect(page.getByText("Conversation activity")).toBeVisible();
+        await expect(page.getByText("Thread activity")).toBeVisible();
         await expect(
           page.getByText("Net savings", { exact: true }),
         ).toBeVisible();
