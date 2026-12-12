@@ -4,8 +4,8 @@ import JuniorState
 import SwiftUI
 import UIKit
 
-/// Settings (`SettingsPage.tsx` General): the theme, done Conversations, and
-/// the Junior this app is signed in to.
+/// Settings (`SettingsPage.tsx` General): the theme, dictation, done
+/// Conversations, and the Junior this app is signed in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(\.splitColumn) private var column
@@ -13,6 +13,9 @@ public struct SettingsScreen: View {
   @State private var archiveResult: String?
   @State private var logsResult: String?
   @State private var debugMenu = false
+
+  /// The seconds without new words before dictation sends by itself.
+  private static let countdownRange = 1...15
 
   public init() {}
 
@@ -27,6 +30,46 @@ public struct SettingsScreen: View {
           ThemeRow(theme: $app.theme)
             .padding(.horizontal, 8)
             .panelCard(radius: 10)
+          card(
+            "Dictation",
+            description: app.sendsAfterCountdown
+              ? "After you stop speaking, Junior automatically sends the prompt."
+              : "While you dictate, say “send” to send."
+          ) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text(app.sendCountdown == 1 ? "Countdown: 1 second" : "Countdown: \(app.sendCountdown) seconds")
+                .type(.sm).foregroundStyle(Tokens.text)
+              // Junior keeps its room when hidden, so the switch does not move the card.
+              HStack(spacing: 12) {
+                Slider(
+                  value: Binding(
+                    get: { Double(app.sendCountdown) },
+                    set: { app.sendCountdown = Int($0.rounded()) }),
+                  in: Double(Self.countdownRange.lowerBound)...Double(Self.countdownRange.upperBound),
+                  step: 1
+                )
+                .tint(Color.palette(.rose, 500))
+                .accessibilityLabel("Countdown")
+                .accessibilityValue(app.sendCountdown == 1 ? "1 second" : "\(app.sendCountdown) seconds")
+                .sensoryFeedback(.selection, trigger: app.sendCountdown)
+                CountdownJunior(seconds: app.sendCountdown, range: Self.countdownRange)
+                  .opacity(app.sendsAfterCountdown ? 1 : 0)
+              }
+            }
+            Toggle(isOn: $app.sendsAfterCountdown) {
+              Text("Send when the time ends").type(.sm).foregroundStyle(Tokens.text)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+              Toggle(isOn: $app.locksAskJuniorDictation) {
+                Text("Lock dictation in Ask Junior").type(.sm).foregroundStyle(Tokens.text)
+              }
+              Text(
+                "Ask Junior keeps listening after each send, until you tap the mic. Double-tap the mic to lock dictation anywhere."
+              )
+              .type(.xs).foregroundStyle(Tokens.textMuted)
+              .fixedSize(horizontal: false, vertical: true)
+            }
+          }
           card(
             "Done conversations",
             description: "Archive your completed conversations now. Archive applies to everyone in them."
