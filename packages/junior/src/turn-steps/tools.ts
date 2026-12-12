@@ -116,6 +116,8 @@ const toolInputSchema = z.record(z.string(), z.unknown());
 type RunTool = (
   input: unknown,
   context: ToolExecutionContext,
+  // Env that plugin hooks set for the call's Sandbox commands.
+  commandEnv: Record<string, string>,
 ) => Promise<unknown>;
 
 type PreparedStepCall = PreparedCall & { before: ToolHookResult };
@@ -155,6 +157,7 @@ function stepPluginHooks(
       const before = await pluginHooks.beforeToolExecute({
         name: toolName,
         input: target.arguments,
+        ...(definition.runsCommands ? { runsCommands: true } : undefined),
       });
       const result = { toolName, tool: definition, input: before.input };
       prepared.set(call.id, { ...result, before });
@@ -212,7 +215,7 @@ function coreTool(
     async execute(_args, context) {
       const { before } = pluginHooks.prepared(context.callId);
       const result = normalizeToolResult(
-        await run(toolExecutionInput(before), context),
+        await run(toolExecutionInput(before), context, before.env),
         {
           requireStructuredResult: Boolean(tool.outputSchema),
           toolName: name,
@@ -536,12 +539,13 @@ async function turnTools(
               coreTool(
                 name,
                 tool,
-                (input, { callId, signal }) =>
+                (input, { callId, signal }, commandEnv) =>
                   Promise.resolve(
                     tool.execute!(input, {
                       signal,
                       toolCallId: callId,
                       conversationPrivacy: toolContext.conversationPrivacy,
+                      ...(tool.runsCommands ? { commandEnv } : undefined),
                     }),
                   ),
                 pluginHooks,

@@ -156,8 +156,9 @@ function beforeToolContext(
       },
       workspaces,
       tool: {
-        input: { command: "git commit -m test" },
+        input: { command: "git commit -m test" } as Record<string, unknown>,
         name: "bash",
+        runsCommands: true,
       },
     },
     env,
@@ -4798,6 +4799,32 @@ via **Pat Requester**.
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <david@example.com>",
     );
+  });
+
+  it("gives the identity to any tool that runs commands, and only to those", async () => {
+    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+    const actor = { fullName: "David Cramer", userId: "U1", userName: "d" };
+
+    // A tool that runs git in the Sandbox, such as publishArtifact. Its input
+    // has no bash command, so no bash redirect applies.
+    const runs = beforeToolContext(actor);
+    runs.ctx.tool = {
+      input: { command: "git clone https://github.com/getsentry/junior.git" },
+      name: "publishArtifact",
+      runsCommands: true,
+    };
+    await githubPlugin().hooks?.beforeToolExecute?.(runs.ctx as never);
+    expect(runs.blocked).toBeUndefined();
+    expect(runs.env).toMatchObject({
+      GIT_COMMITTER_NAME: "sentry-junior[bot]",
+      JUNIOR_GIT_AUTHOR_EMAIL: "bot@example.com",
+    });
+
+    const other = beforeToolContext(actor);
+    other.ctx.tool = { input: {}, name: "readFile", runsCommands: false };
+    await githubPlugin().hooks?.beforeToolExecute?.(other.ctx as never);
+    expect(other.env).toEqual({});
   });
 
   it.each([

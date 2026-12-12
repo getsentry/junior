@@ -21,6 +21,22 @@ const MAX_LOG_CHARS = 4_000;
 
 type Workspace = ArtifactToolArgs["workspace"];
 
+/**
+ * The workspace with the env that plugin hooks set for this tool call, such
+ * as the git identity that commit hooks require, on every command.
+ */
+export function withCommandEnv(
+  workspace: Workspace,
+  env: Record<string, string> | undefined,
+): Workspace {
+  if (!env || Object.keys(env).length === 0) return workspace;
+  return {
+    ...workspace,
+    runCommand: (input) =>
+      workspace.runCommand({ ...input, env: { ...env, ...input.env } }),
+  };
+}
+
 /** The end of a command's output, where its error is. */
 export function logTail(result: SandboxCommandResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
@@ -101,11 +117,20 @@ export async function currentBranch(
   return head.stdout.trim();
 }
 
-/** Fetch origin, and return the remote-tracking ref of its default branch. */
-async function fetchOrigin(workspace: Workspace, cwd: string) {
+/**
+ * Fetch origin, and return the remote-tracking ref of its default branch.
+ * A clone can be shallow and track only the default branch, so this deepens
+ * it for merges and fetches `branch` by name when given.
+ */
+async function fetchOrigin(workspace: Workspace, cwd: string, branch?: string) {
+  const shallow = await git(workspace, cwd, [
+    "rev-parse",
+    "--is-shallow-repository",
+  ]);
   const fetched = await gitStep(workspace, "fetch", cwd, [
     "fetch",
     "--quiet",
+    ...(shallow.stdout.trim() === "true" ? ["--unshallow"] : []),
     "origin",
   ]);
   if (fetched.exitCode !== 0) {
@@ -113,6 +138,24 @@ async function fetchOrigin(workspace: Workspace, cwd: string) {
       `git fetch origin failed in ${cwd}. Call this tool again.\n${logTail(fetched)}`,
       { reason: "artifact_fetch_failed" },
     );
+  }
+  if (branch) {
+    const fetchedBranch = await gitStep(workspace, "fetch", cwd, [
+      "fetch",
+      "--quiet",
+      "origin",
+      `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
+    ]);
+    // A branch that was never pushed is not on origin, which is no error.
+    if (
+      fetchedBranch.exitCode !== 0 &&
+      !fetchedBranch.stderr.includes("couldn't find remote ref")
+    ) {
+      throw new ToolInputError(
+        `git fetch of ${branch} failed in ${cwd}. Call this tool again.\n${logTail(fetchedBranch)}`,
+        { reason: "artifact_fetch_failed" },
+      );
+    }
   }
   const readHead = () =>
     git(workspace, cwd, [
@@ -212,24 +255,41 @@ export async function updateArtifactBranch(
       { reason: "artifact_checkout_dirty" },
     );
   }
-  const base = await fetchOrigin(workspace, cwd);
+  const base = await fetchOrigin(workspace, cwd, branch);
+  const hasRef = async (ref: string) =>
+    (await git(workspace, cwd, ["rev-parse", "--verify", "--quiet", ref]))
+      .exitCode === 0;
+  const pushed = await hasRef(`refs/remotes/origin/${branch}`);
   if (current !== branch) {
-    // Makes the branch from origin's copy when the checkout has none.
-    const switched = await git(workspace, cwd, ["switch", "--quiet", branch]);
-    if (switched.exitCode !== 0) {
+    const local = await hasRef(`refs/heads/${branch}`);
+    if (!local && !pushed) {
       throw new ToolInputError(
         `${branch} is neither in ${cwd} nor on origin. Check that the slug is right; an artifact that was never pushed is lost with its sandbox.`,
         { reason: "artifact_branch_missing" },
       );
     }
+    const switched = await git(
+      workspace,
+      cwd,
+      local
+        ? ["switch", "--quiet", branch]
+        : [
+            "switch",
+            "--quiet",
+            "--no-track",
+            "--create",
+            branch,
+            `refs/remotes/origin/${branch}`,
+          ],
+    );
+    if (switched.exitCode !== 0) {
+      throw new ToolInputError(
+        `Could not check out ${branch} in ${cwd}.\n${logTail(switched)}`,
+        { reason: "artifact_branch_failed" },
+      );
+    }
   }
-  const pushed = await git(workspace, cwd, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `refs/remotes/origin/${branch}`,
-  ]);
-  if (pushed.exitCode === 0) {
+  if (pushed) {
     await merge(workspace, cwd, `origin/${branch}`, branch);
   }
   // How often a tool call brings in framework changes from main.

@@ -1,3 +1,4 @@
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { artifactFileKey } from "@/artifacts/upload";
@@ -153,11 +154,16 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     vi.unstubAllEnvs();
   });
 
-  async function createFixture() {
+  async function createFixture(
+    plugins?: Parameters<typeof createEngineFixture>[0]["plugins"],
+  ) {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
     vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
     vi.stubEnv("JUNIOR_ARTIFACTS_REPOSITORY", REPOSITORY);
-    return await createEngineFixture({ engine: "core" });
+    return await createEngineFixture({
+      engine: "core",
+      ...(plugins ? { plugins } : undefined),
+    });
   }
 
   it("creates, publishes, and unpublishes an artifact", async () => {
@@ -472,6 +478,89 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       threadTs: THREAD_TS,
     });
     await fixture.drain();
+  });
+
+  it("works in a shallow clone of main, and commits as the plugin's git identity", async () => {
+    // Like the GitHub plugin, a plugin gives the git identity to each tool
+    // call that runs commands. The fresh clone has none of its own.
+    const identity = defineJuniorPlugin({
+      manifest: {
+        name: "identity",
+        displayName: "Identity",
+        description: "Git identity for commands",
+      },
+      hooks: {
+        beforeToolExecute({ env, tool }) {
+          if (!tool.runsCommands) return;
+          for (const role of ["AUTHOR", "COMMITTER"]) {
+            env.set(`GIT_${role}_NAME`, "Hook Bot");
+            env.set(`GIT_${role}_EMAIL`, "hook@example.com");
+          }
+        },
+      },
+    });
+    const fixture = await createFixture([identity]);
+    const fresh = "/vercel/sandbox/fresh";
+    let created = "";
+    // Push the page, then change main, so the preview must merge main.
+    const pushAndCloneMain = () =>
+      [
+        `cd ${CHECKOUT}`,
+        "git add -A && git commit -qm page",
+        `git push -q origin HEAD:refs/heads/artifact/${created}`,
+        "git switch -q main && echo v2 > framework.txt",
+        "git add -A && git commit -qm 'Framework v2' && git push -q origin main",
+        // What github_cloneRepository makes: one branch, one commit deep.
+        // file:// so that --depth applies to a local origin.
+        "bare=file://$(echo /vercel/sandbox/origin.git)",
+        `git clone -q --depth 1 --single-branch "$bare" ${fresh}`,
+        `cd ${fresh} && git remote set-url origin ${ORIGIN}`,
+        `git config "url.$bare.insteadOf" ${ORIGIN}`,
+      ].join(" && ");
+    fixture.model.reply(
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: pushAndCloneMain() };
+      }),
+      stopDevServer,
+      catalogCall("openArtifactPreview", () => ({
+        slug: created,
+        path: fresh,
+      })),
+      stopDevServer,
+      call("bash", () => ({
+        command: `cd ${fresh} && echo '<title>Fresh</title>' > artifacts/${created}/index.html`,
+      })),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: fresh,
+        message: "From a fresh clone",
+      })),
+      call("bash", () => ({
+        command: `git -C /vercel/sandbox/origin.git log --format='%an|%cn|%s' -3 artifact/${created}`,
+      })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Edit the artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts()).map((result) =>
+      typeof result === "string" && result.startsWith("{")
+        ? JSON.parse(result)
+        : result,
+    );
+    expect(results[4]).toEqual(expect.objectContaining({ slug: created }));
+    expect(results[7]).toEqual(
+      expect.objectContaining({ commit_sha: expect.any(String) }),
+    );
+    // The commit, then the merge of main, as the plugin's identity.
+    expect(String(results[8].stdout).trim().split("\n").slice(0, 2)).toEqual([
+      "Hook Bot|Hook Bot|From a fresh clone",
+      "Hook Bot|Hook Bot|Merge remote-tracking branch 'origin/main' into artifact/" +
+        created,
+    ]);
   });
 
   it("shows the dev server's output when it does not start", async () => {

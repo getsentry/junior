@@ -352,7 +352,8 @@ export function myProviderPlugin() {
         });
       },
       beforeToolExecute(ctx) {
-        if (ctx.tool.name === "bash") {
+        // `bash`, and core tools that run commands, such as git.
+        if (ctx.tool.runsCommands) {
           ctx.env.set("MY_PROVIDER_NON_SECRET_FLAG", "1");
         }
       },

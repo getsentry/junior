@@ -262,6 +262,11 @@ export interface BeforeToolExecuteHookContext extends PluginContext {
   tool: {
     input: Record<string, unknown>;
     name: string;
+    /**
+     * The call runs commands in the Sandbox, such as `bash` or a tool that
+     * runs git. Env set with `env` reaches those commands.
+     */
+    runsCommands: boolean;
   };
   /**
    * Resolve the current actor's stored identity and linked user.
