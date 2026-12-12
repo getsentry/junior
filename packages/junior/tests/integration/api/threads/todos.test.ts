@@ -24,7 +24,7 @@ async function authenticatedApi(email: string) {
 
 async function readTodos(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await app.request(
-    `http://localhost/api/conversations/${conversationId}/todos`,
+    `http://localhost/api/threads/${conversationId}/todos`,
   );
   expect(response.status).toBe(200);
   return threadTodosReportSchema.parse(await response.json()).todos;

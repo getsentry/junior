@@ -14,10 +14,10 @@ import { KnownObjectsProvider } from "../display-text/DisplayText";
 export function InboxItemObjects(props: {
   cards?: readonly OwnedObjectAnnotation[];
   children: ReactNode;
-  conversationId: string | undefined;
+  threadId: string | undefined;
 }) {
   const annotations = useQuery({
-    ...threadDetailQueryOptions(props.conversationId),
+    ...threadDetailQueryOptions(props.threadId),
     enabled: false,
   }).data?.annotations;
   return (

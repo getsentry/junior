@@ -247,7 +247,7 @@ describe("inbox item related links", () => {
       kind: "question",
     });
     expect(rollout.related).toEqual({
-      conversationIds: [ROLLBACK_ID],
+      threadIds: [ROLLBACK_ID],
       items: [{ id: hold.item.id, title: "Hold the payments-v42 deploy" }],
     });
     // The single read has the same related work.
@@ -325,7 +325,7 @@ describe("inbox item related links", () => {
     const ana = await user(app, "ana@example.com");
     const now = Date.parse("2026-10-01T12:00:00.000Z");
     await recordCodeChange(app.sql.db(), "github", {
-      conversationIds: [],
+      threadIds: [],
       number: 57,
       openedAt: new Date(now),
       providerId: "pr-57",

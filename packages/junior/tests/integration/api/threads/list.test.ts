@@ -91,70 +91,66 @@ describe("conversation list API", () => {
       const app = createJuniorApi({ app: testApp() });
 
       const response = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com",
       );
       expect(response.status).toBe(200);
-      expect(
-        threadFeedSchema.parse(await response.json()).conversations,
-      ).toEqual([]);
+      expect(threadFeedSchema.parse(await response.json()).threads).toEqual([]);
       const searchResponse = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com&q=archived",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com&q=archived",
       );
       expect(searchResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await searchResponse.json()).conversations,
-      ).toEqual([expect.objectContaining({ conversationId: archivedId })]);
+        threadFeedSchema.parse(await searchResponse.json()).threads,
+      ).toEqual([expect.objectContaining({ threadId: archivedId })]);
       const summarySearchResponse = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com&q=durable%20sapphire",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com&q=durable%20sapphire",
       );
       expect(summarySearchResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await summarySearchResponse.json())
-          .conversations,
-      ).toEqual([expect.objectContaining({ conversationId: archivedId })]);
+        threadFeedSchema.parse(await summarySearchResponse.json()).threads,
+      ).toEqual([expect.objectContaining({ threadId: archivedId })]);
       const privateSummarySearchResponse = await app.request(
-        "http://localhost/api/conversations?q=hidden%20marigold",
+        "http://localhost/api/threads?q=hidden%20marigold",
       );
       expect(privateSummarySearchResponse.status).toBe(200);
       expect(
         threadFeedSchema.parse(await privateSummarySearchResponse.json())
-          .conversations,
+          .threads,
       ).toEqual([]);
       const privateTitleSearchResponse = await app.request(
-        "http://localhost/api/conversations?q=private%20roadmap",
+        "http://localhost/api/threads?q=private%20roadmap",
       );
       expect(privateTitleSearchResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await privateTitleSearchResponse.json())
-          .conversations,
+        threadFeedSchema.parse(await privateTitleSearchResponse.json()).threads,
       ).toEqual([
         expect.objectContaining({
-          conversationId: privateId,
+          threadId: privateId,
           status: "idle",
         }),
       ]);
       const archivedResponse = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com&status=archived",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com&status=archived",
       );
       expect(archivedResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await archivedResponse.json()).conversations,
+        threadFeedSchema.parse(await archivedResponse.json()).threads,
       ).toEqual([
         expect.objectContaining({
           archivedAt: new Date(2_000).toISOString(),
-          conversationId: archivedId,
+          threadId: archivedId,
         }),
       ]);
 
       const invalid = await app.request(
-        "http://localhost/api/conversations?actorEmail=not-an-email",
+        "http://localhost/api/threads?actorEmail=not-an-email",
       );
       expect(invalid.status).toBe(400);
       expect(apiErrorSchema.parse(await invalid.json())).toEqual({
         error: "Invalid query parameters. actorEmail: Invalid email address.",
       });
       const invalidCursor = await app.request(
-        "http://localhost/api/conversations?cursor=not-a-cursor",
+        "http://localhost/api/threads?cursor=not-a-cursor",
       );
       expect(invalidCursor.status).toBe(400);
     } finally {
@@ -268,7 +264,7 @@ describe("conversation list API", () => {
       ) =>
         recordCodeChange(fixture.sql.db(), "work", {
           closedAt: finish?.state === "closed" ? finish.at : undefined,
-          conversationIds: [conversationId],
+          threadIds: [conversationId],
           mergedAt: finish?.state === "merged" ? finish.at : undefined,
           number,
           openedAt: new Date(nowMs - 300_000),
@@ -288,7 +284,7 @@ describe("conversation list API", () => {
       });
       // Another plugin's code change in the same Conversation is not work.
       await recordCodeChange(fixture.sql.db(), "other", {
-        conversationIds: [finishedId],
+        threadIds: [finishedId],
         number: 4,
         openedAt: new Date(nowMs - 300_000),
         providerId: "change-4",
@@ -307,27 +303,24 @@ describe("conversation list API", () => {
             hooks: {
               // The plugin reads its code changes from Junior's code index.
               async unfinishedWork(ctx) {
-                seenConversationIds.push([...ctx.conversationIds]);
+                seenConversationIds.push([...ctx.threadIds]);
                 const changes = await ctx.codeChanges.list({
-                  conversationIds: ctx.conversationIds,
+                  threadIds: ctx.threadIds,
                 });
                 const finishedAt = (change: (typeof changes)[number]) =>
                   (change.mergedAt ?? change.closedAt)!.toISOString();
                 return {
-                  assignedConversationIds: changes.flatMap(
-                    (change) => change.conversationIds,
+                  assignedThreadIds: changes.flatMap(
+                    (change) => change.threadIds,
                   ),
-                  conversationIds: changes
+                  threadIds: changes
                     .filter((change) => change.state === "open")
-                    .flatMap((change) => change.conversationIds),
-                  finishedWorkAtByConversationId: Object.fromEntries(
+                    .flatMap((change) => change.threadIds),
+                  finishedWorkAtByThreadId: Object.fromEntries(
                     changes
                       .filter((change) => change.state !== "open")
                       .flatMap((change) =>
-                        change.conversationIds.map((id) => [
-                          id,
-                          finishedAt(change),
-                        ]),
+                        change.threadIds.map((id) => [id, finishedAt(change)]),
                       ),
                   ),
                 };
@@ -338,21 +331,21 @@ describe("conversation list API", () => {
       });
 
       await expect(readThreadFeedFromSql(appContext)).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: finishedUpdatedId,
+            threadId: finishedUpdatedId,
             assignedWork: true,
             finishedWorkAt: new Date(nowMs - 90_000).toISOString(),
             isPriority: true,
           }),
           expect.objectContaining({
-            conversationId: unfinishedId,
+            threadId: unfinishedId,
             assignedWork: true,
             unfinishedWork: true,
             isPriority: true,
           }),
           expect.objectContaining({
-            conversationId: finishedId,
+            threadId: finishedId,
             assignedWork: true,
             finishedWorkAt: new Date(nowMs - 120_000).toISOString(),
             isPriority: false,
@@ -463,7 +456,7 @@ describe("conversation list API", () => {
 
       const feed = await readThreadFeedFromSql(testApp());
 
-      expect(feed.conversations).toContainEqual(
+      expect(feed.threads).toContainEqual(
         expect.objectContaining({
           actorIdentity: {
             email: "ALICE@example.com",
@@ -471,18 +464,18 @@ describe("conversation list API", () => {
             slackUserId: "U2",
             slackUserName: "workspace-alice",
           },
-          conversationId: "slack:C1:provider-name",
+          threadId: "slack:C1:provider-name",
           cumulativeUsage: { totalTokens: 9 },
         }),
       );
-      expect(feed.conversations).toContainEqual(
+      expect(feed.threads).toContainEqual(
         expect.objectContaining({
           actorIdentity: {
             fullName: "Unlinked User",
             slackUserId: "U3",
             slackUserName: "unlinked",
           },
-          conversationId: "slack:C1:unlinked-name",
+          threadId: "slack:C1:unlinked-name",
         }),
       );
       await expect(
@@ -502,14 +495,14 @@ describe("conversation list API", () => {
         .set({ displayName: "" })
         .where(eq(juniorUsers.primaryEmailNormalized, "alice@example.com"));
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
-        conversations: expect.arrayContaining([
+        threads: expect.arrayContaining([
           expect.objectContaining({
             actorIdentity: expect.objectContaining({
               fullName: "Workspace Alice",
               slackUserId: "U2",
               slackUserName: "workspace-alice",
             }),
-            conversationId: "slack:C1:provider-name",
+            threadId: "slack:C1:provider-name",
           }),
         ]),
       });
@@ -635,12 +628,12 @@ describe("conversation list API", () => {
         limit: 2,
       });
 
-      expect(feed.conversations).toEqual([
+      expect(feed.threads).toEqual([
         expect.objectContaining({
           actorIdentity: expect.objectContaining({
             email: "Morgan@Example.com",
           }),
-          conversationId: "slack:C1:morgan-newest",
+          threadId: "slack:C1:morgan-newest",
           isParticipant: true,
         }),
         expect.objectContaining({
@@ -648,7 +641,7 @@ describe("conversation list API", () => {
             fullName: "Morgan Linked",
             slackUserId: "U1B",
           }),
-          conversationId: "slack:D1:morgan-linked",
+          threadId: "slack:D1:morgan-linked",
           isParticipant: true,
         }),
       ]);
@@ -661,9 +654,9 @@ describe("conversation list API", () => {
           limit: 1,
         }),
       ).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: "slack:D1:morgan-linked",
+            threadId: "slack:D1:morgan-linked",
           }),
         ],
       });
@@ -671,19 +664,19 @@ describe("conversation list API", () => {
         readThreadFeedFromSql(testApp(), {
           actorEmail: "other@example.com",
         }),
-      ).resolves.toMatchObject({ conversations: [] });
+      ).resolves.toMatchObject({ threads: [] });
       await expect(
         readThreadFeedFromSql(testApp(), {
           actorEmail: "morgan@example.com",
           limit: 2,
         }),
       ).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: "slack:C1:morgan-newest",
+            threadId: "slack:C1:morgan-newest",
           }),
           expect.objectContaining({
-            conversationId: "slack:D1:morgan-linked",
+            threadId: "slack:D1:morgan-linked",
           }),
         ],
       });
@@ -707,8 +700,8 @@ describe("conversation list API", () => {
       await expect(
         readThreadFeedFromSql(testApp(), { viewer, limit: 1 }),
       ).resolves.toMatchObject({
-        conversations: [
-          expect.objectContaining({ conversationId: "slack:C1:morgan-older" }),
+        threads: [
+          expect.objectContaining({ threadId: "slack:C1:morgan-older" }),
         ],
       });
     } finally {
@@ -881,10 +874,10 @@ describe("conversation list API", () => {
         limit: 10,
       });
 
-      expect(feed.conversations.map((item) => item.conversationId)).toEqual([
+      expect(feed.threads.map((item) => item.threadId)).toEqual([
         "slack:C1:shared-thread",
       ]);
-      expect(feed.conversations[0]).toMatchObject({
+      expect(feed.threads[0]).toMatchObject({
         activityPreview: {
           createdAt: new Date(5_400).toISOString(),
           // Previews resolve mentions like transcript messages do.
@@ -901,7 +894,7 @@ describe("conversation list API", () => {
         actorIdentity: expect.objectContaining({
           slackUserId: "U-OWNER",
         }),
-        conversationId: "slack:C1:shared-thread",
+        threadId: "slack:C1:shared-thread",
         isParticipant: true,
         participants: [
           expect.objectContaining({

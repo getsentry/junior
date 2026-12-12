@@ -17,24 +17,22 @@ import { threadQuestions } from "./inbox-fixture";
 test.describe("new UI", () => {
   test.use({ locale: "en-US", timezoneId: "America/New_York" });
 
-  const conversationId = "slack:CQA123:1770003600.000200";
+  const threadId = "slack:CQA123:1770003600.000200";
 
   /** Read the mock Conversation report, then open its transcript. */
   async function openConversation(page: Page, baseURL: string) {
     const response = await page.request.get(
-      `${baseURL}/api/conversations/${encodeURIComponent(conversationId)}`,
+      `${baseURL}/api/threads/${encodeURIComponent(threadId)}`,
     );
     const report = await response.json();
-    await page.goto(
-      `${baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-    );
+    await page.goto(`${baseURL}/conversations/${encodeURIComponent(threadId)}`);
     return report;
   }
 
   /** Open the Event log and the details of the first assistant message. */
   async function openEventDetails(page: Page) {
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     const entry = log.getByRole("button", {
       name: "Event 3: assistant_message",
       exact: true,
@@ -55,7 +53,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await openConversation(page, dashboard.baseURL);
-    const transcript = page.getByLabel("Conversation transcript", {
+    const transcript = page.getByLabel("Thread transcript", {
       exact: true,
     });
     const toolRow = transcript.getByRole("button", { name: /^webSearch/ });
@@ -111,10 +109,10 @@ test.describe("new UI", () => {
     // pins to its bottom again. A switch before that keeps the log pinned to
     // its bottom, a row below the first event.
     await waitForHighlightedCode(
-      page.getByLabel("Conversation transcript", { exact: true }),
+      page.getByLabel("Thread transcript", { exact: true }),
     );
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     const entries = log.getByRole("button", { name: /^Event \d+:/ });
     await expect(entries).toHaveCount(report.events.length);
     expect(
@@ -137,16 +135,16 @@ test.describe("new UI", () => {
       exact: true,
     });
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
-    const conversationDetails = page.getByRole("complementary", {
-      name: "Conversation details",
+    const threadDetails = page.getByRole("complementary", {
+      name: "Thread details",
       exact: true,
     });
-    await expect(conversationDetails).toBeVisible();
+    await expect(threadDetails).toBeVisible();
     await entry.focus();
     await page.keyboard.press("Enter");
-    await expect(conversationDetails).toBeHidden();
+    await expect(threadDetails).toBeHidden();
     await expect(entry).toBeFocused();
     const panel = page.getByRole("complementary", {
       name: "Event details",
@@ -191,16 +189,16 @@ test.describe("new UI", () => {
     ).toBeVisible();
     // Conversation details were open before the event, so they come back.
     await close.click();
-    await expect(conversationDetails).toBeVisible();
+    await expect(threadDetails).toBeVisible();
     await expect(entry).toBeFocused();
     await entry.click();
-    await expect(conversationDetails).toBeHidden();
+    await expect(threadDetails).toBeHidden();
     await screenshot(page, "conversation-event-details");
 
     // A transcript search does not filter the log, so the step buttons visit
     // every row that it shows.
     await close.click();
-    await chooseTranscriptView(page, "Conversation");
+    await chooseTranscriptView(page, "Thread");
     await page
       .getByRole("button", { name: "Search transcript", exact: true })
       .click();
@@ -378,7 +376,7 @@ test.describe("new UI", () => {
 
     // While the log shows, ⌘K finds events by their full data, first.
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("memory-checkout-runbook");
     const events = palette.getByRole("group").first();
     await expect(events).toHaveAccessibleName("Events");
@@ -394,7 +392,7 @@ test.describe("new UI", () => {
       .click();
     await expect(page).not.toHaveURL(/[?&]event=/);
     // The title in the Event log breadcrumb leads back to the Conversation.
-    await page.getByTitle("Back to conversation", { exact: true }).click();
+    await page.getByTitle("Back to thread", { exact: true }).click();
     await expect(log).toBeHidden();
     await expect(
       page.getByText(
@@ -408,9 +406,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const conversationId = "slack:CQA456:1770021600.000600";
+    const threadId = "slack:CQA456:1770021600.000600";
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
 
     await expect(
@@ -428,7 +426,7 @@ test.describe("new UI", () => {
     ).toHaveCount(0);
     await page.mouse.wheel(0, 20_000);
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     await expect(
       log.getByRole("button", { name: "Event 2: tool_calls", exact: true }),
     ).toContainText("bash · running");
@@ -440,7 +438,7 @@ test.describe("new UI", () => {
     // A link to an event before the first page loads earlier history to open it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}?event=2`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}?event=2`,
     );
     const linked = page.getByRole("complementary", {
       name: "Event details",
@@ -448,7 +446,7 @@ test.describe("new UI", () => {
     });
     await expect(linked).toBeVisible();
     const linkedEntry = page
-      .getByRole("region", { name: "Conversation event log" })
+      .getByRole("region", { name: "Thread event log" })
       .getByRole("button", { name: "Event 2: tool_calls", exact: true });
     await expect(linkedEntry).toBeAttached();
     // Closing a linked event must not open the default Conversation panel.
@@ -456,7 +454,7 @@ test.describe("new UI", () => {
     await expect(linked).toBeHidden();
     await expect(
       page.getByRole("complementary", {
-        name: "Conversation details",
+        name: "Thread details",
         exact: true,
       }),
     ).toBeHidden();
@@ -476,8 +474,8 @@ test.describe("new UI", () => {
     // The rich transcript renders all 2,000 events before the event log opens.
     test.setTimeout(60_000);
     await page.setViewportSize(desktop);
-    const conversationId = "slack:CQA456:1770021600.000600";
-    const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+    const threadId = "slack:CQA456:1770021600.000600";
+    const api = `/api/threads/${encodeURIComponent(threadId)}`;
     const response = await page.request.get(`${dashboard.baseURL}${api}`);
     const report = await response.json();
     const startedAt = Date.parse(report.startedAt);
@@ -505,9 +503,9 @@ test.describe("new UI", () => {
         },
       }),
     );
-    await openThreadInApp(page, dashboard.baseURL, conversationId);
+    await openThreadInApp(page, dashboard.baseURL, threadId);
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     const entry = (seq: number) =>
       log.getByRole("button", { name: `Event ${seq}: message`, exact: true });
     const mounted = log.locator("[data-event-seq]");
@@ -543,12 +541,7 @@ test.describe("new UI", () => {
     await expect(entry(target)).toHaveAttribute("aria-expanded", "true");
 
     // A link to a far event mounts and reveals its row.
-    await openThreadInApp(
-      page,
-      dashboard.baseURL,
-      conversationId,
-      "?event=1000",
-    );
+    await openThreadInApp(page, dashboard.baseURL, threadId, "?event=1000");
     const details = page.getByRole("complementary", {
       name: "Event details",
       exact: true,
@@ -564,7 +557,7 @@ test.describe("new UI", () => {
     // ⌘K reads every loaded event, not only the mounted rows.
     await expect(entry(1234)).not.toBeAttached();
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("row 1234.");
     await pickOption(
       palette.getByRole("group", { name: "Events" }).getByRole("option"),
@@ -579,8 +572,8 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      const conversationId = "slack:CQA123:1770003600.000200";
-      const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+      const threadId = "slack:CQA123:1770003600.000200";
+      const api = `/api/threads/${encodeURIComponent(threadId)}`;
       const response = await page.request.get(`${dashboard.baseURL}${api}`);
       const report = await response.json();
       report.events = Array.from({ length: 40 }, (_, seq) => ({
@@ -608,7 +601,7 @@ test.describe("new UI", () => {
       );
       await routeThreadVersion(page, conversationVersion);
       await page.goto(
-        `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+        `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
       );
       await expect(
         page.getByText("Message 39", { exact: true }),
@@ -620,7 +613,7 @@ test.describe("new UI", () => {
         page.getByText("Message 0", { exact: true }),
       ).toBeInViewport();
 
-      for (const view of ["Event log", "Conversation"] as const) {
+      for (const view of ["Event log", "Thread"] as const) {
         await chooseTranscriptView(page, view);
         const first =
           view === "Event log"
@@ -712,16 +705,16 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(view);
-      const conversationId = "slack:CQA123:1770003600.000200";
-      const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+      const threadId = "slack:CQA123:1770003600.000200";
+      const api = `/api/threads/${encodeURIComponent(threadId)}`;
       const response = await page.request.get(`${dashboard.baseURL}${api}`);
       const report = await response.json();
       const mailbox = await (
         await page.request.get(`${dashboard.baseURL}${api}/queued-messages`)
       ).json();
       const item = {
-        owner: { id: conversationId, kind: "conversation" },
-        rootConversationId: conversationId,
+        owner: { id: threadId, kind: "conversation" },
+        rootThreadId: threadId,
         assignedToEveryone: false,
         assignees: [
           {
@@ -734,7 +727,7 @@ test.describe("new UI", () => {
         canAct: true,
         canAnswer: true,
         canTake: false,
-        conversationIds: [conversationId],
+        threadIds: [threadId],
         createdAt: report.startedAt,
         id: "item-tall",
         subject: { id: "item-tall", kind: "question" },
@@ -822,7 +815,7 @@ test.describe("new UI", () => {
         route.fulfill({ json: withRequestedMailbox(route, report, mailbox) }),
       );
       await page.goto(
-        `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+        `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
       );
 
       // The question shows in its card in the transcript. Nothing docks, so
@@ -832,7 +825,7 @@ test.describe("new UI", () => {
       await expect(
         page.getByRole("region", { name: `Question: ${item.title}` }),
       ).toHaveCount(0);
-      const composer = page.getByLabel("Continue this conversation");
+      const composer = page.getByLabel("Continue this thread");
       const queue = page.getByRole("button", { name: /queued messages/ });
       await expect(composer).toBeInViewport();
       await expect(queue).toBeVisible();
@@ -862,9 +855,9 @@ test.describe("new UI", () => {
   test("opens the event log from the row menu", async ({ page, dashboard }) => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("link", { name: /Closed issue summary/ });
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     await row.click({ button: "right" });
     // The viewer is not a participant, so the menu disables changes.
     await expect(

@@ -22,7 +22,7 @@ import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { createThreadTurnWorker } from "@/chat/task-execution/thread-turn";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import { runNextPausedTurn } from "@/chat/task-execution/paused-turn";
-import { createSlackConversationWorker } from "@/chat/task-execution/slack-work";
+import { createSlackThreadWorker } from "@/chat/task-execution/slack-work";
 import { appendInboundMessage } from "@/chat/task-execution/store";
 import { consumeThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
@@ -201,7 +201,7 @@ describe("conversation work telemetry", () => {
     await consumeThreadQueueMessage(testApp(), queue.takeMessage(), {
       messageId: "msg_1",
       queue,
-      run: createSlackConversationWorker(testApp(), {
+      run: createSlackThreadWorker(testApp(), {
         getSlackAdapter: () => adapter,
         runNextPausedTurn: async () => false,
         runtime: {
@@ -244,18 +244,16 @@ describe("conversation work telemetry", () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await Sentry.startNewTrace(() =>
-      Sentry.startSpan(
-        { name: "POST /api/conversations", op: "http.server" },
-        () =>
-          createAndEnqueueThread(
-            testApp(),
-            {
-              actor,
-              idempotencyKey: "telemetry-1",
-              message: "Start a dashboard turn.",
-            },
-            { conversationStore, queue, state },
-          ),
+      Sentry.startSpan({ name: "POST /api/threads", op: "http.server" }, () =>
+        createAndEnqueueThread(
+          testApp(),
+          {
+            actor,
+            idempotencyKey: "telemetry-1",
+            message: "Start a dashboard turn.",
+          },
+          { conversationStore, queue, state },
+        ),
       ),
     );
     const worker = createThreadTurnWorker(testApp(), doneAgentRunner);
@@ -277,7 +275,7 @@ describe("conversation work telemetry", () => {
         trace_id: request?.trace_id,
         parent_span_id: request?.span_id,
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": accepted.conversationId,
+          "gen_ai.conversation.id": accepted.threadId,
           "app.turn.input_count": 1,
           "app.turn.wait_ms": expect.any(Number),
         }),

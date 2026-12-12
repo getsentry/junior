@@ -40,7 +40,7 @@ import { ComposerMentionMenu } from "../ComposerMentionMenu";
 import { ComposerSkillMenu } from "../ComposerSkillMenu";
 import { mentionTokenAt } from "../composerMentionToken";
 import { hashTokenAt } from "../composerReferences";
-import { skillTokenAt } from "../skillReferences";
+import { skillTokenAt, slashSkillTokenAt } from "../skillReferences";
 import { ComposerMarkerNode } from "./ComposerMarkerNode";
 import { ComposerMentionNode } from "./ComposerMentionNode";
 import { ComposerReferenceNode } from "./ComposerReferenceNode";
@@ -118,8 +118,8 @@ type ComposerEditorProps = {
 
 /**
  * The composer's draft editor: plain text with inline mentions, reference
- * chips, and styled skill references, built on Lexical. The `$`, `@`, and
- * `#` menus run inside it. The composer lazy-loads this module, because
+ * chips, and styled skill references, built on Lexical. The `$`, `/`, `@`,
+ * and `#` menus run inside it. The composer lazy-loads this module, because
  * Lexical is large.
  */
 export default function ComposerEditor(props: ComposerEditorProps) {
@@ -196,6 +196,7 @@ function ComposerBehavior(
   const callbacks = useRef(props);
   callbacks.current = props;
   const skill = useLexicalTypeahead(editor, skillTokenAt);
+  const slashSkill = useLexicalTypeahead(editor, slashSkillTokenAt);
   const onChip = (insertion: ComposerInsertion) => {
     if (!("text" in insertion)) callbacks.current.onChip(insertion);
   };
@@ -384,7 +385,7 @@ function ComposerBehavior(
         },
         COMMAND_PRIORITY_HIGH,
       ),
-      // The composer form takes dropped files. Keep the editor from
+      // The composer takes dropped files. Keep the editor from
       // inserting their names.
       editor.registerCommand(
         DROP_COMMAND,
@@ -397,6 +398,7 @@ function ComposerBehavior(
   return (
     <>
       <ComposerSkillMenu typeahead={skill} />
+      <ComposerSkillMenu typeahead={slashSkill} />
       <ComposerMentionMenu typeahead={mention} />
       <ComposerHashMenu typeahead={hash} />
     </>

@@ -26,7 +26,7 @@ async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
     app,
     "GET",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
   );
   expect(response.status).toBe(200);
   return threadDetailReportSchema.parse(await response.json());
@@ -40,7 +40,7 @@ async function setSpaceRoot(
   return await request(
     app,
     "PATCH",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
     { spaceRoot: body.spaceRoot, spaceName: body.name },
   );
 }
@@ -79,7 +79,7 @@ describe("Space roots API", () => {
     );
     expect(report).toMatchObject({
       memberCount: 1,
-      rootConversationId: root,
+      rootThreadId: root,
       viewerIsMember: true,
       visibility: "public",
     });
@@ -93,12 +93,9 @@ describe("Space roots API", () => {
     const other = await startRootThread(ana, "moved-into-new-space");
     expect(
       (
-        await request(
-          ana,
-          "PATCH",
-          `/conversations/${encodeURIComponent(other)}`,
-          { spaceId: space!.id },
-        )
+        await request(ana, "PATCH", `/threads/${encodeURIComponent(other)}`, {
+          spaceId: space!.id,
+        })
       ).status,
     ).toBe(200);
     expect(
@@ -125,7 +122,7 @@ describe("Space roots API", () => {
     expect((await detail(ana, root)).space).toBeNull();
     expect((await detail(ana, thread)).space).toBeNull();
     expect(await detail(ana, other)).toMatchObject({
-      parentConversationId: root,
+      parentThreadId: root,
       space: null,
     });
     expect(
@@ -161,10 +158,10 @@ describe("Space roots API", () => {
     const archived = await startRootThread(ana, "archived-root");
     expect(
       (
-        await request(ana, "POST", "/conversations/archive", {
-          conversations: [
+        await request(ana, "POST", "/threads/archive", {
+          threads: [
             {
-              conversationId: archived,
+              threadId: archived,
               lastSeenAt: (await detail(ana, archived)).lastSeenAt,
             },
           ],

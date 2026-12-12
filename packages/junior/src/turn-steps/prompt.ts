@@ -95,7 +95,7 @@ function inputText(
 // the sandbox for shows the outcome.
 function promptTexts(
   input: UnreadInput,
-  { steered, switchedEvents }: Omit<StepInputs, "files">,
+  { steered, switchedEvents }: Pick<StepInputs, "steered" | "switchedEvents">,
 ): string[] {
   const payload = turnInputPayloadSchema.parse(input.payload);
   const source = inputSource(input.source);
@@ -123,20 +123,22 @@ function promptProvenance(input: UnreadInput) {
   });
 }
 
-// Main's prompt parts of an input's files follow its text.
-function formatInput(
-  input: UnreadInput,
-  { files, ...step }: StepInputs,
-): InputPrompt {
+// The text parts of an input, then the `<invoked-skill>` of each skill that
+// it invokes. Main's prompt parts of its files follow them.
+function inputParts(input: UnreadInput, step: StepInputs) {
+  return [
+    ...promptTexts(input, step),
+    ...(step.invokedSkills.get(input.inputId) ?? []),
+  ].map((text) => ({ type: "text" as const, text }));
+}
+
+function formatInput(input: UnreadInput, value: StepInputs): InputPrompt {
   return {
     message: {
       role: "user",
       content: [
-        ...promptTexts(input, step).map((text) => ({
-          type: "text" as const,
-          text,
-        })),
-        ...(files.get(input.inputId) ?? []),
+        ...inputParts(input, value),
+        ...(value.files.get(input.inputId) ?? []),
       ],
     },
     provenance: promptProvenance(input),
@@ -170,7 +172,7 @@ function eventTaskText(
 
 // Main's batch that starts a Turn, such as a parent's messages, a child's
 // message and result, or one person's web messages, is one user message:
-// one text part per input, then their files. Two or more Watch Events are
+// each input's parts, then their files. Two or more Watch Events are
 // one `<task>` part first. Main steers each Slack message and each input of
 // a running Turn in as its own message, and a batch has one Actor.
 const inputBatch: InputBatch<StepInputs> = {
@@ -189,25 +191,27 @@ const inputBatch: InputBatch<StepInputs> = {
     }
     return [...groups.values()];
   },
-  format: (group, { files, ...step }) => {
+  format: (group, value) => {
     const [first] = group;
     if (!first) throw new Error("An input batch has no input");
     const events = group.filter(isEventTask);
-    const texts =
-      events.length < 2
-        ? group.flatMap((input) => promptTexts(input, step))
-        : [
-            eventTaskText(events, step.switchedEvents),
-            ...group
-              .filter((input) => !events.includes(input))
-              .flatMap((input) => promptTexts(input, step)),
-          ];
+    const taskBatch = events.length > 1;
     return {
       message: {
         role: "user",
         content: [
-          ...texts.map((text) => ({ type: "text" as const, text })),
-          ...group.flatMap((input) => files.get(input.inputId) ?? []),
+          ...(taskBatch
+            ? [
+                {
+                  type: "text" as const,
+                  text: eventTaskText(events, value.switchedEvents),
+                },
+              ]
+            : []),
+          ...group
+            .filter((input) => !taskBatch || !events.includes(input))
+            .flatMap((input) => inputParts(input, value)),
+          ...group.flatMap((input) => value.files.get(input.inputId) ?? []),
         ],
       },
       provenance: promptProvenance(first),

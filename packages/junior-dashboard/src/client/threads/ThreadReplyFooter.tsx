@@ -59,7 +59,7 @@ export const ThreadReplyFooter = memo(ReplyFooter);
 function ReplyFooter(props: {
   authors?: ThreadDetailReport["authors"] | undefined;
   committedMessageIds: readonly string[];
-  conversationId: string;
+  threadId: string;
   /** A request to focus the message box. */
   focusRequest?: ReplyFocusRequest | undefined;
   /** The Conversation that the composer writes to. */
@@ -83,16 +83,14 @@ function ReplyFooter(props: {
   /** True while the conversation has a Turn that a stop can end. */
   stoppable: boolean;
 }) {
-  const appendMessage = useAppendThreadMessage(props.conversationId);
+  const appendMessage = useAppendThreadMessage(props.threadId);
   // A message closes the Inbox items that it answers. Ask before it drops
   // answers on a question card that the reader did not send.
   const unsentAnswers = useConfirmUnsentAnswers();
-  const stopTurn = useStopThreadTurn(props.conversationId);
+  const stopTurn = useStopThreadTurn(props.threadId);
   const stopTurnRef = useRef(stopTurn);
   stopTurnRef.current = stopTurn;
-  const cancelPendingMessages = useCancelThreadPendingMessages(
-    props.conversationId,
-  );
+  const cancelPendingMessages = useCancelThreadPendingMessages(props.threadId);
   const [editTargetInboundMessageId, setEditTargetInboundMessageId] =
     useState<string>();
   const [queueActionError, setQueueActionError] = useState<string>();
@@ -210,7 +208,7 @@ function ReplyFooter(props: {
   );
 
   // Edit uses its own cancel mutation so remove errors stay on remove.
-  const editCancel = useCancelThreadPendingMessages(props.conversationId);
+  const editCancel = useCancelThreadPendingMessages(props.threadId);
   const editCancelRef = useRef(editCancel);
   editCancelRef.current = editCancel;
   const editingRef = useRef(false);
@@ -244,7 +242,7 @@ function ReplyFooter(props: {
       // not stop a second click.
       if (!receivedBefore || editingRef.current) return;
       editingRef.current = true;
-      const conversationId = props.conversationId;
+      const threadId = props.threadId;
       const inboundMessageId = message.inboundMessageId;
       const text = message.text ?? "";
       setEditTargetInboundMessageId(inboundMessageId);
@@ -260,14 +258,14 @@ function ReplyFooter(props: {
           settleEdit = resolve;
         });
       }
-      if (textFirst && !queuedTextInDraft(conversationId, inboundMessageId)) {
-        setQueuedTextInDraft(conversationId, inboundMessageId, true);
+      if (textFirst && !queuedTextInDraft(threadId, inboundMessageId)) {
+        setQueuedTextInDraft(threadId, inboundMessageId, true);
         composerRef.current?.restoreMessage({ text });
       }
       try {
         // Read files first. A failed read must leave the message queued.
         const files = await readStoredComposerFiles(
-          conversationId,
+          threadId,
           message.attachments,
         );
         // The reader left during the read. Keep the message in the queue.
@@ -285,7 +283,7 @@ function ReplyFooter(props: {
           result.cancelledInboundMessageIds.includes(inboundMessageId);
         settleEdit(cancelled);
         if (textFirst) {
-          setQueuedTextInDraft(conversationId, inboundMessageId, false);
+          setQueuedTextInDraft(threadId, inboundMessageId, false);
         }
         // Junior can read the message before the cancel lands, or someone
         // else can remove it. Then there is nothing to edit.
@@ -299,7 +297,7 @@ function ReplyFooter(props: {
         } else {
           // The reader left during the cancel. Keep the text in the saved
           // draft so it is there when they come back.
-          restoreStoredDraftText(conversationId, text);
+          restoreStoredDraftText(threadId, text);
         }
       } catch {
         setQueueActionError("Could not edit the queued message. Try again.");
@@ -310,12 +308,10 @@ function ReplyFooter(props: {
         setEditTargetInboundMessageId(undefined);
       }
     },
-    [props.conversationId, props.pendingGeneratedAtRef],
+    [props.threadId, props.pendingGeneratedAtRef],
   );
 
-  const steerPendingMessages = useSteerThreadPendingMessages(
-    props.conversationId,
-  );
+  const steerPendingMessages = useSteerThreadPendingMessages(props.threadId);
   const steerPendingMessagesRef = useRef(steerPendingMessages);
   steerPendingMessagesRef.current = steerPendingMessages;
   const onSteerMessage = useCallback((message: ThreadMailboxMessage) => {
@@ -376,7 +372,7 @@ function ReplyFooter(props: {
             cancelPending={cancelPendingMessages.isPending}
             cancelTargetInboundMessageId={cancelTargetInboundMessageId}
             committedMessageIds={props.committedMessageIds}
-            conversationId={props.conversationId}
+            threadId={props.threadId}
             editTargetInboundMessageId={editTargetInboundMessageId}
             messages={props.pendingMessages}
             onCancelMessage={onCancelMessage}
@@ -393,7 +389,7 @@ function ReplyFooter(props: {
     >
       <ThreadComposer
         beforeSubmit={beforeSubmit}
-        draftId={props.conversationId}
+        draftId={props.threadId}
         error={
           queueActionError ??
           (stopTurn.error
@@ -402,7 +398,7 @@ function ReplyFooter(props: {
         }
         conversation={props.conversation}
         ref={composerRef}
-        label="Continue this conversation"
+        label="Continue this thread"
         placeholder={props.placeholder}
         submitLabel="Send"
         onFocus={onComposerFocus}

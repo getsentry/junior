@@ -10,7 +10,7 @@ import {
   type Event,
   type EventData,
   type EventPublisher,
-  type SlackConversationLink,
+  type SlackFooterLink,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
@@ -210,14 +210,14 @@ export function getPluginRoutes(options: {
         plugin: pluginName,
       }),
       codeChanges: createPluginCodeChanges(options.app, pluginName),
-      conversationChanges: createPluginThreadChanges(options.app, {
+      threadChanges: createPluginThreadChanges(options.app, {
         plugin: pluginName,
         show: options.showInboxItem ?? (async () => {}),
       }),
       httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(options.app, pluginName),
       inboxItems: {
-        forConversation: (conversationId) =>
+        forThread: (conversationId) =>
           createPluginInboxItems(options.app, {
             conversationId,
             plugin: pluginName,
@@ -299,7 +299,7 @@ export function getPluginApiRoutes(
     }
     const routeApp = hook({
       ...basePluginContext(app, plugin),
-      conversationEvents: createPluginThreadEventReader(app, plugin),
+      threadEvents: createPluginThreadEventReader(app, plugin),
       eventStats: createPluginThreadEventStats(app, plugin),
       users: { resolve: (email) => resolveViewerUser(app, email) },
     });
@@ -327,9 +327,9 @@ export function getPluginApiRoutes(
 }
 
 /** Return only absolute HTTP(S) URLs that Slack can render as footer links. */
-function trustedSlackConversationUrl(
+function trustedSlackFooterUrl(
   pluginName: string,
-  link: SlackConversationLink | undefined,
+  link: SlackFooterLink | undefined,
 ): string | undefined {
   const url = typeof link?.url === "string" ? link.url.trim() : "";
   if (!url) {
@@ -341,35 +341,35 @@ function trustedSlackConversationUrl(
     parsed = new URL(url);
   } catch (error) {
     throw new Error(
-      `Plugin "${pluginName}" slackConversationLink must return an absolute http(s) URL`,
+      `Plugin "${pluginName}" slackFooterLink must return an absolute http(s) URL`,
       { cause: error },
     );
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(
-      `Plugin "${pluginName}" slackConversationLink must return an absolute http(s) URL`,
+      `Plugin "${pluginName}" slackFooterLink must return an absolute http(s) URL`,
     );
   }
   return parsed.toString();
 }
 
-/** Resolve the first plugin conversation URL for finalized Slack footers. */
-export function getPluginSlackConversationLink(
+/** Resolve the first plugin footer URL for finalized Slack replies. */
+export function getPluginSlackFooterLink(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
-): SlackConversationLink | undefined {
+): SlackFooterLink | undefined {
   for (const plugin of app.plugins) {
     const pluginName = plugin.manifest.name;
-    const hook = plugin.hooks?.slackConversationLink;
+    const hook = plugin.hooks?.slackFooterLink;
     if (!hook) {
       continue;
     }
     const link = hook({
       ...basePluginContext(app, plugin),
-      conversationId,
+      threadId: conversationId,
     });
-    const url = trustedSlackConversationUrl(pluginName, link);
+    const url = trustedSlackFooterUrl(pluginName, link);
     if (url) {
       return { url };
     }

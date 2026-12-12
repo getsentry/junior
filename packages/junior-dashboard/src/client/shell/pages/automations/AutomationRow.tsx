@@ -344,10 +344,10 @@ function AutomationRowDetail(props: {
             </StableLabel>
           </Button>
         )}
-        {automation.lastConversationId ? (
+        {automation.lastThreadId ? (
           <Link
             className="inline-flex items-center gap-1.5 text-sm font-medium text-dashboard-text no-underline hover:underline"
-            to={threadPath(automation.lastConversationId)}
+            to={threadPath(automation.lastThreadId)}
           >
             Open last run
             <ArrowUpRight aria-hidden="true" size={14} />

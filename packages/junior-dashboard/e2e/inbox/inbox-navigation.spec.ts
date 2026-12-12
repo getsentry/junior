@@ -19,11 +19,11 @@ test.describe("new UI", () => {
   /** Show or hide Details beside the chat. A wide screen opens it at first. */
   async function setDetails(page: Page, open: boolean) {
     const close = page.getByRole("button", {
-      name: "Close conversation details",
+      name: "Close thread details",
     });
     const toggle = page.getByRole("button", {
       exact: true,
-      name: "Conversation details",
+      name: "Thread details",
     });
     await expect(close.or(toggle)).toBeVisible();
     if ((await close.isVisible()) !== open)
@@ -51,7 +51,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     await page.setViewportSize({ height: 560, width: 1440 });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = page.getByRole("region", { name: "Conversations" });
+    const list = page.getByRole("region", { name: "Threads" });
     const scroller = list.locator(".overflow-y-auto").first();
     const head = rowHead(list, checkout);
     await expandRow(head);
@@ -68,7 +68,7 @@ test.describe("new UI", () => {
     // read the place once it holds.
     await triage.hover();
     const row = triage.locator("xpath=ancestor::*[@data-inbox-row][1]");
-    const open = row.getByRole("link", { name: "Open conversation" }).first();
+    const open = row.getByRole("link", { name: "Open thread" }).first();
     await open.scrollIntoViewIfNeeded();
     const target = await row.elementHandle();
     await steady(() =>
@@ -82,7 +82,7 @@ test.describe("new UI", () => {
     expect(top).toBeGreaterThan(0);
     await open.click();
     await expect(page).toHaveURL(/\/conversations\/slack%3ACQA123/);
-    const back = page.getByRole("link", { name: "Back to Conversations" });
+    const back = page.getByRole("link", { name: "Back to Threads" });
     await expect(back).toBeVisible();
     // A phone view would reset the place that Back restores.
     await screenshot(page, "inbox-conversation-open", {
@@ -126,7 +126,7 @@ test.describe("new UI", () => {
     await page.locator("body").focus();
     await page.keyboard.press("Escape");
     await expect(
-      page.getByRole("button", { exact: true, name: "Conversation details" }),
+      page.getByRole("button", { exact: true, name: "Thread details" }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/conversations\//);
     await page.keyboard.press("Escape");
@@ -139,12 +139,12 @@ test.describe("new UI", () => {
   }) => {
     await mockInboxItems(page);
     await page.goto(`${dashboard.baseURL}/inbox`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New thread" }).click();
     await expect(page).toHaveURL(/\/conversations\/new$/);
     await expect(
       page.getByRole("heading", { name: "What do you need?" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Start a conversation")).toBeFocused();
+    await expect(page.getByLabel("Start a thread")).toBeFocused();
     // The pane keeps its entries beside the composer. The composer is no
     // Conversation yet, so the Inbox row stays the page.
     await expect(
@@ -163,7 +163,7 @@ test.describe("new UI", () => {
   }) => {
     let firstPage = 0;
     let olderPage = 0;
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const url = new URL(route.request().url());
       if (url.searchParams.get("cursor") === "older") {
         olderPage += 1;
@@ -171,14 +171,14 @@ test.describe("new UI", () => {
           route,
           new URL(url.origin + url.pathname),
         );
-        const template = feed.conversations.at(-1);
+        const template = feed.threads.at(-1);
         return route.fulfill({
           json: {
             ...feed,
-            conversations: [
+            threads: [
               {
                 ...template,
-                conversationId: "slack:COLD:1700000000.000100",
+                threadId: "slack:COLD:1700000000.000100",
                 displayTitle: "An older conversation",
                 lastProgressAt: "2026-06-01T09:00:00.000Z",
                 lastSeenAt: "2026-06-01T09:00:00.000Z",
@@ -199,7 +199,7 @@ test.describe("new UI", () => {
     const older = page.getByRole("link", { name: /An older conversation/ });
     await expect(older).toHaveCount(0);
     expect(olderPage).toBe(0);
-    const list = page.getByRole("region", { name: "Conversations" });
+    const list = page.getByRole("region", { name: "Threads" });
     // The list shows its loaded rows first, then reads the next page.
     await scrollListUntil(
       () =>
@@ -236,7 +236,7 @@ test.describe("new UI", () => {
     const other = {
       ...rollout,
       owner: { id: "slack:COTHER:1770000000.000100", kind: "conversation" },
-      rootConversationId: "slack:COTHER:1770000000.000100",
+      rootThreadId: "slack:COTHER:1770000000.000100",
       assignees: [],
       canAct: false,
       canAnswer: false,
@@ -406,15 +406,15 @@ test.describe("new UI", () => {
   }) => {
     // Newer Conversations fill the first rows the list shows, so the linked
     // Conversation renders only after the list shows more.
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
-      const linked = feed.conversations.find(
-        (conversation: { conversationId: string }) =>
-          conversation.conversationId === rollout.owner.id,
+      const linked = feed.threads.find(
+        (conversation: { threadId: string }) =>
+          conversation.threadId === rollout.owner.id,
       );
       const newer = Array.from({ length: 40 }, (_, index) => ({
         ...linked,
-        conversationId: `slack:CNEWER:${1770000000 + index}.000100`,
+        threadId: `slack:CNEWER:${1770000000 + index}.000100`,
         displayTitle: `Newer conversation ${index + 1}`,
         pinnedAt: null,
         status: "done",
@@ -422,7 +422,7 @@ test.describe("new UI", () => {
       return route.fulfill({
         json: {
           ...feed,
-          conversations: [
+          threads: [
             ...newer,
             {
               ...linked,
@@ -453,7 +453,7 @@ test.describe("new UI", () => {
     // The lists share the feed pages, but each shows its own number of rows.
     const older = Array.from({ length: 40 }, (_, index) => index + 1);
     let oldestAttempts = 0;
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const url = new URL(route.request().url());
       const cursor = url.searchParams.get("cursor");
       if (cursor === "oldest") {
@@ -467,10 +467,10 @@ test.describe("new UI", () => {
           route,
           new URL(url.origin + url.pathname),
         );
-        const template = feed.conversations.at(-1);
+        const template = feed.threads.at(-1);
         const row = (id: string, title: string, day: number) => ({
           ...template,
-          conversationId: `slack:COLD:${id}`,
+          threadId: `slack:COLD:${id}`,
           displayTitle: title,
           lastProgressAt: `2026-06-${String(day).padStart(2, "0")}T09:00:00.000Z`,
           lastSeenAt: `2026-06-${String(day).padStart(2, "0")}T09:00:00.000Z`,
@@ -483,14 +483,14 @@ test.describe("new UI", () => {
             cursor === "older"
               ? {
                   ...feed,
-                  conversations: older.map((index) =>
+                  threads: older.map((index) =>
                     row(String(index), `Older conversation ${index}`, 28),
                   ),
                   nextCursor: "oldest",
                 }
               : {
                   ...feed,
-                  conversations: [row("oldest", "The oldest conversation", 1)],
+                  threads: [row("oldest", "The oldest conversation", 1)],
                   nextCursor: undefined,
                 },
         });
@@ -502,7 +502,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     const retry = page.getByRole("button", { name: "Try again" });
     const conversationRows = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("link");
     const scrollToEnd = (name: string) =>
       page
@@ -516,7 +516,7 @@ test.describe("new UI", () => {
     // Conversations loads every page it can, until one fails.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await scrollListUntil(
-      () => scrollToEnd("Conversations"),
+      () => scrollToEnd("Threads"),
       conversationRows,
       retry,
     );
@@ -533,9 +533,9 @@ test.describe("new UI", () => {
     expect(oldestAttempts).toBe(1);
 
     // Back in Conversations, Try again loads the failed page.
-    await nav.getByRole("link", { name: /^Conversations\b/ }).click();
+    await nav.getByRole("link", { name: /^Threads\b/ }).click();
     await scrollListUntil(
-      () => scrollToEnd("Conversations"),
+      () => scrollToEnd("Threads"),
       conversationRows,
       retry,
     );
@@ -570,7 +570,7 @@ test.describe("new UI", () => {
       await rowHead(todo, rollout.title).click();
       const asks = page.getByRole("region", { name: `${checkout}: asks` });
       await expect(asks).toContainText(rollout.request.question);
-      await asks.getByRole("link", { name: "Open conversation" }).click();
+      await asks.getByRole("link", { name: "Open thread" }).click();
       await expect(page).toHaveURL(/\/conversations\//);
       await page.getByRole("link", { name: "Back to Inbox" }).click();
       await expect(page).toHaveURL(/\/inbox\?view=inbox$/);
@@ -615,8 +615,8 @@ test.describe("new UI", () => {
     }) => {
       await mockInboxItems(page);
       await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
-      const composer = page.getByLabel("Start a conversation");
-      await page.getByRole("button", { name: "New conversation" }).click();
+      const composer = page.getByLabel("Start a thread");
+      await page.getByRole("button", { name: "New thread" }).click();
       await expect(page).toHaveURL(/\/conversations\/new$/);
       await expect(composer).toBeFocused();
 
@@ -629,14 +629,14 @@ test.describe("new UI", () => {
       // "+" asks again after the composer has shown. So does New in the
       // palette, from a page outside the Inbox that the composer replaces.
       await page.getByRole("link", { name: "Back to Inbox" }).click();
-      await page.getByRole("button", { name: "New conversation" }).click();
+      await page.getByRole("button", { name: "New thread" }).click();
       await expect(composer).toBeFocused();
       await page.goto(`${dashboard.baseURL}/settings`);
       await page.keyboard.press("ControlOrMeta+k");
       await pickOption(
         page
-          .getByRole("dialog", { name: "Go to conversation" })
-          .getByRole("option", { name: "New conversation" }),
+          .getByRole("dialog", { name: "Go to thread" })
+          .getByRole("option", { name: "New thread" }),
       );
       await expect(page).toHaveURL(/\/conversations\/new$/);
       await expect(composer).toBeFocused();
@@ -651,7 +651,7 @@ test.describe("new UI", () => {
     // item.
     await mockInboxItems(page, { open: [rollout] });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = page.getByRole("region", { name: "Conversations" });
+    const list = page.getByRole("region", { name: "Threads" });
     const head = rowHead(list, checkout);
     const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
     const asks = page.getByRole("region", { name: `${checkout}: asks` });
@@ -694,7 +694,7 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
-    await asks.getByRole("link", { name: "Open conversation" }).click();
+    await asks.getByRole("link", { name: "Open thread" }).click();
     await expect(page).toHaveURL(/\/conversations\//);
     await page.goBack();
     await openRow(head);
@@ -705,14 +705,12 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    const conversationId = "internal:question-qa";
+    const threadId = "internal:question-qa";
     const ask = "Approve the payments-v42 rollout";
     // Long replies after the ask put it far above the latest message, where
     // the transcript opens.
     await page.route(
-      (url) =>
-        url.pathname ===
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+      (url) => url.pathname === `/api/threads/${encodeURIComponent(threadId)}`,
       async (route) => {
         const report = await mockThreadDetail(route);
         const last = report.events.at(-1)!;
@@ -757,10 +755,10 @@ test.describe("new UI", () => {
       .first();
     await openRow(row.locator("[data-inbox-head]").first());
     await expect(page).toHaveURL(
-      new RegExp(`/conversations/${encodeURIComponent(conversationId)}$`),
+      new RegExp(`/conversations/${encodeURIComponent(threadId)}$`),
     );
     const record = page
-      .getByLabel("Conversation transcript")
+      .getByLabel("Thread transcript")
       .locator("[data-inbox-item-ask]")
       .filter({ hasText: ask });
     // The record gets its mark once it scrolls into view. The transcript can

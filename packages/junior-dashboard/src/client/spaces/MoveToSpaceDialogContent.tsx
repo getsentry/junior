@@ -36,7 +36,7 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const sheet = useSheet(props.onClose, searchRef);
   const memberSpaces = useMemberSpacesData(true);
-  const move = useMoveThreadToSpace(props.conversationId);
+  const move = useMoveThreadToSpace(props.threadId);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(props.current?.id ?? NO_SPACE);
   const { current } = props;
@@ -61,7 +61,7 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
   };
   const error = move.error
     ? (move.error instanceof DashboardApiError && move.error.apiError) ||
-      "Could not move the conversation. Try again."
+      "Could not move the thread. Try again."
     : memberSpaces.error
       ? "Could not load Spaces. Try again."
       : undefined;

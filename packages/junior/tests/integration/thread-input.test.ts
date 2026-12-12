@@ -278,10 +278,10 @@ describe("Thread input", () => {
       );
       const rootDestination = {
         platform: "local",
-        conversationId: root.conversationId,
+        conversationId: root.threadId,
       } as const;
       const threadId = await startThread(testApp(), harness, "thread-spawn", {
-        parentConversationId: root.conversationId,
+        parentConversationId: root.threadId,
       });
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(threadId);

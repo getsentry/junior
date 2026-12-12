@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { readImage } from "@/chat/images/read";
-import type { WaitUntilFn } from "@/handlers/types";
 import { jsonResponse, throwApiError } from "@/api/http";
 import { imageResponse } from "@/api/images/response";
 import type { OperationServices } from "@/api/operation";
@@ -19,7 +18,7 @@ export const PEOPLE_API_PATH = "/api/people";
 
 /** Create the HTTP routes owned by the People API. */
 export function createPeopleRoutes(
-  services: OperationServices & { waitUntil: WaitUntilFn },
+  services: OperationServices,
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 

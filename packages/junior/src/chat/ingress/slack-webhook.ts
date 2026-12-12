@@ -16,7 +16,7 @@ import {
   buildSlackInput,
   normalizeMessageSlackThreadId,
   persistSlackMessage,
-  resolveSlackConversationId,
+  resolveThreadIdForSlackThread,
   type PersistApp,
 } from "./slack-message-input";
 import { resumeThreadDelivery } from "@/threads/delivery-pause";
@@ -33,7 +33,7 @@ import type { SlackTurnRuntime } from "@/chat/providers/slack/runtime";
 import type { ThreadStore } from "@/threads/store";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { withLock } from "@/chat/state/locks";
-import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
+import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
 import {
   runWithSlackInstallation,
   verifySlackSignature,
@@ -246,7 +246,7 @@ async function routeParsedMessage(
     !isDirectMessage &&
     !isMention &&
     (await args.state.isSubscribed(canonicalSlackThreadId));
-  const route: SlackConversationRoute | undefined =
+  const route: SlackMessageRoute | undefined =
     isDirectMessage || isMention
       ? "mention"
       : isSubscribed
@@ -291,7 +291,7 @@ async function routeParsedMessage(
     args.installation,
     args.allowedBotUserIds,
   );
-  const conversationId = await resolveSlackConversationId(app, {
+  const conversationId = await resolveThreadIdForSlackThread(app, {
     canonicalSlackThreadId,
     ...(route === "mention" && !stopDecision
       ? { claimAtMs: args.receivedAtMs }
@@ -522,7 +522,7 @@ async function handleSlackEvent(args: {
             slackIngressLockKey(`slack:${channelId}:${threadTs}`),
             async () => {
               const canonicalSlackThreadId = `slack:${channelId}:${threadTs}`;
-              const conversationId = await resolveSlackConversationId(
+              const conversationId = await resolveThreadIdForSlackThread(
                 args.services.app,
                 {
                   canonicalSlackThreadId,

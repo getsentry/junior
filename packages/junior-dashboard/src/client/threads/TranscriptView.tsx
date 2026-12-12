@@ -113,7 +113,7 @@ export function Transcript(props: {
   const historyLabel = view === "raw" ? "events" : "messages";
   const redacted = props.transcript?.eventHistory.status === "redacted";
   const bottomPinning = usePinnedTranscriptBottom({
-    conversationId: props.transcript?.conversationId,
+    threadId: props.transcript?.threadId,
     enabled: props.live ?? false,
     endsAtLatest: !props.newerHistory,
     historyVersion: props.historyVersion ?? "empty",
@@ -151,9 +151,7 @@ export function Transcript(props: {
   const showQuestion = props.onShowQuestion;
   // Only the page's own transcript can show a card, so only it has a pill.
   const waitingQuestions = useWaitingQuestions(
-    showQuestion && view === "rich"
-      ? props.transcript?.conversationId
-      : undefined,
+    showQuestion && view === "rich" ? props.transcript?.threadId : undefined,
     props.transcript?.events,
   );
   const [questionsInView] = useState(createQuestionsInViewStore);
@@ -195,7 +193,7 @@ export function Transcript(props: {
   if (!props.transcript) {
     return (
       <EmptyTelemetry>
-        No transcript is available for this conversation.
+        No transcript is available for this thread.
       </EmptyTelemetry>
     );
   }
@@ -213,7 +211,7 @@ export function Transcript(props: {
       >
         {redacted ? (
           <div className="mb-2 min-w-0 break-words text-sm leading-relaxed text-dashboard-text-muted">
-            Hidden because this conversation is not public.
+            Hidden because this thread is not public.
           </div>
         ) : null}
         {props.hasPreviousPage || props.loadingPreviousPage ? (
@@ -239,7 +237,7 @@ export function Transcript(props: {
         ) : null}
         {view === "raw" ? (
           <ThreadEventLog
-            key={props.transcript.conversationId}
+            key={props.transcript.threadId}
             conversation={props.transcript}
             onSelectedSeqChange={props.onSelectedEventSeqChange}
             scrollAnchorKey={bottomPinning.scrollAnchorKey}

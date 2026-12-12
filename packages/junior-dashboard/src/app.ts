@@ -2,6 +2,7 @@ import { objectIconImages } from "./object-icon-images";
 import { Hono, type Context, type Next } from "hono";
 import { routePath } from "hono/route";
 import {
+  authenticateApiBearerToken,
   authenticatePersonalToken,
   createJuniorApi,
   jsonResponse,
@@ -48,7 +49,7 @@ import {
 } from "./api/schema";
 import {
   dashboardBearerSession,
-  dashboardPersonalBearerToken,
+  dashboardBearerToken,
   dashboardSessionIsAuthorized,
   sanitizeDashboardSession,
   verifiedDashboardSessionEmail,
@@ -578,16 +579,27 @@ export function createDashboardApp(
       });
     }
     const browserSession = await auth.getSession(c.req.raw);
-    const token = dashboardPersonalBearerToken(c.req.raw);
-    const tokenEmail =
+    const token = dashboardBearerToken(c.req.raw);
+    const bearerApi =
       !appRoute &&
       !browserSession &&
       token &&
-      (c.req.method === "GET" || c.req.method === "HEAD") &&
       pathname.startsWith("/api/") &&
       !pathname.startsWith("/api/personal-tokens")
-        ? await authenticatePersonalToken(options.app, token)
+        ? token
         : undefined;
+    // An OAuth token for the REST API, such as the iOS app's, reads and
+    // writes. A personal token only reads.
+    const tokenEmail = bearerApi
+      ? ((await authenticateApiBearerToken(
+          options.app,
+          c.req.raw,
+          bearerApi,
+        )) ??
+        (c.req.method === "GET" || c.req.method === "HEAD"
+          ? await authenticatePersonalToken(options.app, bearerApi)
+          : undefined))
+      : undefined;
     const session =
       browserSession ??
       (tokenEmail ? dashboardBearerSession(tokenEmail) : null);
@@ -615,10 +627,10 @@ export function createDashboardApp(
   // reporting has no stored version, so it revalidates on content instead.
   // Mock reads skip the core routes and their `revalidateContent`.
   if (options.mockConversations) {
-    for (const path of ["/api/conversations", ...REVALIDATED_READ_PATHS]) {
+    for (const path of ["/api/threads", ...REVALIDATED_READ_PATHS]) {
       app.use(path, revalidateContent);
     }
-    app.use("/api/conversations/:conversationId", revalidateThread);
+    app.use("/api/threads/:threadId", revalidateThread);
   }
 
   for (const route of authenticatedRoutes) {
@@ -718,17 +730,15 @@ export function createDashboardApp(
       sentry: getBrowserSentryConfig(),
     });
   };
-  // The client router's `/conversations/:conversationId` route, ahead of the
+  // The client router's `/conversations/:threadId` route, ahead of the
   // nested `/conversations/*` page route. `new` is the composer.
   app.get(
-    `${basePath === "/" ? "" : basePath}/conversations/:conversationId`,
+    `${basePath === "/" ? "" : basePath}/conversations/:threadId`,
     (c) => {
-      const conversationId = c.req.param("conversationId");
+      const threadId = c.req.param("threadId");
       return renderPage(
         c,
-        conversationId === "new"
-          ? undefined
-          : threadOpenReadPath(conversationId),
+        threadId === "new" ? undefined : threadOpenReadPath(threadId),
       );
     },
   );

@@ -5,5 +5,4 @@ public enum Route: Hashable {
   case conversation(String)
   case inboxItem(String)
   case automation(String)
-  case settings
 }

@@ -446,7 +446,7 @@ async function recordThreadActivityMetadata(
   if (!hasParent && !destination && !conversation) {
     return;
   }
-  // Only derive ConversationSource when routing is known. Abandon/fail no longer
+  // Only derive ThreadSource when routing is known. Abandon/fail no longer
   // carry nested destination, and SQL coalesce(excluded, existing) would otherwise
   // overwrite a durable `local` source with surface `internal`.
   // Prefer the typed session Source branch when present so web/dashboard turns

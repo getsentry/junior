@@ -21,7 +21,7 @@ test.describe("new UI", () => {
 
   const question = {
     owner: { id: CLOSED_ISSUE_ID, kind: "conversation" },
-    rootConversationId: CLOSED_ISSUE_ID,
+    rootThreadId: CLOSED_ISSUE_ID,
     assignedToEveryone: false,
     assignees: [
       {
@@ -34,7 +34,7 @@ test.describe("new UI", () => {
     canAct: true,
     canAnswer: true,
     canTake: false,
-    conversationIds: [CLOSED_ISSUE_ID],
+    threadIds: [CLOSED_ISSUE_ID],
     createdAt: "2026-08-07T08:00:00.000Z",
     id: "item-rollback",
     subject: { id: "item-rollback", kind: "question" },
@@ -62,11 +62,11 @@ test.describe("new UI", () => {
    */
   async function routeAsParticipant(
     page: Page,
-    conversationId: string,
+    threadId: string,
     inboxItemId?: string,
   ) {
     await page.route(
-      `**/api/conversations/${encodeURIComponent(conversationId)}*`,
+      `**/api/threads/${encodeURIComponent(threadId)}*`,
       async (route) => {
         const detail = await mockThreadDetail(route);
         const last = detail.events.at(-1)!;
@@ -103,22 +103,22 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize({ height: 800, width: 1280 });
     // Rows must not wait on the server search.
-    await page.route(/\/api\/conversations\?q=/, (route) => route.abort());
+    await page.route(/\/api\/threads\?q=/, (route) => route.abort());
     await routeAsParticipant(page, CHECKOUT_TRIAGE_ID);
     await page.goto(`${dashboard.baseURL}/inbox`);
 
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     const input = palette.getByRole("combobox");
     await expect(input).toBeFocused();
     // The Conversations tab shows, so its recent rows lead under its name.
     await expect(palette.getByRole("group").first()).toHaveAccessibleName(
-      "Conversations",
+      "Threads",
     );
 
     // Scattered letters match.
     await input.fill("chk tri");
-    const results = palette.getByRole("group", { name: "Conversations" });
+    const results = palette.getByRole("group", { name: "Threads" });
     await expect(results.getByRole("option")).toHaveCount(1);
     await expect(
       results.getByRole("option", { name: /Checkout latency triage/ }),
@@ -131,7 +131,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     // The reader switched to talk there, so the reply box takes focus.
     await expect(
-      page.getByRole("textbox", { name: "Continue this conversation" }),
+      page.getByRole("textbox", { name: "Continue this thread" }),
     ).toBeFocused();
 
     // The open conversation is not a row, so Enter switches away from it.
@@ -163,7 +163,7 @@ test.describe("new UI", () => {
       releaseQuestion = resolve;
     });
     await page.route(
-      `**/api/conversations/${encodeURIComponent(CLOSED_ISSUE_ID)}/questions?*`,
+      `**/api/threads/${encodeURIComponent(CLOSED_ISSUE_ID)}/questions?*`,
       async (route) => {
         await questionHeld;
         await route.fulfill({ json: threadQuestions(route, [question]) });
@@ -173,11 +173,11 @@ test.describe("new UI", () => {
 
     await page.keyboard.press("ControlOrMeta+k");
     const input = page
-      .getByRole("dialog", { name: "Go to conversation" })
+      .getByRole("dialog", { name: "Go to thread" })
       .getByRole("combobox");
     await input.fill("closed issue");
     await input.press("Enter");
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
     await expect(composer).toBeVisible();
 
     // The message box takes the focus at once. The question shows in the
@@ -201,7 +201,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
 
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     const input = palette.getByRole("combobox");
     const pages = palette.getByRole("group", { name: "Go to" });
     // One page from each menu: the pane, the profile menu, and the pages
@@ -263,7 +263,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
 
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("feedback");
     const entry = palette
       .getByRole("group", { name: "Actions" })
@@ -290,11 +290,11 @@ test.describe("new UI", () => {
     await page.setViewportSize({ height: 800, width: 1280 });
     await mockInboxItems(page);
     await mockLandingAutomationApis(page);
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     for (const [path, group] of [
       ["/automations", "Automations"],
       // The Inbox tab ranks its Conversations first.
-      ["/", "Conversations"],
+      ["/", "Threads"],
     ] as const) {
       await page.goto(`${dashboard.baseURL}${path}`);
       await page.keyboard.press("ControlOrMeta+k");
@@ -349,7 +349,7 @@ test.describe("new UI", () => {
         .getByRole("link", { name: /Investigate checkout latency/ }),
     ).toHaveCount(0);
 
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await page.keyboard.press("ControlOrMeta+k");
     await palette.getByRole("combobox").fill("canary error");
     await pickOption(
@@ -373,7 +373,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 800, width: 1280 });
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     const firstMatch = async (
       path: string,
       query: string,
@@ -445,7 +445,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     await page.goto(`${dashboard.baseURL}/inbox`);
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("license entry");
     const groups = palette.getByRole("group");
     await expect(groups.nth(0)).toHaveAccessibleName("Inbox");
@@ -468,7 +468,7 @@ test.describe("new UI", () => {
   }) => {
     await page.goto(dashboard.baseURL);
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("dashboard");
     const group = (name: string) =>
       palette.getByRole("group", { exact: true, name }).getByRole("option");
@@ -508,7 +508,7 @@ test.describe("new UI", () => {
     await mockLandingAutomationApis(page);
     await page.goto(`${dashboard.baseURL}/inbox`);
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await expect(palette.getByRole("group").first()).toBeVisible();
     await waitForRequestsToEnd(page);
     const group = (name: string) =>
@@ -585,9 +585,9 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     const conversationsSearched = page.waitForResponse((response) =>
-      response.url().includes("/api/conversations?q="),
+      response.url().includes("/api/threads?q="),
     );
     await palette.getByRole("combobox").fill("zzqx nothing");
     // The conversation search has answered; `/api/search` still reads.
@@ -610,11 +610,11 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "getsentry/junior", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     // "Investigate checkout latency" matches the title better, but it has no
     // change in this repository.
     await palette.getByRole("combobox").fill("ate");
-    const conversations = palette.getByRole("group", { name: "Conversations" });
+    const conversations = palette.getByRole("group", { name: "Threads" });
     await expect(
       conversations.getByRole("option").first(),
     ).toHaveAccessibleName(/Package release and self-update/);
@@ -675,14 +675,12 @@ test.describe("new UI", () => {
     await expect(page.getByRole("searchbox")).toHaveCount(0);
 
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     // "Deployment investigation failed" is a Conversation match too.
     await palette.getByRole("combobox").fill("deploy");
     const first = palette.getByRole("group").first();
     await expect(first).toHaveAccessibleName("Checklists");
-    await expect(
-      palette.getByRole("group", { name: "Conversations" }),
-    ).toBeVisible();
+    await expect(palette.getByRole("group", { name: "Threads" })).toBeVisible();
     const match = first.getByRole("option").first();
     await expect(match).toHaveAccessibleName(/Deploy the payments service/);
     expect(queries).toContain("deploy");

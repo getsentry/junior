@@ -269,9 +269,9 @@ describe("Slack contract: outbound normalization", () => {
             description: "Dashboard",
           },
           hooks: {
-            slackConversationLink(ctx) {
+            slackFooterLink(ctx) {
               return {
-                url: `https://junior.example.com/conversations/${encodeURIComponent(ctx.conversationId)}`,
+                url: `https://junior.example.com/conversations/${encodeURIComponent(ctx.threadId)}`,
               };
             },
           },

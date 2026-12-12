@@ -138,7 +138,7 @@ describe("conversation list API response budget", () => {
       );
       await makeHeavy(fixture, conversationId);
       const pin = await fixture.request(
-        `/api/conversations/${encodeURIComponent(conversationId)}/pin`,
+        `/api/threads/${encodeURIComponent(conversationId)}/pin`,
         {
           body: JSON.stringify({ pinned: true }),
           headers: { "content-type": "application/json" },
@@ -152,7 +152,7 @@ describe("conversation list API response budget", () => {
     const response = await expectResponseBudget(
       () =>
         expectSqlBudget(
-          () => fixture.request("/api/conversations?include=links,media"),
+          () => fixture.request("/api/threads?include=links,media"),
           // Threads' tree states wait for the Thread read: one more round.
           { statements: 18, serialRounds: 4 },
         ),
@@ -160,25 +160,23 @@ describe("conversation list API response budget", () => {
       {
         // A row's own fields, plus its activity preview, which holds the
         // start of the latest message.
-        conversations: 1_959 + 469,
+        threads: 1_959 + 469,
         // A row lists many of these. Each item has its own budget, and the
         // row leaves them out.
-        "conversations.participants": 52,
-        "conversations.sidebarAnnotations": 674,
+        "threads.participants": 52,
+        "threads.sidebarAnnotations": 674,
         // A Thread's own fields, plus its tree state and Watch flag.
-        "conversations.threads": 673,
+        "threads.threads": 673,
       },
     );
     expect(response.status).toBe(200);
     const feed = threadFeedSchema.parse(await response.json());
-    expect(feed.conversations.map((row) => row.conversationId)).toEqual(
+    expect(feed.threads.map((row) => row.threadId)).toEqual(
       expect.arrayContaining([...pinnedIds, ...waitingIds]),
     );
-    expect(feed.conversations.map((row) => row.conversationId)).not.toContain(
-      staleId,
-    );
+    expect(feed.threads.map((row) => row.threadId)).not.toContain(staleId);
     expect(feed.nextCursor).toBeDefined();
-    expect(feed.conversations[0]?.activityPreview?.text).toHaveLength(
+    expect(feed.threads[0]?.activityPreview?.text).toHaveLength(
       ACTIVITY_PREVIEW_MAX_LENGTH,
     );
   });
@@ -236,20 +234,18 @@ describe("conversation list API response budget", () => {
       parentConversationId: `agent:${rootId}:thread-0`,
     });
 
-    const response = await fixture.request("/api/conversations");
+    const response = await fixture.request("/api/threads");
     expect(response.status).toBe(200);
     const feed = threadFeedSchema.parse(await response.json());
-    const root = feed.conversations.find(
-      (row) => row.conversationId === rootId,
-    );
+    const root = feed.threads.find((row) => row.threadId === rootId);
     const shown = (root?.threads ?? []).flatMap((thread) => [
-      thread.conversationId,
-      ...(thread.threads ?? []).map((nested) => nested.conversationId),
+      thread.threadId,
+      ...(thread.threads ?? []).map((nested) => nested.threadId),
     ]);
     expect(shown).toHaveLength(THREAD_FEED_THREAD_LIMIT);
     expect(root?.omittedThreadCount).toBe(1);
     // The newest waiting rows join the page. The oldest come on a later one.
-    const ids = new Set(feed.conversations.map((row) => row.conversationId));
+    const ids = new Set(feed.threads.map((row) => row.threadId));
     expect(waitingIds.filter((id) => ids.has(id))).toEqual(waitingIds.slice(1));
     expect(ids.has(askedId)).toBe(false);
     expect(feed.waitingRowsTruncated).toBe(true);

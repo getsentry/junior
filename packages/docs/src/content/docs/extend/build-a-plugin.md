@@ -282,9 +282,9 @@ An install can set or change it with
 
 Each successful MCP tool call emits the `mcp.tool_call.completed` audit event.
 Sentry keeps audit events in production. The event records the accountable
-person, the Conversation, the run Source, the tool, and the account that made
+person, the Thread, the run Source, the tool, and the account that made
 the call: `service_account` or `actor`. It does not record the tool arguments.
-The Conversation history keeps them.
+The Thread history keeps them.
 
 ## Runtime dependencies
 
@@ -387,23 +387,23 @@ rejects non-object replacements before the tool runs.
 
 Use the smallest surface that matches the deterministic boundary your plugin needs:
 
-| Surface                  | Purpose                                                                                                                                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sandboxPrepare(ctx)`    | Prepare files or runtime state inside a sandbox before agent tools run.                                                                                                                      |
-| `beforeToolExecute(ctx)` | Deny, redirect, or rewrite object-shaped tool input and set non-secret env values before a tool runs.                                                                                        |
-| `afterToolExecute(ctx)`  | Check a finished tool call, such as the files it changed. Add guidance to its result or reject the result.                                                                                   |
-| `beforeMcpTool(ctx)`     | Change the arguments of one hosted MCP call of the plugin's provider just before it runs, such as to add a requester footer. It runs after action review, so add only text that plugin code writes. |
-| `afterMcpTool(ctx)`      | Run junior-owned side effects after a successful hosted MCP tool call. Prefer this for conversation annotations instead of inventing a parallel tool contract. Junior saves no annotation for a tool with `readOnlyHint: true`. |
-| `tools()`                | Return the plugin's tool definitions. They take no Turn context. Tool names must be plugin-local camelCase names.                                                                            |
-| `disabledTools(ctx)`     | Return a reason for each tool that the current Turn cannot use, keyed by plugin-local tool name.                                                                                             |
-| `heartbeat(ctx)`         | Run bounded periodic work from Junior's internal heartbeat route.                                                                                                                            |
-| `apiRoutes(ctx)`         | Return a Hono or fetch-compatible app mounted under `/api/plugins/:pluginName/*` with auth already applied. Use `ctx.users.resolve(email)` only when the route must link work to one person. |
-| `searchUsers(ctx)`       | Return the provider accounts that match `ctx.query`, such as an exact login. `userLookup` links each account to a known person. A search that fails is logged and left out of the result. |
+| Surface                  | Purpose                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sandboxPrepare(ctx)`    | Prepare files or runtime state inside a sandbox before agent tools run.                                                                                                                                                        |
+| `beforeToolExecute(ctx)` | Deny, redirect, or rewrite object-shaped tool input and set non-secret env values before a tool runs.                                                                                                                          |
+| `afterToolExecute(ctx)`  | Check a finished tool call, such as the files it changed. Add guidance to its result or reject the result.                                                                                                                     |
+| `beforeMcpTool(ctx)`     | Change the arguments of one hosted MCP call of the plugin's provider just before it runs, such as to add a requester footer. It runs after action review, so add only text that plugin code writes.                            |
+| `afterMcpTool(ctx)`      | Run junior-owned side effects after a successful hosted MCP tool call. Prefer this for Thread annotations instead of inventing a parallel tool contract. Junior saves no annotation for a tool with `readOnlyHint: true`.      |
+| `tools()`                | Return the plugin's tool definitions. They take no Turn context. Tool names must be plugin-local camelCase names.                                                                                                              |
+| `disabledTools(ctx)`     | Return a reason for each tool that the current Turn cannot use, keyed by plugin-local tool name.                                                                                                                               |
+| `heartbeat(ctx)`         | Run bounded periodic work from Junior's internal heartbeat route.                                                                                                                                                              |
+| `apiRoutes(ctx)`         | Return a Hono or fetch-compatible app mounted under `/api/plugins/:pluginName/*` with auth already applied. Use `ctx.users.resolve(email)` only when the route must link work to one person.                                   |
+| `searchUsers(ctx)`       | Return the provider accounts that match `ctx.query`, such as an exact login. `userLookup` links each account to a known person. A search that fails is logged and left out of the result.                                      |
 | `tasks`                  | Register plugin-owned background tasks. A task without `payload` runs after each completed session and loads bounded run context with `ctx.run.load()`. A task with `payload` runs only when `ctx.tasks.start(...)` starts it. |
 
-When a hook, tool, or task belongs to a Conversation, Junior records the cost
+When a hook, tool, or task belongs to a Thread, Junior records the cost
 of each `ctx.model`, `ctx.decider`, `ctx.embedder`, and `ctx.reranker` call.
-The Conversation cost includes it. Do not put `costUsd` on your own events,
+The Thread cost includes it. Do not put `costUsd` on your own events,
 because Junior then counts that cost two times. To show model cost in a plugin
 report, read `pluginModelCostEventNames` events with `ctx.eventStats`.
 
@@ -565,14 +565,14 @@ Keep action targets and side effects in typed input so Guardian can review
 them.
 
 Use `privateTraceResult` only for fields that are safe to retain when the
-conversation is private. Without it, Junior records bounded result metadata
+Thread is private. Without it, Junior records bounded result metadata
 instead of the raw structured result.
 
 `tools()` cannot read the Turn, so the tool list stays the same in every Turn.
 A change to the tool list invalidates the model provider's prompt cache. When
 one Turn cannot use a tool, return a reason for it from `disabledTools(ctx)`.
-Junior keeps the tool in the tool list, lists it as disabled in the Turn
-context, and rejects its calls before review or execution.
+Junior keeps the tool in the tool list. A call to it fails with the reason
+before Junior checks its arguments, reviews it, or runs it.
 
 ```ts
 disabledTools(ctx) {
@@ -610,15 +610,15 @@ Use `ctx.state` for plugin-namespaced durable state. Use
 `ctx.agent.dispatch(...)` when the heartbeat needs Junior to run an autonomous
 agent task, and `ctx.agent.get(...)` to reconcile that dispatch later. Use
 `ctx.events`, `ctx.annotations`, `ctx.codeChanges`, `ctx.inboxItems`, and
-`ctx.conversationChanges` as from a plugin route.
+`ctx.threadChanges` as from a plugin route.
 
 A plugin that adds Inbox items with `ctx.inboxItems` registers each subject
 kind in `inboxSubjects`. Each kind sets `owner`: a table of the plugin, the
-column that holds the subject id, and the column that holds the Conversation
-id, in snake_case. Each item belongs to the Conversation in that row, and
-the Destination of that Conversation sets who can see the item. Save the row
+column that holds the subject id, and the column that holds the Thread
+id, in snake_case. Each item belongs to the Thread in that row, and
+the Destination of that Thread sets who can see the item. Save the row
 before you add the item. Add a unique index, so that at most one row with a
-Conversation has each subject id.
+Thread has each subject id.
 
 Junior names each item from data that it already has. A `codeChange` kind
 uses its code change, a kind with the `annotation` owner uses the title of
@@ -647,7 +647,7 @@ inboxSubjects: [
     owner: {
       table: "my_provider_deploys",
       subjectId: "deploy_id",
-      conversationId: "conversation_id",
+      threadId: "conversation_id",
     },
   },
 ],
@@ -658,16 +658,16 @@ A plugin that records code changes with `ctx.codeChanges` also sets
 `codeLinks.change({ repository, number })` and `codeLinks.repository(name)` to
 link each code change and repository.
 
-Use `ctx.conversationChanges.apply(...)` when readers must see Inbox item
+Use `ctx.threadChanges.apply(...)` when readers must see Inbox item
 changes together, such as the close of every ask of a merged pull request.
 Junior saves the batch in one write. When one entry fails, Junior saves no
 entry. A batch has at most 100 entries. A change at the provider changes no
 annotation: cards read the object live.
 
 ```ts
-await ctx.conversationChanges.apply({
+await ctx.threadChanges.apply({
   inboxItems: [
-    { conversationId, close: { subject, reason, status: "done" } },
+    { threadId, close: { subject, reason, status: "done" } },
   ],
 });
 ```
@@ -703,7 +703,7 @@ export function myProviderPlugin() {
 Heartbeat dispatches are durable, signed, bounded, and scoped to the plugin
 that created them. Plugins can dispatch only to validated Slack destinations
 and receive projection records, not raw runtime state. Pass `title` to name
-the dispatch Conversation. When you omit it, Junior generates one from
+the dispatch Thread. When you omit it, Junior generates one from
 `input`.
 
 ### Retry a failed write with a task
@@ -766,7 +766,7 @@ defineJuniorPlugin({
 ```
 
 The task context has `ctx.payload`, `ctx.state`, `ctx.annotations`,
-`ctx.codeChanges`, `ctx.conversationChanges`, and `ctx.events`, as in a
+`ctx.codeChanges`, `ctx.threadChanges`, and `ctx.events`, as in a
 plugin route. Use `ctx.events.publish(...)` to publish an Event that the task
 finds.
 
@@ -858,7 +858,7 @@ defineJuniorPlugin({
   `mcp.wrapped-tools` when the plugin sets `allowed-tools`. The provider
   must mark the tool read-only.
 - **Resolver.** Return the card, or `undefined` for a missing object.
-  Junior does not save it on a Conversation. Junior's HTTP cache keeps the
+  Junior does not save it on a Thread. Junior's HTTP cache keeps the
   GET responses of `ctx.egress` and `ctx.viewerEgress`, with separate
   entries for each credential. An entry serves for one minute. After that,
   Junior asks your provider with the entry's `ETag` or `Last-Modified`, and
@@ -886,12 +886,12 @@ defineJuniorPlugin({
   When `from` is unique only in one workspace, set `urlPrefix` to the
   workspace's address: only Annotations whose url starts with it move.
 - **Cache-only reads.** The dashboard's page loads and polls, such as the
-  conversation feed and the Inbox, make no provider call. They read each
+  Thread feed and the Inbox, make no provider call. They read each
   card with `ctx.cacheOnly` set, and `egress`, `viewerEgress`, and
   `viewerMcp` throw. A card that scrolls into view or is hovered still
   reads live. Set `cacheOnlyReads: true` when your `canView` and `resolve`
   then read only `ctx.cache`, such as objects that your webhooks keep.
-  Anyone who can read the Conversation or Inbox item sees that stored
+  Anyone who can read the Thread or Inbox item sees that stored
   card, so these reads need no viewer access check. Return nothing on a
   miss. Without `cacheOnlyReads`, these reads show only a card that
   `cacheCards` kept, or the saved title and link.
@@ -935,7 +935,7 @@ or a webhook route. Name the person with one of these:
 Junior starts work only when the person is a current member of the Slack
 workspace, with a Slack email on the allowed domains. When their Slack account
 is deactivated, they lose this trust. `input` becomes their first message in a new
-public conversation in the dashboard, as if they sent it there. The conversation
+public Thread in the dashboard, as if they sent it there. The Thread
 is not in Slack. For any other person, Junior returns
 `{ status: "not_linked" }` and calls no model.
 

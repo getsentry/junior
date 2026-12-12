@@ -7,6 +7,7 @@ const SKILL_NAME_RE = /^[a-z0-9-]+$/;
 const MAX_NAME_LENGTH = 64;
 const SKILL_DESCRIPTION_MAX = 1024;
 const MAX_COMPATIBILITY_LENGTH = 500;
+const MAX_SKILL_TOOLS = 6;
 
 function unique(values) {
   return [...new Set(values)];
@@ -335,6 +336,16 @@ async function validateSkillDirectory(skillDir, duplicateNames) {
       errors.push(
         `${skillFile}: frontmatter field "metadata" must be an object when present`,
       );
+    } else if ("tools" in metadata) {
+      if (typeof metadata.tools !== "string") {
+        errors.push(
+          `${skillFile}: frontmatter field "metadata.tools" must be a space-separated string when present`,
+        );
+      } else if (metadata.tools.trim().split(/\s+/).length > MAX_SKILL_TOOLS) {
+        errors.push(
+          `${skillFile}: metadata.tools must list at most ${MAX_SKILL_TOOLS} tools`,
+        );
+      }
     }
   }
   if ("compatibility" in frontmatter.data) {

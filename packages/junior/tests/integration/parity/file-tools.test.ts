@@ -301,7 +301,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
           },
         ],
       ]);
-      const path = `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${refs[0].id}`;
+      const path = `/api/threads/${encodeURIComponent(conversationId)}/attachments/${refs[0].id}`;
       const download = await fixture.webRequest(path, {});
       expect(download.status).toBe(200);
       expect(Buffer.from(await download.arrayBuffer()).toString("base64")).toBe(

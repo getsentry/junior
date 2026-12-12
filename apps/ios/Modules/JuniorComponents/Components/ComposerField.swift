@@ -144,6 +144,11 @@ public struct ComposerField: View {
       let taken = dictation.take()
       insert(taken.text, send: taken.send)
     }
+    // A Send while dictation listens cut these words, and dictation goes on.
+    .onChange(of: dictation.heardToSend) { _, heard in
+      guard heard != nil, let heard = dictation.takeHeard() else { return }
+      insert(heard, send: true)
+    }
     .onChange(of: overflows, initial: true) { resize() }
     // A collapse of a draft that already fits ends at once.
     .onChange(of: size) { resize() }

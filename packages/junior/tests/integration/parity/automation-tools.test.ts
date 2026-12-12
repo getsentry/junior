@@ -102,21 +102,19 @@ describe.each(ENGINES)(
             instruction: "Digest: Summarize open issues.",
           },
         });
+        // Each error then lists the tool's expected arguments.
+        const refused = (message: string) => ({
+          content: expect.stringContaining(`${message} Expected arguments: `),
+          isError: true,
+        });
         expect(results.slice(1)).toEqual([
-          {
-            content:
-              "Invalid tool arguments: trigger.schedule.timing.date: Use a local date in YYYY-MM-DD format.",
-            isError: true,
-          },
-          {
-            content: "Invalid tool arguments: trigger.schedule: Invalid input",
-            isError: true,
-          },
-          {
-            content:
-              "Invalid tool arguments: trigger.schedule.weekdays: Weekly schedules require weekdays.",
-            isError: true,
-          },
+          refused(
+            "Invalid tool arguments: trigger.schedule.timing.date: Use a local date in YYYY-MM-DD format.",
+          ),
+          refused("Invalid tool arguments: trigger.schedule: Invalid input."),
+          refused(
+            "Invalid tool arguments: trigger.schedule.weekdays: Weekly schedules require weekdays.",
+          ),
         ]);
       });
     });

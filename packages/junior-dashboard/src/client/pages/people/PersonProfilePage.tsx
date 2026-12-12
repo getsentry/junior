@@ -147,7 +147,7 @@ export function Profile(props: {
             range,
             emptySixHour: (date) => ({
               active: 0,
-              conversations: 0,
+              threads: 0,
               date,
               durationMs: 0,
               failed: 0,
@@ -182,13 +182,13 @@ export function Profile(props: {
         <aside className="grid min-w-0 gap-4 lg:order-2">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1">
             <StatCard
-              detail="Across the complete conversation index"
+              detail="Across the complete thread index"
               icon={MessageSquare}
-              label="Conversations"
-              value={formatCompactNumber(profile.totals.conversations)}
+              label="Threads"
+              value={formatCompactNumber(profile.totals.threads)}
             />
             <StatCard
-              detail="Cumulative persisted conversation runtime"
+              detail="Cumulative persisted thread runtime"
               icon={Clock3}
               label="Runtime"
               value={<Duration value={profile.totals.durationMs} />}
@@ -246,7 +246,7 @@ function LeaderboardSection(props: {
                 {item.label}
               </div>
               <div className="mt-1 truncate font-mono text-xs leading-tight text-dashboard-text-muted">
-                {runtimeLabel(item.durationMs, item.conversations)}
+                {runtimeLabel(item.durationMs, item.threads)}
                 {item.tokens
                   ? ` / ${formatCompactNumber(item.tokens)} tokens`
                   : ""}
@@ -256,7 +256,7 @@ function LeaderboardSection(props: {
               </div>
             </div>
             <div className="font-display text-xl font-light leading-none text-dashboard-text">
-              {formatCompactNumber(item.conversations)}
+              {formatCompactNumber(item.threads)}
             </div>
           </li>
         ))}

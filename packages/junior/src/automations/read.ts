@@ -259,7 +259,7 @@ function rowStatsFields(stats: AutomationRowStats | undefined) {
   return {
     lastRunStatus: stats?.lastRunStatus,
     ...(stats?.lastConversationId
-      ? { lastConversationId: stats.lastConversationId }
+      ? { lastThreadId: stats.lastConversationId }
       : undefined),
     ...(stats?.lastExecutedAtMs
       ? { lastRunAt: new Date(stats.lastExecutedAtMs).toISOString() }

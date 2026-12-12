@@ -359,10 +359,10 @@ export function api(
         }
       ).items.map((item) => item.title),
       waiting: (
-        (await json("/inbox-items/waiting-conversations")) as {
-          conversations: { conversationId: string }[];
+        (await json("/inbox-items/waiting-threads")) as {
+          threads: { threadId: string }[];
         }
-      ).conversations.map((row) => row.conversationId),
+      ).threads.map((row) => row.threadId),
     }),
     versions: async () =>
       ((await json("/versions")) as { inboxItems: string }).inboxItems,

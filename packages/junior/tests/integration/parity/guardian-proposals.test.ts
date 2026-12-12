@@ -367,7 +367,7 @@ describe.each(ENGINES)(
           writeEntries("notes"),
           DONE,
         );
-        const accepted = await fixture.webRequest("/api/conversations", {
+        const accepted = await fixture.webRequest("/api/threads", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -376,8 +376,8 @@ describe.each(ENGINES)(
             visibility: "public",
           }),
         });
-        const { conversationId } = z
-          .object({ conversationId: z.string() })
+        const { threadId: conversationId } = z
+          .object({ threadId: z.string() })
           .parse(await accepted.json());
         await fixture.drain();
         await fixture.webJoin(conversationId, OTHER_WEB_VIEWER_EMAIL);

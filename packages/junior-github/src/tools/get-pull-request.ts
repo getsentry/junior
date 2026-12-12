@@ -1,6 +1,6 @@
 import {
   type ObjectSubject,
-  type PluginConversationToolContext,
+  type PluginThreadToolContext,
   type PluginEgress,
   definePluginTool,
   PluginToolInputError,
@@ -210,7 +210,7 @@ function truncate(text: string, maxLength: number): string {
  * then newest activity.
  */
 async function readRelatedConversations(
-  conversations: PluginConversationToolContext | undefined,
+  conversations: PluginThreadToolContext | undefined,
   subject: ObjectSubject,
   url: string,
 ): Promise<RelatedConversation[]> {
@@ -221,9 +221,9 @@ async function readRelatedConversations(
     url,
   });
   return matches.map((match) => ({
-    conversation_id: match.conversationId,
-    ...(match.rootConversationId
-      ? { root_conversation_id: match.rootConversationId }
+    conversation_id: match.threadId,
+    ...(match.rootThreadId
+      ? { root_conversation_id: match.rootThreadId }
       : undefined),
     status: match.status,
     ...(match.title ? { title: match.title } : undefined),
@@ -244,13 +244,14 @@ export const gitHubGetPullRequestTool = definePluginTool({
   },
   description:
     "Get a GitHub pull request with its required checks, merge state, and related conversations. Use this when an existing PR may need event monitoring; the result includes a subscribable hint when GitHub webhooks are configured.",
+  exposure: "direct",
   inputSchema,
   outputSchema,
   async execute(
     input,
     _options,
     ctx: {
-      conversations?: PluginConversationToolContext;
+      threads?: PluginThreadToolContext;
       egress: PluginEgress;
       events: { canSubscribe: boolean };
     },
@@ -288,7 +289,7 @@ export const gitHubGetPullRequestTool = definePluginTool({
     const [checks, relatedConversations] = await Promise.all([
       readPullRequestChecks(ctx.egress, repo, providerResult.number),
       readRelatedConversations(
-        ctx.conversations,
+        ctx.threads,
         pullRequestSubject(
           GITHUB_INBOX_SUBJECTS.pullRequest,
           String(providerResult.id),

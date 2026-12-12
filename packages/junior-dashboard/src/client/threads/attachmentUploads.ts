@@ -19,7 +19,7 @@ function uploadContentType(file: File): string {
  */
 async function uploadMessageFiles(
   files: readonly File[] | undefined,
-  message: { conversationId?: string | undefined; idempotencyKey: string },
+  message: { threadId?: string | undefined; idempotencyKey: string },
 ): Promise<string[] | undefined> {
   if (!files?.length) return undefined;
   return await Promise.all(
@@ -53,12 +53,12 @@ async function uploadMessageFiles(
 export async function postWebMessage<TBody extends { idempotencyKey: string }>(
   path: string,
   { files, ...body }: TBody & { files?: readonly File[] },
-  conversationId?: string,
+  threadId?: string,
 ) {
   return await post(acceptedThreadMessageSchema, path, {
     ...body,
     uploadIds: await uploadMessageFiles(files, {
-      conversationId,
+      threadId,
       idempotencyKey: body.idempotencyKey,
     }),
   });

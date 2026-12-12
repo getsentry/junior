@@ -35,9 +35,9 @@ import { buildTurnContextPrompt } from "@/chat/prompt";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { readThreadSpace } from "@/spaces/configuration";
 import {
-  resolveSlackConversationContext,
-  type SlackConversationContext,
-} from "@/chat/slack/conversation-context";
+  resolveSlackChannelContext,
+  type SlackChannelContext,
+} from "@/chat/slack/channel-context";
 import type { EngineContext } from "@/core/engine-context";
 import {
   fragment,
@@ -50,7 +50,6 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
-import { findStepToolPlan } from "./tool-plan";
 import { readsSteeredInputs } from "./steered-inputs";
 import { readTurnThread } from "./turn-behavior";
 import {
@@ -198,17 +197,17 @@ async function promptHookContext(
 // kept them has the channel's id only, as main has when Slack gives nothing.
 // An input with no facts, such as an Automation run's, gets the bot's user id
 // from the Slack adapter, as main's Turn reads it.
-function slackConversation(
+function slackChannelContext(
   app: Pick<AppContext, "slackAdapter">,
   inputs: TurnRequester["inputs"],
   location: Location | undefined,
-): SlackConversationContext | undefined {
+): SlackChannelContext | undefined {
   if (location?.provider !== "slack") return undefined;
   const facts = inputs
     .map(({ payload }) => payload.slackChannel)
     .filter((channel) => channel !== undefined)
     .at(-1);
-  return resolveSlackConversationContext({
+  return resolveSlackChannelContext({
     botUserId: facts?.botUserId ?? app.slackAdapter().botUserId,
     channelId: location.channelId,
     channelName: facts?.name,
@@ -286,13 +285,12 @@ async function loadTurnContext(
     askerTimezone,
     configuration,
     conversationNotes,
-    disabledTools: findStepToolPlan(deps.app, ctx.turn)?.disabledTools,
     includeSessionContext,
     pluginPromptContributions,
     userCustomization,
     runtime: {
-      slackConversation: behavior.slackFacts
-        ? slackConversation(deps.app, requester.inputs, location)
+      slackChannel: behavior.slackFacts
+        ? slackChannelContext(deps.app, requester.inputs, location)
         : undefined,
     },
     actor: isUserActor(actor) ? actor : undefined,

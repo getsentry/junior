@@ -324,7 +324,7 @@ export async function processMemorySession(
   }
 
   const runtimeContext = memoryRuntimeContextSchema.parse({
-    conversationId: run.conversationId,
+    conversationId: run.threadId,
     ...(run.locationId ? { locationId: run.locationId } : undefined),
     ...(run.actor ? { actor: run.actor } : undefined),
     source: run.source,

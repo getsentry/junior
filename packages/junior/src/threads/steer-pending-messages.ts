@@ -44,7 +44,7 @@ export async function steerThreadPendingMessagesForViewer(
     inboundMessageIds: body.inboundMessageIds,
   });
   return {
-    conversationId,
+    threadId: conversationId,
     steeredInboundMessageIds: result.steeredInboundMessageIds,
   };
 }

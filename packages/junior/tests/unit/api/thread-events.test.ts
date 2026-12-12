@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  defineConversationEvent,
+  defineThreadEvent,
   defineJuniorPlugin,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -52,7 +52,7 @@ describe("conversation report event projection", () => {
   const testApp = useAppContext();
 
   it("renders registered plugin events and skips them after removal", async () => {
-    const captured = defineConversationEvent({
+    const captured = defineThreadEvent({
       name: "memories_captured",
       version: 1,
       schema: z.object({ count: z.number().int().positive() }).strict(),
@@ -71,7 +71,7 @@ describe("conversation report event projection", () => {
             displayName: "Notes",
             description: "Notes test plugin",
           },
-          conversationEvents: [captured],
+          threadEvents: [captured],
         }),
       ],
     });
@@ -117,7 +117,7 @@ describe("conversation report event projection", () => {
   });
 
   it("omits registered plugin events without a presentation", async () => {
-    const background = defineConversationEvent({
+    const background = defineThreadEvent({
       name: "background_completed",
       version: 1,
       schema: z.object({ count: z.number().int().nonnegative() }).strict(),
@@ -133,7 +133,7 @@ describe("conversation report event projection", () => {
             displayName: "Background",
             description: "Background event test plugin",
           },
-          conversationEvents: [background],
+          threadEvents: [background],
         }),
       ],
     });
@@ -1093,7 +1093,7 @@ describe("conversation report event projection", () => {
         type: "subagent",
         startedSeq: 3,
         startedAt: "1970-01-01T00:00:03.000Z",
-        childConversationId: "child-conversation-1",
+        childThreadId: "child-conversation-1",
         childKind: "task",
         subagentKind: "agent",
         agentName: "release-checker",
@@ -1270,7 +1270,7 @@ describe("conversation report event projection", () => {
         type: "subagent",
         startedSeq: 9,
         startedAt: "1970-01-01T00:00:09.000Z",
-        childConversationId: "child-conversation-1",
+        childThreadId: "child-conversation-1",
         childKind: "task",
         subagentKind: "advisor",
         agentName: "reviewer",
@@ -1282,7 +1282,7 @@ describe("conversation report event projection", () => {
         type: "subagent",
         startedSeq: 9,
         startedAt: "1970-01-01T00:00:09.000Z",
-        childConversationId: "child-conversation-1",
+        childThreadId: "child-conversation-1",
         childKind: "task",
         subagentKind: "advisor",
         agentName: "reviewer",
@@ -1294,7 +1294,7 @@ describe("conversation report event projection", () => {
         type: "subagent",
         startedSeq: 11,
         startedAt: "1970-01-01T00:00:11.000Z",
-        childConversationId: "legacy-child-conversation",
+        childThreadId: "legacy-child-conversation",
         childKind: "task",
         subagentKind: "advisor",
         status: "running",
@@ -1383,7 +1383,7 @@ describe("conversation report event projection", () => {
           type: "subagent",
           startedSeq: 1,
           startedAt: "2026-07-15T12:00:00.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "running",
@@ -1397,7 +1397,7 @@ describe("conversation report event projection", () => {
         type: "subagent",
         startedSeq: 1,
         startedAt: "2026-07-15T12:00:00.000Z",
-        childConversationId: "child-1",
+        childThreadId: "child-1",
         childKind: "task",
         subagentKind: "advisor",
         status: "completed",
@@ -1413,7 +1413,7 @@ describe("conversation report event projection", () => {
     expect(
       threadReportEventSchema.safeParse({
         ...subagentEnded,
-        data: { ...subagentEnded.data, childConversationId: undefined },
+        data: { ...subagentEnded.data, childThreadId: undefined },
       }).success,
     ).toBe(false);
 
@@ -1489,7 +1489,7 @@ describe("conversation report event projection", () => {
     const summary = {
       displayTitle: "Report",
       cumulativeDurationMs: 0,
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       kind: "thread" as const,
       status: "done" as const,
       turnActive: false,
@@ -1535,7 +1535,7 @@ describe("conversation report event projection", () => {
     const summary = {
       displayTitle: "Report",
       cumulativeDurationMs: 0,
-      conversationId: "conversation-privacy",
+      threadId: "conversation-privacy",
       kind: "thread" as const,
       status: "done" as const,
       turnActive: false,

@@ -4,9 +4,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type {
   PluginCache,
   PluginCodeChanges,
-  PluginConversationAnnotations,
-  PluginConversationChanges,
-  PluginConversationInboxItems,
+  PluginThreadAnnotations,
+  PluginThreadChanges,
+  PluginThreadInboxItems,
   PluginLogger,
   PluginRoute,
   EventInput,
@@ -171,7 +171,7 @@ function pullRequestFeedbackTarget(
 
 /** Create the public, signed GitHub webhook route owned by the plugin. */
 export function createGitHubWebhookRoute(args: {
-  annotations: PluginConversationAnnotations;
+  annotations: PluginThreadAnnotations;
   appIdEnv: string;
   botEmail(): string | undefined;
   /** The plugin cache, whose issue and pull request entries webhooks refresh. */
@@ -181,7 +181,7 @@ export function createGitHubWebhookRoute(args: {
     repositoryFullName: string;
   }): Promise<GitHubPullRequestCommitComposition | undefined>;
   codeChanges: PluginCodeChanges;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   db: GitHubDb;
   installationId(): string | undefined;
   installationIdEnv: string;
@@ -212,7 +212,7 @@ export function createGitHubWebhookRoute(args: {
   markFeedbackReviewing(input: FeedbackTarget): Promise<void>;
   privateKeyEnv: string;
   events: EventPublisher;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /** Saved GET responses, as in `installationResponses`. */
   responses: GitHubResponses;
   state: PluginState;
@@ -302,7 +302,7 @@ export function createGitHubWebhookRoute(args: {
         try {
           recordedOutcome = await applyGitHubPullRequestOutcome({
             codeChanges: args.codeChanges,
-            conversationChanges: args.conversationChanges,
+            threadChanges: args.threadChanges,
             db: args.db,
             log: args.log,
             outcome: pullRequestOutcome,
@@ -360,8 +360,8 @@ export function createGitHubWebhookRoute(args: {
         });
       }
       if (pullRequestConversations) {
-        await args.codeChanges.associateConversations({
-          conversationIds: pullRequestConversations.conversationIds,
+        await args.codeChanges.associateThreads({
+          threadIds: pullRequestConversations.conversationIds,
           providerId: pullRequestConversations.pullRequestId,
         });
       }

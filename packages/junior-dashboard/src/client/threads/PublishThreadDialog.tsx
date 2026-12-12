@@ -19,7 +19,7 @@ import { threadDetailQueryKey } from "./queries";
  * unlinks the conversation from its Slack thread for good.
  */
 export function PublishThreadDialog(props: {
-  conversationId: string;
+  threadId: string;
   /** The conversation has a Slack thread, which it leaves. */
   slackThread: boolean;
   onClose(): void;
@@ -29,14 +29,14 @@ export function PublishThreadDialog(props: {
     mutationFn: () =>
       post(
         publishThreadResponseSchema,
-        `/api/conversations/${encodeURIComponent(props.conversationId)}/publish`,
+        `/api/threads/${encodeURIComponent(props.threadId)}/publish`,
         {},
       ),
     onSuccess: async () => {
       props.onClose();
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: threadDetailQueryKey(props.conversationId),
+          queryKey: threadDetailQueryKey(props.threadId),
         }),
         invalidateThreadFeeds(queryClient),
       ]);

@@ -39,11 +39,11 @@ describe("Space archive API", () => {
       const conversation = await testApp().stores.conversations.get({
         conversationId,
       });
-      return await request(ana, "POST", "/conversations/archive", {
+      return await request(ana, "POST", "/threads/archive", {
         applyToChildren: true,
-        conversations: [
+        threads: [
           {
-            conversationId,
+            threadId: conversationId,
             lastSeenAt: new Date(
               conversation?.lastActivityAtMs ?? 0,
             ).toISOString(),
@@ -60,7 +60,7 @@ describe("Space archive API", () => {
     expect(await spaceFeed(ana, space.id)).toEqual([]);
     expect(
       (await spaceFeed(ana, space.id, "archived"))
-        .map((row) => row.conversationId)
+        .map((row) => row.threadId)
         .sort(),
     ).toEqual([first, second, done].sort());
     expect(await getThreadStoppedAtMs(testApp(), first)).toBeDefined();
@@ -83,7 +83,7 @@ describe("Space archive API", () => {
     // An archived Space takes no new work.
     expect(
       (
-        await request(ana, "POST", "/conversations", {
+        await request(ana, "POST", "/threads", {
           idempotencyKey: "short-late",
           message: "One more",
           spaceId: space.id,
@@ -101,7 +101,7 @@ describe("Space archive API", () => {
     });
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: false });
     expect(
-      (await spaceFeed(ana, space.id)).map((row) => row.conversationId).sort(),
+      (await spaceFeed(ana, space.id)).map((row) => row.threadId).sort(),
     ).toEqual([first, second].sort());
 
     // The Space's archive is its Lead's, so archiving the Lead as any root
@@ -118,11 +118,11 @@ describe("Space archive API", () => {
     expect(await getThreadStoppedAtMs(testApp(), first)).toBeUndefined();
     expect(
       (
-        await request(ana, "POST", "/conversations/archive", {
+        await request(ana, "POST", "/threads/archive", {
           applyToChildren: true,
-          conversations: [
+          threads: [
             {
-              conversationId: lead.conversationId,
+              threadId: lead.conversationId,
               lastSeenAt: new Date(0).toISOString(),
             },
           ],
@@ -139,11 +139,11 @@ describe("Space archive API", () => {
     // A restore of the Lead as any root restores the Space row too.
     expect(
       (
-        await request(ana, "POST", "/conversations/archive", {
+        await request(ana, "POST", "/threads/archive", {
           archived: false,
-          conversations: [
+          threads: [
             {
-              conversationId: lead.conversationId,
+              threadId: lead.conversationId,
               lastSeenAt: new Date(0).toISOString(),
             },
           ],

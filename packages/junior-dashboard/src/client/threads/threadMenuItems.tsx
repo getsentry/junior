@@ -57,7 +57,7 @@ export type ThreadMenu = {
   };
   /** Unset until the Conversation loads. */
   conversation: Thread | undefined;
-  conversationId: string;
+  threadId: string;
   /** Unset until the detail loads. Rows that need it are greyed out. */
   detail:
     | Pick<
@@ -91,7 +91,7 @@ export type ThreadMenu = {
  * always in the pane, so its root has neither.
  */
 export function canPinThread(
-  conversation: Pick<Thread, "parentConversationId" | "space"> | undefined,
+  conversation: Pick<Thread, "parentThreadId" | "space"> | undefined,
 ): boolean {
   return !isSpaceRoot(conversation);
 }
@@ -112,7 +112,7 @@ export function isThreadParticipant(
  * list, so their rows, order, labels, icons, and enabled rules stay the same.
  */
 export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
-  const share = useShareThreadLink(menu.conversationId);
+  const share = useShareThreadLink(menu.threadId);
   const copy = useCopyText({
     copyingLabel: "Preparing Markdown",
     getText: menu.getMarkdown,
@@ -143,9 +143,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
     actItems.push({
       // Threads and Tasks use their root's pin.
       disabled:
-        !participant ||
-        Boolean(conversation?.parentConversationId) ||
-        pending.pin,
+        !participant || Boolean(conversation?.parentThreadId) || pending.pin,
       icon: pinned ? PinOff : Pin,
       key: "pin",
       label: pinned ? "Unpin" : "Pin",
@@ -185,7 +183,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   if (
     actions.moveToSpace &&
     (conversation?.kind === "thread" || conversation?.kind === "automation") &&
-    (conversation.parentConversationId
+    (conversation.parentThreadId
       ? Boolean(conversation.space) && detail?.agentTree?.length === 2
       : !conversation.space) &&
     conversation.visibility === "public"
@@ -229,7 +227,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   const leaveEndsAccess = flags?.leaveEndsAccess === true;
   const showsLeave = joined || leaveEndsAccess;
   if (
-    !conversation?.parentConversationId &&
+    !conversation?.parentThreadId &&
     (!leaveEndsAccess || actions.leave) &&
     (!conversation ||
       leaveEndsAccess ||
@@ -275,7 +273,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
     {
       icon: menu.eventLogOpen ? MessagesSquare : ScrollText,
       key: "event-log",
-      label: menu.eventLogOpen ? "Back to conversation" : "Open event log",
+      label: menu.eventLogOpen ? "Back to thread" : "Open event log",
       onClick: actions.eventLog,
     },
     {

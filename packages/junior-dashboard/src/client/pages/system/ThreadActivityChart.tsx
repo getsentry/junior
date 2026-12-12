@@ -19,7 +19,7 @@ import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 import { formatActivityChartAverage, formatCompactNumber } from "../../format";
 
 const chartConfig = {
-  conversations: { color: "var(--color-cyan-400)", label: "Conversations" },
+  conversations: { color: "var(--color-cyan-400)", label: "Threads" },
 };
 
 /** Plot root conversations with recorded activity each day or hour. */
@@ -28,16 +28,16 @@ export function ThreadActivityChart(props: {
   days: ThreadMetricDay[];
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
-  const maximum = Math.max(1, ...props.days.map((day) => day.conversations));
-  const values = props.days.map((day) => day.conversations);
+  const maximum = Math.max(1, ...props.days.map((day) => day.threads));
+  const values = props.days.map((day) => day.threads);
   const total = values.reduce((sum, value) => sum + value, 0);
   const average = activityChartAverage(values);
 
   return (
     <Card>
       <ChartHeader
-        description={`Root conversations with recorded activity, per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}.`}
-        title="Conversation activity"
+        description={`Root threads with recorded activity, per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}.`}
+        title="Thread activity"
         total={formatCompactNumber(total)}
       />
       <div className="px-2 py-2">
@@ -46,7 +46,7 @@ export function ThreadActivityChart(props: {
           config={chartConfig}
         >
           <BarChart
-            aria-label={`Conversations per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}`}
+            aria-label={`Threads per ${bucketUnit === "6hour" ? "6 hours" : bucketUnit}`}
             data={props.days}
             margin={activityChartMargin}
             role="img"
@@ -57,14 +57,12 @@ export function ThreadActivityChart(props: {
             <ChartTooltip
               content={
                 <ActivityChartTooltipContent
-                  rows={(day: ThreadMetricDay) => [
-                    ["conversations", day.conversations],
-                  ]}
+                  rows={(day: ThreadMetricDay) => [["threads", day.threads]]}
                 />
               }
             />
             <Bar
-              dataKey="conversations"
+              dataKey="threads"
               fill="var(--color-conversations)"
               fillOpacity={0.78}
               isAnimationActive={false}

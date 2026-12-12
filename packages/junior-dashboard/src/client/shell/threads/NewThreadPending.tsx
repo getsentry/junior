@@ -46,7 +46,7 @@ const detailsTitle = (
 );
 
 // The page shows the server's title when it opens.
-const PENDING_TITLE = "New conversation";
+const PENDING_TITLE = "New thread";
 
 // The header is inert until the Conversation exists.
 const PENDING_MENU_ACTIONS = {
@@ -88,7 +88,7 @@ export function NewThreadPending(props: {
   const { pending } = props;
   const transcript = useMemo(
     (): ThreadTranscript => ({
-      conversationId: pending.idempotencyKey,
+      threadId: pending.idempotencyKey,
       cumulativeDurationMs: 0,
       displayTitle: PENDING_TITLE,
       eventHistory: { status: "available" },
@@ -149,7 +149,7 @@ export function NewThreadPending(props: {
           showDetails ? (
             <div className="contents" inert>
               <DetailsPanel
-                label="Conversation details"
+                label="Thread details"
                 onClose={noop}
                 title={detailsTitle}
               >
@@ -167,7 +167,7 @@ export function NewThreadPending(props: {
               menu={{
                 actions: PENDING_MENU_ACTIONS,
                 conversation: undefined,
-                conversationId: pending.idempotencyKey,
+                threadId: pending.idempotencyKey,
                 detail: undefined,
                 pending: PENDING_MENU_STATE,
               }}
@@ -184,7 +184,7 @@ export function NewThreadPending(props: {
             />
           }
           scrollMinTall
-          scrollAriaLabel="Conversation transcript"
+          scrollAriaLabel="Thread transcript"
           scrollClassName={transcriptScrollClassName}
           scroll={
             // The message lands with a short fade. The page that replaces
@@ -204,7 +204,7 @@ export function NewThreadPending(props: {
               <ThreadComposer
                 disabled
                 draftId={newThreadDraftId(pending.idempotencyKey)}
-                label="Continue this conversation"
+                label="Continue this thread"
                 ref={composerRef}
                 submitLabel="Send"
                 onSubmit={async () => {}}

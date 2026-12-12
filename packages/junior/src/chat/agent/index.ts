@@ -150,6 +150,7 @@ import { loadTurnStart } from "@/threads/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   discoverRunSkills,
+  loadInvokedSkills,
   restoreActiveSkill,
   skillInvocationText,
 } from "@/chat/agent/skills";
@@ -372,7 +373,7 @@ async function executeAgentRunInPrivacyContext(
     actor: run.actor,
     credentialContext: run.credentialContext,
     source: run.source,
-    slackConversation: run.slackConversation,
+    slackChannel: run.slackChannel,
     slackActionToken: run.slackActionToken,
     destination: run.destination,
     surface: run.surface,
@@ -593,7 +594,7 @@ async function executeAgentRunInPrivacyContext(
     }
     const currentUserIntent = (): string => guardianIntentParts.join("\n\n");
     resume = createResumeState(app, {
-      channelName: routing.slackConversation?.name,
+      channelName: routing.slackChannel?.name,
       ...(routing.credentialContext &&
       "subject" in routing.credentialContext &&
       routing.credentialContext.subject
@@ -671,9 +672,16 @@ async function executeAgentRunInPrivacyContext(
       conversationId,
     );
 
-    // A new turn starts with no active skill. A resumed turn recovers the
-    // skill loaded last in this Turn, never skill state from older turns.
-    // Invoked skills wait for the model to call `loadSkill`.
+    // A new turn starts with its invoked skills loaded, and the last one
+    // active. A resumed turn recovers the skill loaded last in this Turn,
+    // never skill state from older turns.
+    const invokedSkills = await loadInvokedSkills(app, {
+      availableSkills,
+      conversationId,
+      invokedSkillNames,
+      resumed: resumedFromSessionRecord,
+      skillSandbox,
+    });
     await restoreActiveSkill(app, {
       currentTurnMessages,
       resumed: resumedFromSessionRecord,
@@ -720,6 +728,7 @@ async function executeAgentRunInPrivacyContext(
       : run.instruction;
     const { contextContentParts, userContentParts } = buildPromptInput({
       instruction,
+      invokedSkills,
     });
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
@@ -874,7 +883,6 @@ async function executeAgentRunInPrivacyContext(
       resumedFromSessionRecord,
       run,
       spanContext,
-      disabledTools: wiring.disabledTools,
       scriptTools: wiring.scriptTools,
       toolGuidance: wiring.toolGuidance,
       turnContext: promptTurnContext,
@@ -1112,7 +1120,7 @@ async function executeAgentRunInPrivacyContext(
         idleNeedsPendingWork: behavior.idleNeedsPendingWork,
         engine: "main",
       },
-      { platform: promptPlatform, mode: behavior.promptMode },
+      { platform: promptPlatform },
     );
     // Batch counts go on the `gen_ai.invoke_agent` span, because production
     // drops info logs.

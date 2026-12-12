@@ -15,7 +15,7 @@ const PULL_REQUEST = "https://github.com/getsentry/junior/pull/3842";
 async function openThread(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.click();
@@ -43,8 +43,18 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
   const composer = await openThread(page, dashboard.baseURL);
   const mentions = page.getByRole("listbox", { name: "Mentions" });
 
-  await composer.pressSequentially("Compare @inves");
-  const conversations = mentions.getByRole("group", { name: "Conversations" });
+  // A bare `@` opens the menu, like a bare `$`.
+  await composer.pressSequentially("Compare @");
+  await expect(
+    mentions.getByRole("group", { name: "Tasks" }).getByRole("option"),
+  ).toHaveText([/Recheck pin order in Safari/]);
+  await expect(
+    mentions.getByRole("group", { name: "Files" }).getByRole("option"),
+  ).toHaveText([/pin-order-reload\.png/, /pinned-rows\.txt/]);
+  await expect(mentions).not.toHaveAttribute("aria-busy", "true");
+
+  await composer.pressSequentially("inves");
+  const conversations = mentions.getByRole("group", { name: "Threads" });
   await expect(conversations.getByRole("option").first()).toHaveText(
     /Investigate checkout latency/,
   );
@@ -165,17 +175,18 @@ test("the active row stays put when a source above it loads", async ({
   page,
   dashboard,
 }) => {
-  // Hold the Conversation search, so its rows come in above the Task.
+  const composer = await openThread(page, dashboard.baseURL);
+  // Hold the Conversation reads of the menu, with and without a query, so
+  // their rows come in above the Task. The page has read its feed already.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(
-    (url) => url.pathname === "/api/conversations" && url.searchParams.has("q"),
+    (url) => url.pathname === "/api/threads",
     async (route) => {
       await held;
       await route.fallback();
     },
   );
-  const composer = await openThread(page, dashboard.baseURL);
   const mentions = page.getByRole("listbox", { name: "Mentions" });
   const task = mentions
     .getByRole("group", { name: "Tasks" })
@@ -191,7 +202,7 @@ test("the active row stays put when a source above it loads", async ({
 
   release();
   await expect(
-    mentions.getByRole("group", { name: "Conversations" }).getByRole("option"),
+    mentions.getByRole("group", { name: "Threads" }).getByRole("option"),
   ).not.toHaveCount(0);
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
   await expect(task).toHaveAttribute("aria-selected", "true");
@@ -206,7 +217,16 @@ test("# finds pull requests and channels", async ({ page, dashboard }) => {
   const composer = await openThread(page, dashboard.baseURL);
   const references = page.getByRole("listbox", { name: "References" });
 
-  await composer.pressSequentially("See #3842");
+  // A bare `#` opens the menu with the channels.
+  await composer.pressSequentially("See #");
+  await expect(
+    references.getByRole("group", { name: "Channels" }).getByRole("option", {
+      name: /#proj-release/,
+    }),
+  ).toBeVisible();
+  await expect(references).not.toHaveAttribute("aria-busy", "true");
+
+  await composer.pressSequentially("3842");
   const pulls = references.getByRole("group", { name: "Pull requests" });
   await expect(pulls.getByRole("option")).toHaveText([
     /getsentry\/junior#3842/,
@@ -302,7 +322,7 @@ test("a draft keeps the kind of a chip inserted last", async ({
   await page.reload();
   await expect(
     page
-      .getByRole("textbox", { name: "Continue this conversation" })
+      .getByRole("textbox", { name: "Continue this thread" })
       .locator("[data-reference='task']"),
   ).toHaveText("Recheck pin order in Safari");
 });

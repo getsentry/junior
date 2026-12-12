@@ -25,7 +25,7 @@ import { SystemActivityLoading } from "./SystemActivityLoading";
 function periodTotals(days: ThreadMetricDay[]) {
   return days.reduce(
     (total, day) => ({
-      conversations: total.conversations + day.conversations,
+      conversations: total.conversations + day.threads,
       costUsd: total.costUsd + (day.costUsd ?? 0),
       tokens: total.tokens + (day.tokens ?? 0),
     }),
@@ -65,8 +65,8 @@ export function SystemActivity(props: {
       <Card padding="sm">
         <EmptyTelemetry>
           {props.error
-            ? "Conversation metrics failed to load."
-            : "No conversation metrics have been reported yet."}
+            ? "Thread metrics failed to load."
+            : "No thread metrics have been reported yet."}
         </EmptyTelemetry>
       </Card>
     );
@@ -77,7 +77,7 @@ export function SystemActivity(props: {
     hours: props.stats.metricHours,
     sixHours: props.stats.metricSixHours,
     range: props.range,
-    emptySixHour: (date) => ({ conversations: 0, date, durationMs: 0 }),
+    emptySixHour: (date) => ({ threads: 0, date, durationMs: 0 }),
   });
   const guardianDays = selectTimeSeries({
     days: props.stats.guardian.metricDays,
@@ -103,9 +103,9 @@ export function SystemActivity(props: {
       ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard
-          detail={`Root conversations in the ${timeRangeDetail(props.range)}`}
+          detail={`Root threads in the ${timeRangeDetail(props.range)}`}
           icon={MessageSquare}
-          label="Conversations"
+          label="Threads"
           value={formatCompactNumber(totals.conversations)}
         />
         <StatCard

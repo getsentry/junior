@@ -12,9 +12,9 @@ function detail(
   const startedAt = "2026-01-01T00:00:00.000Z";
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events: [],
     generatedAt: startedAt,
@@ -112,9 +112,9 @@ describe("ConversationUsageBreakdown", () => {
     );
 
     expect(html).toContain(
-      "This agent 2k $0.0250 2 child conversations 1k $0.0150 Total 3k $0.0400",
+      "This agent 2k $0.0250 2 child threads 1k $0.0150 Total 3k $0.0400",
     );
-    expect(html).toContain("Totals include child conversations at any depth.");
+    expect(html).toContain("Totals include child threads at any depth.");
   });
 
   it("caps the subagent rows to the total", () => {
@@ -135,7 +135,7 @@ describe("ConversationUsageBreakdown", () => {
     );
 
     expect(html).toContain(
-      "This agent 0 $0.0000 1 child conversation 3k $0.0400 Total 3k $0.0400",
+      "This agent 0 $0.0000 1 child thread 3k $0.0400 Total 3k $0.0400",
     );
   });
 

@@ -23,7 +23,7 @@ import {
 import { itemThreadId, inboxItemTitleText } from "./inboxItemFormat";
 
 type UnsentAnswers = {
-  conversationId: string;
+  threadId: string;
   /** Item title for each mounted answer form that has unsent answers. */
   titles: Map<string, string>;
 };
@@ -40,11 +40,11 @@ const UnsentAnswersContext = createContext<UnsentAnswers | undefined>(
  */
 export function UnsentAnswersProvider(props: {
   children: ReactNode;
-  conversationId: string;
+  threadId: string;
 }) {
   const value = useMemo(
-    () => ({ conversationId: props.conversationId, titles: new Map() }),
-    [props.conversationId],
+    () => ({ threadId: props.threadId, titles: new Map() }),
+    [props.threadId],
   );
   return (
     <UnsentAnswersContext.Provider value={value}>
@@ -68,7 +68,7 @@ export function useReportUnsentAnswer(item: InboxItemPayload, unsent: boolean) {
     item.status === "open" &&
     item.canAct &&
     !item.assignedToEveryone &&
-    itemThreadId(item) === context?.conversationId;
+    itemThreadId(item) === context?.threadId;
   const title = inboxItemTitleText(item);
   useEffect(() => {
     if (!context || !closesOnReply || !unsent) return;

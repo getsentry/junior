@@ -720,7 +720,7 @@ export async function createEngineFixture({
               {
                 bytes: bytes.byteLength,
                 contentType: file.contentType,
-                conversationId: args.conversationId,
+                threadId: args.conversationId,
                 filename: file.filename,
                 idempotencyKey,
               },
@@ -745,13 +745,12 @@ export async function createEngineFixture({
       };
       const response = args.conversationId
         ? await postJson(
-            `/api/conversations/${encodeURIComponent(args.conversationId)}/messages`,
+            `/api/threads/${encodeURIComponent(args.conversationId)}/messages`,
             body,
             args.viewerEmail,
           )
-        : await postJson("/api/conversations", body, args.viewerEmail);
-      return acceptedThreadMessageSchema.parse(await response.json())
-        .conversationId;
+        : await postJson("/api/threads", body, args.viewerEmail);
+      return acceptedThreadMessageSchema.parse(await response.json()).threadId;
     },
     /** The web viewer creates a Space with a Lead root and is its member. */
     createLead: async (args: { name: string }) => {
@@ -760,12 +759,12 @@ export async function createEngineFixture({
           await postJson("/api/spaces", { name: args.name, kind: "lead" })
         ).json(),
       );
-      return { spaceId: space.id, leadId: space.rootConversationId };
+      return { spaceId: space.id, leadId: space.rootThreadId };
     },
     /** The web viewer joins a public root Conversation, as Join does. */
     webJoin: async (conversationId: string, viewerEmail?: string) => {
       await webRequest(
-        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+        `/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
         { method: "PUT" },
         viewerEmail,
       );
@@ -900,13 +899,15 @@ export async function createEngineFixture({
     /** Junior's Slack posts wait while `send` runs and the route runs. */
     postsWait: holds.posts,
     /**
-     * Read or delete a path of the latest Sandbox, count the Sandboxes made
-     * and the sessions stopped, and fail the next Sandbox that is made.
+     * Read or delete a path of the latest Sandbox, count the Sandboxes made,
+     * resumed, and the sessions stopped, and fail the next Sandbox that is
+     * made.
      */
     sandbox: {
       readFile: sandbox.readFile,
       removePath: sandbox.removePath,
       created: sandbox.created,
+      resumed: sandbox.resumed,
       failNextCreate: sandbox.failNextCreate,
       stopped: sandbox.stopped,
     },

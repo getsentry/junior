@@ -83,7 +83,7 @@ export function ThreadWorkspace(props: {
   const params = useParams();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
-  const selectedId = params["conversationId"];
+  const selectedId = params["threadId"];
   const home = !selectedId;
   const { conversations, feed, pendingArchiveUpdates } = useInboxThreads();
   const returnPath = useInboxReturnPath();
@@ -196,19 +196,19 @@ export function ThreadWorkspace(props: {
         }
         // The page then opens with its transcript, not a skeleton. The
         // pending view stays until the route shows it.
-        await prefetchThreadDetail(queryClient, accepted.conversationId);
+        await prefetchThreadDetail(queryClient, accepted.threadId);
         const left = visit?.aborted;
-        if (left && selectedIdRef.current !== accepted.conversationId) {
+        if (left && selectedIdRef.current !== accepted.threadId) {
           // The reply typed meanwhile waits in the new Conversation.
           restoreStoredDraftText(
-            accepted.conversationId,
+            accepted.threadId,
             takeStoredDraftText(pendingDraftId),
           );
           return;
         }
         // The reader may have opened the new Conversation already. Its
         // reply box is mounted then, so pass the draft through the route.
-        await navigate(threadPath(accepted.conversationId), {
+        await navigate(threadPath(accepted.threadId), {
           flushSync: true,
           replace: left,
           // The page's reply box takes focus and the text typed meanwhile.
@@ -230,6 +230,8 @@ export function ThreadWorkspace(props: {
           : "grid-rows-[minmax(0,1fr)]",
         pendingCreate ? "hidden" : "grid",
       )}
+      // Files dropped anywhere in the pane go to the composer.
+      data-file-drop-zone=""
     >
       <div
         className={cn(
@@ -303,7 +305,7 @@ export function ThreadWorkspace(props: {
       {sidebarFits ? (
         <ListPane
           newAction={{
-            label: "New conversation",
+            label: "New thread",
             onClick: openCreate,
             shortcut: newConversationShortcut,
           }}
@@ -322,17 +324,14 @@ export function ThreadWorkspace(props: {
         {selectedId || pendingCreate ? (
           <section
             aria-busy={home || undefined}
-            aria-label="Selected conversation"
+            aria-label="Selected thread"
             className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden bg-dashboard-bg"
           >
             {selectedId ? (
-              <UnsentAnswersProvider
-                conversationId={selectedId}
-                key={selectedId}
-              >
+              <UnsentAnswersProvider threadId={selectedId} key={selectedId}>
                 <FeedThreads value={feedThreads}>
                   <ThreadPage
-                    conversationId={selectedId}
+                    threadId={selectedId}
                     detail={props.detail}
                     listPath={returnPath}
                     data={
@@ -343,7 +342,7 @@ export function ThreadWorkspace(props: {
                         : undefined
                     }
                     pendingArchiveUpdate={pendingArchiveUpdates.find(
-                      (update) => update.conversationId === selectedId,
+                      (update) => update.threadId === selectedId,
                     )}
                     sidebarToggle={
                       <span className="flex items-center gap-1">
@@ -392,7 +391,7 @@ const ESCAPE_OWNERS =
 function PhoneNewButton(props: { onClick(): void }) {
   return (
     <button
-      aria-label="New conversation"
+      aria-label="New thread"
       className="absolute right-4 bottom-5 grid size-14 place-items-center rounded-md bg-dashboard-text-solid text-2xl text-dashboard-text-inverse focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
       onClick={props.onClick}
       type="button"
@@ -417,7 +416,7 @@ function NewThreadView(props: {
 
   return (
     <section
-      aria-label="New conversation"
+      aria-label="New thread"
       className="relative mx-auto grid w-full max-w-3xl gap-3"
     >
       <h2 className="m-0 text-center font-display text-2xl font-medium tracking-[-0.03em] text-dashboard-text md:text-3xl">
@@ -428,7 +427,7 @@ function NewThreadView(props: {
         error={props.error}
         footerStart={
           <ToggleGroup
-            aria-label="Conversation visibility"
+            aria-label="Thread visibility"
             className="inline-flex shrink-0 gap-0.5 rounded-lg border border-dashboard-border bg-dashboard-surface-panel p-0.5"
             onValueChange={([next]) => {
               if (next) setVisibility(next);
@@ -445,7 +444,7 @@ function NewThreadView(props: {
             </ToggleGroupItem>
           </ToggleGroup>
         }
-        label="Start a conversation"
+        label="Start a thread"
         holdDraftUntilAccept
         ref={props.composerRef}
         submitLabel="Send"

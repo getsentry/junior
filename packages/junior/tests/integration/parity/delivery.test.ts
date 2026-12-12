@@ -74,7 +74,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       // The person who mentioned Junior detaches it from the dashboard.
       await fixture.dashboardRequest(
         "testuser@example.com",
-        `/api/conversations/${encodeURIComponent(fixture.conversationId(THREAD_TS))}`,
+        `/api/threads/${encodeURIComponent(fixture.conversationId(THREAD_TS))}`,
         {
           method: "PATCH",
           headers: { "content-type": "application/json" },
@@ -311,7 +311,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("WEB-REPLY");
       const response = await fixture.dashboardRequest(
         "alice@example.com",
-        "/api/conversations",
+        "/api/threads",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -321,7 +321,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       const accepted = acceptedThreadMessageSchema.parse(await response.json());
       await fixture.drain();
 
-      const messages = (await fixture.events(accepted.conversationId))
+      const messages = (await fixture.events(accepted.threadId))
         .filter(({ type }) => type === "message")
         .map(({ payload }) => ({
           messageId: payload["messageId"],

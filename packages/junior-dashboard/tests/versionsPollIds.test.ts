@@ -9,7 +9,7 @@ import { onScreenThreadIds } from "../src/client/versions";
 function mountDetails(client: QueryClient, ids: string[]) {
   for (const id of ids) {
     const queryKey = threadDetailQueryKey(id);
-    client.setQueryData(queryKey, { conversationId: id, events: [] });
+    client.setQueryData(queryKey, { threadId: id, events: [] });
     new QueryObserver(client, { enabled: false, queryKey }).subscribe(() => {});
   }
 }

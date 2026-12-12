@@ -91,9 +91,9 @@ installation ID.
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. Pass factory options to `githubPlugin({ ... })` in `plugins.ts`. Set the named deployment variables, then redeploy. Explicit repositories in requests always win over defaults.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. Pass factory options to `githubPlugin({ ... })` in `plugins.ts`. Set the named deployment variables, then redeploy. Explicit repositories in requests always win over defaults.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>github.org</code></summary>
@@ -182,6 +182,8 @@ export const plugins = defineJuniorPlugins([
 This watch always includes `pull_request.merge_conflict` and `pull_request.merged`, even when `events` omits them. It also gets `pull_request.review.approved` and `pull_request.closed_unmerged` quietly, and a draft's watch gets `pull_request.ready_for_review` quietly. When `events` lists one of them, it starts a Turn like other events. Quiet events stay in the suggested events, so Junior can still watch a close when someone asks to hear about it. Junior marks its own draft ready in code when the required checks pass, so a draft's watch starts no Turn for passing checks or the requester's approval.
 
 When a watch or event automation receives `pull_request.review.approved` or `pull_request.merged`, the event lists the people involved. These are the pull request author and assignees, the commit authors, and the people in `Co-authored-by` commit trailers. Junior only lists people whose GitHub account or email links to a Slack user. When the reviewer or commenter links to a Slack user, Junior knows that the GitHub login and the Slack user are the same person, so it does not name them twice.
+
+`github_createPullRequest` opens a draft unless the call sets `draft: false`. A draft asks for no review until Junior marks it ready. When the call names no `base`, the pull request targets the repository's default branch.
 
 When the base of a new pull request is the head branch of another open pull request in the same repository, `github_createPullRequest` links it into a GitHub stack. It adds the pull request to the stack of the pull request below, or creates a stack from the chain of base branches down to the trunk. A stack merges as one group, and GitHub rebases it after each merge. The pull request stays unstacked when the repository has no stacked pull requests, the pull request below is not on top of its stack, the head is the default branch, or the chain of base branches loops.
 
@@ -523,7 +525,7 @@ Every check suite on the head commit passed. A suite passes when it finishes wit
 <details class="event">
 <summary><code>pull_request.comment.created</code></summary>
 
-A conversation comment was added. Trusted data includes `senderId`, `senderLogin`, and `mentionsBot` for who wrote it, the same as `issue.comment.created`.
+A Thread comment was added. Trusted data includes `senderId`, `senderLogin`, and `mentionsBot` for who wrote it, the same as `issue.comment.created`.
 
 </details>
 
@@ -648,9 +650,9 @@ default guidance tells the agent to merge the base branch, not rebase. For a
 pull request in a stack, the guidance tells the agent to restack with
 `gh stack rebase`, because a stack merges only with a linear history.
 
-A draft pull request gets this event only after Junior's own push. Each event
-starts an agent turn, so for a pull request that Junior opened, the event
-publishes only while people work on it, or right after Junior's own push:
+A draft pull request gets this event like any other. Each event starts an
+agent turn, so for a pull request that Junior opened, the event publishes
+only while people work on it, or right after Junior's own push:
 
 - In the first 2 days after the latest push, review, or comment by a person,
   or after the pull request opened, the event publishes at most once a day,
@@ -671,10 +673,10 @@ publishes only while people work on it, or right after Junior's own push:
   later fix that does not land adds the item again.
 - **Keep fixing** counts as activity by a person, so the count starts
   again. It adds the pull request's watch again if it expired, so the
-  event reaches the conversation, and publishes the event at once. Until a
+  event reaches the Thread, and publishes the event at once. Until a
   fix lands after it, Junior publishes no event. If no fix lands in a day,
-  Junior adds the item again. Keep fixing on a draft, or on a pull request
-  that GitHub can merge, does nothing.
+  Junior adds the item again. Keep fixing on a pull request that GitHub can
+  merge does nothing.
 
 For each conflict, Junior reads the pull request's timeline and review
 decision from GitHub, for the latest activity by a person. Only the events

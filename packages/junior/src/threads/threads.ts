@@ -158,7 +158,7 @@ export function nestFeedThreads(
     items.flatMap((item) => {
       if (budget.left === 0) return [];
       budget.left -= 1;
-      const children = childrenByParent.get(item.conversationId);
+      const children = childrenByParent.get(item.threadId);
       const nested = children ? nest(children, budget) : [];
       return [nested.length > 0 ? { ...item, threads: nested } : item];
     });

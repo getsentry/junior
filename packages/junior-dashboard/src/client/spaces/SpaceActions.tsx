@@ -48,12 +48,11 @@ export function useSpaceActions(space: SpaceReport | undefined) {
   // before a leave, which drops the cached details of a private Space.
   const pageInSpace = (spaceId: string) => {
     if (pathname === spacePath(spaceId)) return true;
-    const conversationId = threadIdFromPath(pathname);
+    const threadId = threadIdFromPath(pathname);
     return (
-      conversationId !== undefined &&
-      queryClient.getQueryData<ThreadSnapshot>(
-        threadDetailQueryKey(conversationId),
-      )?.space?.id === spaceId
+      threadId !== undefined &&
+      queryClient.getQueryData<ThreadSnapshot>(threadDetailQueryKey(threadId))
+        ?.space?.id === spaceId
     );
   };
   // A Lead's menu acts on its Space, which can still be loading or fail to
@@ -157,8 +156,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
             <AlertDialogContent>
               <AlertDialogTitle>Archive {space.name}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This stops and archives every conversation in the Space, for
-                everyone.
+                This stops and archives every thread in the Space, for everyone.
               </AlertDialogDescription>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>

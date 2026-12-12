@@ -7,12 +7,12 @@ const linkClassName =
 
 /** Link a conversation to its fork source and to its forks. */
 export function ThreadForkLinks(props: {
-  forkedFrom?: { conversationId: string; title?: string | undefined };
+  forkedFrom?: { threadId: string; title?: string | undefined };
   forks?: string[] | undefined;
 }) {
   return (
     <nav
-      aria-label="Conversation forks"
+      aria-label="Thread forks"
       className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-snug text-dashboard-text-muted"
     >
       <GitFork aria-hidden="true" size={12} className="shrink-0" />
@@ -21,9 +21,9 @@ export function ThreadForkLinks(props: {
           Forked from{" "}
           <Link
             className={linkClassName}
-            to={threadPath(props.forkedFrom.conversationId)}
+            to={threadPath(props.forkedFrom.threadId)}
           >
-            {props.forkedFrom.title ?? "source conversation"}
+            {props.forkedFrom.title ?? "source thread"}
           </Link>
         </span>
       ) : null}

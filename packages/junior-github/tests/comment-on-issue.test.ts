@@ -200,16 +200,23 @@ function pluginCommentOnIssue(input: {
     async unpublishImage() {},
   };
   const images = input.publicImages ?? publicImages;
-  const tool = bindPluginTool(createGitHubTools()["commentOnIssue"], {
-    egress: { fetch },
-    log,
-    resolveWorkOwner: async () => requester,
-    sandbox: {
-      readFile: async (path: string) => input.files?.[path] ?? null,
-    },
-    users: { replaceSlackMentions: async <T>(value: T) => value },
-    ...(images ? { publicImages: images } : undefined),
-  } as any);
+  const tool = bindPluginTool(
+    createGitHubTools({
+      appIdEnv: "GITHUB_APP_ID",
+      installationIdEnv: "GITHUB_INSTALLATION_ID",
+      privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
+    })["commentOnIssue"],
+    {
+      egress: { fetch },
+      log,
+      resolveWorkOwner: async () => requester,
+      sandbox: {
+        readFile: async (path: string) => input.files?.[path] ?? null,
+      },
+      users: { replaceSlackMentions: async <T>(value: T) => value },
+      ...(images ? { publicImages: images } : undefined),
+    } as any,
+  );
   const post = (body: string) =>
     tool.execute(
       { repo: "getsentry/junior", issue: 2888, body },

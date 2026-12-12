@@ -40,6 +40,9 @@ and facts about their world. Plugins add guidance.
   as stopping early, are tested in the same evals.
 - Text names only the tools, arguments, and modes that exist where it
   shows.
+- When a person's input or an Automation names a skill, the runtime loads
+  it before the first step and gives it in an `<invoked-skill>` block, so
+  the model does not spend a step calling `loadSkill`.
 
 ## Gaps
 

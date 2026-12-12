@@ -37,7 +37,7 @@ const INBOX_VIEWS: readonly InboxView[] = [
 
 /** The list heading of each entry. The Inbox itself has no heading. */
 export const INBOX_VIEW_LABELS: Record<InboxView, string> = {
-  conversations: "Conversations",
+  conversations: "Threads",
   decisions: "Decisions",
   done: "Done",
   inbox: "Inbox",
@@ -106,7 +106,7 @@ export function itemsInView(
 /** A row for one item, as a stack or an item view shows it. */
 export function singleRow(item: InboxItemPayload): InboxBundle {
   return {
-    conversationId: item.rootConversationId,
+    threadId: item.rootThreadId,
     items: [item],
     key: item.id,
     needsYou: itemNeedsViewer(item),
@@ -301,7 +301,7 @@ export function inboxItemKind(item: InboxItemPayload): string {
  */
 function byThread(
   rows: readonly InboxBundle[],
-  titleOf: (conversationId: string | undefined) => string | undefined,
+  titleOf: (threadId: string | undefined) => string | undefined,
 ): InboxSection[] {
   const groups = new Map<string, InboxBundle[]>();
   for (const row of rows) {
@@ -319,7 +319,7 @@ function byThread(
       // The rows lead with their item titles, so the heading never falls
       // back to one.
       label:
-        titleOf(group[0]!.conversationId) ??
+        titleOf(group[0]!.threadId) ??
         group[0]!.newest.subject.object?.title ??
         "Untitled",
       rows: group,
@@ -332,7 +332,7 @@ function byThread(
  */
 export function viewSections(
   rows: readonly InboxBundle[],
-  titleOf: (conversationId: string | undefined) => string | undefined,
+  titleOf: (threadId: string | undefined) => string | undefined,
 ): InboxSection[] {
   return byThread(rows, titleOf).filter((section) => section.rows.length > 0);
 }
@@ -475,7 +475,7 @@ export function linkedRowOf(
         : undefined;
     if (!open) return undefined;
     if (view === "decisions") return open.id;
-    if (view !== "inbox") return `conversation:${open.rootConversationId}`;
+    if (view !== "inbox") return `conversation:${open.rootThreadId}`;
     if (open.kind === "notice") return `fyi:${open.id}`;
     return linkedInboxRowKey(open, rows);
   })();

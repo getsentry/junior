@@ -169,13 +169,13 @@ describe.each(ENGINES)(
       it("marks a web message read when its retry after a flip loses its wake", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
         fixture.model.reply("FIRST-DONE", "AGAIN-DONE");
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await fixture.drain();
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
         const again = { idempotencyKey: "again", message: "WEB-AGAIN" };
         await webPost(fixture, `${path}/messages`, again);
         // The reply comes after the read position that the send moved.
@@ -196,13 +196,11 @@ describe.each(ENGINES)(
         const [read] = await db
           .select({ lastReadSeq: juniorThreadReadPositions.lastReadSeq })
           .from(juniorThreadReadPositions)
-          .where(
-            eq(juniorThreadReadPositions.conversationId, first.conversationId),
-          );
+          .where(eq(juniorThreadReadPositions.conversationId, first.threadId));
         const [last] = await db
           .select({ seq: max(juniorThreadEvents.seq) })
           .from(juniorThreadEvents)
-          .where(eq(juniorThreadEvents.conversationId, first.conversationId));
+          .where(eq(juniorThreadEvents.conversationId, first.threadId));
         expect(read?.lastReadSeq).toBe(last?.seq);
         expect(fixture.model.agentRequests()).toBe(2);
       });
@@ -354,13 +352,13 @@ describe.each(ENGINES)(
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
         fixture.model.reply(step, "FIRST-DONE");
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await step.requested;
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
         const old = await webPost(fixture, `${path}/messages`, {
           idempotencyKey: "old",
           message: "WEB-OLD",
@@ -409,13 +407,13 @@ describe.each(ENGINES)(
         });
         const step = heldReply("FIRST-DONE");
         fixture.model.reply(step);
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await step.requested;
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
 
         fixture.flipEngine();
         const later = await webPost(fixture, `${path}/messages`, {
@@ -455,7 +453,7 @@ describe.each(ENGINES)(
 
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.conversationId(THREAD_TS),
           transcript: [
             { role: "user", text: "is the deploy done?" },
             { role: "assistant", text: "The deploy finished." },
@@ -567,7 +565,7 @@ describe.each(ENGINES)(
         expect(JSON.stringify(prompts.at(-1)!.messages)).toContain(
           '\\"excerpt\\":\\"PLAN-READY',
         );
-        const path = `/api/conversations/${encodeURIComponent(conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(conversationId)}`;
         const page = threadEventPageSchema.parse(
           await (
             await fixture.webRequest(`${path}/events?event=0&limit=100`, {

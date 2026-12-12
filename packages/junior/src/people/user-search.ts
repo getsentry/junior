@@ -33,7 +33,7 @@ async function readUserSearchTarget(
   viewer: User,
   query: UserSearchQuery,
 ): Promise<UserSearchTarget> {
-  const { conversationId } = query;
+  const { threadId: conversationId } = query;
   const access = (
     await readThreadAccessFromSql(db, [conversationId], viewer)
   ).get(conversationId);

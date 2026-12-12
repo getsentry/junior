@@ -51,7 +51,7 @@ The command should print a Junior response and exit with status `0`. If it
 reports missing model or provider credentials, refresh or add the required
 environment variables and rerun the same prompt.
 
-`-p` uses a new local conversation for each command. Use interactive mode to
+`-p` uses a new local Thread for each command. Use interactive mode to
 test context across turns.
 
 ## Example App Checks
@@ -72,7 +72,7 @@ should report that the skill is discovered from
 `app/plugins/example-bundle/skills` and that `example-bundle` is bundle-only
 without credential issuance support.
 
-## Conversation Check
+## Thread Check
 
 Use interactive mode when the change depends on context across turns:
 
@@ -97,7 +97,7 @@ Local validation proves that the shared agent path can run without Slack:
 - the prompt reaches the agent runtime
 - the local destination is not Slack-shaped
 - tools and plugins run with the configured local environment
-- visible conversation context survives within one interactive local process
+- visible Thread context survives within one interactive local process
 - terminal delivery succeeds for text replies
 
 Keep the usual focused tests for deterministic contracts. Use Slack-specific

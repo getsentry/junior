@@ -140,9 +140,9 @@ export function recordContentShown(
  * Record that the reader was offered a catch-up, so its click-through can be
  * measured against the server's catch-up requests.
  */
-export function recordCatchUpOffered(conversationId: string): void {
+export function recordCatchUpOffered(threadId: string): void {
   startInactiveSpan({
-    attributes: { "gen_ai.conversation.id": conversationId },
+    attributes: { "gen_ai.conversation.id": threadId },
     name: "Catch-up offered",
     op: "ui.render",
     parentSpan: activeRouteSpan(),
@@ -242,7 +242,7 @@ export type FeedbackTopic = "agent" | "new_ui";
  */
 type DashboardFeedback =
   | {
-      conversationId: string;
+      threadId: string;
       kind: "reply_rating";
       messageId: string;
       rating: ReplyRating;
@@ -277,7 +277,7 @@ export function sendFeedback(
           source: "dashboard_reply_rating",
           tags: {
             "app.reply.rating": props.rating,
-            "gen_ai.conversation.id": props.conversationId,
+            "gen_ai.conversation.id": props.threadId,
             "messaging.message.id": props.messageId,
           },
         };

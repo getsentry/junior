@@ -113,17 +113,17 @@ describe("plugin Identity dispatch", () => {
     const result = await agent.dispatchForIdentity(request);
 
     expect(result).toEqual({
-      conversationId: expect.stringMatching(/^local:web:/),
+      threadId: expect.stringMatching(/^local:web:/),
       status: "created",
     });
     if (result.status !== "created") throw new Error("Expected a dispatch");
     // The work is not in Slack.
     expect(getCapturedSlackApiCalls("conversations.open")).toEqual([]);
     expect(queue.sentRecords()).toEqual([
-      expect.objectContaining({ conversationId: result.conversationId }),
+      expect.objectContaining({ conversationId: result.threadId }),
     ]);
     await expect(
-      readStartedThread(appContext, result.conversationId),
+      readStartedThread(appContext, result.threadId),
     ).resolves.toMatchObject({
       actor: { email: "requester@example.com" },
       destination: { platform: "local" },
@@ -133,17 +133,17 @@ describe("plugin Identity dispatch", () => {
     // The dashboard lists it for the person and shows it to everyone else.
     const access = await readThreadAccessFromSql(
       appContext.sql.db(),
-      [result.conversationId],
+      [result.threadId],
       { id: userId, email: "requester@example.com", identities: [] },
     );
-    expect(access.get(result.conversationId)).toMatchObject({
+    expect(access.get(result.threadId)).toMatchObject({
       isParticipant: true,
       visibility: "public",
     });
 
     // A redelivered webhook reuses its idempotency key.
     await expect(agent.dispatchForIdentity(request)).resolves.toEqual({
-      conversationId: result.conversationId,
+      threadId: result.threadId,
       status: "already_exists",
     });
   });
@@ -271,13 +271,13 @@ describe("plugin Identity dispatch", () => {
     await waitUntil.flush();
 
     expect(results).toEqual([
-      { conversationId: expect.any(String), status: "created" },
+      { threadId: expect.any(String), status: "created" },
       { status: "not_linked" },
       { status: "not_linked" },
     ]);
-    const [created] = results as { conversationId: string }[];
+    const [created] = results as { threadId: string }[];
     await expect(
-      readStartedThread(appContext, created!.conversationId),
+      readStartedThread(appContext, created!.threadId),
     ).resolves.toMatchObject({
       actor: { email: "maya@example.com" },
       message: { authorId: mayaUserId, text: "Find us 30 minutes next week." },

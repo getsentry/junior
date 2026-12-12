@@ -1,6 +1,6 @@
 import type {
   AnnotationPrefix,
-  ConversationSidebarAnnotation,
+  ThreadSidebarAnnotation,
   LiveAnnotation,
   ObjectAnnotation,
   SavedObjectAnnotation,
@@ -33,12 +33,12 @@ function repositoryName(annotation: LiveAnnotation): string | undefined {
 /** Return GitHub annotations for a conversation row, newest first. */
 export function githubSidebarAnnotations(
   annotations: LiveAnnotation[],
-): ConversationSidebarAnnotation[] {
+): ThreadSidebarAnnotation[] {
   return annotations
     .flatMap((annotation) => {
       const label = repositoryName(annotation);
       if (!label) return [];
-      const sidebar: ConversationSidebarAnnotation = {
+      const sidebar: ThreadSidebarAnnotation = {
         objectType: githubObjectType(annotation),
         key: annotation.key,
         label,

@@ -18,7 +18,7 @@ import type {
   InboxItemChangeRecord,
 } from "@sentry/junior/api/schema";
 import type { ThreadDetailReport } from "@sentry/junior/api/schema";
-import type { ConversationEventPresentation } from "@sentry/junior-plugin-api";
+import type { ThreadEventPresentation } from "@sentry/junior-plugin-api";
 import type { DashboardConfig, DashboardIdentity } from "../api/schema";
 import type { ArtifactComments } from "@sentry/junior/api/schema";
 
@@ -43,7 +43,7 @@ export type TranscriptViewToolCallPart = {
 
 export type TranscriptViewSubagentPart = {
   agentName?: string;
-  childConversationId: string;
+  childThreadId: string;
   /** A Thread renders as a link to its page; Tasks collapse to one line. */
   childKind: "thread" | "task";
   /** When the child reached its current terminal status. */
@@ -83,7 +83,7 @@ export type TranscriptViewStructuredEventPart = {
   mentions?: ActorIdentity[];
   name: string;
   namespace: string;
-  presentation: ConversationEventPresentation;
+  presentation: ThreadEventPresentation;
   /** Turn that emitted the event. */
   turnId?: string;
   type: "structured_event";
@@ -220,7 +220,7 @@ export type Thread = {
   traceId?: string | undefined;
   isPriority?: boolean | undefined;
   kind: ThreadSummaryReport["kind"];
-  parentConversationId?: string | undefined;
+  parentThreadId?: string | undefined;
   /** Visible Threads under this row, newest first. */
   threads?: Thread[] | undefined;
   /** Threads that the feed left out of `threads`. Roots only. */

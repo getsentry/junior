@@ -74,8 +74,8 @@ async function serveQuickQuestionFork(
   forks: ReadonlyArray<{ messageId: string }>,
   messages: Array<{ role: "assistant" | "user"; text: string }>,
 ) {
-  const source = `/api/conversations/${encodeURIComponent(threadId)}`;
-  const fork = `/api/conversations/${encodeURIComponent(forkId)}`;
+  const source = `/api/threads/${encodeURIComponent(threadId)}`;
+  const fork = `/api/threads/${encodeURIComponent(forkId)}`;
   await page.route(
     (url) => url.pathname.startsWith(fork),
     async (route) => {
@@ -93,7 +93,7 @@ async function serveQuickQuestionFork(
       );
       detail.events = detail.events.slice(0, reply + 1);
       const last = detail.events.at(-1)!;
-      detail.conversationId = forkId;
+      detail.threadId = forkId;
       detail.status = "done";
       detail.events.push(
         ...messages.map((message, index) => ({
@@ -124,13 +124,13 @@ test("asks a quick question about selected reply text", async ({
     quote: string;
   }> = [];
   await page.route(
-    `**/api/conversations/${encodeURIComponent(threadId)}/quick-questions`,
+    `**/api/threads/${encodeURIComponent(threadId)}/quick-questions`,
     async (route) => {
       forks.push(route.request().postDataJSON());
       await route.fulfill(
         forks.length === 1
           ? { status: 503, json: { error: "The model is busy." } }
-          : { json: { conversationId: forkId } },
+          : { json: { threadId: forkId } },
       );
     },
   );
@@ -142,7 +142,7 @@ test("asks a quick question about selected reply text", async ({
   });
   let asks = 0;
   await page.route(
-    `**/api/conversations/${encodeURIComponent(forkId)}/messages`,
+    `**/api/threads/${encodeURIComponent(forkId)}/messages`,
     async (route) => {
       asks += 1;
       if (asks === 1) await firstAskAccepted;
@@ -153,7 +153,7 @@ test("asks a quick question about selected reply text", async ({
       );
       await route.fulfill({
         json: {
-          conversationId: forkId,
+          threadId: forkId,
           messageId: `qq-message-${messages.length}`,
           status: "accepted",
         },
@@ -244,16 +244,14 @@ test("a quick question finds this workspace's people, and closing it shows detai
 }) => {
   const searches: (string | null)[] = [];
   await page.route("**/api/people/search?*", async (route) => {
-    searches.push(
-      new URL(route.request().url()).searchParams.get("conversationId"),
-    );
+    searches.push(new URL(route.request().url()).searchParams.get("threadId"));
     await route.fallback();
   });
   await page.goto(
     `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
   );
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   await expect(details).toBeVisible();
   await expect(
@@ -302,7 +300,7 @@ test("quotes selected reply text in the message box", async ({
   ).toBeVisible();
   const respond = page.getByRole("button", { name: "Respond", exact: true });
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
 
   // One word is enough: people ask what a term means.
@@ -397,7 +395,7 @@ test.describe("on a touch screen", () => {
     );
     await respond.tap();
     await expect(
-      page.getByRole("textbox", { name: "Continue this conversation" }),
+      page.getByRole("textbox", { name: "Continue this thread" }),
     ).toHaveText(`> ${quote}\n\n`, { useInnerText: true });
     await readSaved;
   });

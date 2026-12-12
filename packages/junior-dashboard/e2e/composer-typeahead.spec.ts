@@ -8,7 +8,7 @@ const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
 async function openComposer(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   // The editor loads after the page. A textarea stands in until then.
   await expect(composer).toHaveAttribute("contenteditable", "true");
@@ -58,7 +58,7 @@ test("text typed before the editor loads stays in the editor", async ({
     `${dashboard.baseURL}/conversations/${encodeURIComponent(PUBLIC_THREAD_ID)}`,
   );
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.click();
   await composer.pressSequentially("Typed early");
@@ -80,12 +80,10 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   const sent: string[] = [];
   const searches: (string | null)[] = [];
   await page.route("**/api/people/search?*", async (route) => {
-    searches.push(
-      new URL(route.request().url()).searchParams.get("conversationId"),
-    );
+    searches.push(new URL(route.request().url()).searchParams.get("threadId"));
     await route.fallback();
   });
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
@@ -150,7 +148,7 @@ test("Enter and Tab wait while a people search loads", async ({
   dashboard,
 }) => {
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
@@ -271,6 +269,20 @@ test("$ suggests skills and inserts the skill name", async ({
   await composer.press("Tab");
   await expect(skills).toBeHidden();
   await expect(composer).toHaveText("use $triage-incident ");
+
+  // A `/` opens the same menu and inserts the `$` form.
+  await composer.pressSequentially("and /");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+    /\$triage-incident/,
+  ]);
+  await composer.pressSequentially("tp");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+  ]);
+  await composer.press("Enter");
+  await expect(skills).toBeHidden();
+  await expect(composer).toHaveText("use $triage-incident and $tpm ");
 });
 
 test("$ finds a skill by its words, and the words after it are text", async ({
@@ -292,7 +304,7 @@ test("$ finds a skill by its words, and the words after it are text", async ({
     }),
   );
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }

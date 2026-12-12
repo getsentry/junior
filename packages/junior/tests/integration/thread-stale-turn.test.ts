@@ -39,7 +39,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       { actor, idempotencyKey: "stale-turn-1", message: "First request." },
       { conversationStore, queue, state },
     );
-    const { conversationId } = first;
+    const { threadId: conversationId } = first;
     const destination = { platform: "local" as const, conversationId };
     const staleTurnId = threadTurnIdForMessage(first.messageId);
     await saveTurnCheckpoint(testApp(), {
@@ -206,7 +206,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
         { actor, idempotencyKey, message: "Start a dashboard turn." },
         { conversationStore, queue, state },
       );
-      const { conversationId } = accepted;
+      const { threadId: conversationId } = accepted;
       const destination = { platform: "local" as const, conversationId };
       const context = {
         attempt: {

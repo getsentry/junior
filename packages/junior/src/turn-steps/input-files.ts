@@ -33,6 +33,7 @@ import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
 import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
 import { inputSource } from "./input-source";
+import { loadInvokedSkills } from "./skills";
 import { readsSteeredInputs } from "./steered-inputs";
 import { findStepToolPlan } from "./tool-plan";
 
@@ -43,11 +44,14 @@ const INPUT_FILES_TIMEOUT_MS = 120_000;
 export type InputFiles = ReadonlyMap<string, UserContentPart[]>;
 
 /**
- * What a step's inputs need beyond their payloads. `switchedEvents` has the
+ * What a step's inputs need beyond their payloads: their files, the
+ * `<invoked-skill>` parts of the skills that they invoke, by input id, and
+ * whether they were steered into a running Turn. `switchedEvents` has the
  * task facts of each Event that the step switched the sandbox for.
  */
 export type StepInputs = {
   files: InputFiles;
+  invokedSkills: ReadonlyMap<string, string[]>;
   steered: boolean;
   switchedEvents: ReadonlyMap<string, EventTaskFacts>;
 };
@@ -55,8 +59,8 @@ export type StepInputs = {
 /**
  * Loads the files of a step's unread inputs in one batch. An input with no
  * files has no entry. A file that cannot be downloaded, stored or summarized
- * gets main's note in its place. It also tells whether the inputs were
- * steered into a running Turn.
+ * gets main's note in its place. It also loads the skills that the inputs
+ * invoke, and tells whether the inputs were steered into a running Turn.
  */
 export function stepInputsLoader(
   deps: Pick<EngineContext, "executor"> & {
@@ -115,9 +119,14 @@ export function stepInputsLoader(
         }
       }
       /* oxlint-enable no-await-in-loop */
+      const [invokedSkills, steered] = await Promise.all([
+        loadInvokedSkills(app, turn, inputs),
+        readsSteeredInputs(deps, ctx),
+      ]);
       return {
         files,
-        steered: await readsSteeredInputs(deps, ctx),
+        invokedSkills,
+        steered,
         switchedEvents:
           findStepToolPlan(app, turn)?.switchedEvents ?? new Map(),
       };

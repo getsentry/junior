@@ -90,12 +90,12 @@ describe("Conversation resume wake routing", () => {
     const turnId = threadTurnIdForMessage(accepted.messageId);
     const destination = {
       platform: "local" as const,
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
     };
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       turnId,
       sliceId: 1,
       reason: "yield",
@@ -107,17 +107,17 @@ describe("Conversation resume wake routing", () => {
         },
       ],
       destination,
-      source: createWebSource(accepted.conversationId),
+      source: createWebSource(accepted.threadId),
       actor,
       surface: "api",
     });
 
     const resolved = await resolveMailboxTurnWork(testApp(), {
       attempt: emptyThreadTurnAttempt({
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
         destination,
       }),
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       destination,
       shouldYield: () => false,
       checkIn: async () => true,
@@ -216,7 +216,7 @@ describe("Conversation resume wake routing", () => {
               },
               { queue, state },
             )
-          ).conversationId,
+          ).threadId,
       ),
     );
     // In a Space it is a child of the Lead, and its work keeps that

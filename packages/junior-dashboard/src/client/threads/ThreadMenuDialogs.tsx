@@ -12,26 +12,21 @@ export type ThreadMenuDialog =
 
 /** Show the one dialog that a conversation menu row opened. */
 export function ThreadMenuDialogs(props: {
-  conversationId: string;
+  threadId: string;
   dialog: ThreadMenuDialog | undefined;
   onClose(): void;
   /** The conversation has a Slack thread. */
   slackThread: boolean;
   space: SpaceRefReport | null;
 }) {
-  const { conversationId, onClose } = props;
+  const { threadId, onClose } = props;
   switch (props.dialog) {
     case "continue-in-slack":
-      return (
-        <ContinueInSlackDialog
-          conversationId={conversationId}
-          onClose={onClose}
-        />
-      );
+      return <ContinueInSlackDialog threadId={threadId} onClose={onClose} />;
     case "move-to-space":
       return (
         <MoveToSpaceDialog
-          conversationId={conversationId}
+          threadId={threadId}
           current={props.space}
           onClose={onClose}
         />
@@ -39,7 +34,7 @@ export function ThreadMenuDialogs(props: {
     case "publish":
       return (
         <PublishThreadDialog
-          conversationId={conversationId}
+          threadId={threadId}
           onClose={onClose}
           slackThread={props.slackThread}
         />

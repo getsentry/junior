@@ -5,7 +5,6 @@ import type { RunDispatch } from "@/automations/dispatch-result";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import type { Thread, ThreadKind } from "@/threads/store";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
-import type { StaticToolName } from "@/chat/tool-support/registry";
 
 /**
  * Which agent tools a Turn gets. `children`: spawnAgent, and messageAgent
@@ -32,7 +31,7 @@ export type TurnBehavior = {
   /**
    * The system prompt of the Turn. Every Turn of a Thread has the `thread`
    * mode, and every Turn of an Automation Conversation has the `automation`
-   * mode, so each keeps one system prompt and one tool list.
+   * mode, so each keeps one system prompt.
    */
   promptMode: PromptMode;
   /**
@@ -111,11 +110,6 @@ export type TurnBehavior = {
      * what to post.
      */
     postsToLocation: boolean;
-    /**
-     * Deferred tools that the Turn lists in the model tool list, because the
-     * model needs them on most Turns.
-     */
-    direct?: readonly string[];
   };
 };
 
@@ -211,14 +205,6 @@ const AGENT_IN_THREAD: TurnBehavior = {
   conversationMetadata: true,
 };
 
-// Every Turn of a root, a Thread, or a child agent lists the tools of all of
-// their senders, so a fork sends its parent's tool list and reads its
-// parent's prompt cache. The Turn's own tools say which of them it can use.
-const SHARED_TOOLS: TurnBehavior["tools"] = {
-  ...ROOT.tools,
-  reportBlocked: CHILD_AGENT_TURN.tools.reportBlocked,
-};
-
 // The dispatch Turn and every Watch Event Turn of an Automation run must
 // answer. Their input is not a person's request, so they update no summary.
 const AUTOMATION_RUN: TurnBehavior = {
@@ -241,8 +227,7 @@ const AUTOMATION_RUN: TurnBehavior = {
 };
 
 // A person who replies in an Automation run's thread gets a Turn that runs
-// like a Turn on a root. It lists the run's tools, so the Conversation keeps
-// one tool list, and its own tools have no `reply` or `reportBlocked`.
+// like a Turn on a root. It has no `reply` or `reportBlocked`.
 const PERSON_IN_AUTOMATION: TurnBehavior = {
   ...ROOT,
   promptMode: "automation",
@@ -250,36 +235,19 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   relatedConversations: false,
 };
 
-// A Lead lists every tool that a root lists, so it reads live state, such as
-// a pull request, without starting a child. Its prompt hands each change to a
-// Thread. These deferred tools are in its model tool list, because it uses
-// them on most Turns to find and follow the Space's work.
-const LEAD_DIRECT_TOOLS = [
-  "listAgents",
-  "searchConversationEvents",
-  "readConversationEvent",
-  "searchInboxItems",
-  "searchEventTypes",
-  "listWatches",
-  "stopWatchingResources",
-  "setConfiguration",
-] as const satisfies readonly StaticToolName[];
-
+// A Lead has every tool that a root has, so it reads live state, such as a
+// pull request, without starting a child. Its prompt hands each change to a
+// Thread.
 const LEAD: TurnBehavior = {
   ...ROOT,
   promptMode: "lead",
   sessionTasks: false,
   conversationMetadata: false,
-  tools: {
-    ...ROOT.tools,
-    joinLeave: false,
-    direct: LEAD_DIRECT_TOOLS,
-  },
+  tools: { ...ROOT.tools, joinLeave: false },
 };
 
 // A Lead Turn that no person sent, such as a Watch Event or another agent's
-// message. It lists the Lead's tools, so the Lead keeps one tool list, but
-// it changes no settings: only a person's request does.
+// message. It changes no settings: only a person's request does.
 const LEAD_RUNTIME_TURN: TurnBehavior = {
   ...LEAD,
   tools: { ...LEAD.tools, settings: false },
@@ -315,21 +283,15 @@ export function turnBehavior(args: {
 }
 
 /**
- * Return the tools that every Turn of one Prompt mode lists. A Turn can list
- * more than its own tools. The listed tools that it cannot use are disabled.
+ * The tools that every Turn lists, whatever its kind, so a fork sends its
+ * source's tool list and reads its source's prompt cache. A Turn's own tools
+ * say which of them it can use. It cannot call the others.
  */
-export function promptModeTurnTools(mode: PromptMode): TurnBehavior["tools"] {
-  switch (mode) {
-    case "automation":
-      return AUTOMATION_RUN.tools;
-    case "child_agent":
-    case "thread":
-    case "conversation":
-      return SHARED_TOOLS;
-    case "lead":
-      return LEAD.tools;
-  }
-}
+export const LISTED_TURN_TOOLS: TurnBehavior["tools"] = {
+  ...ROOT.tools,
+  reply: true,
+  reportBlocked: "parent",
+};
 
 /**
  * Kinds that lists and search leave out. A Quick question is its asker's

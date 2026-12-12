@@ -138,7 +138,7 @@ describe("local agent runner", () => {
       userId: "local-cli",
       userName: "local",
     });
-    expect(agentRuns[0]?.slackConversation).toBeUndefined();
+    expect(agentRuns[0]?.slackChannel).toBeUndefined();
     expect(delivered).toEqual([
       {
         text: "hello from local",
@@ -577,7 +577,7 @@ describe("local agent runner", () => {
 
     expect(loadedRuns).toEqual([
       expect.objectContaining({
-        conversationId,
+        threadId: conversationId,
         destination: {
           platform: "local",
           conversationId,

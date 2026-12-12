@@ -112,7 +112,7 @@ export async function assertGitHubSandboxGraphqlBudgetLeft(
       `GitHub GraphQL request denied: the App installation has ${rateLimit.remaining} GraphQL points left this hour, and Sandbox requests leave ${GITHUB_GRAPHQL_HOST_RESERVE} for host calls. It resets at ${resetText(rateLimit.resetAtMs, nowMs)}. Use REST endpoints such as \`gh api repos/{owner}/{repo}/pulls/{number}\` until then. Do not retry GraphQL before the reset.`,
     );
   }
-  const { conversationId } = ctx.request;
+  const { threadId: conversationId } = ctx.request;
   if (!conversationId) {
     return;
   }
@@ -139,7 +139,7 @@ export async function recordGitHubGraphqlSpend(
   ctx: EgressResponseHookContext,
 ): Promise<void> {
   const nowMs = Date.now();
-  const { conversationId } = ctx.request;
+  const { threadId: conversationId } = ctx.request;
   const sandboxConversationId =
     conversationId && spendsSandboxBudget(ctx.request)
       ? conversationId

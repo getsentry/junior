@@ -41,7 +41,7 @@ async function authenticatedApi(email: string, junior: AppContext = testApp()) {
 
 function publish(app: Hono<JuniorApiEnv>, conversationId: string) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/publish`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/publish`,
     { method: "POST" },
   );
 }

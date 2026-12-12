@@ -412,7 +412,7 @@ async function loadPluginRun(
   return pluginRunContextSchema.parse({
     ...(actorUser ? { actorUserId: actorUser.id } : undefined),
     completedAtMs: record.completedAtMs,
-    conversationId: record.conversationId,
+    threadId: record.conversationId,
     destination: routing.destination,
     ...(routing.location ? { locationId: routing.location.id } : undefined),
     // Read Actors from the full run record, not the shorter transcript.

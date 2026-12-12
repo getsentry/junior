@@ -164,7 +164,7 @@ describe("plugin inbox items", () => {
     // The dashboard shows the plugin's mark next to the title.
     expect(await listWaitingThreads(appContext.sql.db(), ana.user.id)).toEqual([
       {
-        conversationId: "slack:C1:1.000001",
+        threadId: "slack:C1:1.000001",
         items: [{ plugin: "github", title: "Ready to merge" }],
         waitingSince: expect.any(String),
       },
@@ -420,14 +420,14 @@ describe("plugin inbox items", () => {
       reason: "The pull request merged.",
       status: "done",
     } as const;
-    const merged = { inboxItems: [{ close, conversationId }] };
+    const merged = { inboxItems: [{ close, threadId: conversationId }] };
 
     // The close of the item from a Conversation that does not own it
     // fails the batch, so the item stays open.
     await expect(
       changes.apply({
         inboxItems: [
-          { close, conversationId: "slack:C1:9.000009" },
+          { close, threadId: "slack:C1:9.000009" },
           ...merged.inboxItems,
         ],
       }),
@@ -453,7 +453,7 @@ describe("plugin inbox items", () => {
           id: `https://github.com/getsentry/junior/pull/${number}`,
         },
       },
-      conversationId,
+      threadId: conversationId,
     });
     const one = await measureSql(() =>
       changes.apply({ inboxItems: [unopened(947)] }),

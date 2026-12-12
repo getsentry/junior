@@ -87,7 +87,7 @@ public struct InboxItemScreen: View {
   /// Titles of the linked Conversations that the viewer takes part in.
   private func loadTitles(_ ids: [String]) async {
     for id in ids.prefix(5) where titles[id] == nil {
-      if let state = try? await app.call("getConversation", ["conversationId": .string(id)], as: ConversationState.self)
+      if let state = try? await app.call("getThread", ["threadId": .string(id)], as: ConversationState.self)
       {
         titles[id] = state.conversation.title
       }

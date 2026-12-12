@@ -10,8 +10,8 @@ import { archiveThreadMutationOptions } from "./threadArchive";
 const ARCHIVED_TOAST_ID = "conversation-archived";
 const ARCHIVE_UNDO_TIMEOUT_MS = 6_000;
 
-function actionErrorToastId(conversationId: string) {
-  return `conversation-action-error:${conversationId}`;
+function actionErrorToastId(threadId: string) {
+  return `conversation-action-error:${threadId}`;
 }
 
 /**
@@ -104,7 +104,7 @@ export function useThreadActionToasts() {
         update(ARCHIVED_TOAST_ID, (toast) => {
           // Base UI types toast data as `any`.
           // oxlint-disable-next-line typescript/no-unsafe-member-access
-          if (toast.data?.conversationId !== conversation.id) return {};
+          if (toast.data?.threadId !== conversation.id) return {};
           kept = true;
           return {
             actionProps: undoAction,
@@ -117,11 +117,11 @@ export function useThreadActionToasts() {
       }
       add({
         actionProps: undoAction,
-        data: { conversationId: conversation.id },
+        data: { threadId: conversation.id },
         description: title,
         id: ARCHIVED_TOAST_ID,
         timeout: ARCHIVE_UNDO_TIMEOUT_MS,
-        title: "Conversation archived",
+        title: "Thread archived",
         type: "success",
       });
     },

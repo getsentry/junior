@@ -20,7 +20,7 @@ const outputSchema = juniorToolOutputSchema.extend({
  * @runBuilt unpublishArtifact
  */
 export function createUnpublishArtifactTool(
-  args: Pick<ArtifactToolArgs, "app" | "resolveUserId">,
+  args: Pick<ArtifactToolArgs, "app" | "resolveUser">,
 ) {
   return zodTool({
     exposure: "deferred",
@@ -47,7 +47,7 @@ export function createUnpublishArtifactTool(
     outputSchema,
     async execute({ slug }) {
       const artifact = await requireArtifact(args.app.sql, slug);
-      const userId = await args.resolveUserId();
+      const userId = (await args.resolveUser())?.id;
       if (!userId || artifact.ownerUserId !== userId) {
         throw new ToolInputError(
           `Only the owner of artifact ${slug} can unpublish it. Ask them to.`,

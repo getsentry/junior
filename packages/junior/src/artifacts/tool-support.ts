@@ -8,6 +8,7 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
+import { VERSION_HOST_COMMIT_LENGTH } from "./session";
 import { readArtifact } from "./store";
 
 /** Timeout of one git command in an artifact checkout. */
@@ -30,7 +31,7 @@ export interface ArtifactToolArgs {
   /** Git URL of the repository that holds artifact source. */
   repository: string;
   /** The Junior User who runs the Turn, or undefined for no person. */
-  resolveUserId(): Promise<string | undefined>;
+  resolveUser(): Promise<{ id: string; name: string } | undefined>;
   workspace: SandboxWorkspace;
 }
 
@@ -47,6 +48,15 @@ export function artifactToolConfig(
 /** The URL where an artifact's published version serves. */
 export function artifactUrl(domain: string, slug: string): string {
   return `https://${slug}.${domain}/`;
+}
+
+/** The URL where one saved version of an artifact serves. */
+export function artifactVersionUrl(
+  domain: string,
+  slug: string,
+  commitSha: string,
+): string {
+  return `https://${commitSha.slice(0, VERSION_HOST_COMMIT_LENGTH)}--${slug}.${domain}/`;
 }
 
 /** The URL where an artifact's dev preview serves. */
@@ -159,7 +169,6 @@ export function pageTitle(
 export async function requireArtifactCheckout(
   args: Pick<ArtifactToolArgs, "repository" | "workspace">,
   cwd: string,
-  slug: string,
 ): Promise<string> {
   const git = (gitArgs: string[]) =>
     args.workspace.runCommand({
@@ -182,7 +191,7 @@ export async function requireArtifactCheckout(
     origin.exitCode === 0 ? repositoryKey(origin.stdout) : undefined;
   if (!originKey || originKey !== repositoryKey(args.repository)) {
     throw new ToolInputError(
-      `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Clone ${args.repository}, check out ${artifactBranch(slug)}, and call this tool from there.`,
+      `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Clone ${args.repository}, and call this tool with the path of that clone.`,
       { reason: "artifact_checkout_wrong_repository" },
     );
   }

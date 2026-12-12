@@ -8,7 +8,7 @@ import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
 import {
   objectPresentation,
-  type ConversationAnnotation,
+  type ThreadAnnotation,
   type LiveAnnotation,
   type User,
 } from "@sentry/junior-plugin-api";
@@ -37,7 +37,7 @@ export type AnnotationFallback = "label" | "title";
  */
 export function annotationLabel(
   app: Pick<AppContext, "config" | "plugins">,
-  annotation: Pick<ConversationAnnotation, "key" | "objectType" | "plugin"> & {
+  annotation: Pick<ThreadAnnotation, "key" | "objectType" | "plugin"> & {
     url: string | null;
   },
   linkTypes = readObjectLinkTypes(app, app.plugins),
@@ -52,7 +52,7 @@ export function annotationLabel(
 
 function liveAnnotation(
   app: Pick<AppContext, "config" | "plugins">,
-  annotation: ConversationAnnotation,
+  annotation: ThreadAnnotation,
   view: ObjectCardView | undefined,
   fallback: AnnotationFallback,
 ): LiveAnnotation {
@@ -115,7 +115,7 @@ function liveAnnotation(
 export async function readLiveAnnotations(
   app: ObjectLinkApp,
   viewer: User | undefined,
-  annotations: readonly ConversationAnnotation[],
+  annotations: readonly ThreadAnnotation[],
   fallback: AnnotationFallback = "label",
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<LiveAnnotation[]> {
@@ -147,7 +147,7 @@ export async function readLiveAnnotations(
 export async function readLiveAnnotationsById(
   app: ObjectLinkApp,
   viewer: User | undefined,
-  byConversation: ReadonlyMap<string, readonly ConversationAnnotation[]>,
+  byConversation: ReadonlyMap<string, readonly ThreadAnnotation[]>,
 ): Promise<Map<string, LiveAnnotation[]>> {
   const entries = [...byConversation];
   const live = await readLiveAnnotations(

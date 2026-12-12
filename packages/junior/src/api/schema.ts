@@ -23,11 +23,18 @@ export {
 } from "../inbox/user-input-request";
 export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
 export type { ArtifactComments } from "../artifacts/comments";
-export { artifactOpenPath } from "../artifacts/open-path";
+export {
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+  artifactOpenPath,
+} from "../artifacts/open-path";
 export {
   artifactPreviewStartSchema,
   artifactPreviewStatusSchema,
 } from "../artifacts/preview-schema";
+export {
+  artifactPublishedSchema,
+  artifactVersionsSchema,
+} from "../artifacts/version-schema";
 export type {
   UserInputAnswer,
   UserInputField,

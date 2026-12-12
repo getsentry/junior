@@ -191,7 +191,7 @@ function inboxItemPayload(
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
       !hasAssigneeRoles(app, item),
-    conversationIds: conversationHidden ? [] : item.conversationIds,
+    threadIds: conversationHidden ? [] : item.conversationIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
@@ -202,7 +202,7 @@ function inboxItemPayload(
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
     ...(conversationId
-      ? { rootConversationId: root?.rootConversationId ?? conversationId }
+      ? { rootThreadId: root?.rootConversationId ?? conversationId }
       : undefined),
     ...(item.answer ? { answer: item.answer } : undefined),
     ...(item.answeredBy ? { answeredBy: item.answeredBy } : undefined),
@@ -217,8 +217,7 @@ function inboxItemPayload(
     ...(item.closedAt ? { closedAt: item.closedAt.toISOString() } : undefined),
     ...(item.closedBy ? { closedBy: item.closedBy } : undefined),
     ...(mentions.length > 0 ? { mentions: [...mentions] } : undefined),
-    ...(related &&
-    (related.items.length > 0 || related.conversationIds.length > 0)
+    ...(related && (related.items.length > 0 || related.threadIds.length > 0)
       ? { related }
       : undefined),
     // A notice's request holds only related links. Its card shows them.

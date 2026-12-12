@@ -7,6 +7,7 @@ import {
   juniorArtifacts,
   juniorArtifactVersions,
 } from "@/db/schema/artifacts";
+import { juniorUsers } from "@/db/schema/users";
 import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
@@ -61,33 +62,91 @@ function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   });
 }
 
-// A checkout of artifact/<slug> with one commit, pushed or not.
-function checkoutScript(slug: string, push: boolean, origin = ORIGIN): string {
-  const branch = `artifact/${slug}`;
+// A dev server that answers only with the preview's secret, like
+// junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
+// It also needs the dashboard origin that its comment script talks to.
+const DEV_SERVER = [
+  "const http = require('node:http');",
+  "http.createServer((req, res) => {",
+  "  const ok = req.headers['x-junior-preview-secret'] === process.env.JUNIOR_PREVIEW_SECRET",
+  "    && process.env.JUNIOR_DASHBOARD_ORIGIN === 'https://junior.example.com';",
+  "  res.statusCode = ok ? 200 : 403;",
+  "  res.end(process.env.JUNIOR_PREVIEW_HOST);",
+  "}).listen(5173, '127.0.0.1');",
+  "setTimeout(() => process.exit(0), 30000).unref();",
+].join("\n");
+
+// `pnpm new <slug> --title ... --owner ...`, like junior-artifacts'.
+const NEW_SCRIPT = [
+  "const fs = require('node:fs');",
+  "const [slug, ...rest] = process.argv.slice(2);",
+  "const flag = (name) => rest[rest.indexOf(`--${name}`) + 1];",
+  "fs.mkdirSync(`artifacts/${slug}`, { recursive: true });",
+  "fs.writeFileSync(`artifacts/${slug}/index.html`, `<title>${flag('title')}</title>`);",
+  "fs.writeFileSync(`artifacts/${slug}/owner.txt`, flag('owner'));",
+].join("\n");
+
+/**
+ * A clone of the artifacts repository on main. Origin is a bare repository
+ * in the Sandbox, and the package scripts stand in for junior-artifacts'.
+ * `pnpm check:publish` fails while the checkout has a FAIL file.
+ */
+function checkoutScript(origin = ORIGIN): string {
   const build =
-    "mkdir -p dist/assets && echo '<title>Ingest latency</title><h1>hi</h1>' > dist/index.html && echo 'run()' > dist/assets/index-1a2b.js";
+    "mkdir -p dist/assets && cp artifacts/*/index.html dist/ && echo 'run()' > dist/assets/index-1a2b.js";
   return [
     "set -e",
-    "git init -q --bare /vercel/sandbox/origin.git",
-    `git init -q -b ${branch} ${CHECKOUT}`,
+    "git init -q --bare -b main /vercel/sandbox/origin.git",
+    `git init -q -b main ${CHECKOUT}`,
     `cd ${CHECKOUT}`,
     "git config user.email ada@example.com && git config user.name Ada",
-    `mkdir -p artifacts/${slug} && echo page > artifacts/${slug}/main.tsx`,
     "cat > package.json <<'JSON'",
     JSON.stringify({
       private: true,
-      scripts: { "build:publish": build, "dev:preview": "node dev-server.cjs" },
+      scripts: {
+        "build:publish": build,
+        "check:publish": "echo checking && test ! -e FAIL",
+        "dev:preview": "node dev-server.cjs",
+        new: "node new.cjs",
+      },
     }),
     "JSON",
-    "echo dist > .gitignore",
-    "git add -A && git commit -qm init",
+    "cat > dev-server.cjs <<'JS'",
+    DEV_SERVER,
+    "JS",
+    "cat > new.cjs <<'JS'",
+    NEW_SCRIPT,
+    "JS",
+    "printf 'dist\\nnode_modules\\n' > .gitignore",
+    "pnpm install --silent",
+    "git add -A && git commit -qm framework",
     `git remote add origin ${origin}`,
     // A variable, so the sandbox path in the config key maps too.
     "bare=/vercel/sandbox/origin.git",
     `git config "url.$bare.insteadOf" ${origin}`,
-    ...(push ? [`git push -q origin HEAD:${branch}`] : []),
+    "git push -q origin main",
+    "git remote set-head origin main",
   ].join("\n");
 }
+
+/** A bash step that changes the artifact's page without committing. */
+function editPage(slug: () => string, title: string) {
+  return call("bash", () => ({
+    command: `cd ${CHECKOUT} && echo '<title>${title}</title>' > artifacts/${slug()}/index.html`,
+  }));
+}
+
+/** A bash step that stops the dev server that a tool started. */
+const stopDevServer = call("bash", () => ({
+  command: 'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
+}));
+
+const createCall = catalogCall("createArtifact", () => ({
+  name: "Ingest latency!",
+  title: "Ingest latency",
+  description: "How long ingest takes.",
+  path: CHECKOUT,
+}));
 
 describe("artifact tools", { timeout: 60_000 }, () => {
   afterEach(() => {
@@ -104,14 +163,42 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   it("creates, publishes, and unpublishes an artifact", async () => {
     const fixture = await createFixture();
     let created = "";
+    const slug = () => created;
+    // Another person changes the framework on main between the publishes.
+    const frameworkChange = [
+      "git clone -q /vercel/sandbox/origin.git /vercel/sandbox/other",
+      "cd /vercel/sandbox/other",
+      "git config user.email bo@example.com && git config user.name Bo",
+      "echo v2 > framework.txt && git add -A && git commit -qm 'Framework v2'",
+      "git push -q origin main",
+    ].join(" && ");
     fixture.model.reply(
-      catalogCall("createArtifact", () => ({ name: "Ingest latency!" })),
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
       call("bash", (prompt) => {
         created = String(lastResult(prompt)["slug"]);
-        return { command: checkoutScript(created, true) };
+        return {
+          command: `cd ${CHECKOUT} && git branch --show-current && cat artifacts/${created}/owner.txt`,
+        };
       }),
-      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      editPage(slug, "Ingest latency"),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "First draft",
+      })),
+      call("bash", () => ({ command: frameworkChange })),
+      editPage(slug, "Ingest latency v2"),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "Add the chart",
+      })),
+      stopDevServer,
       catalogCall("unpublishArtifact", () => ({ slug: created })),
+      call("bash", () => ({
+        command: `git -C /vercel/sandbox/origin.git show artifact/${created}:framework.txt`,
+      })),
       "Done.",
     );
 
@@ -120,16 +207,32 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
     expect(created).toMatch(/^ingest-latency-[a-z0-9]{4}$/);
     const results = toolResults(fixture.model.agentPrompts()).map((result) =>
-      typeof result === "string" ? JSON.parse(result) : result,
+      typeof result === "string" && result.startsWith("{")
+        ? JSON.parse(result)
+        : result,
     );
-    const [first, , published, unpublished] = results;
+    const [, first, branch, , published, , , second, , unpublished, merged] =
+      results;
     expect(first).toEqual({
       branch: `artifact/${created}`,
       directory: `artifacts/${created}`,
-      repository: REPOSITORY,
+      // The dashboard opens the dev preview's card beside the Conversation.
+      objectCards: [
+        expect.objectContaining({
+          key: `artifact-preview:${created}`,
+          subject: { id: created, kind: "artifact_preview" },
+          title: "Ingest latency",
+          url: `https://dev--${created}.artifacts.test/`,
+        }),
+      ],
+      preview_url: `https://dev--${created}.artifacts.test/`,
       slug: created,
       url: `https://${created}.artifacts.test/`,
     });
+    // The tool made the branch, and named the person who asked as owner.
+    const [shownBranch, owner] = String(branch.stdout).trim().split("\n");
+    expect(shownBranch).toBe(`artifact/${created}`);
+    expect(owner).toBe("Test User");
     expect(published).toEqual({
       commit_sha: expect.stringMatching(/^[0-9a-f]{40}$/),
       files: 2,
@@ -147,7 +250,14 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       slug: created,
       url: `https://${created}.artifacts.test/`,
     });
+    expect(second).toEqual(
+      expect.objectContaining({
+        commit_sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+      }),
+    );
     expect(unpublished).toEqual({ published: false, slug: created });
+    // The second publish merged main into the pushed branch.
+    expect(merged.stdout).toContain("v2");
 
     const db = testApp().sql.db();
     const [artifact] = await db
@@ -159,60 +269,144 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       .select()
       .from(juniorArtifactVersions)
       .where(eq(juniorArtifactVersions.slug, created));
-    expect(versions).toEqual([
-      expect.objectContaining({
-        commitSha: published.commit_sha,
-        published: false,
-      }),
-    ]);
-    const index = versions[0]!.manifest["index.html"]!;
+    // The newest change names a version, not the merge of main.
+    expect(versions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          commitSha: published.commit_sha,
+          message: "First draft",
+          published: false,
+        }),
+        expect.objectContaining({
+          commitSha: second.commit_sha,
+          message: "Add the chart",
+          published: false,
+        }),
+      ]),
+    );
+    const firstVersion = versions.find(
+      (version) => version.commitSha === published.commit_sha,
+    );
+    const index = firstVersion!.manifest["index.html"]!;
     const stored = await fixture.attachmentStorage.get(
       artifactFileKey(created, index.sha256),
     );
     expect(await new Response(stored).text()).toBe(
-      "<title>Ingest latency</title><h1>hi</h1>\n",
+      "<title>Ingest latency</title>\n",
     );
+  });
+
+  it("lets a person in the Thread pick the published version, and only the owner unpublish", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: "true" };
+      }),
+      editPage(() => created, "Ingest latency"),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "init",
+      })),
+      editPage(() => created, "Ingest latency chart"),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "Add the chart",
+      })),
+      stopDevServer,
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const db = testApp().sql.db();
+    const conversationId = fixture.conversationId(THREAD_TS);
+    await fixture.webJoin(conversationId);
+    const base = `/api/artifacts/${created}`;
+    const post = (path: string) =>
+      fixture.dashboardRequest(VIEWER, `${base}${path}`, { method: "POST" });
+
+    const listed = await (
+      await fixture.dashboardRequest(VIEWER, `${base}/versions`)
+    ).json();
+    const [second, first] = listed.versions;
+    expect(listed).toEqual({
+      canUnpublish: false,
+      versions: [
+        {
+          commitSha: expect.stringMatching(/^[0-9a-f]{40}$/),
+          createdAt: expect.any(String),
+          message: "Add the chart",
+          published: true,
+          // The live version serves from the published host, which the CDN
+          // caches.
+          url: `https://${created}.artifacts.test/`,
+        },
+        expect.objectContaining({ message: "init", published: false }),
+      ],
+    });
+    expect(first.url).toBe(
+      `https://${first.commitSha.slice(0, 7)}--${created}.artifacts.test/`,
+    );
+    const restored = await post(`/versions/${first.commitSha}/publish`);
+    expect(await restored.json()).toEqual({
+      publishedCommitSha: first.commitSha,
+    });
+    const published = await db
+      .select({
+        commitSha: juniorArtifactVersions.commitSha,
+        published: juniorArtifactVersions.published,
+      })
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(published).toEqual(
+      expect.arrayContaining([
+        { commitSha: first.commitSha, published: true },
+        { commitSha: second.commitSha, published: false },
+      ]),
+    );
+    // A commit that was never published has no saved version.
+    await expect(post(`/versions/${"c".repeat(40)}/publish`)).rejects.toThrow(
+      /returned 409/,
+    );
+
+    await expect(post("/unpublish")).rejects.toThrow(/returned 403/);
+    const [viewer] = await db
+      .select({ id: juniorUsers.id })
+      .from(juniorUsers)
+      .where(eq(juniorUsers.primaryEmailNormalized, VIEWER));
+    await db
+      .update(juniorArtifacts)
+      .set({ ownerUserId: viewer!.id })
+      .where(eq(juniorArtifacts.slug, created));
+    expect(await (await post("/unpublish")).json()).toEqual({
+      publishedCommitSha: null,
+    });
   });
 
   it("starts a dev preview of the checkout, and a viewer starts it again", async () => {
     const fixture = await createFixture();
     let created = "";
-    // A dev server that answers only with the preview's secret, like
-    // junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
-    // It also needs the dashboard origin that its comment script talks to.
-    const devServer = [
-      "const http = require('node:http');",
-      "http.createServer((req, res) => {",
-      "  const ok = req.headers['x-junior-preview-secret'] === process.env.JUNIOR_PREVIEW_SECRET",
-      "    && process.env.JUNIOR_DASHBOARD_ORIGIN === 'https://junior.example.com';",
-      "  res.statusCode = ok ? 200 : 403;",
-      "  res.end(process.env.JUNIOR_PREVIEW_HOST);",
-      "}).listen(5173, '127.0.0.1');",
-      "setTimeout(() => process.exit(0), 30000).unref();",
-    ].join("\n");
     fixture.model.reply(
-      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
+      // Not committed: the preview shows the checkout as it is.
       call("bash", (prompt) => {
         created = String(lastResult(prompt)["slug"]);
         return {
-          command: [
-            checkoutScript(created, false),
-            // Not committed: the preview shows the checkout as it is.
-            `echo '<title>Ingest latency dev</title>' > artifacts/${created}/index.html`,
-            "cat > dev-server.cjs <<'JS'",
-            devServer,
-            "JS",
-          ].join("\n"),
+          command: `cd ${CHECKOUT} && echo '<title>Ingest latency dev</title>' > artifacts/${created}/index.html`,
         };
       }),
       catalogCall("openArtifactPreview", () => ({
         slug: created,
         path: CHECKOUT,
       })),
-      call("bash", () => ({
-        command:
-          'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
-      })),
+      stopDevServer,
       "Done.",
     );
     await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
@@ -221,9 +415,8 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     const results = toolResults(fixture.model.agentPrompts()).map((result) =>
       typeof result === "string" ? JSON.parse(result) : result,
     );
-    expect(results[2]).toEqual({
-      // The card, which the dashboard opens beside the Conversation, takes
-      // its title from the checkout's page.
+    expect(results[3]).toEqual({
+      // The card takes its title from the checkout's page.
       objectCards: [
         expect.objectContaining({
           key: `artifact-preview:${created}`,
@@ -243,7 +436,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     // The server answered only because it got the secret and the origin.
     expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
     expect(preview?.checkoutPath).toBe(CHECKOUT);
-
     // The Turn stopped the server. A viewer starts it again with no Turn.
     await fixture.webJoin(fixture.conversationId(THREAD_TS));
     const detail = await readThreadDetail(
@@ -273,16 +465,26 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       method: "POST",
     });
     expect(await again.json()).toEqual({ status: "running" });
+
+    // Stop it, so the next test can start its own on the same port.
+    fixture.model.reply(stopDevServer, "Done.");
+    await fixture.mention({
+      text: "Stop the preview.",
+      ts: "1712345.000300",
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
   });
 
   it("shows the dev server's output when it does not start", async () => {
     const fixture = await createFixture();
     let created = "";
     fixture.model.reply(
-      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
       call("bash", (prompt) => {
         created = String(lastResult(prompt)["slug"]);
-        return { command: checkoutScript(created, false) };
+        return { command: `rm ${CHECKOUT}/dev-server.cjs` };
       }),
       catalogCall("openArtifactPreview", () => ({
         slug: created,
@@ -294,62 +496,66 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     await fixture.drain();
 
     const results = toolResults(fixture.model.agentPrompts());
-    expect(String(results[2])).toContain("The dev server did not start.");
-    expect(String(results[2])).toContain("dev-server.cjs");
-    const previews = await testApp()
-      .sql.db()
-      .select()
-      .from(juniorArtifactPreviews)
-      .where(eq(juniorArtifactPreviews.slug, created));
-    expect(previews).toEqual([]);
+    expect(String(results[3])).toContain("The dev server did not start.");
+    expect(String(results[3])).toContain("dev-server.cjs");
   });
 
-  it("refuses a commit that is not pushed", async () => {
+  it("stops a publish whose checks fail, before it pushes", async () => {
     const fixture = await createFixture();
     let created = "";
     fixture.model.reply(
-      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
       call("bash", (prompt) => {
         created = String(lastResult(prompt)["slug"]);
-        return { command: checkoutScript(created, false) };
+        return { command: `touch ${CHECKOUT}/FAIL` };
       }),
-      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "Broken",
+      })),
+      stopDevServer,
+      call("bash", () => ({
+        command: "git -C /vercel/sandbox/origin.git branch --list 'artifact/*'",
+      })),
       "Done.",
     );
     await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
     await fixture.drain();
 
     const results = toolResults(fixture.model.agentPrompts());
-    expect(String(results[2])).toContain(
-      `artifact/${created} on origin is not at HEAD`,
-    );
+    expect(String(results[3])).toContain("pnpm check:publish failed.");
+    expect(String(results[3])).toContain("checking");
+    expect(String(results.at(-1))).not.toContain("artifact/");
+    const versions = await testApp()
+      .sql.db()
+      .select()
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(versions).toEqual([]);
   });
 
   it("refuses a checkout of another repository", async () => {
     const fixture = await createFixture();
-    let created = "";
     fixture.model.reply(
-      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
-      call("bash", (prompt) => {
-        created = String(lastResult(prompt)["slug"]);
-        return {
-          command: checkoutScript(
-            created,
-            false,
-            "https://x-access-token:secret@git.example.com/acme/other.git",
-          ),
-        };
-      }),
-      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      call("bash", () => ({
+        command: checkoutScript(
+          "https://x-access-token:secret@git.example.com/acme/other.git",
+        ),
+      })),
+      createCall,
       "Done.",
     );
     await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
     await fixture.drain();
 
     const results = toolResults(fixture.model.agentPrompts());
-    expect(String(results[2])).toBe(
-      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, check out artifact/${created}, and call this tool from there.`,
+    expect(String(results[1])).toBe(
+      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, and call this tool with the path of that clone.`,
     );
+    // Nothing was reserved.
+    expect(await testApp().sql.db().select().from(juniorArtifacts)).toEqual([]);
   });
 
   it("refuses a commit older than the published one", async () => {
@@ -360,38 +566,57 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       [
         `cd ${CHECKOUT}`,
         "git reset -q --hard HEAD~1",
-        `git push -q -f origin HEAD:artifact/${created}`,
+        `git push -q -f --no-verify origin HEAD:artifact/${created}`,
       ].join(" && ");
     fixture.model.reply(
-      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
       call("bash", (prompt) => {
         created = String(lastResult(prompt)["slug"]);
-        return {
-          command: [
-            checkoutScript(created, true),
-            `echo two > artifacts/${created}/main.tsx`,
-            `git commit -qam two && git push -q origin HEAD:artifact/${created}`,
-          ].join("\n"),
-        };
+        return { command: "true" };
       }),
-      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      editPage(() => created, "one"),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "one",
+      })),
+      editPage(() => created, "two"),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "two",
+      })),
       call("bash", () => ({ command: rollBack() })),
-      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "unused",
+      })),
+      stopDevServer,
       "Done.",
     );
     await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
     await fixture.drain();
 
     const results = toolResults(fixture.model.agentPrompts());
-    expect(String(results.at(-1))).toBe(
-      `A newer commit of artifact/${created} is published. Fetch and merge origin/artifact/${created}, push, then publish again.`,
+    expect(String(results.at(-2))).toBe(
+      `A newer commit of artifact/${created} was published meanwhile. Publish again to merge it in.`,
     );
     const versions = await testApp()
       .sql.db()
-      .select({ published: juniorArtifactVersions.published })
+      .select({
+        message: juniorArtifactVersions.message,
+        published: juniorArtifactVersions.published,
+      })
       .from(juniorArtifactVersions)
       .where(eq(juniorArtifactVersions.slug, created));
-    expect(versions).toEqual([{ published: true }]);
+    expect(versions).toEqual(
+      expect.arrayContaining([
+        { message: "one", published: false },
+        { message: "two", published: true },
+      ]),
+    );
   });
 
   it("lets only the owner unpublish", async () => {

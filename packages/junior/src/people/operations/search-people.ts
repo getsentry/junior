@@ -16,7 +16,7 @@ export const searchPeopleOperation = defineOperation({
   input: peopleSearchQuerySchema,
   output: peopleSearchReportSchema,
   annotations: readAnnotations,
-  run: async (viewer, { conversationId, q }, { app }) => {
+  run: async (viewer, { threadId: conversationId, q }, { app }) => {
     const db = app.sql.db();
     const slackTeamId = conversationId
       ? readableSlackTeamId(

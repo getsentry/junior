@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   AnnotationAction,
-  ConversationAnnotationInput,
+  ThreadAnnotationInput,
 } from "@sentry/junior-plugin-api";
 import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
@@ -21,7 +21,7 @@ import { timestamptz } from "./timestamps";
  * `annotation-fields:check` keeps it that way.
  */
 export type StoredAnnotationJson = Pick<
-  ConversationAnnotationInput,
+  ThreadAnnotationInput,
   "key" | "kind" | "objectType"
 >;
 

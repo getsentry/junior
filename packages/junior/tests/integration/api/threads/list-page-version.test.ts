@@ -23,7 +23,7 @@ describe("conversation list API page versions", () => {
       });
       const app = createJuniorApi({ app: testApp() });
       const read = (search: string, version?: string) =>
-        app.request(`http://localhost/api/conversations${search}`, {
+        app.request(`http://localhost/api/threads${search}`, {
           headers: version ? { [CONTENT_VERSION_HEADER]: version } : {},
         });
 
@@ -31,8 +31,8 @@ describe("conversation list API page versions", () => {
       const version = first.headers.get(CONTENT_VERSION_HEADER)!;
       expect(first.status).toBe(200);
       expect(first.headers.get("cache-control")).toBe("private, no-store");
-      expect(threadFeedSchema.parse(await first.json()).conversations).toEqual([
-        expect.objectContaining({ conversationId }),
+      expect(threadFeedSchema.parse(await first.json()).threads).toEqual([
+        expect.objectContaining({ threadId: conversationId }),
       ]);
 
       const unchanged = await read("", version);
@@ -44,9 +44,7 @@ describe("conversation list API page versions", () => {
       // Another query is another page, with its own version.
       const archived = await read("?status=archived", version);
       expect(archived.status).toBe(200);
-      expect(
-        threadFeedSchema.parse(await archived.json()).conversations,
-      ).toEqual([]);
+      expect(threadFeedSchema.parse(await archived.json()).threads).toEqual([]);
 
       await storeThreadMetadataFixture(fixture.sql.db(), {
         conversationId,
@@ -55,11 +53,9 @@ describe("conversation list API page versions", () => {
       const changed = await read("", version);
       expect(changed.status).toBe(200);
       expect(changed.headers.get(CONTENT_VERSION_HEADER)).not.toBe(version);
-      expect(
-        threadFeedSchema.parse(await changed.json()).conversations,
-      ).toEqual([
+      expect(threadFeedSchema.parse(await changed.json()).threads).toEqual([
         expect.objectContaining({
-          conversationId,
+          threadId: conversationId,
           summary: "The plan changed.",
         }),
       ]);

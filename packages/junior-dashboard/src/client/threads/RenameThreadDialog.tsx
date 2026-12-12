@@ -45,7 +45,7 @@ export function RenameThreadDialog(props: {
             sheet.close();
           }}
         >
-          <DialogTitle>Rename conversation</DialogTitle>
+          <DialogTitle>Rename thread</DialogTitle>
           <Field>
             <FieldLabel htmlFor={inputId}>Title</FieldLabel>
             <Input

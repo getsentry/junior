@@ -29,8 +29,7 @@ async function post(fixture: Fixture, path: string, body: unknown) {
   return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-const threadPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
 /** A new private Conversation whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
@@ -40,7 +39,7 @@ async function runningThread(engine: Engine) {
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE");
-  const first = await post(fixture, "/api/conversations", {
+  const first = await post(fixture, "/api/threads", {
     idempotencyKey: "first",
     message: "WEB-FIRST",
     visibility: "private",
@@ -48,8 +47,8 @@ async function runningThread(engine: Engine) {
   await step.requested;
   return {
     fixture,
-    path: threadPath(first.conversationId),
-    conversationId: first.conversationId,
+    path: threadPath(first.threadId),
+    conversationId: first.threadId,
     release: step.release,
   };
 }
@@ -219,7 +218,7 @@ describe.each(ENGINES)(
         expect(cancelled).toEqual({
           cancelledCount: 1,
           cancelledInboundMessageIds: [dropped.messageId],
-          conversationId,
+          threadId: conversationId,
         });
         expect(pending.messages.map((message) => message.messageId)).toEqual([
           kept.messageId,
@@ -241,12 +240,12 @@ describe.each(ENGINES)(
         let path = "";
         let statusBefore = "";
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "only",
             message: "WEB-ONLY",
             visibility: "private",
           });
-          path = threadPath(first.conversationId);
+          path = threadPath(first.threadId);
           statusBefore = (await threadDetail(fixture, path)).status;
           await fixture.webRequest(
             `${path}/queued-messages`,
@@ -318,7 +317,7 @@ describe.each(ENGINES)(
         ).json();
 
         expect(stop).toMatchObject({
-          conversationId,
+          threadId: conversationId,
           status: "requested",
           stoppedInboundMessageIds: [queued.messageId],
           stoppedMessages: [expect.objectContaining({ text: "WEB-QUEUED" })],

@@ -11,8 +11,8 @@ test("stops the active Turn and returns queued text to the composer", async ({
   page,
   dashboard,
 }) => {
-  const conversationId = "slack:CQA123:1770000000.000100";
-  const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+  const threadId = "slack:CQA123:1770000000.000100";
+  const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
   const queuedMessage: ConversationPendingMessage & { text: string } = {
     createdAt,
@@ -32,13 +32,13 @@ test("stops the active Turn and returns queued text to the composer", async ({
   await page.route(`${path}/messages`, async (route) => {
     const body = route.request().postDataJSON();
     sentMessage.messageId = await webMessageId({
-      conversationId,
+      threadId,
       idempotencyKey: body.idempotencyKey,
     });
     sentMessage.inboundMessageId = sentMessage.messageId;
     await route.fulfill({
       json: {
-        conversationId,
+        threadId,
         messageId: sentMessage.messageId,
         status: "accepted",
       },
@@ -49,7 +49,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
     const stopped = [queuedMessage, sentMessage];
     await route.fulfill({
       json: {
-        conversationId,
+        threadId,
         status: "requested",
         stoppedInboundMessageIds: stopped.map(
           (message) => message.inboundMessageId,
@@ -72,13 +72,13 @@ test("stops the active Turn and returns queued text to the composer", async ({
           status: active ? "working" : "done",
           turnActive: active,
         },
-        { conversationId, generatedAt: createdAt, messages: queued },
+        { threadId, generatedAt: createdAt, messages: queued },
       ),
     });
   });
 
-  await openThreadInApp(page, dashboard.baseURL, conversationId);
-  const composer = page.getByLabel("Continue this conversation");
+  await openThreadInApp(page, dashboard.baseURL, threadId);
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   await expect(pending.getByText(queuedMessage.text)).toBeVisible();
@@ -108,7 +108,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
   // them hidden, also after leaving the view remounts the footer.
   queued = [queuedMessage, sentMessage];
   await chooseTranscriptView(page, "Event log");
-  await chooseTranscriptView(page, "Conversation");
+  await chooseTranscriptView(page, "Thread");
   await expect(composer).toBeVisible();
   await expect(pending).toBeHidden();
 
@@ -121,8 +121,8 @@ test("edits a queued message back into the composer", async ({
   page,
   dashboard,
 }) => {
-  const conversationId = "slack:CQA123:1770000000.000100";
-  const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+  const threadId = "slack:CQA123:1770000000.000100";
+  const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
   const queuedMessage: ConversationPendingMessage & { text: string } = {
     actorIdentity: { email: "dev@example.com" },
@@ -163,7 +163,7 @@ test("edits a queued message back into the composer", async ({
         : message,
     );
     await route.fulfill({
-      json: { conversationId, steeredInboundMessageIds: ids },
+      json: { threadId, steeredInboundMessageIds: ids },
     });
   });
   await page.route(`${path}/queued-messages`, async (route) => {
@@ -174,7 +174,7 @@ test("edits a queued message back into the composer", async ({
       json: {
         cancelledCount: cancelled.length,
         cancelledInboundMessageIds: cancelled,
-        conversationId,
+        threadId,
       },
     });
   });
@@ -184,13 +184,13 @@ test("edits a queued message back into the composer", async ({
       json: withRequestedMailbox(
         route,
         { ...detail, isParticipant: true, status: "working", turnActive: true },
-        { conversationId, generatedAt: createdAt, messages: queued },
+        { threadId, generatedAt: createdAt, messages: queued },
       ),
     });
   });
 
-  await openThreadInApp(page, dashboard.baseURL, conversationId);
-  const composer = page.getByLabel("Continue this conversation");
+  await openThreadInApp(page, dashboard.baseURL, threadId);
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   await pending.getByRole("button", { name: "2 queued messages" }).click();
   await expect(pending.getByText(queuedMessage.text)).toBeVisible();
@@ -285,8 +285,8 @@ test("moves queued text to the composer before the cancel lands", async ({
   page,
   dashboard,
 }) => {
-  const conversationId = "slack:CQA123:1770000000.000100";
-  const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+  const threadId = "slack:CQA123:1770000000.000100";
+  const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
   const queuedMessage: ConversationPendingMessage & { text: string } = {
     actorIdentity: { email: "dev@example.com" },
@@ -304,7 +304,7 @@ test("moves queued text to the composer before the cancel lands", async ({
   await page.route(`${path}/messages`, async (route) => {
     sends += 1;
     await route.fulfill({
-      json: { conversationId, messageId: "sent-edit", status: "accepted" },
+      json: { threadId, messageId: "sent-edit", status: "accepted" },
     });
   });
   // Each cancel waits until the test answers it.
@@ -320,7 +320,7 @@ test("moves queued text to the composer before the cancel lands", async ({
       json: {
         cancelledCount: 1,
         cancelledInboundMessageIds: [queuedMessage.inboundMessageId],
-        conversationId,
+        threadId,
       },
     });
   });
@@ -330,13 +330,13 @@ test("moves queued text to the composer before the cancel lands", async ({
       json: withRequestedMailbox(
         route,
         { ...detail, isParticipant: true, status: "working", turnActive: true },
-        { conversationId, generatedAt: createdAt, messages: queued },
+        { threadId, generatedAt: createdAt, messages: queued },
       ),
     });
   });
 
-  await openThreadInApp(page, dashboard.baseURL, conversationId);
-  const composer = page.getByLabel("Continue this conversation");
+  await openThreadInApp(page, dashboard.baseURL, threadId);
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   const edit = pending.getByRole("button", { name: "Edit queued message" });
 
@@ -363,7 +363,7 @@ test("moves queued text to the composer before the cancel lands", async ({
   // The retry does not add the text a second time, also after leaving the
   // view remounts the reply box.
   await chooseTranscriptView(page, "Event log");
-  await chooseTranscriptView(page, "Conversation");
+  await chooseTranscriptView(page, "Thread");
   await expect(composer).toHaveText(`${queuedMessage.text} now`, {
     useInnerText: true,
   });

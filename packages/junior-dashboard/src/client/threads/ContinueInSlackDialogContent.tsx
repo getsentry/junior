@@ -68,7 +68,7 @@ export function ContinueInSlackDialogContent(
     mutationFn: (id: string) =>
       post(
         continueThreadInSlackResponseSchema,
-        `/api/conversations/${encodeURIComponent(props.conversationId)}/continue-in-slack`,
+        `/api/threads/${encodeURIComponent(props.threadId)}/continue-in-slack`,
         { locationId: id },
       ),
     // The feed and Location pages list the conversation under its Location.
@@ -78,7 +78,7 @@ export function ContinueInSlackDialogContent(
         // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- The old Location and the new one both change.
         queryClient.invalidateQueries({ queryKey: ["dashboard", "locations"] }),
         queryClient.invalidateQueries({
-          queryKey: threadDetailQueryKey(props.conversationId),
+          queryKey: threadDetailQueryKey(props.threadId),
         }),
       ]),
   });
@@ -87,7 +87,7 @@ export function ContinueInSlackDialogContent(
   };
   const error = move.error
     ? (move.error instanceof DashboardApiError && move.error.apiError) ||
-      "Could not move the conversation. Try again."
+      "Could not move the thread. Try again."
     : directory.error
       ? "Could not load channels. Try again."
       : undefined;
@@ -201,8 +201,8 @@ export function ContinueInSlackDialogContent(
                 ) : null}
               </Command>
               <FieldDescription>
-                {getDashboardAgentName()} starts a thread there with this
-                conversation. You can move a conversation once.
+                {getDashboardAgentName()} moves this thread there as a new Slack
+                thread. You can move a thread once.
               </FieldDescription>
               <FieldError id={errorId}>{error}</FieldError>
             </Field>

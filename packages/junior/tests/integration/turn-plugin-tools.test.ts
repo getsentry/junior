@@ -36,7 +36,6 @@ import {
   ACTOR,
   createTurnHarness,
   hostTurnTools,
-  turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -71,9 +70,9 @@ async function startHarness(plugins: PluginRegistration[] = []) {
   const tools = hostTurnTools(app);
   stepClaims = [];
   harness = await createTurnHarness(app, {
-    tools: (claim, inputs, wake, client) => {
+    tools: (claim, inputs, wake, client, sandboxes) => {
       stepClaims.push(claim);
-      return tools(claim, inputs, wake, client);
+      return tools(claim, inputs, wake, client, sandboxes);
     },
   });
   onTestFinished(() => harness.close());
@@ -300,13 +299,6 @@ describe("the plugin tools of a core Turn", () => {
     expect(builds).toBe(turn.stepSeq);
     expect(stepClaims).toHaveLength(turn.stepSeq);
     expect(plansLeft()).toEqual([]);
-    expect(await harness.history()).toContainEqual(
-      turnContext(
-        "<disabled-tools>",
-        "`catalog_locked`: Locked in tests.",
-        "</disabled-tools>",
-      ),
-    );
   });
 
   it("drops the step's tool plan when its model request fails", async () => {

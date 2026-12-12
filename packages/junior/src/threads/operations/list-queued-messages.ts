@@ -11,12 +11,12 @@ export const listQueuedMessagesOperation = defineOperation({
   input: threadIdOnly,
   output: threadPendingMessagesReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { conversationId }, services) =>
+  run: (viewer, { threadId: conversationId }, services) =>
     requireThreadPendingMessages(services.app, conversationId, {
       viewer,
     }),
   api: {
     method: "GET",
-    path: "/api/conversations/:conversationId/queued-messages",
+    path: "/api/threads/:threadId/queued-messages",
   },
 });

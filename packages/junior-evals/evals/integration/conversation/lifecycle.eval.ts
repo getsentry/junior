@@ -74,7 +74,7 @@ describe("Lifecycle and Resilience", () => {
         description: "Eval issue titles",
       },
       hooks: {
-        conversationTitleContext: ({ text }) =>
+        threadTitleContext: ({ text }) =>
           text.includes("tracker.example.test/acme/app/issues/1583")
             ? ["acme/app#1583: Checkout button freezes on Safari"]
             : undefined,
@@ -164,7 +164,7 @@ describe("Lifecycle and Resilience", () => {
     });
     const conversation = await run(
       slackMention(
-        "That was the whole export. Nothing for you to do with it, so stay silent.",
+        "That was the whole export, in the message above. Nothing for you to look up or do with it, so stay silent.",
       ),
       {
         history: [

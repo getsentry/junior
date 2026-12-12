@@ -144,8 +144,8 @@ export async function postWebMessage(
   await expectAccepted(
     await api.request(
       conversationId
-        ? `/api/conversations/${encodeURIComponent(conversationId)}/messages`
-        : "/api/conversations",
+        ? `/api/threads/${encodeURIComponent(conversationId)}/messages`
+        : "/api/threads",
       jsonRequest(viewerEmail, {
         idempotencyKey,
         message: input.text,
@@ -161,7 +161,7 @@ export async function createSpace(
   viewerEmail: string,
   name: string,
   instructions?: string,
-): Promise<{ id: string; rootConversationId: string }> {
+): Promise<{ id: string; rootThreadId: string }> {
   const created = await api.request(
     "/api/spaces",
     jsonRequest(viewerEmail, { name, instructions }),
@@ -184,7 +184,7 @@ export async function readThreadSpace(
   conversationId: string,
 ): Promise<{ id: string; name: string } | null> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}`,
+    `/api/threads/${encodeURIComponent(conversationId)}`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -202,7 +202,7 @@ export async function createLeadThread(
   instructions?: string,
 ): Promise<string> {
   return (await createSpace(api, viewerEmail, "Eval work", instructions))
-    .rootConversationId;
+    .rootThreadId;
 }
 
 /**

@@ -25,7 +25,7 @@ const testApp = useAppContext();
 const THREAD_ID = "slack:C123:1700000000.000300";
 const OTHER_THREAD_ID = "slack:C123:1700000000.000400";
 
-describe("listConversationMessages MCP tool", () => {
+describe("listThreadMessages MCP tool", () => {
   it("pages back from the newest message with a cursor", async () => {
     await seedMcpThread(testApp(), {
       conversationId: THREAD_ID,
@@ -40,13 +40,13 @@ describe("listConversationMessages MCP tool", () => {
     ]);
     const call = await connectMcpTools();
 
-    const newest = await call("listConversationMessages", {
-      conversationId: THREAD_ID,
+    const newest = await call("listThreadMessages", {
+      threadId: THREAD_ID,
       limit: 3,
     });
-    const older = await call("listConversationMessages", {
+    const older = await call("listThreadMessages", {
       before: (newest.structuredContent as { nextCursor: string }).nextCursor,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     expect(newest.structuredContent).toEqual({
@@ -121,8 +121,8 @@ describe("listConversationMessages MCP tool", () => {
     });
     const token = await connectMcpClient(app, MCP_TEST_VIEWER);
 
-    const result = await callMcpTool(app, token, "listConversationMessages", {
-      conversationId: THREAD_ID,
+    const result = await callMcpTool(app, token, "listThreadMessages", {
+      threadId: THREAD_ID,
     });
     const [message] = (
       result.structuredContent as {
@@ -171,17 +171,17 @@ describe("listConversationMessages MCP tool", () => {
       { role: "assistant", text: "Fourth." },
     ]);
     const call = await connectMcpTools();
-    const page = await call("listConversationMessages", {
-      conversationId: "slack:C123:1700000000.000500",
+    const page = await call("listThreadMessages", {
+      threadId: "slack:C123:1700000000.000500",
       limit: 1,
     });
 
-    const wrongCursor = await call("listConversationMessages", {
+    const wrongCursor = await call("listThreadMessages", {
       before: (page.structuredContent as { nextCursor: string }).nextCursor,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
-    const hidden = await call("listConversationMessages", {
-      conversationId: OTHER_THREAD_ID,
+    const hidden = await call("listThreadMessages", {
+      threadId: OTHER_THREAD_ID,
     });
 
     expect(wrongCursor).toMatchObject({
@@ -195,7 +195,7 @@ describe("listConversationMessages MCP tool", () => {
     });
     expect(hidden).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 });

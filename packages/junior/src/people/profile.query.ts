@@ -48,7 +48,7 @@ import { trailingUtcHourWindow } from "@/api/reporting-window";
 
 type AggregateRow = {
   active: number;
-  conversations: number;
+  threads: number;
   durationMs: number;
   failed: number;
   tokens: number | null;
@@ -65,7 +65,7 @@ function emptyProfile(email: string, nowMs: number): ActorProfileReport {
     activitySixHours: activitySixHours(new Map(), nowMs),
     generatedAt: new Date(nowMs).toISOString(),
     locations: [],
-    recentConversations: [],
+    recentThreads: [],
     actor: { email },
     source: "conversation_index",
     surfaces: [],
@@ -82,13 +82,13 @@ function addAggregate(
 ): void {
   const item = map.get(label) ?? {
     active: 0,
-    conversations: 0,
+    threads: 0,
     durationMs: 0,
     failed: 0,
     label,
   };
   item.active += row.active;
-  item.conversations += row.conversations;
+  item.threads += row.threads;
   item.durationMs += row.durationMs;
   item.failed += row.failed;
   if (row.tokens !== null) item.tokens = (item.tokens ?? 0) + row.tokens;
@@ -120,12 +120,12 @@ function locationLabel(row: {
 }): string {
   if (row.surface !== "slack")
     return surfaceLabel(row.surface as "api" | "internal" | "scheduler");
-  if (row.visibility !== "public") return "Private Conversation";
+  if (row.visibility !== "public") return "Private Thread";
   return (
     slackLocationLabel({
       channel: row.channel || undefined,
       channelName: row.channelName ?? undefined,
-    }) ?? "Conversation"
+    }) ?? "Thread"
   );
 }
 
@@ -218,7 +218,7 @@ function rootBucketRows(
       active: sql<number>`(count(*) FILTER (
         WHERE ${buckets.isLastTurn} AND ${threadIsActiveSql(turnRoot)}
       ))::integer`,
-      conversations: sql<number>`count(*)::integer`,
+      threads: sql<number>`count(*)::integer`,
       costMicroUsd: microUsdSql(sql`sum(${buckets.costMicroUsd})`),
       date: sql<string>`TO_CHAR(${buckets.bucket}, ${sql.raw(`'${format}'`)})`,
       durationMs: sql<number>`COALESCE(sum(${buckets.durationMs}), 0)::double precision`,
@@ -339,7 +339,7 @@ export async function readPeopleProfileFromSql(
     activitySixHours: activitySixHours(hours, nowMs),
     generatedAt: new Date(nowMs).toISOString(),
     locations: statsItems(locations),
-    recentConversations: recentRows.map((row) =>
+    recentThreads: recentRows.map((row) =>
       summaryFromRow(row, {
         access: accessByConversation.get(row.conversationId),
         automationTitle: automationTitleByConversation.get(row.conversationId),
@@ -355,7 +355,7 @@ export async function readPeopleProfileFromSql(
     totals: {
       active: person.active,
       activeDays: person.activeDays,
-      conversations: person.conversations,
+      threads: person.threads,
       durationMs: person.durationMs,
       failed: person.failed,
       ...(person.tokens !== null ? { tokens: person.tokens } : undefined),

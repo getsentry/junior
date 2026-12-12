@@ -82,20 +82,21 @@ function harness() {
       idempotencyKey = `root-${visibility}`,
     ) {
       await state.connect();
-      const { conversationId, messageId } = await createAndEnqueueThread(
-        testApp(),
-        {
-          actor: webTestActor,
-          idempotencyKey,
-          message: "Draft the rollout plan.",
-          visibility,
-        },
-        {
-          conversationStore: testApp().stores.conversations,
-          queue,
-          state,
-        },
-      );
+      const { threadId: conversationId, messageId } =
+        await createAndEnqueueThread(
+          testApp(),
+          {
+            actor: webTestActor,
+            idempotencyKey,
+            message: "Draft the rollout plan.",
+            visibility,
+          },
+          {
+            conversationStore: testApp().stores.conversations,
+            queue,
+            state,
+          },
+        );
       return {
         conversationId,
         messageId,

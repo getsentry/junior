@@ -20,7 +20,7 @@ Handled `GET` routes:
 - `/api/oauth/callback/:provider`
 - `/api/oauth/callback/mcp/:provider`
 
-When `createApp({ dashboard })` mounts `@sentry/junior-dashboard`, the dashboard package owns `/`, `/conversations`, `/conversations/*`, `/locations`, `/locations/*`, `/people`, `/people/*`, `/system`, `/system/*`, `/_junior/dashboard/assets/*`, `/auth/login`, `/api/auth/*`, and the authenticated product API routes `/api/health`, `/api/runtime`, `/api/plugins`, `/api/plugins/*`, `/api/plugin-reports`, `/api/openapi.json`, `/api/skills`, `/api/skills/*`, `/api/conversations`, `/api/conversations/*`, `/api/locations`, `/api/locations/*`, `/api/people`, `/api/people/*`, `/api/config`, and `/api/me`; use `/health` for unauthenticated health checks. Plugin API routes are mounted under `/api/plugins/:plugin/*` and inherit auth. The dashboard also authenticates the ACP browser confirmation route.
+When `createApp({ dashboard })` mounts `@sentry/junior-dashboard`, the dashboard package owns `/`, `/conversations`, `/conversations/*`, `/locations`, `/locations/*`, `/people`, `/people/*`, `/system`, `/system/*`, `/_junior/dashboard/assets/*`, `/auth/login`, `/api/auth/*`, and the authenticated product API routes `/api/health`, `/api/runtime`, `/api/plugins`, `/api/plugins/*`, `/api/plugin-reports`, `/api/openapi.json`, `/api/skills`, `/api/skills/*`, `/api/threads`, `/api/threads/*`, `/api/locations`, `/api/locations/*`, `/api/people`, `/api/people/*`, `/api/config`, and `/api/me`; use `/health` for unauthenticated health checks. Plugin API routes are mounted under `/api/plugins/:plugin/*` and inherit auth. The dashboard also authenticates the ACP browser confirmation route.
 
 Handled `POST` routes:
 
@@ -53,10 +53,16 @@ routes:
 
 Personal tokens do not grant MCP access. See [MCP Server](/operate/mcp-server/).
 
+The same OAuth flow also signs in Junior's iOS app for the REST API
+(`/api/*`). The app asks for the resource `<origin>/api` and the scope `api`.
+Only the iOS app can ask for this resource. Its access token reads and writes
+`/api/*` as the user, the same as the dashboard. It does not work on
+`/api/mcp`, and an MCP token does not work on `/api/*`.
+
 ## Expected behavior
 
 - Unknown routes return `404`.
-- Queue callbacks validate queue topics and process conversation work or plugin
+- Queue callbacks validate queue topics and process Thread work or plugin
   background tasks.
 - Webhook handler logs and surfaces non-success behavior for operators.
 

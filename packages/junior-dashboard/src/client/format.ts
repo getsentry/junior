@@ -514,7 +514,7 @@ export function threadDetailTitle(
 
 /** Return the display title prepared by the reporting API. */
 export function threadDisplayTitle(conversation: Thread | undefined): string {
-  return conversation?.displayTitle ?? "Conversation";
+  return conversation?.displayTitle ?? "Thread";
 }
 
 /** Prefer stable actor identifiers while keeping Slack ids as a last resort. */
@@ -537,9 +537,9 @@ export function threadActorLabel(
 /** Format the root Actor and permalink id line shared by conversation rows and headers. */
 export function threadIdentityMeta(
   conversation: Thread | undefined,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): string {
-  const id = conversationId ?? conversation?.id;
+  const id = threadId ?? conversation?.id;
   const actor = threadActorLabel(conversation);
   if (!id) return actor ?? "";
   return actor ? `${actor} · ${id}` : id;
@@ -583,15 +583,15 @@ export function unavailableTranscriptLabel(
   conversation: ThreadTranscript,
 ): string {
   if (conversation.eventHistory.status === "redacted") {
-    return "Transcript hidden because this conversation is not public.";
+    return "Transcript hidden because this thread is not public.";
   }
   if (conversation.eventHistory.status === "expired") {
-    return "Transcript expired for this conversation.";
+    return "Transcript expired for this thread.";
   }
   if (threadTurnIsActive(conversation)) {
-    return "Transcript pending while this conversation is active.";
+    return "Transcript pending while this thread is active.";
   }
-  return "Transcript unavailable for this conversation.";
+  return "Transcript unavailable for this thread.";
 }
 
 /** Build the canonical actor profile route for a trusted email address. */
@@ -699,7 +699,7 @@ export function buildThreads(summaries: ThreadFeedItem[]): Thread[] {
       cumulativeDurationMs: summary.cumulativeDurationMs,
       cumulativeUsage: summary.cumulativeUsage,
       displayTitle: summary.displayTitle,
-      id: summary.conversationId,
+      id: summary.threadId,
       isParticipant: summary.isParticipant,
       lastMessageAt: summary.lastMessageAt,
       lastProgressAt: summary.lastProgressAt,
@@ -718,7 +718,7 @@ export function buildThreads(summaries: ThreadFeedItem[]): Thread[] {
       traceId: summary.traceId,
       isPriority: summary.isPriority,
       kind: summary.kind,
-      parentConversationId: summary.parentConversationId,
+      parentThreadId: summary.parentThreadId,
       threads: summary.threads && buildThreads(summary.threads),
       omittedThreadCount: summary.omittedThreadCount,
       visibility: summary.visibility,

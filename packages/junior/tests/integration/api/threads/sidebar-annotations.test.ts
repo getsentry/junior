@@ -51,10 +51,10 @@ describe("conversation list sidebar annotations", () => {
               description: "GitHub sidebar test plugin",
             },
             hooks: {
-              conversationSidebar(ctx) {
+              threadSidebar(ctx) {
                 return {
-                  annotationsByConversationId: Object.fromEntries(
-                    Object.keys(ctx.annotationsByConversationId).map(
+                  annotationsByThreadId: Object.fromEntries(
+                    Object.keys(ctx.annotationsByThreadId).map(
                       (conversationId) => [
                         conversationId,
                         [
@@ -124,25 +124,25 @@ describe("conversation list sidebar annotations", () => {
       });
       const feed = await readThreadFeedFromSql(appContext);
       expect(feed).toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: publicId,
+            threadId: publicId,
             sidebarAnnotations: [
               // No link to read, so the chip shows only the type.
               { objectType: "automation", key: "daily", label: "Automation" },
               { icon: "circle-dot", key: "github", label: "junior" },
             ],
           }),
-          expect.objectContaining({ conversationId: privateId }),
+          expect.objectContaining({ threadId: privateId }),
         ],
       });
       // Feed rows send only the chips. The detail sends the full annotations.
-      for (const row of feed.conversations) {
+      for (const row of feed.threads) {
         expect(row).not.toHaveProperty("annotations");
       }
       const detail = await readThreadDetail(appContext, publicId);
       expect(detail?.sidebarAnnotations).toEqual(
-        feed.conversations.find((item) => item.conversationId === publicId)
+        feed.threads.find((item) => item.threadId === publicId)
           ?.sidebarAnnotations,
       );
       expect(detail?.annotations).toEqual([
@@ -247,8 +247,8 @@ describe("conversation list sidebar annotations", () => {
       });
 
       const ids = async (q: string) =>
-        (await readThreadFeedFromSql(appContext, { q })).conversations.map(
-          (conversation) => conversation.conversationId,
+        (await readThreadFeedFromSql(appContext, { q })).threads.map(
+          (conversation) => conversation.threadId,
         );
       await expect(ids("roach")).resolves.toEqual([publicId]);
       await expect(ids("getsentry/roach#12")).resolves.toEqual([publicId]);
@@ -336,10 +336,9 @@ describe("conversation list sidebar annotations", () => {
       });
 
       const chips = async (viewer: User) =>
-        (
-          await readThreadFeedFromSql(appContext, { viewer })
-        ).conversations.find((row) => row.conversationId === rootId)
-          ?.sidebarAnnotations;
+        (await readThreadFeedFromSql(appContext, { viewer })).threads.find(
+          (row) => row.threadId === rootId,
+        )?.sidebarAnnotations;
       const titleOnly = [
         {
           key: "getsentry/junior#36",

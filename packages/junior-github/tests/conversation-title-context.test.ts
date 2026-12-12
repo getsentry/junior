@@ -124,7 +124,7 @@ describe("GitHub conversation title context", () => {
     };
 
     await expect(
-      githubPlugin().hooks?.conversationTitleContext?.({
+      githubPlugin().hooks?.threadTitleContext?.({
         config: { repo: "getsentry/junior" },
         db: {},
         egress,

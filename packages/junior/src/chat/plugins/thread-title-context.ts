@@ -47,7 +47,7 @@ export async function getPluginThreadTitleContext(
   const results = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One hook per installed plugin, under one deadline.
     app.plugins.map(async (plugin) => {
-      const hook = plugin.hooks?.conversationTitleContext;
+      const hook = plugin.hooks?.threadTitleContext;
       if (!hook) return [];
       try {
         const lines = await Promise.race([

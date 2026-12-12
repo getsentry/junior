@@ -56,7 +56,7 @@ for (const view of [desktop, mobile]) {
       0,
     );
     const composer = page.getByRole("textbox", {
-      name: "Continue this conversation",
+      name: "Continue this thread",
     });
     await expect(composer).toBeVisible();
     await expect(composer).not.toBeFocused();
@@ -136,13 +136,13 @@ test.describe("with a slow server", () => {
       await route.fallback();
     });
     // A change to the Conversation moves its token and its detail version.
-    const detailPath = `/api/conversations/${encodeURIComponent(ONE_QUESTION_ID)}`;
+    const detailPath = `/api/threads/${encodeURIComponent(ONE_QUESTION_ID)}`;
     let token = "1:1";
     await page.route("**/api/versions*", (route) =>
       route.fulfill({
         json: {
-          conversationDetails: { [ONE_QUESTION_ID]: token },
-          conversations: "mock",
+          threadDetails: { [ONE_QUESTION_ID]: token },
+          threads: "mock",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -323,7 +323,7 @@ test("a typed message still answers the question", async ({
   });
   await expect(card.getByRole("region", { name: "Question" })).toBeVisible();
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.fill("Hold until Monday, the EU team is out.");
   await composer.press("Enter");
@@ -364,7 +364,7 @@ test("Respond quotes into the message box beside a question", async ({
   await page.getByRole("button", { name: "Respond", exact: true }).click();
 
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await expect(composer).toBeFocused();
   await expect.poll(() => composer.innerText()).toContain(`> ${quote}`);

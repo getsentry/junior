@@ -25,6 +25,7 @@ import {
   startPreviewServer,
 } from "./preview-server";
 import { artifactToolConfig } from "./tool-support";
+import { artifactVersionOperations } from "./version-operations";
 
 const paramsSchema = z.object({ slug: z.string().min(1) }).strict();
 
@@ -128,4 +129,5 @@ export const startArtifactPreviewOperation = defineOperation({
 export const artifactOperations: readonly SignedInOperation[] = [
   getArtifactPreviewOperation,
   startArtifactPreviewOperation,
+  ...artifactVersionOperations,
 ];

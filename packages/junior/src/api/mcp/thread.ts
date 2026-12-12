@@ -1,4 +1,4 @@
-/** Own the MCP view of one Conversation, shared by the conversation tools. */
+/** Own the MCP view of one Thread, shared by the Thread tools. */
 import * as z from "zod";
 import { threadReportStatusSchema } from "@/threads/schema/status";
 import {
@@ -26,7 +26,7 @@ import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpThreadSchema = z
   .object({
-    conversationId: z.string(),
+    threadId: z.string(),
     title: z.string(),
     summary: z
       .string()
@@ -38,12 +38,12 @@ export const mcpThreadSchema = z
     turnActive: z
       .boolean()
       .describe(
-        "True while a Turn runs or waits to start, whatever `status` is. To follow a Conversation, wait until it is false.",
+        "True while a Turn runs or waits to start, whatever `status` is. To follow a Thread, wait until it is false.",
       ),
     treeState: threadReportStatusSchema
       .optional()
       .describe(
-        "The roll-up over this Conversation and all its child agents: the first of `needs_input`, `failed`, `working`, or `idle` that one of them has, else `stopped` when this one is stopped, else `done`. Show this in a list, not `status`.",
+        "The roll-up over this Thread and all its child agents: the first of `needs_input`, `failed`, `working`, or `idle` that one of them has, else `stopped` when this one is stopped, else `done`. Show this in a list, not `status`.",
       ),
     watching: z
       .boolean()
@@ -60,7 +60,7 @@ export const mcpThreadSchema = z
     lastSeenAt: z
       .string()
       .describe(
-        "Time of the newest activity. archiveConversations takes this value.",
+        "Time of the newest activity. archiveThreads takes this value.",
       ),
     archivedAt: z
       .string()
@@ -78,8 +78,9 @@ export function mcpThread(
   app: Pick<AppContext, "config">,
   summary: ThreadSummaryReport,
 ): McpThread {
+  const { threadId } = summary;
   return {
-    conversationId: summary.conversationId,
+    threadId,
     title: summary.displayTitle,
     summary: summary.summary,
     status: summary.status,
@@ -93,7 +94,7 @@ export function mcpThread(
     lastSeenAt: summary.lastSeenAt,
     archivedAt: summary.archivedAt ?? undefined,
     pinnedAt: summary.pinnedAt ?? undefined,
-    url: getDashboardThreadLink(app, summary.conversationId),
+    url: getDashboardThreadLink(app, summary.threadId),
   };
 }
 
@@ -119,9 +120,7 @@ export const mcpLinkedWorkSchema = z
       })
       .strict(),
   )
-  .describe(
-    "Outside work that the conversation created or changed, newest first.",
-  );
+  .describe("Outside work that the thread created or changed, newest first.");
 
 /**
  * Map the Annotations of a Conversation detail to its linked work. An
@@ -158,11 +157,11 @@ export function mcpLinkedWork(
   });
 }
 
-/** Conversation id param shared by the conversation tools. */
+/** Thread id param shared by the Thread tools. */
 export const mcpThreadIdSchema = z
   .string()
   .min(1)
-  .describe("Conversation id from searchConversations or createConversation.");
+  .describe("Thread id from searchThreads or createThread.");
 
 const mcpAttachmentsSchema = z
   .array(
@@ -229,13 +228,11 @@ export const mcpMessageSchema = z
     seq: z
       .number()
       .int()
-      .describe(
-        "Position in the transcript. markConversationRead takes this value.",
-      ),
+      .describe("Position in the transcript. markThreadRead takes this value."),
     messageId: z
       .string()
       .describe(
-        "For a message that you sent, the `messageId` that sendMessage or createConversation returned.",
+        "For a message that you sent, the `messageId` that sendMessage or createThread returned.",
       ),
     createdAt: z.string(),
     role: z.enum(["assistant", "user"]),
@@ -247,7 +244,7 @@ export const mcpMessageSchema = z
       .array(z.object({ plugin: z.string(), key: z.string() }).strict())
       .optional()
       .describe(
-        "Objects that the message shows as cards, by the `plugin` and `key` of a `linkedWork` entry from getConversation.",
+        "Objects that the message shows as cards, by the `plugin` and `key` of a `linkedWork` entry from getThread.",
       ),
     events: z
       .number()
@@ -450,12 +447,12 @@ export async function readMcpPendingWorkAfterSend(
 export const mcpCursorSchema = z
   .string()
   .describe(
-    "Pass as `after` to getConversation to read the messages that come after this point.",
+    "Pass as `after` to getThread to read the messages that come after this point.",
   );
 
 /** Result of a tool that sends a message. */
 export const mcpAcceptedMessageSchema = {
-  conversationId: z.string(),
+  threadId: z.string(),
   messageId: z
     .string()
     .describe(
@@ -467,7 +464,7 @@ export const mcpAcceptedMessageSchema = {
   pendingMessages: mcpPendingMessagesSchema
     .optional()
     .describe(
-      "Accepted messages that no turn has read yet, oldest first. Missing when the read failed after your message was accepted; use getConversation.",
+      "Accepted messages that no turn has read yet, oldest first. Missing when the read failed after your message was accepted; use getThread.",
     ),
   authorization: mcpAuthorizationSchema.optional(),
   cursor: mcpCursorSchema,

@@ -15,7 +15,10 @@ import {
 } from "undici";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { checkArtifactFileRequest } from "@/artifacts/edge";
-import { ARTIFACT_OPEN_PATH } from "@/artifacts/open-path";
+import {
+  ARTIFACT_OPEN_PATH,
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+} from "@/artifacts/open-path";
 import {
   artifactPreviewSecret,
   PREVIEW_SECRET_HEADER,
@@ -171,12 +174,33 @@ describe("artifact hosts", () => {
       new Request(callbackUrl, { headers: navigate }),
     );
     expect(signedInResponse.status).toBe(302);
-    expect(signedInResponse.headers.get("location")).toBe("/charts?tab=2");
+    const checkUrl = new URL(
+      signedInResponse.headers.get("location")!,
+      `https://${HOST}`,
+    );
     const setCookie = signedInResponse.headers.get("set-cookie")!;
     expect(setCookie).toMatch(
       /^__Host-junior-artifact=[^;]+; Path=\/; Max-Age=28800; Secure; HttpOnly; SameSite=None; Partitioned$/,
     );
     const cookie = setCookie.split(";", 1)[0]!;
+
+    // A browser that kept the cookie goes on to the page.
+    const checked = await app.fetch(
+      new Request(checkUrl, { headers: { ...navigate, cookie } }),
+    );
+    expect(checked.status).toBe(302);
+    expect(checked.headers.get("location")).toBe("/charts?tab=2");
+
+    // A browser that dropped it, such as Safari in a frame, gets a page that
+    // tells the dashboard and links to a new tab, not another sign-in.
+    const dropped = await app.fetch(
+      new Request(checkUrl, { headers: navigate }),
+    );
+    expect(dropped.status).toBe(401);
+    expect(dropped.headers.get("location")).toBeNull();
+    const page = await dropped.text();
+    expect(page).toContain(ARTIFACT_SIGN_IN_BLOCKED_MESSAGE);
+    expect(page).toContain(`href="https://${HOST}/charts?tab=2"`);
 
     // Signed in: the host answers itself and never reaches the dashboard.
     // Nothing is published yet.
@@ -298,8 +322,14 @@ describe("artifact hosts", () => {
     expect(script.headers.get("cache-control")).toBe(
       "private, max-age=31536000, immutable",
     );
+    // The CDN keeps the published host's hashed files, and nothing else.
+    expect(script.headers.get("cdn-cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    expect(page.headers.get("cdn-cache-control")).toBeNull();
     const icon = await get("/_a/demo-x7k2/favicon.svg");
     expect(icon.headers.get("cache-control")).toBe("private, no-cache");
+    expect(icon.headers.get("cdn-cache-control")).toBeNull();
 
     // A browser that still has the file revalidates without a download.
     const revalidated = await get("/", {
@@ -332,6 +362,72 @@ describe("artifact hosts", () => {
       .set({ published: false })
       .where(eq(juniorArtifactVersions.slug, "demo-x7k2"));
     expect((await get("/")).status).toBe(404);
+  });
+
+  it("serves a saved version on its own host to people who can read the dev preview's Conversation", async () => {
+    const { app, context } = await createArtifactApp();
+    const slug = "demo-x7k2";
+    const versionHost = `aaaaaaa--${slug}.${DOMAIN}`;
+    await publish(context, slug, "a".repeat(40), {
+      "assets/index-1a2b.js": "console.log(1)",
+      "index.html": "<h1>first</h1>",
+    });
+    await publish(context, slug, "b".repeat(40), {
+      "index.html": "<h1>second</h1>",
+    });
+    for (const [conversationId, email] of [
+      ["c-ada", "ada@example.com"],
+      ["c-grace", "grace@example.com"],
+    ] as const) {
+      await seedMcpThread(context, {
+        conversationId,
+        email,
+        title: email,
+        visibility: "private",
+      });
+    }
+    const db = context.sql.db();
+    await db.insert(juniorArtifactPreviews).values({
+      conversationId: "c-ada",
+      sandboxId: "sbx-1",
+      slug,
+      updatedAt: new Date(),
+      upstreamUrl: "https://sb-1.vercel.run",
+    });
+    const get = async (host: string, path: string) =>
+      await app.fetch(
+        new Request(`https://${host}${path}`, {
+          headers: { cookie: await signIn(context, app, host) },
+        }),
+      );
+
+    // The first version serves on its host while the second is published.
+    const page = await get(versionHost, "/");
+    expect(await page.text()).toBe("<h1>first</h1>");
+    expect(page.headers.get("content-security-policy")).toBe(
+      `frame-ancestors 'self' ${BASE_URL}`,
+    );
+    const versionScript = await get(
+      versionHost,
+      `/_a/${slug}/assets/index-1a2b.js`,
+    );
+    expect(await versionScript.text()).toBe("console.log(1)");
+    // Only the Conversation's readers may see a saved version, so the CDN
+    // never keeps its files.
+    expect(versionScript.headers.get("cdn-cache-control")).toBeNull();
+    expect((await get(`ccccccc--${slug}.${DOMAIN}`, "/")).status).toBe(404);
+
+    // Unpublished, a version still serves only in its Conversation.
+    await db
+      .update(juniorArtifactVersions)
+      .set({ published: false })
+      .where(eq(juniorArtifactVersions.slug, slug));
+    expect((await get(versionHost, "/")).status).toBe(200);
+    await db
+      .update(juniorArtifactPreviews)
+      .set({ conversationId: "c-grace" })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    expect((await get(versionHost, "/")).status).toBe(404);
   });
 
   it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {

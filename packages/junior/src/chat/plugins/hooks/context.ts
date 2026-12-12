@@ -27,7 +27,7 @@ function pluginInvocationContext(
   >,
 ): InvocationContext {
   const common = {
-    conversationId: context.conversationId,
+    threadId: context.conversationId,
     locationId: context.locationId,
   };
   switch (context.source.kind) {
@@ -130,7 +130,7 @@ export function invocationPluginContext(
     : undefined;
   const common = {
     ...base,
-    conversationId: context.conversationId,
+    threadId: context.conversationId,
     locationId: context.locationId,
     embedder: createPluginEmbedder(modelConfig, plugin.manifest.name, {
       onCost,

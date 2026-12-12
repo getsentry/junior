@@ -28,7 +28,7 @@ export function mockFeedLinks(
       return href ? [href] : [];
     }),
   );
-  const self = `/conversations/${encodeURIComponent(conversation.conversationId)}`;
+  const self = `/conversations/${encodeURIComponent(conversation.threadId)}`;
   const links: string[] = [];
   for (const { data } of [...conversation.events].reverse()) {
     if (data.type !== "message") continue;

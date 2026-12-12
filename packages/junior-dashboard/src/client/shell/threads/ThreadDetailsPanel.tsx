@@ -33,7 +33,7 @@ import type { Thread } from "../../types";
 /** Render the Conversation details side panel from the page's loaded data. */
 export function ThreadDetailsPanel(props: {
   conversation: Thread | undefined;
-  conversationId: string;
+  threadId: string;
   detail: ThreadDetailReport | undefined;
   /** True when a sidebar review chip opened details. */
   highlightReview: boolean;
@@ -78,7 +78,7 @@ export function ThreadDetailsPanel(props: {
           </p>
         ) : null
       }
-      conversationId={props.conversationId}
+      threadId={props.threadId}
       cost={(openUsage) =>
         threadCost(conversation, detail, {
           // The cost ends the top row on the right edge.

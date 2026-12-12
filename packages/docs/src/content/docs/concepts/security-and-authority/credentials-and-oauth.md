@@ -11,7 +11,7 @@ related:
   - /operate/security-hardening/
 ---
 
-Junior uses connected accounts only when a provider request needs them. It does not preload provider access for an entire conversation.
+Junior uses connected accounts only when a provider request needs them. It does not preload provider access for an entire Thread.
 
 ## Credential Handling
 
@@ -28,7 +28,7 @@ A plugin can also use a bot credential that no person owns. With a [workload ide
 
 The current user is the default credential owner. Their account can be used only within the active turn and provider scope.
 
-Scheduled and event automations run as Junior, not as the creator. A automation may use the creator's connected account when access was delegated to that exact automation. The delegation does not apply to other automations or conversations.
+Scheduled and event automations run as Junior, not as the creator. A automation may use the creator's connected account when access was delegated to that exact automation. The delegation does not apply to other automations or Threads.
 
 ## OAuth
 
@@ -38,7 +38,7 @@ When a user needs to connect an account:
 2. The provider returns the user to Junior after approval.
 3. Junior stores the grant and resumes the blocked turn.
 
-Authorization links are single-use and tied to the user, provider, and conversation. Expired, replayed, or mismatched callbacks are rejected.
+Authorization links are single-use and tied to the user, provider, and Thread. Expired, replayed, or mismatched callbacks are rejected.
 
 ## Common Failures
 

@@ -111,16 +111,15 @@ function closedQuestion(
  * Return a `select` for one Conversation's questions read that shows each
  * question that a viewer's action closes as closed, until the read has it.
  */
-export function useClosingQuestions(conversationId: string | undefined) {
+export function useClosingQuestions(threadId: string | undefined) {
   const actions = useViewerItemActions();
   const closing = useMemo(
     () =>
       actions.filter(
         (action) =>
-          showsClosed(action) &&
-          action.question?.conversationId === conversationId,
+          showsClosed(action) && action.question?.threadId === threadId,
       ),
-    [actions, conversationId],
+    [actions, threadId],
   );
   return useCallback(
     <T extends ThreadQuestionsReport>(report: T): T => {
@@ -165,11 +164,11 @@ export function useFailedInboxItemAction(id: string) {
  * answers, and a Turn takes it out only after the Turn starts.
  */
 export function useAnswerAwaitsTurn(
-  conversationId: string,
+  threadId: string,
   snapshot: Pick<ThreadSnapshot, "mailbox" | "mailboxReadAtMs"> | undefined,
 ): boolean {
   return useViewerItemActions().some((action) => {
-    if (!action.turnConversationIds?.includes(conversationId)) return false;
+    if (!action.turnConversationIds?.includes(threadId)) return false;
     if (action.status === "pending") return true;
     if (action.status !== "success" || !action.result) return false;
     return (

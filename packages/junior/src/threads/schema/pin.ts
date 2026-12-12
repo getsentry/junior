@@ -30,7 +30,7 @@ export type PinThreadResponse = z.infer<typeof pinThreadResponseSchema>;
  */
 export const reorderPinnedThreadsBodySchema = z
   .object({
-    conversationIds: z
+    threadIds: z
       .array(z.string().min(1))
       .min(1)
       .max(500)
@@ -42,7 +42,9 @@ export const reorderPinnedThreadsBodySchema = z
 
 /** The pinned Conversations that got a new place, in order. */
 export const reorderPinnedThreadsResponseSchema = z
-  .object({ conversationIds: z.array(z.string()) })
+  .object({
+    threadIds: z.array(z.string()),
+  })
   .strict();
 
 export type ReorderPinnedThreadsBody = z.infer<

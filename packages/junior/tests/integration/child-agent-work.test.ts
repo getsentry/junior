@@ -302,7 +302,7 @@ describe("child agent task work", () => {
       // The dashboard shows the task as parent agent input, not as the
       // person who started the root, with the final text as its answer.
       const api = await signedInJuniorApi(testApp(), "reader@example.com");
-      const childPath = `http://localhost/api/conversations/${encodeURIComponent(childConversationId)}`;
+      const childPath = `http://localhost/api/threads/${encodeURIComponent(childConversationId)}`;
       const outline = threadOutlineSchema.parse(
         await (await api.request(`${childPath}/outline`)).json(),
       );
@@ -733,7 +733,7 @@ describe("child agent task work", () => {
         // result.
         const api = await signedInJuniorApi(testApp(), "reader@example.com");
         const report = await api.request(
-          `http://localhost/api/conversations/${encodeURIComponent(parentThreadId)}/agents`,
+          `http://localhost/api/threads/${encodeURIComponent(parentThreadId)}/agents`,
         );
         expect(
           threadChildAgentsReportSchema.parse(await report.json()).agents,

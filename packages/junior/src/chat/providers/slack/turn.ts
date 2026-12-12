@@ -94,8 +94,8 @@ import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
 import {
   threadVisibilityFromSlackChannelType,
   resolveSlackChannelTypeFromMessage,
-  resolveSlackConversationContext,
-} from "@/chat/slack/conversation-context";
+  resolveSlackChannelContext,
+} from "@/chat/slack/channel-context";
 import { saveSlackActorAvatar } from "@/chat/slack/avatar";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { parseActorUserId, type Actor } from "@/chat/actor";
@@ -311,7 +311,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       options.destination,
       "Slack reply execution",
     );
-    const slackConversation = resolveSlackConversationContext({
+    const slackChannel = resolveSlackChannelContext({
       botUserId: deps.getSlackAdapter().botUserId,
       channelId,
       channelName,
@@ -1166,7 +1166,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             ...(!options.execution && message.author.isBot === true
               ? { actorIsApp: true }
               : undefined),
-            slackConversation,
+            slackChannel,
             source,
             ...(location ? { location } : undefined),
             destination,

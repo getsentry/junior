@@ -31,55 +31,52 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     // Saved cards may refer to a different deployment. Stay in this dashboard.
-    const conversationId = "automation-card";
-    await page.route(
-      `**/api/conversations/${conversationId}*`,
-      async (route) => {
-        const card = { key: "scheduled-1", kind: "object", plugin: "junior" };
-        await route.fulfill({
-          json: withRequestedMailbox(route, {
-            annotations: [
-              {
-                ...card,
-                createdAt: NOW,
-                label: "Weekly release digest",
-                objectType: "automation",
-                title: "Weekly release digest",
-                updatedAt: NOW,
-                url: null,
+    const threadId = "automation-card";
+    await page.route(`**/api/threads/${threadId}*`, async (route) => {
+      const card = { key: "scheduled-1", kind: "object", plugin: "junior" };
+      await route.fulfill({
+        json: withRequestedMailbox(route, {
+          annotations: [
+            {
+              ...card,
+              createdAt: NOW,
+              label: "Weekly release digest",
+              objectType: "automation",
+              title: "Weekly release digest",
+              updatedAt: NOW,
+              url: null,
+            },
+          ],
+          threadId,
+          cumulativeDurationMs: 1_000,
+          displayTitle: "Automation card",
+          kind: "thread",
+          eventHistory: { status: "available" },
+          events: [
+            {
+              createdAt: NOW,
+              data: {
+                cards: [card],
+                messageId: `${threadId}:reply`,
+                role: "assistant",
+                text: "I saved the weekly release digest.",
+                type: "message",
               },
-            ],
-            conversationId,
-            cumulativeDurationMs: 1_000,
-            displayTitle: "Automation card",
-            kind: "thread",
-            eventHistory: { status: "available" },
-            events: [
-              {
-                createdAt: NOW,
-                data: {
-                  cards: [card],
-                  messageId: `${conversationId}:reply`,
-                  role: "assistant",
-                  text: "I saved the weekly release digest.",
-                  type: "message",
-                },
-                seq: 0,
-              },
-            ],
-            generatedAt: NOW,
-            isParticipant: true,
-            lastProgressAt: NOW,
-            lastSeenAt: NOW,
-            startedAt: NOW,
-            status: "done",
-            turnActive: false,
-            surface: "internal",
-          }),
-        });
-      },
-    );
-    await page.goto(`${dashboard.baseURL}/conversations/${conversationId}`);
+              seq: 0,
+            },
+          ],
+          generatedAt: NOW,
+          isParticipant: true,
+          lastProgressAt: NOW,
+          lastSeenAt: NOW,
+          startedAt: NOW,
+          status: "done",
+          turnActive: false,
+          surface: "internal",
+        }),
+      });
+    });
+    await page.goto(`${dashboard.baseURL}/conversations/${threadId}`);
     const cardLink = page
       .getByRole("region", { name: "Weekly release digest" })
       .getByRole("link", { name: "Open automation", exact: true });
@@ -244,7 +241,7 @@ test.describe("new UI", () => {
     );
     await expect(recentRun).toBeFocused();
     await expect(
-      recentRuns.getByRole("link", { name: "Open conversation" }).first(),
+      recentRuns.getByRole("link", { name: "Open thread" }).first(),
     ).toHaveAttribute("href", "/conversations/scheduler%3Adaily-ops-digest");
     await expect(
       recentRuns.getByText("42s · $0.42", { exact: true }),
@@ -694,7 +691,7 @@ test.describe("new UI", () => {
     const firstRow = page.locator("[data-run-id]").first();
     const runId = await firstRow.getAttribute("data-run-id");
     await expect(
-      firstRow.getByRole("link", { name: "Open conversation" }),
+      firstRow.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute("href", /^\/conversations\//);
     await firstRow.getByRole("button").click();
     await expect(page).toHaveURL(
@@ -704,7 +701,7 @@ test.describe("new UI", () => {
     // The Runs list spans Automations, so details name the Automation.
     await expect(details.locator(AUTOMATION_LINK)).toHaveCount(1);
     await expect(
-      details.getByRole("link", { name: "Open conversation" }),
+      details.getByRole("link", { name: "Open thread" }),
     ).toBeVisible();
     await screenshot(page, "automations-runs-filters", { view: "desktop" });
     await details.getByRole("button", { name: "Close transcript" }).click();
@@ -751,13 +748,11 @@ test.describe("new UI", () => {
     await expect(page.getByText("$0.42").first()).toBeVisible();
     await expect(page.getByText("42s").first()).toBeVisible();
     await expect(page.getByText("1.2k").first()).toBeVisible();
-    await expect(
-      page.getByText("No conversation", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("No thread", { exact: true })).toBeVisible();
     await expect(
       page
         .locator('[data-run-id="scheduled-1-run-1"]')
-        .getByRole("link", { name: "Open conversation" }),
+        .getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent("scheduler:daily-ops-digest")}`,
@@ -795,7 +790,7 @@ test.describe("new UI", () => {
       details.getByRole("link", { name: "Version 3" }),
     ).toHaveAttribute("href", "/automations/scheduled-1/versions?version=3");
     await expect(
-      details.getByRole("link", { name: "Open conversation" }),
+      details.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent("slack:CQA123:1770003600.000200")}`,
@@ -818,7 +813,7 @@ test.describe("new UI", () => {
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/run=scheduled-1-run-3$/);
     await expect(
-      details.getByText("No Conversation was recorded for this run."),
+      details.getByText("No Thread was recorded for this run."),
     ).toBeVisible();
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
