@@ -6,6 +6,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
+import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { loadPendingMessageCards } from "@/threads/pending-cards";
 import type { Message, Thread as SlackThread } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
@@ -878,7 +879,12 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   })),
                 );
               }
-            } else {
+            } else if (
+              // Read the pause at reply time: a person can detach or publish
+              // the Conversation while this Turn runs. The reply stays in
+              // the transcript.
+              !(await isThreadDeliveryPaused(deps.app, conversationId))
+            ) {
               slackMessageTs = await sendSlackReply(deps.app, {
                 ...replyTarget,
                 cards,

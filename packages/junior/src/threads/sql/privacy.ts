@@ -1,4 +1,4 @@
-import { and, eq, isNull, type SQL } from "drizzle-orm";
+import { and, eq, isNull, or, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -115,6 +115,32 @@ export async function fillMissingTreeVisibility(
       and(
         eq(juniorThreads.rootConversationId, rootConversationId),
         isNull(juniorThreads.visibility),
+      ),
+    );
+}
+
+/**
+ * Make every row of a private root's tree public. It is the one change to a
+ * known visibility, and it never goes back. Call it before the root leaves
+ * its Destination, so it locks the Destination that children copy from.
+ */
+export async function publishTreeVisibility(
+  executor: Pick<JuniorSqlDatabase, "db">,
+  rootConversationId: string,
+): Promise<void> {
+  const db = executor.db();
+  const [root] = await db
+    .select({ destinationId: juniorThreads.destinationId })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, rootConversationId));
+  await lockRootDestination(executor, root?.destinationId ?? null, "update");
+  await db
+    .update(juniorThreads)
+    .set({ visibility: "public", detailVersion: nextDetailVersion })
+    .where(
+      or(
+        eq(juniorThreads.conversationId, rootConversationId),
+        eq(juniorThreads.rootConversationId, rootConversationId),
       ),
     );
 }

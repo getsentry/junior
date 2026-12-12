@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Bell,
   FolderInput,
+  Globe,
   LogOut,
   MessageSquareShare,
   MessagesSquare,
@@ -48,6 +49,8 @@ export type ThreadMenu = {
     leave?: (() => void) | undefined;
     /** Set where the menu can move the Conversation to a Space. */
     moveToSpace?: (() => void) | undefined;
+    /** Set where the menu can confirm making the Conversation public. */
+    publish?: (() => void) | undefined;
     pin(pinned: boolean): void;
     rename(): void;
     join(joined: boolean): void;
@@ -60,6 +63,7 @@ export type ThreadMenu = {
     | Pick<
         ThreadDetailReport,
         | "canContinueInSlack"
+        | "canPublish"
         | "deliveryPaused"
         | "isParticipant"
         | "leaveEndsAccess"
@@ -190,6 +194,14 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       key: "move-to-space",
       label: "Move to Space",
       onClick: actions.moveToSpace,
+    });
+  }
+  if (actions.publish && detail?.canPublish) {
+    actItems.push({
+      icon: Globe,
+      key: "publish",
+      label: "Make public",
+      onClick: actions.publish,
     });
   }
   actItems.push({

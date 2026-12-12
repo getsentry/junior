@@ -51,8 +51,10 @@ import {
 } from "../../threads/threadRoutes";
 import { ThreadHeader } from "./ThreadHeader";
 import { eventDetailsTrigger, turnContextTrigger } from "./panelTriggers";
-import { ContinueInSlackDialog } from "../../threads/ContinueInSlackDialog";
-import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
+import {
+  ThreadMenuDialogs,
+  type ThreadMenuDialog,
+} from "../../threads/ThreadMenuDialogs";
 import { isSpaceRoot, spaceRootMenuState } from "../../spaces/spaceRoot";
 import { useSpaceActions } from "../../spaces/SpaceActions";
 import { useSpaceData } from "../../spaces/queries";
@@ -245,8 +247,7 @@ export function ThreadPage(props: {
   useReportEventLogShown(view === "raw");
   const [search, setSearch] = useState("");
   const searchMatch = useTranscriptSearchMatch(search);
-  const [continueInSlackOpen, setContinueInSlackOpen] = useState(false);
-  const [movingToSpace, setMovingToSpace] = useState(false);
+  const [menuDialog, setMenuDialog] = useState<ThreadMenuDialog>();
   const [pinRequestVersion, setPinRequestVersion] = useState(0);
   const threadId = props.threadId;
   const summaries = props.data?.conversations.threads ?? [];
@@ -765,13 +766,14 @@ export function ThreadPage(props: {
                     else if (!conversation!.parentThreadId) setArchived(true);
                     else setConfirmChildArchive(true);
                   },
-                  continueInSlack: () => setContinueInSlackOpen(true),
+                  continueInSlack: () => setMenuDialog("continue-in-slack"),
                   delivery: (paused) => delivery.mutate(paused),
                   editSpace: spaceRoot ? spaceActions.edit : undefined,
                   eventLog: () => onViewChange(view === "raw" ? "rich" : "raw"),
                   leave: () => setConfirmLeave(true),
-                  moveToSpace: () => setMovingToSpace(true),
+                  moveToSpace: () => setMenuDialog("move-to-space"),
                   pin: (pinned) => pin.mutate(pinned),
+                  publish: () => setMenuDialog("publish"),
                   rename: () => setRenaming(true),
                   join: (joined) => joinOrLeave.mutate(joined),
                 },
@@ -967,20 +969,15 @@ export function ThreadPage(props: {
         rootRef={pageRef}
       />
       {subagent.drawer}
-      {continueInSlackOpen ? (
-        <ContinueInSlackDialog
-          threadId={threadId}
-          onClose={() => setContinueInSlackOpen(false)}
-        />
-      ) : null}
       {spaceActions.dialogs}
-      {movingToSpace ? (
-        <MoveToSpaceDialog
-          threadId={threadId}
-          current={conversation?.space ?? null}
-          onClose={() => setMovingToSpace(false)}
-        />
-      ) : null}
+      <ThreadMenuDialogs
+        threadId={threadId}
+        dialog={menuDialog}
+        onClose={() => setMenuDialog(undefined)}
+        // Only a root with a Slack thread reports its Delivery state.
+        slackThread={conversationDetail?.deliveryPaused !== undefined}
+        space={conversation?.space ?? null}
+      />
     </div>
   );
 }

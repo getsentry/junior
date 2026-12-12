@@ -200,6 +200,8 @@ export type {
   ReorderPinnedThreadsBody,
   ReorderPinnedThreadsResponse,
 } from "../threads/schema/pin";
+export { publishThreadResponseSchema } from "../threads/schema/publish";
+export type { PublishThreadResponse } from "../threads/schema/publish";
 export {
   threadInviteBodySchema,
   threadInviteResponseSchema,

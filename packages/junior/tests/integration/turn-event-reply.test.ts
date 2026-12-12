@@ -228,7 +228,7 @@ describe("a Watch Event's Turn on core", () => {
       );
     });
 
-    it("still posts the reply to a person's own input", async () => {
+    it("does not post the reply to a person's input either", async () => {
       const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
       await setModelReplies([
@@ -239,7 +239,8 @@ describe("a Watch Event's Turn on core", () => {
       await harness.send({ text: "Show me the digest." });
       await harness.runUntilIdle();
 
-      expect(harness.sends().map((send) => send.text)).toEqual(["Here it is."]);
+      expect(harness.sends()).toEqual([]);
+      await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
     });
   });
   describe("on an Automation run's Conversation", () => {

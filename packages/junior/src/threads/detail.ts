@@ -394,6 +394,12 @@ async function readThreadDetailFromSql(
       ? { joined: report.isParticipant && state.joined === true }
       : undefined),
     ...(canInviteToThread(access) ? { canInvite: true as const } : undefined),
+    ...(isRoot &&
+    report.isParticipant &&
+    access?.visibility !== "public" &&
+    !record.conversation.spaceId
+      ? { canPublish: true as const }
+      : undefined),
   };
 }
 
