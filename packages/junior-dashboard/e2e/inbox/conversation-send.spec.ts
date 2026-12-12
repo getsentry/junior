@@ -901,9 +901,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA123:1770000000.000100")}`,
     );
     await expect(details).toBeVisible();
-    await details
-      .getByRole("button", { name: "Close conversation details" })
-      .click();
+    await details.getByRole("button", { name: "Close thread details" }).click();
     await expect(details).toBeHidden();
 
     await page.goto(`${dashboard.baseURL}/conversations/new`);

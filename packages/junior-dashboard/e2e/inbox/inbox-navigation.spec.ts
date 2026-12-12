@@ -19,7 +19,7 @@ test.describe("new UI", () => {
   /** Show or hide Details beside the chat. A wide screen opens it at first. */
   async function setDetails(page: Page, open: boolean) {
     const close = page.getByRole("button", {
-      name: "Close conversation details",
+      name: "Close thread details",
     });
     const toggle = page.getByRole("button", {
       exact: true,

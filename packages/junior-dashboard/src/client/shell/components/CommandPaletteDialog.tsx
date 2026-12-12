@@ -425,7 +425,7 @@ function paletteItems(input: {
         Automations: input.automations
           .slice(0, RECENT_LIMIT)
           .map((automation) => automationItem(automation)),
-        Conversations: recent,
+        Threads: recent,
         Inbox: input.inbox
           .slice(0, RECENT_LIMIT)
           .map((item) => inboxItem(item)),
@@ -500,7 +500,7 @@ function paletteItems(input: {
   return lead(
     {
       Automations: matchedAutomations,
-      Conversations: conversations,
+      Threads: conversations,
       Inbox: matchedInbox,
     },
     [

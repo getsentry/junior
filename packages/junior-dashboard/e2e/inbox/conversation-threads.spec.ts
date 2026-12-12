@@ -497,9 +497,7 @@ test.describe("new UI", () => {
       exact: true,
     });
     await expect(details).toBeVisible();
-    await page
-      .getByRole("button", { name: "Close conversation details" })
-      .click();
+    await page.getByRole("button", { name: "Close thread details" }).click();
     await expect(details).toBeHidden();
     const chip = transcript.getByRole("button", {
       name: /^Open Review the dashboard plan transcript/,

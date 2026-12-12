@@ -67,7 +67,7 @@ test.describe("new UI", () => {
       exact: true,
     });
     const closeDetails = details.getByRole("button", {
-      name: "Close conversation details",
+      name: "Close thread details",
       exact: true,
     });
     // Wide viewports open details beside the chat by default.
@@ -168,7 +168,7 @@ test.describe("new UI", () => {
     await expect(sheet).toBeHidden();
     await expect(details).toBeVisible();
     await expect(
-      details.getByRole("button", { name: "Close conversation details" }),
+      details.getByRole("button", { name: "Close thread details" }),
     ).toBeFocused();
     await page.mouse.move(800, 600);
     await page.keyboard.press("Escape");

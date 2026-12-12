@@ -153,7 +153,7 @@ test.describe("new UI", () => {
     await expect(contextPanel).toBeHidden();
     await expect(details).toBeVisible();
     await details
-      .getByRole("button", { name: "Close conversation details", exact: true })
+      .getByRole("button", { name: "Close thread details", exact: true })
       .click();
     await expect(details).toBeHidden();
     // Small screens show the same panel as a sheet.

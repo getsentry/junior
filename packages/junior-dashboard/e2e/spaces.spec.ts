@@ -286,7 +286,7 @@ test("archiving a Space asks first and takes it out of the pane until a restore"
   await page.getByRole("button", { name: "Thread menu" }).click();
   await threadMenuRow(page, "Archive").click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("stops and archives every conversation");
+  await expect(confirm).toContainText("stops and archives every thread");
   await confirm.getByRole("button", { name: "Archive" }).click();
   const pane = page.getByRole("list", { name: "Spaces" }).getByRole("link", {
     name: "Billing migration",
