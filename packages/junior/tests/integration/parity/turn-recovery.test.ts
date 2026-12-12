@@ -8,7 +8,7 @@ import {
   definePluginTool,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import {
   heldReply,
@@ -24,6 +24,9 @@ const REPLY = "The deploy finished.";
 const WORKER_LEASE_GONE_SECONDS = 601;
 // Past main's 60 s wake window and core's 5 min sweep window.
 const STRANDED_SECONDS = 301;
+// A slice's time limit that slow work on a busy runner stays inside, so it
+// passes only when the test moves the timers.
+const TURN_TIMEOUT_MS = 60_000;
 
 /** A plugin whose `bump` tool counts its runs. */
 function counterPlugin() {
@@ -211,12 +214,24 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
     it("continues with the cut-off call's timed-out result and the message sent meanwhile", async () => {
       const fixture = await createEngineFixture({
         engine,
-        limits: { turnTimeoutMs: 1_000 },
+        limits: { turnTimeoutMs: TURN_TIMEOUT_MS },
+      });
+      // Each engine ends a slice at its time limit with a timer. Fake timers
+      // still run in real time, and only the test jumps them to the limit.
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout"],
+        shouldAdvanceTime: true,
       });
       const call = heldReply({
         text: "",
         toolCalls: [
-          { name: "bash", arguments: { command: "sleep 30" }, id: "toolu_cut" },
+          {
+            name: "bash",
+            arguments: {
+              command: "echo up > /vercel/sandbox/started; sleep 30",
+            },
+            id: "toolu_cut",
+          },
         ],
       });
       fixture.model.reply(call, REPLY);
@@ -229,6 +244,16 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
         threadTs: THREAD_TS,
       });
       call.release();
+      await vi.waitFor(
+        async () => {
+          expect(
+            String(await fixture.sandbox.readFile("/vercel/sandbox/started")),
+          ).toBe("up\n");
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      // The time limit passes while the call runs.
+      vi.advanceTimersByTime(TURN_TIMEOUT_MS);
       await fixture.drain();
 
       const [first] = fixture.model.agentPrompts();

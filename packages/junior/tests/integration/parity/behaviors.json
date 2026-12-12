@@ -19211,7 +19211,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 92,
+        "line": 95,
         "name": "runs a mention whose wake send failed once the heartbeat finds it",
         "path": "switchable"
       },
@@ -20171,7 +20171,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 114,
+        "line": 117,
         "name": "fails work whose workers keep dying after as many tries when a person adds input",
         "path": "switchable"
       }
@@ -20193,14 +20193,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 151,
+        "line": 154,
         "name": "answers when a step throws on its first four tries",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 167,
+        "line": 170,
         "name": "fails a step after five tries that throw",
         "path": "switchable"
       }
@@ -20228,7 +20228,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 184,
+        "line": 187,
         "name": "does not run a finished tool call again when a new worker resumes the Turn",
         "path": "switchable"
       }
@@ -21415,7 +21415,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 211,
+        "line": 214,
         "name": "continues with the cut-off call's timed-out result and the message sent meanwhile",
         "path": "switchable"
       }
