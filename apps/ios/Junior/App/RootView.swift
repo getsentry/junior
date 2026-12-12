@@ -20,6 +20,8 @@ struct RootView: View {
   @State private var drawerDrag: CGFloat?
   /// The corners of the screen, for the stack as it falls back and the drawer.
   @State private var screenCorners = ScreenCorners()
+  /// On the phone, Settings slides in over the drawer from the leading edge.
+  @State private var settingsArriving = false
 
   init(app: AppModel) {
     _window = State(initialValue: WindowModel(app: app))
@@ -46,7 +48,6 @@ struct RootView: View {
     .background(ScreenCornerReader { screenCorners = $0 })
     .simultaneousGesture(TapGesture().onEnded { app.noteInput() })
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
-    .fullScreenCover(isPresented: $window.dictating) { DictationSheet() }
     .sheet(isPresented: $window.voiceOnboarding, onDismiss: openDictationIfRequested) { VoiceOnboarding() }
     .alert("The demo has no web dashboard", isPresented: $window.demoWebNotice) {
       Button("OK", role: .cancel) {}
@@ -58,6 +59,7 @@ struct RootView: View {
     }
     .onChange(of: app.signedIn, initial: true) {
       if app.signedIn, !app.dictationRequested, VoiceOnboarding.shouldOpen() { window.voiceOnboarding = true }
+      openDictationIfRequested()
     }
     .onChange(of: app.dictationRequested, initial: true) { openDictationIfRequested() }
     .environment(window)
@@ -65,11 +67,11 @@ struct RootView: View {
     .environment(dictationHandoff)
   }
 
-  /// Open the dictation sheet that Ask Junior asked for. It waits while the
-  /// onboarding is open: one view shows one sheet at a time. Read the live
-  /// value, because another window may have taken the request.
+  /// Open the dictation sheet that Ask Junior asked for. It waits for sign-in,
+  /// and while the onboarding is open. Read the live value, because another
+  /// window may have taken the request.
   private func openDictationIfRequested() {
-    guard app.dictationRequested, !window.voiceOnboarding else { return }
+    guard app.dictationRequested, app.signedIn, !window.voiceOnboarding else { return }
     app.dictationRequested = false
     window.dictating = true
   }
@@ -80,9 +82,12 @@ struct RootView: View {
     ZStack {
       SplitShell { placeRoot }
         .tint(Tokens.accent)
+        .accessibilityHidden(window.dictating)
         .background(
           DrawerEdgeSwipe(edge: .leading, width: splitDrawerWidth, changed: dragDrawer, ended: settleDrawer)
             .frame(width: 0, height: 0))
+
+      dictationLayer.zIndex(0.5)
 
       if window.drawerOpen {
         Tokens.overlay.ignoresSafeArea()
@@ -90,7 +95,7 @@ struct RootView: View {
           .onTapGesture { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = false } }
           .transition(.opacity)
           .zIndex(1)
-        Drawer(split: true)
+        Drawer(split: true, openSettings: openSettingsBeside)
           .frame(maxWidth: splitDrawerWidth)
           .offset(x: drawerDrag.map { -(1 - $0) * splitDrawerWidth } ?? 0)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -101,6 +106,11 @@ struct RootView: View {
   }
 
   private let splitDrawerWidth: CGFloat = 360
+
+  private func openSettingsBeside() {
+    window.drawerOpen = false
+    window.path = [.settings]
+  }
 
   /// One stack, with the drawer over the whole screen. Both fill the screen,
   /// so they round at its corners, and take the safe areas back inside.
@@ -134,9 +144,17 @@ struct RootView: View {
       }
       .tint(Tokens.accent)
       .background(.black)
+      // As under a cover, VoiceOver reads only Ask Junior's card.
+      .accessibilityHidden(window.dictating)
+
+      // Falls back with the stack.
+      dictationLayer
+        .safeAreaPadding(safeArea)
+        .scaleEffect(1 - 0.1 * drawerDepth)
+        .zIndex(1)
 
       if window.drawerOpen {
-        Drawer(safeArea: safeArea)
+        Drawer(safeArea: safeArea, openSettings: slideInSettings)
           .clipShape(screenCorners)
           .offset(x: drawerDrag.map { -(1 - $0) * width } ?? 0)
           .background(
@@ -145,10 +163,46 @@ struct RootView: View {
           .transition(.move(edge: .leading))
           .zIndex(2)
       }
+
+      if settingsArriving {
+        SettingsScreen()
+          .safeAreaPadding(safeArea)
+          .clipShape(screenCorners)
+          .transition(.move(edge: .leading))
+          .zIndex(3)
+      }
     }
     // The swipe back and the drawer swipes start at the side edges. On iPhone
     // Duo's inner display, the system takes a swipe there first.
     .defersSystemGestures(on: .horizontal)
+  }
+
+  /// Ask Junior's card, under the drawer, so a drawer swipe comes in over it.
+  /// Not a full-screen cover, which UIKit shows over the whole window.
+  private var dictationLayer: some View {
+    ZStack {
+      if window.dictating {
+        DictationSheet().transition(.move(edge: .bottom))
+      }
+    }
+    .animation(.snappy(duration: 0.3), value: window.dictating)
+  }
+
+  /// Slide Settings in over the drawer, the way the drawer came in, then put
+  /// it in the stack under them and close the drawer.
+  private func slideInSettings() {
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    // The drawer covers the stack, so the push does not show.
+    withTransaction(instant) { window.path = [.settings] }
+    withAnimation(.snappy(duration: 0.25)) {
+      settingsArriving = true
+    } completion: {
+      withTransaction(instant) {
+        window.drawerOpen = false
+        settingsArriving = false
+      }
+    }
   }
 
   /// How open the drawer is, from 0 to 1, during a drag or the open and

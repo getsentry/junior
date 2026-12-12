@@ -13,6 +13,8 @@ struct Drawer: View {
   /// On the phone the drawer fills the screen, past the safe areas, so its
   /// header's background reaches the screen's top edge.
   var safeArea = EdgeInsets()
+  /// The shell shows Settings its own way: over the drawer on the phone.
+  var openSettings: () -> Void
 
   var body: some View {
     @Bindable var app = app
@@ -63,10 +65,7 @@ struct Drawer: View {
           Rectangle().fill(Tokens.borderSubtle).frame(height: 1)
             .padding(.top, 12)
             .padding(.bottom, 8)
-          NavRow(label: "Settings", active: window.path.last == .settings) {
-            window.drawerOpen = false
-            window.path = [.settings]
-          }
+          NavRow(label: "Settings", active: window.path.last == .settings, action: openSettings)
           NavRow(label: "Code", active: false) { window.openOnWeb("/code") }
           NavRow(label: "System", active: false) { window.openOnWeb("/system") }
           ThemeRow(theme: $app.theme)
