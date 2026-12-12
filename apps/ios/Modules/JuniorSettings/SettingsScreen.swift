@@ -4,11 +4,11 @@ import JuniorState
 import SwiftUI
 import UIKit
 
-/// Settings (`SettingsPage.tsx` General): the theme, dictation, done
-/// Conversations, and the Junior this app is signed in to.
+/// Settings (`SettingsPage.tsx` General), over the window: the theme,
+/// dictation, done Conversations, and the Junior this app is signed in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
-  @Environment(\.splitColumn) private var column
+  private let close: () -> Void
   @State private var archiving = false
   @State private var archiveResult: String?
   @State private var logsResult: String?
@@ -17,16 +17,34 @@ public struct SettingsScreen: View {
   /// The seconds without new words before dictation sends by itself.
   private static let countdownRange = 1...15
 
-  public init() {}
+  public init(close: @escaping () -> Void) {
+    self.close = close
+  }
 
   public var body: some View {
     @Bindable var app = app
     VStack(spacing: 0) {
-      // Beside the list, the list's header has the menu.
-      if column != .detailRoot { AppHeader(title: app.agentName) }
+      HStack {
+        Text("Settings")
+          .type(.lg, .semibold)
+          .foregroundStyle(Tokens.text)
+          .accessibilityAddTraits(.isHeader)
+        Spacer()
+        // The drawer's close button.
+        Button(action: close) {
+          Icon("x", size: 20)
+            .foregroundStyle(Tokens.text)
+            .frame(width: 40, height: 40)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("Close Settings")
+      }
+      .padding(.leading, 16)
+      .padding(.trailing, 4)
+      .padding(.vertical, 8)
+      .hairline(.bottom, Tokens.borderSubtle)
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
-          PageTitle(title: "Settings")
           ThemeRow(theme: $app.theme)
             .padding(.horizontal, 8)
             .panelCard(radius: 10)

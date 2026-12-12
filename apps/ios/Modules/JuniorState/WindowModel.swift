@@ -21,6 +21,8 @@ public final class WindowModel {
   public var openRename = false
   /// The changelog sheet, which the drawer opens.
   public var changelogOpen = false
+  /// The Settings sheet, which the drawer opens.
+  public var settingsOpen = false
   /// The sheet that starts a Conversation by voice.
   public var dictating = false
   /// The first-launch sheet that asks for the dictation permissions.
@@ -54,7 +56,7 @@ public final class WindowModel {
       place = .automations
       path = []
     case "settings":
-      path = [.settings]
+      settingsOpen = true
     default:
       place = .conversations
       path = []
@@ -63,7 +65,7 @@ public final class WindowModel {
     drawerOpen = components.queryItems?.contains { $0.name == "drawer" } == true
     openDetails = components.queryItems?.contains { $0.name == "details" } == true
     openRename = components.queryItems?.contains { $0.name == "rename" } == true
-    // `/settings?changelog=1` opens the full changelog (screenshots).
+    // `?changelog=1` opens the full changelog (screenshots).
     changelogOpen = components.queryItems?.contains { $0.name == "changelog" } == true
   }
 
@@ -73,10 +75,16 @@ public final class WindowModel {
     drawerOpen = false
   }
 
+  /// Show the place's root at once, under the drawer, then slide the drawer
+  /// away over it.
   public func go(_ place: Place) {
-    self.place = place
-    path = []
-    drawerOpen = false
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    withTransaction(instant) {
+      self.place = place
+      path = []
+    }
+    withAnimation(.snappy(duration: 0.25)) { drawerOpen = false }
   }
 
   /// Open a dashboard page in the default browser, for what the public API
@@ -108,6 +116,7 @@ public final class WindowModel {
     drawerOpen = false
     demoWebNotice = false
     changelogOpen = false
+    settingsOpen = false
     dictating = false
     voiceOnboarding = false
   }

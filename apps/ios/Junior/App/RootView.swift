@@ -20,8 +20,8 @@ struct RootView: View {
   @State private var drawerDrag: CGFloat?
   /// The corners of the screen, for the stack as it falls back and the drawer.
   @State private var screenCorners = ScreenCorners()
-  /// On the phone, Settings slides in over the drawer from the leading edge.
-  @State private var settingsArriving = false
+  /// How open Settings is while a finger drags it down, from 0 to 1.
+  @State private var settingsDrag: CGFloat?
 
   init(app: AppModel) {
     _window = State(initialValue: WindowModel(app: app))
@@ -79,12 +79,15 @@ struct RootView: View {
   /// The place's list beside the open item, with the drawer as a side
   /// panel over both. A swipe from the leading edge, over the list, opens it.
   private var splitShell: some View {
-    ZStack {
+    @Bindable var window = window
+    return ZStack {
       SplitShell { placeRoot }
         .tint(Tokens.accent)
         .accessibilityHidden(window.dictating)
         .background(
-          DrawerEdgeSwipe(edge: .leading, width: splitDrawerWidth, changed: dragDrawer, ended: settleDrawer)
+          DrawerEdgeSwipe(
+            edge: .leading, enabled: !window.drawerOpen, width: splitDrawerWidth,
+            changed: dragDrawer, ended: settleDrawer)
             .frame(width: 0, height: 0))
 
       dictationLayer.zIndex(0.5)
@@ -95,7 +98,7 @@ struct RootView: View {
           .onTapGesture { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = false } }
           .transition(.opacity)
           .zIndex(1)
-        Drawer(split: true, openSettings: openSettingsBeside)
+        Drawer(split: true)
           .frame(maxWidth: splitDrawerWidth)
           .offset(x: drawerDrag.map { -(1 - $0) * splitDrawerWidth } ?? 0)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,14 +106,12 @@ struct RootView: View {
           .zIndex(2)
       }
     }
+    .sheet(isPresented: $window.settingsOpen) {
+      SettingsScreen { window.settingsOpen = false }.sentryTrace("Settings")
+    }
   }
 
   private let splitDrawerWidth: CGFloat = 360
-
-  private func openSettingsBeside() {
-    window.drawerOpen = false
-    window.path = [.settings]
-  }
 
   /// One stack, with the drawer over the whole screen. Both fill the screen,
   /// so they round at its corners, and take the safe areas back inside.
@@ -118,11 +119,11 @@ struct RootView: View {
   /// inside them. Its bottom is the keyboard's while the keyboard shows, so
   /// the shell ignores the keyboard too, or the screens would rise twice.
   private func phoneShell(safeArea: EdgeInsets) -> some View {
-    GeometryReader { phoneShell(width: $0.size.width, safeArea: safeArea) }
+    GeometryReader { phoneShell(size: $0.size, safeArea: safeArea) }
       .ignoresSafeArea()
   }
 
-  private func phoneShell(width: CGFloat, safeArea: EdgeInsets) -> some View {
+  private func phoneShell(size: CGSize, safeArea: EdgeInsets) -> some View {
     @Bindable var window = window
     return ZStack {
       // The stack falls back behind the drawer as the drawer opens. UIKit works
@@ -134,42 +135,56 @@ struct RootView: View {
           .ignoresSafeArea()
           .background(SwipeBackEnabler().frame(width: 0, height: 0))
           .background(
-            StackFallback(depth: drawerDepth, corners: screenCorners).frame(width: 0, height: 0))
+            StackFallback(depth: backDepth, corners: screenCorners).frame(width: 0, height: 0))
           .background(
-            DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
-              .frame(width: 0, height: 0))
+            DrawerEdgeSwipe(
+              edge: .leading, enabled: !window.drawerOpen && !window.settingsOpen,
+              changed: dragDrawer, ended: settleDrawer
+            )
+            .frame(width: 0, height: 0))
           .navigationDestination(for: Route.self) {
             RouteScreen(route: $0).safeAreaPadding(safeArea).ignoresSafeArea()
           }
       }
       .tint(Tokens.accent)
       .background(.black)
-      // As under a cover, VoiceOver reads only Ask Junior's card.
-      .accessibilityHidden(window.dictating)
+      // As under a cover, VoiceOver reads only Ask Junior's card or Settings.
+      .accessibilityHidden(window.dictating || window.settingsOpen)
 
       // Falls back with the stack.
       dictationLayer
         .safeAreaPadding(safeArea)
-        .scaleEffect(1 - 0.1 * drawerDepth)
+        .scaleEffect(1 - 0.1 * backDepth)
+        .accessibilityHidden(window.settingsOpen)
         .zIndex(1)
 
       if window.drawerOpen {
-        Drawer(safeArea: safeArea, openSettings: slideInSettings)
+        Drawer(safeArea: safeArea)
+          .overlay { Color.black.opacity(0.3 * settingsDepth).allowsHitTesting(false) }
           .clipShape(screenCorners)
-          .offset(x: drawerDrag.map { -(1 - $0) * width } ?? 0)
+          // Falls back behind Settings, as the stack falls back behind it.
+          .scaleEffect(1 - 0.1 * settingsDepth)
+          .offset(x: drawerDrag.map { -(1 - $0) * size.width } ?? 0)
           .background(
-            DrawerEdgeSwipe(edge: .trailing, changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) })
-              .frame(width: 0, height: 0))
+            DrawerEdgeSwipe(
+              edge: .trailing, enabled: !window.settingsOpen,
+              changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) }
+            )
+            .frame(width: 0, height: 0))
+          .accessibilityHidden(window.settingsOpen)
           .transition(.move(edge: .leading))
           .zIndex(2)
       }
 
-      if settingsArriving {
-        SettingsScreen()
-          .safeAreaPadding(safeArea)
-          .clipShape(screenCorners)
-          .transition(.move(edge: .leading))
+      if window.settingsOpen {
+        // A tap above the card closes it.
+        Color.clear.contentShape(Rectangle())
+          .onTapGesture(perform: closeSettings)
+          .accessibilityHidden(true)
           .zIndex(3)
+        settingsCard(height: size.height, safeArea: safeArea)
+          .transition(.move(edge: .bottom))
+          .zIndex(4)
       }
     }
     // The swipe back and the drawer swipes start at the side edges. On iPhone
@@ -188,22 +203,50 @@ struct RootView: View {
     .animation(.snappy(duration: 0.3), value: window.dictating)
   }
 
-  /// Slide Settings in over the drawer, the way the drawer came in, then put
-  /// it in the stack under them and close the drawer.
-  private func slideInSettings() {
-    var instant = Transaction()
-    instant.disablesAnimations = true
-    // The drawer covers the stack, so the push does not show.
-    withTransaction(instant) { window.path = [.settings] }
-    withAnimation(.snappy(duration: 0.25)) {
-      settingsArriving = true
-    } completion: {
-      withTransaction(instant) {
-        window.drawerOpen = false
-        settingsArriving = false
-      }
-    }
+  /// Settings, as a card over the stack and the drawer, which fall back
+  /// behind it. A drag down closes it.
+  private func settingsCard(height: CGFloat, safeArea: EdgeInsets) -> some View {
+    SettingsScreen(close: closeSettings)
+      .sentryTrace("Settings")
+      .safeAreaPadding(EdgeInsets(top: 0, leading: safeArea.leading, bottom: safeArea.bottom, trailing: safeArea.trailing))
+      .clipShape(
+        ScreenCorners(
+          topLeft: 20, topRight: 20, bottomLeft: screenCorners.bottomLeft, bottomRight: screenCorners.bottomRight))
+      .padding(.top, safeArea.top + 8)
+      .offset(y: settingsDrag.map { (1 - $0) * height } ?? 0)
+      .gesture(
+        DragGesture(minimumDistance: 10)
+          .onChanged { drag in
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { settingsDrag = 1 - min(max(drag.translation.height / height, 0), 1) }
+          }
+          .onEnded { drag in
+            // A flick counts the distance it would still travel.
+            let close = drag.predictedEndTranslation.height / height > 0.3
+            withAnimation(.snappy(duration: 0.25)) {
+              settingsDrag = close ? 0 : 1
+            } completion: {
+              var instant = Transaction()
+              instant.disablesAnimations = true
+              withTransaction(instant) {
+                if close { window.settingsOpen = false }
+                settingsDrag = nil
+              }
+            }
+          })
   }
+
+  private func closeSettings() {
+    withAnimation(.snappy(duration: 0.3)) { window.settingsOpen = false }
+  }
+
+  /// How open Settings is, from 0 to 1.
+  private var settingsDepth: CGFloat { settingsDrag ?? (window.settingsOpen ? 1 : 0) }
+
+  /// How far the stack falls back. Behind Settings it falls back as far as the
+  /// drawer does, so the drawer still covers it.
+  private var backDepth: CGFloat { max(drawerDepth, settingsDepth) }
 
   /// How open the drawer is, from 0 to 1, during a drag or the open and
   /// close animations.
