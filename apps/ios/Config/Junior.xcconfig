@@ -9,3 +9,6 @@ TARGETED_DEVICE_FAMILY = 1,2
 // The folder of prebuilt modules that CI links the app to (MODULES_DIR in
 // .github/workflows/ios.yml, Modules/README.md). Empty in other builds.
 SWIFT_INCLUDE_PATHS = $(inherited) $(SRCROOT)/.build.noindex/Modules
+// The commit script reads the whole git working tree, which it cannot list
+// as inputs.
+ENABLE_USER_SCRIPT_SANDBOXING = NO
