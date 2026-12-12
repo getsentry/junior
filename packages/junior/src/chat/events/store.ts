@@ -57,6 +57,11 @@ const subscriptionSchema = z
     identifier: z.string().min(1),
     /** Event types that this Watch delivers as a Quiet Event. */
     quietEvents: z.array(eventTypeSchema).min(1).optional(),
+    /**
+     * Quiet wakes in a row in this timer's chain, the wake that set it
+     * included (`chat/tools/watch-timer.ts`). Unset is 0.
+     */
+    quietWakes: z.number().int().positive().optional(),
     resourceType: z.string().min(1),
     status: subscriptionStatusSchema,
     /**
@@ -464,6 +469,7 @@ export async function createTimerWatch(
     toolCallId: string;
     afterMs: number;
     intent: string;
+    quietWakes?: number | undefined;
   },
 ): Promise<Watch> {
   const state = app.state;
@@ -493,6 +499,7 @@ export async function createTimerWatch(
       ...selector,
       ...(input.creator ? { creator: input.creator } : undefined),
       ...(credentialSubject ? { credentialSubject } : undefined),
+      ...(input.quietWakes ? { quietWakes: input.quietWakes } : undefined),
       id,
       firesAtMs,
       expiresAtMs,
@@ -540,6 +547,24 @@ export async function createTimerWatch(
       },
     );
     return record;
+  });
+}
+
+/**
+ * Read the timer Watch whose `timer.fired` Event has this identifier, in any
+ * status, when this Conversation owns it.
+ */
+export async function getTimerWatch(
+  app: Pick<AppContext, "state">,
+  input: { conversationId: string; identifier: string },
+): Promise<Watch | undefined> {
+  return await getWatch(app, {
+    id: buildSubscriptionId({
+      conversationId: input.conversationId,
+      namespace: "junior",
+      identifier: input.identifier,
+      events: ["timer.fired"],
+    }),
   });
 }
 
