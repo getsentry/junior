@@ -44,28 +44,27 @@ export type EventRead = {
 };
 
 /** Cache key of the runs of one Conversation. */
-export function eventRunsKey(conversationId: string) {
-  return ["conversation", conversationId, "event-runs"] as const;
+export function eventRunsKey(threadId: string) {
+  return ["conversation", threadId, "event-runs"] as const;
 }
 
 /** The runs of one Conversation in the cache. */
 export function readEventRuns(
   queryClient: QueryClient,
-  conversationId: string,
+  threadId: string,
 ): EventRuns {
-  return queryClient.getQueryData(eventRunsKey(conversationId)) ?? [];
+  return queryClient.getQueryData(eventRunsKey(threadId)) ?? [];
 }
 
 /** Join a page that `read` brought into the cached runs. */
 export function holdEventPage(
   queryClient: QueryClient,
-  conversationId: string,
+  threadId: string,
   page: ThreadEventPage,
   read?: EventRead,
 ) {
-  queryClient.setQueryData<EventRuns>(
-    eventRunsKey(conversationId),
-    (runs = []) => joinEventPage(runs, page, read),
+  queryClient.setQueryData<EventRuns>(eventRunsKey(threadId), (runs = []) =>
+    joinEventPage(runs, page, read),
   );
 }
 

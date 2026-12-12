@@ -217,9 +217,9 @@ describe("cache warming gap segments", () => {
           },
           hooks: {
             unfinishedWork: () => ({
-              assignedConversationIds: [workThreadId],
-              conversationIds: work.open ? [workThreadId] : [],
-              finishedWorkAtByConversationId: work.finishedAt,
+              assignedThreadIds: [workThreadId],
+              threadIds: work.open ? [workThreadId] : [],
+              finishedWorkAtByThreadId: work.finishedAt,
             }),
           },
         }),
@@ -284,9 +284,9 @@ describe("cache warming gap segments", () => {
           },
           hooks: {
             unfinishedWork: () => ({
-              assignedConversationIds: [openWorkThreadId],
-              conversationIds: [openWorkThreadId],
-              finishedWorkAtByConversationId: {},
+              assignedThreadIds: [openWorkThreadId],
+              threadIds: [openWorkThreadId],
+              finishedWorkAtByThreadId: {},
             }),
           },
         }),

@@ -38,6 +38,10 @@ export interface LocalSandboxProvider extends SandboxProvider {
   removePath(sandboxPath: string): Promise<void>;
   /** How many Sandboxes the provider made. */
   created(): number;
+  /** How many times a Sandbox that the provider made was resumed. */
+  resumed(): number;
+  /** The next Sandbox that the provider makes fails with `error`. */
+  failNextCreate(error: Error): void;
   /** How many sessions were stopped, such as an old one that was replaced. */
   stopped(): number;
   /** The latest deadline that `keepRunningUntil` set for a Sandbox. */
@@ -130,6 +134,8 @@ export function createLocalSandboxProvider({
   let latestRoot: string | undefined;
   let sequence = 0;
   let created = 0;
+  let resumed = 0;
+  let nextCreateError: Error | undefined;
   let stopped = 0;
   // Each Sandbox directory's running session. A stop ends it, and the next
   // get starts a new one there, with the same files.
@@ -242,7 +248,7 @@ export function createLocalSandboxProvider({
         return previewUrl(port);
       },
       previewUrls: () => [...ports].map(previewUrl),
-      extendTimeout: async () => {},
+      keepRunningUntil: async () => {},
       mkDir: async (dirPath) => {
         await fs.mkdir(hostPath(root, dirPath), { recursive: true });
       },
@@ -290,6 +296,9 @@ export function createLocalSandboxProvider({
       isCommandStreamInterrupted: () => false,
     },
     async createSession(input) {
+      const error = nextCreateError;
+      nextCreateError = undefined;
+      if (error) throw error;
       created += 1;
       const root = await makeDirectory();
       const snapshot = input.snapshotId && snapshots.get(input.snapshotId);
@@ -316,6 +325,7 @@ export function createLocalSandboxProvider({
       if (!root) {
         throw new MissingLocalSandboxError(`No Sandbox named ${input.name}`);
       }
+      resumed += 1;
       return session(root, input.name);
     },
     createWorkspaceSnapshotBuilder: async () => {
@@ -336,6 +346,9 @@ export function createLocalSandboxProvider({
     },
     // Host tools stand in for runtime dependencies, so none is installed.
     selectSnapshotRuntime: () => ({ dependencies: [], postinstall: [] }),
+    failNextCreate(error) {
+      nextCreateError = error;
+    },
     async readFile(sandboxPath) {
       if (!latestRoot) return undefined;
       return await fs
@@ -350,6 +363,7 @@ export function createLocalSandboxProvider({
       });
     },
     created: () => created,
+    resumed: () => resumed,
     stopped: () => stopped,
     keptRunningUntil: (name) => deadlines.get(name),
     async close() {

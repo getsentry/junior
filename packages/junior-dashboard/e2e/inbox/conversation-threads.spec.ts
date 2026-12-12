@@ -14,14 +14,14 @@ test.describe("new UI", () => {
 
   /** The Conversations bundle, which nests each Thread under its parent. */
   function conversationsList(page: Page) {
-    return page.getByRole("region", { exact: true, name: "Conversations" });
+    return page.getByRole("region", { exact: true, name: "Threads" });
   }
 
   /** Open the Conversations bundle from the Inbox entries, in the app. */
   async function openConversations(page: Page) {
     await page
       .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { exact: true, name: "Conversations" })
+      .getByRole("link", { exact: true, name: "Threads" })
       .click();
   }
 
@@ -56,7 +56,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await details
@@ -88,12 +88,12 @@ test.describe("new UI", () => {
   test("sends a message from a Thread page", async ({ page, dashboard }) => {
     const message = "Check the row order again";
     const sends: Array<{ message: string; url: string }> = [];
-    await page.route("**/api/conversations/*/messages", async (route) => {
+    await page.route("**/api/threads/*/messages", async (route) => {
       const body = route.request().postDataJSON() as { message: string };
       sends.push({ message: body.message, url: route.request().url() });
       await route.fulfill({
         json: {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           messageId: "thread-message",
           status: "accepted",
         },
@@ -104,14 +104,14 @@ test.describe("new UI", () => {
     );
 
     // A person can message a Thread, unlike a Task.
-    await page.getByLabel("Continue this conversation").fill(message);
+    await page.getByLabel("Continue this thread").fill(message);
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect
       .poll(() => sends)
       .toEqual([
         {
           message,
-          url: `${dashboard.baseURL}/api/conversations/${encodeURIComponent(THREAD_ID)}/messages`,
+          url: `${dashboard.baseURL}/api/threads/${encodeURIComponent(THREAD_ID)}/messages`,
         },
       ]);
     await expect(page.getByText(message)).toBeVisible();
@@ -122,25 +122,23 @@ test.describe("new UI", () => {
     const calls: Array<{
       applyToChildren?: boolean;
       archived: boolean;
-      conversationIds: string[];
+      threadIds: string[];
     }> = [];
     const held: Request[] = [];
     let release: (() => void) | undefined;
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/api/conversations/archive", async (route) => {
+    await page.route("**/api/threads/archive", async (route) => {
       const body = route.request().postDataJSON() as {
         applyToChildren?: boolean;
         archived: boolean;
-        conversations: { conversationId: string }[];
+        threads: { threadId: string }[];
       };
       calls.push({
         applyToChildren: body.applyToChildren,
         archived: body.archived,
-        conversationIds: body.conversations.map(
-          (conversation) => conversation.conversationId,
-        ),
+        threadIds: body.threads.map((conversation) => conversation.threadId),
       });
       held.push(route.request());
       await released;
@@ -172,11 +170,11 @@ test.describe("new UI", () => {
       name: /Dashboard QA edge cases/,
     });
     const openMenu = page.getByRole("button", {
-      name: "Conversation menu",
+      name: "Thread menu",
       exact: true,
     });
     const openMenus = page.getByRole("button", {
-      name: "Close conversation menu",
+      name: "Close thread menu",
     });
     await expect(threadRow).toBeVisible();
     await expect(nestedRow).toBeVisible();
@@ -190,7 +188,7 @@ test.describe("new UI", () => {
     await expect(openMenus).toHaveCount(0);
     await page
       .getByRole("alertdialog", {
-        name: "Also archive its child conversations?",
+        name: "Also archive its child threads?",
       })
       .getByRole("button", { name: "Archive" })
       .click();
@@ -200,7 +198,7 @@ test.describe("new UI", () => {
     await expect
       .poll(() => archiveCalls)
       .toEqual([
-        { applyToChildren: true, archived: true, conversationIds: [THREAD_ID] },
+        { applyToChildren: true, archived: true, threadIds: [THREAD_ID] },
       ]);
     // The rows hide while the archive is still in flight, so the feed update
     // is the optimistic one, not a refetch.
@@ -212,8 +210,8 @@ test.describe("new UI", () => {
     await page.route("**/api/versions*", (route) =>
       route.fulfill({
         json: {
-          conversationDetails: {},
-          conversations: "moved",
+          threadDetails: {},
+          threads: "moved",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -223,7 +221,7 @@ test.describe("new UI", () => {
     const refetch = page.waitForResponse(
       (response) =>
         response.request().method() === "GET" &&
-        new URL(response.url()).pathname === "/api/conversations",
+        new URL(response.url()).pathname === "/api/threads",
     );
     await page.evaluate(() => {
       window.dispatchEvent(new Event("visibilitychange"));
@@ -246,18 +244,18 @@ test.describe("new UI", () => {
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(openMenus).toHaveCount(0);
     // The direct link has no origin, so Back goes to Conversations.
-    await page.getByRole("link", { name: "Back to Conversations" }).click();
+    await page.getByRole("link", { name: "Back to Threads" }).click();
     await openConversations(page);
     await expect(threadRow).toBeVisible();
     await expect(nestedRow).toBeVisible();
     await expect
       .poll(() => archiveCalls)
       .toEqual([
-        { applyToChildren: true, archived: true, conversationIds: [THREAD_ID] },
+        { applyToChildren: true, archived: true, threadIds: [THREAD_ID] },
         {
           applyToChildren: true,
           archived: false,
-          conversationIds: [THREAD_ID],
+          threadIds: [THREAD_ID],
         },
       ]);
     await releaseArchive();
@@ -282,7 +280,7 @@ test.describe("new UI", () => {
     );
 
     await page
-      .getByRole("button", { name: "Conversation menu", exact: true })
+      .getByRole("button", { name: "Thread menu", exact: true })
       .click();
     await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
     await page
@@ -333,7 +331,7 @@ test.describe("new UI", () => {
       .click();
     await page
       .getByRole("alertdialog", {
-        name: "Also archive its child conversations?",
+        name: "Also archive its child threads?",
       })
       .getByRole("button", { name: "Archive" })
       .click();
@@ -343,7 +341,7 @@ test.describe("new UI", () => {
         {
           applyToChildren: true,
           archived: true,
-          conversationIds: [THREAD_ID],
+          threadIds: [THREAD_ID],
         },
       ]);
     await expect(threadRow).toHaveCount(0);
@@ -363,7 +361,7 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
     );
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
 
     // A Thread card shows the Thread's own title and its runtime status.
     const threadCard = transcript.getByRole("link", {
@@ -396,7 +394,7 @@ test.describe("new UI", () => {
       name: "Review the dashboard plan",
     });
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     // A held Esc closes only the drawer. Its repeats leave Details open.
@@ -493,15 +491,13 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
     );
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await expect(details).toBeVisible();
-    await page
-      .getByRole("button", { name: "Close conversation details" })
-      .click();
+    await page.getByRole("button", { name: "Close thread details" }).click();
     await expect(details).toBeHidden();
     const chip = transcript.getByRole("button", {
       name: /^Open Review the dashboard plan transcript/,
@@ -539,7 +535,7 @@ test.describe("new UI", () => {
     await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
 
     // The parent agent started the first Turn; a person started the next.
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const parentInput = transcript.getByRole("group", {
       name: "Message from Dashboard QA edge cases",
     });
@@ -583,7 +579,7 @@ test.describe("new UI", () => {
     const header = page.locator("header").filter({ has: breadcrumb });
     await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
     // Only the parent agent gives a Task its input.
-    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
+    await expect(page.getByLabel("Continue this thread")).toHaveCount(0);
     await screenshot(page, "conversation-task-page");
   });
 });

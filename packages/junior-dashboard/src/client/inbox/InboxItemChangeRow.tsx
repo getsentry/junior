@@ -60,7 +60,7 @@ const CHANGE_VERBS = {
  */
 function QuestionPreview(props: {
   children: ReactNode;
-  conversationId: string;
+  threadId: string;
   question: ThreadQuestion;
   trigger: ReactElement;
 }) {
@@ -76,7 +76,7 @@ function QuestionPreview(props: {
             <InboxItemTitle item={props.question} links />
           </p>
           {/* A notice has no question: its text is the ask. */}
-          <InboxItemObjects conversationId={props.conversationId}>
+          <InboxItemObjects threadId={props.threadId}>
             <DisplayText
               mentions={props.question.mentions}
               text={
@@ -101,7 +101,7 @@ function QuestionPreview(props: {
 // record. The quote line always shows: hiding it while the record is in view
 // changed the row height, and the rows below it moved.
 function ChangeRow(props: {
-  conversationId: string;
+  threadId: string;
   question: ThreadQuestion;
   record: InboxItemChangeRecord;
 }) {
@@ -128,7 +128,7 @@ function ChangeRow(props: {
       <p className="m-0 flex min-w-0 items-center gap-1.5 border-l-2 border-dashboard-border-emphasis pl-2 text-sm text-dashboard-text-muted">
         <span className="shrink-0">{verb}</span>
         <QuestionPreview
-          conversationId={props.conversationId}
+          threadId={props.threadId}
           question={question}
           trigger={
             showQuestion && scrollsToQuestion ? (
@@ -185,12 +185,12 @@ function ChangeRow(props: {
  * or the viewer cannot read it.
  */
 export function InboxItemChangeRow(props: {
-  conversationId: string;
+  threadId: string;
   fallback: ReactNode;
   record: InboxItemChangeRecord;
 }) {
   const { question, unavailable } = useAskedQuestion(
-    props.conversationId,
+    props.threadId,
     props.record.reviewItemId,
   );
   if (unavailable) return props.fallback;
@@ -198,7 +198,7 @@ export function InboxItemChangeRow(props: {
   if (!question) return null;
   return (
     <ChangeRow
-      conversationId={props.conversationId}
+      threadId={props.threadId}
       question={question}
       record={props.record}
     />
@@ -210,12 +210,12 @@ export function InboxItemChangeRow(props: {
  * Shows `fallback` until the question loads or when it is not available.
  */
 export function InboxItemChangeLabel(props: {
-  conversationId: string;
+  threadId: string;
   fallback: ReactNode;
   record: InboxItemChangeRecord;
 }) {
   const { question } = useAskedQuestion(
-    props.conversationId,
+    props.threadId,
     props.record.reviewItemId,
   );
   if (!question) return props.fallback;
@@ -291,15 +291,12 @@ function askStatus(
  * viewer cannot read the question.
  */
 export function InboxItemAskRow(props: {
-  conversationId: string;
+  threadId: string;
   fallback: ReactNode;
   itemId: string;
 }) {
   const { itemId } = props;
-  const { question, unavailable } = useAskedQuestion(
-    props.conversationId,
-    itemId,
-  );
+  const { question, unavailable } = useAskedQuestion(props.threadId, itemId);
   // The record repeats the answer only while its answer row is out of view.
   const answerShown = useAnswerInView(itemId);
   const waiting = question ? questionWaits(question) : false;
@@ -319,7 +316,7 @@ export function InboxItemAskRow(props: {
   const Icon = status.icon;
   const item = waiting
     ? openQuestionItem(question, {
-        conversationId: props.conversationId,
+        threadId: props.threadId,
         itemId,
       })
     : undefined;
@@ -369,7 +366,7 @@ export function InboxItemAskRow(props: {
             </button>
           ) : (
             <QuestionPreview
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               question={question}
               trigger={
                 <Link

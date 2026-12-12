@@ -18,7 +18,7 @@ import {
 const childOf = (thread: string, label: string) => ({
   owner: { id: `slack:CQA123:1770003600.${thread}`, kind: "conversation" },
   addedByLabel: label,
-  rootConversationId: threadId,
+  rootThreadId: threadId,
 });
 const childReview = {
   ...prReview,
@@ -255,7 +255,7 @@ test.describe("new UI", () => {
     await expect(quick("Dismiss")).toHaveText("Dismiss");
     // A code change row ends with its GitHub link, not Open. The open
     // card's Open goes to the child that asked, at its ask.
-    const open = row.getByRole("link", { name: "Open conversation" });
+    const open = row.getByRole("link", { name: "Open thread" });
     await expect(open).toHaveCount(0);
     await expect(quick("Expand")).toHaveCount(0);
     await row.locator('[aria-controls^="inbox-row-"]').first().click();
@@ -306,7 +306,7 @@ test.describe("new UI", () => {
       await mockInboxItems(page, { open: [rollout, childReview] });
       await page.goto(`${dashboard.baseURL}/inbox`);
       const row = rowOf(page, childReview);
-      const open = row.getByRole("link", { name: "Open conversation" });
+      const open = row.getByRole("link", { name: "Open thread" });
       await expect(open).toBeHidden();
       await expect(
         row.getByRole("button", { exact: true, name: "Dismiss" }),
@@ -359,7 +359,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     const stack = stackOf(page);
     const more = stack.getByRole("button", {
-      name: "+2 more in this Conversation",
+      name: "+2 more in this Thread",
     });
     await expect(more).toBeVisible();
     await expect(rowOf(page, childAsks[0]!)).toBeVisible();
@@ -377,11 +377,9 @@ test.describe("new UI", () => {
     // The control shows the rest in place.
     await rowOf(page, childAsks[1]!).locator("[data-inbox-head]").click();
     await expect(
-      stack.getByRole("button", { name: "+1 more in this Conversation" }),
+      stack.getByRole("button", { name: "+1 more in this Thread" }),
     ).toBeVisible();
-    await stack
-      .getByRole("button", { name: "+1 more in this Conversation" })
-      .click();
+    await stack.getByRole("button", { name: "+1 more in this Thread" }).click();
     await expect(rowOf(page, childAsks[2]!)).toBeVisible();
     await expect(
       stack.getByRole("button", { name: /more in this/ }),

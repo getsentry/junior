@@ -8,6 +8,12 @@ export const ARTIFACT_SESSION_COOKIE = "__Host-junior-artifact";
 /** What a session signature signs ahead of its payload. */
 export const ARTIFACT_SESSION_CONTEXT = "junior-artifact-session";
 const DEV_PREFIX = "dev--";
+/** Hex digits of the commit in a version host. */
+export const VERSION_HOST_COMMIT_LENGTH = 7;
+// `<short commit>--<slug>`: one saved version. A slug has no `--`.
+const VERSION_LABEL_RE = new RegExp(
+  `^([0-9a-f]{${VERSION_HOST_COMMIT_LENGTH}})--(.+)$`,
+);
 // Same rule as the `junior_artifacts` slug check.
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -20,19 +26,27 @@ export const artifactSessionSchema = z.strictObject({
 /**
  * Return the artifact that a request host names, or nothing when the host is
  * not one label under the artifact domain. `dev--<slug>` is the artifact's
- * dev preview.
+ * dev preview, and `<short commit>--<slug>` is one of its saved versions.
  */
 export function parseArtifactHost(
   host: string | undefined,
   domain: string,
-): { dev: boolean; slug: string } | undefined {
+): { dev: boolean; slug: string; version?: string } | undefined {
   const name = host?.toLowerCase().replace(/:\d+$/, "");
   const suffix = `.${domain}`;
   if (!name?.endsWith(suffix)) return undefined;
   const label = name.slice(0, -suffix.length);
   const dev = label.startsWith(DEV_PREFIX);
-  const slug = dev ? label.slice(DEV_PREFIX.length) : label;
-  return SLUG_RE.test(slug) && slug.length <= 58 ? { dev, slug } : undefined;
+  const version = dev ? undefined : VERSION_LABEL_RE.exec(label);
+  const slug = dev
+    ? label.slice(DEV_PREFIX.length)
+    : version
+      ? version[2]!
+      : label;
+  if (!SLUG_RE.test(slug) || slug.length > 58 || label.length > 63) {
+    return undefined;
+  }
+  return version ? { dev, slug, version: version[1]! } : { dev, slug };
 }
 
 /** Return the parts of the session cookie that a request sends. */

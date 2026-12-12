@@ -1,33 +1,44 @@
 import SwiftUI
 
-/// An edge swipe on the phone stack that moves the drawer with the finger:
-/// from the leading edge at a place's root it opens the drawer, and from the
-/// trailing edge over the drawer it closes it. A pushed screen keeps the
-/// swipe back.
+/// An edge swipe that moves the drawer with the finger: from the leading
+/// edge at a place's root it opens the drawer, and on the phone from the
+/// trailing edge over the drawer it closes it. A pushed screen in the phone
+/// stack keeps the swipe back.
 struct DrawerEdgeSwipe: UIViewControllerRepresentable {
   var edge: HorizontalEdge
-  /// How far across the screen the finger is, from 0 to 1.
+  /// Whether a swipe can start. The swipe that opens the drawer does nothing
+  /// while the drawer is open.
+  var enabled = true
+  /// The drawer's width, when it covers less than the screen.
+  var width: CGFloat?
+  /// How far across the drawer's width the finger is, from 0 to 1.
   var changed: (CGFloat) -> Void
   /// Whether the swipe went far enough to finish.
   var ended: (Bool) -> Void
 
   func makeUIViewController(context: Context) -> Controller {
-    Controller(edge: edge, changed: changed, ended: ended)
+    Controller(edge: edge, width: width, changed: changed, ended: ended)
   }
 
   func updateUIViewController(_ controller: Controller, context: Context) {
+    controller.enabled = enabled
+    controller.width = width
     controller.changed = changed
     controller.ended = ended
   }
 
   final class Controller: UIViewController, UIGestureRecognizerDelegate {
     let edge: HorizontalEdge
+    // Checked only as a swipe starts: a drag that opens the drawer goes on.
+    var enabled = true
+    var width: CGFloat?
     var changed: (CGFloat) -> Void
     var ended: (Bool) -> Void
     private let swipe = UIScreenEdgePanGestureRecognizer()
 
-    init(edge: HorizontalEdge, changed: @escaping (CGFloat) -> Void, ended: @escaping (Bool) -> Void) {
+    init(edge: HorizontalEdge, width: CGFloat?, changed: @escaping (CGFloat) -> Void, ended: @escaping (Bool) -> Void) {
       self.edge = edge
+      self.width = width
       self.changed = changed
       self.ended = ended
       super.init(nibName: nil, bundle: nil)
@@ -55,7 +66,7 @@ struct DrawerEdgeSwipe: UIViewControllerRepresentable {
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-      navigationController.map { $0.viewControllers.count == 1 } ?? true
+      enabled && navigationController.map { $0.viewControllers.count == 1 } ?? true
     }
 
     // A list's scroll or a row's tap starts only after a touch at the edge
@@ -68,7 +79,7 @@ struct DrawerEdgeSwipe: UIViewControllerRepresentable {
       guard let host = swipe.view, host.bounds.width > 0 else { return }
       // Away from the edge the swipe starts at.
       let direction: CGFloat = swipe.edges == .left ? 1 : -1
-      let width = host.bounds.width
+      let width = min(self.width ?? host.bounds.width, host.bounds.width)
       let distance = swipe.translation(in: host).x * direction
       switch swipe.state {
       case .began, .changed:

@@ -8,8 +8,8 @@ import { threadPath } from "./threadRoutes";
  * Share a conversation link without changing who can access it. The label,
  * icon, and `feedback` status text name the result of the last share.
  */
-export function useShareThreadLink(conversationId: string) {
-  const href = useHref(threadPath(conversationId));
+export function useShareThreadLink(threadId: string) {
+  const href = useHref(threadPath(threadId));
   const [status, setStatus] = useState<
     "idle" | "sharing" | "copied" | "copy-failed" | "share-failed"
   >("idle");
@@ -23,7 +23,7 @@ export function useShareThreadLink(conversationId: string) {
           : "Share";
   const feedback =
     status === "copied"
-      ? "Conversation link copied. Access has not changed."
+      ? "Thread link copied. Access has not changed."
       : status === "copy-failed"
         ? "Could not copy the link. Try again or copy it from the address bar."
         : status === "share-failed"

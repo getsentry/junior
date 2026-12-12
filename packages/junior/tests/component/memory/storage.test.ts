@@ -10,7 +10,7 @@ import {
   PluginToolInputError,
   type HeartbeatHookContext,
   type PluginCache,
-  type PluginConversationEventValue,
+  type PluginThreadEventValue,
   type PluginLogger,
   type PluginModel,
   type PluginReranker,
@@ -114,7 +114,7 @@ function memoryHeartbeatContext(args: {
       get: vi.fn(),
     },
     annotations: {
-      forConversation: vi.fn(),
+      forThread: vi.fn(),
       listObjects: vi.fn(),
       nameObject: vi.fn(),
       objectChanged: vi.fn(),
@@ -122,21 +122,21 @@ function memoryHeartbeatContext(args: {
     },
     cache: memoryCache,
     codeChanges: {
-      associateConversations: vi.fn(),
+      associateThreads: vi.fn(),
       associateRequesters: vi.fn(),
       list: vi.fn(),
       record: vi.fn(),
       recordActivity: vi.fn(),
       recordRepository: vi.fn(),
     },
-    conversationChanges: { apply: vi.fn() },
+    threadChanges: { apply: vi.fn() },
     db: memoryDb(args.fixture),
     embedder: args.embedder,
     events: { publish: vi.fn() },
     log: noopLogger,
     nowMs: args.nowMs,
     plugin: { name: "memory" },
-    inboxItems: { forConversation: vi.fn() },
+    inboxItems: { forThread: vi.fn() },
     state: memoryState,
     tasks: { start: vi.fn() },
     users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
@@ -562,7 +562,7 @@ function completedRun(
   return {
     actorUserId: runtime.userId,
     completedAtMs: TEST_NOW_MS,
-    conversationId: runtime.conversationId,
+    threadId: runtime.conversationId,
     destination: slackDestination(runtime),
     transcript: [
       instructionMessage("I prefer terse PR summaries."),
@@ -1815,7 +1815,7 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actorUserId: privateContext.userId,
-                conversationId: privateContext.conversationId,
+                threadId: privateContext.conversationId,
                 destination: slackDestination(privateContext),
                 locationId: privateContext.locationId,
                 transcript: [
@@ -1864,7 +1864,7 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actorUserId: runtime.userId,
-                conversationId: runtime.conversationId,
+                threadId: runtime.conversationId,
                 destination: {
                   platform: "local",
                   conversationId: runtime.conversationId,
@@ -1914,7 +1914,7 @@ describe("memory plugin storage", () => {
           run: {
             async load() {
               return completedRun({
-                conversationId: "slack:C123:missing-message-key",
+                threadId: "slack:C123:missing-message-key",
                 destination: slackDestination(runtime),
                 transcript: [
                   {
@@ -1957,7 +1957,7 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actorUserId: runtime.userId,
-                conversationId: runtime.conversationId,
+                threadId: runtime.conversationId,
                 destination: {
                   platform: "local",
                   conversationId: runtime.conversationId,
@@ -2009,7 +2009,7 @@ describe("memory plugin storage", () => {
           run: {
             async load() {
               return completedRun({
-                conversationId: runtime.conversationId,
+                threadId: runtime.conversationId,
                 destination: slackDestination(runtime),
                 actor,
                 actors: [actor],
@@ -2312,7 +2312,7 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actor: runtime.actor,
-                conversationId: runtime.conversationId,
+                threadId: runtime.conversationId,
                 destination: slackDestination(runtime),
                 source: runtime.source,
                 transcript: [
@@ -2465,8 +2465,8 @@ describe("memory plugin storage", () => {
         kind: "knowledge",
       });
       const api = createMemoryApi({
-        conversationEvents: {
-          async list({ conversationId, eventName }) {
+        threadEvents: {
+          async list({ threadId: conversationId, eventName }) {
             if (conversationId === "missing") return undefined;
             if (eventName === "memories_recalled") {
               return [
@@ -4309,10 +4309,11 @@ INSERT INTO junior_memory_memories (
         "Prefers PR summary private wording.",
       );
 
-      const emitted: PluginConversationEventValue[] = [];
+      const emitted: PluginThreadEventValue[] = [];
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
+        threadId: context.conversationId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4405,10 +4406,11 @@ INSERT INTO junior_memory_memories (
         nowMs += 1;
       }
 
-      const emitted: PluginConversationEventValue[] = [];
+      const emitted: PluginThreadEventValue[] = [];
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
+        threadId: context.conversationId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4469,6 +4471,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
+        threadId: context.conversationId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4570,9 +4573,10 @@ INSERT INTO junior_memory_memories (
         scope: "conversation" as const,
       });
 
-      const emitted: PluginConversationEventValue[] = [];
+      const emitted: PluginThreadEventValue[] = [];
       const result = await createMemoryRegistration().hooks?.userPrompt?.({
         ...context,
+        threadId: context.conversationId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db,
@@ -4659,6 +4663,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
+        threadId: context.conversationId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4703,11 +4708,12 @@ INSERT INTO junior_memory_memories (
         idempotencyKey: "memory-test:recall-gate-empty",
       });
 
-      const emitted: PluginConversationEventValue[] = [];
+      const emitted: PluginThreadEventValue[] = [];
       const plugin = createMemoryRegistration();
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
+          threadId: context.conversationId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4742,7 +4748,7 @@ INSERT INTO junior_memory_memories (
 
   it("emits an empty recall when retrieval finds no candidates", async () => {
     const fixture = await createMemoryFixture();
-    const emitted: PluginConversationEventValue[] = [];
+    const emitted: PluginThreadEventValue[] = [];
 
     try {
       const context = slackContext();
@@ -4750,6 +4756,7 @@ INSERT INTO junior_memory_memories (
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
+          threadId: context.conversationId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4809,6 +4816,7 @@ INSERT INTO junior_memory_memories (
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
+          threadId: context.conversationId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4845,6 +4853,7 @@ INSERT INTO junior_memory_memories (
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
+          threadId: context.conversationId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4886,6 +4895,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
+        threadId: context.conversationId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),

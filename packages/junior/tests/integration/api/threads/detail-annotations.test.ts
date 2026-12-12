@@ -490,7 +490,7 @@ async function annotatedPullRequestPage(
   api.route("/", createJuniorApi({ app: appContext }));
   return {
     poll: (etag: string) =>
-      api.request(`http://localhost/api/conversations/${conversationId}`, {
+      api.request(`http://localhost/api/threads/${conversationId}`, {
         headers: { [THREAD_DETAIL_VERSION_HEADER]: etag },
       }),
     annotation: async (response: Response) =>

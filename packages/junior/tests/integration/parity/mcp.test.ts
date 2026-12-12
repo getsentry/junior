@@ -1,7 +1,8 @@
-// A plugin's MCP server on each engine: connect on demand, call results,
-// restore in a later Turn, main's errors for unknown names, only listed tools,
-// failures as tool errors, Guardian review of writes (a failed connect is a
-// tool error with no review), and an Admin's service account.
+// A plugin's MCP server on each engine: connect on demand from a search or a
+// call, call results, restore in a later Turn, errors for unknown names,
+// only listed tools, failures as tool errors, Guardian review of writes (a
+// failed connect is a tool error with no review), and an Admin's service
+// account.
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -45,6 +46,8 @@ const READ_ONLY = {
   readOnlyHint: true,
 } as const;
 
+const REPORT_PDF = Buffer.from("%PDF-1.7 filestore report");
+
 const ciPlugin = defineJuniorPlugin({
   manifest: {
     name: "ci",
@@ -72,6 +75,26 @@ function serveCiMcp(): Record<string, unknown>[] {
         () => ({
           content: [{ type: "text", text: '{"pipelines":["filestore"]}' }],
           structuredContent: { pipelines: ["filestore"] },
+        }),
+      );
+      server.registerTool(
+        "report",
+        {
+          description: "Download the pipeline report",
+          inputSchema: {},
+          annotations: READ_ONLY,
+        },
+        () => ({
+          content: [
+            {
+              type: "resource",
+              resource: {
+                uri: "ci://reports/1?name=filestore report.pdf",
+                mimeType: "application/pdf",
+                blob: REPORT_PDF.toString("base64"),
+              },
+            },
+          ],
         }),
       );
       server.registerTool(
@@ -274,6 +297,26 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         "filestore",
       );
     });
+
+    it("saves a binary resource in the Sandbox and gives the model its path", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      fixture.model.reply(
+        call("callMcpTool", { tool_name: "mcp__ci__report", arguments: {} }),
+        DONE,
+      );
+
+      await fixture.mention({ text: "Read the report.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const result = toolResults(fixture.model.agentPrompts()[1]!);
+      const path = result.match(/to (\/tmp\/jr\/mcp-files\/\S+\.pdf)\./)?.[1];
+      expect(path).toMatch(/\/0-filestore_report\.pdf$/);
+      expect(await fixture.sandbox.readFile(path!)).toEqual(REPORT_PDF);
+    });
   });
 
   describe("tools-guardian:mcp-restore-connected-providers", () => {
@@ -308,21 +351,64 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
-  describe("tools-guardian:call-mcp-inactive-tool", () => {
-    it("tells the model to search first for a tool that is not active", async () => {
+  describe("tools-guardian:call-mcp-connects-provider", () => {
+    it("connects the provider of a tool that is not active, and runs the call", async () => {
       serveCiMcp();
       const fixture = await createEngineFixture({
         engine,
         plugins: [ciPlugin],
       });
+      mockGuardianModel(["allow"]);
       fixture.model.reply(callPipelines, DONE);
 
       await fixture.mention({ text: "Which pipelines?", ts: THREAD_TS });
       await fixture.drain();
 
       expect(toolResults(fixture.model.agentPrompts()[1]!)).toContain(
-        "MCP tool is not active for this turn: mcp__ci__pipelines",
+        "filestore",
       );
+    });
+
+    it("names the provider's tools for a tool that it does not have", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(
+        call("callMcpTool", { tool_name: "mcp__ci__deploy", arguments: {} }),
+        DONE,
+      );
+
+      await fixture.mention({ text: "Deploy filestore.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(toolResults(fixture.model.agentPrompts()[1]!)).toBe(
+        "MCP provider ci has no tool mcp__ci__deploy. Its tools: mcp__ci__pipelines, mcp__ci__report, mcp__ci__rerun.",
+      );
+    });
+
+    it("gives the tool's input schema with an error result", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(
+        call("callMcpTool", { tool_name: "mcp__ci__rerun", arguments: {} }),
+        DONE,
+      );
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      const result = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(result).toContain("Input validation error");
+      expect(result).toContain('Input schema of mcp__ci__rerun: {"');
+      expect(result).toContain('"required":["pipeline"]');
+      expect(reruns).toEqual([]);
     });
   });
 
@@ -764,13 +850,11 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
       const prompts = fixture.model.agentPrompts();
       expect(toolResults(prompts[5]!)).not.toContain("access-");
-      // The provider stays off at Turn start, and searchMcpTools says why.
+      // The provider stays off at Turn start, and both MCP tools say why.
       expect(toolResults(prompts[4]!)).toBe(
         "Docs is not available yet. This app uses a shared Docs account for everyone, and an admin must connect it on the dashboard Admin page.",
       );
-      expect(toolResults(prompts[5]!)).toMatch(
-        /^MCP tool is not active for this turn: mcp__docs-mcp__search\./,
-      );
+      expect(toolResults(prompts[5]!)).toBe(toolResults(prompts[4]!));
       expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE, DONE]);
     });
   });

@@ -99,7 +99,7 @@ describe("web file delivery", () => {
         waitUntil: () => undefined,
       }),
     );
-    const base = `/api/conversations/${encodeURIComponent(conversationId)}`;
+    const base = `/api/threads/${encodeURIComponent(conversationId)}`;
     const headers = { "x-test-viewer": fixture.actor.email };
     const report = await (await app.request(base, { headers })).json();
     const delivered = report.events.filter(

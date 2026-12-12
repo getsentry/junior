@@ -46,7 +46,7 @@ describe("conversation list API summaries", () => {
       const response = await expectSqlBudget(
         () =>
           createJuniorApi({ app: testApp() }).request(
-            "http://localhost/api/conversations",
+            "http://localhost/api/threads",
           ),
         { statements: 14, serialRounds: 2 },
       );
@@ -54,7 +54,7 @@ describe("conversation list API summaries", () => {
       const conversations = new Map(
         threadFeedSchema
           .parse(await response.json())
-          .conversations.map((item) => [item.conversationId, item]),
+          .threads.map((item) => [item.threadId, item]),
       );
 
       expect(conversations.get(summarizedId)).toMatchObject({

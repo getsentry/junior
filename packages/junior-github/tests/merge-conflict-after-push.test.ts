@@ -143,7 +143,7 @@ describe("merge conflict check after Junior's push", () => {
     vi.unstubAllEnvs();
   });
 
-  it("publishes the conflict that Junior's push left, also on a draft, with its stack", async () => {
+  it("publishes the conflict that Junior's push left, with its stack", async () => {
     stacks = () =>
       HttpResponse.json([{ number: 7, pull_requests: [{ number: 946 }] }]);
     await push({ draft: true, sender: BOT });
@@ -194,11 +194,11 @@ describe("merge conflict check after Junior's push", () => {
     expect(conflicts()).toHaveLength(2);
   });
 
-  it("leaves a conflict after a person's push on a draft to the other checks", async () => {
+  it("publishes the conflict after a person's push on a draft", async () => {
     await push({ draft: true, sender: "jane" });
-    expect(await h.cache.get("pulls:getsentry/junior#946")).toMatchObject({
-      mergeable: false,
-    });
-    expect(conflicts()).toEqual([]);
+    expect(conflicts().map((event) => event.identifier)).toEqual([
+      "getsentry/junior#946",
+      "getsentry/junior",
+    ]);
   });
 });

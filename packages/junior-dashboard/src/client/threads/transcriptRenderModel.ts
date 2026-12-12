@@ -52,7 +52,7 @@ export function childCardIds(
   const ids = new Set<string>();
   for (const message of messages) {
     for (const part of message.parts) {
-      if (part.type === "subagent") ids.add(part.childConversationId);
+      if (part.type === "subagent") ids.add(part.childThreadId);
     }
   }
   return ids;

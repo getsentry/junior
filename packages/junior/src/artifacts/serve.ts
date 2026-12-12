@@ -1,7 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
+import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactVersions } from "@/db/schema/artifacts";
+import { readVisibleArtifactPreview } from "./preview";
+import { readArtifactSession } from "./sign-in";
 import type { ArtifactManifest } from "./types";
 import { artifactFileKey } from "./upload";
 
@@ -20,7 +23,8 @@ function notFound(): Response {
   });
 }
 
-async function publishedManifest(
+/** Read the manifest of an artifact's published version. */
+async function readPublishedManifest(
   db: JuniorSqlDatabase,
   slug: string,
 ): Promise<ArtifactManifest | undefined> {
@@ -38,15 +42,69 @@ async function publishedManifest(
 }
 
 /**
- * Serve the published version of one artifact to a signed-in person. `/`
- * is its `index.html`, and its other files serve under
- * `artifactAssetsPath`. An artifact with no published version serves
- * nothing.
+ * Read the manifest of the saved version whose commit starts with
+ * `commitPrefix`, for a viewer who can read the Thread of the artifact's dev
+ * preview. An unpublished artifact stays hidden from everyone else.
+ */
+async function readVersionManifest(
+  app: Pick<AppContext, "config" | "sql">,
+  args: { commitPrefix: string; request: Request; slug: string },
+): Promise<ArtifactManifest | undefined> {
+  const { slug } = args;
+  const host = new URL(args.request.url).host.toLowerCase();
+  const session = readArtifactSession(app, args.request, host);
+  if (!session) {
+    throw new Error("Artifact sign-in let a request through without a session");
+  }
+  if (!(await readVisibleArtifactPreview(app.sql, slug, session.userId))) {
+    return undefined;
+  }
+  const rows = await app.sql
+    .db()
+    .select({ manifest: juniorArtifactVersions.manifest })
+    .from(juniorArtifactVersions)
+    .where(
+      and(
+        eq(juniorArtifactVersions.slug, slug),
+        like(juniorArtifactVersions.commitSha, `${args.commitPrefix}%`),
+      ),
+    )
+    .limit(2);
+  // Two commits with the same prefix name no one version.
+  return rows.length === 1 ? rows[0]!.manifest : undefined;
+}
+
+/**
+ * Read the manifest that an artifact host serves: a saved version on its
+ * version host, else the published version.
+ */
+export async function readHostManifest(
+  app: Pick<AppContext, "config" | "sql">,
+  host: { request: Request; slug: string; version?: string },
+): Promise<ArtifactManifest | undefined> {
+  return host.version
+    ? await readVersionManifest(app, {
+        commitPrefix: host.version,
+        request: host.request,
+        slug: host.slug,
+      })
+    : await readPublishedManifest(app.sql, host.slug);
+}
+
+/**
+ * Serve one version of an artifact to a signed-in person. `/` is its
+ * `index.html`, and its other files serve under `artifactAssetsPath`. With
+ * no manifest, it serves nothing.
  */
 export async function serveArtifact(args: {
-  db: JuniorSqlDatabase;
+  /**
+   * Let the CDN keep the hashed files. Only the published host may: the edge
+   * check in front of the CDN does not cover who may see a saved version.
+   */
+  cdnCache: boolean;
   /** Origin of the dashboard, the only page that may frame the artifact. */
   dashboardOrigin: string;
+  readManifest(): Promise<ArtifactManifest | undefined>;
   request: Request;
   slug: string;
   storage: Pick<AttachmentStorage, "get">;
@@ -62,7 +120,7 @@ export async function serveArtifact(args: {
         ? pathname.slice(assets.length)
         : undefined;
   if (!filePath) return notFound();
-  const manifest = await publishedManifest(args.db, slug);
+  const manifest = await args.readManifest();
   const file =
     manifest && Object.hasOwn(manifest, filePath)
       ? manifest[filePath]
@@ -79,6 +137,9 @@ export async function serveArtifact(args: {
     etag,
     "x-content-type-options": "nosniff",
   });
+  if (args.cdnCache && filePath.startsWith("assets/")) {
+    headers.set("cdn-cache-control", "public, max-age=31536000, immutable");
+  }
   if (request.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers });
   }

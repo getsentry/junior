@@ -113,13 +113,10 @@ function workPreview(work: ImageWork): PreviewImage {
   };
 }
 
-function mediaPreview(
-  conversationId: string,
-  media: ThreadMedia,
-): PreviewImage {
+function mediaPreview(threadId: string, media: ThreadMedia): PreviewImage {
   return {
     filename: media.filename,
-    src: threadAttachmentUrl(conversationId, media.id),
+    src: threadAttachmentUrl(threadId, media.id),
   };
 }
 
@@ -283,7 +280,7 @@ export function InboxImageStrip(props: {
   asks: ReadonlyMap<string, AskPill>;
   /** Lets each ask icon expand the row, as the pill it replaces does. */
   askToggle: AskToggle;
-  conversationId: string;
+  threadId: string;
   main: string | undefined;
   media: ThreadMedia[];
   work: ImageWork[];
@@ -294,7 +291,7 @@ export function InboxImageStrip(props: {
   const mayHaveMore = props.media.length >= FEED_MEDIA_LIMIT;
   const [wantOlder, setWantOlder] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const older = useThreadImages(props.conversationId, mayHaveMore && wantOlder);
+  const older = useThreadImages(props.threadId, mayHaveMore && wantOlder);
   const seen = new Set<string>();
   const images = [...props.media.filter(isImageMedia), ...older.images].filter(
     (media) => {
@@ -310,7 +307,7 @@ export function InboxImageStrip(props: {
   const [shown, setShown] = useState<number>();
   const previews = [
     ...props.work.map(workPreview),
-    ...images.map((media) => mediaPreview(props.conversationId, media)),
+    ...images.map((media) => mediaPreview(props.threadId, media)),
   ];
   const gallery = previews.filter((preview) => !failed.has(preview.src));
   // The viewer needs an image. One that fails while it is open leaves it, and

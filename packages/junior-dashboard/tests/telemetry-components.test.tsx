@@ -60,9 +60,9 @@ function thread(
 ): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -117,7 +117,7 @@ function systemData(): SystemFixture {
       metricDays: [
         {
           cachedInputTokens: 9_000,
-          conversations: 2,
+          threads: 2,
           costUsd: 4.56,
           date: "2026-01-01",
           durationMs: 12_000,
@@ -346,7 +346,7 @@ describe("dashboard canonical-event components", () => {
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="search">
           <TranscriptToolView
-            conversation={thread([], { conversationId: "slack:C1:123" })}
+            conversation={thread([], { threadId: "slack:C1:123" })}
             part={{
               id: "tool-1",
               input: { query: "regression" },
@@ -370,7 +370,7 @@ describe("dashboard canonical-event components", () => {
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="">
           <TranscriptToolView
-            conversation={thread([], { conversationId: "slack:C1:123" })}
+            conversation={thread([], { threadId: "slack:C1:123" })}
             part={{
               id: "tool-1",
               name: "webSearch",
@@ -406,7 +406,7 @@ describe("dashboard canonical-event components", () => {
                 join: () => {},
               },
               conversation: undefined,
-              conversationId: "conversation-1",
+              threadId: "conversation-1",
               detail: undefined,
               eventLogOpen: true,
               pending: {
@@ -434,11 +434,11 @@ describe("dashboard canonical-event components", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(html).toContain('title="Back to conversation"');
+    expect(html).toContain('title="Back to thread"');
     expect(html).toMatch(/aria-current="page"[^>]*>Event log</);
     expect(html).not.toContain('aria-label="Search transcript"');
-    expect(html).toContain('aria-label="Conversation details"');
-    expect(html).toContain('aria-label="Conversation menu"');
+    expect(html).toContain('aria-label="Thread details"');
+    expect(html).toContain('aria-label="Thread menu"');
     // Archive and the view switch wait in the closed menu.
     expect(html).not.toContain('aria-label="Archive"');
   });
@@ -522,7 +522,7 @@ describe("dashboard canonical-event components", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "internal:span-review",
+          childThreadId: "internal:span-review",
           childKind: "task",
           subagentKind: "advisor",
           title: "Review the spans",
@@ -1061,17 +1061,11 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain('alt="chart.png"');
     expect(html).toContain("notes.txt");
     expect(html).toContain("text/plain · 42 B");
-    expect(html).toContain(
-      "/api/conversations/conversation-1/attachments/att-1",
-    );
+    expect(html).toContain("/api/threads/conversation-1/attachments/att-1");
     // A text file opens a preview. Other files download.
     expect(html).toContain('aria-haspopup="dialog"');
-    expect(html).not.toContain(
-      "/api/conversations/conversation-1/attachments/att-2",
-    );
-    expect(html).toContain(
-      "/api/conversations/conversation-1/attachments/att-3",
-    );
+    expect(html).not.toContain("/api/threads/conversation-1/attachments/att-2");
+    expect(html).toContain("/api/threads/conversation-1/attachments/att-3");
   });
 
   it("keeps recalled memory context collapsed on its user message", () => {
@@ -1250,7 +1244,7 @@ describe("dashboard canonical-event components", () => {
         type: "subagent",
         startedSeq: 0,
         startedAt: "2026-01-01T00:00:00.000Z",
-        childConversationId: "child-1",
+        childThreadId: "child-1",
         childKind: "task",
         subagentKind: "advisor",
         status: "running",
@@ -1262,7 +1256,7 @@ describe("dashboard canonical-event components", () => {
           type: "subagent",
           startedSeq: 0,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: outcome,
@@ -1293,7 +1287,7 @@ describe("dashboard canonical-event components", () => {
                 type: "subagent",
                 startedSeq: 0,
                 startedAt: "2026-01-01T00:00:00.000Z",
-                childConversationId: "child-1",
+                childThreadId: "child-1",
                 childKind: "task",
                 subagentKind: "advisor",
                 status: "running",
@@ -1315,14 +1309,14 @@ describe("dashboard canonical-event components", () => {
       activityDays: [
         {
           active: 0,
-          conversations: 0,
+          threads: 0,
           date: "2026-01-01",
           durationMs: 0,
           failed: 0,
         },
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           costUsd: 0.42,
           date: "2026-01-02",
           durationMs: 1_200,
@@ -1334,23 +1328,23 @@ describe("dashboard canonical-event components", () => {
       locations: [
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           durationMs: 1_200,
           failed: 0,
           label: "#proj-alpha",
         },
         {
           active: 0,
-          conversations: 1,
+          threads: 1,
           durationMs: 400,
           failed: 0,
           label: "#proj-beta",
         },
       ],
-      recentConversations: [
+      recentThreads: [
         {
           kind: "thread",
-          conversationId: "slack:C1:123",
+          threadId: "slack:C1:123",
           cumulativeDurationMs: 1_200,
           displayTitle: "Incident triage",
           isParticipant: false,
@@ -1375,14 +1369,14 @@ describe("dashboard canonical-event components", () => {
       surfaces: [
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           durationMs: 1_200,
           failed: 0,
-          label: "Conversation",
+          label: "Thread",
         },
         {
           active: 0,
-          conversations: 1,
+          threads: 1,
           durationMs: 400,
           failed: 0,
           label: "API",
@@ -1391,7 +1385,7 @@ describe("dashboard canonical-event components", () => {
       totals: {
         active: 0,
         activeDays: 1,
-        conversations: 2,
+        threads: 2,
         durationMs: 1_200,
         failed: 0,
       },
@@ -1414,20 +1408,20 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("$0.42");
     expect(html).toContain("30d");
     expect(html).not.toContain("Incident triage");
-    expect(html).toContain("Daily Assistant conversation activity");
+    expect(html).toContain("Daily Assistant thread activity");
     expect(html).toContain("52 weeks");
     expect(html).toContain(">Jan<");
     expect(html).toContain(">Less<");
     expect(html).toContain(">More<");
     const activityStart = html.indexOf(
-      'aria-label="Daily Assistant conversation activity"',
+      'aria-label="Daily Assistant thread activity"',
     );
     expect(
       html
         .slice(
           activityStart,
           html.indexOf(
-            'aria-label="2026-01-01: 0 conversations, 0ms, $0.00 spend, 0 tokens"',
+            'aria-label="2026-01-01: 0 threads, 0ms, $0.00 spend, 0 tokens"',
           ),
         )
         .match(
@@ -1453,15 +1447,15 @@ describe("dashboard canonical-event components", () => {
       activityDays: [
         {
           date: "2026-01-05",
-          privateConversations: 3,
-          publicConversations: 6,
+          privateThreads: 3,
+          publicThreads: 6,
         },
       ],
       generatedAt: "2026-01-05T00:00:00.000Z",
       locations: [
         {
           active: 1,
-          conversations: 4,
+          threads: 4,
           durationMs: 12_000,
           failed: 1,
           firstSeenAt: "2026-01-01T00:00:00.000Z",
@@ -1476,7 +1470,7 @@ describe("dashboard canonical-event components", () => {
       ],
       privateActivity: {
         active: 0,
-        conversations: 3,
+        threads: 3,
         durationMs: 2_000,
         failed: 0,
         label: "Private activity",
@@ -1493,7 +1487,7 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("Location telemetry refresh failed");
     expect(html).toContain("#proj-alpha");
     expect(html).toContain("Private activity");
-    expect(html).toContain("Conversations: ");
+    expect(html).toContain("Threads: ");
   });
 
   it("renders Location detail actors without recent conversations through stale data", () => {
@@ -1504,13 +1498,13 @@ describe("dashboard canonical-event components", () => {
         {
           active: 0,
           actor: { email: "avery@example.com", fullName: "Avery" },
-          conversations: 1,
+          threads: 1,
           durationMs: 1_000,
           failed: 0,
           label: "avery@example.com",
         },
       ],
-      conversations: 1,
+      threads: 1,
       durationMs: 1_000,
       failed: 0,
       firstSeenAt: "2026-01-01T00:00:00.000Z",
@@ -1521,10 +1515,10 @@ describe("dashboard canonical-event components", () => {
       lastSeenAt: "2026-01-05T00:00:00.000Z",
       provider: "slack",
       providerDestinationId: "C1",
-      recentConversations: [
+      recentThreads: [
         {
           kind: "thread",
-          conversationId: "slack:C1:100",
+          threadId: "slack:C1:100",
           cumulativeDurationMs: 1_000,
           displayTitle: "Investigate checkout",
           isParticipant: false,
@@ -1552,7 +1546,7 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("Location telemetry refresh failed");
     expect(html).toContain("avery@example.com");
     expect(html).not.toContain("Investigate checkout");
-    expect(html).not.toContain("Recent conversations");
+    expect(html).not.toContain("Recent threads");
   });
 
   it("keeps plugin loading, failure, and stale data states distinct", () => {
@@ -1618,7 +1612,7 @@ describe("dashboard canonical-event components", () => {
 
     const systemHtml = renderSystemPage("/system", data);
     expect(systemHtml).not.toContain("Usage over time");
-    expect(systemHtml).toContain("Conversation activity");
+    expect(systemHtml).toContain("Thread activity");
     expect(systemHtml).toContain("Missing data in 1 of 1");
     expect(systemHtml).toContain("Input cache");
     expect(systemHtml).toContain("Model spend");
@@ -1900,7 +1894,7 @@ describe("dashboard canonical-event components", () => {
       <ContributionGrid
         days={[
           {
-            conversations: 1,
+            threads: 1,
             costUsd: 0.42,
             date: "2026-01-01",
             durationMs: 0,
@@ -1911,7 +1905,7 @@ describe("dashboard canonical-event components", () => {
     );
 
     expect(html).toContain(
-      'aria-label="2026-01-01: 1 conversations, unknown, $0.42 spend, 1.2k tokens"',
+      'aria-label="2026-01-01: 1 threads, unknown, $0.42 spend, 1.2k tokens"',
     );
     expect(html).toContain("spend");
     expect(html).toContain("$0.42");
@@ -1921,7 +1915,7 @@ describe("dashboard canonical-event components", () => {
   it("renders cached canonical conversation detail through decoded routing", () => {
     const summary: ThreadSummaryReport = {
       kind: "thread",
-      conversationId: "slack:C1:123",
+      threadId: "slack:C1:123",
       cumulativeDurationMs: 1_000,
       displayTitle: "Cached conversation",
       isParticipant: false,
@@ -1942,23 +1936,23 @@ describe("dashboard canonical-event components", () => {
         }),
       ],
       {
-        conversationId: summary.conversationId,
+        threadId: summary.threadId,
         displayTitle: summary.displayTitle,
       },
     );
-    client.setQueryData(threadDetailQueryKey(summary.conversationId), detail);
+    client.setQueryData(threadDetailQueryKey(summary.threadId), detail);
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={["/conversations/slack%3AC1%3A123"]}>
           <Routes>
             <Route
-              path="/conversations/:conversationId"
+              path="/conversations/:threadId"
               element={
                 <ThreadPageWithData
-                  conversationId={summary.conversationId}
+                  threadId={summary.threadId}
                   data={{
                     conversations: {
-                      conversations: [summary],
+                      threads: [summary],
                       generatedAt: "2026-01-01T00:00:01.000Z",
                       source: "conversation_index",
                     },
@@ -1990,7 +1984,7 @@ function threadQueryClient(): QueryClient {
 function ThreadPageWithData(
   props: Omit<Parameters<typeof ThreadPage>[0], "detail">,
 ) {
-  const detail = useThreadData(props.conversationId);
+  const detail = useThreadData(props.threadId);
   return (
     <Toast.Provider>
       <ThreadPage {...props} detail={detail} />
@@ -2002,7 +1996,7 @@ function renderThreadPageWithClient(queryClient: QueryClient): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/conversations/conversation-1"]}>
-        <ThreadPageWithData conversationId="conversation-1" />
+        <ThreadPageWithData threadId="conversation-1" />
       </MemoryRouter>
     </QueryClientProvider>,
   );

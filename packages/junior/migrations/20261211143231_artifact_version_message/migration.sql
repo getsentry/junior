@@ -1,0 +1,1 @@
+ALTER TABLE "junior_artifact_versions" ADD COLUMN "message" text;

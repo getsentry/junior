@@ -91,6 +91,14 @@ export class McpToolError extends Error {
   }
 }
 
+/** Thrown when the provider answers a call with an error result. */
+export class McpToolResultError extends McpToolError {
+  constructor(message: string) {
+    super(message);
+    this.name = "McpToolResultError";
+  }
+}
+
 /**
  * Thrown when a plugin uses only its service account and no Admin has
  * connected it. The model can tell the person to ask an Admin.

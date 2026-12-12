@@ -2,7 +2,7 @@ import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { generateKeyPairSync } from "node:crypto";
 import {
   EgressAuthRequired,
-  type RelatedWorkConversation,
+  type RelatedWorkThread,
   type PluginSandbox,
   type PluginStoredTokens,
   type SandboxPrepareHookContext,
@@ -34,6 +34,7 @@ import { gitHubRepositoryResource } from "../src/events/repository";
 import type { GitHubDb } from "../src/db/database";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
+import { memoryCache } from "./plugin-harness";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -409,7 +410,7 @@ async function grantForEgress(input: {
 function githubToolsContext(input?: {
   actor?: TestActor;
   conversationId?: string;
-  conversationLink?: string;
+  threadLink?: string;
   egressFetch?: (request: {
     operation: string;
     provider: string;
@@ -419,7 +420,7 @@ function githubToolsContext(input?: {
   findRelated?: (search: {
     query: string;
     repository?: string;
-  }) => RelatedWorkConversation[];
+  }) => RelatedWorkThread[];
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"];
   findLinkedHandle?: ToolRegistrationHookContext["users"]["findLinkedHandle"];
   replaceSlackMentions?: ToolRegistrationHookContext["users"]["replaceSlackMentions"];
@@ -437,6 +438,7 @@ function githubToolsContext(input?: {
     request: Request;
   }> = [];
   return {
+    cache: memoryCache(),
     codeChanges: dbFixture.codeIndex.codeChanges,
     db,
     log: pluginLog,
@@ -448,8 +450,8 @@ function githubToolsContext(input?: {
       if (!actor || actor.platform === "system") return undefined;
       return { kind: "person", actor, ...(await input?.resolveActor?.()) };
     },
-    conversationId,
-    conversations: {
+    threadId: conversationId,
+    threads: {
       async findRelated(search: { query: string; repository?: string }) {
         return input?.findRelated?.(search) ?? [];
       },
@@ -464,8 +466,8 @@ function githubToolsContext(input?: {
       conversationId,
     },
     embedder: {},
-    ...(input?.conversationLink
-      ? { conversationLink: { url: input.conversationLink } }
+    ...(input?.threadLink
+      ? { threadLink: { url: input.threadLink } }
       : undefined),
     egress: {
       async fetch(request: {
@@ -739,11 +741,6 @@ describe("github plugin", () => {
       "pull_request.comment.created": {
         guidance: expect.stringContaining(
           "exact repo, pull_request, comment_id, and comment_kind from Verified details",
-        ),
-      },
-      "pull_request.review_comment.created": {
-        guidance: expect.stringContaining(
-          "github_resolvePullRequestReviewThread",
         ),
       },
       "deployment.failed": { reach: "all" },
@@ -1343,7 +1340,7 @@ describe("github plugin", () => {
     process.env["SENTRY_ORG_SLUG"] = "acme";
     const ctx = githubToolsContext({
       conversationId: "slack:C123:1712345.0001",
-      conversationLink: "https://junior.example.com/conversations/session",
+      threadLink: "https://junior.example.com/conversations/session",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1832,6 +1829,62 @@ Conversation: \`local:test:old-conversation\`
     });
   });
 
+  it("publishes a sandbox image in the pull request body", async () => {
+    const published: Uint8Array[] = [];
+    const ctx = {
+      ...githubToolsContext({
+        actor: {
+          fullName: "David Cramer",
+          platform: "slack",
+          teamId: "T1",
+          userId: "U1",
+        },
+        egressFetch: async () =>
+          new Response(
+            JSON.stringify({
+              number: 692,
+              html_url: "https://github.com/getsentry/junior/pull/692",
+            }),
+            { status: 201 },
+          ),
+      }),
+      publicImages: {
+        async publishImage({ body }: { body: Uint8Array }) {
+          published.push(body);
+          return { url: "https://junior.test/public/files/shot.png" };
+        },
+        async unpublishImage() {},
+      },
+      sandbox: {
+        readFile: async (path: string) =>
+          path === "/tmp/shot.png" ? new Uint8Array([1]) : null,
+      },
+    };
+    const tool = bindPluginTool(
+      githubPlugin().hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    );
+
+    await tool?.execute?.(
+      {
+        repo: "getsentry/junior",
+        title: "Typed PR",
+        head: "feature",
+        base: "main",
+        body: "![shot](/tmp/shot.png)",
+      },
+      { toolCallId: "call-create-pull-request-image" },
+    );
+
+    expect(published).toEqual([new Uint8Array([1])]);
+    const request = ctx.egressRequests()[0]?.request;
+    await expect(request?.json()).resolves.toMatchObject({
+      body: expect.stringMatching(
+        /^!\[shot\]\(https:\/\/junior\.test\/public\/files\/shot\.png\)/,
+      ),
+    });
+  });
+
   it("records a new pull request for this Conversation, so its upkeep counts before the webhook", async () => {
     const conversationId = "slack:C123:1712345.0771";
     const ctx = githubToolsContext({
@@ -1875,14 +1928,14 @@ Conversation: \`local:test:old-conversation\`
     // Core matches a call's code change against these records.
     await expect(
       dbFixture.codeIndex.codeChanges.list({
-        conversationIds: [conversationId],
+        threadIds: [conversationId],
         repository: { name: "getsentry/junior", numbers: [7701] },
       }),
     ).resolves.toHaveLength(1);
   });
 
   it("tells the agent about related work in the repository of the pull request", async () => {
-    const related: RelatedWorkConversation = {
+    const related: RelatedWorkThread = {
       code_changes: [
         {
           ref: "getsentry/related-work#9001",
@@ -2018,6 +2071,7 @@ Conversation: \`local:test:old-conversation\`
         title: "Typed PR",
         head: "feature",
         base: "main",
+        draft: false,
       },
       { toolCallId: "call-create-pull-request-subscribe" },
     );
@@ -2135,6 +2189,7 @@ Conversation: \`local:test:old-conversation\`
         title: "Typed PR",
         head: "feature",
         base: "main",
+        draft: false,
       },
       { toolCallId: "call-create-pull-request-default-watch" },
     );
@@ -2260,6 +2315,19 @@ Conversation: \`local:test:old-conversation\`
   ])(
     "assigns pull requests to $name and mentions them in attribution",
     async (requester) => {
+      process.env["GITHUB_APP_ID"] = "123";
+      process.env["GITHUB_INSTALLATION_ID"] = "456";
+      process.env["GITHUB_APP_PRIVATE_KEY"] = generateKeyPairSync("rsa", {
+        modulusLength: 2048,
+      })
+        .privateKey.export({ type: "pkcs8", format: "pem" })
+        .toString();
+      mockGitHubInstallationApi();
+      mswServer.use(
+        http.get("https://api.github.com/repos/getsentry/junior", () =>
+          HttpResponse.json({ default_branch: "trunk" }),
+        ),
+      );
       const ctx = githubToolsContext({
         ...requester,
         egressFetch: async ({ operation }) =>
@@ -2283,13 +2351,12 @@ Conversation: \`local:test:old-conversation\`
           repo: "getsentry/junior",
           title: "Typed PR",
           head: "dcramer/gh-660-pr-create",
-          base: "main",
           body: "PR body",
-          draft: true,
         },
         { toolCallId: "call-create-identity-pull-request" },
       );
 
+      // With no draft or base, the tool opens a draft on the default branch.
       // A draft gets no review request until it is ready for review.
       expect(ctx.egressRequests()).toHaveLength(2);
       const assignment = ctx.egressRequests()[1];
@@ -2306,7 +2373,9 @@ Conversation: \`local:test:old-conversation\`
       });
       const request = ctx.egressRequests()[0];
       await expect(request?.request.json()).resolves.toMatchObject({
+        base: "trunk",
         body: "PR body\n\n<!-- junior-request-attribution:start -->\nvia @dcramer_sentry.\n<!-- junior-request-attribution:end -->",
+        draft: true,
       });
     },
   );
@@ -2377,6 +2446,7 @@ Conversation: \`local:test:old-conversation\`
         title: "Typed PR",
         head: "feature",
         base: "main",
+        draft: false,
         ...named,
       },
       { toolCallId: "call-create-pull-request-reviewers" },
@@ -2947,6 +3017,7 @@ via **Pat Requester**.
         title: "Typed PR",
         head: "dcramer/gh-660-pr-create",
         base: "main",
+        draft: false,
       };
 
       await expect(

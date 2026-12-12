@@ -7,7 +7,7 @@
  */
 import type {
   EventPublisher,
-  PluginConversationWatches,
+  PluginThreadWatches,
   PluginLogger,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -29,7 +29,7 @@ import {
 
 /**
  * Resume merge conflict fixes of one open Junior pull request, and start a
- * fix when it is not a draft and GitHub does not say that it can merge.
+ * fix when GitHub does not say that it can merge.
  * Safe to repeat for one item: the event key names the item, so a retry publishes no second fix.
  */
 export async function resumeGitHubConflictFixes(args: {
@@ -47,7 +47,7 @@ export async function resumeGitHubConflictFixes(args: {
   /** The Watch that Junior makes for its pull requests, if the app has one. */
   subscription: GitHubPullRequestSubscriptionConfig | undefined;
   /** Watches of the item's Conversation. */
-  watches: PluginConversationWatches;
+  watches: PluginThreadWatches;
 }): Promise<void> {
   const t = juniorGitHubPullRequests;
   const pullRequest = eq(t.pullRequestId, args.pullRequestId);
@@ -59,15 +59,9 @@ export async function resumeGitHubConflictFixes(args: {
   const loaded = gitHubPullRequestMergeSchema.parse(
     await args.loadPullRequest(args.ref),
   );
-  // A draft gets no fix, as in the policy. A Resume that starts no fix
-  // saves nothing, so the next conflict asks again (`gitHubConflictAsks`).
-  if (
-    loaded.state !== "open" ||
-    loaded.mergeable === true ||
-    loaded.draft === true
-  ) {
-    return;
-  }
+  // A Resume that starts no fix saves nothing, so the next conflict asks
+  // again (`gitHubConflictAsks`).
+  if (loaded.state !== "open" || loaded.mergeable === true) return;
   const events = gitHubMergeConflictEvents({
     ...args.ref,
     conflict: {

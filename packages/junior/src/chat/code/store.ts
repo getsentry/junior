@@ -117,7 +117,7 @@ export async function recordCodeChange(
     closedAt: change.closedAt ?? null,
     conversationIds: withAddedValues(
       juniorCodeChanges.conversationIds,
-      change.conversationIds,
+      change.threadIds,
     ),
     mergedAt: change.mergedAt ?? null,
     number: change.number,
@@ -131,7 +131,7 @@ export async function recordCodeChange(
     .insert(juniorCodeChanges)
     .values({
       ...values,
-      conversationIds: change.conversationIds,
+      conversationIds: change.threadIds,
       id: randomUUID(),
       provider,
       providerId: change.providerId,
@@ -177,15 +177,15 @@ export async function recordCodeChangeActivity(
 export async function associateCodeChangeThreads(
   db: JuniorDatabase,
   provider: string,
-  input: { conversationIds: string[]; providerId: string },
+  input: { threadIds: string[]; providerId: string },
 ): Promise<void> {
-  if (input.conversationIds.length === 0) return;
+  if (input.threadIds.length === 0) return;
   await db
     .update(juniorCodeChanges)
     .set({
       conversationIds: withAddedValues(
         juniorCodeChanges.conversationIds,
-        input.conversationIds,
+        input.threadIds,
       ),
     })
     .where(
@@ -248,8 +248,8 @@ export async function listCodeChanges(
     .where(
       and(
         eq(changes.provider, provider),
-        filter.conversationIds
-          ? arrayOverlaps(changes.conversationIds, filter.conversationIds)
+        filter.threadIds
+          ? arrayOverlaps(changes.conversationIds, filter.threadIds)
           : undefined,
         filter.providerIds
           ? inArray(changes.providerId, filter.providerIds)
@@ -269,7 +269,7 @@ export async function listCodeChanges(
     .orderBy(changes.updatedAt, changes.id);
   return rows.map((row) => ({
     closedAt: row.closedAt ?? undefined,
-    conversationIds: row.conversationIds,
+    threadIds: row.conversationIds,
     mergedAt: row.mergedAt ?? undefined,
     number: row.number,
     providerId: row.providerId,

@@ -24,7 +24,7 @@ function routePattern(matches: RouteMatch[]): string {
 /**
  * Render `<Route>` children like `<Routes>`, and name the open pageload or
  * navigation span after the route pattern that matched, such as
- * `/conversations/:conversationId`. Lazy pages show `fallback` while their
+ * `/conversations/:threadId`. Lazy pages show `fallback` while their
  * code loads, and a page that fails shows an error until the path changes.
  */
 export function TracedRoutes(props: {

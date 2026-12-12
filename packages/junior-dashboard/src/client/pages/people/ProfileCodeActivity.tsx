@@ -67,7 +67,7 @@ export function ProfileCodeActivity(props: {
           value={medianMergeTime(summary.medianMergeTimeMs)}
         />
         <StatCard
-          detail="Conversation cost for changes opened in the last 30 days"
+          detail="Thread cost for changes opened in the last 30 days"
           icon={Coins}
           label="Cost"
           value={costUsd(summary.costUsd)}

@@ -115,7 +115,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/auto-archive.test.ts",
-        "line": 612,
+        "line": 598,
         "name": "keeps a conversation whose tree needs a person",
         "path": "engine-neutral"
       },
@@ -315,7 +315,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-tools.test.ts",
-        "line": 241,
+        "line": 243,
         "name": "wakes the child, not its parent, when the child's timer fires",
         "path": "switchable"
       }
@@ -368,7 +368,7 @@
       "packages/junior/src/chat/todos/store.ts:492 (stopped results from both engines)"
     ],
     "entryPoints": [
-      "POST /api/conversations/:id/stop",
+      "POST /api/threads/:id/stop",
       "stopAgent",
       "a change of JUNIOR_TURN_ENGINE"
     ],
@@ -471,9 +471,9 @@
     "id": "agent-teams:child-turn-tool-list",
     "domain": "agent-teams",
     "area": "child turn rules",
-    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, and no reply. A root, a Thread, and a child agent list the same tools, so a fork sends its parent's tool list; a child has noReply and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
+    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked. Every Turn lists the same tools, so a fork sends its parent's tool list; a child has reply, noReply, and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
     "sources": [
-      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, THREAD_TOOLS",
+      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, LISTED_TURN_TOOLS",
       "src/chat/tool-support/create-tools.ts:TURN_TOOL_LIMITS, INBOX_LIMIT",
       "design/agent-teams.md one-toolset, ordinary-conversation"
     ],
@@ -482,7 +482,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -743,25 +743,25 @@
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists the tools of a root, except joinConversation, leaveConversation, and reportBlocked, with its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) in the model tool list; a person's Turn and a Watch Turn list the same tools.",
+    "behavior": "A Lead's Turn lists the tools of a root, with joinConversation, leaveConversation, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
-      "src/threads/kind-behavior.ts:LEAD_DIRECT_TOOLS, LEAD",
+      "src/threads/kind-behavior.ts:LEAD, LISTED_TURN_TOOLS",
       "design/lead.md Rules Tools \"The Lead lists the same tools as a root\"",
       "packages/junior/src/chat/tool-support/registry.ts:coreToolSlots",
-      "packages/junior/src/threads/kind-behavior.ts:promptModeTurnTools"
+      "packages/junior/src/threads/kind-behavior.ts:LISTED_TURN_TOOLS"
     ],
     "entryPoints": ["Lead Turn", "createTools"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 402,
+        "line": 387,
         "name": "sends a Lead the tools of a root",
         "path": "main-only"
       }
     ],
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the steering tools and the sandbox and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the agent, catalog, sandbox, and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -812,7 +812,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/list-agents-search.test.ts",
-        "line": 527,
+        "line": 524,
         "name": "finds a linked resource by its reference or link, also after its repository is renamed",
         "path": "main-only"
       },
@@ -1031,7 +1031,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 238,
+        "line": 237,
         "name": "leaves a message that the root sends after a late stop as a note on the child",
         "path": "switchable"
       }
@@ -1139,7 +1139,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-tools.test.ts",
-        "line": 265,
+        "line": 267,
         "name": "lists a child's Watch to its parent and lets the parent stop it",
         "path": "switchable"
       }
@@ -1202,14 +1202,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 304,
+        "line": 303,
         "name": "runs a parent's message to a Thread after the person's running Turn, in a Turn of its own",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 349,
+        "line": 348,
         "name": "ends a person's sign-in pause in a Thread when the parent's message arrives",
         "path": "switchable"
       }
@@ -1378,7 +1378,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/archive.test.ts",
-        "line": 144,
+        "line": 138,
         "name": "archives a Conversation and its children for everyone",
         "path": "engine-neutral"
       }
@@ -2488,7 +2488,7 @@
     "sources": [
       "src/chat/task-execution/thread-turn.ts:createThreadTurnWorker (visibility, destination)",
       "src/threads/kind-behavior.ts:copiesRootVisibility",
-      "packages/docs/src/content/docs/concepts/conversations.md:70"
+      "packages/docs/src/content/docs/concepts/threads.md:70"
     ],
     "entryPoints": ["child Turn"],
     "mainCases": [
@@ -2596,7 +2596,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 195,
+        "line": 194,
         "name": "refuses a spawn after a late stop of the root's Turn",
         "path": "switchable"
       }
@@ -2715,7 +2715,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 402,
+        "line": 401,
         "name": "does not run a grandchild's message that a tree stop skipped once new work ends the stop",
         "path": "switchable"
       }
@@ -3358,7 +3358,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-turn-work.test.ts",
-        "line": 663,
+        "line": 660,
         "name": "delivers a resumed event from the Conversation Location",
         "path": "main-only"
       },
@@ -3648,7 +3648,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-turn-work.test.ts",
-        "line": 488,
+        "line": 485,
         "name": "runs and resumes a event with a local Destination",
         "path": "main-only"
       }
@@ -3904,7 +3904,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 440,
+        "line": 438,
         "name": "runs the session tasks of a Turn that ends after a flip",
         "path": "switchable"
       }
@@ -3924,7 +3924,7 @@
       "packages/junior/src/threads/event-lexemes.ts:86 (the search index reads only SEARCHABLE_EVENT_TYPES, thread-events/search-watermark.ts:15)"
     ],
     "entryPoints": [
-      "GET /api/conversations/:id/events",
+      "GET /api/threads/:id/events",
       "searchConversationEvents",
       "a change of JUNIOR_TURN_ENGINE"
     ],
@@ -3932,7 +3932,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 495,
+        "line": 493,
         "name": "reads the old engine's step facts on the new engine",
         "path": "switchable"
       }
@@ -3974,14 +3974,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/kept-system-prompt.test.ts",
-        "line": 41,
+        "line": 116,
         "name": "keeps the first request's system prompt while the cache is warm",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 468,
+        "line": 466,
         "name": "keeps the old engine's system prompt on the new engine's next Turn",
         "path": "switchable"
       }
@@ -4016,7 +4016,7 @@
     "behavior": "Conversation status reads `working` while input waits or a Turn runs, `failed` after its latest Turn fails, and `done` again after a later Turn succeeds.",
     "sources": [
       "packages/junior/src/threads/sql/stored-status.ts:eventStatus (turn_failed sets failed)",
-      "packages/docs/.../concepts/conversations.md Status table"
+      "packages/docs/.../concepts/threads.md Status table"
     ],
     "entryPoints": ["dashboard, MCP get-conversation, API", "dashboard", "MCP"],
     "mainCases": [
@@ -4230,7 +4230,7 @@
     ],
     "note": "Main throws AssistantMessageDeliveryError from the message_end listener, so the agent asks the model nothing more; a refusal fails the Turn with delivery_failed and posts main's failure notice, and the undrained steer runs as a new Turn. Core records the refusal and its notice when the row fails (src/delivery/reply-failed.ts), and the host fails the Turn before its next step takes inputs (src/turn-steps/step-delivery.ts), so the steer is returned and placed in a new Turn; the compat labels write main's turn_failed delivery_failed, and no second notice is sent (src/turn-steps/failure-notice.ts getsFailureNotice). Intended difference, decided by the Lead: on a retryable failure, core retries delivering the same row, for up to five tries (src/delivery/deliver.ts), while the Turn goes on, and the Turn fails this way only once the row fails; main instead re-runs the step from its last safe boundary once (src/chat/agent/resume.ts:383-470), and fails on a second failure. Core does not re-run the step, because a re-run costs a model request and can repeat tool side effects.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. On a retryable mid-Turn send failure, core retries the same outbox row while the Turn goes on, and main re-runs the step. A re-run costs a model request and can repeat tool side effects."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "delivery:reply-input-during-final-reply",
@@ -4313,8 +4313,8 @@
       "#host-limit",
       "#worker-killed",
       "packages/junior/src/chat/task-execution/worker.ts",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
+      "packages/docs/.../concepts/threads/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
     ],
     "entryPoints": ["Slack mention", "web message", "dashboard composer"],
     "mainCases": [
@@ -4393,7 +4393,7 @@
     "sources": [
       "packages/junior/src/chat/services/assistant-reply.ts:decideReply",
       "packages/junior/src/core/turn/replies.ts:assistantReplyText",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
     ],
     "entryPoints": ["any Turn"],
     "mainCases": [
@@ -4416,7 +4416,7 @@
       "packages/junior/src/chat/slack/assistant-thread/status.ts:createSlackAdapterAssistantStatusSession",
       "packages/junior/src/chat/providers/slack/turn.ts (status.update / status.clear)",
       "packages/junior/src/chat/runtime/report-progress.ts",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Progress updates are status, not final replies.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Progress updates are status, not final replies.\""
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [
@@ -4594,14 +4594,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 306,
+        "line": 327,
         "name": "shows no processing reaction while the Turn waits for a sign-in, and adds it again on resume",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 328,
+        "line": 349,
         "name": "completes the processing reaction while a restored provider's sign-in parks a Turn before its prompt",
         "path": "switchable"
       }
@@ -4780,7 +4780,7 @@
       "packages/junior/src/chat/slack/reply.ts:resolveSlackReplyTarget",
       "packages/junior/src/chat/providers/slack/turn.ts:createSlackTurn (replyTarget)",
       "design/slack.md Intent: \"Junior answers in the Slack thread of the request\"",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"Completed replies return to the original destination.\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"Completed replies return to the original destination.\""
     ],
     "entryPoints": ["Slack mention / thread message"],
     "mainCases": [
@@ -4958,9 +4958,9 @@
         "path": "core-only"
       }
     ],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply (decided on delivery:slack-reply-retryable-failure-retried). Several Destinations: the intended difference above.",
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply (decided on delivery:slack-reply-retryable-failure-retried). Several Destinations: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another.",
     "coreFlag": "intended-difference",
-    "decision": "Pending sign-off by Thomas Jiang: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another. Keep core's?"
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "delivery:slack-reply-outbound-normalization",
@@ -5054,7 +5054,7 @@
       "packages/junior/src/chat/providers/slack/turn.ts (RetryableDeliveryError)",
       "packages/junior/src/chat/agent/resume.ts",
       "packages/junior/src/delivery/deliver.ts (MAX_DELIVERY_ATTEMPTS=5, retryDelayMs cap 60s)",
-      "packages/docs/.../concepts/conversations/execution-model.md: \"delivery fails and can be retried\""
+      "packages/docs/.../concepts/threads/execution-model.md: \"delivery fails and can be retried\""
     ],
     "entryPoints": ["any Slack reply"],
     "mainCases": [
@@ -5219,7 +5219,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 320,
+        "line": 323,
         "name": "keeps the reply to a dashboard message in a Slack thread off Slack",
         "path": "switchable"
       }
@@ -5835,7 +5835,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 189,
+        "line": 186,
         "name": "closes an action item for every assignee on the first submit",
         "path": "main-only"
       },
@@ -5967,21 +5967,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 103,
+        "line": 104,
         "name": "connects a CIMD client and lists only the signed-in user's Conversations",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 331,
+        "line": 398,
         "name": "rejects a personal token and a token for a domain that is no longer allowed",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 457,
+        "line": 524,
         "name": "shows the requested scopes and lists only their tools",
         "path": "engine-neutral"
       },
@@ -5999,12 +5999,12 @@
     "id": "intake:mcp-create-conversation",
     "domain": "intake",
     "area": "mcp",
-    "behavior": "MCP createConversation starts a private Conversation by default with the user's first message, dedupes a retry by idempotency key, and returns the unread pending messages and a cursor.",
+    "behavior": "MCP createThread starts a private Conversation by default with the user's first message, dedupes a retry by idempotency key, and returns the unread pending messages and a cursor.",
     "sources": [
       "packages/junior/src/api/mcp/tools/create-thread.ts",
       "packages/junior/src/api/mcp/thread.ts:readMcpPendingWorkAfterSend"
     ],
-    "entryPoints": ["MCP tool createConversation"],
+    "entryPoints": ["MCP tool createThread"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -6533,35 +6533,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 183,
+        "line": 184,
         "name": "moves a public dashboard conversation into the thread of the shared link",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 246,
+        "line": 247,
         "name": "moves a conversation here when the Run that holds it ends",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 328,
+        "line": 329,
         "name": "tells the clicker when the thread was taken while the move waited",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 364,
+        "line": 365,
         "name": "moves only one of two conversations that race for the same thread",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 409,
+        "line": 410,
         "name": "lets someone outside a public conversation move it",
         "path": "engine-neutral"
       },
@@ -6588,7 +6588,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 423,
+        "line": 424,
         "name": "shows nothing for a private conversation and refuses a forged click",
         "path": "engine-neutral"
       }
@@ -6864,7 +6864,7 @@
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage",
       "packages/junior/src/turn-steps/ingress.ts:slackFacts",
       "design/slack.md Intent: 'A user talks to Junior in Slack, in a DM or by a mention in a channel.'",
-      "packages/docs/src/content/docs/concepts/conversations.md 'Mention Junior to start work in a channel thread.'"
+      "packages/docs/src/content/docs/concepts/threads.md 'Mention Junior to start work in a channel thread.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack app_mention/message"],
     "mainCases": [
@@ -7141,7 +7141,7 @@
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
       "packages/junior/src/chat/task-execution/state.ts:upgradedPendingMessage (a pending twin with files replaces one without)",
       "packages/junior/src/turn-steps/input-redelivery.ts:keepFilesOfDuplicateInput (core adds the files to an unclaimed payload with none)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7218,7 +7218,7 @@
       "packages/junior/src/threads/compat__web-message-saved.ts:20 (either engine saved it)"
     ],
     "entryPoints": [
-      "POST /api/conversations/:id/messages",
+      "POST /api/threads/:id/messages",
       "a change of JUNIOR_TURN_ENGINE"
     ],
     "mainCases": [
@@ -7260,7 +7260,7 @@
     "behavior": "A Slack input's Source visibility follows the channel type: a public channel is public, and a private channel or DM is private. A missing type is private.",
     "sources": [
       "packages/junior/src/turn-steps/ingress.ts:slackFacts (threadVisibilityFromSlackChannelType ?? \"private\")",
-      "packages/docs/src/content/docs/concepts/conversations.md 'missing visibility is treated as private'"
+      "packages/docs/src/content/docs/concepts/threads.md 'missing visibility is treated as private'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7323,7 +7323,7 @@
     "area": "slack-routing",
     "behavior": "A message in a Slack thread goes to the Conversation that owns the thread, such as a dispatch or a moved dashboard Conversation. A first mention in an unowned thread claims the thread for its new Conversation, so later replies do not split.",
     "sources": [
-      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveSlackConversationId (findSlackThreadOwnerId, claimProviderConversation)"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveThreadIdForSlackThread (findSlackThreadOwnerId, claimProviderConversation)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -7511,21 +7511,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 566,
+        "line": 569,
         "name": "delivers a due timer once",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 584,
+        "line": 587,
         "name": "delivers it once after its first queue send fails",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 605,
+        "line": 608,
         "name": "runs a timer on a root whose last Turn failed",
         "path": "switchable"
       }
@@ -7693,12 +7693,12 @@
       "packages/junior/src/threads/create.ts:actorFromViewer",
       "packages/junior/src/turn-steps/ingress.ts:webFacts"
     ],
-    "entryPoints": ["POST /api/conversations[/:id/messages]"],
+    "entryPoints": ["POST /api/threads[/:id/messages]"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/messages.test.ts",
-        "line": 115,
+        "line": 113,
         "name": "does not link a Slack root Actor to a person who posts from the dashboard",
         "path": "engine-neutral"
       },
@@ -7722,12 +7722,12 @@
       "packages/junior/src/threads/sql/actor-identity.ts:resolveThreadActorIdentityId",
       "packages/junior/src/threads/work-owner.ts:resolveWorkOwner"
     ],
-    "entryPoints": ["Slack app_mention", "GET /api/conversations/:id"],
+    "entryPoints": ["Slack app_mention", "GET /api/threads/:id"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/messages.test.ts",
-        "line": 115,
+        "line": 113,
         "name": "does not link a Slack root Actor to a person who posts from the dashboard",
         "path": "engine-neutral"
       }
@@ -7743,7 +7743,7 @@
       "packages/junior/src/threads/web-input.ts:appendAndEnqueueWebMessage (!text && !uploads -> error)",
       "packages/junior/src/turn-steps/input-payload.ts (text min(1))"
     ],
-    "entryPoints": ["POST /api/conversations[/:id/messages]"],
+    "entryPoints": ["POST /api/threads[/:id/messages]"],
     "mainCases": [],
     "note": "Core runs an attachment-only web message since getsentry/junior#5020."
   },
@@ -7751,13 +7751,13 @@
     "id": "intake:web-create-conversation",
     "domain": "intake",
     "area": "web-api",
-    "behavior": "A signed-in viewer's POST /api/conversations creates a root Conversation (public by default, or private, with an optional title) and sends the first message as that viewer. That message starts a Turn.",
+    "behavior": "A signed-in viewer's POST /api/threads creates a root Conversation (public by default, or private, with an optional title) and sends the first message as that viewer. That message starts a Turn.",
     "sources": [
       "packages/junior/src/threads/create.ts:createThreadForViewer",
       "packages/junior/src/threads/web-input.ts:createAndEnqueueThread",
       ".agents/skills/verify-junior/features/composer.md#send-inline"
     ],
-    "entryPoints": ["POST /api/conversations"],
+    "entryPoints": ["POST /api/threads"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -7781,7 +7781,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity test checks on both engines that POST /api/conversations creates a private root with its title, a public one by default, and runs the first message as one Turn. A Space start stays main-only."
+    "note": "The parity test checks on both engines that POST /api/threads creates a private root with its title, a public one by default, and runs the first message as one Turn. A Space start stays main-only."
   },
   {
     "id": "intake:web-empty-message-refused",
@@ -7792,7 +7792,7 @@
       "packages/junior/src/threads/web-input.ts:buildWebInboundMessage ('Web Message must not be empty')",
       "packages/junior/src/threads/schema/create.ts (message trim max 32000)"
     ],
-    "entryPoints": ["POST /api/conversations[/:id/messages]"],
+    "entryPoints": ["POST /api/threads[/:id/messages]"],
     "mainCases": [],
     "note": "Whitespace fails the body schema's refine (src/threads/schema/create.ts), so the API answers 400 \"Invalid request body.\" before any store, on both engines. The parity test checks that no Conversation and no model request follow."
   },
@@ -7806,9 +7806,9 @@
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (duplicate)"
     ],
     "entryPoints": [
-      "POST /api/conversations",
-      "POST /api/conversations/:id/messages",
-      "MCP createConversation/sendMessage"
+      "POST /api/threads",
+      "POST /api/threads/:id/messages",
+      "MCP createThread/sendMessage"
     ],
     "mainCases": [
       {
@@ -7838,8 +7838,8 @@
       "packages/junior/src/turn-steps/compat__message-id.ts:compat__personMessageId ('inbox:<inputId>')"
     ],
     "entryPoints": [
-      "POST /api/conversations[/:id/messages]",
-      "MCP sendMessage/createConversation"
+      "POST /api/threads[/:id/messages]",
+      "MCP sendMessage/createThread"
     ],
     "mainCases": [
       {
@@ -7862,7 +7862,7 @@
       "packages/junior/src/threads/web-input.ts:acceptsWebMessages",
       ".agents/skills/verify-junior/features/composer.md#read-only"
     ],
-    "entryPoints": ["POST /api/conversations/:id/messages"],
+    "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -7882,7 +7882,7 @@
     "sources": [
       "packages/junior/src/threads/routes.ts POST /:conversationId/messages ('A dashboard message steers the running Turn, like a Slack mention.')"
     ],
-    "entryPoints": ["POST /api/conversations/:id/messages"],
+    "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [
       {
         "kind": "eval",
@@ -7911,7 +7911,7 @@
       "packages/junior/src/threads/create.ts:appendThreadMessageForViewer applyAccepted",
       ".agents/skills/verify-junior/features/inbox.md#waiting"
     ],
-    "entryPoints": ["POST /api/conversations/:id/messages"],
+    "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [
       {
         "kind": "eval",
@@ -7930,14 +7930,14 @@
     "behavior": "A web input's Source takes its Conversation's privacy. A child with no stored privacy is private, because its parent's task can carry the root's private content.",
     "sources": [
       "packages/junior/src/turn-steps/ingress.ts:webVisibility",
-      "packages/docs/src/content/docs/concepts/conversations.md Visibility"
+      "packages/docs/src/content/docs/concepts/threads.md Visibility"
     ],
-    "entryPoints": ["POST /api/conversations[/:id/messages]"],
+    "entryPoints": ["POST /api/threads[/:id/messages]"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/messages.test.ts",
-        "line": 229,
+        "line": 227,
         "name": "gives a core input the privacy of its dashboard conversation",
         "path": "switchable"
       },
@@ -7956,7 +7956,7 @@
         "path": "main-only"
       }
     ],
-    "note": "The parity test in tests/integration/parity/intake-web.test.ts checks on both engines that a web root's message takes its Conversation's privacy and that a message to a public root's Thread is private, through the memory write tools that a private Source disables."
+    "note": "The parity test in tests/integration/parity/intake-web.test.ts checks on both engines that a web root's message takes its Conversation's privacy and that a message to a public root's Thread takes the Thread's stored public privacy, through the memory write tools that a private Source disables."
   },
   {
     "id": "intake:web-space-start",
@@ -7967,7 +7967,7 @@
       "packages/junior/src/threads/create.ts:createThreadForViewer (requireSpaceForWork, getSpaceRoot)",
       "design/spaces.md"
     ],
-    "entryPoints": ["POST /api/conversations spaceId"],
+    "entryPoints": ["POST /api/threads spaceId"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -8004,7 +8004,7 @@
       "packages/junior/src/turn-steps/ingress.ts:webFacts (destination: null)",
       "packages/junior/src/core/turn/outbox.ts:recordReplies (no outbox row without a Destination)"
     ],
-    "entryPoints": ["POST /api/conversations/:id/messages"],
+    "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -8044,7 +8044,7 @@
     "entryPoints": [
       "POST /api/attachment-uploads",
       "PUT /api/attachment-uploads/:id",
-      "POST /api/conversations[/:id/messages] uploadIds"
+      "POST /api/threads[/:id/messages] uploadIds"
     ],
     "mainCases": [
       {
@@ -8468,7 +8468,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/cache-warming.test.ts",
-        "line": 187,
+        "line": 201,
         "name": "lets an admin turn warming back on after the breaker opens",
         "path": "engine-neutral"
       }
@@ -8900,20 +8900,6 @@
     "note": "Parity case: parity/cut-off-output.test.ts:69 (a child's model request fails with a 400; the parent's agent-result carries the provider's error body on both engines). Main passes reply.diagnostics.errorMessage ?? reply.text as failureText (src/chat/task-execution/thread-turn.ts:846), with errorMessage from the last assistant message (src/chat/services/turn-result.ts:193-197). Core stores the failed reply's error text as a failed_reply_error step fact (src/core/turn/advance.ts:735) and compat__failedTurnUpdate (src/turn-steps/compat__turn-failure.ts:48) passes it, or the failed_reply text, as the failure text."
   },
   {
-    "id": "model-prompt:disabled-tools-block",
-    "domain": "model-prompt",
-    "area": "turn-context",
-    "behavior": "Tools that stay in the cached tool list but cannot run in this Turn are named in <disabled-tools>, grouped by reason, on a new prompt only.",
-    "sources": [
-      "packages/junior/src/chat/prompt.ts:buildDisabledToolsSection",
-      "packages/junior/src/chat/agent/prompt.ts:assemblePrompt (disabledTools only when loadsTurnContext)",
-      "design/tools.md Gaps: \"A tool that cannot work in a Turn stays in the tool list. The model learns only from a separate note\""
-    ],
-    "entryPoints": ["Thread Turn sent by an agent", "Automation run Turn"],
-    "mainCases": [],
-    "note": "Core's Turn context (src/turn-steps/turn-context.ts) gives main's buildTurnContextPrompt the disabled tools of the step's tool plan (src/turn-steps/tool-plan.ts), on a new prompt only. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\" (the Turn context lists the disabled plugin tool)."
-  },
-  {
     "id": "model-prompt:discarded-retry-usage-counted",
     "domain": "model-prompt",
     "area": "usage",
@@ -9066,7 +9052,7 @@
     ],
     "note": "Main saves the prompt before the model call (src/chat/agent/index.ts:1432-1446), and a stop does not undo it. Core saves it in a lease-checked commit before the model call; a stop that lands before the save blocks it, and the input drops. The parity test checks on both engines that the next Turn gets the input of a Turn stopped during its model call. Intended difference (turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn): core aborts the stopped model request and its tools, while main finishes the step first.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. A stop during a model step aborts core's model request and the step's tools, and the step writes nothing. Main finishes the step and runs its tool calls after the stop. A stop must actually stop."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "model-prompt:failed-turn-note",
@@ -9685,14 +9671,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       },
@@ -10266,7 +10252,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction.test.ts",
-        "line": 425,
+        "line": 427,
         "name": "blocks the next provider request when hard-limit compaction fails",
         "path": "main-only"
       }
@@ -10314,14 +10300,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10403,7 +10389,7 @@
     "id": "model-prompt:turn-context-block",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "A new prompt carries one <turn-context> user message before the input, with a header that points at <context-trust>, and sections in fixed order: plugin-context, conversation-notes, disabled-tools, user-customization, asker-timezone, turn-input, then (bootstrap only) context, runtime, channel-details; it is left out when every section is empty.",
+    "behavior": "A new prompt carries one <turn-context> user message before the input, with a header that points at <context-trust>, and sections in fixed order: plugin-context, conversation-notes, user-customization, asker-timezone, turn-input, then (bootstrap only) context, runtime, channel-details; it is left out when every section is empty.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildTurnContextPrompt, TURN_CONTEXT_HEADER",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt",
@@ -10419,7 +10405,27 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (disabled-tools, asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here. Parity case: parity/model-prompt-context.test.ts:52, with shared asserts on both engines."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here. Parity case: parity/model-prompt-context.test.ts:52, with shared asserts on both engines."
+  },
+  {
+    "id": "model-prompt:mentioned-people",
+    "domain": "model-prompt",
+    "area": "plugin-context",
+    "behavior": "A request that mentions people as <@U…> gets the name of each one that a stored Identity knows in its Turn context. People that Junior does not know are left out, and no Slack lookup runs.",
+    "sources": [
+      "packages/junior/src/chat/mentioned-people/registration.ts:mentionedPeopleRegistration (userPrompt hook)"
+    ],
+    "entryPoints": ["any Turn whose request mentions a person"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mentioned-people.test.ts",
+        "line": 13,
+        "name": "names each mentioned person that Junior knows, and leaves out the rest",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/mentioned-people.test.ts:13, with shared asserts on both engines. A dashboard message mentions a person that a Slack Turn stored and one that no Identity knows."
   },
   {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
@@ -10481,14 +10487,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10933,7 +10939,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/auto-archive.test.ts",
-        "line": 612,
+        "line": 598,
         "name": "keeps a conversation whose tree needs a person",
         "path": "engine-neutral",
         "note": "Reads item, To-do and read rows."
@@ -11749,7 +11755,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 417,
+        "line": 414,
         "name": "completes a run that answers with `noReply`, with no post",
         "path": "switchable"
       }
@@ -12195,7 +12201,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-tools.test.ts",
-        "line": 222,
+        "line": 220,
         "name": "lists each installed skill in the skill input of createAutomation",
         "path": "switchable"
       }
@@ -12458,7 +12464,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 189,
+        "line": 186,
         "name": "closes an action item for every assignee on the first submit",
         "path": "main-only"
       },
@@ -12500,7 +12506,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 189,
+        "line": 186,
         "name": "closes an action item for every assignee on the first submit",
         "path": "main-only"
       }
@@ -12601,7 +12607,7 @@
     "sources": [
       "packages/junior/src/inbox/tools/ask-user-question.ts:publishWaiting",
       "packages/junior/src/inbox/waiting.ts:listWaitingThreads",
-      "packages/docs/src/content/docs/concepts/conversations.md:28 '`needs_input` | It waits on a person: an open action Inbox item that it added'"
+      "packages/docs/src/content/docs/concepts/threads.md:28 '`needs_input` | It waits on a person: an open action Inbox item that it added'"
     ],
     "entryPoints": ["askUserQuestion tool", "dashboard status/tree state"],
     "mainCases": [
@@ -12724,7 +12730,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -12847,7 +12853,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 189,
+        "line": 186,
         "name": "closes an action item for every assignee on the first submit",
         "path": "engine-neutral",
         "note": "Close, 409, and counts are item-row state written by the API, before any Turn."
@@ -13257,28 +13263,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4518,
+        "line": 4521,
         "name": "skips memories that the replayed history already holds",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4634,
+        "line": 4638,
         "name": "admits only candidates whose rerank score clears the threshold",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4787,
+        "line": 4794,
         "name": "continues without recalled context when reranking fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4833,
+        "line": 4841,
         "name": "skips recall when no person wrote text for the Turn",
         "path": "main-only"
       },
@@ -13316,7 +13322,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 5022,
+        "line": 5032,
         "name": "returns the original memory for idempotent create retries",
         "path": "main-only"
       },
@@ -14206,7 +14212,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 881,
+        "line": 883,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14259,7 +14265,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/routing.eval.ts",
-        "line": 50,
+        "line": 51,
         "name": "auto-selects an available skill when contextually relevant",
         "path": "switchable"
       },
@@ -14273,7 +14279,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 267,
+        "line": 316,
         "name": "returns the skill's name, description, sandbox paths and instructions",
         "path": "switchable"
       }
@@ -14328,7 +14334,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1939,
+        "line": 1945,
         "name": "aborts bash commands when the agent turn is cancelled",
         "path": "main-only"
       },
@@ -14363,21 +14369,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1835,
+        "line": 1841,
         "name": "runs bash commands through a noninteractive shell",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1866,
+        "line": 1872,
         "name": "runs bash in an explicit workspace cwd",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 2305,
+        "line": 2311,
         "name": "runs bash calls at the same time, and gives a signal to each call that ran when egress recorded it",
         "path": "main-only"
       }
@@ -14398,7 +14404,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1892,
+        "line": 1898,
         "name": "applies a host timeout to bash commands when the model omits one",
         "path": "main-only"
       }
@@ -14432,7 +14438,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 488,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       }
@@ -14503,12 +14509,12 @@
     "engineNeutral": true
   },
   {
-    "id": "tools-guardian:call-mcp-inactive-tool",
+    "id": "tools-guardian:call-mcp-connects-provider",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "callMcpTool with a tool that is not active this Turn fails with 'MCP tool is not active for this turn: <name>' and says to call searchMcpTools (with the provider) and retry.",
+    "behavior": "callMcpTool connects the configured provider that its tool name names when it is not active, and runs the call. An unknown tool name fails with the tool names of its provider, and an error result for arguments that break the tool's input schema carries that schema.",
     "sources": [
-      "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:missingToolMessage"
+      "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:activateNamedProvider, missingToolMessage"
     ],
     "entryPoints": ["callMcpTool"],
     "mainCases": []
@@ -14930,7 +14936,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 598,
+        "line": 604,
         "name": "creates a preview URL and keeps the ports that are already exposed",
         "path": "main-only"
       },
@@ -15136,7 +15142,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 551,
+        "line": 553,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15158,7 +15164,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 460,
+        "line": 546,
         "name": "starts the count again after a sign-in wait",
         "path": "switchable"
       }
@@ -15188,7 +15194,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -15199,9 +15205,10 @@
     "id": "tools-guardian:dollar-invoke-loads-skill",
     "domain": "tools-guardian",
     "area": "skills",
-    "behavior": "A person's message with $name (or older /name at start or after a space) makes the model call loadSkill for that skill in the same Turn, up to six skills per message.",
+    "behavior": "A person's message with $name (or older /name at start or after a space), or an Automation in skill mode, makes the runtime load that skill before the first step and give its loadSkill result in an <invoked-skill> part after the input, up to six skills per message. The skill counts as loaded, so a manual-only one stays loadable.",
     "sources": [
       "packages/junior/src/chat/skills.ts:parseSkillInvocations (MAX_INVOKED_SKILLS=6)",
+      "packages/junior/src/chat/skill-load.ts:renderInvokedSkill",
       "packages/junior/src/chat/skill-references.ts:skillReferences",
       ".agents/skills/verify-junior/features/skills.md#dollar-invoke",
       ".agents/skills/verify-junior/features/skills.md#slash-legacy",
@@ -15213,11 +15220,11 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/routing.eval.ts",
         "line": 27,
-        "name": "loads a user-callable skill when the user explicitly names it",
+        "name": "follows a user-callable skill that the user names, without loading it again",
         "path": "switchable"
       }
     ],
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that $name in the person's message makes a manual-only skill loadable in that Turn. That the model calls loadSkill on its own is model behavior, left to evals; the older /name form is not checked. Parity case: parity/skills.test.ts:250, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that $name in the person's message gives the skill in an <invoked-skill> part once, and keeps a manual-only skill loadable in that Turn and later Turns; parity/automation-run.test.ts checks the skill-mode Automation run. That the model follows the skill without calling loadSkill for it is model behavior, left to evals; the older /name form is not checked. Parity case: parity/skills.test.ts:250, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:egress-tool-routing-denial",
@@ -15282,7 +15289,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 2105,
+        "line": 2111,
         "name": "configures lazy user actor auth for sandbox egress",
         "path": "main-only",
         "note": "asserts export SENTRY_AUTH_TOKEN='host_managed_credential' at line 2160"
@@ -15301,14 +15308,14 @@
     "id": "tools-guardian:execute-tool-bad-arguments",
     "domain": "tools-guardian",
     "area": "tool-catalog",
-    "behavior": "executeTool arguments that do not match the catalog tool's schema, or that are not an object, fail with a tool input error that names the bad path; the tool does not run.",
+    "behavior": "executeTool or Code Mode script arguments that do not match the tool's schema fail with a tool input error that names the bad path and the tool's expected arguments; executeTool arguments that are not an object fail too. The tool does not run.",
     "sources": [
       "packages/junior/src/chat/tool-support/catalog-tool-call.ts:prepareCatalogToolCall",
       "packages/junior/src/chat/tool-support/dispatcher-envelope.ts:nestedArgumentsErrorMap"
     ],
-    "entryPoints": ["executeTool"],
+    "entryPoints": ["executeTool", "codemode"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool arguments that miss the catalog tool's schema, or that are not an object, fail with main's tool input error. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments. Parity case: parity/tool-catalog.test.ts:74, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool and Code Mode script arguments that miss the tool's schema fail with main's tool input error and the tool's expected arguments, and that executeTool arguments that are not an object fail. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments. Parity case: parity/tool-catalog.test.ts:74, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:execute-tool-runs-catalog",
@@ -15397,7 +15404,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 488,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       },
@@ -15698,14 +15705,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3271,
+        "line": 3287,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3309,
+        "line": 3325,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }
@@ -15972,7 +15979,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 93,
+        "line": 87,
         "name": "when a GitHub review names a manual-only skill, do not load it",
         "path": "switchable"
       }
@@ -16093,20 +16100,20 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 199,
+        "line": 220,
         "name": "parks the Turn again when the provider rejects its grant during a call",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 240,
+        "line": 261,
         "name": "gives the sign-in wait only to the call whose provider needs it",
         "path": "switchable"
       }
     ],
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. After the sign-in, core replays the waited call with its auth gate's \"call this tool again to keep waiting\" result, and main replays the call's original result. The intended rows tools-guardian:mcp-auth-newer-request and tools-guardian:mcp-pending-provider-not-restored depend on it: the text tells the woken Turn to call the tool again and answer the newest request.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "The parity cases check on both engines that a sign-in parks the Turn, the approval resumes it with its context once, and the answer uses the provider's result; a grant revoked during a call parks it again. Intended difference: the resumed prompt replays the waited searchMcpTools call with main's original result on main, and with the auth gate's wait text on core (src/turn-steps/auth-gate.ts)."
   },
   {
@@ -16184,7 +16191,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 520,
+        "line": 541,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
@@ -16206,7 +16213,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 739,
+        "line": 825,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -16239,7 +16246,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 95,
+        "line": 136,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
@@ -16330,15 +16337,15 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 93,
+        "line": 87,
         "name": "when a GitHub review names a manual-only skill, do not load it",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 144,
-        "name": "when an automation runs a manual-only skill, load it and follow it with its context",
+        "line": 138,
+        "name": "when an automation runs a manual-only skill, follow it with its context",
         "path": "switchable"
       }
     ],
@@ -16602,7 +16609,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 798,
+        "line": 800,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -17029,7 +17036,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 653,
+        "line": 655,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17043,7 +17050,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 657,
+        "line": 743,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17065,7 +17072,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 657,
+        "line": 743,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17086,7 +17093,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 763,
+        "line": 765,
         "name": "runs reviewed tools and sandbox bash in parallel",
         "path": "main-only"
       },
@@ -17113,7 +17120,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 467,
+        "line": 441,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17569,7 +17576,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/routing.eval.ts",
-        "line": 84,
+        "line": 85,
         "name": "when a deploy adds a skill after the first turn, load it in a later turn",
         "path": "switchable"
       },
@@ -17823,7 +17830,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 695,
+        "line": 697,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }
@@ -17930,7 +17937,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines in tool-list.test.ts: the <disabled-tools> block of a Slack person Turn, a child agent's Turn and a web Turn, with each reason. Customization, subscription and Space-move limits by sender stay main-only. Parity case: parity/tool-list.test.ts:47, with shared asserts on both engines."
+    "note": "Covered on both engines in tool-list.test.ts: the calls that a Slack person Turn, a child agent's Turn and a web Turn make to their disabled tools fail with each reason. Customization, subscription and Space-move limits by sender stay main-only. Parity case: parity/tool-list.test.ts:47, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:two-manual-skills",
@@ -17946,7 +17953,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 63,
+        "line": 61,
         "name": "when one message invokes two manual-only skills, use both",
         "path": "switchable"
       }
@@ -17988,21 +17995,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 855,
+        "line": 876,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 878,
+        "line": 899,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 896,
+        "line": 917,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -18258,7 +18265,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 694,
+        "line": 715,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -18282,14 +18289,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 776,
+        "line": 797,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 795,
+        "line": 816,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
@@ -18414,7 +18421,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 98,
+        "line": 90,
         "name": "shows input that waits for its Turn as active to MCP and the dashboard",
         "path": "switchable"
       }
@@ -18626,7 +18633,7 @@
       "packages/junior/src/threads/routes.ts:285-291 ('A dashboard message steers the running Turn', delivery 'interrupt')",
       "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain"
     ],
-    "entryPoints": ["POST /api/conversations/:id/messages"],
+    "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [
       {
         "kind": "eval",
@@ -18696,7 +18703,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 123,
+        "line": 122,
         "name": "ends the running Turn at its next step with no reply",
         "path": "switchable"
       }
@@ -18704,7 +18711,7 @@
     "mergedIds": ["turn-lifecycle:stop-ends-running-turn"],
     "note": "Covered on both engines in dashboard-stop.test.ts through the dashboard stop. MCP stopThread runs the same operation; ACP cancel is not exercised. Both engines end the Turn cancelled with no reply and no second model request, but they differ inside the step: core's lease check aborts the running model request and its tools (src/core/turn/lease-watch.ts:whileLeased), so the Turn has no tool rows; main finishes the step and runs its systemTime call after the stop, and only then sees the stop.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. A stop during a model step aborts core's model request and the step's tools, and the step writes nothing. Main finishes the step and runs its tool calls after the stop. A stop must actually stop."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "turn-lifecycle:dashboard-other-participant-waits",
@@ -18714,7 +18721,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain ('Steered messages from another participant stay pending and start their own Turn next')"
     ],
-    "entryPoints": ["POST /api/conversations/:id/messages"],
+    "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [],
     "note": "Covered on both engines in dashboard-steering.test.ts. Core superseded the running Turn for another person's web interrupt; as decided, core now saves a web interrupt as the new steer delivery (src/core/turn/place.ts assignTurn), which joins only its group's running Turn and otherwise waits. Transcript order now matches main: a queued Turn is not claimed while an earlier Turn of its Conversation has ended and its Turn-ended work is not done (src/core/turn/state.ts endWorkPending), so the reply and the end event come before the next Turn's input. The work's last try writes main's turn_failed delivery_failed, as main ends a Turn whose reply did not post (src/chat/providers/slack/turn.ts:900-912); turn-delivery.test.ts covers it, and turn-sweep.test.ts covers a lost Turn-ended message. For an Automation run, the same work adds the run's answer to the outbox and sends it before it writes main's end (turn-automation-run.test.ts). That last try fails the Turn's replies that are still pending (src/delivery/abandon-replies.ts), recorded as refused with no notice, so none posts after the next Turn's input and the next prompt leaves them out, as main never records a reply that it did not post; turn-delivery.test.ts covers it on core, and delivery-refused-reply.test.ts covers the prompt on both engines. Limit: the try waits for each stream's sender lock, a Postgres transaction lock, so a send in flight settles first; a post that a sender's process handed to Slack just before it died can still land late. Parity case: parity/dashboard-steering.test.ts:175, with shared asserts on both engines.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
@@ -18728,7 +18735,7 @@
       "packages/junior/src/threads/viewer-stop.ts:stopThreadTurnForViewer/viewerWebMessages",
       ".agents/skills/verify-junior/features/composer.md#stop"
     ],
-    "entryPoints": ["POST /api/conversations/:id/stop"],
+    "entryPoints": ["POST /api/threads/:id/stop"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -18812,7 +18819,7 @@
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
       "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md ('Duplicate inbound events should resolve to the same work')"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
     "mainCases": [
@@ -19274,7 +19281,7 @@
     ],
     "coreFlag": "intended-difference",
     "proof": "main-only",
-    "decision": "Marked 2026-12-06 (Lead): intended difference. Core's sweep recovers the lost wake, so the person gets the Turn's reply and no error notice.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "Main's case drives main's old runtime. On the webhook path both engines recover a failed wake send with no notice (turn-lifecycle:heartbeat-requeues-stranded-input)."
   },
   {
@@ -19588,7 +19595,7 @@
     "proof": "main-only",
     "note": "Main-only mechanism (src/chat/task-execution/state.ts:recordThreadRetry drops all pending input). Core: a wake that comes again takes over a Turn whose invocation died mid-step, and after its last attempt the Turn fails attempts_exhausted; it moves only inputs that came after its last claim, which wait for a new Turn (src/core/turn/advance.ts:runNextStep, takeUnreadInputs).",
     "coreFlag": "intended-difference",
-    "decision": "Marked 2026-12-06 (Lead): intended difference. Core has no slices. A Turn that runs out of attempts fails alone, and later input still gets its own Turn."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "turn-lifecycle:mcp-send-defer-default",
@@ -19661,7 +19668,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-turn-work.test.ts",
-        "line": 765,
+        "line": 762,
         "name": "keeps dashboard input in Junior without abandoning a Slack auth pause",
         "path": "main-only"
       }
@@ -19832,14 +19839,14 @@
     ],
     "entryPoints": [
       "Slack agent_session_stopped",
-      "POST /api/conversations/:id/stop",
+      "POST /api/threads/:id/stop",
       "a change of JUNIOR_TURN_ENGINE"
     ],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 212,
+        "line": 210,
         "name": "ends the old engine's Turn on a stop that reaches the new engine",
         "path": "switchable"
       }
@@ -19856,15 +19863,15 @@
       "packages/junior/src/threads/compat__cancel-pending.ts:34 (cancel drops both)"
     ],
     "entryPoints": [
-      "GET /api/conversations/:id/queued-messages",
-      "DELETE /api/conversations/:id/queued-messages",
+      "GET /api/threads/:id/queued-messages",
+      "DELETE /api/threads/:id/queued-messages",
       "a change of JUNIOR_TURN_ENGINE"
     ],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 350,
+        "line": 348,
         "name": "lists and cancels the messages that wait on both sides of a flip",
         "path": "switchable"
       }
@@ -19877,7 +19884,7 @@
     "area": "steering",
     "behavior": "Another person's mention during a multi-step Turn ends that Turn at its next step, and the mention then runs as its own Turn with its author's credentials.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (yieldForSlackInterrupt)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (yieldForSlackInterrupt)",
       "packages/junior/src/chat/task-execution/supersede-turns.ts:supersedeTurnForInput",
       "packages/junior/src/core/turn/schedule.ts:assignTurn (supersede)"
     ],
@@ -19907,7 +19914,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 740,
+        "line": 761,
         "name": "parks a Turn whose last tool call asks for a sign-in while another person's mention replaces it, and answers both",
         "path": "switchable"
       }
@@ -19951,7 +19958,7 @@
     "area": "steering",
     "behavior": "A steered dashboard message stays pending during a Slack Turn, and Events never steer; each waits for its own Turn.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker ('steered messages from other sources ... stay pending')"
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker ('steered messages from other sources ... stay pending')"
     ],
     "entryPoints": ["dashboard steer", "Watch Events"],
     "mainCases": [
@@ -19982,7 +19989,7 @@
       ".agents/skills/verify-junior/features/composer.md#queue"
     ],
     "entryPoints": [
-      "GET /api/conversations/:id/queued-messages",
+      "GET /api/threads/:id/queued-messages",
       "MCP getThread pendingMessages"
     ],
     "mainCases": [
@@ -20011,7 +20018,7 @@
     "behavior": "Waiting person input runs before Event input that reached the mailbox earlier; Events run only when no other input waits.",
     "sources": [
       "packages/junior/src/chat/task-execution/attempt-selection.ts:selectAttemptMessages (nonEventMessages first)",
-      "packages/docs/src/content/docs/concepts/conversations.md:60 ('Other input, such as Events, waits for the current turn to finish')"
+      "packages/docs/src/content/docs/concepts/threads.md:60 ('Other input, such as Events, waits for the current turn to finish')"
     ],
     "entryPoints": ["Watch Events", "Slack mention"],
     "mainCases": [
@@ -20061,14 +20068,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/stop-resume.test.ts",
-        "line": 40,
+        "line": 39,
         "name": "runs the person's next message and a later timer in a stopped thread",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/stop-resume.test.ts",
-        "line": 69,
+        "line": 68,
         "name": "ends the stop of the root's child agents too",
         "path": "switchable"
       }
@@ -20293,9 +20300,9 @@
     "area": "steering",
     "behavior": "A mention from the running Turn's author joins that Turn at its next step, and the transcript keeps it as its own message.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (drainSteeringMessages, canShareTurn)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (drainSteeringMessages, canShareTurn)",
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (mention -> interrupt)",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md:30"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md:30"
     ],
     "entryPoints": ["Slack mention"],
     "mainCases": [
@@ -20611,7 +20618,7 @@
     ],
     "entryPoints": [
       "scheduled auto-archive",
-      "manual archiveConversations",
+      "manual archiveThreads",
       "reports"
     ],
     "mainCases": [
@@ -20758,14 +20765,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 338,
+        "line": 340,
         "name": "is working while a thread message with no mention waits for its reply decision",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 372,
+        "line": 374,
         "name": "is working while a message held during another's decision waits for its own",
         "path": "switchable"
       }
@@ -20800,7 +20807,7 @@
     "behavior": "A Conversation's status is `working` while a Turn is queued or running, and live views keep polling (turnActive) until it ends.",
     "sources": [
       "packages/junior/src/threads/sql/status.ts:threadIsActiveSql/executionIsActive (execution_status pending|running|paused)",
-      "packages/docs/src/content/docs/concepts/conversations.md (status table)",
+      "packages/docs/src/content/docs/concepts/threads.md (status table)",
       "packages/docs/src/content/docs/operate/mcp-server.md:87 ('turnActive is true while a Turn runs or waits to start')"
     ],
     "entryPoints": ["dashboard", "MCP getThread", "feeds"],
@@ -20815,7 +20822,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 78,
+        "line": 70,
         "name": "shows a running Turn as active in the detail and the feed, and not once it ends",
         "path": "switchable"
       }
@@ -20953,7 +20960,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 197,
+        "line": 196,
         "name": "drops all waiting person input, also input sent after the stop time",
         "path": "switchable"
       }
@@ -21058,7 +21065,7 @@
     ],
     "entryPoints": [
       "POST /api/webhooks/slack agent_session_stopped",
-      "POST /api/conversations/:id/stop",
+      "POST /api/threads/:id/stop",
       "MCP stopThread",
       "ACP cancel"
     ],
@@ -21066,14 +21073,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 349,
+        "line": 348,
         "name": "reports no work for a dashboard stop of a Turn that waits for a sign-in, and ends the wait",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 378,
+        "line": 381,
         "name": "posts no stop reply for Slack's stop button while a Turn waits for a sign-in, and ends the wait",
         "path": "switchable"
       }
@@ -21150,7 +21157,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 290,
+        "line": 288,
         "name": "keeps a timer that waits in a Turn of its own at a stop after a flip, as a note for the next person Turn",
         "path": "switchable"
       }
@@ -21303,7 +21310,7 @@
     "entryPoints": ["Slack mention"],
     "mainCases": [],
     "coreFlag": "intended-difference",
-    "decision": "Follows turn-lifecycle:stop-sent-before-received-after (Decided 2026-11-28, Thomas Jiang): core drops that input, so it clears its receipt. Main runs the input, and its receipt settles with the Turn.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "Added with getsentry/junior#4992, which clears the receipts of input that placement drops. parity/slack-receipts.test.ts:334 asserts each engine's side (:349): main runs the late mention and its receipt shows completed; core drops it and clears its receipt."
   },
   {
@@ -21341,7 +21348,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 138,
+        "line": 129,
         "name": "stops showing the Turn as active once the person stops it",
         "path": "switchable"
       },
@@ -21509,14 +21516,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 140,
+        "line": 139,
         "name": "stops each running child agent below a root that a person stops",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop-core.test.ts",
-        "line": 539,
+        "line": 527,
         "name": "stops a child agent that a stop's tree missed, also when its wake then throws",
         "path": "core-only"
       }
@@ -21532,7 +21539,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/worker.ts:processThreadWorkInContext (shouldYield / yieldWork / requestAnotherSlice)",
       ".agents/skills/verify-junior/features/background-work.md#host-limit",
-      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Recovery: 'work exceeds one execution window')"
+      "packages/docs/src/content/docs/concepts/threads/execution-model.md (Recovery: 'work exceeds one execution window')"
     ],
     "entryPoints": ["AGENT_TURN_TIMEOUT_MS", "host request deadline"],
     "mainCases": [
@@ -21754,14 +21761,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 141,
+        "line": 140,
         "name": "ends a first message that a stop drops before its Turn runs as cancelled",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 163,
+        "line": 162,
         "name": "still ends that message as cancelled when the stop's first try fails to save it",
         "path": "switchable"
       },
@@ -21796,7 +21803,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 247,
+        "line": 246,
         "name": "runs a waiting message when the stop fails before it cancels",
         "path": "switchable"
       }
@@ -21817,7 +21824,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 301,
+        "line": 300,
         "name": "gives the stopped message back to a retry of a stop that failed after it saved",
         "path": "switchable"
       }
@@ -21995,7 +22002,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-turn-work.test.ts",
-        "line": 376,
+        "line": 373,
         "name": "resumes a paused dashboard Turn before a deferred event, and compacts it after the yield",
         "path": "main-only"
       }

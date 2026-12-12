@@ -1,4 +1,4 @@
-// The MCP view of one Conversation, as `packages/junior/src/api/mcp/conversation.ts`
+// The MCP view of one Conversation, as `packages/junior/src/api/mcp/thread.ts`
 // maps it, for the mock MCP tools.
 import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
 

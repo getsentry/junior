@@ -134,10 +134,10 @@ export function useLeaveSpace() {
     mutationFn: (space: SpaceReport) =>
       del(
         threadLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/participants/me`,
+        `/api/threads/${encodeURIComponent(space.rootThreadId)}/participants/me`,
       ),
     onSuccess: (_left, space) => {
-      const leadId = space.rootConversationId;
+      const leadId = space.rootThreadId;
       if (space.visibility === "private") {
         queryClient.removeQueries({ queryKey: spaceKey(space.id) });
         queryClient.removeQueries({
@@ -193,13 +193,13 @@ export function useArchiveSpace() {
 }
 
 /** Put one top-level Conversation in a Space, or in none with null. */
-export function useMoveThreadToSpace(conversationId: string) {
+export function useMoveThreadToSpace(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (spaceId: string | null) =>
       patch(
         updateThreadResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+        `/api/threads/${encodeURIComponent(threadId)}`,
         { spaceId },
       ),
     onSuccess: () =>
@@ -208,7 +208,7 @@ export function useMoveThreadToSpace(conversationId: string) {
         // The roll-up of the Space it left and the one it joined.
         invalidateMemberSpaces(queryClient),
         queryClient.invalidateQueries({
-          queryKey: threadDetailQueryKey(conversationId),
+          queryKey: threadDetailQueryKey(threadId),
         }),
       ]),
   });

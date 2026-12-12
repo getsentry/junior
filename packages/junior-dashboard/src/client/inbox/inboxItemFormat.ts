@@ -169,9 +169,9 @@ export function answerLine(
  * puts them on the item.
  */
 export function itemThreadHidden(
-  item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
+  item: Pick<InboxItemPayload, "owner" | "rootThreadId">,
 ): boolean {
-  return item.owner.kind === "conversation" && !item.rootConversationId;
+  return item.owner.kind === "conversation" && !item.rootThreadId;
 }
 
 /**
@@ -179,7 +179,7 @@ export function itemThreadHidden(
  * it, such as an Automation, or when the viewer cannot see it.
  */
 export function itemThreadId(
-  item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
+  item: Pick<InboxItemPayload, "owner" | "rootThreadId">,
 ): string | undefined {
   return item.owner.kind === "conversation" && !itemThreadHidden(item)
     ? item.owner.id
@@ -192,10 +192,7 @@ export function itemThreadId(
  * row, so nothing links to the Conversation.
  */
 export function itemOwnerPath(
-  item: Pick<
-    InboxItemPayload,
-    "id" | "owner" | "rootConversationId" | "status"
-  >,
+  item: Pick<InboxItemPayload, "id" | "owner" | "rootThreadId" | "status">,
   options?: Parameters<typeof threadPath>[1],
 ): string {
   if (item.owner.kind === "automation") return automationPath(item.owner.id);
@@ -208,9 +205,7 @@ export function itemOwnerPath(
 export function itemOwnerLinkLabel(
   item: Pick<InboxItemPayload, "owner">,
 ): string {
-  return item.owner.kind === "automation"
-    ? "Open automation"
-    : "Open conversation";
+  return item.owner.kind === "automation" ? "Open automation" : "Open thread";
 }
 
 /**
@@ -218,7 +213,7 @@ export function itemOwnerLinkLabel(
  * the owner is not a Conversation.
  */
 export function itemStackKey(item: InboxItemPayload): string {
-  return item.rootConversationId ?? `${item.owner.kind}:${item.owner.id}`;
+  return item.rootThreadId ?? `${item.owner.kind}:${item.owner.id}`;
 }
 
 /**
@@ -237,7 +232,7 @@ export type InboxBundle = {
    * The root Conversation whose stack shows the items
    * (`rootThreadId`). Undefined for another owner's stack.
    */
-  conversationId?: string;
+  threadId?: string;
   /** Items in inbox order: questions first, then the oldest. */
   items: InboxItemPayload[];
   /** The item added last, which the collapsed bundle shows. */
@@ -307,7 +302,7 @@ export function inboxBundles(
       ),
     );
     return {
-      conversationId: sorted[0]!.rootConversationId,
+      threadId: sorted[0]!.rootThreadId,
       items: sorted,
       key,
       newest,

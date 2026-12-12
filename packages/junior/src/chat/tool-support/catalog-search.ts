@@ -5,6 +5,7 @@ import {
   bm25Saturation,
 } from "@/search/bm25";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
+import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
 
 export const SEARCH_TOOLS_NAME = "searchTools";
 
@@ -228,6 +229,40 @@ export function summarizeModelVisibleDescription(description: string): string {
     return normalized;
   }
   return `${normalized.slice(0, MODEL_VISIBLE_DESCRIPTION_CAP - 3).trimEnd()}...`;
+}
+
+function callNotes(definition: AnyToolDefinition): string[] {
+  return [
+    ...(definition.promptSnippet?.trim()
+      ? [definition.promptSnippet.trim()]
+      : []),
+    ...(definition.promptGuidelines
+      ?.map((guideline) => guideline.trim())
+      .filter(Boolean) ?? []),
+  ];
+}
+
+/**
+ * Build the model-visible entry of one catalog tool, as `searchTools` and
+ * `loadSkill` return it. Without `schema`, the entry has a `params` preview.
+ */
+export function catalogToolEntry(
+  name: string,
+  definition: AnyToolDefinition,
+  include: { source: boolean; schema: boolean },
+) {
+  const notes = callNotes(definition);
+  return {
+    tool_name: name,
+    description: summarizeModelVisibleDescription(definition.description),
+    ...(include.source && definition.source
+      ? { source: definition.source.id }
+      : undefined),
+    ...(include.schema
+      ? { input_schema: definition.inputSchema }
+      : { params: summarizeInputSchema(definition.inputSchema) }),
+    ...(notes.length > 0 ? { call_notes: notes } : undefined),
+  };
 }
 
 /**
@@ -467,11 +502,14 @@ export interface CatalogSearch {
    * which tool fits. Empty when one tool clearly wins or nothing matched.
    */
   unclearCandidates: string[];
+  /** The tool whose name is the whole query. It is the first match. */
+  exactToolName?: string;
 }
 
 /**
  * Rank the deferred catalog tools that match the query by word match. Says
- * when the word match cannot tell which tool fits, so the model reranks.
+ * when the word match cannot tell which tool fits, so the model reranks. A
+ * query that is a tool's exact name puts that tool first, with no rerank.
  */
 export function searchCatalogTools(
   tools: Record<string, AnyToolDefinition>,
@@ -505,6 +543,23 @@ export function searchCatalogTools(
     namesActionAndObject(documents, searchTerms);
   const minScore = (ranked[0]?.score ?? 0) * MIN_RELATIVE_SCORE;
   const fitting = noFit ? [] : ranked.filter(({ score }) => score >= minScore);
+  // The model already knows the tool and wants its schema. Tools with the
+  // same source prefix score close to it, so the word match is not clear.
+  const exactToolName = documents.find(
+    ({ name }) => name === query.trim(),
+  )?.name;
+  if (exactToolName) {
+    return {
+      matches: [
+        exactToolName,
+        ...fitting
+          .map(({ name }) => name)
+          .filter((name) => name !== exactToolName),
+      ],
+      unclearCandidates: [],
+      exactToolName,
+    };
+  }
   const [best, next] = ranked;
   const clear =
     !noFit &&

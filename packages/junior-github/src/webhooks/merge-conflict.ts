@@ -14,7 +14,7 @@ import type {
   EventPublisher,
   PluginCache,
   PluginCodeChanges,
-  PluginConversationInboxItems,
+  PluginThreadInboxItems,
   PluginLogger,
   PluginState,
   PluginTaskStarter,
@@ -60,7 +60,6 @@ const UNCHECKED_EVENT_TYPES = new Set([
 /** The pull request fields that tell if it has a conflict. */
 export const gitHubPullRequestMergeSchema = z.object({
   base: z.object({ ref: z.string().min(1) }),
-  draft: z.boolean().optional(),
   number: z.number().int().positive().optional(),
   head: z.object({ sha: z.string().min(1) }),
   html_url: z.string().min(1).optional(),
@@ -241,7 +240,7 @@ export async function loadGitHubMergeConflictEvents(args: {
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   /** The body of a `pull_request` webhook. */
   pullRequestPayload?: unknown;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /** Publishes the fix of a marked conflict that a clean read finds. */
   publisher: Pick<EventPublisher, "publish">;
   state: PluginState;
@@ -297,7 +296,6 @@ export async function loadGitHubMergeConflictEvents(args: {
         codeChanges: args.codeChanges,
         conflict,
         db: args.db,
-        draft: loaded.draft === true,
         events: gitHubMergeConflictEvents({ ...ref, conflict }),
         loadHistory: loadConflictHistory,
         log: args.log,

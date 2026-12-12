@@ -33,7 +33,7 @@ export async function createAttachmentUploadForViewer(
   const conversationId = await requireWebMessageThread(
     app,
     viewer,
-    body.conversationId,
+    body.threadId,
     body.idempotencyKey,
   );
   const upload = await createAttachmentUpload({

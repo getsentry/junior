@@ -42,13 +42,13 @@ function pageImages(events: ThreadDetailReport["events"]): ThreadMedia[] {
  * then older pages on `loadMore`, each cursor once. The key sits outside the feed's
  * `["dashboard", "conversations"]` prefix, which only holds feeds.
  */
-export function useThreadImages(conversationId: string, enabled: boolean) {
+export function useThreadImages(threadId: string, enabled: boolean) {
   const query = useInfiniteQuery({
-    queryKey: ["dashboard", "conversation-images", conversationId],
+    queryKey: ["dashboard", "conversation-images", threadId],
     queryFn: async ({ pageParam, signal }) => {
       const page = pageParam
-        ? await readThreadEvents(conversationId, pageParam, signal)
-        : await readThreadData(conversationId, signal);
+        ? await readThreadEvents(threadId, pageParam, signal)
+        : await readThreadData(threadId, signal);
       return {
         images: pageImages(page.events),
         previousCursor: page.previousCursor,

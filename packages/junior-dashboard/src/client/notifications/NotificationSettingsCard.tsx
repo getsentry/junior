@@ -82,9 +82,8 @@ export function NotificationSettingsCard() {
         title="Push notifications"
       />
       <p className="mt-2 mb-0 text-sm text-dashboard-text-muted">
-        Get a notification when {getDashboardAgentName()} replies to a
-        conversation you started here. Slack threads keep using Slack
-        notifications.
+        Get a notification when {getDashboardAgentName()} replies to a thread
+        you started here. Slack threads keep using Slack notifications.
       </p>
       {settingsQuery.isPending ? (
         <NotificationSettingsSkeleton />

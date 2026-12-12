@@ -1,6 +1,6 @@
 {
-  "conversation": {
-    "conversationId": "slack:CQA123:1770003600.000200",
+  "thread": {
+    "threadId": "slack:CQA123:1770003600.000200",
     "title": "Investigate checkout latency",
     "summary": "Checkout p95 rose after payments-v42. The spike links to the slow serializer path, and deployment spans are being compared before a rollback decision.",
     "status": "working",

@@ -50,7 +50,7 @@ const BACK_TO_CODE = {
 
 const TABS = [
   { icon: LayoutDashboard, key: "overview", label: "Overview" },
-  { icon: MessagesSquare, key: "conversations", label: "Conversations" },
+  { icon: MessagesSquare, key: "conversations", label: "Threads" },
   { icon: GitPullRequest, key: "changes", label: "Changes" },
 ] as const;
 
@@ -160,7 +160,7 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
   const [range, setRange] = useState<TimeRangeDays>(30);
   const conversationsQuery = useCodeRepositoryThreadsData(data.repository.id);
   const conversations = buildThreads(
-    conversationsQuery.data?.conversations ?? [],
+    conversationsQuery.data?.threads ?? [],
   ).slice(0, RECENT_ROWS);
   const changes = data.changes.slice(0, RECENT_ROWS);
   return (
@@ -169,7 +169,7 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
       <CodeSummaryCards summary={data.summary} />
       <div className="grid gap-3 lg:grid-cols-2">
         <RepositorySection
-          title="Recent conversations"
+          title="Recent threads"
           viewAllTo={codeRepositoryPath(data.repository.id, "conversations")}
         >
           {conversations.length > 0 ? (
@@ -187,12 +187,12 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
             <div className="p-4">
               <EmptyTelemetry>
                 {conversationsQuery.error
-                  ? "Conversations are unavailable. Try refreshing the dashboard."
-                  : "No conversations are linked to this repository yet."}
+                  ? "Threads are unavailable. Try refreshing the dashboard."
+                  : "No threads are linked to this repository yet."}
               </EmptyTelemetry>
             </div>
           ) : (
-            <RepositoryRowsLoading label="Loading conversations" />
+            <RepositoryRowsLoading label="Loading threads" />
           )}
         </RepositorySection>
         <RepositorySection

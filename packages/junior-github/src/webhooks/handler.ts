@@ -4,9 +4,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type {
   PluginCache,
   PluginCodeChanges,
-  PluginConversationAnnotations,
-  PluginConversationChanges,
-  PluginConversationInboxItems,
+  PluginThreadAnnotations,
+  PluginThreadChanges,
+  PluginThreadInboxItems,
   PluginLogger,
   PluginRoute,
   EventInput,
@@ -35,6 +35,7 @@ import {
 } from "./pull-request-outcome.js";
 import { normalizeGitHubPullRequestActivity } from "./pull-request-activity.js";
 import {
+  isCommitCheckEvent,
   loadCheckSuiteFacts,
   parseCheckSuitePublishTargets,
   wantsCommitCheckSuites,
@@ -50,7 +51,7 @@ import { scheduleGitHubPushConflictCheck } from "../merge-conflict-checks/webhoo
 import { moveGitHubRepositoryAnnotations } from "./repository-move.js";
 import {
   pullRequestActionTargets,
-  startCheckSuitePullRequestActionSyncs,
+  startPullRequestActionSyncs,
   syncGitHubPullRequestActions,
 } from "./pull-request-action.js";
 import { requestGitHubReviewersWhenReady } from "./pull-request-ready-reviewers.js";
@@ -170,7 +171,7 @@ function pullRequestFeedbackTarget(
 
 /** Create the public, signed GitHub webhook route owned by the plugin. */
 export function createGitHubWebhookRoute(args: {
-  annotations: PluginConversationAnnotations;
+  annotations: PluginThreadAnnotations;
   appIdEnv: string;
   botEmail(): string | undefined;
   /** The plugin cache, whose issue and pull request entries webhooks refresh. */
@@ -180,7 +181,7 @@ export function createGitHubWebhookRoute(args: {
     repositoryFullName: string;
   }): Promise<GitHubPullRequestCommitComposition | undefined>;
   codeChanges: PluginCodeChanges;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   db: GitHubDb;
   installationId(): string | undefined;
   installationIdEnv: string;
@@ -211,7 +212,7 @@ export function createGitHubWebhookRoute(args: {
   markFeedbackReviewing(input: FeedbackTarget): Promise<void>;
   privateKeyEnv: string;
   events: EventPublisher;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /** Saved GET responses, as in `installationResponses`. */
   responses: GitHubResponses;
   state: PluginState;
@@ -301,7 +302,7 @@ export function createGitHubWebhookRoute(args: {
         try {
           recordedOutcome = await applyGitHubPullRequestOutcome({
             codeChanges: args.codeChanges,
-            conversationChanges: args.conversationChanges,
+            threadChanges: args.threadChanges,
             db: args.db,
             log: args.log,
             outcome: pullRequestOutcome,
@@ -359,8 +360,8 @@ export function createGitHubWebhookRoute(args: {
         });
       }
       if (pullRequestConversations) {
-        await args.codeChanges.associateConversations({
-          conversationIds: pullRequestConversations.conversationIds,
+        await args.codeChanges.associateThreads({
+          threadIds: pullRequestConversations.conversationIds,
           providerId: pullRequestConversations.pullRequestId,
         });
       }
@@ -376,13 +377,26 @@ export function createGitHubWebhookRoute(args: {
         eventName === "check_suite"
           ? parseCheckSuitePublishTargets(body)
           : undefined;
-      const checkSuiteMatchKeys =
-        checkSuitePublishTargets && args.events.neededMatchKeys
-          ? await args.events.neededMatchKeys(checkSuitePublishTargets)
+      // Each match key read scans every Watch, event automation, and snooze,
+      // so one delivery reads the keys of the suite's own events, which it
+      // publishes, and of the commit check events, which the commit task
+      // publishes and loads values for, once each.
+      const readMatchKeys = async (eventTypes: string[]) =>
+        checkSuitePublishTargets &&
+        args.events.neededMatchKeys &&
+        eventTypes.length > 0
+          ? await args.events.neededMatchKeys({
+              ...checkSuitePublishTargets,
+              eventTypes,
+            })
           : [];
-      // Each match key read scans every Watch, event automation, and snooze.
-      // The check suite keys cover every event the suite may publish, so one
-      // delivery reads them once.
+      const suiteEventTypes = checkSuitePublishTargets?.eventTypes ?? [];
+      const [checkSuiteMatchKeys, commitCheckMatchKeys] = await Promise.all([
+        readMatchKeys(
+          suiteEventTypes.filter((type) => !isCommitCheckEvent(type)),
+        ),
+        readMatchKeys(suiteEventTypes.filter(isCommitCheckEvent)),
+      ]);
       const neededMatchKeys: EventPublisher["neededMatchKeys"] =
         checkSuitePublishTargets
           ? async () => checkSuiteMatchKeys
@@ -532,43 +546,43 @@ export function createGitHubWebhookRoute(args: {
             body,
             deliveryId,
             hasMatch,
-            matchKeys: checkSuiteMatchKeys,
+            matchKeys: commitCheckMatchKeys,
           })
         ) {
           await startGitHubCommitChecks({
             body,
             deliveryId,
-            matchKeys: checkSuiteMatchKeys,
+            matchKeys: commitCheckMatchKeys,
             nowMs: Date.now(),
-            pullRequestFactsByNumber: checkSuiteFacts?.pullRequestFactsByNumber,
             tasks: args.tasks,
           });
         }
-        await startCheckSuitePullRequestActionSyncs({
-          body,
-          db: args.db,
-          nowMs: Date.now(),
-          tasks: args.tasks,
-        });
-      } else {
-        await syncGitHubPullRequestActions({
-          botEmail,
-          cache: args.cache,
-          codeChanges: args.codeChanges,
-          db: args.db,
-          deliveryId,
-          env,
-          findLinkedIdentityIds: args.findLinkedIdentityIds,
-          loadGitHubLogin: args.loadGitHubLogin,
-          log: args.log,
-          inboxItems: args.inboxItems,
-          objectChanged: async (subject) =>
-            await args.annotations.objectChanged(subject),
-          state: args.state,
-          targets: pullRequestActionTargets(eventName, body),
-          tasks: args.tasks,
-        });
       }
+      const actionTargets = pullRequestActionTargets(eventName, body);
+      await syncGitHubPullRequestActions({
+        botEmail,
+        cache: args.cache,
+        codeChanges: args.codeChanges,
+        db: args.db,
+        deliveryId,
+        env,
+        findLinkedIdentityIds: args.findLinkedIdentityIds,
+        loadGitHubLogin: args.loadGitHubLogin,
+        log: args.log,
+        inboxItems: args.inboxItems,
+        objectChanged: async (subject) =>
+          await args.annotations.objectChanged(subject),
+        state: args.state,
+        targets: actionTargets.filter((target) => target.now),
+        tasks: args.tasks,
+      });
+      await startPullRequestActionSyncs({
+        db: args.db,
+        loadGitHubLogin: args.loadGitHubLogin,
+        nowMs: Date.now(),
+        targets: actionTargets.filter((target) => !target.now),
+        tasks: args.tasks,
+      });
       if (
         !pullRequestOutcome &&
         !issueItemEvent &&

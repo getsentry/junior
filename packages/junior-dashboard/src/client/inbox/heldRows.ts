@@ -9,7 +9,7 @@ export type RowPlaces = ReadonlyMap<string, { index: number; time: string }>;
 /** Note where each row shows now, to hold it there. */
 export function rowPlaces(rows: readonly ThreadRow[]): RowPlaces {
   return new Map(
-    rows.map((row, index) => [row.conversationId, { index, time: row.time }]),
+    rows.map((row, index) => [row.threadId, { index, time: row.time }]),
   );
 }
 
@@ -26,7 +26,7 @@ export function heldRows(
   held: RowPlaces | undefined,
 ): readonly ThreadRow[] {
   if (!held) return rows;
-  const place = (row: ThreadRow) => held.get(row.conversationId);
+  const place = (row: ThreadRow) => held.get(row.threadId);
   const seen = rows
     .flatMap((row) => {
       const at = place(row);

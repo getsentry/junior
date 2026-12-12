@@ -272,7 +272,7 @@ export function ThreadStateFilters(props: {
   ).map((tab) => ({ ...tab, iconOnlyOnPhone: true }));
   return (
     <ScopeTabs
-      label="Conversations to show"
+      label="Threads to show"
       tabs={
         props.pinned === undefined
           ? tabs

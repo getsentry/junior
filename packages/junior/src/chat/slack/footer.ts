@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { KnownBlock, PlainTextElement } from "@slack/types";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";
-import { getPluginSlackConversationLink } from "@/chat/plugins/hooks/routes";
+import { getPluginSlackFooterLink } from "@/chat/plugins/hooks/routes";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 
@@ -45,7 +45,7 @@ export function buildSlackReplyFooter(
       value: conversationId,
     };
     const conversationUrl =
-      getPluginSlackConversationLink(app, conversationId)?.url ??
+      getPluginSlackFooterLink(app, conversationId)?.url ??
       getDashboardThreadLink(app, conversationId) ??
       buildSentryThreadUrl(app, conversationId);
     if (conversationUrl) {

@@ -120,10 +120,9 @@ export const searchInboxItemsOperation = defineOperation({
   output: inboxItemListSchema,
   annotations: readAnnotations,
   run: async (viewer: User, input, { app }) => {
+    const { threadId } = input;
     const filters: ListFilters = {
-      ...(input.conversationId
-        ? { conversationId: input.conversationId }
-        : undefined),
+      ...(threadId ? { conversationId: threadId } : undefined),
       ...(input.for === "viewer" ? { forUserId: viewer.id } : undefined),
       ...(input.owner ? { ownerKind: input.owner } : undefined),
       ...(input.q ? { query: input.q } : undefined),

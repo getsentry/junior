@@ -167,8 +167,8 @@ test.describe("new UI", () => {
         id: `slack:CNOTE:17700${String(index).padStart(5, "0")}.000100`,
         kind: "conversation",
       },
-      rootConversationId: `slack:CNOTE:17700${String(index).padStart(5, "0")}.000100`,
-      conversationIds: [],
+      rootThreadId: `slack:CNOTE:17700${String(index).padStart(5, "0")}.000100`,
+      threadIds: [],
       createdAt: new Date(NOW_MS - (60 - index) * 3_600_000).toISOString(),
       id: `item-notice-${index}`,
       subject: { id: `item-notice-${index}`, kind: "question" },
@@ -177,8 +177,8 @@ test.describe("new UI", () => {
     const ask = {
       ...license,
       owner: { id: "slack:CASK:1770000000.000100", kind: "conversation" },
-      rootConversationId: "slack:CASK:1770000000.000100",
-      conversationIds: [],
+      rootThreadId: "slack:CASK:1770000000.000100",
+      threadIds: [],
       createdAt: new Date(NOW_MS - 60_000).toISOString(),
     };
     return { ask, notices };
@@ -235,8 +235,8 @@ test.describe("new UI", () => {
         id: `slack:CTODO:17700${String(index).padStart(5, "0")}.000100`,
         kind: "conversation",
       },
-      rootConversationId: `slack:CTODO:17700${String(index).padStart(5, "0")}.000100`,
-      conversationIds: [],
+      rootThreadId: `slack:CTODO:17700${String(index).padStart(5, "0")}.000100`,
+      threadIds: [],
       createdAt: new Date(NOW_MS - index * 60_000).toISOString(),
       id: `item-todo-${index}`,
       title: `Approve rollout step ${index}`,
@@ -296,8 +296,8 @@ test.describe("new UI", () => {
         id: `slack:CCOUNT:17700${String(index).padStart(5, "0")}.000100`,
         kind: "conversation",
       },
-      rootConversationId: `slack:CCOUNT:17700${String(index).padStart(5, "0")}.000100`,
-      conversationIds: [],
+      rootThreadId: `slack:CCOUNT:17700${String(index).padStart(5, "0")}.000100`,
+      threadIds: [],
       createdAt: new Date(NOW_MS - index * 60_000).toISOString(),
       id: `item-decision-${index}`,
       title: `Approve rollout step ${index}`,
@@ -384,12 +384,12 @@ test.describe("new UI", () => {
   }) => {
     await mockInboxItems(page, { automations: () => 0, open: [] });
     let olderReads = 0;
-    await page.route(/\/api\/conversations(\?|$)/, async (route) => {
+    await page.route(/\/api\/threads(\?|$)/, async (route) => {
       if (new URL(route.request().url()).searchParams.has("cursor")) {
         olderReads += 1;
       }
       const body = await mockFeedPage(route);
-      const done = body.conversations.filter(
+      const done = body.threads.filter(
         (conversation) =>
           !conversation.pinnedAt &&
           !["needs_input", "failed", "working"].includes(
@@ -397,7 +397,7 @@ test.describe("new UI", () => {
           ),
       );
       await route.fulfill({
-        json: { ...body, conversations: done, nextCursor: "older" },
+        json: { ...body, threads: done, nextCursor: "older" },
       });
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
@@ -418,7 +418,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await expect(
       page
-        .getByRole("region", { exact: true, name: "Conversations" })
+        .getByRole("region", { exact: true, name: "Threads" })
         .locator("[data-inbox-row]")
         .first(),
     ).toBeVisible();
@@ -434,7 +434,7 @@ test.describe("new UI", () => {
     const olderHeld = new Promise<void>((resolve) => {
       releaseOlder = resolve;
     });
-    await page.route(/\/api\/conversations(\?|$)/, async (route) => {
+    await page.route(/\/api\/threads(\?|$)/, async (route) => {
       const url = new URL(route.request().url());
       const older = url.searchParams.has("cursor");
       // Both pages split the mock's first page.
@@ -450,7 +450,7 @@ test.describe("new UI", () => {
       await route.fulfill({
         json: {
           ...body,
-          conversations: body.conversations.filter(
+          threads: body.threads.filter(
             (conversation: { treeState?: string; turnActive?: boolean }) =>
               older ? running(conversation) : !running(conversation),
           ),
@@ -459,20 +459,20 @@ test.describe("new UI", () => {
       });
     });
     const older = page.waitForRequest((request) =>
-      /\/api\/conversations\?.*cursor=/.test(request.url()),
+      /\/api\/threads\?.*cursor=/.test(request.url()),
     );
     await page.goto(
       `${dashboard.baseURL}/inbox?view=conversations&state=working`,
     );
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await older;
-    await expect(list.getByText("No conversations match")).toHaveCount(0);
+    await expect(list.getByText("No threads match")).toHaveCount(0);
     releaseOlder();
     await expect(rowHead(list, "Investigate checkout latency")).toBeVisible();
-    await expect(list.getByText("No conversations match")).toHaveCount(0);
+    await expect(list.getByText("No threads match")).toHaveCount(0);
   });
 
   /** Twelve questions, each in its own Conversation, two to a page. */
@@ -483,8 +483,8 @@ test.describe("new UI", () => {
         id: `slack:CPAGE:17700${String(index).padStart(5, "0")}.000100`,
         kind: "conversation",
       },
-      rootConversationId: `slack:CPAGE:17700${String(index).padStart(5, "0")}.000100`,
-      conversationIds: [],
+      rootThreadId: `slack:CPAGE:17700${String(index).padStart(5, "0")}.000100`,
+      threadIds: [],
       createdAt: new Date(NOW_MS - index * 60_000).toISOString(),
       id: `item-question-${index}`,
       title: `Approve rollout step ${index}`,

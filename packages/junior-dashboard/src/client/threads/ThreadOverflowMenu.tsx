@@ -29,7 +29,7 @@ export function ThreadOverflowMenu(props: {
         render={
           <HeaderIconButton
             className={THREAD_MENU_BUTTON_CLASS}
-            label={open ? "Close conversation menu" : "Conversation menu"}
+            label={open ? "Close thread menu" : "Thread menu"}
             tooltipDisabled={open}
           >
             <Ellipsis aria-hidden="true" size={18} strokeWidth={2} />

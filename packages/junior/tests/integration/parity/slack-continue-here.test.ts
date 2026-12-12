@@ -26,9 +26,9 @@ describe.each(ENGINES)(
         });
         const step = heldReply("WEB-DONE");
         fixture.model.reply(step);
-        const { conversationId } = acceptedThreadMessageSchema.parse(
+        const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
           await (
-            await fixture.webRequest("/api/conversations", {
+            await fixture.webRequest("/api/threads", {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
@@ -93,9 +93,9 @@ describe.each(ENGINES)(
           dashboardUrl: DASHBOARD,
         });
         fixture.model.reply("WEB-DONE", "TIMER-DONE");
-        const { conversationId } = acceptedThreadMessageSchema.parse(
+        const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
           await (
-            await fixture.webRequest("/api/conversations", {
+            await fixture.webRequest("/api/threads", {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({

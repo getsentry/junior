@@ -72,15 +72,14 @@ export async function startRootThread(
   key: string,
   extra: Record<string, unknown> = {},
 ): Promise<string> {
-  const response = await request(app, "POST", "/conversations", {
+  const response = await request(app, "POST", "/threads", {
     idempotencyKey: key,
     message: `Work for ${key}`,
     title: key,
     ...extra,
   });
   expect(response.status).toBe(200);
-  return acceptedThreadMessageSchema.parse(await response.json())
-    .conversationId;
+  return acceptedThreadMessageSchema.parse(await response.json()).threadId;
 }
 
 /** Read one Space's list, or the viewer's own feed with no Space. */
@@ -92,10 +91,10 @@ export async function spaceFeed(
   const response = await request(
     app,
     "GET",
-    `/conversations?${spaceId ? `spaceId=${spaceId}&` : ""}status=${status}`,
+    `/threads?${spaceId ? `spaceId=${spaceId}&` : ""}status=${status}`,
   );
   expect(response.status).toBe(200);
-  return threadFeedSchema.parse(await response.json()).conversations;
+  return threadFeedSchema.parse(await response.json()).threads;
 }
 
 /** Start a Thread below a Conversation and return its id. */

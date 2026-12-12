@@ -76,6 +76,7 @@ attributes. Nested logs and spans inherit them.
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
 | Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool` (`error.type`, `app.tool_error.reason`: the `reason` code of a tool input error, such as a plugin redirect's code or `plugin_redirect`, else `unspecified`), `sandbox.*`, `bash` | `chat/tool-support/`, `chat/sandbox/`                           |
+| Artifact tool slow or failed | spans `artifact.step` (`app.artifact.step`: `fetch`, `merge`, `install`, `scaffold`, `check`, `commit`, `push`, `build`; `process.exit.code`), and on `gen_ai.execute_tool`: `app.artifact.default_branch_merge` (`merged`, `up_to_date`) and `app.tool_error.reason` (`artifact_*`) | `artifacts/checkout.ts` |
 | Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`, `skipped_after_failure`, `skipped_after_deadline`) | `core/turn/step.ts` |
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
@@ -88,7 +89,7 @@ attributes. Nested logs and spans inherit them.
 | Core Turn wait ended late or never resumed | `app.turn.sweep.wait_expired` on span `turn.sweep`; the Turn ends `cancelled` with end reason `wait_expired` | `core/turn/wait.ts`, `core/turn/sweep.ts` |
 | Model called an unknown tool name    | `app.tool_name_miss.suggestion_count` on `gen_ai.execute_tool` (`executeTool`, `codemode`)           | `chat/tool-support/tool-name-suggestions.ts`                    |
 | Code Mode script slow or failed      | `app.codemode.*` on `gen_ai.execute_tool` (`codemode`), nested `gen_ai.execute_tool` spans           | `chat/codemode/telemetry.ts`                                    |
-| Tool search found the wrong tools    | `app.tool_search.*` on `gen_ai.execute_tool` (`searchTools`), `tool_search.rerank.failed`            | `chat/tool-support/catalog-search-rerank.ts`                    |
+| Tool search found the wrong tools    | `app.tool_search.*` on `gen_ai.execute_tool` (`searchTools`), `tool_search.rerank.failed`. Also in private Conversations: `app.tool_search.query.exact_tool_name` (set only when the query is a tool name), `app.tool_search.source`, `app.tool_search.total_matches` | `chat/tool-support/catalog-search-rerank.ts`, `chat/tools/search-tools.ts` |
 | History search slow or missed      | `app.event_search.*` on `gen_ai.execute_tool` (`searchConversationEvents`)                           | `conversations/event-search.ts`                            |
 | History search results crowded      | `app.event_search.{result,top5}.<kind>.count`, `app.event_search.{result,top5}.current_turn.count`   | `conversations/event-search.ts`                            |
 | History search floor per result     | `app.event_search.meaning.candidates` (`seq:distance` pairs), `app.event_search.conversation.id`     | `conversations/event-search.ts`                            |
@@ -96,6 +97,7 @@ attributes. Nested logs and spans inherit them.
 | Related conversations missing/noisy | span `plugin.hook userPrompt` (`related-conversations`), `app.related-conversations.*`, `related_conversations_provider_failed`, `plugin.user_prompt.hook.failed` | `chat/related-conversations/find.ts` |
 | History search index behind         | span `event_search.index`, `app.event_search.index.*`, `plugin.heartbeat.failed` (`event-search`)    | `conversations/event-embedding.ts`                         |
 | Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent` (a core Turn: on each tool batch's step) | `chat/agent/tool-batch.ts`, `turn-steps/step-telemetry.ts` |
+| Sandbox command short on CPU or memory | `app.sandbox.cpu.*`, `app.sandbox.memory.*`, `app.sandbox.session.id` on `bash` | `chat/sandbox/command-resources.ts` |
 | Automation did not run or post       | `scheduled_automation.*`, `scheduled_automations.heartbeat.*`, `automation.blocked_notice.failed`    | `automations/schedules/`                                   |
 | Paused Turn did not resume           | `agent.dispatch.lost_lease`, span `turn.state.finish`, `app.turn.checkpoint.rejected`                | `chat/task-execution/`                                          |
 | Inbox item change not delivered     | `inbox_item.*`, span `inbox_item.deliver`                                                          | `inbox/`                                            |
@@ -112,7 +114,7 @@ attributes. Nested logs and spans inherit them.
 | AI SDK call failed or costly         | spans `gen_ai.invoke_agent`, `gen_ai.embeddings`, `gen_ai.rerank`, `gen_ai.decide`; `gen_ai.cost.*` from AI Gateway, `app.cost.*` on `gen_ai.embeddings` and `gen_ai.decide` | `chat/pi/client.ts`                                             |
 | Model request slow before gateway    | `app.ai.http.*`, `app.ai.event_loop.utilization` on `gen_ai.chat`                                    | `chat/pi/gateway-request-timing.ts`                             |
 | Prompt cache reset between calls     | `app.ai.request.*` hashes, `gen_ai.usage.cache_*` on `gen_ai.chat`                                   | `chat/pi/request-prefix-attributes.ts`                          |
-| Cache miss after a provider switch   | `app.ai.gateway.*` routing (provider, attempts, affinity) on `gen_ai.chat`                           | `chat/pi/gateway-routing-attributes.ts`                         |
+| Cache miss after a provider switch   | `app.ai.gateway.*` routing (provider, attempts, affinity) on `gen_ai.chat`; `app.ai.gateway.sticky_provider` when a request stays on its history's provider, `app.ai.gateway.sticky_fallback` on its retry to any provider | `chat/pi/gateway-routing-attributes.ts`, `chat/pi/kept-system-prompt.ts` |
 | Cache warmup cost or misses          | spans `cache_warming.warmup`, `cache_warming.backfill`, `app.cache_warming.*`                        | `chat/cache-warming/warmup.ts`                                  |
 | Idle period with no warmup           | `cache_warming.snapshot.*` log and metrics, `app.cache_warming.snapshot_*` on `cache_warming.warmup` | `chat/cache-warming/warmup.ts`                                  |
 | Idle period outcomes or breaker      | metrics `cache_warming.idle_period.saved_usd` (`app.cache_warming.idle_outcome`), `cache_warming.breaker` (`app.cache_warming.breaker_event`) | `chat/cache-warming/savings.ts`, `chat/cache-warming/request.ts` |
@@ -127,7 +129,7 @@ attributes. Nested logs and spans inherit them.
 | Dashboard report stale or slow      | spans `cache.get` (`cache.hit`, `cache.key`, `cache.item_size`, `app.cache.stale`, `app.cache.age_ms`), `cache.refresh` | `api/cached-report.ts`                                          |
 | Dashboard feed response too big     | `app.api.response.field_chars.*`, `app.conversation_feed.{rows,threads,waiting_rows}` on `serialize`; `conversation_feed.*` metrics | `conversations/feed-response.ts` |
 | Dashboard feedback by topic         | `app.feedback.topic` (`agent`, `new_ui`)                                                            | `packages/junior-dashboard/src/client/sentry.ts`                |
-| Catch-up offered but not asked      | browser span `Catch-up offered` (`ui.render`) vs. `http.server` `POST /api/conversations/:conversationId/catch-up` (`user.id`) | `packages/junior-dashboard/src/client/sentry.ts`, `conversations/operations/catch-up-on-conversation.ts` |
+| Catch-up offered but not asked      | browser span `Catch-up offered` (`ui.render`) vs. `http.server` `POST /api/threads/:threadId/catch-up` (`user.id`) | `packages/junior-dashboard/src/client/sentry.ts`, `threads/operations/catch-up-on-thread.ts` |
 
 ## Trace Shape
 
@@ -150,6 +152,10 @@ attributes. Nested logs and spans inherit them.
   trace of its `chat.turn`. A core step's `gen_ai.usage.*` and `app.cost.*`
   are the sum of its model requests, and its `gen_ai.input.*` is the system
   prompt and the messages after the last reply.
+- A core step builds its tools in `agent.step.tools`, which has
+  `mcp.restore`. Its sandbox stays open for the Turn's later steps in the wake.
+  Core's `agent.step.prepare` builds the prompt of each model request. Main's
+  builds no prompt, so do not compare the two.
 - `chat.turn` continues the trace of its oldest input and links to the
   others and to `queue.process`. An Event Turn is a child of `queue.process`.
 - A core Turn gets one `chat.turn` when it ends, with `app.turn.id` and
@@ -175,6 +181,16 @@ attributes. Nested logs and spans inherit them.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans
   under its `chat.turn`. For a core Turn, add the `sandbox.*` spans with its
   `app.turn.id` whose parent is not a `sandbox.*` span.
+- A `bash` span of a command that ran for 1 second or more has the sandbox's
+  cgroup v2 counters for the command: `app.sandbox.cpu.usage_ms`,
+  `app.sandbox.cpu.utilization` (0 to 1 of `app.sandbox.cpu.count` vCPUs),
+  `app.sandbox.cpu.pressure_ms` (time runnable tasks waited for a CPU),
+  `app.sandbox.cpu.throttled_ms` and `app.sandbox.memory.pressure_ms`. It also
+  has `app.sandbox.memory.peak_bytes` (peak since the sandbox started, page
+  cache included), `app.sandbox.memory.anon_bytes` (in use at the end, without
+  page cache) and `app.sandbox.memory.limit_bytes`. The counters cover the
+  whole sandbox, so background processes count too. `app.sandbox.session.id`
+  is the provider's session id, such as Vercel's `sandboxSessionId`.
 - A `db` span with `app.db.transport: http` ran over Neon's HTTP endpoint. One
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request

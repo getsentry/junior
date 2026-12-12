@@ -18,15 +18,15 @@ import { invalidateThreadFeeds } from "./threadFeedCache";
  * private conversation, which ends access.
  */
 export function useJoinOrLeaveThread(
-  conversationId: string,
+  threadId: string,
   options?: { onError?(): void },
 ) {
   const queryClient = useQueryClient();
-  const detailQueryKey = threadDetailQueryKey(conversationId);
+  const detailQueryKey = threadDetailQueryKey(threadId);
   return useMutation({
     onError: () => options?.onError?.(),
     mutationFn: async (joined: boolean) => {
-      const path = `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`;
+      const path = `/api/threads/${encodeURIComponent(threadId)}/participants/me`;
       const result = joined
         ? await put(threadJoinResponseSchema, path, {})
         : await del(threadLeaveResponseSchema, path);

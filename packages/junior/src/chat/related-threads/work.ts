@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context-types";
 import type {
   PluginEmbedder,
   PluginReranker,
-  RelatedWorkConversation,
+  RelatedWorkThread,
 } from "@sentry/junior-plugin-api";
 import { listCodeChanges } from "@/chat/code/store";
 import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
@@ -63,7 +63,7 @@ async function listOpenCodeChanges(
     async (provider) =>
       (
         await listCodeChanges(app.sql.db(), provider, {
-          conversationIds: input.conversationIds,
+          threadIds: input.conversationIds,
           ...(input.repository
             ? { repository: { name: input.repository } }
             : undefined),
@@ -74,8 +74,7 @@ async function listOpenCodeChanges(
   return byProvider
     .flat()
     .filter(
-      ({ change }) =>
-        !change.conversationIds.includes(input.requesterConversationId),
+      ({ change }) => !change.threadIds.includes(input.requesterConversationId),
     )
     .map(({ change, provider }) => {
       const url = codeChangeUrl(app, {
@@ -84,7 +83,7 @@ async function listOpenCodeChanges(
         repository: change.repository.name,
       });
       return {
-        conversationIds: change.conversationIds,
+        conversationIds: change.threadIds,
         ref: `${change.repository.name}#${change.number}`,
         ...(change.title ? { title: change.title } : undefined),
         ...(url ? { url } : undefined),
@@ -97,7 +96,7 @@ async function toRelatedWorkThread(
   result: ThreadSearchResult,
   participants: RelatedParticipants | undefined,
   codeChanges: RelatedCodeChange[],
-): Promise<RelatedWorkConversation> {
+): Promise<RelatedWorkThread> {
   const url = getDashboardThreadLink(app, result.conversationId);
   const root =
     result.rootConversationId === result.conversationId
@@ -150,7 +149,7 @@ export async function findRelatedWork(
     reranker: PluginReranker;
   },
 ): Promise<{
-  conversations: RelatedWorkConversation[];
+  conversations: RelatedWorkThread[];
   ranking: RelatedWorkRanking;
 }> {
   const ranking = await rankRelatedWork(app, input);

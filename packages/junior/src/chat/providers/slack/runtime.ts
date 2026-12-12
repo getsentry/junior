@@ -614,7 +614,7 @@ export function createSlackTurnRuntime<
       });
     }
     // Mark the inbound mailbox messages as consumed even though we are not
-    // replying. Without this, completeConversationWork sees pendingMessages > 0
+    // replying. Without this, completeThreadWork sees pendingMessages > 0
     // and re-enqueues indefinitely — an infinite loop for every skipped message.
     await args.ack?.();
   };

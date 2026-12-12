@@ -631,7 +631,7 @@ describe("search API", () => {
     const viewer = await person(created.context, VIEWER);
     const change = (providerId: string, number: number, title: string) =>
       recordCodeChange(created.context.sql.db(), "github", {
-        conversationIds: [],
+        threadIds: [],
         number,
         openedAt: new Date(1_000),
         providerId,

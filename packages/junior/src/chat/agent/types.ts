@@ -1,6 +1,7 @@
 import type { MessageAttachment } from "@/chat/attachments/input";
 /** Input for one Run through Junior's agent. */
 import type { TurnWatch } from "@/chat/events/watch-creator";
+import type { SwitchSandbox } from "@/workspaces/pending-switch";
 import type { AgentTools } from "@/threads/kind-behavior";
 import type {
   Destination,
@@ -19,7 +20,7 @@ import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
-import type { SlackConversationContext } from "@/chat/slack/conversation-context";
+import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
@@ -178,6 +179,14 @@ export type AgentInstruction = {
   actor?: AgentInstructionActor;
   /** The Watch whose Events started this Turn, when it has a creator. */
   watch?: TurnWatch;
+  /**
+   * Switch the sandbox for the Turn's pending Workspace switches, once the
+   * run has its sandbox. Returns the inputs, which show each outcome.
+   */
+  switchPendingWorkspaces?: (
+    switchSandbox: SwitchSandbox,
+    signal?: AbortSignal,
+  ) => Promise<Pick<AgentInstruction, "inputs" | "text">>;
 };
 
 /** Dispatch identity carried on plugin-authored runs. */
@@ -359,7 +368,7 @@ export type AgentRun = {
    * TODO(dcramer): Move ephemeral Slack credentials and conversation labels into
    * provider-owned tool/prompt context so the shared run edge stays neutral.
    */
-  slackConversation?: SlackConversationContext | undefined;
+  slackChannel?: SlackChannelContext | undefined;
   slackActionToken?: SlackActionToken | undefined;
   toolChannelId?: string | undefined;
 

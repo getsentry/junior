@@ -62,7 +62,7 @@ migrations of 0.310.0 fail on its Memory tables. See [Memory](/operate/memory/).
 
 ## Native agent-history migration
 
-When upgrading from a release that writes `agent_step` conversation events,
+When upgrading from a release that writes `agent_step` Thread events,
 block new ingress, drain active and resumable work, and stop all old workers
 before running `junior upgrade`. Deploy the new runtime before restarting
 workers or reopening ingress. The migration rewrites existing history once, so

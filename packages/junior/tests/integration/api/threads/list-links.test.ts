@@ -76,20 +76,20 @@ describe("conversation list API links", () => {
       const plain = threadFeedSchema.parse(
         await (
           await createJuniorApi({ app: configured }).request(
-            "http://localhost/api/conversations",
+            "http://localhost/api/threads",
           )
         ).json(),
       );
-      expect(plain.conversations.some((item) => item.links)).toBe(false);
+      expect(plain.threads.some((item) => item.links)).toBe(false);
 
       const response = await createJuniorApi({ app: configured }).request(
-        "http://localhost/api/conversations?include=links",
+        "http://localhost/api/threads?include=links",
       );
       expect(response.status).toBe(200);
       const conversations = new Map(
         threadFeedSchema
           .parse(await response.json())
-          .conversations.map((item) => [item.conversationId, item]),
+          .threads.map((item) => [item.threadId, item]),
       );
 
       // Newest message first, in text order within a message. Only a link

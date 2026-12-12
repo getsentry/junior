@@ -5,8 +5,8 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 import type {
-  PluginConversationAnnotations,
-  PluginConversationInboxItems,
+  PluginThreadAnnotations,
+  PluginThreadInboxItems,
   PluginReviewNotice,
   PluginRoute,
   PluginStartedTaskContext,
@@ -654,8 +654,8 @@ export function route(
   const last = calls.at(-1);
   let open: PluginReviewNotice | undefined =
     last?.kind === "upsert" ? (last.notice as PluginReviewNotice) : undefined;
-  const inboxItems: PluginConversationInboxItems = {
-    forConversation(conversationId) {
+  const inboxItems: PluginThreadInboxItems = {
+    forThread(conversationId) {
       return {
         // Only the merge conflict policy reads the history, and these
         // webhooks add no merge conflict items.
@@ -708,14 +708,14 @@ export function route(
   };
   // The requester's repository access stays cached across webhooks.
   const cached = new Map<string, unknown>();
-  const annotations: PluginConversationAnnotations = {
+  const annotations: PluginThreadAnnotations = {
     async listObjects() {
       return [];
     },
     async nameObject() {},
     async objectsMoved() {},
     async objectChanged() {},
-    forConversation() {
+    forThread() {
       return {
         async upsert() {},
         async remove() {},
@@ -728,7 +728,7 @@ export function route(
   const deps = {
     annotations,
     codeChanges: fixture.codeIndex.codeChanges,
-    conversationChanges: conversationChangesThrough({
+    threadChanges: conversationChangesThrough({
       inboxItems,
     }),
     db: fixture.db(),

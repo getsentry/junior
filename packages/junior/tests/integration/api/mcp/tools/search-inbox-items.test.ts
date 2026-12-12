@@ -44,7 +44,7 @@ describe("searchInboxItems MCP tool", () => {
         expect.objectContaining({
           id: mine.id,
           canAct: true,
-          conversationIds: [THREAD_ID],
+          threadIds: [THREAD_ID],
           needsViewer: true,
           question: "Ship it?",
           status: "open",
@@ -75,6 +75,20 @@ describe("searchInboxItems MCP tool", () => {
     expect(limited.structuredContent).toEqual({
       items: [expect.any(Object)],
       nextCursor: expect.any(String),
+    });
+    // A cursor of a Thread's list reads the next page of that list.
+    const first = await call("searchInboxItems", {
+      limit: 1,
+      threadId: THREAD_ID,
+    });
+    const { nextCursor } = first.structuredContent as { nextCursor: string };
+    const second = await call("searchInboxItems", {
+      cursor: nextCursor,
+      limit: 1,
+      threadId: THREAD_ID,
+    });
+    expect(second.structuredContent).toEqual({
+      items: [expect.any(Object)],
     });
   });
 });

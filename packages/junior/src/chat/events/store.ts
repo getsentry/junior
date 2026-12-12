@@ -59,6 +59,11 @@ const subscriptionSchema = z
     quietEvents: z.array(eventTypeSchema).min(1).optional(),
     resourceType: z.string().min(1),
     status: subscriptionStatusSchema,
+    /**
+     * A pending `switchWorkspace`: the Turn that its snapshot ready Event
+     * starts switches the sandbox before the model reads the Event.
+     */
+    switchesWorkspace: z.literal(true).optional(),
     updatedAtMs: z.number().finite(),
   })
   .strict();
@@ -82,6 +87,7 @@ export interface CreateWatchInput {
   identifier: string;
   quietEvents?: readonly string[] | undefined;
   resourceType: string;
+  switchesWorkspace?: true | undefined;
 }
 
 function digest(value: string): string {
@@ -429,6 +435,7 @@ export async function createWatch(
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
     resourceType: input.resourceType,
     status: "active",
+    ...(input.switchesWorkspace ? { switchesWorkspace: true } : undefined),
     updatedAtMs: nowMs,
   };
   const parsed = subscriptionSchema.parse(record);

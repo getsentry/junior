@@ -256,7 +256,7 @@ function PendingLocalImage(props: {
 
 /** Show small previews so the reader can tell which files a queued message has. */
 function PendingAttachmentThumbnails(props: {
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   message: ThreadMailboxMessage;
 }) {
   const thumbnailClassName = "size-6 rounded object-cover";
@@ -295,14 +295,14 @@ function PendingAttachmentThumbnails(props: {
         const isImage = INPUT_IMAGE_TYPES.some(
           (type) => type === attachment.contentType,
         );
-        if (isImage && props.conversationId) {
+        if (isImage && props.threadId) {
           return (
             <ImageAttachment
               filename={attachment.filename}
               imageClassName={thumbnailClassName}
               key={attachment.id}
               loading="lazy"
-              src={threadAttachmentUrl(props.conversationId, attachment.id)}
+              src={threadAttachmentUrl(props.threadId, attachment.id)}
               triggerClassName={triggerClassName}
             />
           );
@@ -325,7 +325,7 @@ function PendingRow(props: {
   canEdit: boolean;
   canSteer: boolean;
   className: string;
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   editPending: boolean;
   message: ThreadMailboxMessage;
   onCancel?(message: ThreadMailboxMessage): void;
@@ -356,7 +356,7 @@ function PendingRow(props: {
             />
             {redacted ? null : (
               <PendingAttachmentThumbnails
-                conversationId={props.conversationId}
+                threadId={props.threadId}
                 message={props.message}
               />
             )}
@@ -370,9 +370,9 @@ function PendingRow(props: {
                 className="m-0 min-w-0 truncate font-sans text-sm leading-snug text-dashboard-text-subtle"
                 title={displayPlainText(text, mentions)}
               >
-                {props.message.reviewItemChange && props.conversationId ? (
+                {props.message.reviewItemChange && props.threadId ? (
                   <InboxItemChangeLabel
-                    conversationId={props.conversationId}
+                    threadId={props.threadId}
                     fallback={
                       <DisplayText inline mentions={mentions} text={text} />
                     }
@@ -493,7 +493,7 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
   /** Message ids already present in committed history. */
   committedMessageIds?: readonly string[];
   /** Conversation that owns stored attachment previews. */
-  conversationId?: string;
+  threadId?: string;
   /** Inbound id of the row that an edit is taking out of the queue. */
   editTargetInboundMessageId?: string | undefined;
   messages: readonly ThreadMailboxMessage[];
@@ -594,7 +594,7 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
               : "grid md:hidden md:tall:grid"
             : "grid"
         }
-        conversationId={props.conversationId}
+        threadId={props.threadId}
         editPending={
           props.editTargetInboundMessageId === message.inboundMessageId
         }

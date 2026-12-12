@@ -386,6 +386,8 @@ export function createSandbox(
             response.stderr ?? "",
             "utf8",
           ),
+          "app.sandbox.session.id": activeSessionId,
+          ...response.resources,
           ...(response.aborted
             ? { "error.type": "outcome_unknown" }
             : response.exitCode !== 0

@@ -44,7 +44,7 @@ function executions(id: string, title: string, plan: RunPlan) {
     };
     // Blocked runs never start a Conversation, so they have no usage.
     if (status !== "blocked") {
-      run.conversationId = `automation:${id}:${index}`;
+      run.threadId = `automation:${id}:${index}`;
       run.costUsd =
         Math.round(plan.costUsd * 100 * (0.8 + (index % 5) / 10)) / 100;
       run.durationMs = status === "failed" ? plan.durationMs * 3 : durationMs;
@@ -120,7 +120,7 @@ function automation(
   if (last) {
     summary.lastRunAt = last.executedAt;
     summary.lastRunStatus = last.status;
-    if (last.conversationId) summary.lastConversationId = last.conversationId;
+    if (last.threadId) summary.lastThreadId = last.threadId;
   }
   return { summary, runs };
 }

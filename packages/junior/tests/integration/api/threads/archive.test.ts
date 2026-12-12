@@ -49,7 +49,7 @@ async function addParticipant(args: {
 async function archivedAtOf(response: Response): Promise<string | null> {
   const [row] = archiveThreadsResponseSchema.parse(
     await response.json(),
-  ).conversations;
+  ).threads;
   if (!row) throw new Error("The archive changed no conversation.");
   return row.archivedAt;
 }
@@ -77,26 +77,23 @@ describe("conversation archive API", () => {
     });
     const { app } = await authenticatedApi(viewer.email);
 
-    const archive = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({
-          archived: true,
-          conversations: [{ conversationId, lastSeenAt }],
-        }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const archive = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({
+        archived: true,
+        threads: [{ threadId: conversationId, lastSeenAt }],
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(archive.status).toBe(200);
     expect(archiveThreadsResponseSchema.parse(await archive.json())).toEqual({
-      conversations: [{ archivedAt: expect.any(String), conversationId }],
+      threads: [{ archivedAt: expect.any(String), threadId: conversationId }],
     });
     // Archive applies to everyone, so another participant sees it archived.
     for (const feedViewer of [viewer, otherViewer]) {
       await expect(
         readThreadFeed(testApp(), { viewer: feedViewer }),
-      ).resolves.toMatchObject({ conversations: [] });
+      ).resolves.toMatchObject({ threads: [] });
       expect(
         threadDetailReportSchema.parse(
           await readThreadDetail(testApp(), conversationId, {
@@ -112,25 +109,22 @@ describe("conversation archive API", () => {
       nowMs: Date.parse(lastSeenAt) + 1_000,
       source: "internal",
     });
-    const restore = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({
-          archived: false,
-          conversations: [{ conversationId, lastSeenAt }],
-        }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const restore = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({
+        archived: false,
+        threads: [{ threadId: conversationId, lastSeenAt }],
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(restore.status).toBe(200);
     expect(archiveThreadsResponseSchema.parse(await restore.json())).toEqual({
-      conversations: [{ archivedAt: null, conversationId }],
+      threads: [{ archivedAt: null, threadId: conversationId }],
     });
     await expect(
       readThreadFeed(testApp(), { viewer: otherViewer }),
     ).resolves.toMatchObject({
-      conversations: [expect.objectContaining({ conversationId })],
+      threads: [expect.objectContaining({ threadId: conversationId })],
     });
     expect(
       threadDetailReportSchema.parse(
@@ -196,27 +190,27 @@ describe("conversation archive API", () => {
       at: string,
       applyToChildren?: boolean,
     ) =>
-      app.request("http://localhost/api/conversations/archive", {
+      app.request("http://localhost/api/threads/archive", {
         body: JSON.stringify({
           applyToChildren,
           archived,
-          conversations: [{ conversationId, lastSeenAt: at }],
+          threads: [{ threadId: conversationId, lastSeenAt: at }],
         }),
         headers: { "content-type": "application/json" },
         method: "POST",
       });
     const feedThreads = async (feedViewer: typeof viewer) =>
-      (
-        await readThreadFeed(testApp(), { viewer: feedViewer })
-      ).conversations.map((conversation) => ({
-        conversationId: conversation.conversationId,
-        threads: conversation.threads?.map((thread) => ({
-          conversationId: thread.conversationId,
-          kind: thread.kind,
-          parentConversationId: thread.parentConversationId,
-          archivedAt: thread.archivedAt,
-        })),
-      }));
+      (await readThreadFeed(testApp(), { viewer: feedViewer })).threads.map(
+        (conversation) => ({
+          conversationId: conversation.threadId,
+          threads: conversation.threads?.map((thread) => ({
+            conversationId: thread.threadId,
+            kind: thread.kind,
+            parentConversationId: thread.parentThreadId,
+            archivedAt: thread.archivedAt,
+          })),
+        }),
+      );
 
     // A Thread under a Task nests under the root. Tasks never show.
     const visibleThreads = [
@@ -253,7 +247,7 @@ describe("conversation archive API", () => {
     const feedTitles = async (
       options: Parameters<typeof readThreadFeedFromSql>[1],
     ) =>
-      (await readThreadFeedFromSql(testApp(), options)).conversations.map(
+      (await readThreadFeedFromSql(testApp(), options)).threads.map(
         (conversation) => ({
           displayTitle: conversation.displayTitle,
           threads: conversation.threads?.map((thread) => thread.displayTitle),
@@ -268,8 +262,8 @@ describe("conversation archive API", () => {
     await expect(feedTitles({ viewer: outsider })).resolves.toEqual([]);
     await expect(feedTitles({ actorEmail: viewer.email })).resolves.toEqual([
       {
-        displayTitle: "Private Conversation",
-        threads: ["Private Conversation", "Private Conversation"],
+        displayTitle: "Private Thread",
+        threads: ["Private Thread", "Private Thread"],
       },
     ]);
     expect(
@@ -278,7 +272,7 @@ describe("conversation archive API", () => {
           viewer: outsider,
         }),
       ).displayTitle,
-    ).toBe("Private Conversation");
+    ).toBe("Private Thread");
 
     const lastSeen = async (conversationId: string) =>
       threadDetailReportSchema.parse(
@@ -348,7 +342,7 @@ describe("conversation archive API", () => {
     ).toMatchObject({
       archivedAt: threadArchivedAt,
       kind: "thread",
-      parentConversationId: rootId,
+      parentThreadId: rootId,
     });
 
     // A leaf under the Task archived on its own keeps its own archive.
@@ -568,17 +562,14 @@ describe("conversation archive API", () => {
 
     const viewer = (await resolveViewerUser(testApp(), email))!;
     const { app } = await authenticatedApi(email);
-    const archive = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({
-          archived: true,
-          conversations: [{ conversationId, lastSeenAt }],
-        }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const archive = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({
+        archived: true,
+        threads: [{ threadId: conversationId, lastSeenAt }],
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(archive.status).toBe(200);
     expect(
       threadDetailReportSchema.parse(
@@ -605,11 +596,11 @@ describe("conversation archive API", () => {
 
     const unauthenticated = await createJuniorApi({
       app: testApp(),
-    }).request("http://localhost/api/conversations/archive", {
+    }).request("http://localhost/api/threads/archive", {
       body: JSON.stringify({
         archived: true,
-        conversations: [
-          { conversationId, lastSeenAt: "1970-01-01T00:00:01.000Z" },
+        threads: [
+          { threadId: conversationId, lastSeenAt: "1970-01-01T00:00:01.000Z" },
         ],
       }),
       headers: { "content-type": "application/json" },
@@ -618,19 +609,16 @@ describe("conversation archive API", () => {
     expect(unauthenticated.status).toBe(401);
 
     const { app } = await authenticatedApi("viewer@example.com");
-    const stale = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({
-          archived: true,
-          conversations: [
-            { conversationId, lastSeenAt: "1970-01-01T00:00:00.999Z" },
-          ],
-        }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const stale = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({
+        archived: true,
+        threads: [
+          { threadId: conversationId, lastSeenAt: "1970-01-01T00:00:00.999Z" },
+        ],
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(stale.status).toBe(409);
     expect(apiErrorSchema.parse(await stale.json())).toEqual({
       error: "Conversation received new activity.",

@@ -29,7 +29,7 @@ function rename(
   conversationId: string,
   title: string,
 ) {
-  return app.request(`http://localhost/api/conversations/${conversationId}`, {
+  return app.request(`http://localhost/api/threads/${conversationId}`, {
     body: JSON.stringify({ title }),
     headers: { "content-type": "application/json" },
     method: "PATCH",
@@ -59,7 +59,7 @@ describe("conversation rename API", () => {
         userId: owner.viewer.id,
       });
 
-    const detailPath = `http://localhost/api/conversations/${conversationId}`;
+    const detailPath = `http://localhost/api/threads/${conversationId}`;
     const etag = (await owner.app.request(detailPath)).headers.get(
       THREAD_DETAIL_VERSION_HEADER,
     )!;
@@ -98,7 +98,7 @@ describe("conversation rename API", () => {
       viewer: owner.viewer,
     });
     expect(
-      feed.conversations.find((item) => item.conversationId === conversationId)
+      feed.threads.find((item) => item.threadId === conversationId)
         ?.displayTitle,
     ).toBe("Checkout fix");
     // An open detail page revalidates and gets the new title.

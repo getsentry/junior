@@ -7,7 +7,7 @@ import type { ThreadReportEvent } from "@sentry/junior/api/schema";
  * `inboxItems` opens the Inbox items panel.
  */
 export function threadPath(
-  conversationId: string,
+  threadId: string,
   options?: {
     askItemId?: string | undefined;
     messageId?: string | undefined;
@@ -15,7 +15,7 @@ export function threadPath(
     turnId?: string | undefined;
   },
 ): string {
-  const path = `/conversations/${encodeURIComponent(conversationId)}`;
+  const path = `/conversations/${encodeURIComponent(threadId)}`;
   const params = new URLSearchParams();
   if (options?.askItemId) {
     params.set(THREAD_ASK_PARAM, options.askItemId);
@@ -32,8 +32,8 @@ export function threadPath(
 }
 
 /** The same-origin link of a Conversation, as message text holds it. */
-export function threadUrl(conversationId: string): string {
-  return `${window.location.origin}${threadPath(conversationId)}`;
+export function threadUrl(threadId: string): string {
+  return `${window.location.origin}${threadPath(threadId)}`;
 }
 
 /**
@@ -136,6 +136,9 @@ export const THREAD_ASK_PARAM = "ask";
 
 /** Query param that opens one artifact's dev preview by its slug. */
 export const THREAD_PREVIEW_PARAM = "preview";
+
+/** Query param that opens that artifact to edit, not its live version. */
+export const THREAD_PREVIEW_EDIT_PARAM = "edit";
 
 /** Find the sequence number of the event that stored a Message. */
 export function messageEventSeq(

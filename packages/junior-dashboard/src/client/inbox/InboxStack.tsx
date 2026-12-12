@@ -31,7 +31,7 @@ export const STACK_FOLD = 4;
 /**
  * The asks of one root Conversation in an Inbox section: a light border
  * around their rows, one row each, under the root's title. Past
- * `STACK_FOLD` rows, the rest fold under "+N more in this Conversation".
+ * `STACK_FOLD` rows, the rest fold under "+N more in this Thread".
  * Folded rows stay in the list, hidden, so Next walks into them, and the
  * stack unfolds when one of them opens. A click on the header's empty space
  * opens the root, as its title does, and a right-click anywhere on the
@@ -142,7 +142,7 @@ export function InboxStack(props: {
           onClick={() => setUnfolded(true)}
           type="button"
         >
-          +{more} more in this Conversation
+          +{more} more in this Thread
         </button>
       ) : null}
     </>

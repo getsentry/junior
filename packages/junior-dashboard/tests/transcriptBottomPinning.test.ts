@@ -18,7 +18,7 @@ function activeTurn(
 ): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
     lastProgressAt: "2026-01-01T00:00:10.000Z",
     lastSeenAt: "2026-01-01T00:00:10.000Z",
@@ -26,7 +26,7 @@ function activeTurn(
     status: "working",
     turnActive: true,
     surface: "slack",
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     generatedAt: "2026-01-01T00:00:10.000Z",
     isParticipant: false,
     eventHistory: { status: "available" },

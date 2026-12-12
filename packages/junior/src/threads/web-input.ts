@@ -91,7 +91,7 @@ export interface AppendWebMessageInput {
 
 /** Accepted web Message, including an earlier matching request. */
 export interface WebMessageAccepted {
-  conversationId: string;
+  threadId: string;
   messageId: string;
   status: "accepted" | "duplicate";
 }
@@ -99,7 +99,7 @@ export interface WebMessageAccepted {
 /** Result when a request can also find an active Turn. */
 export type WebMessageResult =
   | WebMessageAccepted
-  | { conversationId: string; messageId: string; status: "active" };
+  | { threadId: string; messageId: string; status: "active" };
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -389,7 +389,7 @@ export async function appendAndEnqueueWebMessage(
   }
   const nowMs = options.nowMs ?? Date.now();
   const messageId = await webMessageId({
-    conversationId: input.conversationId,
+    threadId: input.conversationId,
     idempotencyKey: input.idempotencyKey,
   });
   const destination = await recordWebThreadActivity(app, {
@@ -465,7 +465,7 @@ export async function appendAndEnqueueWebMessage(
   }
   const status = result.status === "appended" ? "accepted" : result.status;
   return {
-    conversationId: input.conversationId,
+    threadId: input.conversationId,
     messageId,
     status,
   };

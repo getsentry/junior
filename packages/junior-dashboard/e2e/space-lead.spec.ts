@@ -22,7 +22,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await page.clock.setFixedTime(NOW_MS);
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
   await expect(transcript.getByText(LEAD_REPLY)).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Billing migration" }),
@@ -58,7 +58,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   // The Lead's Participants are its Space's members, and the full list of
   // its Threads shows the finished ones.
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   await expect(
     details
@@ -87,18 +87,16 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (request.method() !== "POST") return;
-    if (/^\/api\/conversations(\/[^/]+\/messages)?$/.test(path)) {
+    if (/^\/api\/threads(\/[^/]+\/messages)?$/.test(path)) {
       sends.push(path);
     }
   });
-  const reply = page.getByLabel("Continue this conversation");
+  const reply = page.getByLabel("Continue this thread");
   await reply.fill("Check the deploy");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(transcript.getByText("Check the deploy")).toBeVisible();
   expect(sends).toEqual([
-    expect.stringMatching(
-      /^\/api\/conversations\/local%3Aweb%3A[^/]+\/messages$/,
-    ),
+    expect.stringMatching(/^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/),
   ]);
 
   // A child agent row opens its Conversation.
@@ -118,7 +116,7 @@ test("loads a Space page within its request budget", async ({
     async () => {
       await page.goto(`${dashboard.baseURL}${BILLING}`);
       await expect(
-        page.getByLabel("Conversation transcript").getByText(LEAD_REPLY),
+        page.getByLabel("Thread transcript").getByText(LEAD_REPLY),
       ).toBeVisible();
     },
     // A Lead shows Conversation details and the outline, so it reads its
@@ -135,23 +133,23 @@ test("the Lead's own link shows the Conversation header", async ({
   const space = await page.request.get(
     `${dashboard.baseURL}/api/spaces/${BILLING_ID}`,
   );
-  const { rootConversationId } = (await space.json()) as {
-    rootConversationId: string;
+  const { rootThreadId } = (await space.json()) as {
+    rootThreadId: string;
   };
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(rootConversationId)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(rootThreadId)}`,
   );
   await expect(
-    page.getByLabel("Conversation transcript").getByText(LEAD_REPLY),
+    page.getByLabel("Thread transcript").getByText(LEAD_REPLY),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Billing migration" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("complementary", { name: "Conversation details" }),
+    page.getByRole("complementary", { name: "Thread details" }),
   ).toBeVisible();
   // A Space is always in the pane, so its menu has no Pin or Unpin.
-  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await page.getByRole("button", { name: "Thread menu" }).click();
   await expect(threadMenuRow(page, "Edit Space")).toBeVisible();
   await expect(threadMenuRow(page, "Rename")).toHaveCount(0);
   await expect(threadMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
@@ -180,9 +178,9 @@ test("a new Lead opens as an empty Conversation", async ({
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${MOBILE_APP}`);
   await expect(page.getByRole("heading", { name: "Mobile app" })).toBeVisible();
-  await expect(page.getByLabel("Continue this conversation")).toBeVisible();
+  await expect(page.getByLabel("Continue this thread")).toBeVisible();
   await expect(
-    page.getByRole("complementary", { name: "Conversation details" }),
+    page.getByRole("complementary", { name: "Thread details" }),
   ).toBeVisible();
   await screenshot(page, "space-lead-empty");
 });
@@ -197,16 +195,16 @@ test.describe("on a touch screen", () => {
     await page.setViewportSize(mobile);
     await page.goto(`${dashboard.baseURL}${BILLING}`);
     await expect(
-      page.getByLabel("Conversation transcript").getByText(LEAD_REPLY),
+      page.getByLabel("Thread transcript").getByText(LEAD_REPLY),
     ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Billing migration" }),
     ).toBeVisible();
     // The phone header holds the Space's menu.
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await expect(threadMenuRow(page, "Leave")).toBeVisible();
-    await threadMenuRow(page, "Conversation details").click();
-    const sheet = page.getByRole("dialog", { name: "Conversation details" });
+    await threadMenuRow(page, "Thread details").click();
+    const sheet = page.getByRole("dialog", { name: "Thread details" });
     await expect(
       sheet
         .getByRole("region", { name: "Participants" })

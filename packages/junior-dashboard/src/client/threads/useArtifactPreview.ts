@@ -9,15 +9,19 @@ import {
 } from "./ArtifactPreviewPanel";
 import { useArtifactCommentsStore } from "./artifactComments";
 import type { ThreadSnapshot } from "./queries";
-import { THREAD_PREVIEW_PARAM } from "./threadRoutes";
+import {
+  THREAD_PREVIEW_EDIT_PARAM,
+  THREAD_PREVIEW_PARAM,
+} from "./threadRoutes";
 
 /**
- * The dev preview open beside a Thread, the setter that opens or closes it,
- * and its comments. The URL names the open preview, so a reload or a shared
- * link opens it again. A preview that a reply posts opens itself.
+ * The artifact open beside a Thread, the setter that opens or closes it, its
+ * comments, and whether it is open to edit. The URL names both, so a reload
+ * or a shared link opens it again. A preview that a reply posts opens itself
+ * to edit, since Junior works on it right then.
  */
 export function useArtifactPreview(
-  conversationId: string,
+  threadId: string,
   detail: ThreadSnapshot | undefined,
 ) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -36,23 +40,30 @@ export function useArtifactPreview(
     }
     return undefined;
   }, [annotations, slug]);
+  const editing = searchParams.get(THREAD_PREVIEW_EDIT_PARAM) === "1";
   const setPreview = useCallback(
-    (card: ArtifactPreviewCard | undefined) =>
+    (card: ArtifactPreviewCard | undefined, edit = false) =>
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
           const id = card?.subject?.id;
           if (id) next.set(THREAD_PREVIEW_PARAM, id);
           else next.delete(THREAD_PREVIEW_PARAM);
+          if (id && edit) next.set(THREAD_PREVIEW_EDIT_PARAM, "1");
+          else next.delete(THREAD_PREVIEW_EDIT_PARAM);
           return next;
         },
         { replace: true },
       ),
     [setSearchParams],
   );
-  const comments = useArtifactCommentsStore(preview, conversationId);
-  useAutoOpenArtifactPreview({ conversationId, detail, open: setPreview });
-  return [preview, setPreview, comments] as const;
+  const setEditing = useCallback(
+    (edit: boolean) => setPreview(preview, edit),
+    [preview, setPreview],
+  );
+  const comments = useArtifactCommentsStore(preview, threadId);
+  useAutoOpenArtifactPreview({ threadId, detail, open: setPreview });
+  return [preview, setPreview, comments, editing, setEditing] as const;
 }
 
 /**
@@ -62,19 +73,19 @@ export function useArtifactPreview(
  * a sheet over the transcript, so only a click opens it there.
  */
 function useAutoOpenArtifactPreview(props: {
-  conversationId: string;
+  threadId: string;
   /** The latest events, which grow as the Conversation goes on. */
   detail: ThreadSnapshot | undefined;
-  open(card: ArtifactPreviewCard): void;
+  open(card: ArtifactPreviewCard, edit: boolean): void;
 }) {
-  const seen = useRef<{ conversationId: string; seq: number }>(undefined);
-  const { conversationId, detail, open } = props;
+  const seen = useRef<{ threadId: string; seq: number }>(undefined);
+  const { threadId, detail, open } = props;
   useEffect(() => {
-    if (detail?.conversationId !== conversationId) return;
+    if (detail?.threadId !== threadId) return;
     const lastSeq = detail.events.at(-1)?.seq ?? -1;
     const before = seen.current;
-    seen.current = { conversationId, seq: lastSeq };
-    if (before?.conversationId !== conversationId) return;
+    seen.current = { threadId, seq: lastSeq };
+    if (before?.threadId !== threadId) return;
     if (!hasPanelSpace()) return;
     const card = detail.events
       .filter((event) => event.seq > before.seq)
@@ -85,6 +96,6 @@ function useAutoOpenArtifactPreview(props: {
       )
       .filter(isArtifactPreviewCard)
       .at(-1);
-    if (card) open(card);
-  }, [conversationId, detail, open]);
+    if (card) open(card, true);
+  }, [threadId, detail, open]);
 }

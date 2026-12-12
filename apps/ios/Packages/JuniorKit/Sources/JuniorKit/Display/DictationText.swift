@@ -15,6 +15,15 @@ public struct DictationRun: Equatable, Sendable {
 
 /// `dictated` after `text`, with a space between them unless one side
 /// already has whitespace there.
+/// `text` without `sent` at its start, for a send that ends after more
+/// dictation went into the field. When the person changed the sent words,
+/// the text stays as it is.
+public func removingSent(_ sent: String, from text: String) -> String {
+  let rest = text.drop(while: \.isWhitespace)
+  guard rest.hasPrefix(sent) else { return text }
+  return String(rest.dropFirst(sent.count).drop(while: \.isWhitespace))
+}
+
 public func appendDictation(_ dictated: String, to text: String) -> String {
   guard let last = text.last, let first = dictated.first else { return text + dictated }
   return last.isWhitespace || first.isWhitespace ? text + dictated : text + " " + dictated
@@ -89,6 +98,19 @@ public func dictationRevisions(from preview: String, to final: String) -> [Dicta
     }
   }
   return runs
+}
+
+/// The share of words that a polish and its transcript must have in common,
+/// in each direction.
+private let minimumPolishShare = 0.6
+
+/// Whether `polished` only fixes and drops words of `transcript`. It is not
+/// when the model drops many words, as when it answers the text, or adds
+/// many, as when it copies its own instructions into the text.
+public func isPolish(_ polished: String, of transcript: String) -> Bool {
+  !polished.isEmpty
+    && keptWordShare(of: transcript, in: polished) >= minimumPolishShare
+    && keptWordShare(of: polished, in: transcript) >= minimumPolishShare
 }
 
 /// The share of the words of `before` that `after` keeps in the same

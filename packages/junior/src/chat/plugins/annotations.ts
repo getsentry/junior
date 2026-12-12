@@ -20,15 +20,15 @@ import {
   type ThreadSubtreeScope,
 } from "@/threads/sql/subtree";
 import {
-  conversationAnnotationInputSchema,
+  threadAnnotationInputSchema,
   objectSubjectSchema,
   type AnnotationAction,
   type AnnotationPrefix,
-  type ConversationAnnotation,
-  type ConversationAnnotationInput,
+  type ThreadAnnotation,
+  type ThreadAnnotationInput,
   type ObjectSubject,
   type PluginAnnotations,
-  type PluginConversationAnnotations,
+  type PluginThreadAnnotations,
   type ListedAnnotation,
 } from "@sentry/junior-plugin-api";
 import type { JuniorDatabase } from "@/db/db";
@@ -72,7 +72,7 @@ export const ANNOTATION_SUBJECT_KINDS = {
  */
 export function annotationSubject(
   plugin: string,
-  annotation: ConversationAnnotationInput,
+  annotation: ThreadAnnotationInput,
 ): InboxItemSubject | undefined {
   if (annotation.kind !== "object" || !annotation.subject) return undefined;
   const { id, kind } = annotation.subject;
@@ -103,11 +103,11 @@ function annotationFromRow(row: {
   title: string | null;
   updatedAt: Date;
   url: string | null;
-}): ConversationAnnotation | undefined {
+}): ThreadAnnotation | undefined {
   const saved = savedAnnotationJsonSchema.safeParse(row.annotation);
   if (!saved.success) return undefined;
   const { key, kind, objectType } = saved.data;
-  const parsed = conversationAnnotationInputSchema.safeParse(
+  const parsed = threadAnnotationInputSchema.safeParse(
     kind === "object"
       ? { key, kind, objectType, title: row.title, url: row.url }
       : { key, kind, objectType, url: row.url },
@@ -175,13 +175,13 @@ export async function upsertPluginAnnotation(
   db: JuniorDatabase,
   args: {
     action?: AnnotationAction | undefined;
-    annotation: ConversationAnnotationInput;
+    annotation: ThreadAnnotationInput;
     conversationId: string;
     plugin: string;
     subject?: InboxItemSubject | undefined;
   },
 ): Promise<void> {
-  const parsed = conversationAnnotationInputSchema.parse(args.annotation);
+  const parsed = threadAnnotationInputSchema.parse(args.annotation);
   const subject = args.subject ?? annotationSubject(args.plugin, parsed);
   // The columns hold the subject, the title, and the link.
   const annotation: StoredAnnotationJson = {
@@ -508,9 +508,9 @@ async function moveAnnotationObjects(
 export function createPluginThreadAnnotations(args: {
   db: () => JuniorDatabase;
   plugin: string;
-}): PluginConversationAnnotations {
+}): PluginThreadAnnotations {
   return {
-    forConversation: (conversationId) =>
+    forThread: (conversationId) =>
       createPluginAnnotations({
         conversationId,
         db: args.db(),
@@ -576,7 +576,7 @@ export function createPluginAnnotations(args: {
 export async function listThreadAnnotations(
   db: JuniorDatabase,
   conversationId: string,
-): Promise<ConversationAnnotation[]> {
+): Promise<ThreadAnnotation[]> {
   const byConversation = await listThreadAnnotationsById(db, [conversationId]);
   return byConversation.get(conversationId) ?? [];
 }
@@ -591,8 +591,8 @@ export async function listThreadAnnotations(
 export async function listThreadAnnotationsById(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
-): Promise<Map<string, ConversationAnnotation[]>> {
-  const byConversation = new Map<string, ConversationAnnotation[]>();
+): Promise<Map<string, ThreadAnnotation[]>> {
+  const byConversation = new Map<string, ThreadAnnotation[]>();
   if (isEmptySubtreeScope(scope)) return byConversation;
 
   const rows = await db

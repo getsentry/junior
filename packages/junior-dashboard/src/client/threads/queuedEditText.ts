@@ -8,16 +8,14 @@ const STORAGE_PREFIX = "junior:dashboard:queued-edit-text:";
 
 const idsSchema = z.array(z.string());
 
-function storageKey(conversationId: string): string {
-  return `${STORAGE_PREFIX}${encodeURIComponent(conversationId)}`;
+function storageKey(threadId: string): string {
+  return `${STORAGE_PREFIX}${encodeURIComponent(threadId)}`;
 }
 
-function readIds(conversationId: string): Set<string> {
+function readIds(threadId: string): Set<string> {
   try {
     const parsed = idsSchema.safeParse(
-      JSON.parse(
-        window.localStorage.getItem(storageKey(conversationId)) ?? "[]",
-      ),
+      JSON.parse(window.localStorage.getItem(storageKey(threadId)) ?? "[]"),
     );
     return new Set(parsed.success ? parsed.data : []);
   } catch {
@@ -28,29 +26,29 @@ function readIds(conversationId: string): Set<string> {
 
 /** True when the text of this queued message is already in the draft. */
 export function queuedTextInDraft(
-  conversationId: string,
+  threadId: string,
   inboundMessageId: string,
 ): boolean {
-  return readIds(conversationId).has(inboundMessageId);
+  return readIds(threadId).has(inboundMessageId);
 }
 
 /** Record whether the text of a queued message is in the draft. */
 export function setQueuedTextInDraft(
-  conversationId: string,
+  threadId: string,
   inboundMessageId: string,
   inDraft: boolean,
 ): void {
-  const ids = readIds(conversationId);
+  const ids = readIds(threadId);
   if (inDraft) ids.add(inboundMessageId);
   else ids.delete(inboundMessageId);
   try {
     if (ids.size) {
       window.localStorage.setItem(
-        storageKey(conversationId),
+        storageKey(threadId),
         JSON.stringify([...ids]),
       );
     } else {
-      window.localStorage.removeItem(storageKey(conversationId));
+      window.localStorage.removeItem(storageKey(threadId));
     }
   } catch {
     // Without the store, a retry can add the text again.

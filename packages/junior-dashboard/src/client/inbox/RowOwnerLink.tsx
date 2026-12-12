@@ -46,7 +46,7 @@ export function RowOwnerLink(props: {
       to={props.path ?? props.open.path}
     >
       <OwnerIcon aria-hidden="true" size={15} />
-      {props.open.automation ? "Automation" : "Conversation"}
+      {props.open.automation ? "Automation" : "Thread"}
     </Link>
   );
 }
@@ -61,7 +61,7 @@ export function ReplyNoticeLink(props: {
   open: RowOpenTarget;
 }) {
   const reply = useInboxItemTurnMessage(props.item);
-  const conversationId = itemThreadId(props.item);
+  const threadId = itemThreadId(props.item);
   return (
     <RowOwnerLink
       // As tall as a code change card's main action on a phone.
@@ -69,8 +69,8 @@ export function ReplyNoticeLink(props: {
       main
       open={props.open}
       path={
-        reply && conversationId
-          ? threadPath(conversationId, { messageId: reply.messageId })
+        reply && threadId
+          ? threadPath(threadId, { messageId: reply.messageId })
           : undefined
       }
     />

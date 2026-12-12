@@ -24,7 +24,7 @@ function thread(
     actorIdentity: { email: "alice@example.com" },
     channel: "C1",
     channelName: "proj-alpha",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
     displayTitle: "Canonical conversation",
     eventHistory: { status: "available" },
@@ -45,7 +45,7 @@ describe("dashboard canonical-event Markdown export", () => {
   it("rejects partial transcript exports", () => {
     expect(() =>
       buildThreadMarkdown(thread([], { previousCursor: "older-events" })),
-    ).toThrow("Cannot export a partial conversation transcript");
+    ).toThrow("Cannot export a partial thread transcript");
   });
 
   it("exports visible user and assistant messages", () => {
@@ -234,7 +234,7 @@ describe("dashboard canonical-event Markdown export", () => {
           type: "subagent",
           startedSeq: 3,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "running",
@@ -361,7 +361,7 @@ describe("dashboard canonical-event Markdown export", () => {
     );
 
     expect(markdown).toContain(
-      "Transcript hidden because this conversation is not public.",
+      "Transcript hidden because this thread is not public.",
     );
     expect(markdown).toContain("<redacted>");
   });
@@ -375,7 +375,7 @@ describe("dashboard canonical-event Markdown export", () => {
         },
       }),
     );
-    expect(markdown).toContain("Transcript expired for this conversation.");
+    expect(markdown).toContain("Transcript expired for this thread.");
   });
 
   it("exports structured-event content with a fence that survives nested backticks", () => {

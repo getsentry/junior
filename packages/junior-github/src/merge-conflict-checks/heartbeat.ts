@@ -11,8 +11,8 @@ import type {
   EventPublisher,
   PluginCache,
   PluginCodeChanges,
-  PluginConversationChanges,
-  PluginConversationInboxItems,
+  PluginThreadChanges,
+  PluginThreadInboxItems,
   PluginLogger,
   PluginState,
 } from "@sentry/junior-plugin-api";
@@ -69,7 +69,6 @@ const searchNodeSchema = z.union([
   z.object({
     baseRefName: z.string().min(1),
     headRefOid: z.string().min(1),
-    isDraft: z.boolean(),
     mergeable: z.enum(["CONFLICTING", "MERGEABLE", "UNKNOWN"]),
     number: z.number().int().positive(),
     state: z.string(),
@@ -102,7 +101,6 @@ interface Conflict {
 
 /** A conflict with what the policy needs about the pull request. */
 type ConflictInput = Conflict & {
-  draft: boolean;
   /** When Junior's own push left the conflict, as in the patch. */
   pushedAtMs?: number | undefined;
 };
@@ -172,7 +170,6 @@ async function publishConflict(
     codeChanges: args.codeChanges,
     conflict: input.conflict,
     db: args.db,
-    draft: input.draft,
     events: input.events,
     loadHistory: args.loadHistory,
     log: args.log,
@@ -221,7 +218,7 @@ async function checkConflicts(
   );
   for (const input of wanted) {
     // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
-    await publishConflict({ ...args, loadHistory }, { ...input, draft: false });
+    await publishConflict({ ...args, loadHistory }, input);
   }
 }
 
@@ -263,8 +260,6 @@ async function checkRepository(
       if (node.mergeable !== "CONFLICTING") continue;
       // oxlint-disable-next-line no-await-in-loop -- One state write per conflicted pull request.
       await markGitHubConflict(args.state, ref);
-      // The policy publishes nothing for a draft.
-      if (node.isDraft) continue;
       conflicts.push({
         conflict: {
           baseBranch: node.baseRefName,
@@ -279,7 +274,7 @@ async function checkRepository(
     // oxlint-disable-next-line no-await-in-loop -- Each page needs the cursor from the page before.
     await closeGitHubConflictItems({
       codeChanges: args.codeChanges,
-      conversationChanges: args.conversationChanges,
+      threadChanges: args.threadChanges,
       db: args.db,
       log: args.log,
       numbers: mergeable,
@@ -297,7 +292,7 @@ interface CheckArgs {
   /** The plugin cache, whose entries take the merge state that a check reads. */
   cache: PluginCache;
   codeChanges: Pick<PluginCodeChanges, "list">;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   db: GitHubDb;
   events: EventPublisher;
   /** Read the histories of pull requests in one aliased query. */
@@ -305,7 +300,7 @@ interface CheckArgs {
   loadStacks: LoadGitHubPullRequestStacks;
   log: Pick<PluginLogger, "error" | "warn">;
   now: Date;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   search: SearchOpenPullRequests;
   state: PluginState;
 }

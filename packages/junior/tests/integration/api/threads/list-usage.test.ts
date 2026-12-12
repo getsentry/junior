@@ -87,20 +87,20 @@ describe("conversation list API usage rollup", () => {
 
       const feed = await readThreadFeedFromSql(testApp());
 
-      expect(feed.conversations.map((item) => item.conversationId)).toEqual([
+      expect(feed.threads.map((item) => item.threadId)).toEqual([
         "slack:C1:root",
       ]);
-      expect(feed.conversations[0]?.cumulativeUsage).toEqual({
+      expect(feed.threads[0]?.cumulativeUsage).toEqual({
         inputTokens: 10,
         outputTokens: 5,
       });
-      expect(feed.conversations[0]?.childAgentTotals).toEqual({
+      expect(feed.threads[0]?.childAgentTotals).toEqual({
         auxiliaryCostUsd: 0.0003,
         count: 1,
         cumulativeDurationMs: 0,
         cumulativeUsage: { outputTokens: 5 },
       });
-      expect(feed.conversations[0]?.auxiliaryCosts).toEqual({
+      expect(feed.threads[0]?.auxiliaryCosts).toEqual({
         costUsd: 0.0005,
         operations: [
           {
@@ -159,10 +159,10 @@ describe("conversation list API usage rollup", () => {
 
       const laterFeed = await readThreadFeedFromSql(testApp());
 
-      expect(laterFeed.conversations[0]?.childAgentTotals).toMatchObject({
+      expect(laterFeed.threads[0]?.childAgentTotals).toMatchObject({
         auxiliaryCostUsd: 0.0007,
       });
-      expect(laterFeed.conversations[0]?.auxiliaryCosts).toEqual({
+      expect(laterFeed.threads[0]?.auxiliaryCosts).toEqual({
         costUsd: 0.001,
         operations: [
           {
@@ -211,7 +211,7 @@ describe("conversation list API usage rollup", () => {
 
       const purgedFeed = await readThreadFeedFromSql(testApp());
 
-      expect(purgedFeed.conversations[0]?.auxiliaryCosts).toEqual({
+      expect(purgedFeed.threads[0]?.auxiliaryCosts).toEqual({
         costUsd: 0.0012,
         operations: [
           {
@@ -301,9 +301,9 @@ describe("conversation list API usage rollup", () => {
 
       const feed = await readThreadFeedFromSql(testApp());
 
-      expect(feed.conversations).toContainEqual(
+      expect(feed.threads).toContainEqual(
         expect.objectContaining({
-          conversationId: "slack:C1:invalid-root",
+          threadId: "slack:C1:invalid-root",
           cumulativeDurationMs: 100,
           cumulativeUsage: { inputTokens: 10 },
           auxiliaryCosts: {

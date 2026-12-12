@@ -61,7 +61,7 @@ function spendDelta(window: ActorWindowMetrics): number {
 const PEOPLE_SORT_OPTIONS = [
   { label: "Most spend", value: "spend" },
   { label: "Biggest spend increase", value: "spendDelta" },
-  { label: "Most conversations", value: "conversations" },
+  { label: "Most threads", value: "conversations" },
   { label: "Recently active", value: "recent" },
   { label: "Most runtime", value: "runtime" },
 ] as const satisfies readonly { label: string; value: PeopleSort }[];
@@ -98,7 +98,7 @@ export function sortPeople(
     }
     if (sort === "conversations") {
       return (
-        rightWindow.conversations - leftWindow.conversations ||
+        rightWindow.threads - leftWindow.threads ||
         rightWindow.costUsd - leftWindow.costUsd
       );
     }
@@ -150,7 +150,7 @@ export function PeopleDirectory(props: {
             <EmptyTelemetry>No people yet.</EmptyTelemetry>
           ) : undefined
         }
-        headers={["Person", "Conversations", "Spend", "Runtime"]}
+        headers={["Person", "Threads", "Spend", "Runtime"]}
         loading={props.loading}
       >
         {props.people.map((person) => {
@@ -170,8 +170,8 @@ export function PeopleDirectory(props: {
                 title={actorName(person)}
               />
               <DirectoryMetric
-                label="Conversations"
-                value={formatCompactNumber(window.conversations)}
+                label="Threads"
+                value={formatCompactNumber(window.threads)}
               />
               <DirectoryMetric
                 label="Spend"
@@ -191,7 +191,7 @@ export function PeopleDirectory(props: {
                 label="Runtime"
                 value={
                   <span className="whitespace-nowrap">
-                    {runtimeLabel(window.durationMs, window.conversations)}
+                    {runtimeLabel(window.durationMs, window.threads)}
                   </span>
                 }
               />

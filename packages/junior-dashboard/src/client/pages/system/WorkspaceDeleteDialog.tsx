@@ -75,8 +75,7 @@ export function WorkspaceDeleteDialog(props: {
           <strong className="font-medium text-dashboard-text">
             {props.workspace.name}
           </strong>
-          ? Active conversations keep their current Sandbox until the next
-          switch.
+          ? Active threads keep their current Sandbox until the next switch.
         </AlertDialogDescription>
         {deletion.error ? (
           <FormNotice

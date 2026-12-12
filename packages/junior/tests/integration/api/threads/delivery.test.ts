@@ -34,7 +34,7 @@ function setDelivery(
   paused: boolean,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
     {
       body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
@@ -123,10 +123,10 @@ describe("conversation delivery API", () => {
     ).resolves.toMatchObject({ deliveryPaused: true });
     // The feed row has it too, so a row menu opens with every row.
     const feed = (await (
-      await owner.app.request("http://localhost/api/conversations")
-    ).json()) as { conversations: { conversationId: string }[] };
+      await owner.app.request("http://localhost/api/threads")
+    ).json()) as { threads: { threadId: string }[] };
     expect(
-      feed.conversations.find((row) => row.conversationId === conversationId),
+      feed.threads.find((row) => row.threadId === conversationId),
     ).toMatchObject({ deliveryPaused: true });
 
     // The thread hears about the detach once, not on a repeat request.

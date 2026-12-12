@@ -38,7 +38,7 @@ Register `linearPlugin()` so Junior loads the webhook route.
 - Junior sends the authorization link privately, then resumes the same thread automatically after the user authorizes.
 - Webhooks use a separate Linear webhook secret. They do not use the user's MCP OAuth grant.
 
-Junior uses Linear's hosted MCP tools for reads and writes. When an issue is created through that path, Junior links it to the current conversation.
+Junior uses Linear's hosted MCP tools for reads and writes. When an issue is created through that path, Junior links it to the current Thread.
 
 Each issue and comment that Junior creates ends with a `via` line. It names the person or automation that asked for it, and links to the Junior session when the dashboard is enabled. Edits keep the text that the issue or comment already has.
 
@@ -109,9 +109,9 @@ public.
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over conversation defaults.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over Thread defaults.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>linear.team</code></summary>
@@ -128,7 +128,7 @@ Default owning team for issue creation when a request does not name one.
 <details class="plugin-config">
 <summary><code>linear.project</code></summary>
 
-Default project for issue creation when a request does not name one. Use it only when the conversation is genuinely centered on one project.
+Default project for issue creation when a request does not name one. Use it only when the Thread is genuinely centered on one project.
 
 - **Define:** ask Junior to set `linear.project`
 - **Install-wide default:** `configDefaults["linear.project"]`
@@ -155,7 +155,7 @@ Webhook signing secret used to verify Linear issue webhooks.
 - Look up Linear issues, teams, projects, and related workflow state.
 - Create a new Linear issue from Slack thread context.
 - Update issue fields such as state, assignee, title, or description.
-- Add comments that preserve relevant code, Sentry, or reproduction links already present in the conversation.
+- Add comments that preserve relevant code, Sentry, or reproduction links already present in the Thread.
 - Create temporary watches or durable event automations for new Linear issues when webhooks are enabled.
 
 ## Set up issue webhooks

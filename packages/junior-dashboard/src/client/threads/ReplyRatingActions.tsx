@@ -78,7 +78,7 @@ export function useTranscriptReplyRatings() {
  * feedback while its transcript list stays mounted.
  */
 export function ReplyRatingActions(props: {
-  conversationId: string;
+  threadId: string;
   messageId: string;
 }) {
   const reader = useDashboardCoreData().data?.me.user;

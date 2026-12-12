@@ -2,15 +2,15 @@
 title: Using Junior
 description: Practical guidance for asking Junior useful questions in Slack threads.
 type: conceptual
-summary: Write clearer Slack requests and keep Junior conversations easy for teammates to follow.
+summary: Write clearer Slack requests and keep Junior Threads easy for teammates to follow.
 prerequisites: []
 related:
   - /start-here/overview/
-  - /concepts/conversations/
+  - /concepts/threads/
   - /start-here/verify-and-troubleshoot/
 ---
 
-Junior works best when you treat each Slack thread as one focused work session. Give it the same context you would give a teammate who is joining the conversation late: what you want, where the work is happening, what changed, and what you have already tried.
+Junior works best when you treat each Slack thread as one focused work session. Give it the same context you would give a teammate who is joining the Thread late: what you want, where the work is happening, what changed, and what you have already tried.
 
 This guide is written from Sentry's perspective. Adapt the channel names, escalation paths, privacy expectations, and review norms to match how your organization already works.
 
@@ -58,7 +58,7 @@ Mention `@jr` when you want Junior to join a channel thread. After Junior has re
 
 In DMs, send the request directly. In shared channels, prefer a thread over a top-level back-and-forth so the work stays grouped with the original context.
 
-Junior does not answer in a channel that is shared with another organization through Slack Connect. A mention, reply, or new message there starts no Turn and runs no automation. Junior can still be a member of the channel, and a conversation elsewhere can read its public messages.
+Junior does not answer in a channel that is shared with another organization through Slack Connect. A mention, reply, or new message there starts no Turn and runs no automation. Junior can still be a member of the channel, and a Thread elsewhere can read its public messages.
 
 ## Steering Junior
 
@@ -69,7 +69,7 @@ Junior reads every message in the thread, so you can course-correct at any point
 - **Narrow scope:** `@jr skip the frontend, just fix the query`
 - **Verbosity:** `@jr tl;dr` or `@jr more detail on the error handling`
 
-When Junior acknowledges a stop, it stops the current task and its child agents. Slack's stop button does the same. The stop applies to messages sent before it, so a message that you send after it still gets an answer. Junior stays in the thread. While the conversation is stopped, Junior saves the events of its resource watches, and those of its child agents, to the conversation but does not act on them. Your next `@jr` mention in the thread ends the stop, for the conversation and its child agents. When the experimental `passive-routing` feature is on, any message that a person sends in the thread ends it. A child agent's stop also ends when its parent gives it new work.
+When Junior acknowledges a stop, it stops the current task and its child agents. Slack's stop button does the same. The stop applies to messages sent before it, so a message that you send after it still gets an answer. Junior stays in the thread. While the Thread is stopped, Junior saves the events of its resource watches, and those of its child agents, to the Thread but does not act on them. Your next `@jr` mention in the thread ends the stop, for the Thread and its child agents. When the experimental `passive-routing` feature is on, any message that a person sends in the thread ends it. A child agent's stop also ends when its parent gives it new work.
 
 Junior cannot undo side effects that have already landed — a pushed commit, a filed issue, a sent Slack message. Redirect before the action, not after.
 
@@ -88,4 +88,4 @@ You usually get a better second answer by adding the missing constraint directly
 
 ## Next step
 
-Read [Conversations](/concepts/conversations/) for thread and visibility rules, or return to the [Overview](/start-here/overview/) for setup and operations docs.
+Read [Threads](/concepts/threads/) for Thread and visibility rules, or return to the [Overview](/start-here/overview/) for setup and operations docs.

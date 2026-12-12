@@ -6,7 +6,7 @@ import { cn } from "../styles";
 export function PrivateThreadIcon(props: { className?: string }) {
   return (
     <LockKeyhole
-      aria-label="Private conversation"
+      aria-label="Private thread"
       className={cn(
         "size-3 shrink-0 text-dashboard-text-faint",
         props.className,

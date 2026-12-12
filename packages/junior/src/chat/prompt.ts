@@ -20,7 +20,7 @@ import {
   SANDBOX_DATA_ROOT,
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
-import type { SlackConversationContext } from "@/chat/slack/conversation-context";
+import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { SkillMetadata } from "@/chat/skills";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
@@ -401,21 +401,21 @@ function buildWorldSection(world: string | null): string | null {
 
 function buildRuntimeSection(params: {
   conversationId?: string | undefined;
-  slackConversation?: SlackConversationContext | undefined;
+  slackChannel?: SlackChannelContext | undefined;
 }): string | null {
   const lines = [
     `- sandbox.workspace_root: ${escapeTagTextAndQuotes(SANDBOX_WORKSPACE_ROOT)}`,
     params.conversationId
       ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.conversationId)}`
       : "",
-    params.slackConversation?.type
-      ? `- slack.conversation.type: ${escapeTagTextAndQuotes(params.slackConversation.type)}`
+    params.slackChannel?.type
+      ? `- slack.conversation.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
       : "",
-    params.slackConversation?.name
-      ? `- slack.conversation.name: ${escapeTagTextAndQuotes(params.slackConversation.name)}`
+    params.slackChannel?.name
+      ? `- slack.conversation.name: ${escapeTagTextAndQuotes(params.slackChannel.name)}`
       : "",
-    params.slackConversation?.botUserId
-      ? `- slack.bot_user_id: ${escapeTagTextAndQuotes(params.slackConversation.botUserId)}`
+    params.slackChannel?.botUserId
+      ? `- slack.bot_user_id: ${escapeTagTextAndQuotes(params.slackChannel.botUserId)}`
       : "",
   ].filter(Boolean);
 
@@ -431,14 +431,12 @@ function buildRuntimeSection(params: {
  * write them, so they render as untrusted data apart from `<runtime>` facts.
  */
 function buildSlackChannelDetailsSection(
-  slackConversation: SlackConversationContext | undefined,
+  slackChannel: SlackChannelContext | undefined,
 ): string | null {
   const lines = [
-    slackConversation?.topic
-      ? `topic: ${escapeTagText(slackConversation.topic)}`
-      : "",
-    slackConversation?.description
-      ? `description: ${escapeTagText(slackConversation.description)}`
+    slackChannel?.topic ? `topic: ${escapeTagText(slackChannel.topic)}` : "",
+    slackChannel?.description
+      ? `description: ${escapeTagText(slackChannel.description)}`
       : "",
   ].filter(Boolean);
 
@@ -735,12 +733,6 @@ export function readPluginContributions(
     .map((block) => unescapeTagText(block.body).trim());
 }
 
-/** One tool that the current Turn cannot run. */
-export interface DisabledToolPromptContext {
-  name: string;
-  reason: string;
-}
-
 const TURN_INPUT_FACTS: Record<TurnInputSender, string> = {
   person: "A person sent the input of this Turn.",
   agent: "An agent sent the input of this Turn.",
@@ -756,34 +748,6 @@ function buildTurnInputSection(
   return renderTagBlock(
     REQUEST_CONTEXT_SECTION_TAG.turnInput,
     TURN_INPUT_FACTS[sender],
-  );
-}
-
-function buildDisabledToolsSection(
-  tools: DisabledToolPromptContext[] | undefined,
-): string | null {
-  if (!tools || tools.length === 0) {
-    return null;
-  }
-  // Disabled tools stay in the cached tool list. Tell the model here, in the
-  // request, so it does not call them.
-  const namesByReason = new Map<string, string[]>();
-  for (const tool of tools) {
-    namesByReason.set(tool.reason, [
-      ...(namesByReason.get(tool.reason) ?? []),
-      tool.name,
-    ]);
-  }
-  const lines = [
-    "These tools are disabled in this Turn. Do not call them.",
-    ...[...namesByReason].map(
-      ([reason, names]) =>
-        `- ${names.map((name) => `\`${name}\``).join(", ")}: ${reason}`,
-    ),
-  ];
-  return renderTagBlock(
-    REQUEST_CONTEXT_SECTION_TAG.disabledTools,
-    escapeTagTextAndQuotes(lines.join("\n")),
   );
 }
 
@@ -845,7 +809,6 @@ type TurnContextPromptInput = {
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
   conversationNotes?: string[];
-  disabledTools?: DisabledToolPromptContext[];
   pluginPromptContributions?: PluginPromptContributionContext[];
   /** Text the current actor saved to change how Junior replies to them. */
   userCustomization?: string;
@@ -853,7 +816,7 @@ type TurnContextPromptInput = {
   turnInput?: TurnInputSender;
   runtime?: {
     conversationId?: string | undefined;
-    slackConversation?: SlackConversationContext | undefined;
+    slackChannel?: SlackChannelContext | undefined;
   };
   dispatch?: {
     actor?: SystemActor;
@@ -910,7 +873,6 @@ export function buildTurnContextPrompt(
     params.pluginPromptContributions,
   );
   const conversationNotes = buildThreadNotesSection(params.conversationNotes);
-  const disabledTools = buildDisabledToolsSection(params.disabledTools);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );
@@ -928,7 +890,6 @@ export function buildTurnContextPrompt(
     !includeSessionContext &&
     !pluginPromptContributions &&
     !conversationNotes &&
-    !disabledTools &&
     !userCustomization &&
     !askerTimezone &&
     !turnInput
@@ -939,7 +900,6 @@ export function buildTurnContextPrompt(
   const runtimeSections = [
     pluginPromptContributions,
     conversationNotes,
-    disabledTools,
     userCustomization,
     askerTimezone,
     turnInput,
@@ -953,7 +913,7 @@ export function buildTurnContextPrompt(
       : null,
     includeSessionContext ? buildRuntimeSection(params.runtime ?? {}) : null,
     includeSessionContext
-      ? buildSlackChannelDetailsSection(params.runtime?.slackConversation)
+      ? buildSlackChannelDetailsSection(params.runtime?.slackChannel)
       : null,
     includeSessionContext ? buildSpaceDetailsSection(params.space) : null,
   ].filter((section): section is string => Boolean(section));

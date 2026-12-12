@@ -14,30 +14,31 @@ func startSentry() {
   SentrySDK.start { options in
     options.dsn = dsn
     options.environment = build.channel ?? "development"
-    // No App Hang reports. MetricKit, the SDK's replacement for them, stays off too.
+    // No App Hang reports. MetricKit reports hangs from the system's own data.
     options.enableAppHangTracking = false
+    options.enableMetricKit = true
     options.tracesSampleRate = 1
+    // Screens trace as SwiftUI views (`sentryTrace`). View controller
+    // transactions named every screen `Controller`.
+    options.enableUIViewControllerTracing = false
+    // UIKit's text selection and keyboard taps made most of these, and they
+    // ran to the idle timeout. `traceInSentry` times the calls behind actions.
+    options.enableUserInteractionTracing = false
+    // Only TestFlight builds have a DSN, and they have few testers. Half of
+    // the sessions get profiles and a full replay, to limit their overhead.
     options.configureProfiling = { profiling in
       profiling.lifecycle = .trace
-      profiling.sessionSampleRate = 0.1
+      profiling.sessionSampleRate = 0.5
     }
     // The default masks all text and images, so replays show no message text.
-    options.sessionReplay.sessionSampleRate = 0.1
-    options.sessionReplay.onErrorSampleRate = 1
+    // Any error sample rate above 0 makes the other sessions record replay
+    // into a buffer too, so only the sampled half records.
+    options.sessionReplay.sessionSampleRate = 0.5
+    options.sessionReplay.onErrorSampleRate = 0
     options.initialScope = { scope in
       if let commit = build.commit { scope.setTag(value: commit, key: "commit") }
       return scope
     }
-  }
-}
-
-/// Sends a failed Junior call to Sentry, one issue per error case and call.
-/// A no-op when `startSentry()` did not start the SDK.
-func reportToSentry(_ error: JuniorAPIError, call: String) {
-  _ = SentrySDK.capture(error: error) { scope in
-    scope.setTag(value: call, key: "junior.call")
-    scope.setFingerprint(["{{ default }}", call])
-    scope.setContext(value: ["description": String(describing: error)], key: "junior_api")
   }
 }
 

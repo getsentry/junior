@@ -26,9 +26,9 @@ function event(
 function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -497,7 +497,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 1,
             startedAt: "2026-01-01T00:00:01.000Z",
-            childConversationId: "child-correlated",
+            childThreadId: "child-correlated",
             childKind: "task",
             subagentKind: "advisor",
             parentToolCallId: "advisor-correlated",
@@ -507,7 +507,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 1,
             startedAt: "2026-01-01T00:00:01.000Z",
-            childConversationId: "child-correlated",
+            childThreadId: "child-correlated",
             childKind: "task",
             subagentKind: "advisor",
             parentToolCallId: "advisor-correlated",
@@ -527,7 +527,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 6,
             startedAt: "2026-01-01T00:00:06.000Z",
-            childConversationId: "child-legacy",
+            childThreadId: "child-legacy",
             childKind: "task",
             subagentKind: "advisor",
             status: "running",
@@ -582,7 +582,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:02.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "running",
@@ -591,7 +591,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:02.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "completed",
@@ -613,7 +613,7 @@ describe("canonical event transcript reduction", () => {
     ]);
     expect(entries[1]).toMatchObject({
       part: {
-        childConversationId: "child-1",
+        childThreadId: "child-1",
         status: "completed",
       },
     });
@@ -666,7 +666,7 @@ describe("canonical event transcript reduction", () => {
 
   it("keeps one card per child and shows later Parent messages as message rows", () => {
     const child = {
-      childConversationId: "child-1",
+      childThreadId: "child-1",
       childKind: "task",
       subagentKind: "agent",
     } as const;
@@ -770,7 +770,7 @@ describe("canonical event transcript reduction", () => {
       type: "subagent",
       startedSeq: 5,
       startedAt: "2026-01-01T00:00:05.000Z",
-      childConversationId: "child-before-page",
+      childThreadId: "child-before-page",
       childKind: "task",
       subagentKind: "advisor",
       parentToolCallId: "advisor-before-page",
@@ -797,7 +797,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 5,
           startedAt: "2026-01-01T00:00:05.000Z",
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           childKind: "task",
           subagentKind: "advisor",
           parentToolCallId: "advisor-before-page",
@@ -823,7 +823,7 @@ describe("canonical event transcript reduction", () => {
       timestamp: Date.parse("2026-01-01T00:00:05.000Z"),
       parts: [
         {
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           status: "completed",
           subagentKind: "advisor",
           type: "subagent",
@@ -875,7 +875,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 3,
             startedAt: "2026-01-01T00:00:03.000Z",
-            childConversationId: "child-1",
+            childThreadId: "child-1",
             childKind: "task",
             subagentKind: "advisor",
             status: "running",

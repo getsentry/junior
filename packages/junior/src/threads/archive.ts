@@ -304,8 +304,8 @@ export async function archiveThreads(
   if (body.filter === "done") {
     return await archiveViewerDoneThreads(app, viewer);
   }
-  const conversations: ArchiveThreadsResponse["conversations"] = [];
-  for (const { conversationId, lastSeenAt } of body.conversations ?? []) {
+  const conversations: ArchiveThreadsResponse["threads"] = [];
+  for (const { threadId: conversationId, lastSeenAt } of body.threads ?? []) {
     // oxlint-disable-next-line no-await-in-loop -- Conversations change in order, so a failure leaves the ones before it changed.
     const { archivedAt } = await archiveThread(
       app,
@@ -318,7 +318,7 @@ export async function archiveThreads(
       },
       services,
     );
-    conversations.push({ conversationId, archivedAt });
+    conversations.push({ threadId: conversationId, archivedAt });
   }
-  return { conversations };
+  return { threads: conversations };
 }

@@ -65,7 +65,7 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
 }
 
 /** Record a Slack Conversation that can own stored attachments. */
-async function recordSlackConversation(threadTs: string): Promise<string> {
+async function recordSlackThread(threadTs: string): Promise<string> {
   const conversationId = `slack:C0BEHAVIOR:${threadTs}`;
   await testApp().stores.conversations.recordActivity({
     conversationId,
@@ -260,7 +260,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackConversation("1700004013.000");
+    const conversationId = await recordSlackThread("1700004013.000");
     // The adapter's fetchData buffers the whole file. A streamed file must
     // not use it.
     const fetchData = vi.fn(async () => Buffer.alloc(0));
@@ -311,7 +311,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackConversation("1700004015.000");
+    const conversationId = await recordSlackThread("1700004015.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
     const recording = {
       type: "video",
@@ -360,7 +360,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackConversation("1700004014.000");
+    const conversationId = await recordSlackThread("1700004014.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
 
     // More files than the image cap: each one still gets a note.

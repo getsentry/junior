@@ -35,13 +35,13 @@ type ThreadMemory = ThreadMemoryList["memories"][number];
 type MemorySource = ThreadMemoryList["events"][number]["source"];
 
 /** Load what one Conversation recalled and captured. */
-export function useThreadMemories(conversationId: string) {
+export function useThreadMemories(threadId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
       threadMemoryListSchema,
-      `/api/memory/conversations/${encodeURIComponent(conversationId)}/memories`,
+      `/api/memory/conversations/${encodeURIComponent(threadId)}/memories`,
     ),
-    queryKey: threadSideReadQueryKey(conversationId, "memories"),
+    queryKey: threadSideReadQueryKey(threadId, "memories"),
     retry: false,
   });
 }
@@ -88,9 +88,7 @@ export function showMemoryRow(
   showRow: ShowTranscriptRow,
 ) {
   // Only the rows of this Conversation's transcript count.
-  const transcript = root?.querySelector(
-    '[aria-label="Conversation transcript"]',
-  );
+  const transcript = root?.querySelector('[aria-label="Thread transcript"]');
   let row: Element | undefined;
   let rowSeq: number | undefined;
   // Rows are in seq order. A question moved after its reply keeps the reply

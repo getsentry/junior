@@ -41,7 +41,7 @@ import { useInboxSweep } from "./useInboxSweep";
 export type ThreadRow = {
   bundle?: InboxBundle;
   conversation?: Thread;
-  conversationId: string;
+  threadId: string;
   time: string;
 };
 
@@ -252,9 +252,8 @@ function useBuildInboxData(input: {
         : [
             ...new Set(
               list.flatMap((item) =>
-                item.rootConversationId &&
-                !conversationById.has(item.rootConversationId)
-                  ? [item.rootConversationId]
+                item.rootThreadId && !conversationById.has(item.rootThreadId)
+                  ? [item.rootThreadId]
                   : [],
               ),
             ),
@@ -285,8 +284,8 @@ function useBuildInboxData(input: {
     (item) => !snoozedIds.has(item.id) && !snoozes.hides(item),
   );
   // One pin: the Conversation's own.
-  const isPinned = (conversationId: string | undefined) =>
-    Boolean(conversationId && conversationById.get(conversationId)?.pinnedAt);
+  const isPinned = (threadId: string | undefined) =>
+    Boolean(threadId && conversationById.get(threadId)?.pinnedAt);
 
   // To do holds the asks that name the viewer. Asks for Everyone are up for
   // grabs, and notices are FYI.
@@ -317,25 +316,23 @@ function useBuildInboxData(input: {
   // Conversation row.
   const rowsByTime = (all: InboxBundle[]) => {
     const bundles = all.flatMap((bundle) =>
-      bundle.conversationId
-        ? [{ ...bundle, conversationId: bundle.conversationId }]
-        : [],
+      bundle.threadId ? [{ ...bundle, threadId: bundle.threadId }] : [],
     );
     const bundleByConversation = new Map(
-      bundles.map((bundle) => [bundle.conversationId, bundle]),
+      bundles.map((bundle) => [bundle.threadId, bundle]),
     );
     return withRowsByTime(
       newestFirst(conversations).map((conversation): ThreadRow => ({
         bundle: bundleByConversation.get(conversation.id),
         conversation,
-        conversationId: conversation.id,
+        threadId: conversation.id,
         time: activityAt(conversation),
       })),
       bundles
-        .filter((bundle) => !conversationById.has(bundle.conversationId))
+        .filter((bundle) => !conversationById.has(bundle.threadId))
         .map((bundle): ThreadRow => ({
           bundle,
-          conversationId: bundle.conversationId,
+          threadId: bundle.threadId,
           time: bundle.newest.createdAt,
         })),
     );
@@ -352,7 +349,7 @@ function useBuildInboxData(input: {
     conversations.filter((conversation) => conversation.pinnedAt),
   );
   const inFlightRoot = (conversation: Thread) =>
-    !conversation.parentConversationId && !isSpaceRoot(conversation);
+    !conversation.parentThreadId && !isSpaceRoot(conversation);
   const inFlightPinned = pinned.filter(inFlightRoot);
   const busy = (conversation: Thread) => {
     const state = statusIndicatorState(conversation);

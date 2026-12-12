@@ -10,7 +10,7 @@ const EDITOR_CHUNK = "**/chunks/ComposerEditor-*.js";
 async function openStandIn(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.click();
   await expect(composer).not.toHaveAttribute("contenteditable", "true");
@@ -20,7 +20,7 @@ async function openStandIn(page: Page, baseURL: string) {
 test("Enter in the stand-in sends the message", async ({ page, dashboard }) => {
   const sent: string[] = [];
   await page.route(EDITOR_CHUNK, () => {});
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }

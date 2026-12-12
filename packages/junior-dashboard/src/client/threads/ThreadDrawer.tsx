@@ -29,7 +29,7 @@ import { formatMessageTimestamp, formatRelativeTime } from "../time";
 export interface ThreadDrawerTarget {
   /** Agent name, such as "planner". Shown beside the status. */
   agentName?: string;
-  conversationId: string;
+  threadId: string;
   /** Task title or agent name, shown before the child loads. */
   label?: string | undefined;
   /** When the opener's work started, such as a run. Defaults to the
@@ -62,17 +62,17 @@ type ThreadDrawerProps = {
 function ThreadDrawerContent(
   props: ThreadDrawerProps & { target: ThreadDrawerTarget },
 ) {
-  const query = useThreadData(props.target.conversationId);
+  const query = useThreadData(props.target.threadId);
   const [view, setView] = useState<TranscriptViewMode>("rich");
   const [search, setSearch] = useState("");
   const searchMatch = useTranscriptSearchMatch(search);
   const [searchOpen, setSearchOpen] = useState(false);
   // A new target starts with fresh search and view state, without remounting
   // the drawer that shows it.
-  const conversationId = props.target.conversationId;
-  const [shownId, setShownId] = useState(conversationId);
-  if (shownId !== conversationId) {
-    setShownId(conversationId);
+  const threadId = props.target.threadId;
+  const [shownId, setShownId] = useState(threadId);
+  if (shownId !== threadId) {
+    setShownId(threadId);
     setView("rich");
     setSearch("");
     setSearchOpen(false);
@@ -130,7 +130,7 @@ function ThreadDrawerContent(
           <CopyButton
             label="Copy as Markdown"
             copyingLabel="Preparing Markdown"
-            key={props.target.conversationId}
+            key={props.target.threadId}
             getText={
               detail
                 ? async () =>
@@ -167,7 +167,7 @@ function ThreadDrawerContent(
         </>
       }
       onClose={props.onClose}
-      openKey={props.openKey ?? conversationId}
+      openKey={props.openKey ?? threadId}
       // Status and details span the header, not only the space beside the
       // actions, so they stay on one line in a narrow drawer.
       subheader={
@@ -200,9 +200,9 @@ function ThreadDrawerContent(
                 parentSheet?.closeAll();
                 props.onClose();
               }}
-              to={threadPath(props.target.conversationId)}
+              to={threadPath(props.target.threadId)}
             >
-              Open conversation
+              Open thread
               <ExternalLink aria-hidden="true" size={12} strokeWidth={2} />
             </Link>
           </div>
@@ -221,16 +221,16 @@ function ThreadDrawerContent(
         >
           <CircleAlert aria-hidden="true" />
           <AlertTitle className="font-display text-base font-semibold leading-tight">
-            Conversation failed to load.
+            Thread failed to load.
           </AlertTitle>
           <AlertDescription className="leading-relaxed">
-            Could not load this conversation. Use Open conversation to view it
-            on its own page.
+            Could not load this thread. Use Open thread to view it on its own
+            page.
           </AlertDescription>
         </Alert>
       ) : detail ? (
         <Transcript
-          key={conversationId}
+          key={threadId}
           hasPreviousPage={query.hasPreviousPage}
           historyError={query.historyError}
           historyVersion={query.historyVersion}
@@ -243,7 +243,7 @@ function ThreadDrawerContent(
           view={view}
         />
       ) : (
-        <EmptyTelemetry>Conversation unavailable.</EmptyTelemetry>
+        <EmptyTelemetry>Thread unavailable.</EmptyTelemetry>
       )}
     </Drawer>
   );

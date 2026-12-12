@@ -247,7 +247,7 @@ describe("event automations", () => {
       loadPendingMessageCards(configured, conversationId),
     ).resolves.toEqual([]);
     const response = await createJuniorApi({ app: configured }).request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
     );
     const report = threadDetailReportSchema.parse(await response.json());
     expect(report.events).toEqual(

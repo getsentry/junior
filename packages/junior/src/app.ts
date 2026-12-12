@@ -111,7 +111,7 @@ import {
 import { parseArtifactHost } from "@/artifacts/session";
 import { serveArtifactPreview } from "@/artifacts/preview";
 import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
-import { serveArtifact } from "@/artifacts/serve";
+import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -767,8 +767,10 @@ async function mountApp({
             slug: host.slug,
           })
         : await serveArtifact({
+            cdnCache: !host.version,
             dashboardOrigin,
-            db: context.sql,
+            readManifest: () =>
+              readHostManifest(context, { ...host, request: c.req.raw }),
             request: c.req.raw,
             slug: host.slug,
             storage: context.attachmentStorage,
@@ -907,7 +909,10 @@ async function mountApp({
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
     workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
       context,
-      (message) => processWorkspaceSnapshotJob(context, message),
+      (message) =>
+        processWorkspaceSnapshotJob(context, message, {
+          queue: conversationWorkQueue,
+        }),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
   });

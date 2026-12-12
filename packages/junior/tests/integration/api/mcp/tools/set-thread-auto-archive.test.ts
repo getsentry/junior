@@ -11,7 +11,7 @@ const testApp = useAppContext();
 
 const THREAD_ID = "slack:C123:1700000000.000300";
 
-describe("setConversationAutoArchive MCP tool", () => {
+describe("setThreadAutoArchive MCP tool", () => {
   it("sets the viewer's auto-archive choice for one Conversation", async () => {
     await seedMcpThread(testApp(), {
       conversationId: THREAD_ID,
@@ -20,13 +20,13 @@ describe("setConversationAutoArchive MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const on = await call("setConversationAutoArchive", {
+    const on = await call("setThreadAutoArchive", {
       autoArchive: true,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
-    const off = await call("setConversationAutoArchive", {
+    const off = await call("setThreadAutoArchive", {
       autoArchive: false,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     expect(on.structuredContent).toEqual({ autoArchive: true });
@@ -41,9 +41,9 @@ describe("setConversationAutoArchive MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("setConversationAutoArchive", {
+    const result = await call("setThreadAutoArchive", {
       autoArchive: true,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     expect(result).toMatchObject({

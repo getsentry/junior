@@ -1,6 +1,6 @@
 {
-  "conversation": {
-    "conversationId": "internal:dashboard-qa",
+  "thread": {
+    "threadId": "internal:dashboard-qa",
     "title": "Dashboard QA edge cases",
     "status": "done",
     "turnActive": false,

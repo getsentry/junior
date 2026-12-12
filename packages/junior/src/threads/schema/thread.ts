@@ -17,9 +17,9 @@ import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { threadChildAgentTotalsSchema } from "@/api/schema/child-agent-totals";
 import {
-  conversationSidebarAnnotationSchema,
+  threadSidebarAnnotationSchema,
   liveAnnotationSchema,
-  conversationEventPresentationSchema,
+  threadEventPresentationSchema,
 } from "@sentry/junior-plugin-api";
 import { objectPreviewImageSchema } from "@/api/schema/object-preview-image";
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
@@ -38,13 +38,15 @@ export const threadCostSchema = usageCostSchema;
 export const threadUsageSchema = usageSchema;
 
 export const threadParamsSchema = z
-  .object({ conversationId: z.string().min(1) })
+  .object({
+    threadId: z.string().min(1),
+  })
   .strict();
 
 export const threadAttachmentParamsSchema = z
   .object({
     attachmentId: z.string().min(1),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
   })
   .strict();
 
@@ -213,10 +215,10 @@ export const threadSummaryReportSchema = z
     cumulativeUsage: threadUsageSchema.optional(),
     auxiliaryCosts: threadAuxiliaryCostsSchema.optional(),
     childAgentTotals: threadChildAgentTotalsSchema.optional(),
-    conversationId: z.string(),
+    threadId: z.string(),
     kind: threadKindSchema,
     /** Present on Threads and Tasks. */
-    parentConversationId: z.string().min(1).optional(),
+    parentThreadId: z.string().min(1).optional(),
     isParticipant: z.boolean(),
     visibility: z.enum(["private", "public"]).optional(),
     /**
@@ -280,7 +282,7 @@ export const threadSummaryReportSchema = z
      * Plugin-selected annotations for the compact conversation row. The feed
      * sends only these; the detail also sends the full `annotations`.
      */
-    sidebarAnnotations: z.array(conversationSidebarAnnotationSchema).optional(),
+    sidebarAnnotations: z.array(threadSidebarAnnotationSchema).optional(),
     assignedWork: z.boolean().optional(),
     finishedWorkAt: z.string().datetime().optional(),
     /**
@@ -564,7 +566,7 @@ const threadReportStructuredEventDataSchema = z
     name: z.string().min(1),
     version: z.number().int().positive(),
     turnId: z.string().min(1).optional(),
-    presentation: conversationEventPresentationSchema,
+    presentation: threadEventPresentationSchema,
   })
   .strict();
 
@@ -611,7 +613,7 @@ const threadReportSubagentEventDataSchema = z
     type: z.literal("subagent"),
     startedSeq: z.number().int().nonnegative(),
     startedAt: z.string().datetime(),
-    childConversationId: z.string().min(1),
+    childThreadId: z.string().min(1),
     /** The child's Conversation kind. Only a Thread has its own page link. */
     childKind: z.enum(["thread", "task"]),
     subagentKind: z.string().min(1),
@@ -646,7 +648,7 @@ export const threadReportEventDataSchema = z.discriminatedUnion("type", [
  */
 export const agentMessagePeerSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     title: z.string().min(1),
     /**
      * The person whose Turn sent a received message. It names them. The
@@ -812,7 +814,7 @@ function validateThreadEvents(
 /** One Conversation in the agent tree of a child Conversation. */
 export const threadAgentTreeNodeSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     kind: threadKindSchema,
     label: z.string().min(1),
     /**
@@ -888,7 +890,10 @@ export const threadDetailReportSchema = threadSummaryReportSchema
     unreadPage: threadEventPageSchema.optional(),
     /** The source of this fork, when the viewer can open it. */
     forkedFrom: z
-      .object({ conversationId: z.string(), title: z.string().optional() })
+      .object({
+        threadId: z.string(),
+        title: z.string().optional(),
+      })
       .strict()
       .optional(),
     /** Listed forks of this Conversation that the viewer can open. */

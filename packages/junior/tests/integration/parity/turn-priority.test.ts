@@ -10,7 +10,7 @@ import {
   MCP_TEST_VIEWER,
 } from "../../fixtures/mcp-http";
 
-const accepted = z.object({ conversationId: z.string() });
+const accepted = z.object({ threadId: z.string() });
 
 describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
   describe("turn-lifecycle:interrupts-before-deferred", () => {
@@ -26,16 +26,16 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
       fixture.model.reply(step, "FIRST-DONE", "DEFERRED-DONE");
-      const created = await call("createConversation", {
+      const created = await call("createThread", {
         idempotencyKey: "first",
         message: "MCP-FIRST",
       });
-      const { conversationId } = accepted.parse(created.structuredContent);
+      const { threadId } = accepted.parse(created.structuredContent);
       await step.requested;
       // An MCP message is deferred by default, and waits first.
-      await call("sendMessage", { conversationId, message: "MCP-DEFERRED" });
+      await call("sendMessage", { threadId, message: "MCP-DEFERRED" });
       await fixture.webMessage({
-        conversationId,
+        conversationId: threadId,
         viewerEmail: MCP_TEST_VIEWER,
         text: "WEB-INTERRUPT",
       });
@@ -55,7 +55,7 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
         [false, true],
         [true, true],
       ]);
-      const events = await fixture.events(conversationId);
+      const events = await fixture.events(threadId);
       expect(
         events.filter((event) => event.type === "turn_started"),
       ).toHaveLength(2);
@@ -77,17 +77,17 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
       });
       const call = await fixture.mcpClient(MCP_TEST_VIEWER);
       fixture.model.reply("FIRST-DONE", "INTERRUPT-DONE", "DEFERRED-DONE");
-      const created = await call("createConversation", {
+      const created = await call("createThread", {
         idempotencyKey: "first",
         message: "MCP-FIRST",
       });
-      const { conversationId } = accepted.parse(created.structuredContent);
+      const { threadId } = accepted.parse(created.structuredContent);
       await fixture.drain();
       // Both wait with no Turn running: the deferred MCP message first.
       await fixture.together(async () => {
-        await call("sendMessage", { conversationId, message: "MCP-DEFERRED" });
+        await call("sendMessage", { threadId, message: "MCP-DEFERRED" });
         await fixture.webMessage({
-          conversationId,
+          conversationId: threadId,
           viewerEmail: MCP_TEST_VIEWER,
           text: "WEB-INTERRUPT",
         });
@@ -106,7 +106,7 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
         [false, true],
         [true, true],
       ]);
-      const events = await fixture.events(conversationId);
+      const events = await fixture.events(threadId);
       expect(
         events
           .filter(

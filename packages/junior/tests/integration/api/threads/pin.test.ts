@@ -60,19 +60,16 @@ function setPin(
   conversationId: string,
   pinned: boolean,
 ) {
-  return app.request(
-    `http://localhost/api/conversations/${conversationId}/pin`,
-    {
-      body: JSON.stringify({ pinned }),
-      headers: { "content-type": "application/json" },
-      method: "PATCH",
-    },
-  );
+  return app.request(`http://localhost/api/threads/${conversationId}/pin`, {
+    body: JSON.stringify({ pinned }),
+    headers: { "content-type": "application/json" },
+    method: "PATCH",
+  });
 }
 
 function setPinOrder(app: Hono<JuniorApiEnv>, conversationIds: string[]) {
-  return app.request("http://localhost/api/conversations/pin-order", {
-    body: JSON.stringify({ conversationIds }),
+  return app.request("http://localhost/api/threads/pin-order", {
+    body: JSON.stringify({ threadIds: conversationIds }),
     headers: { "content-type": "application/json" },
     method: "PUT",
   });
@@ -83,8 +80,8 @@ async function pinPositions(
 ) {
   const feed = await readThreadFeed(testApp(), { viewer });
   return Object.fromEntries(
-    feed.conversations.map((conversation) => [
-      conversation.conversationId,
+    feed.threads.map((conversation) => [
+      conversation.threadId,
       conversation.pinPosition,
     ]),
   );
@@ -92,8 +89,8 @@ async function pinPositions(
 
 async function feedIds(viewer: Parameters<typeof readThreadFeed>[1]) {
   const feed = await readThreadFeed(testApp(), viewer);
-  return feed.conversations.map((conversation) => ({
-    conversationId: conversation.conversationId,
+  return feed.threads.map((conversation) => ({
+    conversationId: conversation.threadId,
     pinned: Boolean(conversation.pinnedAt),
   }));
 }
@@ -119,7 +116,7 @@ describe("conversation pin API", () => {
       await addParticipant(id, other.viewer.id);
     }
 
-    const detailPath = `http://localhost/api/conversations/${older}`;
+    const detailPath = `http://localhost/api/threads/${older}`;
     const unpinnedEtag = (await app.request(detailPath)).headers.get(
       THREAD_DETAIL_VERSION_HEADER,
     )!;
@@ -167,22 +164,19 @@ describe("conversation pin API", () => {
       threadDetailReportSchema.parse(await pinnedDetail.json()).pinnedAt,
     ).toEqual(expect.any(String));
 
-    const archive = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({
-          archived: true,
-          conversations: [
-            {
-              conversationId: older,
-              lastSeenAt: new Date(1_000).toISOString(),
-            },
-          ],
-        }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const archive = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({
+        archived: true,
+        threads: [
+          {
+            threadId: older,
+            lastSeenAt: new Date(1_000).toISOString(),
+          },
+        ],
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(archive.status).toBe(200);
     // Archive applies to everyone but leaves each person's pin alone.
     expect(
@@ -223,7 +217,7 @@ describe("conversation pin API", () => {
       limit: 1,
       viewer,
     });
-    const firstIds = firstPage.conversations.map((row) => row.conversationId);
+    const firstIds = firstPage.threads.map((row) => row.threadId);
     expect(firstIds).toHaveLength(4);
     expect(firstIds).toEqual(
       expect.arrayContaining([older, ...idlePins, newest]),
@@ -233,9 +227,7 @@ describe("conversation pin API", () => {
       limit: 1,
       viewer,
     });
-    expect(secondPage.conversations.map((row) => row.conversationId)).toEqual([
-      newer,
-    ]);
+    expect(secondPage.threads.map((row) => row.threadId)).toEqual([newer]);
     expect(secondPage.nextCursor).toBeUndefined();
     // An Automation run has no parent, so it takes its own pin like a root.
     await testApp()
@@ -291,7 +283,7 @@ describe("conversation pin API", () => {
     expect(reorder.status).toBe(200);
     expect(
       reorderPinnedThreadsResponseSchema.parse(await reorder.json()),
-    ).toEqual({ conversationIds: [third, first, second] });
+    ).toEqual({ threadIds: [third, first, second] });
     await expect(pinPositions(viewer)).resolves.toEqual({
       [first]: 1,
       [second]: 3,

@@ -101,7 +101,7 @@ export function ParticipantAvatarStack(props: ParticipantAvatarStackProps) {
   const label = props.participants.map(participantDescription).join("; ");
   return (
     <span
-      aria-label={`Conversation participants: ${label}`}
+      aria-label={`Thread participants: ${label}`}
       className="inline-flex items-center"
       role="group"
     >
