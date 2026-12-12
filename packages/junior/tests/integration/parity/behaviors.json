@@ -812,7 +812,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/list-agents-search.test.ts",
-        "line": 527,
+        "line": 524,
         "name": "finds a linked resource by its reference or link, also after its repository is renamed",
         "path": "main-only"
       },
@@ -7323,7 +7323,7 @@
     "area": "slack-routing",
     "behavior": "A message in a Slack thread goes to the Conversation that owns the thread, such as a dispatch or a moved dashboard Conversation. A first mention in an unowned thread claims the thread for its new Conversation, so later replies do not split.",
     "sources": [
-      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveSlackConversationId (findSlackThreadOwnerId, claimProviderConversation)"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveThreadIdForSlackThread (findSlackThreadOwnerId, claimProviderConversation)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -19877,7 +19877,7 @@
     "area": "steering",
     "behavior": "Another person's mention during a multi-step Turn ends that Turn at its next step, and the mention then runs as its own Turn with its author's credentials.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (yieldForSlackInterrupt)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (yieldForSlackInterrupt)",
       "packages/junior/src/chat/task-execution/supersede-turns.ts:supersedeTurnForInput",
       "packages/junior/src/core/turn/schedule.ts:assignTurn (supersede)"
     ],
@@ -19951,7 +19951,7 @@
     "area": "steering",
     "behavior": "A steered dashboard message stays pending during a Slack Turn, and Events never steer; each waits for its own Turn.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker ('steered messages from other sources ... stay pending')"
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker ('steered messages from other sources ... stay pending')"
     ],
     "entryPoints": ["dashboard steer", "Watch Events"],
     "mainCases": [
@@ -20293,7 +20293,7 @@
     "area": "steering",
     "behavior": "A mention from the running Turn's author joins that Turn at its next step, and the transcript keeps it as its own message.",
     "sources": [
-      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (drainSteeringMessages, canShareTurn)",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (drainSteeringMessages, canShareTurn)",
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (mention -> interrupt)",
       "packages/docs/src/content/docs/concepts/threads/execution-model.md:30"
     ],

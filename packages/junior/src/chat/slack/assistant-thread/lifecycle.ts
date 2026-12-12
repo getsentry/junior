@@ -1,5 +1,5 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { normalizeSlackConversationId } from "@/chat/slack/client";
+import { normalizeSlackChannelId } from "@/chat/slack/client";
 
 interface AssistantThreadLifecycleEvent {
   channelId: string;
@@ -12,7 +12,7 @@ async function syncAssistantThreadContext(
   event: AssistantThreadLifecycleEvent,
   options: { initialTitle: string | undefined },
 ): Promise<void> {
-  const channelId = normalizeSlackConversationId(event.channelId);
+  const channelId = normalizeSlackChannelId(event.channelId);
   if (!channelId) {
     throw new Error("Assistant thread initialization requires a channel ID");
   }

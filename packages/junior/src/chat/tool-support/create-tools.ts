@@ -47,8 +47,8 @@ import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
-import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
-import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
+import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
+import { createSlackThreadMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
   getSlackToolContext,
@@ -408,7 +408,7 @@ const STATIC_TOOL_BINDERS = {
     createListAgentsTool(run.context.app, {
       ...(run.slack
         ? {
-            channels: createSlackConversationSearchChannelPort(
+            channels: createSlackThreadSearchChannelPort(
               run.context.app,
               run.slack.teamId,
             ),
@@ -441,7 +441,7 @@ const STATIC_TOOL_BINDERS = {
     createSlackChannelJoinTool(run.context.app, slackOf(run)),
   searchConversationMessages: (run) =>
     isPublic(run)
-      ? createSlackConversationMessageSearchTool(
+      ? createSlackThreadMessageSearchTool(
           run.context.app,
           slackOf(run).teamId,
           run.context.conversationId,

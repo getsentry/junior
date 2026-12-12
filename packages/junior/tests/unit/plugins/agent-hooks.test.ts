@@ -43,7 +43,7 @@ import {
 import {
   getPluginApiRoutes,
   getPluginRoutes,
-  getPluginSlackConversationLink,
+  getPluginSlackFooterLink,
 } from "@/chat/plugins/hooks/routes";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
@@ -1518,15 +1518,15 @@ describe("agent plugin hooks", () => {
             description: "Agent demo",
           },
           hooks: {
-            slackConversationLink() {
+            slackFooterLink() {
               return { url: "javascript:alert(1)" };
             },
           },
         }),
       ],
     });
-    expect(() => getPluginSlackConversationLink(app, "slack:C1:123")).toThrow(
-      'Plugin "agent-demo" slackConversationLink must return an absolute http(s) URL',
+    expect(() => getPluginSlackFooterLink(app, "slack:C1:123")).toThrow(
+      'Plugin "agent-demo" slackFooterLink must return an absolute http(s) URL',
     );
   });
 

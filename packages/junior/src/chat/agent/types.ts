@@ -20,7 +20,7 @@ import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
-import type { SlackConversationContext } from "@/chat/slack/conversation-context";
+import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
@@ -368,7 +368,7 @@ export type AgentRun = {
    * TODO(dcramer): Move ephemeral Slack credentials and conversation labels into
    * provider-owned tool/prompt context so the shared run edge stays neutral.
    */
-  slackConversation?: SlackConversationContext | undefined;
+  slackChannel?: SlackChannelContext | undefined;
   slackActionToken?: SlackActionToken | undefined;
   toolChannelId?: string | undefined;
 
