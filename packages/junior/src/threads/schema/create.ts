@@ -37,13 +37,13 @@ export const createThreadBodySchema = createThreadMessageBodySchema.safeExtend({
   spaceId: z.string().uuid().optional(),
 });
 
-export const acceptedThreadMessageSchema = z
-  .object({
-    threadId: z.string().min(1),
-    messageId: z.string().min(1),
-    status: z.enum(["accepted", "duplicate"]),
-  })
-  .strict();
+// Not strict: the send routes also return what a client needs to follow
+// the reply. A client that needs only these fields ignores the rest.
+export const acceptedThreadMessageSchema = z.object({
+  threadId: z.string().min(1),
+  messageId: z.string().min(1),
+  status: z.enum(["accepted", "duplicate"]),
+});
 
 export type CreateThreadBody = z.infer<typeof createThreadBodySchema>;
 export type CreateThreadMessageBody = z.infer<

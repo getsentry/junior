@@ -1,13 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeThreadCursor } from "@/threads/cursor";
 import { appendThreadMessageForViewer } from "@/threads/create";
-import {
-  readThreadLastEventSeq,
-  readThreadMessageEventSeq,
-} from "@/threads/event-page";
+import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
   mcpThreadIdSchema,
@@ -15,7 +10,7 @@ import {
   mcpMessageTextSchema,
   mcpSendInputError,
   mcpUploadIdsSchema,
-  readMcpPendingWorkAfterSend,
+  readSentMessageFollowUp,
 } from "../thread";
 import {
   apiToolError,
@@ -87,24 +82,9 @@ export function registerSendMessageTool(
       } catch (error) {
         return apiToolError(error);
       }
-      // A retry can come after a Turn read the message and replied. Start
-      // before the message then, so the cursor does not skip the reply.
-      const messageSeq =
-        accepted.status === "duplicate"
-          ? await readThreadMessageEventSeq(
-              app.sql,
-              accepted.threadId,
-              accepted.messageId,
-            )
-          : undefined;
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(app, user, accepted.threadId)),
-        cursor: encodeThreadCursor(app, {
-          conversationId: threadId,
-          seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
-        }),
-        url: getDashboardThreadLink(app, accepted.threadId),
+        ...(await readSentMessageFollowUp(app, user, accepted, lastSeq)),
       });
     },
   );

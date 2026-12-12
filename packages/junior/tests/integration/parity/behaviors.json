@@ -7937,7 +7937,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/messages.test.ts",
-        "line": 227,
+        "line": 272,
         "name": "gives a core input the privacy of its dashboard conversation",
         "path": "switchable"
       },

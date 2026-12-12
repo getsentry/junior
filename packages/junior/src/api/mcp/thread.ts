@@ -19,7 +19,10 @@ import { logException } from "@/chat/logging";
 import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { readThreadAuthors } from "@/threads/participants";
+import { encodeThreadCursor } from "@/threads/cursor";
+import { readThreadMessageEventSeq } from "@/threads/event-page";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
+import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 
@@ -428,7 +431,7 @@ export async function readMcpPendingWork(
  * failed read drops these optional fields instead of turning the accepted
  * send into a tool error that a client may retry.
  */
-export async function readMcpPendingWorkAfterSend(
+async function readMcpPendingWorkAfterSend(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
   conversationId: string,
@@ -443,6 +446,34 @@ export async function readMcpPendingWorkAfterSend(
   }
 }
 
+/**
+ * Read what a client needs to follow a sent Message: the pending work, a
+ * cursor before the reply, and the dashboard link. `lastSeq` is the last
+ * event seq before the send, or -1 for a new Thread.
+ */
+export async function readSentMessageFollowUp(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  user: User,
+  accepted: AcceptedThreadMessage,
+  lastSeq: number,
+) {
+  // A retry can come after a Turn read the message and replied. Start
+  // before the message then, so the cursor does not skip the reply.
+  const { messageId, threadId } = accepted;
+  const messageSeq =
+    accepted.status === "duplicate"
+      ? await readThreadMessageEventSeq(app.sql, threadId, messageId)
+      : undefined;
+  return {
+    ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
+    cursor: encodeThreadCursor(app, {
+      conversationId: threadId,
+      seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
+    }),
+    url: getDashboardThreadLink(app, threadId),
+  };
+}
+
 /** `cursor` result field shared by getConversation and the send tools. */
 export const mcpCursorSchema = z
   .string()
@@ -450,7 +481,7 @@ export const mcpCursorSchema = z
     "Pass as `after` to getThread to read the messages that come after this point.",
   );
 
-/** Result of a tool that sends a message. */
+/** Result of a tool or route that sends a message. */
 export const mcpAcceptedMessageSchema = {
   threadId: z.string(),
   messageId: z

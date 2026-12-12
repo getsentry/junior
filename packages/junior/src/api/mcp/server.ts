@@ -16,8 +16,6 @@ import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
 import { registerCreateThreadTool } from "./tools/create-thread";
 import { registerGetAutomationTool } from "./tools/get-automation";
-import { registerGetThreadTool } from "./tools/get-thread";
-import { registerListThreadMessagesTool } from "./tools/list-thread-messages";
 import { registerSearchThreadsTool } from "./tools/search-threads";
 import { registerSendMessageTool } from "./tools/send-message";
 
@@ -28,11 +26,7 @@ type RegisterTool = (server: McpServer, context: McpToolContext) => void;
  * granted tools.
  */
 const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
-  "conversations:read": [
-    registerSearchThreadsTool,
-    registerGetThreadTool,
-    registerListThreadMessagesTool,
-  ],
+  "conversations:read": [registerSearchThreadsTool],
   "conversations:manage": [],
   "conversations:write": [registerCreateThreadTool, registerSendMessageTool],
   "inbox_items:read": [],
