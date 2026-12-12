@@ -770,6 +770,7 @@ async function mountApp({
             slug: host.slug,
           })
         : await serveArtifact({
+            cdnCache: !host.version,
             dashboardOrigin,
             readManifest: () =>
               readHostManifest(context, { ...host, request: c.req.raw }),

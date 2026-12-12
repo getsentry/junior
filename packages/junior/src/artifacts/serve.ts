@@ -97,6 +97,11 @@ export async function readHostManifest(
  * no manifest, it serves nothing.
  */
 export async function serveArtifact(args: {
+  /**
+   * Let the CDN keep the hashed files. Only the published host may: the edge
+   * check in front of the CDN does not cover who may see a saved version.
+   */
+  cdnCache: boolean;
   /** Origin of the dashboard, the only page that may frame the artifact. */
   dashboardOrigin: string;
   readManifest(): Promise<ArtifactManifest | undefined>;
@@ -132,6 +137,9 @@ export async function serveArtifact(args: {
     etag,
     "x-content-type-options": "nosniff",
   });
+  if (args.cdnCache && filePath.startsWith("assets/")) {
+    headers.set("cdn-cache-control", "public, max-age=31536000, immutable");
+  }
   if (request.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers });
   }
