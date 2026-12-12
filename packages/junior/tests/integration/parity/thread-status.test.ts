@@ -81,7 +81,7 @@ async function readerStatus(conversationId: string) {
 
 /** The person starts a private web Conversation. */
 async function startWebThread(fixture: Fixture) {
-  const response = await fixture.webRequest("/api/conversations", {
+  const response = await fixture.webRequest("/api/threads", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -90,7 +90,7 @@ async function startWebThread(fixture: Fixture) {
       visibility: "private",
     }),
   });
-  const { conversationId } = acceptedThreadMessageSchema.parse(
+  const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
     await response.json(),
   );
   return conversationId;
@@ -105,7 +105,7 @@ async function sendSecondMessage(fixture: Fixture, conversationId: string) {
 /** The person sends a second message, with no drain. */
 async function postSecondMessage(fixture: Fixture, conversationId: string) {
   await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `/api/threads/${encodeURIComponent(conversationId)}/messages`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -117,7 +117,7 @@ async function postSecondMessage(fixture: Fixture, conversationId: string) {
 /** The Conversation's detail, as the dashboard reads it. */
 async function detail(fixture: Fixture, conversationId: string) {
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}`,
+    `/api/threads/${encodeURIComponent(conversationId)}`,
     { method: "GET" },
   );
   return (await response.json()) as { lastProgressAt: string; status: string };
@@ -204,7 +204,7 @@ describe.each(ENGINES)(
             async ({ request }) => {
               if ((await request.clone().text()).includes("WATCHING")) {
                 const response = await fixture.webRequest(
-                  `/api/conversations/${encodeURIComponent(conversationId)}/watches/${encodeURIComponent(watchId)}`,
+                  `/api/threads/${encodeURIComponent(conversationId)}/watches/${encodeURIComponent(watchId)}`,
                   { method: "DELETE" },
                 );
                 cancelled = response.ok;
@@ -264,7 +264,7 @@ describe.each(ENGINES)(
           await new Promise((resolve) => setTimeout(resolve, 20));
           stoppedAt = Date.now();
           await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+            `/api/threads/${encodeURIComponent(conversationId)}/stop`,
             { method: "POST" },
           );
           last = Date.parse(
@@ -318,7 +318,7 @@ describe.each(ENGINES)(
           now: Date.now() + (AUTO_ARCHIVE_DEFAULT_GRACE_HOURS + 1) * 3_600_000,
         });
         const archived = await fixture
-          .webRequest("/api/conversations/archive", {
+          .webRequest("/api/threads/archive", {
             body: JSON.stringify({ filter: "done" }),
             headers: { "content-type": "application/json" },
             method: "POST",
@@ -329,7 +329,9 @@ describe.each(ENGINES)(
         expect(
           archiveThreadsResponseSchema.parse(await archived.json()),
         ).toEqual({
-          conversations: [{ conversationId, archivedAt: expect.any(String) }],
+          threads: [
+            { threadId: conversationId, archivedAt: expect.any(String) },
+          ],
         });
       });
     });

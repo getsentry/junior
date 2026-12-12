@@ -72,7 +72,7 @@ const EVENT_SUMMARIES = {
   reply_posted: (data) => `${data.plugin} · ${data.url ?? data.text}`,
   compaction: (data) => data.summary ?? "Agent history compacted",
   subagent: (data) =>
-    `${data.agentName ?? data.subagentKind} · ${data.status} · ${data.childConversationId}`,
+    `${data.agentName ?? data.subagentKind} · ${data.status} · ${data.childThreadId}`,
 } satisfies EventSummaries;
 
 /** Summarize an event without merging it with earlier or later events. */

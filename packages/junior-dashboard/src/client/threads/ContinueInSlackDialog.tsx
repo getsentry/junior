@@ -10,7 +10,7 @@ const ContinueInSlackDialogContent = lazy(() =>
 
 /** What opens the Continue in Slack dialog. */
 export type ContinueInSlackDialogProps = {
-  conversationId: string;
+  threadId: string;
   onClose(): void;
 };
 

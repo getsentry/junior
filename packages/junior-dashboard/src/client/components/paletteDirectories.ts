@@ -114,7 +114,7 @@ export function pluginPageGroupForPath(
  */
 export function useDirectoryPaletteItems(input: {
   activeGroup?: string;
-  conversationId?: string;
+  threadId?: string;
   navItems: readonly DashboardHeaderNavItem[];
   pathname: string;
   /** Typed text, for lists the palette filters itself. */
@@ -161,7 +161,7 @@ export function useDirectoryPaletteItems(input: {
   const memoryRows = query
     ? (input.searched?.memories ?? [])
     : (memories.data?.records ?? []);
-  const events = useEventItems(input.conversationId, input.search);
+  const events = useEventItems(input.threadId, input.search);
   const pluginPages = input.navItems.flatMap((item) => {
     const api = pluginUserPageApiPath(item.to);
     return api ? [{ ...item, api }] : [];
@@ -284,7 +284,7 @@ export function useDirectoryPaletteItems(input: {
             to: `${NAV_PAGES.automationRuns.to}?${new URLSearchParams({ [AUTOMATION_RUN_PARAM]: run.executionId })}`,
           },
           query,
-          [run.automationTitle, run.status, run.kind, run.conversationId],
+          [run.automationTitle, run.status, run.kind, run.threadId],
         ),
       ),
     ),
@@ -324,21 +324,19 @@ export function useDirectoryPaletteItems(input: {
  * matching reads every event's data.
  */
 function useEventItems(
-  conversationId: string | undefined,
+  threadId: string | undefined,
   search: string,
 ): PaletteItem[] {
   const client = useQueryClient();
   const needle = search.trim().toLowerCase();
   const detail =
-    conversationId && needle
-      ? client.getQueryData<ThreadSnapshot>(
-          threadDetailQueryKey(conversationId),
-        )
+    threadId && needle
+      ? client.getQueryData<ThreadSnapshot>(threadDetailQueryKey(threadId))
       : undefined;
   const history = detail
     ? client.getQueryData<{ pages: ThreadHistoryPage[] }>([
         "conversation",
-        conversationId,
+        threadId,
         "history",
         detail.eventHistory.status,
       ])
@@ -354,7 +352,7 @@ function useEventItems(
   );
   return useMemo(
     () =>
-      conversationId && needle
+      threadId && needle
         ? filterEventLogRows(rows, needle).map((row) => ({
             group: "Events",
             icon: ScrollText,
@@ -365,9 +363,9 @@ function useEventItems(
             ),
             meta: `#${row.event.seq}`,
             score: 1,
-            to: `${threadPath(conversationId)}?${new URLSearchParams({ [THREAD_EVENT_PARAM]: String(row.event.seq) })}`,
+            to: `${threadPath(threadId)}?${new URLSearchParams({ [THREAD_EVENT_PARAM]: String(row.event.seq) })}`,
           }))
         : [],
-    [conversationId, needle, rows],
+    [threadId, needle, rows],
   );
 }

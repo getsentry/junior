@@ -85,7 +85,7 @@ export type HistoryStart =
  * the latest page instead.
  */
 export function useHistoryAround(input: {
-  conversationId: string;
+  threadId: string;
   /** The latest page, from the polled detail. */
   detail: ThreadDetailReport | undefined;
   start?: HistoryStart;
@@ -102,15 +102,15 @@ export function useHistoryAround(input: {
       shownSeq: number | undefined;
     })
   | undefined {
-  const { conversationId, detail, onShowLatest, onStartFailed, start } = input;
+  const { threadId, detail, onShowLatest, onStartFailed, start } = input;
   const startKey = start ? historyStartKey(start) : undefined;
   const queryClient = useQueryClient();
   // The runs live as long as the Conversation's queries: while a page shows
   // it, and for the cache time after.
   const heldRuns = useQuery({
     initialData: NO_RUNS,
-    queryFn: ({ client }) => readEventRuns(client, conversationId),
-    queryKey: eventRunsKey(conversationId),
+    queryFn: ({ client }) => readEventRuns(client, threadId),
+    queryKey: eventRunsKey(threadId),
     staleTime: Infinity,
   }).data;
   // The page that came with the detail joins the runs before the first
@@ -121,8 +121,8 @@ export function useHistoryAround(input: {
     [heldRuns, startPage],
   );
   useEffect(() => {
-    if (startPage) holdEventPage(queryClient, conversationId, startPage);
-  }, [conversationId, queryClient, startPage]);
+    if (startPage) holdEventPage(queryClient, threadId, startPage);
+  }, [threadId, queryClient, startPage]);
   const latestEventsRef = useRef<ThreadReportEvent[]>([]);
   const latestEvents = useMemo(() => {
     const kept = keepLatestEvents(latestEventsRef.current, detail?.events);
@@ -136,7 +136,7 @@ export function useHistoryAround(input: {
   const startPageSeq = startPage?.events[0]?.seq;
   const heldSeq = start === undefined ? undefined : heldStartSeq(runs, start);
   const around = useQuery({
-    ...aroundQuery(conversationId, start ?? { around: "" }),
+    ...aroundQuery(threadId, start ?? { around: "" }),
     enabled: Boolean(start),
     ...(startPageSeq !== undefined
       ? { initialData: { seq: startPageSeq } }
@@ -164,7 +164,7 @@ export function useHistoryAround(input: {
   }, [lost, refetchAround]);
 
   const readInto = (read: EventRead) =>
-    readHeldPage(queryClient, conversationId, read);
+    readHeldPage(queryClient, threadId, read);
   const earlier = useMutation({ mutationFn: readInto, retry: false });
   const newer = useMutation({ mutationFn: readInto, retry: false });
 
@@ -282,21 +282,20 @@ const AROUND_STALE_MS = 30_000;
  */
 export function prefetchHistoryAround(
   queryClient: QueryClient,
-  conversationId: string,
+  threadId: string,
   start: HistoryStart,
 ): Promise<void> {
-  return queryClient.prefetchQuery(aroundQuery(conversationId, start));
+  return queryClient.prefetchQuery(aroundQuery(threadId, start));
 }
 
 /** True when the runs of the Conversation hold the row of a start. */
 export function holdsHistoryStart(
   queryClient: QueryClient,
-  conversationId: string,
+  threadId: string,
   start: HistoryStart,
 ): boolean {
   return (
-    heldStartSeq(readEventRuns(queryClient, conversationId), start) !==
-    undefined
+    heldStartSeq(readEventRuns(queryClient, threadId), start) !== undefined
   );
 }
 
@@ -327,18 +326,18 @@ type AroundRow = { seq: number } | { page: ThreadEventPage };
  * Read the events around a start into the runs. A start that the runs hold
  * reads only what they miss around it.
  */
-function aroundQuery(conversationId: string, start: HistoryStart) {
+function aroundQuery(threadId: string, start: HistoryStart) {
   return queryOptions({
     gcTime: AROUND_STALE_MS,
     queryFn: async ({ client }): Promise<AroundRow> => {
-      const runs = readEventRuns(client, conversationId);
+      const runs = readEventRuns(client, threadId);
       // An event start reads only the events it lacks, even when the
       // runs do not hold it yet.
       const seq =
         heldStartSeq(runs, start) ??
         ("event" in start ? Number(start.event) : undefined);
       if (seq === undefined) {
-        const page = await readHeldPage(client, conversationId, {
+        const page = await readHeldPage(client, threadId, {
           query: { ...start, limit: String(AROUND_EVENTS) },
         });
         const found =
@@ -353,22 +352,22 @@ function aroundQuery(conversationId: string, start: HistoryStart) {
       // At most two reads: one on each side of the row.
       const readSides = ([first, second]: EventRead[]) =>
         Promise.all([
-          first && readHeldPage(client, conversationId, first),
-          second && readHeldPage(client, conversationId, second),
+          first && readHeldPage(client, threadId, first),
+          second && readHeldPage(client, threadId, second),
         ]);
       const firstReads = aroundReads(runs, seq);
       await readSides(firstReads);
       // A read that joined another read of its cursor can stop short of
       // the row. Then the row reads on from there. The same reads again
       // would get the same events.
-      const held = readEventRuns(client, conversationId);
+      const held = readEventRuns(client, threadId);
       const nextReads = runAt(held, seq) ? [] : aroundReads(held, seq);
       if (JSON.stringify(nextReads) !== JSON.stringify(firstReads)) {
         await readSides(nextReads);
       }
       // A seq that no reporting event has, such as one past the last event,
       // shows the nearest held event. Otherwise the row would read forever.
-      const read = readEventRuns(client, conversationId);
+      const read = readEventRuns(client, threadId);
       if (runAt(read, seq)) return { seq };
       const near = nearestHeldSeq(read, seq);
       if (near === undefined) throw new Error("No events around the start");
@@ -376,7 +375,7 @@ function aroundQuery(conversationId: string, start: HistoryStart) {
     },
     queryKey: [
       "conversation",
-      conversationId,
+      threadId,
       "around",
       historyStartKey(start),
       "row",
@@ -396,7 +395,7 @@ function historyStartKey(start: HistoryStart): string | undefined {
  */
 function readHeldPage(
   queryClient: QueryClient,
-  conversationId: string,
+  threadId: string,
   read: EventRead,
 ): Promise<ThreadEventPage> {
   const { after, before } = read.query;
@@ -405,13 +404,13 @@ function readHeldPage(
   return queryClient.fetchQuery({
     gcTime: 0,
     queryFn: ({ signal }) =>
-      readEventPage(conversationId, read.query, signal).then((page) => {
-        holdEventPage(queryClient, conversationId, page, read);
+      readEventPage(threadId, read.query, signal).then((page) => {
+        holdEventPage(queryClient, threadId, page, read);
         return page;
       }),
     queryKey: [
       "conversation",
-      conversationId,
+      threadId,
       "event-read",
       after
         ? `after:${after}`
@@ -425,13 +424,13 @@ function readHeldPage(
 
 /** Read one bounded page of events before, after, or around a boundary. */
 function readEventPage(
-  conversationId: string,
+  threadId: string,
   query: Record<string, string>,
   signal?: AbortSignal,
 ): Promise<ThreadEventPage> {
   return fetchDashboardJson(
     threadEventPageSchema,
-    `/api/conversations/${encodeURIComponent(conversationId)}/events?${new URLSearchParams(query)}`,
+    `/api/threads/${encodeURIComponent(threadId)}/events?${new URLSearchParams(query)}`,
     signal,
   ).then((page) => {
     const { after, before } = query;

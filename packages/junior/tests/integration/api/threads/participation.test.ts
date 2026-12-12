@@ -63,7 +63,7 @@ async function person(name: string, teamId = "T1") {
     }),
   );
   const api = (path: string, init?: RequestInit) =>
-    app.request(`http://localhost/api/conversations${path}`, init);
+    app.request(`http://localhost/api/threads${path}`, init);
   const patch = (path: string, body: unknown) =>
     api(path, {
       body: JSON.stringify(body),
@@ -78,11 +78,11 @@ async function person(name: string, teamId = "T1") {
     async feedRows(query = "") {
       const response = await api(query);
       expect(response.status).toBe(200);
-      return threadFeedSchema.parse(await response.json()).conversations;
+      return threadFeedSchema.parse(await response.json()).threads;
     },
     async feed(query = "") {
       return (await this.feedRows(query)).map(
-        (conversation) => conversation.conversationId,
+        (conversation) => conversation.threadId,
       );
     },
     async open() {
@@ -118,9 +118,9 @@ async function person(name: string, teamId = "T1") {
       const response = await api("/archive", {
         body: JSON.stringify({
           archived: false,
-          conversations: [
+          threads: [
             {
-              conversationId: THREAD_ID,
+              threadId: THREAD_ID,
               lastSeenAt: new Date(nowMs).toISOString(),
             },
           ],
@@ -248,7 +248,7 @@ describe("conversation Join and Leave", () => {
     expect(await ben.feedRows()).toMatchObject([{ joined: true }]);
     expect(await ana.open()).toMatchObject({ joined: false });
     const [searched] = await ana.feedRows("?q=shared");
-    expect(searched?.conversationId).toBe(THREAD_ID);
+    expect(searched?.threadId).toBe(THREAD_ID);
     expect(searched).not.toHaveProperty("joined");
   });
 
@@ -431,8 +431,8 @@ async function privateDashboardThread() {
     method: "POST",
   });
   expect(response.status).toBe(200);
-  const { conversationId } = (await response.json()) as {
-    conversationId: string;
+  const { threadId: conversationId } = (await response.json()) as {
+    threadId: string;
   };
   const path = `/${encodeURIComponent(conversationId)}`;
   const as = (someone: Person) => ({

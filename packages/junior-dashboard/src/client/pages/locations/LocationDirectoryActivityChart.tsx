@@ -20,13 +20,13 @@ import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 const series = [
   {
     color: "var(--color-cyan-400)",
-    dataKey: "publicConversations",
+    dataKey: "publicThreads",
     key: "public",
     label: "public",
   },
   {
     color: "var(--color-amber-400)",
-    dataKey: "privateConversations",
+    dataKey: "privateThreads",
     key: "private",
     label: "private",
   },
@@ -46,10 +46,7 @@ export function LocationDirectoryActivityChart(props: {
 
   const maximum = Math.max(
     1,
-    ...props.days.flatMap((day) => [
-      day.privateConversations,
-      day.publicConversations,
-    ]),
+    ...props.days.flatMap((day) => [day.privateThreads, day.publicThreads]),
   );
   return (
     <Card>

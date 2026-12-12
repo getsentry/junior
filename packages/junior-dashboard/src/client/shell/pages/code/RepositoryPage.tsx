@@ -160,7 +160,7 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
   const [range, setRange] = useState<TimeRangeDays>(30);
   const conversationsQuery = useCodeRepositoryThreadsData(data.repository.id);
   const conversations = buildThreads(
-    conversationsQuery.data?.conversations ?? [],
+    conversationsQuery.data?.threads ?? [],
   ).slice(0, RECENT_ROWS);
   const changes = data.changes.slice(0, RECENT_ROWS);
   return (

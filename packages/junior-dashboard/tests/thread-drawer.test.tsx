@@ -44,10 +44,10 @@ afterEach(() => {
 afterAll(() => server.close());
 
 /** Answer a Conversation read with the status the test names. */
-function serveThread(conversationId: string, status: 304 | 503): void {
+function serveThread(threadId: string, status: 304 | 503): void {
   server.use(
     http.get(
-      `*/api/conversations/${conversationId}`,
+      `*/api/threads/${threadId}`,
       () => new HttpResponse(null, { status }),
     ),
   );
@@ -102,7 +102,7 @@ function thread(
 ): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
     displayTitle: "Conversation",
     eventHistory: { status: "available" },
@@ -138,11 +138,11 @@ describe("ConversationDrawer", () => {
           text: "child detail answer",
         }),
       ],
-      { conversationId: "child-1", displayTitle: "Advisor review" },
+      { threadId: "child-1", displayTitle: "Advisor review" },
     );
     client.setQueryData(threadDetailQueryKey("child-1"), child);
     const target: ThreadDrawerTarget = {
-      conversationId: "child-1",
+      threadId: "child-1",
       status: "completed",
     };
 
@@ -166,13 +166,13 @@ describe("ConversationDrawer", () => {
 
   it("keeps the terminal parent error when child detail says idle", async () => {
     const child = thread([], {
-      conversationId: "child-1",
+      threadId: "child-1",
       displayTitle: "Advisor review",
       status: "done",
     });
     client.setQueryData(threadDetailQueryKey("child-1"), child);
     const target: ThreadDrawerTarget = {
-      conversationId: "child-1",
+      threadId: "child-1",
       status: "error",
     };
 
@@ -191,7 +191,7 @@ describe("ConversationDrawer", () => {
 
   it("shows the child's own status when the parent's end event is missing", async () => {
     const child = thread([], {
-      conversationId: "child-1",
+      threadId: "child-1",
       displayTitle: "Advisor review",
       status: "done",
     });
@@ -204,7 +204,7 @@ describe("ConversationDrawer", () => {
           <ThreadDrawer
             icon={null}
             target={{
-              conversationId: "child-1",
+              threadId: "child-1",
               status: "running",
             }}
             onClose={() => {}}
@@ -243,7 +243,7 @@ describe("ConversationDrawer", () => {
       },
     );
     const target: ThreadDrawerTarget = {
-      conversationId: "child-error",
+      threadId: "child-error",
       status: "error",
     };
 
@@ -271,7 +271,7 @@ describe("ConversationDrawer", () => {
           text: "cached child answer",
         }),
       ],
-      { conversationId: "child-stale", status: "working" },
+      { threadId: "child-stale", status: "working" },
     );
     staleClient.setQueryData(threadDetailQueryKey("child-stale"), staleDetail);
     const staleQuery = staleClient.getQueryCache().find({
@@ -285,7 +285,7 @@ describe("ConversationDrawer", () => {
       status: "error",
     });
     const target: ThreadDrawerTarget = {
-      conversationId: "child-stale",
+      threadId: "child-stale",
       status: "running",
     };
 

@@ -19,7 +19,7 @@ export async function readThreadForks(
   readAccess: ThreadAccessReader,
 ): Promise<{
   canAskQuickQuestion: boolean;
-  forkedFrom?: { conversationId: string; title?: string };
+  forkedFrom?: { threadId: string; title?: string };
   forks: string[];
 }> {
   const { forkedFrom, forkIds } = links;
@@ -38,7 +38,7 @@ export async function readThreadForks(
     ...(forkedFrom && canOpen(forkedFrom.conversationId)
       ? {
           forkedFrom: {
-            conversationId: forkedFrom.conversationId,
+            threadId: forkedFrom.conversationId,
             ...(forkedFrom.title ? { title: forkedFrom.title } : undefined),
           },
         }

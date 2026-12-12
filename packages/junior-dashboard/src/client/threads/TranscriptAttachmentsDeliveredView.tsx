@@ -29,7 +29,7 @@ export function TranscriptAttachmentsDeliveredView(props: {
       </TranscriptMessageHeading>
       <TranscriptAttachments
         attachments={props.part.attachments}
-        conversationId={props.conversation.conversationId}
+        threadId={props.conversation.threadId}
       />
     </TranscriptMessageShell>
   );

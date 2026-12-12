@@ -76,6 +76,8 @@ export function ChatLayout(props: {
           "grid-rows-[auto_minmax(7rem,1fr)_minmax(0,auto)]",
         props.className,
       )}
+      // Files dropped anywhere in the frame go to the composer in its dock.
+      data-file-drop-zone=""
     >
       <div className="min-w-0">{props.header}</div>
       <div className="@container/chat relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]">

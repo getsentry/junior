@@ -114,8 +114,8 @@ describe("inbox item with no assignees", () => {
     const count = await api(fixture, ana)("/count");
     expect(count).toMatchObject({ needsViewer: 1 });
     expect(todo).toHaveLength(count.needsViewer);
-    expect(await api(fixture, ana)("/waiting-conversations")).toMatchObject({
-      conversations: [{ items: [{ title: "Ask b" }] }],
+    expect(await api(fixture, ana)("/waiting-threads")).toMatchObject({
+      threads: [{ items: [{ title: "Ask b" }] }],
     });
 
     // Everyone stays in the owner's workspace: a person of another
@@ -286,11 +286,9 @@ describe("inbox item for Everyone", () => {
     });
     expect(
       await (
-        await inboxItemsApi(testApp(), fixture, cal).get(
-          "/waiting-conversations",
-        )
+        await inboxItemsApi(testApp(), fixture, cal).get("/waiting-threads")
       ).json(),
-    ).toEqual({ conversations: [] });
+    ).toEqual({ threads: [] });
 
     // The next item is created later, so the list order is fixed.
     await new Promise((resolve) => setTimeout(resolve, 2));
@@ -391,14 +389,12 @@ describe("inbox item for Everyone", () => {
     });
     expect(
       await (
-        await inboxItemsApi(testApp(), fixture, cal).get(
-          "/waiting-conversations",
-        )
+        await inboxItemsApi(testApp(), fixture, cal).get("/waiting-threads")
       ).json(),
     ).toEqual({
-      conversations: [
+      threads: [
         {
-          conversationId: "slack:CPUB:1.000001",
+          threadId: "slack:CPUB:1.000001",
           items: [{ title: "Pull request needs review" }],
           waitingSince: expect.any(String),
         },

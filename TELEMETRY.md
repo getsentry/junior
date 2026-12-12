@@ -113,7 +113,7 @@ attributes. Nested logs and spans inherit them.
 | AI SDK call failed or costly         | spans `gen_ai.invoke_agent`, `gen_ai.embeddings`, `gen_ai.rerank`, `gen_ai.decide`; `gen_ai.cost.*` from AI Gateway, `app.cost.*` on `gen_ai.embeddings` and `gen_ai.decide` | `chat/pi/client.ts`                                             |
 | Model request slow before gateway    | `app.ai.http.*`, `app.ai.event_loop.utilization` on `gen_ai.chat`                                    | `chat/pi/gateway-request-timing.ts`                             |
 | Prompt cache reset between calls     | `app.ai.request.*` hashes, `gen_ai.usage.cache_*` on `gen_ai.chat`                                   | `chat/pi/request-prefix-attributes.ts`                          |
-| Cache miss after a provider switch   | `app.ai.gateway.*` routing (provider, attempts, affinity) on `gen_ai.chat`                           | `chat/pi/gateway-routing-attributes.ts`                         |
+| Cache miss after a provider switch   | `app.ai.gateway.*` routing (provider, attempts, affinity) on `gen_ai.chat`; `app.ai.gateway.sticky_provider` when a request stays on its history's provider, `app.ai.gateway.sticky_fallback` on its retry to any provider | `chat/pi/gateway-routing-attributes.ts`, `chat/pi/kept-system-prompt.ts` |
 | Cache warmup cost or misses          | spans `cache_warming.warmup`, `cache_warming.backfill`, `app.cache_warming.*`                        | `chat/cache-warming/warmup.ts`                                  |
 | Idle period with no warmup           | `cache_warming.snapshot.*` log and metrics, `app.cache_warming.snapshot_*` on `cache_warming.warmup` | `chat/cache-warming/warmup.ts`                                  |
 | Idle period outcomes or breaker      | metrics `cache_warming.idle_period.saved_usd` (`app.cache_warming.idle_outcome`), `cache_warming.breaker` (`app.cache_warming.breaker_event`) | `chat/cache-warming/savings.ts`, `chat/cache-warming/request.ts` |
@@ -128,7 +128,7 @@ attributes. Nested logs and spans inherit them.
 | Dashboard report stale or slow      | spans `cache.get` (`cache.hit`, `cache.key`, `cache.item_size`, `app.cache.stale`, `app.cache.age_ms`), `cache.refresh` | `api/cached-report.ts`                                          |
 | Dashboard feed response too big     | `app.api.response.field_chars.*`, `app.conversation_feed.{rows,threads,waiting_rows}` on `serialize`; `conversation_feed.*` metrics | `conversations/feed-response.ts` |
 | Dashboard feedback by topic         | `app.feedback.topic` (`agent`, `new_ui`)                                                            | `packages/junior-dashboard/src/client/sentry.ts`                |
-| Catch-up offered but not asked      | browser span `Catch-up offered` (`ui.render`) vs. `http.server` `POST /api/conversations/:conversationId/catch-up` (`user.id`) | `packages/junior-dashboard/src/client/sentry.ts`, `threads/operations/catch-up-on-thread.ts` |
+| Catch-up offered but not asked      | browser span `Catch-up offered` (`ui.render`) vs. `http.server` `POST /api/threads/:threadId/catch-up` (`user.id`) | `packages/junior-dashboard/src/client/sentry.ts`, `threads/operations/catch-up-on-thread.ts` |
 
 ## Trace Shape
 

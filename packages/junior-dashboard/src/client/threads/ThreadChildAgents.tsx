@@ -37,14 +37,14 @@ export function childAgentStatusLabel(
 }
 
 /** Load the child agents of one Conversation with runtime status. */
-export function useThreadChildAgents(conversationId: string, enabled = true) {
+export function useThreadChildAgents(threadId: string, enabled = true) {
   return useQuery({
     enabled,
     queryFn: revalidatedJsonQuery(
       threadChildAgentsReportSchema,
-      `/api/conversations/${encodeURIComponent(conversationId)}/agents`,
+      `/api/threads/${encodeURIComponent(threadId)}/agents`,
     ),
-    queryKey: threadSideReadQueryKey(conversationId, "agents"),
+    queryKey: threadSideReadQueryKey(threadId, "agents"),
     retry: false,
   });
 }

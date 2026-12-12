@@ -35,13 +35,13 @@ test.describe("new UI", () => {
 
   test("shows system usage and plugin details", async ({ page, dashboard }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
-    await page.route("**/api/conversations/stats", async (route) => {
+    await page.route("**/api/threads/stats", async (route) => {
       const report = readMockThreadStats();
       const metricDays = Array.from({ length: 30 }, (_, index) => ({
         date: new Date(NOW_MS - (29 - index) * 86_400_000)
           .toISOString()
           .slice(0, 10),
-        conversations: 8,
+        threads: 8,
         durationMs: 120_000,
         inputTokens: 2_000,
         cachedInputTokens: index === 25 ? 8_000 : 180_000,
@@ -499,7 +499,7 @@ test.describe("new UI", () => {
       });
       // Answer the Conversation feed last, as a slow feed does. The Inbox
       // must not read the title of each Conversation that it lacks yet.
-      await page.route("**/api/conversations?include=*", async (route) => {
+      await page.route("**/api/threads?include=*", async (route) => {
         const feed = await mockFeedPage(route);
         await new Promise((resolve) => setTimeout(resolve, 1_000));
         await route.fulfill({ json: feed });

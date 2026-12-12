@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.341.0
+
+### New Features ✨
+
+#### Dashboard
+
+- Drop files anywhere on a Conversation into its composer by @joshcirre with @sentry-junior in [#5633](https://github.com/getsentry/junior/pull/5633)
+- Open the composer menus on a bare trigger, and on / for skills by @joshcirre with @sentry-junior in [#5525](https://github.com/getsentry/junior/pull/5525)
+
+#### Other
+
+- (agent) Read the System page numbers with deferred tools by @BYK with @sentry-junior in [#5635](https://github.com/getsentry/junior/pull/5635)
+- (ios) Trace Junior calls and name screens in Sentry by @armcknight with @sentry-junior in [#5625](https://github.com/getsentry/junior/pull/5625)
+
+### Bug Fixes 🐛
+
+#### GitHub
+
+- Resolve the review thread when feedback marks it addressed by @BYK with @sentry-junior in [#5531](https://github.com/getsentry/junior/pull/5531)
+- Fix merge conflicts on drafts too by @BYK with @sentry-junior in [#5629](https://github.com/getsentry/junior/pull/5629)
+
+#### Tools
+
+- List the same tools on every Turn of every kind by @dcramer with @sentry-junior in [#5607](https://github.com/getsentry/junior/pull/5607)
+- Stop listing disabled tools in every Turn's context by @dcramer with @sentry-junior in [#5603](https://github.com/getsentry/junior/pull/5603)
+
+#### Other
+
+- (ios) Open the drawer with an edge swipe on iPad, and show a sent message by @armcknight with @sentry-junior in [#5576](https://github.com/getsentry/junior/pull/5576)
+- (mcp) Save binary MCP resources in the Sandbox by @BYK with @sentry-junior in [#5631](https://github.com/getsentry/junior/pull/5631)
+- (notion) Read page images and files with get-file-content by @BYK with @sentry-junior in [#5632](https://github.com/getsentry/junior/pull/5632)
+- (prompt) Name the people that a request mentions by @BYK with @sentry-junior in [#5637](https://github.com/getsentry/junior/pull/5637)
+- (steering) Restore the no-sleep rule for watched events by @dcramer with @sentry-junior in [#5636](https://github.com/getsentry/junior/pull/5636)
+
+### Internal Changes 🔧
+
+- (api) Rename Conversation to Thread in the REST and MCP API by @dcramer and @armcknight with @sentry-junior in [#5615](https://github.com/getsentry/junior/pull/5615)
+- (ios) Remove the promote workflow, and keep each beta's external notes by @armcknight with @sentry-junior in [#5457](https://github.com/getsentry/junior/pull/5457)
+- Point leftover Conversation paths and names at their Thread renames by @sentry-junior in [#5626](https://github.com/getsentry/junior/pull/5626)
+
 ## 0.340.0
 
 ### New Features ✨

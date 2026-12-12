@@ -13,7 +13,9 @@ export const startQuickQuestionBodySchema = z
 
 /** The Conversation of the Quick question. */
 export const startQuickQuestionResponseSchema = z
-  .object({ conversationId: z.string() })
+  .object({
+    threadId: z.string(),
+  })
   .strict();
 
 export type StartQuickQuestionBody = z.infer<

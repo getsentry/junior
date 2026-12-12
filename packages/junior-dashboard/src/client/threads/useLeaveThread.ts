@@ -11,7 +11,7 @@ import { threadDetailQueryKey } from "./queries";
  * moves off the page. The API acts only on the viewer.
  */
 export function useLeaveThread(
-  conversationId: string,
+  threadId: string,
   options?: { onSuccess?(): void },
 ) {
   const queryClient = useQueryClient();
@@ -19,13 +19,13 @@ export function useLeaveThread(
     mutationFn: () =>
       del(
         threadLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+        `/api/threads/${encodeURIComponent(threadId)}/participants/me`,
       ),
     onSuccess: () => {
       options?.onSuccess?.();
       // Drop the cached detail, so Back cannot show the transcript.
       queryClient.removeQueries({
-        queryKey: threadDetailQueryKey(conversationId),
+        queryKey: threadDetailQueryKey(threadId),
       });
     },
     // A Lead's joined Participants are its Space's members.

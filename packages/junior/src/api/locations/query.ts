@@ -61,7 +61,7 @@ const treeAggregateColumns = threadAggregateColumns({
 
 type AggregateMetrics = Pick<
   LocationSummaryReport,
-  "active" | "conversations" | "costUsd" | "durationMs" | "failed" | "tokens"
+  "active" | "threads" | "costUsd" | "durationMs" | "failed" | "tokens"
 >;
 
 type AggregateRow = {
@@ -76,7 +76,7 @@ type AggregateRow = {
 function emptyMetrics(): AggregateMetrics {
   return {
     active: 0,
-    conversations: 0,
+    threads: 0,
     durationMs: 0,
     failed: 0,
   };
@@ -84,7 +84,7 @@ function emptyMetrics(): AggregateMetrics {
 
 function addMetrics(target: AggregateMetrics, row: AggregateRow): void {
   target.active += row.active;
-  target.conversations += row.conversations;
+  target.threads += row.conversations;
   target.durationMs += row.durationMs;
   target.failed += row.failed;
   if (row.tokens !== null) {
@@ -231,6 +231,7 @@ function mergeLocation(
   }
   addMetrics(existing, {
     ...location,
+    conversations: location.threads,
     costUsd: location.costUsd ?? null,
     tokens: location.tokens ?? null,
   });
@@ -297,8 +298,8 @@ async function directoryActivityRows(
 function emptyLocationActivityDay(date: string): LocationActivityDayReport {
   return {
     date,
-    privateConversations: 0,
-    publicConversations: 0,
+    privateThreads: 0,
+    publicThreads: 0,
   };
 }
 
@@ -313,9 +314,9 @@ function accumulateLocationActivity(
   for (const row of rows) {
     const day = days.get(row.date) ?? emptyLocationActivityDay(row.date);
     if (row.visibility === "public") {
-      day.publicConversations += row.conversations;
+      day.publicThreads += row.conversations;
     } else {
-      day.privateConversations += row.conversations;
+      day.privateThreads += row.conversations;
     }
     days.set(row.date, day);
   }
@@ -407,7 +408,7 @@ export async function readLocationDirectoryFromSql(
     locations: [...locations.values()].sort(
       (left, right) =>
         Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt) ||
-        right.conversations - left.conversations ||
+        right.threads - left.threads ||
         left.label.localeCompare(right.label),
     ),
     privateActivity,
@@ -587,7 +588,7 @@ export async function readLocationDetailFromSql(
   for (const row of dayRows) {
     days.set(row.date, {
       active: row.active,
-      conversations: row.conversations,
+      threads: row.conversations,
       date: row.date,
       durationMs: row.durationMs,
       failed: row.failed,
@@ -598,7 +599,7 @@ export async function readLocationDetailFromSql(
   for (const row of hourRows) {
     hours.set(row.date, {
       active: row.active,
-      conversations: row.conversations,
+      threads: row.conversations,
       date: row.date,
       durationMs: row.durationMs,
       failed: row.failed,
@@ -645,11 +646,10 @@ export async function readLocationDetailFromSql(
     activitySixHours: activitySixHours(hourlyActivity, nowMs),
     actors: actors.sort(
       (left, right) =>
-        right.conversations - left.conversations ||
-        left.label.localeCompare(right.label),
+        right.threads - left.threads || left.label.localeCompare(right.label),
     ),
     generatedAt: new Date(nowMs).toISOString(),
-    recentConversations: recentRows.map((row) =>
+    recentThreads: recentRows.map((row) =>
       summaryFromRow(row, {
         access: accessByConversation.get(row.conversationId),
         automationTitle: automationTitleByConversation.get(row.conversationId),

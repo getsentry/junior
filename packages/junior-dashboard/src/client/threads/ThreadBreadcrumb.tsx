@@ -26,22 +26,22 @@ export function ThreadBreadcrumb(props: {
 }) {
   const feedThreads = useContext(FeedThreads);
   const items = props.nodes.slice(0, -1).map((node) => ({
-    conversationId: node.conversationId,
+    threadId: node.threadId,
     label:
       (node.kind === "thread"
-        ? feedThreads.get(node.conversationId)?.displayTitle
+        ? feedThreads.get(node.threadId)?.displayTitle
         : undefined) ?? node.label,
   }));
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList>
         {items.map((item, index) => (
-          <Fragment key={item.conversationId}>
+          <Fragment key={item.threadId}>
             {index > 0 ? <BreadcrumbSeparator /> : null}
             <BreadcrumbItem className="shrink-[2]">
               <BreadcrumbLink
                 className="max-w-[16rem]"
-                render={<Link to={threadPath(item.conversationId)} />}
+                render={<Link to={threadPath(item.threadId)} />}
                 title={item.label}
               >
                 {item.label}

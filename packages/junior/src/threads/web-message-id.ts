@@ -5,14 +5,12 @@ const WEB_MESSAGE_ID_PREFIX = "api-msg:";
  * Keep the existing hash and prefix so retries still address stored Messages.
  */
 export async function webMessageId(args: {
-  conversationId: string;
+  threadId: string;
   idempotencyKey: string;
 }): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(
-      `${args.conversationId}\u0000${args.idempotencyKey}`,
-    ),
+    new TextEncoder().encode(`${args.threadId}\u0000${args.idempotencyKey}`),
   );
   const hex = Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),

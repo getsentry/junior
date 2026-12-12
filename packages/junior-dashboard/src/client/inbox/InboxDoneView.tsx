@@ -89,11 +89,11 @@ function DoneRow(props: {
           </Link>
         )}
       </div>
-      <InboxItemObjects conversationId={itemThreadId(item)}>
+      <InboxItemObjects threadId={itemThreadId(item)}>
         <DisplayText mentions={item.mentions} text={text} />
         {item.subject.url ? (
           <InboxItemSubjectPreview
-            conversationId={itemThreadId(item)}
+            threadId={itemThreadId(item)}
             subject={item.subject}
           />
         ) : null}
@@ -184,7 +184,7 @@ export function InboxDoneView(props: {
   nowMs: number;
   onToggle(key: string): void;
   onToggleSection(key: string): void;
-  titleOf(conversationId: string | undefined): string | undefined;
+  titleOf(threadId: string | undefined): string | undefined;
 }) {
   return (
     <div className="grid">

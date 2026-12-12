@@ -109,7 +109,7 @@ export function registerMockPeopleSearchRoutes(
       searchMockPeople(query.data.q),
     );
   });
-  app.post("/conversations/:conversationId/participants", async (c) => {
+  app.post("/threads/:threadId/participants", async (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
@@ -118,7 +118,7 @@ export function registerMockPeopleSearchRoutes(
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = inviteMockPerson(params.data.conversationId, body.data);
+    const result = inviteMockPerson(params.data.threadId, body.data);
     if (result === "conversation") {
       return errorResponse("Conversation not found.", 404);
     }
@@ -150,10 +150,10 @@ function searchMockPeople(query: string): PeopleSearchReport {
  * private Conversation looks missing.
  */
 function inviteMockPerson(
-  conversationId: string,
+  threadId: string,
   body: ThreadInviteBody,
 ): ThreadInviteResponse | "conversation" | "person" {
-  const detail = readMockDetail(conversationId);
+  const detail = readMockDetail(threadId);
   if (!detail?.canInvite) return "conversation";
   const person = MOCK_MENTIONABLE_PEOPLE.find(
     (candidate) => mockUserId(candidate.slackUserId) === body.userId,
@@ -161,7 +161,7 @@ function inviteMockPerson(
   if (!person?.hasUser) return "person";
   const lead =
     person.email && person.fullName
-      ? addMockLeadParticipant(conversationId, {
+      ? addMockLeadParticipant(threadId, {
           email: person.email,
           fullName: person.fullName,
         })
@@ -174,8 +174,8 @@ function inviteMockPerson(
 }
 
 /** A mock detail with its Space, as the detail route answers it. */
-function readMockDetail(conversationId: string) {
-  const detail = readMockThreadDetail(conversationId);
+function readMockDetail(threadId: string) {
+  const detail = readMockThreadDetail(threadId);
   return detail ? withMockSpace(detail) : undefined;
 }
 
@@ -184,7 +184,7 @@ function readMockDetail(conversationId: string) {
  * or nothing when the viewer cannot read it.
  */
 function readMockMemberEmails(query: UserSearchQuery): Set<string> | undefined {
-  const detail = readMockDetail(query.conversationId);
+  const detail = readMockDetail(query.threadId);
   if (!detail) return undefined;
   return new Set(
     (detail.participants ?? []).flatMap((person) =>

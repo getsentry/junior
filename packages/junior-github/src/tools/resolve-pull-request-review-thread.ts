@@ -10,10 +10,8 @@ import {
   repositoryCall,
 } from "../tool-support/guardian-call.js";
 import * as z from "zod";
-import {
-  RESOLVE_REVIEW_THREAD,
-  REVIEW_THREAD_OWNERSHIP,
-} from "../graphql-documents.js";
+import { REVIEW_THREAD_OWNERSHIP } from "../graphql-documents.js";
+import { resolveReviewThread } from "../pull-request-review-threads.js";
 import { botUserIdFromEmail } from "../webhooks/ownership.js";
 import {
   githubApi,
@@ -119,7 +117,7 @@ export function createGitHubResolvePullRequestReviewThreadTool(
       readOnlyHint: false,
     },
     description:
-      "Resolve a GitHub pull request review thread after acting on its feedback. Only works on pull requests the bot authored.",
+      "Resolve a GitHub pull request review thread. github_updatePullRequestFeedback already resolves the thread of an inline review comment that it marks addressed, so use this tool only for another thread. Only works on pull requests the bot authored.",
     exposure: "direct",
     // The target is the thread's pull request, or the repository when
     // GitHub does not answer. Resolving a thread on this work's own pull
@@ -242,56 +240,12 @@ export function createGitHubResolvePullRequestReviewThreadTool(
         };
       }
 
-      const resolveResponse = await githubApi(ctx.egress, {
-        operation: `github.pull.review-thread.resolve:${repo.ref.toLowerCase()}`,
-        method: "POST",
-        path: "/graphql",
-        body: {
-          ...RESOLVE_REVIEW_THREAD,
-          variables: { threadId: thread.id },
-        },
-      });
-      const resolvePayload = resolveResponse.body;
-      if (!resolveResponse.ok) {
-        throw new Error(
-          `GitHub review thread resolution failed with HTTP ${resolveResponse.status}: ${githubErrorMessage(resolvePayload)}`,
-        );
-      }
-      const resolveResultSchema = z
-        .object({
-          data: z
-            .object({
-              resolveReviewThread: z
-                .object({
-                  thread: z
-                    .object({ id: z.string(), isResolved: z.boolean() })
-                    .passthrough(),
-                })
-                .passthrough(),
-            })
-            .passthrough(),
-        })
-        .passthrough();
-      const resolveResult = resolveResultSchema.safeParse(resolvePayload);
-      if (!resolveResult.success) {
-        // At this point the thread was found and ownership-verified, and
-        // the resolve mutation was already sent, so this is not a "not
-        // found" case: the mutation may have succeeded despite the
-        // unexpected response shape.
-        throw new Error(
-          "GitHub review thread resolution returned an unexpected response shape.",
-          { cause: resolveResult.error },
-        );
-      }
-      const resolved = resolveResult.data.data.resolveReviewThread.thread;
-      if (resolved.id !== thread.id || !resolved.isResolved) {
-        throw new Error("GitHub did not resolve the requested review thread.");
-      }
+      await resolveReviewThread(ctx.egress, repo.ref, thread.id);
       return {
         target: "resolvePullRequestReviewThread",
         repo: repo.ref,
         number: pullRequest.number,
-        thread_id: resolved.id,
+        thread_id: thread.id,
         resolved: true,
         ...(threadUrl ? { url: threadUrl } : undefined),
       };

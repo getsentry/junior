@@ -70,7 +70,7 @@ const JUMP_MARGIN_PX = 12;
 export function ThreadOutline(props: {
   /** Names the authors. Previews show no author before it loads. */
   conversation: ThreadTranscript | undefined;
-  conversationId: string;
+  threadId: string;
   events: ThreadReportEvent[];
   onSelect(seq: number): void;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -79,7 +79,7 @@ export function ThreadOutline(props: {
   // The transcript paints first. The outline builds after it, without
   // blocking input.
   const events = useDeferredValue(props.events, NO_EVENTS);
-  const outline = useThreadOutline(props.conversationId).data;
+  const outline = useThreadOutline(props.threadId).data;
   // Items show text only, so they need no cards or annotations.
   const items = useMemo(
     () =>
@@ -233,23 +233,18 @@ export function ThreadOutline(props: {
     let start: HistoryStart | undefined;
     while (!start && queue.seqs.length) {
       start = unheldLinkStart(props.events, { event: queue.seqs.shift()! });
-      if (
-        start &&
-        holdsHistoryStart(queryClient, props.conversationId, start)
-      ) {
+      if (start && holdsHistoryStart(queryClient, props.threadId, start)) {
         start = undefined;
       }
     }
     if (!start) return;
     queue.reading = true;
-    void prefetchHistoryAround(
-      queryClient,
-      props.conversationId,
-      start,
-    ).finally(() => {
-      queue.reading = false;
-      readNextPageRef.current();
-    });
+    void prefetchHistoryAround(queryClient, props.threadId, start).finally(
+      () => {
+        queue.reading = false;
+        readNextPageRef.current();
+      },
+    );
   };
   // A read that lands goes on with the events of the latest render.
   const readNextPageRef = useRef(readNextPage);
@@ -335,7 +330,7 @@ export function ThreadOutline(props: {
  * Read the outline of the whole Conversation once per mount. It does not
  * poll: messages that arrive later come with the transcript.
  */
-export function useThreadOutline(conversationId: string, enabled = true) {
+export function useThreadOutline(threadId: string, enabled = true) {
   return useQuery({
     enabled,
     // A new visit reads the outline again, so a cached copy cannot miss
@@ -344,10 +339,10 @@ export function useThreadOutline(conversationId: string, enabled = true) {
     queryFn: ({ signal }) =>
       fetchDashboardJson(
         threadOutlineSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/outline`,
+        `/api/threads/${encodeURIComponent(threadId)}/outline`,
         signal,
       ),
-    queryKey: ["conversation", conversationId, "outline"],
+    queryKey: ["conversation", threadId, "outline"],
     retry: false,
     staleTime: Infinity,
   });

@@ -15,7 +15,6 @@ import {
   pluginRuntimeRegistrationsFromPluginSet,
 } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { PromptMode } from "@/chat/system-prompt-rules";
 import {
   createTestAppContext,
   useAppContext,
@@ -63,7 +62,7 @@ const finalReply: AssistantMessage = {
   timestamp: 1,
 };
 
-const definitionsKey = { platform: "local", mode: "conversation" } as const;
+const definitionsKey = { platform: "local" } as const;
 
 // A test plugin with one static tool, whose description a deploy can change.
 function lookupPlugin(description: string) {
@@ -122,16 +121,12 @@ async function endTurn(
   userActor: boolean,
   id = threadId,
   turnContext = context,
-  mode: PromptMode = definitionsKey.mode,
 ) {
   const recorder = createCacheWarmingRecorder(
     app,
     id,
     { userActor, idleNeedsPendingWork: false, engine: "main" },
-    {
-      ...definitionsKey,
-      mode,
-    },
+    definitionsKey,
   );
   void recorder.wrap((() => undefined) as never)(model, turnContext, {});
   await recorder.record(finalReply);

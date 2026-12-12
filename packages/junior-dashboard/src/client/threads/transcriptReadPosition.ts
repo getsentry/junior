@@ -176,19 +176,19 @@ function withReadPosition(
  * cached detail keeps the stored value, so the next visit in this session
  * opens at the right place.
  */
-export function useMarkThreadRead(conversationId: string) {
+export function useMarkThreadRead(threadId: string) {
   const queryClient = useQueryClient();
   const { mutate } = useMutation({
-    scope: threadReadScope(conversationId),
+    scope: threadReadScope(threadId),
     mutationFn: (lastReadSeq: number) =>
       put(
         threadReadPositionSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+        `/api/threads/${encodeURIComponent(threadId)}/read-position`,
         { lastReadSeq },
       ),
     onSuccess: (readPosition) => {
       queryClient.setQueryData<ThreadDetailReport>(
-        threadDetailQueryKey(conversationId),
+        threadDetailQueryKey(threadId),
         (detail) => detail && withReadPosition(detail, readPosition),
       );
     },
@@ -196,12 +196,12 @@ export function useMarkThreadRead(conversationId: string) {
   return useCallback(
     (lastReadSeq: number) => {
       const stored = queryClient.getQueryData<ThreadDetailReport>(
-        threadDetailQueryKey(conversationId),
+        threadDetailQueryKey(threadId),
       )?.readPosition?.lastReadSeq;
       if (stored !== undefined && lastReadSeq <= stored) return;
       mutate(lastReadSeq);
     },
-    [conversationId, mutate, queryClient],
+    [threadId, mutate, queryClient],
   );
 }
 

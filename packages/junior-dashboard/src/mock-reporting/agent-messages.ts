@@ -10,7 +10,7 @@ type MockEventData = ThreadReportEvent["data"];
  */
 export function mockSentAgentMessage(args: {
   result:
-    | { conversationId: string; delivery: "noted" | "queued" | "started" }
+    | { threadId: string; delivery: "noted" | "queued" | "started" }
     | { error: string };
   startedAt: string;
   startedSeq: number;
@@ -36,7 +36,7 @@ export function mockSentAgentMessage(args: {
               ...call,
               status: "completed",
               output: JSON.stringify({
-                conversation_id: args.result.conversationId,
+                conversation_id: args.result.threadId,
                 delivery: args.result.delivery,
               }),
             },
@@ -54,12 +54,12 @@ export function mockReceivedAgentMessage(args: {
   messageId: string;
   sender:
     | {
-        conversationId: string;
+        threadId: string;
         name?: string;
         source: "child_agent";
         title?: string;
       }
-    | { conversationId: string; source: "top_level_agent" };
+    | { threadId: string; source: "top_level_agent" };
   text: string;
 }): Extract<MockEventData, { type: "message" }> {
   const child = args.sender.source === "child_agent";
@@ -69,21 +69,21 @@ export function mockReceivedAgentMessage(args: {
     role: "user",
     eventType: child ? "agent.message" : "agent.top_level_message",
     eventNamespace: "junior",
-    eventIdentifier: args.sender.conversationId,
+    eventIdentifier: args.sender.threadId,
     trustedSummary: child
       ? "Child agent sent a message."
-      : `Top-level agent ${args.sender.conversationId} sent a message.`,
+      : `Top-level agent ${args.sender.threadId} sent a message.`,
     text: renderTag(
       "agent-message",
       args.sender.source === "child_agent"
         ? {
-            conversation_id: args.sender.conversationId,
+            conversation_id: args.sender.threadId,
             name: args.sender.name,
             source: args.sender.source,
             title: args.sender.title,
           }
         : {
-            conversation_id: args.sender.conversationId,
+            conversation_id: args.sender.threadId,
             source: args.sender.source,
           },
       [

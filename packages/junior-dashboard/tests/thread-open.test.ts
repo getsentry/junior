@@ -44,7 +44,7 @@ function headScriptRead(html: string, pathname: string) {
 }
 
 const qaId = encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID);
-const qaRead = `/api/conversations/${qaId}?unreadPage=true&mailbox=true`;
+const qaRead = `/api/threads/${qaId}?unreadPage=true&mailbox=true`;
 
 describe("conversationOpenScript", () => {
   it.each([

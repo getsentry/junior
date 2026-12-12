@@ -119,7 +119,7 @@ export async function readAgentMessagePeers(
         firstHumanMessageText: firstHumanMessageTexts.get(id),
         status: record.status,
       });
-      return [id, { conversationId: id, title: summary.displayTitle }];
+      return [id, { threadId: id, title: summary.displayTitle }];
     }),
   );
   return new Map(

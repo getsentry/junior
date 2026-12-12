@@ -43,7 +43,7 @@ export function FoldedNotice(props: {
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="grid min-w-0 gap-2 pt-2 pl-5">
-        <InboxItemObjects conversationId={itemThreadId(notice)}>
+        <InboxItemObjects threadId={itemThreadId(notice)}>
           <ClampedDisplayText
             className="max-w-[80ch] leading-6"
             label={notice.title}

@@ -33,7 +33,13 @@ function reportTodo(
                   name: assignee.name ?? assignee.email,
                   ...forViewer,
                 }
-              : assignee,
+              : assignee.kind === "agent"
+                ? {
+                    kind: "agent",
+                    threadId: assignee.conversationId,
+                    ...(assignee.name ? { name: assignee.name } : undefined),
+                  }
+                : assignee,
           ...(todo.changedBy
             ? { changedBy: todo.changedBy.name ?? todo.changedBy.email }
             : todo.changedByAgent?.name
@@ -43,7 +49,7 @@ function reportTodo(
       : {
           assignee:
             assignee.kind === "agent"
-              ? { kind: "agent", conversationId: assignee.conversationId }
+              ? { kind: "agent", threadId: assignee.conversationId }
               : assignee.kind === "user"
                 ? { kind: "user", ...forViewer }
                 : { kind: assignee.kind },
@@ -78,7 +84,7 @@ export async function requireThreadTodos(
     .filter((todo) => !isOpenTodoStatus(todo.status))
     .sort((left, right) => right.updatedAtMs - left.updatedAtMs);
   return {
-    conversationId,
+    threadId: conversationId,
     todos: [
       ...todos.filter((todo) => isOpenTodoStatus(todo.status)),
       ...closed,

@@ -16,6 +16,10 @@ import {
   memoryRegistration,
 } from "@/chat/memory/registration";
 import {
+  MENTIONED_PEOPLE_REGISTRATION_NAME,
+  mentionedPeopleRegistration,
+} from "@/chat/mentioned-people/registration";
+import {
   NOTIFICATIONS_REGISTRATION_NAME,
   notificationsTaskRegistration,
 } from "@/chat/notifications/task";
@@ -35,6 +39,7 @@ import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   EVENT_SEARCH_REGISTRATION_NAME,
   MEMORY_REGISTRATION_NAME,
+  MENTIONED_PEOPLE_REGISTRATION_NAME,
   NOTIFICATIONS_REGISTRATION_NAME,
   RELATED_CONVERSATIONS_REGISTRATION_NAME,
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
@@ -63,10 +68,10 @@ export function apiRoutePrefix(name: string): string {
 }
 
 /**
- * Return enabled core registrations: event search, Memory, related
- * Conversations, Space instructions, To-dos, and reply notifications. Event
- * search always stores lexemes, which cost no provider call. It embeds events
- * only when event embeddings are enabled.
+ * Return enabled core registrations: event search, Memory, mentioned
+ * people, related Conversations, Space instructions, To-dos, and reply
+ * notifications. Event search always stores lexemes, which cost no
+ * provider call. It embeds events only when event embeddings are enabled.
  */
 export function coreRegistrations(
   app: Pick<
@@ -79,6 +84,7 @@ export function coreRegistrations(
       embeddingModelId: eventEmbeddingModelId(app),
     }),
     memoryRegistration(app),
+    mentionedPeopleRegistration(app),
     relatedThreadsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),

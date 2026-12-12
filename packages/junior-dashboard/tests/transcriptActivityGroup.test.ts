@@ -38,7 +38,7 @@ function subagent(id: string): RenderedTranscriptEntry {
     key: `subagent:${id}`,
     kind: "subagent",
     part: {
-      childConversationId: `child:${id}`,
+      childThreadId: `child:${id}`,
       id,
       status: "completed",
       childKind: "task",

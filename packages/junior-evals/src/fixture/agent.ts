@@ -838,7 +838,7 @@ export async function createFixtureAgent(
       throw new Error("quickQuestion() needs a reply from this test");
     }
     const response = await api.request(
-      `/api/conversations/${encodeURIComponent(record.conversationId)}/quick-questions`,
+      `/api/threads/${encodeURIComponent(record.conversationId)}/quick-questions`,
       jsonRequest(record.viewerEmail, {
         idempotencyKey: fixtureId("fork", 32),
         messageId,
@@ -854,7 +854,7 @@ export async function createFixtureAgent(
       await response.json(),
     );
     // The person who asks owns the Quick question.
-    return await openWebConversation(forked.conversationId, record.viewerEmail);
+    return await openWebConversation(forked.threadId, record.viewerEmail);
   };
 
   /**

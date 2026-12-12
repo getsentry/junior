@@ -12,13 +12,12 @@ import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { promptModeTurnTools, turnBehavior } from "@/threads/kind-behavior";
+import { LISTED_TURN_TOOLS, turnBehavior } from "@/threads/kind-behavior";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
-import type { PromptMode } from "@/chat/system-prompt-rules";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
@@ -30,13 +29,6 @@ import { createTestApp } from "../../fixtures/test-app";
 
 type ToolContext = Parameters<typeof createTools>[2];
 
-const MODES: PromptMode[] = [
-  "conversation",
-  "child_agent",
-  "automation",
-  "thread",
-  "lead",
-];
 const PLATFORMS = ["slack", "local"] as const;
 
 async function unavailable(): Promise<never> {
@@ -44,17 +36,16 @@ async function unavailable(): Promise<never> {
 }
 
 // A public Conversation with every run capability, so `createTools` builds
-// each tool that a Turn of this mode can get. Operator tools, which need a
+// each tool that a Turn can get. Operator tools, which need a
 // private Conversation, are off in tests.
 function fullContext(
   app: AppContext,
   platform: (typeof PLATFORMS)[number],
-  mode: PromptMode,
 ): ToolContext {
   const base = {
     conversationPrivacy: "public" as const,
     egress: { fetch: unavailable },
-    turnTools: promptModeTurnTools(mode),
+    turnTools: LISTED_TURN_TOOLS,
     workspace: {
       activeSandboxId: unavailable,
       createPreview: unavailable,
@@ -164,7 +155,7 @@ async function sentTurn(
     [],
     { writeGeneratedFiles: () => [] },
     {
-      ...fullContext(app, "slack", behavior.promptMode),
+      ...fullContext(app, "slack"),
       // No Turn here is a Lead's child.
       ...bindTurnTools(run, behavior, app.config.bot.maxAgentDepth),
     },
@@ -239,17 +230,13 @@ describe("static tool registry", () => {
     ({ context: app } = await createTestApp({ plugins: plugins() }));
   });
 
-  it.each(
-    PLATFORMS.flatMap((platform) =>
-      MODES.map((mode) => [platform, mode] as const),
-    ),
-  )(
-    "holds the definitions that createTools sends on %s in %s mode",
-    (platform, mode) => {
+  it.each(PLATFORMS)(
+    "holds the definitions that createTools sends on %s",
+    (platform) => {
       const built = createTools(
         [],
         { writeGeneratedFiles: () => [] },
-        fullContext(app, platform, mode),
+        fullContext(app, platform),
         { toolState: createToolState() },
       );
       const staticBuilt = Object.fromEntries(
@@ -258,10 +245,7 @@ describe("static tool registry", () => {
         ),
       );
 
-      const definitions = staticToolDefinitions(app, {
-        platform,
-        mode,
-      });
+      const definitions = staticToolDefinitions(app, { platform });
 
       expect(Object.keys(definitions)).toEqual(Object.keys(staticBuilt));
       expect(modelFacing(definitions)).toEqual(modelFacing(staticBuilt));
@@ -312,10 +296,12 @@ describe("static tool registry", () => {
     expect(
       Object.keys(agent.tools["startAgent"]!.inputSchema["properties"]!),
     ).toEqual(expect.arrayContaining(["kind", "name", "agent_type", "fork"]));
-    // Final text is the reply of every Thread Turn, so no Turn lists
+    // Final text is the reply of every Thread Turn, so no Turn can call
     // `reply`.
     for (const turn of [person, agent]) {
-      expect(turn.piTools.map((tool) => tool.name)).not.toContain("reply");
+      await expect(callTool(turn, "reply", { text: "Hi." })).rejects.toThrow(
+        "reply is disabled in this Turn.",
+      );
     }
 
     await expect(callTool(agent, "joinConversation", {})).rejects.toThrow(
@@ -398,8 +384,7 @@ describe("static tool registry", () => {
   });
 
   // A Lead reads and checks for itself, and hands the work to child agents.
-  // It lists a root's tools. A person's Turn and a Watch Turn send the same
-  // tools and system prompt.
+  // A person's Turn and a Watch Turn send the same tools and system prompt.
   it("sends a Lead the tools of a root", async () => {
     const conversationId = "local:web:lead";
     const [person, watch, root] = await Promise.all([
@@ -427,13 +412,17 @@ describe("static tool registry", () => {
     ]).then((turns) => turns as [SentTurn, SentTurn, SentTurn]);
 
     expectSameCachedPrefix([person, watch]);
+    // Every Turn lists the same tools, so a fork of a Lead reads its cache.
+    expect(Object.keys(person.tools)).toEqual(Object.keys(root.tools));
+    expect(modelFacing(person.tools)).toEqual(modelFacing(root.tools));
     // A Lead's Participants are the Space's members, so it does not join or
     // leave. It is never a child, so it does not report blocked.
-    const notLead = ["joinConversation", "leaveConversation", "reportBlocked"];
-    expect(Object.keys(person.tools).sort()).toEqual(
-      Object.keys(root.tools)
-        .filter((name) => !notLead.includes(name))
-        .sort(),
+    expect(person.disabled).toEqual(
+      expect.arrayContaining([
+        "joinConversation",
+        "leaveConversation",
+        "reportBlocked",
+      ]),
     );
     // This Lead has no Slack channel and no Space, so it has no
     // configuration to change.
@@ -447,35 +436,18 @@ describe("static tool registry", () => {
         conversation_id: "local:web:other",
       }),
     ).rejects.toThrow("moveConversationToSpace is disabled in this Turn.");
-    // The Lead's main tools are in the model tool list, not behind
-    // `searchTools`.
-    expect(person.piTools.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining([
-        "listAgents",
-        "listWatches",
-        "messageAgent",
-        "readConversationEvent",
-        "searchConversationEvents",
-        "searchEventTypes",
-        "searchInboxItems",
-        "startAgent",
-        "stopWatchingResources",
-      ]),
-    );
   });
 
   // A stale run-built name would hide a static tool from the check above.
   it("builds every run-built tool for a run with each capability", () => {
     const built = new Set(
       PLATFORMS.flatMap((platform) =>
-        MODES.flatMap((mode) =>
-          Object.keys(
-            createTools(
-              [],
-              { writeGeneratedFiles: () => [] },
-              fullContext(app, platform, mode),
-              { toolState: createToolState() },
-            ),
+        Object.keys(
+          createTools(
+            [],
+            { writeGeneratedFiles: () => [] },
+            fullContext(app, platform),
+            { toolState: createToolState() },
           ),
         ),
       ),

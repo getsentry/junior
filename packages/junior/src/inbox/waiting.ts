@@ -31,7 +31,7 @@ type WaitingItem = {
 
 /** One Conversation that waits on a User, with its open Inbox items. */
 export type WaitingThread = {
-  conversationId: string;
+  threadId: string;
   /** Open Inbox items on this Conversation that need the User, newest first. */
   items: WaitingItem[];
   /** When the oldest of those items was added: when the wait began. */
@@ -237,12 +237,12 @@ export async function listWaitingThreads(
       current.waitingSince = row.createdAt.toISOString();
     } else
       waiting.set(row.conversationId, {
-        conversationId: row.conversationId,
+        threadId: row.conversationId,
         items: [item],
         waitingSince: row.createdAt.toISOString(),
       });
   }
   return [...waiting.values()].sort((left, right) =>
-    left.conversationId.localeCompare(right.conversationId),
+    left.threadId.localeCompare(right.threadId),
   );
 }

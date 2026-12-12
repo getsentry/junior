@@ -249,7 +249,7 @@ describe("Lead", () => {
     const bo = await signedInViewer(testApp(), "lead-direct-bo@example.com");
     const { lead, space } = await spaceLead(ana);
 
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(bo),
@@ -273,15 +273,15 @@ describe("Lead", () => {
       spaceId: space.id,
       viewer: ana,
     });
-    expect(
-      feed.conversations.map((conversation) => conversation.conversationId),
-    ).toEqual([conversationId]);
+    expect(feed.threads.map((conversation) => conversation.threadId)).toEqual([
+      conversationId,
+    ]);
 
     // A member's own feed lists roots, so it leaves out the Lead's
     // children.
     expect(
-      (await readThreadFeed(testApp(), { viewer: ana })).conversations.map(
-        (conversation) => conversation.conversationId,
+      (await readThreadFeed(testApp(), { viewer: ana })).threads.map(
+        (conversation) => conversation.threadId,
       ),
     ).not.toContain(conversationId);
   });
@@ -294,7 +294,7 @@ describe("Lead", () => {
     const ana = await signedInViewer(testApp(), "lead-move@example.com");
     const first = await spaceLead(ana, "Deploys");
     const second = await spaceLead(ana, "Billing");
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(ana),
@@ -384,7 +384,7 @@ describe("Lead", () => {
     ).not.toHaveProperty("spaceId");
 
     // A move never makes private work public.
-    const { conversationId: secret } = await createAndEnqueueThread(
+    const { threadId: secret } = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(ana),
@@ -568,7 +568,7 @@ describe("Lead", () => {
       }),
     ).toMatchObject({ spaceId: space.id, visibility: "private" });
 
-    const { conversationId: outside } = await createAndEnqueueThread(
+    const { threadId: outside } = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(bo),
@@ -592,7 +592,7 @@ describe("Lead", () => {
           spaceId: space.id,
           viewer,
         })
-      ).conversations.map((conversation) => conversation.conversationId);
+      ).threads.map((conversation) => conversation.threadId);
     expect(await listed(ana)).toEqual([started]);
     expect(await listed(bo)).toEqual([]);
   });
@@ -618,7 +618,7 @@ describe("Lead", () => {
           },
           { queue, state },
         )
-      ).conversationId;
+      ).threadId;
     const boInSpace = await start(
       bo,
       "lead-steer-bo-space",

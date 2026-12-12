@@ -99,7 +99,7 @@ export function emptyAutomationRunWindows(): AutomationRunWindows {
 
 export type AutomationExecutionRecord = {
   automationVersion?: number;
-  conversationId?: string;
+  threadId?: string;
   costUsd?: number;
   credentialMode?: "creator" | "system";
   durationMs?: number;
@@ -624,9 +624,7 @@ function mapAutomationExecutionRecord(row: {
     ...(row.automationVersion !== null
       ? { automationVersion: row.automationVersion }
       : undefined),
-    ...(row.conversationId
-      ? { conversationId: row.conversationId }
-      : undefined),
+    ...(row.conversationId ? { threadId: row.conversationId } : undefined),
     ...(costUsd !== undefined ? { costUsd } : undefined),
     ...(row.credentialMode === "creator" || row.credentialMode === "system"
       ? { credentialMode: row.credentialMode }

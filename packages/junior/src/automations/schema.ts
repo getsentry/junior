@@ -65,7 +65,7 @@ const automationSummaryBaseSchema = z.object({
   task: automationTaskSchema,
   /** People mentioned in the task text, resolved at read time. */
   mentions: z.array(actorIdentitySchema).optional(),
-  lastConversationId: z.string().min(1).optional(),
+  lastThreadId: z.string().min(1).optional(),
   lastRunAt: z.string().datetime().optional(),
   lastRunStatus: z.enum(["blocked", "completed", "failed"]).optional(),
   ownedByViewer: z.boolean(),
@@ -231,7 +231,7 @@ export const automationExecutionSchema = z
   .object({
     /** Automation version that the run dispatched, when recorded. */
     automationVersion: z.number().int().positive().optional(),
-    conversationId: z.string().min(1).optional(),
+    threadId: z.string().min(1).optional(),
     /** Estimated model cost for the linked conversation, when known. */
     costUsd: z.number().finite().nonnegative().optional(),
     /** Accounts that the dispatched version could use. */

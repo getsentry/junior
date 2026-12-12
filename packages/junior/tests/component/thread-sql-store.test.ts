@@ -1478,9 +1478,9 @@ ORDER BY metric
       await expect(
         readThreadFeedFromSql(testApp(), { limit: 1 }),
       ).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             status: "working",
           }),
         ],
@@ -1514,9 +1514,9 @@ ORDER BY metric
       await expect(
         readThreadFeedFromSql(testApp(), { limit: 1 }),
       ).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             status: "idle",
           }),
         ],
@@ -1563,9 +1563,9 @@ ORDER BY metric
       await expect(
         readThreadFeedFromSql(testApp(), { limit: 1 }),
       ).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             lastProgressAt: new Date(600_000).toISOString(),
             lastSeenAt: new Date(600_000).toISOString(),
             status: "working",

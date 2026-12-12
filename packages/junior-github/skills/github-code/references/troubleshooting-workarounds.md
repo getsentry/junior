@@ -12,8 +12,8 @@
 | Other 403 response                                         | Read the error and use the tool it names.                                                 |
 | `gh auth status` shows no token scopes                     | This is normal for GitHub App user tokens. Check App permissions instead.                 |
 | `github_createPullRequest` returns 401 or 403              | Report the installation access failure. Do not use user OAuth.                            |
-| PR creation returns 422 for `head`                         | Push the branch, then retry with explicit `head` and `base`.                              |
-| PR create or update returns 422 for `base`                 | Read the default branch, then retry.                                                      |
+| PR creation returns 422 for `head`                         | Push the branch, then retry with explicit `head`.                                         |
+| PR create or update returns 422 for `base`                 | Check that the branch exists. On create, omit `base` for the default branch.              |
 | 403 names `github_updatePullRequest`                       | Use `github_updatePullRequest`.                                                           |
 | PR review reports blocked GraphQL mutations                | Use `github_submitPullRequestReview`.                                                     |
 | Review-thread resolution reports blocked GraphQL mutations | Use `github_resolvePullRequestReviewThread`. It works only on bot-authored PRs.           |

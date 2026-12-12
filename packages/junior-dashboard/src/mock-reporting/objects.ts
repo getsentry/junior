@@ -644,10 +644,8 @@ function mockObject(href: string): ObjectLinksReport["objects"][number][] {
     });
     return [{ object: { ...object, plugin: "junior" }, url: href }];
   }
-  const conversationId = pageSegment(url, "conversations");
-  const detail = conversationId
-    ? readMockThreadDetail(conversationId)
-    : undefined;
+  const threadId = pageSegment(url, "conversations");
+  const detail = threadId ? readMockThreadDetail(threadId) : undefined;
   // Match the API: a private Conversation resolves only for a participant.
   if (detail && (detail.visibility !== "private" || detail.isParticipant)) {
     const object = threadObjectCard({
@@ -690,9 +688,9 @@ export function readMockPersonCard(
 ): PersonCardReport {
   const card = mockObject(`${origin}/people/${encodeURIComponent(email)}`)[0]
     ?.object;
-  const recent = [
-    ...(readMockPeopleProfile(email)?.recentConversations ?? []),
-  ].sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt));
+  const recent = [...(readMockPeopleProfile(email)?.recentThreads ?? [])].sort(
+    (a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt),
+  );
   const merged = (readMockPeopleCode(email)?.changes ?? [])
     .filter((change) => change.state === "merged" && change.mergedAt)
     .sort(
@@ -703,11 +701,11 @@ export function readMockPersonCard(
     // viewer, who may read a private Conversation only as a participant.
     activity: {
       ...(recent[0] ? { lastActiveAt: recent[0].lastSeenAt } : undefined),
-      recentConversations: recent
+      recentThreads: recent
         .filter((item) => item.visibility !== "private" || item.isParticipant)
         .slice(0, PERSON_CARD_RECENT_LIMIT)
         .map((item) => ({
-          conversationId: item.conversationId,
+          threadId: item.threadId,
           lastTurnAt: item.lastSeenAt,
           title: item.displayTitle,
         })),

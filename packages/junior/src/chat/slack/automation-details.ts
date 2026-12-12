@@ -127,8 +127,8 @@ function renderAutomationDetails(
     automation.lastRunAt,
     "Never run",
   );
-  if (automation.lastRunAt && automation.lastConversationId) {
-    lastRun.link = getDashboardThreadLink(app, automation.lastConversationId);
+  if (automation.lastRunAt && automation.lastThreadId) {
+    lastRun.link = getDashboardThreadLink(app, automation.lastThreadId);
   }
   fields.push(
     textField(

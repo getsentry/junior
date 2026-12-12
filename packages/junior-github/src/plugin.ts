@@ -650,6 +650,7 @@ export function githubPlugin(
       },
       tools() {
         return createGitHubTools(
+          { appIdEnv, installationIdEnv, privateKeyEnv },
           readEnv(botEmailEnv),
           gitHubPullRequestSubscription(
             options.pullRequestEvents?.subscribeAfterCreate,

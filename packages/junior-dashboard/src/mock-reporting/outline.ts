@@ -9,9 +9,9 @@ import { readMockThreadAllEvents } from "./fixtures";
  * the outline API.
  */
 export function readMockThreadOutline(
-  conversationId: string,
+  threadId: string,
 ): ThreadOutline | undefined {
-  const page = readMockThreadAllEvents(conversationId);
+  const page = readMockThreadAllEvents(threadId);
   if (!page) return undefined;
   if (page.eventHistory.status !== "available") return { items: [] };
   const items: ThreadOutline["items"] = [];

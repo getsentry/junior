@@ -220,7 +220,7 @@ describe("snoozes", () => {
       "Review globex entry": untilClosed,
     });
     // The Conversation's own list still shows both, marked for Ana only.
-    const conversationList = `/inbox-items?conversationId=${encodeURIComponent(ROOT)}`;
+    const conversationList = `/inbox-items?threadId=${encodeURIComponent(ROOT)}`;
     const marks = async (as: typeof asAna) =>
       (
         (await as.json(conversationList)) as {

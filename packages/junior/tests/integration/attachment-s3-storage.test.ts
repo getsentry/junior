@@ -224,7 +224,7 @@ describe("S3 attachment storage", () => {
     );
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
     );
 
     expect(response.status).toBe(200);

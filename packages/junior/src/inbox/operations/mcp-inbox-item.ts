@@ -25,7 +25,7 @@ export const mcpInboxItemSchema = z
       .describe(
         "True when it waits on you: an open action item assigned to you that you did not snooze.",
       ),
-    conversationIds: z.array(z.string()),
+    threadIds: z.array(z.string()),
     subject: z
       .object({
         id: z.string(),
@@ -69,7 +69,7 @@ export function mcpInboxItem(
       item.kind === "action" &&
       item.assignees.some((person) => person.userId === viewer.id) &&
       !item.snoozedByViewer,
-    conversationIds: item.conversationIds,
+    threadIds: item.threadIds,
     ...(item.subject.url
       ? {
           subject: {

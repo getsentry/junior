@@ -128,7 +128,6 @@ async function startRecorder(
     },
     {
       platform: turnPromptPlatform(location, behavior.promptMode),
-      mode: behavior.promptMode,
     },
   );
 }

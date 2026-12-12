@@ -24,13 +24,13 @@ export type WaitingQuestion = {
  * first. Each has a card there.
  */
 export function useWaitingQuestions(
-  conversationId: string | undefined,
+  threadId: string | undefined,
   events: readonly ThreadReportEvent[] | undefined,
 ): WaitingQuestion[] {
   // The cards read the same questions, so this adds no read.
   const { asks, query } = useThreadQuestions(
-    conversationId,
-    conversationId ? events : undefined,
+    threadId,
+    threadId ? events : undefined,
   );
   const questions = query.isPlaceholderData ? undefined : query.data?.questions;
   return useMemo(

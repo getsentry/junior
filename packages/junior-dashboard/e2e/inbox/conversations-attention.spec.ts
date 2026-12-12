@@ -259,7 +259,7 @@ test.describe("new UI", () => {
       const renameRequest = page.waitForRequest(
         (request) =>
           request.method() === "PATCH" &&
-          /^\/api\/conversations\/[^/]+$/.test(new URL(request.url()).pathname),
+          /^\/api\/threads\/[^/]+$/.test(new URL(request.url()).pathname),
       );
       await list
         .getByRole("link", { name: /Closed issue summary/ })

@@ -32,7 +32,7 @@ function detail(): ThreadDetailReport {
   return {
     kind: "thread",
     actorIdentity: { email: "stale@example.com" },
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 10,
     displayTitle: "Conversation",
     eventHistory: { status: "available" },

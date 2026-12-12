@@ -478,7 +478,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   });
 
   describe("agent-teams:child-turn-tool-list", () => {
-    it("gives a Task child the agent tools, noReply disabled, and no reply", async () => {
+    it("gives a Task child the agent tools", async () => {
       const { fixture, run } = await delegate(
         engine,
         calls(startAgent({ task: "TASK-TOOLS." })),
@@ -491,18 +491,8 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(names).toEqual(
         expect.arrayContaining(["startAgent", "messageAgent", "reportBlocked"]),
       );
-      expect(names).not.toContain("reply");
-      const disabled = messageTexts(child!)[0]!.match(
-        /<disabled-tools>[\s\S]*<\/disabled-tools>/,
-      )?.[0];
-      for (const tool of [
-        "noReply",
-        "askUserQuestion",
-        "searchInboxItems",
-        "updateInboxItem",
-      ]) {
-        expect(disabled).toContain(`\`${tool}\``);
-      }
+      // tool-list.test.ts checks that its calls to reply, noReply and the
+      // Inbox tools fail.
     });
   });
 
@@ -545,14 +535,14 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
             await (
               await fixture.dashboardRequest(
                 "testuser@example.com",
-                `/api/conversations/${encodeURIComponent(conversationId)}`,
+                `/api/threads/${encodeURIComponent(conversationId)}`,
               )
             ).json(),
           )
           .events.flatMap((event) => event.agentMessagePeers ?? []);
       expect(await peersOf(other)).toEqual([
         {
-          conversationId: sender,
+          threadId: sender,
           title: expect.any(String),
           actor: expect.objectContaining({
             email: "testuser@example.com",
@@ -562,7 +552,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       ]);
       expect(await peersOf(sender)).toEqual([
         {
-          conversationId: other,
+          threadId: other,
           title: expect.any(String),
         },
       ]);

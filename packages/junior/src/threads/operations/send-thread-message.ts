@@ -8,13 +8,13 @@ import { threadIdInput, MESSAGE_BODY_LIMIT } from "./inputs";
 
 /** Send the viewer's Message to one Conversation. */
 export const sendThreadMessageOperation = defineOperation({
-  name: "sendConversationMessage",
+  name: "sendThreadMessage",
   description:
     "Send a message to one of your conversations. Returns the accepted message.",
   input: createThreadMessageBodySchema.extend(threadIdInput),
   output: acceptedThreadMessageSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: (viewer, { conversationId, ...body }, services) =>
+  run: (viewer, { threadId: conversationId, ...body }, services) =>
     appendThreadMessageForViewer(
       services.app,
       viewer,
@@ -26,7 +26,7 @@ export const sendThreadMessageOperation = defineOperation({
     ),
   api: {
     method: "POST",
-    path: "/api/conversations/:conversationId/messages",
+    path: "/api/threads/:threadId/messages",
     bodyLimit: MESSAGE_BODY_LIMIT,
   },
 });

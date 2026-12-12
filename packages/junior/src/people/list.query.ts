@@ -34,21 +34,26 @@ type Range = 1 | 7 | 30 | 90;
 const metrics = juniorThreadMetrics;
 
 function emptyDirectoryDay(date: string): PeopleActivityDayReport {
-  return { activePeople: 0, conversations: 0, date };
+  return { activePeople: 0, threads: 0, date };
 }
 
 type ActivityUnit = "day" | "hour" | "six_hour";
 
 /** Pick one series from activity rows, without the unit. */
 function activitySeries(
-  rows: (PeopleActivityDayReport & { unit: string })[],
+  rows: {
+    activePeople: number;
+    conversations: number;
+    date: string;
+    unit: string;
+  }[],
   unit: ActivityUnit,
 ): PeopleActivityDayReport[] {
   return rows
     .filter((row) => row.unit === unit)
     .map(({ activePeople, conversations, date }) => ({
       activePeople,
-      conversations,
+      threads: conversations,
       date,
     }));
 }
@@ -178,7 +183,7 @@ function rangeWindow(
   conversations: number,
 ): ActorWindowMetrics {
   return {
-    conversations,
+    threads: conversations,
     costUsd: microUsdToUsd(spend?.costMicroUsd ?? 0),
     durationMs: spend?.durationMs ?? 0,
     priorCostUsd: microUsdToUsd(spend?.priorCostMicroUsd ?? 0),
@@ -495,7 +500,7 @@ export async function readPeopleListFromSql(
     people: people.sort(
       (left, right) =>
         Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt) ||
-        right.windows[90].conversations - left.windows[90].conversations ||
+        right.windows[90].threads - left.windows[90].threads ||
         left.actor.email.localeCompare(right.actor.email),
     ),
     source: "conversation_index",

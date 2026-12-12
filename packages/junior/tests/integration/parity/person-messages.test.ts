@@ -184,7 +184,7 @@ describe.each(ENGINES)(
             await (
               await fixture.dashboardRequest(
                 "alice@example.com",
-                `/api/conversations/${conversationId}/events?event=0&limit=50`,
+                `/api/threads/${conversationId}/events?event=0&limit=50`,
               )
             ).json(),
           );

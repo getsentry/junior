@@ -30,7 +30,7 @@ function InboxItemBody(props: {
   return (
     <>
       {item.body ? (
-        <InboxItemObjects conversationId={itemThreadId(item)}>
+        <InboxItemObjects threadId={itemThreadId(item)}>
           <DisplayText mentions={item.mentions} text={item.body} />
         </InboxItemObjects>
       ) : null}

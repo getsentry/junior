@@ -247,7 +247,7 @@ describe("inbox item related links", () => {
       kind: "question",
     });
     expect(rollout.related).toEqual({
-      conversationIds: [ROLLBACK_ID],
+      threadIds: [ROLLBACK_ID],
       items: [{ id: hold.item.id, title: "Hold the payments-v42 deploy" }],
     });
     // The single read has the same related work.

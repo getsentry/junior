@@ -104,7 +104,7 @@ export function useInboxRowActions(
         join: (joined) => joinOrLeave.mutate(joined),
       }}
       conversation={conversation}
-      conversationId={conversation.id}
+      threadId={conversation.id}
       move={options.move}
       pending={{
         archive: archive.isPending,
@@ -127,7 +127,7 @@ export function useInboxRowActions(
         ) : null}
         {continueInSlackOpen ? (
           <ContinueInSlackDialog
-            conversationId={conversation.id}
+            threadId={conversation.id}
             onClose={() => setContinueInSlackOpen(false)}
           />
         ) : null}

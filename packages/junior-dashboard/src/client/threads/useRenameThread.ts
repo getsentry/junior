@@ -15,17 +15,17 @@ type DetailCache = ThreadDetailReport & { detailEtag?: string };
  * the new title at once. A failed request puts the old caches back.
  */
 export function useRenameThread(
-  conversationId: string,
+  threadId: string,
   options?: { onError?(): void },
 ) {
   const queryClient = useQueryClient();
   const feeds = { queryKey: ["dashboard", "conversations"] };
-  const detailQueryKey = threadDetailQueryKey(conversationId);
+  const detailQueryKey = threadDetailQueryKey(threadId);
   const setTitle = (displayTitle: string) => {
     queryClient.setQueriesData<ThreadFeedCache>(feeds, (feed) =>
       feed
         ? mapThreadFeedCache(feed, (conversations) =>
-            patchFeedThread(conversations, conversationId, {
+            patchFeedThread(conversations, threadId, {
               displayTitle,
             }),
           )
@@ -41,7 +41,7 @@ export function useRenameThread(
     mutationFn: (title: string) =>
       patch(
         updateThreadResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+        `/api/threads/${encodeURIComponent(threadId)}`,
         { title },
       ),
     onMutate: async (title) => {

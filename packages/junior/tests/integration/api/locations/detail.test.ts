@@ -48,11 +48,11 @@ describe("location detail API", () => {
         destination?.id ?? "",
       );
       expect(detail).toMatchObject({
-        conversations: 1,
+        threads: 1,
         label: "#proj-alpha",
-        recentConversations: [
+        recentThreads: [
           expect.objectContaining({
-            conversationId: "slack:C1:detail",
+            threadId: "slack:C1:detail",
             status: "idle",
           }),
         ],
@@ -60,7 +60,7 @@ describe("location detail API", () => {
       expect(detail?.activityDays).toHaveLength(90);
       expect(
         detail?.activityDays.find((day) => day.date === "2026-06-15"),
-      ).toMatchObject({ conversations: 1 });
+      ).toMatchObject({ threads: 1 });
 
       const response = await (
         await signedInJuniorApi(testApp(), "reader@example.com")
@@ -82,10 +82,10 @@ describe("location detail API", () => {
           "dashboard",
         ),
       ).toMatchObject({
-        conversations: 1,
+        threads: 1,
         label: "Dashboard",
-        recentConversations: [
-          expect.objectContaining({ conversationId: "local:web:detail" }),
+        recentThreads: [
+          expect.objectContaining({ threadId: "local:web:detail" }),
         ],
       });
       const [localDestination] = await fixture.sql

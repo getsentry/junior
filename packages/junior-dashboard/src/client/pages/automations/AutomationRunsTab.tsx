@@ -295,7 +295,7 @@ function ExecutionRow(props: {
           <StatusDot label={execution.status} tone={tone} />
         </div>
         <div className="max-md:hidden">
-          <RunThreadLink conversationId={execution.conversationId} />
+          <RunThreadLink threadId={execution.threadId} />
         </div>
       </SelectableRow>
     </div>

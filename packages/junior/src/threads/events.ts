@@ -725,7 +725,7 @@ export function projectThreadReportEventPage(args: {
         type: "subagent",
         startedSeq: event.seq,
         startedAt: new Date(event.createdAtMs).toISOString(),
-        childConversationId: event.data.childConversationId,
+        childThreadId: event.data.childConversationId,
         childKind: childKind(args.threadIds, event.data.childConversationId),
         subagentKind: event.data.subagentKind,
         ...reportSubagentLabel(event.data, args.canExposePayload),
@@ -741,7 +741,7 @@ export function projectThreadReportEventPage(args: {
           type: "subagent",
           startedSeq: started.seq,
           startedAt: new Date(started.createdAtMs).toISOString(),
-          childConversationId: started.data.childConversationId,
+          childThreadId: started.data.childConversationId,
           childKind: childKind(
             args.threadIds,
             started.data.childConversationId,

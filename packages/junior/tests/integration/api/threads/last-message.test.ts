@@ -57,8 +57,8 @@ async function feedSummary(
     readThreadFeed(testApp(), { status: "archived", viewer }),
   ]);
   const summary = feeds
-    .flatMap((feed) => feed.conversations)
-    .find((conversation) => conversation.conversationId === conversationId);
+    .flatMap((feed) => feed.threads)
+    .find((conversation) => conversation.threadId === conversationId);
   if (!summary) throw new Error(`missing ${conversationId} in feed`);
   return summary;
 }

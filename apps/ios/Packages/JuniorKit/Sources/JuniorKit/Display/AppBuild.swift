@@ -22,15 +22,10 @@ public struct AppBuild: Equatable, Sendable {
   /// The build of the running app.
   public static var current: AppBuild { AppBuild(info: Bundle.main.infoDictionary ?? [:]) }
 
-  /// `0.313.0 beta 42 · abc1234`, `0.313.0 RC · abc1234`, or `0.313.0 dev` for a
-  /// local build.
+  /// `0.313.0 build 42 · abc1234` for a TestFlight build, or `0.313.0 dev` for
+  /// a local build.
   public var label: String {
-    let kind =
-      switch channel {
-      case "beta": "beta \(build)"
-      case "rc": "RC"
-      default: channel ?? "dev"
-      }
+    let kind = channel == nil ? "dev" : "build \(build)"
     return ["\(version) \(kind)", commit].compactMap { $0 }.joined(separator: " · ")
   }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// `getConversation`: the state of one Conversation and a cursor to follow it.
+/// `getThread`: the state of one Conversation and a cursor to follow it.
 public struct ConversationState: Decodable, Sendable {
   public var conversation: MCPConversation
   /// Newest assistant message. Set only without `after`.

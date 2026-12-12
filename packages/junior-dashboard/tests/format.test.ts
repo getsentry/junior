@@ -48,7 +48,7 @@ function transcript(
   const startedAt = "2026-01-01T00:00:00.000Z";
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
     displayTitle: "Conversation",
     eventHistory: { status: "available" },
@@ -130,7 +130,7 @@ describe("dashboard conversation formatting", () => {
     const [conversation] = buildThreads([
       {
         kind: "thread",
-        conversationId: "slack:C1:123",
+        threadId: "slack:C1:123",
         cumulativeDurationMs: 7_000,
         displayTitle: "Conversation",
         isParticipant: false,
@@ -150,7 +150,7 @@ describe("dashboard conversation formatting", () => {
     const [conversation] = buildThreads([
       {
         kind: "thread",
-        conversationId: "slack:C1:123",
+        threadId: "slack:C1:123",
         cumulativeDurationMs: 0,
         displayTitle: "Conversation",
         isParticipant: false,
@@ -241,7 +241,7 @@ describe("dashboard conversation formatting", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:02.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           parentToolCallId: "search-1",
@@ -311,7 +311,7 @@ describe("dashboard conversation formatting", () => {
     const detail = transcript([], {
       channel: "C1",
       channelName: "proj-alpha",
-      conversationId: "slack:C1:123",
+      threadId: "slack:C1:123",
       displayTitle: "Detail Title",
       actorIdentity: { email: "alice@example.com" },
     });
@@ -324,7 +324,7 @@ describe("dashboard conversation formatting", () => {
 
   it("uses the most recent API-supplied display title", () => {
     const base = {
-      conversationId: "slack:C1:123",
+      threadId: "slack:C1:123",
       cumulativeDurationMs: 0,
       isParticipant: false,
       kind: "thread" as const,

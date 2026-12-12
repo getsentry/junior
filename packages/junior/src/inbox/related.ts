@@ -33,7 +33,7 @@ export interface RelatedReviewWork {
    * The item's linked Conversations other than the one that added it, that
    * the viewer can see.
    */
-  conversationIds: string[];
+  threadIds: string[];
   /** Other open items that the reader can see, newest first. */
   items: Array<{ id: string; title: string }>;
 }
@@ -196,7 +196,7 @@ export async function readRelatedReviewWork(
     }
     matches.delete(item.id);
     related.set(item.id, {
-      conversationIds: linkedWork(item).filter(
+      threadIds: linkedWork(item).filter(
         (id) => access.get(id)?.canViewPrivateContent === true,
       ),
       items: [...matches.values()]

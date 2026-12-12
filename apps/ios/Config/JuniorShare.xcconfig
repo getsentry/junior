@@ -1,0 +1,11 @@
+// Build settings for the JuniorShare target, the share extension that the
+// app embeds.
+
+PRODUCT_BUNDLE_IDENTIFIER = $(JUNIOR_BUNDLE_ID).share
+PRODUCT_NAME = JuniorShare
+INFOPLIST_FILE = JuniorShare/Info.plist
+CODE_SIGN_ENTITLEMENTS = JuniorShare/JuniorShare.entitlements
+TARGETED_DEVICE_FAMILY = 1,2
+APPLICATION_EXTENSION_API_ONLY = YES
+// Signing.xcconfig names its profile with this suffix.
+JUNIOR_PROFILE_SUFFIX = .share

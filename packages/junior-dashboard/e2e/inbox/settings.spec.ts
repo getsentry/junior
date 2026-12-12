@@ -155,7 +155,7 @@ test.describe("new UI", () => {
     await page.route("**/api/notifications/test", (route) =>
       route.fulfill({ json: { delivered: 1 } }),
     );
-    await page.route("**/api/conversations", async (route) => {
+    await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
         return;
@@ -163,7 +163,7 @@ test.describe("new UI", () => {
       await route.fulfill({
         json: {
           // A fixture Conversation, so the page renders a transcript.
-          conversationId: DASHBOARD_QA_ROOT_THREAD_ID,
+          threadId: DASHBOARD_QA_ROOT_THREAD_ID,
           messageId: "tip-message",
           status: "accepted",
         },

@@ -34,7 +34,7 @@ export function threadObjectCard(args: {
   participants: readonly ActorIdentity[];
   summary: Pick<
     ThreadSummaryReport,
-    "archivedAt" | "conversationId" | "displayTitle" | "lastSeenAt" | "status"
+    "archivedAt" | "threadId" | "displayTitle" | "lastSeenAt" | "status"
   >;
   url: string;
 }): ObjectAnnotation {
@@ -45,7 +45,7 @@ export function threadObjectCard(args: {
   return {
     kind: "object",
     objectType: "conversation",
-    key: summary.conversationId.slice(0, 256),
+    key: summary.threadId.slice(0, 256),
     label: summary.displayTitle.slice(0, MAX_LABEL_CHARS),
     title: summary.displayTitle.slice(0, 512),
     url: args.url,

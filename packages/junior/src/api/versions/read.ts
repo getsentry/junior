@@ -40,16 +40,16 @@ function threadDetailsVersionQuery(
 export async function readVersions(
   db: JuniorDatabase,
   viewer: User,
-  options: { conversationIds: readonly string[] },
+  options: { threadIds: readonly string[] },
 ): Promise<Versions> {
   const [row] = await db
     .select({
-      conversationDetails: threadDetailsVersionQuery(
+      threadDetails: threadDetailsVersionQuery(
         db,
-        options.conversationIds,
+        options.threadIds,
         viewer.id,
       ),
-      conversations: sql<string>`(${threadFeedVersionQuery(db, viewer.id)})`,
+      threads: sql<string>`(${threadFeedVersionQuery(db, viewer.id)})`,
       inboxItems: sql<string>`(${inboxItemsNeedingUserVersionQuery(db, viewer.id)})`,
       spend: sql<string>`(${personalSpendVersionQuery(db, viewer.email, Date.now())})`,
     })

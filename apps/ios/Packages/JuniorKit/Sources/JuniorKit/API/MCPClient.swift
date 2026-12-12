@@ -121,7 +121,7 @@ public actor MCPClient {
       "filename": .string(file.filename), "contentType": .string(file.contentType),
       "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
     ]
-    if let conversationId { arguments["conversationId"] = .string(conversationId) }
+    if let conversationId { arguments["threadId"] = .string(conversationId) }
     let upload = try await call("createAttachmentUpload", arguments, as: AttachmentUpload.self)
     try await logged("upload") { _ in
       var request = URLRequest(url: upload.target.url)
@@ -240,9 +240,15 @@ public actor MCPClient {
 
   /// A new access token after `rejected` failed. When another call already
   /// refreshed, its token is used instead of spending the refresh token again.
+  /// So are tokens that another process, such as the share extension, saved
+  /// since: Junior revokes the sign-in when a spent refresh token comes back.
   private func refreshedToken(replacing rejected: String) async throws -> String {
     if let refreshing { return try await refreshing.value.accessToken }
-    guard let current = credentials else { throw JuniorAPIError.signedOut }
+    guard var current = credentials else { throw JuniorAPIError.signedOut }
+    if let stored = store.load(), stored.server == server, stored != current {
+      credentials = stored
+      current = stored
+    }
     if current.accessToken != rejected, current.isFresh() { return current.accessToken }
     let session = session
     let task = Task {
