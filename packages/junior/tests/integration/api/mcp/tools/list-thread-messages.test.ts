@@ -146,6 +146,80 @@ describe("listThreadMessages MCP tool", () => {
     expect(signedOut.status).toBe(401);
   });
 
+  it("lists delivered files and keeps each attachment id", async () => {
+    const log = {
+      id: "attachment-log",
+      filename: "error.log",
+      contentType: "text/plain",
+      bytes: 10,
+    };
+    const patch = {
+      id: "attachment-patch",
+      filename: "fix.patch",
+      contentType: "text/x-diff",
+      bytes: 42,
+    };
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      {
+        role: "user",
+        text: "Fix this error.",
+        meta: { attachments: [log] },
+      },
+    ]);
+    await testApp().stores.events.append(THREAD_ID, [
+      {
+        createdAtMs: Date.now() + 1,
+        data: {
+          attachments: [patch],
+          toolCallId: "tool-send-files",
+          type: "attachments_delivered",
+        },
+      },
+      {
+        createdAtMs: Date.now() + 2,
+        data: {
+          messageId: "reply-1",
+          role: "assistant",
+          text: "Here is the patch.",
+          type: "message",
+        },
+      },
+    ]);
+    const call = await connectMcpTools();
+
+    const newest = await call("listThreadMessages", {
+      threadId: THREAD_ID,
+      limit: 1,
+    });
+    const older = await call("listThreadMessages", {
+      before: (newest.structuredContent as { nextCursor: string }).nextCursor,
+      threadId: THREAD_ID,
+    });
+
+    expect(newest.structuredContent).toEqual({
+      messages: [
+        expect.objectContaining({
+          text: "Here is the patch.",
+          attachments: [patch],
+        }),
+      ],
+      nextCursor: expect.any(String),
+    });
+    expect(older.structuredContent).toEqual({
+      messages: [
+        expect.objectContaining({
+          text: "Fix this error.",
+          attachments: [log],
+        }),
+      ],
+    });
+  });
+
   it("rejects a cursor from another Conversation and hides other Conversations", async () => {
     await seedMcpThread(testApp(), {
       conversationId: THREAD_ID,

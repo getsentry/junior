@@ -21,6 +21,13 @@ const testApp = useAppContext();
 
 const THREAD_ID = "slack:C123:1700000000.000300";
 
+const PATCH_FILE = {
+  id: "attachment-patch",
+  filename: "fix.patch",
+  contentType: "text/x-diff",
+  bytes: 42,
+};
+
 describe("getThread MCP tool", () => {
   it("returns the metadata, the summary, and only the last assistant reply", async () => {
     await seedMcpThread(testApp(), {
@@ -291,6 +298,98 @@ describe("getThread MCP tool", () => {
       messages: [],
     });
     expect(invalid).toMatchObject({ isError: true });
+  });
+
+  it("returns the files that a reply delivered, with their ids", async () => {
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { role: "user", text: "Send me the patch." },
+    ]);
+    const call = await connectMcpTools();
+    const { cursor } = (await call("getThread", { threadId: THREAD_ID }))
+      .structuredContent as { cursor: string };
+    await testApp().stores.events.append(THREAD_ID, [
+      {
+        createdAtMs: Date.now(),
+        data: {
+          attachments: [PATCH_FILE],
+          toolCallId: "tool-send-files",
+          type: "attachments_delivered",
+        },
+      },
+      {
+        createdAtMs: Date.now() + 1,
+        data: {
+          messageId: "reply-1",
+          role: "assistant",
+          text: "Here is the patch.",
+          type: "message",
+        },
+      },
+    ]);
+
+    const current = await call("getThread", { threadId: THREAD_ID });
+    const newer = await call("getThread", {
+      threadId: THREAD_ID,
+      after: cursor,
+    });
+
+    const reply = {
+      messageId: "reply-1",
+      role: "assistant",
+      text: "Here is the patch.",
+      attachments: [PATCH_FILE],
+    };
+    expect(current.structuredContent).toMatchObject({ lastReply: reply });
+    expect(
+      (newer.structuredContent as { messages: McpMessage[] }).messages,
+    ).toEqual([expect.objectContaining(reply)]);
+  });
+
+  it("returns files that a running Turn delivered before its reply once", async () => {
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { role: "user", text: "Send me the patch." },
+    ]);
+    const call = await connectMcpTools();
+    const { cursor } = (await call("getThread", { threadId: THREAD_ID }))
+      .structuredContent as { cursor: string };
+    await testApp().stores.events.append(THREAD_ID, [
+      {
+        createdAtMs: Date.now(),
+        data: { attachments: [PATCH_FILE], type: "attachments_delivered" },
+      },
+    ]);
+
+    const files = await call("getThread", {
+      threadId: THREAD_ID,
+      after: cursor,
+    });
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { messageId: "reply-1", role: "assistant", text: "Here is the patch." },
+    ]);
+    const reply = await call("getThread", {
+      threadId: THREAD_ID,
+      after: (files.structuredContent as { cursor: string }).cursor,
+    });
+
+    expect(files.structuredContent).toMatchObject({
+      messages: [{ role: "assistant", text: "", attachments: [PATCH_FILE] }],
+    });
+    const [message, ...rest] = (
+      reply.structuredContent as { messages: McpMessage[] }
+    ).messages;
+    expect(rest).toEqual([]);
+    expect(message).toMatchObject({ text: "Here is the patch." });
+    expect(message).not.toHaveProperty("attachments");
   });
 
   it("reports another person's Conversation as not found", async () => {
