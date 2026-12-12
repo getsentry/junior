@@ -666,6 +666,7 @@ describe("spawn and messageAgent", () => {
       );
       const tool = createStartAgentTool(
         testApp(),
+        parentRun().conversationId,
         bindSpawnAgent(testApp(), parentRun(), {
           maxAgentDepth: testApp().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,

@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
   AgentDepthLimitError,
@@ -14,8 +15,10 @@ import {
 import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/plugins/annotations";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import {
+  fallbackShortTitle,
   resolveTaskTitle,
   SHORT_TITLE_MAX_LENGTH,
 } from "@/chat/services/short-title";
@@ -23,6 +26,8 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { saveObjectAnnotations } from "@/threads/annotation-results";
+import { postsStartCard } from "@/threads/kind-behavior";
 
 const startAgentOutputSchema = juniorToolOutputSchema.extend({
   conversation_id: z
@@ -36,6 +41,7 @@ const startAgentOutputSchema = juniorToolOutputSchema.extend({
     .url()
     .optional()
     .describe("Link to the conversation. People can message it there."),
+  objectCards: z.array(ownedObjectAnnotationSchema).optional(),
 });
 
 const childInputSchema = z
@@ -121,8 +127,9 @@ export const startAgentToolDefinition = zodToolDefinition({
 export function createStartAgentTool(
   app: Pick<
     AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
+    "config" | "gatewayProviderCopies" | "plugins" | "sql" | "state" | "stores"
   >,
+  conversationId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },
 ) {
@@ -190,9 +197,28 @@ export function createStartAgentTool(
         throw error;
       }
       const url = getDashboardThreadLink(app, result.childConversationId);
+      const objectCards =
+        postsStartCard(input.kind ?? undefined) && url
+          ? await saveObjectAnnotations(
+              app,
+              conversationId,
+              CORE_ANNOTATION_PLUGIN,
+              [
+                {
+                  action: "created",
+                  kind: "object",
+                  objectType: "conversation",
+                  key: result.childConversationId,
+                  title: title ?? fallbackShortTitle(input.task, "Thread"),
+                  url,
+                },
+              ],
+            )
+          : undefined;
       return {
         conversation_id: result.childConversationId,
         ...(url ? { url } : undefined),
+        ...(objectCards ? { objectCards } : undefined),
       };
     },
   });
