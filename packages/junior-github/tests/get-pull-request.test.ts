@@ -1,4 +1,4 @@
-import type { PluginConversationMatch } from "@sentry/junior-plugin-api";
+import type { PluginThreadMatch } from "@sentry/junior-plugin-api";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it } from "vitest";
 import { gitHubGetPullRequestTool } from "../src/tools/get-pull-request";
@@ -131,17 +131,17 @@ describe("getPullRequest", () => {
 
   it("lists other conversations on the pull request", async () => {
     const searches: unknown[] = [];
-    let matches: PluginConversationMatch[] = [
+    let matches: PluginThreadMatch[] = [
       {
-        conversationId: "agent:child",
-        rootConversationId: "slack:C1:1700000000.100000",
+        threadId: "agent:child",
+        rootThreadId: "slack:C1:1700000000.100000",
         status: "working",
         summary: "x".repeat(400),
         title: "Fix the flaky test",
         updatedAt: "2026-09-01T12:00:00.000Z",
       },
       {
-        conversationId: "slack:C2:1700000000.100000",
+        threadId: "slack:C2:1700000000.100000",
         status: "idle",
         updatedAt: "2026-09-25T12:00:00.000Z",
       },
@@ -153,7 +153,7 @@ describe("getPullRequest", () => {
       checksResponse({ contexts: [] }),
     ]);
     const tool = bindPluginTool(gitHubGetPullRequestTool, {
-      conversations: {
+      threads: {
         async search(input) {
           searches.push(input);
           return matches;

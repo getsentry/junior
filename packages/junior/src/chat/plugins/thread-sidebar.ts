@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
-  conversationSidebarAnnotationSchema,
-  type ConversationSidebarAnnotation,
+  threadSidebarAnnotationSchema,
+  type ThreadSidebarAnnotation,
   type LiveAnnotation,
 } from "@sentry/junior-plugin-api";
 import { logWarn } from "@/chat/logging";
@@ -14,13 +14,13 @@ export async function listThreadSidebarAnnotations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationIds: string[],
   annotationsByConversation: Map<string, LiveAnnotation[]>,
-): Promise<Record<string, ConversationSidebarAnnotation[]>> {
+): Promise<Record<string, ThreadSidebarAnnotation[]>> {
   const candidates = new Set(conversationIds);
-  const selected: Record<string, ConversationSidebarAnnotation[]> = {};
+  const selected: Record<string, ThreadSidebarAnnotation[]> = {};
   const plugins = app.plugins;
   const customOwners = new Set(
     plugins
-      .filter((plugin) => plugin.hooks?.conversationSidebar)
+      .filter((plugin) => plugin.hooks?.threadSidebar)
       .map((plugin) => plugin.manifest.name),
   );
   for (const conversationId of conversationIds) {
@@ -49,9 +49,9 @@ export async function listThreadSidebarAnnotations(
   }
   // Run the hooks at once, then add their annotations in plugin order.
   const results = await mapBounded(plugins, async (plugin) => {
-    const hook = plugin.hooks?.conversationSidebar;
+    const hook = plugin.hooks?.threadSidebar;
     if (!hook) return [];
-    const annotationsByConversationId = Object.fromEntries(
+    const annotationsByThreadId = Object.fromEntries(
       conversationIds.flatMap((conversationId) => {
         const annotations = (
           annotationsByConversation.get(conversationId) ?? []
@@ -61,17 +61,17 @@ export async function listThreadSidebarAnnotations(
     );
     try {
       const result = await hook({
-        annotationsByConversationId,
-        conversationIds,
+        annotationsByThreadId,
+        threadIds: conversationIds,
         db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
         cache: createPluginCache(app, plugin.manifest.name),
       });
-      return Object.entries(result.annotationsByConversationId).flatMap(
+      return Object.entries(result.annotationsByThreadId).flatMap(
         ([conversationId, annotations]) => {
           if (!candidates.has(conversationId)) return [];
-          const parsed = conversationSidebarAnnotationSchema
+          const parsed = threadSidebarAnnotationSchema
             .array()
             .safeParse(annotations);
           return parsed.success && parsed.data.length > 0

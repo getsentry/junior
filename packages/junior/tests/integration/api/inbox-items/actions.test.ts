@@ -792,7 +792,7 @@ describe("inbox item actions API", () => {
       const prUrl = `https://github.com/getsentry/junior/pull/${index}`;
       if (input.kind === "pr" || input.kind === "notice") {
         await recordCodeChange(appContext.sql.db(), "github", {
-          conversationIds: [],
+          threadIds: [],
           number: index,
           openedAt: new Date(base),
           providerId: pr.id,

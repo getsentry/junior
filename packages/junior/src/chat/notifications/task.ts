@@ -43,7 +43,7 @@ async function readTurnReply(
 ): Promise<ThreadMessage | undefined> {
   const prefix = `${run.runId}:assistant:`;
   const messages = projectThreadMessages(
-    await app.stores.events.loadMessageHistory(run.conversationId),
+    await app.stores.events.loadMessageHistory(run.threadId),
   );
   return messages
     .filter(
@@ -72,7 +72,7 @@ async function starterUserId(
       juniorIdentities,
       eq(juniorIdentities.id, juniorThreads.actorIdentityId),
     )
-    .where(eq(juniorThreads.conversationId, run.conversationId))
+    .where(eq(juniorThreads.conversationId, run.threadId))
     .limit(1);
   if (root?.userId) return root.userId;
   if (run.actorUserId) return run.actorUserId;
@@ -148,9 +148,9 @@ async function notifyReply(
 
   // A starter who watched the reply arrive has read it already. Their read
   // came before the notice, so it closes the open one now.
-  if (await hasReadLatestReply(db, run.conversationId, userId)) {
+  if (await hasReadLatestReply(db, run.threadId, userId)) {
     await closeReadReplyNotice(db, {
-      conversationId: run.conversationId,
+      conversationId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -160,9 +160,9 @@ async function notifyReply(
   // An open action that waits on the starter, such as a question card or a
   // review request, already has their attention. The check reads the wait
   // as "Waiting on you" does, so the two agree.
-  if (await isThreadWaitingOnUser(db, run.conversationId, userId)) {
+  if (await isThreadWaitingOnUser(db, run.threadId, userId)) {
     await closeWaitingReplyNotice(db, {
-      conversationId: run.conversationId,
+      conversationId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -172,11 +172,11 @@ async function notifyReply(
   // The notice and the push hold only a short plain-text preview. Logs
   // hold only counts.
   const title =
-    (await readThreadTitle(db, run.conversationId)) ?? app.config.bot.name;
+    (await readThreadTitle(db, run.threadId)) ?? app.config.bot.name;
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(app, db, {
     body,
-    conversationId: run.conversationId,
+    conversationId: run.threadId,
     nowMs: Date.now(),
     starterUserId: userId,
     turnId: run.runId,
@@ -184,7 +184,7 @@ async function notifyReply(
 
   const config = readWebPushConfig(app);
   if (!config) return skip("not_configured");
-  const url = getDashboardThreadLink(app, run.conversationId);
+  const url = getDashboardThreadLink(app, run.threadId);
   if (!url) return skip("no_dashboard");
   const nowMs = Date.now();
   const pause = await readNotificationPause(app, db, userId, nowMs);

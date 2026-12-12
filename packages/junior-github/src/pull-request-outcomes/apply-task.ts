@@ -39,7 +39,7 @@ export const githubPullRequestOutcomeTask: PluginStartedTaskDefinition<
   async run(ctx) {
     await applyGitHubPullRequestOutcome({
       codeChanges: ctx.codeChanges,
-      conversationChanges: ctx.conversationChanges,
+      threadChanges: ctx.threadChanges,
       db: gitHubDbSchema.parse(ctx.db),
       log: ctx.log,
       outcome: ctx.payload,

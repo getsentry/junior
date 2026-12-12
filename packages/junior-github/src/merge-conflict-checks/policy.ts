@@ -9,8 +9,8 @@ import {
   MAX_CONVERSATION_CHANGES,
   type EventInput,
   type PluginCodeChanges,
-  type PluginConversationChanges,
-  type PluginConversationInboxItems,
+  type PluginThreadChanges,
+  type PluginThreadInboxItems,
   type PluginInboxItemRecord,
   type PluginLogger,
 } from "@sentry/junior-plugin-api";
@@ -271,7 +271,7 @@ async function addUnlandedItem(args: {
   /** GitHub's id of the pull request, the id of its item. */
   pullRequestId: string;
   ref: GitHubPullRequestRef;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
 }): Promise<void> {
   const { conflict, opener, ref } = args;
   if (!opener.pullRequestId) {
@@ -282,7 +282,7 @@ async function addUnlandedItem(args: {
       repositoryFullName: ref.repositoryFullName,
     });
   }
-  await args.inboxItems.forConversation(opener.conversationId).upsert({
+  await args.inboxItems.forThread(opener.conversationId).upsert({
     // The policy asks once per Resume, so each upsert is a new ask.
     askedIdentityIds: [opener.identityId],
     assigneeIdentityIds: [opener.identityId],
@@ -312,7 +312,7 @@ export async function applyGitHubConflictPolicy(args: {
   /** When Junior's own push left the conflict, as in the patch task. */
   pushedAtMs?: number | undefined;
   ref: GitHubPullRequestRef;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
 }): Promise<EventInput[]> {
   const change = await findGitHubPullRequest(args.codeChanges, args.ref);
   if (change?.state !== "open") return args.events;
@@ -339,7 +339,7 @@ export async function applyGitHubConflictPolicy(args: {
     (await findGitHubPullRequestConversation(args.db, change.providerId));
   const items = conversationId
     ? await args.inboxItems
-        .forConversation(conversationId)
+        .forThread(conversationId)
         .history(
           pullRequestSubject(
             GITHUB_INBOX_SUBJECTS.mergeConflict,
@@ -404,7 +404,7 @@ export async function closeGitHubConflictItem(args: {
   pullRequestId: string;
   reason: string;
   ref: GitHubPullRequestRef;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   status: "done" | "dismissed";
 }): Promise<void> {
   const { ref } = args;
@@ -415,7 +415,7 @@ export async function closeGitHubConflictItem(args: {
     })
   ).get(ref.number);
   if (!opener?.conversationId) return;
-  await args.inboxItems.forConversation(opener.conversationId).close({
+  await args.inboxItems.forThread(opener.conversationId).close({
     subject: pullRequestSubject(
       GITHUB_INBOX_SUBJECTS.mergeConflict,
       args.pullRequestId,
@@ -433,7 +433,7 @@ export async function closeGitHubConflictItem(args: {
  */
 export async function closeGitHubConflictItems(args: {
   codeChanges: Pick<PluginCodeChanges, "list">;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   db: GitHubDb;
   log?: Pick<PluginLogger, "error" | "warn">;
   numbers: number[];
@@ -465,7 +465,7 @@ export async function closeGitHubConflictItems(args: {
                 pullRequestId,
               ),
             },
-            conversationId,
+            threadId: conversationId,
           },
         ]
       : [];
@@ -477,7 +477,7 @@ export async function closeGitHubConflictItems(args: {
   ) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- Batches write one at a time.
-      await args.conversationChanges.apply({
+      await args.threadChanges.apply({
         inboxItems: entries.slice(start, start + MAX_CONVERSATION_CHANGES),
       });
     } catch (error) {

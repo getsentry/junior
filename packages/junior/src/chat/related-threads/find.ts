@@ -5,7 +5,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import type {
-  RelatedWorkConversation,
+  RelatedWorkThread,
   UserPromptContext,
   UserPromptContribution,
 } from "@sentry/junior-plugin-api";
@@ -48,7 +48,7 @@ async function rankRelatedThreads(
   ctx: UserPromptContext,
   conversationId: string,
   query: string,
-): Promise<RelatedWorkConversation[]> {
+): Promise<RelatedWorkThread[]> {
   const { conversations, ranking } = await findRelatedWork(app, {
     embedder: ctx.embedder,
     query,
@@ -79,11 +79,11 @@ export async function findRelatedThreads(
   const query = ctx.text.trim();
   // The text holds only the request of the Turn. A Turn with none, such as
   // an Event or a child agent result, gets no related work.
-  if (!query || !ctx.conversationId) return undefined;
-  if (!(await isFirstRequest(app, ctx, ctx.conversationId))) return undefined;
-  let related: RelatedWorkConversation[];
+  if (!query || !ctx.threadId) return undefined;
+  if (!(await isFirstRequest(app, ctx, ctx.threadId))) return undefined;
+  let related: RelatedWorkThread[];
   try {
-    related = await rankRelatedThreads(app, ctx, ctx.conversationId, query);
+    related = await rankRelatedThreads(app, ctx, ctx.threadId, query);
   } catch (error) {
     // A provider message can echo the request or other summaries, so log
     // only its kind. Other failures reach the hook host, which logs them.

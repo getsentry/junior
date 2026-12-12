@@ -14,7 +14,7 @@ import type {
   EventPublisher,
   PluginCache,
   PluginCodeChanges,
-  PluginConversationInboxItems,
+  PluginThreadInboxItems,
   PluginLogger,
   PluginState,
   PluginTaskStarter,
@@ -240,7 +240,7 @@ export async function loadGitHubMergeConflictEvents(args: {
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   /** The body of a `pull_request` webhook. */
   pullRequestPayload?: unknown;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /** Publishes the fix of a marked conflict that a clean read finds. */
   publisher: Pick<EventPublisher, "publish">;
   state: PluginState;

@@ -197,7 +197,7 @@ describe("commit check events on check suite webhooks", () => {
     const [route] = githubPlugin().hooks!.routes!({
       httpCache: passThroughHttpCache,
       annotations: {
-        forConversation() {
+        forThread() {
           return {
             async upsert() {},
             async remove() {},

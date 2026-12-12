@@ -342,7 +342,7 @@ export function createUpdateTodosTool(
       _options,
       ctx: ToolRegistrationHookContext | void,
     ) => {
-      const conversationId = context?.conversationId ?? ctx?.conversationId;
+      const conversationId = context?.conversationId ?? ctx?.threadId;
       if (!conversationId) {
         throw new PluginToolInputError(
           "This Turn has no conversation, so it has no To-dos.",

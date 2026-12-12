@@ -71,7 +71,7 @@ async function grantForGraphql(input: {
     plugin: { name: "github" },
     request: {
       ...(input.conversationId
-        ? { conversationId: input.conversationId }
+        ? { threadId: input.conversationId }
         : undefined),
       ...(input.graphql ? { graphql: input.graphql } : undefined),
       method: input.method ?? "POST",
@@ -101,7 +101,7 @@ async function respondToGraphql(input: {
     plugin: { name: "github" },
     request: {
       ...(input.conversationId
-        ? { conversationId: input.conversationId }
+        ? { threadId: input.conversationId }
         : undefined),
       method: "POST",
       ...(input.operation ? { operation: input.operation } : undefined),

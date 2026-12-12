@@ -2,8 +2,8 @@ import type * as z from "zod";
 import type { PluginContext } from "./context";
 import type { AnnotatedObject } from "./object-annotations";
 import type {
-  ConversationSidebarHookContext,
-  ConversationSidebarResult,
+  ThreadSidebarHookContext,
+  ThreadSidebarResult,
 } from "./annotations";
 import type {
   EgressHookContext,
@@ -97,7 +97,7 @@ export interface PluginGuardianHooks {
 
 export interface FormatMarkdownHookContext {
   /**
-   * String config values of this plugin for the Conversation's Location, by
+   * String config values of this plugin for the Thread's Location, by
    * short key, over install defaults. Runtime notices get install defaults.
    */
   config: Record<string, string>;
@@ -111,23 +111,23 @@ export interface FormatMarkdownHookContext {
   text: string;
 }
 
-/** One Conversation whose history a compaction replaces. */
+/** One Thread whose history a compaction replaces. */
 export type CompactionContextHookContext = Pick<
   PluginContext,
   "db" | "log" | "plugin"
 > & {
-  conversationId: string;
+  threadId: string;
 };
 
 /**
- * Conversations whose transcripts Junior purges. `db` is the purge
+ * Threads whose transcripts Junior purges. `db` is the purge
  * transaction, so content that the hook deletes goes with the transcript.
  */
-export type PurgeConversationsHookContext = Pick<
+export type PurgeThreadsHookContext = Pick<
   PluginContext,
   "db" | "log" | "plugin"
 > & {
-  conversationIds: string[];
+  threadIds: string[];
 };
 
 /** The child agent that lists its team, and its parent. */
@@ -135,9 +135,9 @@ export type ParentAgentFieldContext = Pick<
   PluginContext,
   "db" | "log" | "plugin"
 > & {
-  /** The child agent's Conversation. */
-  conversationId: string;
-  parentConversationId: string;
+  /** The child agent's Thread. */
+  threadId: string;
+  parentThreadId: string;
 };
 
 /**
@@ -153,10 +153,10 @@ export interface ParentAgentField {
   load(ctx: ParentAgentFieldContext): Promise<unknown>;
 }
 
-/** First human message of a new Conversation, given before title generation. */
-export interface ConversationTitleContextHookContext extends PluginContext {
+/** First human message of a new Thread, given before title generation. */
+export interface ThreadTitleContextHookContext extends PluginContext {
   /**
-   * String config values of this plugin for the Conversation's Location, by
+   * String config values of this plugin for the Thread's Location, by
    * short key. For example, `repo` for the `github.repo` config key.
    */
   config: Record<string, string>;
@@ -172,17 +172,17 @@ export interface ConversationTitleContextHookContext extends PluginContext {
 
 export interface PluginHooks {
   /**
-   * Return short facts that help name a new Conversation, such as
+   * Return short facts that help name a new Thread, such as
    * `owner/repo#123: Issue title` for a linked issue. Junior shows these facts
    * only to the title model. Return nothing when the message has no known
    * objects.
    */
-  conversationTitleContext?(
-    ctx: ConversationTitleContextHookContext,
+  threadTitleContext?(
+    ctx: ThreadTitleContextHookContext,
   ): Promise<string[] | undefined> | string[] | undefined;
-  conversationSidebar?(
-    ctx: ConversationSidebarHookContext,
-  ): Promise<ConversationSidebarResult> | ConversationSidebarResult;
+  threadSidebar?(
+    ctx: ThreadSidebarHookContext,
+  ): Promise<ThreadSidebarResult> | ThreadSidebarResult;
   /**
    * Return static guidance for the system prompts of one platform. Junior
    * runs this hook once at build for each platform, uses its output in the
@@ -222,7 +222,7 @@ export interface PluginHooks {
   /**
    * Run after a successful hosted MCP tool call.
    *
-   * Prefer this for junior-owned side effects such as conversation annotations.
+   * Prefer this for junior-owned side effects such as Thread annotations.
    * Do not use it to invent a parallel tool contract for the provider tool.
    */
   afterMcpTool?(
@@ -260,10 +260,10 @@ export interface PluginHooks {
     ctx: CompactionContextHookContext,
   ): Promise<PromptMessage[] | undefined> | PromptMessage[] | undefined;
   /**
-   * Delete this plugin's content of Conversations whose transcripts Junior
+   * Delete this plugin's content of Threads whose transcripts Junior
    * purges, such as text that came from the transcript.
    */
-  purgeConversations?(ctx: PurgeConversationsHookContext): Promise<void>;
+  purgeThreads?(ctx: PurgeThreadsHookContext): Promise<void>;
   /** Return the field that this plugin adds to a child agent's parent entry. */
   parentAgentField?(): ParentAgentField;
   heartbeat?(

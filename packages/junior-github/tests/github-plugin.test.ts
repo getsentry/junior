@@ -2,7 +2,7 @@ import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { generateKeyPairSync } from "node:crypto";
 import {
   EgressAuthRequired,
-  type RelatedWorkConversation,
+  type RelatedWorkThread,
   type PluginSandbox,
   type PluginStoredTokens,
   type SandboxPrepareHookContext,
@@ -410,7 +410,7 @@ async function grantForEgress(input: {
 function githubToolsContext(input?: {
   actor?: TestActor;
   conversationId?: string;
-  conversationLink?: string;
+  threadLink?: string;
   egressFetch?: (request: {
     operation: string;
     provider: string;
@@ -420,7 +420,7 @@ function githubToolsContext(input?: {
   findRelated?: (search: {
     query: string;
     repository?: string;
-  }) => RelatedWorkConversation[];
+  }) => RelatedWorkThread[];
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"];
   findLinkedHandle?: ToolRegistrationHookContext["users"]["findLinkedHandle"];
   replaceSlackMentions?: ToolRegistrationHookContext["users"]["replaceSlackMentions"];
@@ -450,8 +450,8 @@ function githubToolsContext(input?: {
       if (!actor || actor.platform === "system") return undefined;
       return { kind: "person", actor, ...(await input?.resolveActor?.()) };
     },
-    conversationId,
-    conversations: {
+    threadId: conversationId,
+    threads: {
       async findRelated(search: { query: string; repository?: string }) {
         return input?.findRelated?.(search) ?? [];
       },
@@ -466,8 +466,8 @@ function githubToolsContext(input?: {
       conversationId,
     },
     embedder: {},
-    ...(input?.conversationLink
-      ? { conversationLink: { url: input.conversationLink } }
+    ...(input?.threadLink
+      ? { threadLink: { url: input.threadLink } }
       : undefined),
     egress: {
       async fetch(request: {
@@ -1340,7 +1340,7 @@ describe("github plugin", () => {
     process.env["SENTRY_ORG_SLUG"] = "acme";
     const ctx = githubToolsContext({
       conversationId: "slack:C123:1712345.0001",
-      conversationLink: "https://junior.example.com/conversations/session",
+      threadLink: "https://junior.example.com/conversations/session",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1928,14 +1928,14 @@ Conversation: \`local:test:old-conversation\`
     // Core matches a call's code change against these records.
     await expect(
       dbFixture.codeIndex.codeChanges.list({
-        conversationIds: [conversationId],
+        threadIds: [conversationId],
         repository: { name: "getsentry/junior", numbers: [7701] },
       }),
     ).resolves.toHaveLength(1);
   });
 
   it("tells the agent about related work in the repository of the pull request", async () => {
-    const related: RelatedWorkConversation = {
+    const related: RelatedWorkThread = {
       code_changes: [
         {
           ref: "getsentry/related-work#9001",

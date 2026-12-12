@@ -724,7 +724,7 @@ describe("listAgents query", () => {
     );
 
     const workingMatch = {
-      conversationId: working,
+      threadId: working,
       status: "working",
       summary: "Fixing the flaky test on the pull request.",
       title: "Work in CWORKING",
@@ -733,20 +733,20 @@ describe("listAgents query", () => {
     await expect(conversations.search({ subject })).resolves.toEqual([
       workingMatch,
       {
-        conversationId: newer,
+        threadId: newer,
         status: "idle",
         title: "Work in CNEWER",
         updatedAt: new Date(minuteAgoMs).toISOString(),
       },
       {
-        conversationId: otherChild,
-        rootConversationId: parent,
+        threadId: otherChild,
+        rootThreadId: parent,
         status: "idle",
         title: "Review the pull request",
         updatedAt: new Date(hourAgoMs).toISOString(),
       },
       {
-        conversationId: old,
+        threadId: old,
         status: "failed",
         title: "Work in COLD",
         updatedAt: new Date(monthAgoMs).toISOString(),
@@ -798,7 +798,7 @@ describe("listAgents query", () => {
 
     await expect(
       conversations.search({ subject, url: url.toUpperCase() }),
-    ).resolves.toEqual([expect.objectContaining({ conversationId: linked })]);
+    ).resolves.toEqual([expect.objectContaining({ threadId: linked })]);
     await expect(conversations.search({ subject })).resolves.toEqual([]);
   });
 
@@ -874,7 +874,7 @@ describe("listAgents query", () => {
       [9001, "getsentry/elsewhere"],
     ] as const) {
       await recordCodeChange(app.sql.db(), "github", {
-        conversationIds: [sameWork],
+        threadIds: [sameWork],
         number,
         openedAt: new Date(),
         providerId: `${repository}#${number}`,

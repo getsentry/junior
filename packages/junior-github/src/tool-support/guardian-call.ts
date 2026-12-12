@@ -69,10 +69,10 @@ async function isOwnPullRequest(
   number: number,
   ctx: GuardianContext,
 ): Promise<boolean> {
-  const conversationIds = await ctx.conversationIds();
+  const conversationIds = await ctx.threadIds();
   if (conversationIds.length === 0) return false;
   const changes = await ctx.codeChanges.list({
-    conversationIds,
+    threadIds: conversationIds,
     repository: { name: repo, numbers: [number] },
   });
   return changes.length > 0;

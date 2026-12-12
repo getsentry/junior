@@ -168,7 +168,7 @@ export function createPluginHookRunner(
             ...basePluginContext(app, plugin),
             agentName: app.config.bot.name,
             ...(conversationUrl
-              ? { conversationLink: { url: conversationUrl } }
+              ? { threadLink: { url: conversationUrl } }
               : undefined),
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {
@@ -209,7 +209,7 @@ export function createPluginHookRunner(
           const result = await hook({
             ...basePluginContext(app, plugin),
             ...(tool.conversationId
-              ? { conversationId: tool.conversationId }
+              ? { threadId: tool.conversationId }
               : undefined),
             ...(annotations ? { annotations } : undefined),
             result: {
