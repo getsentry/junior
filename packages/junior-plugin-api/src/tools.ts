@@ -479,8 +479,8 @@ export interface GuardianResult {
   /**
    * `deny` and `ask` always hold, and only the person's yes to the exact
    * action clears an ask. `allow` marks Junior's own work: it clears
-   * Guardian's checks that nobody asked for the call and that it shows
-   * internal detail. Every other check still applies.
+   * Guardian's check that nobody asked for the call. Every other check
+   * still applies.
    */
   decision?: "allow" | "ask" | "deny";
   /**
