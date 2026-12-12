@@ -34,7 +34,7 @@ import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback
 import { createEventInboundMessage } from "@/chat/events/notification";
 import {
   buildSlackInboundMessage,
-  createSlackConversationWorker,
+  createSlackThreadWorker,
 } from "@/chat/task-execution/slack-work";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { coerceThreadState } from "@/chat/state/thread";
@@ -78,7 +78,7 @@ useDatabase();
 
 const testApp = useAppContext();
 
-type SlackWorkerOptions = Parameters<typeof createSlackConversationWorker>[1];
+type SlackWorkerOptions = Parameters<typeof createSlackThreadWorker>[1];
 
 interface ProcessQueuedSlackWorkArgs {
   getSlackAdapter: SlackWorkerOptions["getSlackAdapter"];
@@ -95,7 +95,7 @@ interface ProcessQueuedSlackWorkArgs {
 }
 
 function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
-  const slackWorker = createSlackConversationWorker(testApp(), {
+  const slackWorker = createSlackThreadWorker(testApp(), {
     getSlackAdapter: args.getSlackAdapter,
     runNextPausedTurn: args.runNextPausedTurn ?? (async () => false),
     runtime: args.runtime,
@@ -346,7 +346,7 @@ describe("Slack conversation work execution", () => {
       createdAtMs: 1_000,
       receivedAtMs: 1_100,
     };
-    const worker = createSlackConversationWorker(testApp(), {
+    const worker = createSlackThreadWorker(testApp(), {
       getSlackAdapter: () => slackAdapter,
       runNextPausedTurn: async () => false,
       runtime: {
@@ -1304,7 +1304,7 @@ describe("Slack conversation work execution", () => {
       processThreadWork(testApp(), threadQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(testApp(), {
+        run: createSlackThreadWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             await failTurnRecord(testApp(), {
@@ -1372,7 +1372,7 @@ describe("Slack conversation work execution", () => {
       processThreadWork(testApp(), threadQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(testApp(), {
+        run: createSlackThreadWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             observedToken = getSlackClient(testApp()).token;
@@ -1443,7 +1443,7 @@ describe("Slack conversation work execution", () => {
     await processThreadWork(testApp(), threadQueueMessage(), {
       queue,
       state,
-      run: createSlackConversationWorker(testApp(), {
+      run: createSlackThreadWorker(testApp(), {
         getSlackAdapter: () => slackAdapter,
         runNextPausedTurn: async (_conversationId, runOptions) => {
           const drain = runOptions.drainSteeringMessages(turn);
@@ -1524,7 +1524,7 @@ describe("Slack conversation work execution", () => {
       processThreadWork(testApp(), threadQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(testApp(), {
+        run: createSlackThreadWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             await failTurnRecord(testApp(), {

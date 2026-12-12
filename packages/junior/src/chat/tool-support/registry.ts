@@ -42,7 +42,7 @@ import { slackCanvasReadToolDefinition } from "@/chat/slack/tools/canvas/read";
 import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write";
 import { slackChannelJoinToolDefinition } from "@/chat/slack/tools/channel-join";
 import { slackChannelListMessagesToolDefinition } from "@/chat/slack/tools/channel-list-messages";
-import { slackConversationSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
+import { slackThreadSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
 import { searchThreadMessagesToolDefinition } from "@/chat/slack/tools/thread-message-search";
 import { slackListAddItemsToolDefinition } from "@/chat/slack/tools/list/add-items";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
@@ -268,7 +268,7 @@ const CORE_TOOLS = {
     definition: ({ app, platform }) =>
       listAgentsToolDefinition(
         app,
-        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
+        platform === "slack" ? slackThreadSearchChannelFilter : undefined,
       ),
   },
   messageAgent: always(messageAgentToolDefinition),

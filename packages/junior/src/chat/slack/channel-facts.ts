@@ -8,7 +8,7 @@ import {
   resolveSlackChannelTypeFromMessage,
   slackChannelTypeFromThreadInfo,
   type SlackEventChannelType,
-} from "@/chat/slack/conversation-context";
+} from "@/chat/slack/channel-context";
 import { parseSlackChannelId } from "@/chat/slack/ids";
 
 /** Slack channel facts for one Turn. */

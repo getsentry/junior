@@ -25,8 +25,8 @@ import type {
   PluginRoute,
   PluginRouteApp,
   RouteRegistrationHookContext,
-  SlackConversationLink,
-  SlackConversationLinkHookContext,
+  SlackFooterLink,
+  SlackFooterLinkHookContext,
   UnfinishedWorkHookContext,
   UnfinishedWorkResult,
 } from "./operations";
@@ -313,9 +313,9 @@ export interface PluginHooks {
   workspacePrepare?(
     ctx: WorkspacePrepareHookContext,
   ): Promise<WorkspaceFinalize | void> | WorkspaceFinalize | void;
-  slackConversationLink?(
-    ctx: SlackConversationLinkHookContext,
-  ): SlackConversationLink | undefined;
+  slackFooterLink?(
+    ctx: SlackFooterLinkHookContext,
+  ): SlackFooterLink | undefined;
   /** Pure Markdown rewrite. Emit ordinary Markdown only. */
   formatMarkdown?(ctx: FormatMarkdownHookContext): string;
   /**
