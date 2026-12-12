@@ -727,6 +727,7 @@ test.describe("new UI", () => {
         canAct: true,
         canAnswer: true,
         canTake: false,
+        needsViewer: false,
         threadIds: [threadId],
         createdAt: report.startedAt,
         id: "item-tall",
