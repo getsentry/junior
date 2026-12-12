@@ -2,7 +2,11 @@
  * The git and pnpm steps that the artifact tools run in a checkout of the
  * artifacts repository, so the agent spends its Turn on the content.
  */
-import type { SandboxCommandResult } from "@/chat/sandbox/workspace";
+import { setSpanAttributes, withSpan } from "@/chat/logging";
+import type {
+  SandboxCommandInput,
+  SandboxCommandResult,
+} from "@/chat/sandbox/workspace";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   artifactBranch,
@@ -22,6 +26,39 @@ export function logTail(result: SandboxCommandResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
 }
 
+/** A step of the artifact tools that can take long, with its own span. */
+export type ArtifactStep =
+  | "build"
+  | "check"
+  | "commit"
+  | "fetch"
+  | "install"
+  | "merge"
+  | "push"
+  | "scaffold";
+
+/**
+ * Run one step's command in a span, so a slow or failed tool call shows
+ * which step it spent its time on.
+ */
+export async function runArtifactStep(
+  workspace: Workspace,
+  step: ArtifactStep,
+  input: SandboxCommandInput,
+): Promise<SandboxCommandResult> {
+  return await withSpan(
+    "artifact.step",
+    "artifact.step",
+    {},
+    async (setSpanAttributes) => {
+      const result = await workspace.runCommand(input);
+      setSpanAttributes({ "process.exit.code": result.exitCode });
+      return result;
+    },
+    { "app.artifact.step": step },
+  );
+}
+
 function git(
   workspace: Workspace,
   cwd: string,
@@ -29,6 +66,21 @@ function git(
   timeoutMs = GIT_TIMEOUT_MS,
 ) {
   return workspace.runCommand({ args, cmd: "git", cwd, timeoutMs });
+}
+
+function gitStep(
+  workspace: Workspace,
+  step: ArtifactStep,
+  cwd: string,
+  args: string[],
+  timeoutMs = GIT_TIMEOUT_MS,
+) {
+  return runArtifactStep(workspace, step, {
+    args,
+    cmd: "git",
+    cwd,
+    timeoutMs,
+  });
 }
 
 /** Whether the checkout has changes that are not committed. */
@@ -51,7 +103,11 @@ export async function currentBranch(
 
 /** Fetch origin, and return the remote-tracking ref of its default branch. */
 async function fetchOrigin(workspace: Workspace, cwd: string) {
-  const fetched = await git(workspace, cwd, ["fetch", "--quiet", "origin"]);
+  const fetched = await gitStep(workspace, "fetch", cwd, [
+    "fetch",
+    "--quiet",
+    "origin",
+  ]);
   if (fetched.exitCode !== 0) {
     throw new ToolInputError(
       `git fetch origin failed in ${cwd}. Call this tool again.\n${logTail(fetched)}`,
@@ -108,9 +164,17 @@ async function merge(
   cwd: string,
   ref: string,
   branch: string,
-) {
-  const merged = await git(workspace, cwd, ["merge", "--no-edit", ref]);
-  if (merged.exitCode === 0) return;
+): Promise<"merged" | "up_to_date"> {
+  const head = await git(workspace, cwd, ["rev-parse", "HEAD"]);
+  const merged = await gitStep(workspace, "merge", cwd, [
+    "merge",
+    "--no-edit",
+    ref,
+  ]);
+  if (merged.exitCode === 0) {
+    const after = await git(workspace, cwd, ["rev-parse", "HEAD"]);
+    return after.stdout === head.stdout ? "up_to_date" : "merged";
+  }
   const unmerged = await git(workspace, cwd, [
     "diff",
     "--name-only",
@@ -168,7 +232,15 @@ export async function updateArtifactBranch(
   if (pushed.exitCode === 0) {
     await merge(workspace, cwd, `origin/${branch}`, branch);
   }
-  await merge(workspace, cwd, base, branch);
+  // How often a tool call brings in framework changes from main.
+  setSpanAttributes({
+    "app.artifact.default_branch_merge": await merge(
+      workspace,
+      cwd,
+      base,
+      branch,
+    ),
+  });
 }
 
 /** Install the checkout's dependencies, as its lockfile pins them. */
@@ -176,7 +248,7 @@ export async function installDependencies(
   workspace: Workspace,
   cwd: string,
 ): Promise<void> {
-  const installed = await workspace.runCommand({
+  const installed = await runArtifactStep(workspace, "install", {
     args: ["install", "--frozen-lockfile"],
     cmd: "pnpm",
     cwd,
@@ -201,8 +273,9 @@ export async function commitChanges(
   // The repository's commit hook checks the staged files.
   const committed =
     added.exitCode === 0
-      ? await git(
+      ? await gitStep(
           workspace,
+          "commit",
           cwd,
           ["commit", "--quiet", "--message", message],
           LONG_COMMAND_TIMEOUT_MS,
@@ -223,8 +296,9 @@ export async function pushArtifactBranch(
   slug: string,
 ): Promise<void> {
   const branch = artifactBranch(slug);
-  const pushed = await git(
+  const pushed = await gitStep(
     workspace,
+    "push",
     cwd,
     ["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`],
     LONG_COMMAND_TIMEOUT_MS,

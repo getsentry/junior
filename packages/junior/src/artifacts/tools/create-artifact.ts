@@ -10,6 +10,7 @@ import {
   installDependencies,
   LONG_COMMAND_TIMEOUT_MS,
   logTail,
+  runArtifactStep,
 } from "../checkout";
 import { openPreview, type PreviewToolArgs } from "../open-preview";
 import { artifactSlugStem, reserveArtifact } from "../store";
@@ -117,7 +118,7 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
 
       await createArtifactBranch(workspace, cwd, slug);
       await installDependencies(workspace, cwd);
-      const scaffolded = await workspace.runCommand({
+      const scaffolded = await runArtifactStep(workspace, "scaffold", {
         args: [
           "new",
           slug,

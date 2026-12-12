@@ -14,6 +14,7 @@ import {
   LONG_COMMAND_TIMEOUT_MS,
   logTail,
   pushArtifactBranch,
+  runArtifactStep,
   updateArtifactBranch,
 } from "../checkout";
 import { publishArtifactVersion, readPublishedCommit } from "../store";
@@ -115,12 +116,12 @@ export function createPublishArtifactTool(
         );
       }
       await installDependencies(workspace, cwd);
-      const checked = await run(
+      const checked = await runArtifactStep(workspace, "check", {
+        args: ["check:publish"],
+        cmd: "pnpm",
         cwd,
-        "pnpm",
-        ["check:publish"],
-        LONG_COMMAND_TIMEOUT_MS,
-      );
+        timeoutMs: LONG_COMMAND_TIMEOUT_MS,
+      });
       if (checked.exitCode !== 0) {
         throw new ToolInputError(
           `pnpm check:publish failed. Fix what it reports, then publish again.\n${logTail(checked)}`,
@@ -154,12 +155,12 @@ export function createPublishArtifactTool(
         GIT_TIMEOUT_MS,
       );
 
-      const build = await run(
+      const build = await runArtifactStep(workspace, "build", {
+        args: ["build:publish"],
+        cmd: "pnpm",
         cwd,
-        "pnpm",
-        ["build:publish"],
-        LONG_COMMAND_TIMEOUT_MS,
-      );
+        timeoutMs: LONG_COMMAND_TIMEOUT_MS,
+      });
       if (build.exitCode !== 0) {
         throw new ToolInputError(
           `pnpm build:publish failed. Fix the build, then publish again.\n${logTail(build)}`,
