@@ -16,12 +16,14 @@ import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
 import { handleMcpAuthorize } from "./oauth/authorization";
 import { authenticateMcpAccessToken } from "./oauth/grants";
 import {
+  API_RESOURCE_METADATA_PATH,
   MCP_AUTHORIZATION_SERVER_METADATA_PATH,
   MCP_AUTHORIZE_PATH,
   MCP_AVATAR_PATH,
   MCP_PATH,
   MCP_TOKEN_PATH,
   MCP_RESOURCE_METADATA_PATH,
+  apiProtectedResourceMetadata,
   authorizationServerMetadata,
   protectedResourceMetadata,
   resolveMcpUrls,
@@ -36,6 +38,7 @@ import { handleMcpToken, mcpTokenBodyLimit } from "./oauth/token";
 export const MCP_ROUTE_PATHS = [
   MCP_PATH,
   MCP_RESOURCE_METADATA_PATH,
+  API_RESOURCE_METADATA_PATH,
   MCP_AUTHORIZATION_SERVER_METADATA_PATH,
   MCP_AUTHORIZE_PATH,
   MCP_TOKEN_PATH,
@@ -86,6 +89,9 @@ export function createMcpHttpHandler(
 
   app.get(MCP_RESOURCE_METADATA_PATH, (c) =>
     Response.json(protectedResourceMetadata(urls(c.req.raw))),
+  );
+  app.get(API_RESOURCE_METADATA_PATH, (c) =>
+    Response.json(apiProtectedResourceMetadata(urls(c.req.raw))),
   );
   app.get(MCP_AUTHORIZATION_SERVER_METADATA_PATH, (c) =>
     Response.json(authorizationServerMetadata(urls(c.req.raw))),

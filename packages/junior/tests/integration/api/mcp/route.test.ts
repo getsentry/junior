@@ -300,6 +300,16 @@ describe("remote MCP HTTP", () => {
     const pkce = createPkce();
     const [redirectUri] = JUNIOR_IOS_CLIENT.redirectUris;
     const apiResource = `${MCP_TEST_ORIGIN}/api`;
+    // The iOS app reads this to learn that the REST API serves it.
+    const metadata = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/oauth-protected-resource/api`,
+    );
+    expect(await metadata.json()).toEqual({
+      authorization_servers: [MCP_TEST_ORIGIN],
+      bearer_methods_supported: ["header"],
+      resource: apiResource,
+      scopes_supported: ["api"],
+    });
 
     const authorize = await app.request(
       mcpAuthorizeUrl({
