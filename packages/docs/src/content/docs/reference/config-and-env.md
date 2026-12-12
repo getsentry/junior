@@ -21,9 +21,9 @@ related:
 | `DATABASE_URL`                              | Yes         | Standard Neon/Vercel Postgres URL for Junior SQL records and reporting. The database needs the pgvector and pg_trgm extensions.                                             |
 | `JUNIOR_DATABASE_DRIVER`                    | No          | SQL client driver for Junior records: `neon` or `postgres`. Defaults to `neon`; set `postgres` for local Postgres or node-postgres deployments.                             |
 | `JUNIOR_SQL_STATEMENT_TIMEOUT_MS`           | No          | PostgreSQL runtime statement timeout in milliseconds. Defaults to `30000` (30 seconds); set `0` to disable. This does not limit `junior upgrade` migrations.                |
-| `JUNIOR_CONVERSATION_WORK_ENABLED`          | No          | Operational kill switch for queue processing and heartbeat recovery. Defaults to `true`; set `false` to acknowledge wakes without running or recovering conversation work.  |
+| `JUNIOR_CONVERSATION_WORK_ENABLED`          | No          | Operational kill switch for queue processing and heartbeat recovery. Defaults to `true`; set `false` to acknowledge wakes without running or recovering Thread work.        |
 | `JUNIOR_CACHE_WARMING_ENABLED`              | No          | Operational kill switch for [prompt cache warming](#prompt-cache-warming). Defaults to `true`; set `false` to stop storing requests and drop queued warmups.                |
-| `JUNIOR_IDLE_COMPACTION_ENABLED`            | No          | Operational kill switch for [compaction on idle](#prompt-cache-warming). Defaults to `true`; set `false` to warm large idle Conversations instead of compacting them.       |
+| `JUNIOR_IDLE_COMPACTION_ENABLED`            | No          | Operational kill switch for [compaction on idle](#prompt-cache-warming). Defaults to `true`; set `false` to warm large idle Threads instead of compacting them.             |
 | `JUNIOR_SECRET`                             | Yes         | Signs internal queue/callback payloads and sandbox egress actor context.                                                                                                    |
 | `JUNIOR_ENCRYPTION_KEYS`                    | Yes         | Keys that encrypt stored provider credentials, as comma-separated `<id>:<key>` entries. See [Encryption keys](#encryption-keys).                                            |
 | `JUNIOR_ENCRYPTION_KEY_ID`                  | Conditional | Id of the key for new values. Required when `JUNIOR_ENCRYPTION_KEYS` has more than one key.                                                                                 |
@@ -34,8 +34,8 @@ related:
 | `AI_FAST_MODEL`                             | No          | Faster model for lightweight tasks and classification passes. Defaults to `openai/gpt-6-luna`.                                                                              |
 | `AI_GUARDIAN_MODEL`                         | No          | Model for Guardian action review. Defaults to `openai/gpt-6-luna`.                                                                                                          |
 | `AI_DECISION_MODEL`                         | No          | Decision model for passive reply routing in subscribed threads. Uses the AI SDK decision API. Defaults to `typesafe-ai/jev`.                                                |
-| `AI_EMBEDDING_MODEL`                        | No          | Embedding model for vector retrieval, such as memory recall. Defaults to `openai/text-embedding-3-small`; memory stores 1024- or 1536-dimensional vectors.                            |
-| `AI_RERANKING_MODEL`                        | No          | Reranking model that scores retrieval candidates, such as memory recall. Defaults to `voyage/rerank-2.5-lite`.                                                       |
+| `AI_EMBEDDING_MODEL`                        | No          | Embedding model for vector retrieval, such as memory recall. Defaults to `openai/text-embedding-3-small`; memory stores 1024- or 1536-dimensional vectors.                  |
+| `AI_RERANKING_MODEL`                        | No          | Reranking model that scores retrieval candidates, such as memory recall. Defaults to `voyage/rerank-2.5-lite`.                                                              |
 | `AI_VISION_MODEL`                           | No          | Image summary model for thread history and a text-only `AI_MODEL`. Defaults to `openai/gpt-5.6-sol` when absent; an explicitly empty value disables it.                     |
 | `AI_WEB_SEARCH_MODEL`                       | No          | Override for the `webSearch` tool model. Defaults to `openai/gpt-6-luna`; does not fall through to `AI_MODEL`.                                                              |
 | `AI_TRANSCRIPTION_MODEL`                    | No          | Model for the `transcribeAudio` tool. Defaults to `elevenlabs/scribe-v2`. It must accept an ElevenLabs `sourceUrl`, and the storage must be internet-reachable.             |
@@ -47,15 +47,15 @@ related:
 | `CRON_SECRET` or `JUNIOR_SCHEDULER_SECRET`  | Conditional | Bearer token for the internal heartbeat route; use `CRON_SECRET` with Vercel Cron, or `JUNIOR_SCHEDULER_SECRET` for a non-Vercel heartbeat caller.                          |
 | `JUNIOR_TIMEZONE`                           | No          | Default IANA timezone when Junior does not know a person's timezone, such as for schedules and Calendar tools. Defaults to `America/Los_Angeles`.                           |
 | `AI_GATEWAY_API_KEY`                        | No          | Fallback AI Gateway auth when Vercel OIDC is unavailable (local/CI/non-Vercel hosts). On Vercel, prefer project OIDC so usage attributes to the project.                    |
-| `BLOB_STORE_ID`                             | Conditional | Vercel Blob store for durable conversation attachments, saved files, and published public images. Vercel sets this when an OIDC-enabled Blob store is connected to the project.        |
+| `BLOB_STORE_ID`                             | Conditional | Vercel Blob store for durable Thread attachments, saved files, and published public images. Vercel sets this when an OIDC-enabled Blob store is connected to the project.   |
 | `BLOB_READ_WRITE_TOKEN`                     | Conditional | Static Vercel Blob credential when OIDC is unavailable. Vercel sets this for a token-connected store.                                                                       |
-| `JUNIOR_ATTACHMENT_STORAGE_PROVIDER`        | No          | Object storage for attachments, saved files, and public images: `vercel-blob`, `s3`, or `memory`. Defaults to `vercel-blob`. Use `memory` only for tests.                              |
+| `JUNIOR_ATTACHMENT_STORAGE_PROVIDER`        | No          | Object storage for attachments, saved files, and public images: `vercel-blob`, `s3`, or `memory`. Defaults to `vercel-blob`. Use `memory` only for tests.                   |
 | `JUNIOR_S3_ENDPOINT`                        | Conditional | Base URL of an S3-compatible API, such as `http://localhost:7070`. Required when the provider is `s3`.                                                                      |
 | `JUNIOR_S3_BUCKET`                          | Conditional | Private bucket for attachment objects. Required when the provider is `s3`.                                                                                                  |
 | `JUNIOR_S3_ACCESS_KEY_ID`                   | Conditional | S3 access key ID. Required when the provider is `s3`.                                                                                                                       |
 | `JUNIOR_S3_SECRET_ACCESS_KEY`               | Conditional | S3 secret access key. Required when the provider is `s3`.                                                                                                                   |
 | `JUNIOR_S3_REGION`                          | No          | S3 signing region. Defaults to `us-east-1`.                                                                                                                                 |
-| `JUNIOR_QUEUE_API_URL`                      | No          | Vercel Queues API base URL, such as `http://127.0.0.1:3100`. Use it only to point the queue client at a local queue server for development or tests.                       |
+| `JUNIOR_QUEUE_API_URL`                      | No          | Vercel Queues API base URL, such as `http://127.0.0.1:3100`. Use it only to point the queue client at a local queue server for development or tests.                        |
 
 For Vercel deployments, create a private Blob store and connect it to the
 project before using `sendFiles` or `publishImage`. Prefer an OIDC connection.
@@ -138,12 +138,12 @@ If you mount `@sentry/junior-dashboard`, set these browser-auth variables:
 
 Dashboard auth requires at least one [allowed domain](#allowed-domains). Set these optional policy variables when you prefer environment-managed dashboard authorization:
 
-| Variable                              | Required | Purpose                                                                                 |
-| ------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| `JUNIOR_DASHBOARD_TRUSTED_ORIGINS`    | No       | Comma-separated or JSON array of Better Auth trusted origins.                           |
-| `JUNIOR_DASHBOARD_MOCK_CONVERSATIONS` | No       | Set to `true` to replace conversation API responses with local/demo visual-QA fixtures. |
+| Variable                              | Required | Purpose                                                                           |
+| ------------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| `JUNIOR_DASHBOARD_TRUSTED_ORIGINS`    | No       | Comma-separated or JSON array of Better Auth trusted origins.                     |
+| `JUNIOR_DASHBOARD_MOCK_CONVERSATIONS` | No       | Set to `true` to replace Thread API responses with local/demo visual-QA fixtures. |
 
-For local/demo dashboard visual QA, set `JUNIOR_DASHBOARD_MOCK_CONVERSATIONS=true` to replace conversation API responses with sample fixtures.
+For local/demo dashboard visual QA, set `JUNIOR_DASHBOARD_MOCK_CONVERSATIONS=true` to replace Thread API responses with sample fixtures.
 
 ## Push notifications
 
@@ -205,17 +205,17 @@ The egress proxy verifies Vercel-signed Sandbox OIDC tokens per request to authe
 
 Provider credentials and other plugin-specific variables live on each plugin setup page under [Extend](/extend/). Keep this page limited to core runtime configuration.
 
-## Conversation metadata
+## Thread metadata
 
-After each completed Turn, Junior updates the summary of the Conversation and
+After each completed Turn, Junior updates the summary of the Thread and
 its embedding. Search, the dashboard, unfurls, and MCP read them. This is
 always on and costs one fast-model call and one embedding per completed Turn.
 
 ## Event embeddings
 
-`searchConversationEvents` matches the words of a query in Conversation
+`searchConversationEvents` matches the words of a query in Thread
 history. After each completed Turn, Junior stores the search words of up to
-2,000 events that have none, so word searches in long Conversations stay fast.
+2,000 events that have none, so word searches in long Threads stay fast.
 This needs no provider call and is always on.
 
 To also match by meaning, enable event embeddings:
@@ -247,7 +247,7 @@ const { app } = await createApp({
     // and event notifications in those threads.
     "passive-routing": true,
     // Operator tools such as runOperatorSql. They read and write the app
-    // database directly and skip Conversation privacy checks. Enable them only
+    // database directly and skip Thread privacy checks. Enable them only
     // on isolated deployments, such as Previews behind deployment protection.
     "operator-tools": true,
     // Per-user customization text, edited on the dashboard Settings page or
@@ -271,13 +271,13 @@ can start a Thread instead, a child agent that people can open and message
 directly. A parent can have at most 8 child agents with open work, Tasks and
 Threads alike. The model can archive a finished child agent with `archiveAgent`.
 
-A stopped conversation gives its child agents no new work: its `messageAgent`
+A stopped Thread gives its child agents no new work: its `messageAgent`
 calls return `noted` and start nothing, and its `startAgent` calls fail.
 
-By default, a child agent of the root Conversation and its child agents can
+By default, a child agent of the root Thread and its child agents can
 start their own child agents, and the level below cannot start more. Set
 `limits.maxAgentDepth` to change how many levels of child agents can start
-their own. `0` lets only the root Conversation start child agents.
+their own. `0` lets only the root Thread start child agents.
 
 Each event automation can start at most 10 runs in a rolling minute. Set
 `limits.eventAutomationRunLimit.maxRuns` to change the count. Set
@@ -286,7 +286,7 @@ example, `eventAutomationRunLimit: { maxRuns: 100, windowMs: 3_600_000 }`
 allows 100 runs per hour. When an automation reaches the limit, Junior blocks it, sends
 its creator a direct message, and reports a warning issue to Sentry.
 
-A conversation can run at most 25 automated turns in any hour, such as turns
+A Thread can run at most 25 automated turns in any hour, such as turns
 that events, automations, or child agent results start. This works like a rate
 limit: it counts the turns that ended in the last hour. At the limit, it holds
 that input until a person writes, so a runaway loop stops. Steady work stays
@@ -361,12 +361,12 @@ The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at
 startup when either is set, so a stale config cannot silently allow everyone.
 
-`operator-tools` adds `runOperatorSql` to non-public Conversations. The tool
+`operator-tools` adds `runOperatorSql` to non-public Threads. The tool
 runs one SQL statement against the app database and returns up to 200 rows.
 Each call uses its own database connection, which is closed afterwards, so
 session commands such as `BEGIN` or `SET` do not affect the app.
-It can write data and it skips every Conversation privacy check, so the Agent
-can read private Conversations with it. Never enable it in production. Use it
+It can write data and it skips every Thread privacy check, so the Agent
+can read private Threads with it. Never enable it in production. Use it
 on an isolated deployment whose database is a disposable copy, and choose that
 deployment in app code, for example:
 
@@ -407,7 +407,7 @@ Set the Memory model with `createApp({ memory: { modelId } })`. See [Memory](/op
 
 A model's prompt cache expires a fixed time after the last read. When a person
 replies after that time, the next turn writes the full history to the cache
-again. Junior keeps the cache of an idle Conversation warm when a warmup is
+again. Junior keeps the cache of an idle Thread warm when a warmup is
 likely to cost less than that write.
 
 - Junior warms only models whose cache has a fixed TTL that a read refreshes:
@@ -418,7 +418,7 @@ likely to cost less than that write.
 - When a turn ends, Junior stores the last model request in the `StateAdapter`.
   Junior deletes it when the first model request of the next turn starts, when
   warmups stop, or after 55 minutes (110 minutes while a child agent of the
-  Conversation still runs).
+  Thread still runs).
 - A delayed queue message sends the same request with a one-token output limit
   before the cache expires. Junior sends the next warmup only while the chance
   that the person replies soon is high enough to pay for it. Junior compares
@@ -430,12 +430,12 @@ likely to cost less than that write.
 - Junior learns that chance from the reply gaps of idle periods. A period with
   no reply in 55 minutes counts as no reply. Junior keeps separate gaps for
   Turns that a person started and Turns that an event or automation started,
-  and for the first, second to third, and later Turns of a Conversation. This
-  applies to the gaps of each Conversation too. Until Junior has recorded 20
+  and for the first, second to third, and later Turns of a Thread. This
+  applies to the gaps of each Thread too. Until Junior has recorded 20
   gaps for a group, it sends no warmups for that group.
 - On the first heartbeat with warming on, Junior fills each empty group
   from the stored Turns of the last 30 days. It uses the same rules as the
-  gaps that it records after a turn. It reads the newest Conversations first
+  gaps that it records after a turn. It reads the newest Threads first
   for up to 60 seconds, and keeps the gaps that it found in that time. After
   30 days, it does this again for each group that is empty.
 - While a tool runs, the running agent warms the cache with the same cost
@@ -473,7 +473,7 @@ likely to cost less than that write.
 
 Warmups show in Sentry as `gen_ai.chat` spans with `gen_ai.prompt.name` set to
 `junior.cache_warmup`, and as `cache_warming.*` logs. Their cost is added to the
-cost of the Conversation. The `app.cache_warming.trigger` log attribute is
+cost of the Thread. The `app.cache_warming.trigger` log attribute is
 `idle` or `tool_wait`. A warmup that compacted on idle has the skip reason
 `compacted_on_idle`, and one that chose to stop has `idle_compaction_stopped`.
 `app.cache_warming.idle_compaction` is `applied`, `deferred` (warmed), or

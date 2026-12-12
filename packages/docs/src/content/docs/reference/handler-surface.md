@@ -56,7 +56,7 @@ Personal tokens do not grant MCP access. See [MCP Server](/operate/mcp-server/).
 ## Expected behavior
 
 - Unknown routes return `404`.
-- Queue callbacks validate queue topics and process conversation work or plugin
+- Queue callbacks validate queue topics and process Thread work or plugin
   background tasks.
 - Webhook handler logs and surfaces non-success behavior for operators.
 
