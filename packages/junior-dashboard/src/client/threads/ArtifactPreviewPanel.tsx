@@ -1,4 +1,5 @@
 import {
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
   artifactOpenPath,
   type OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
@@ -66,6 +67,27 @@ export function ArtifactPreviewPanel(props: {
   // A saved version serves whether or not the dev preview runs.
   const running = selected !== undefined || opening.state === "running";
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const [blockedHref, setBlockedHref] = useState<string>();
+  const blocked = blockedHref === url.href;
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!running || !frame) return undefined;
+    const onMessage = (event: MessageEvent<unknown>) => {
+      if (event.source !== frame.contentWindow || event.origin !== url.origin) {
+        return;
+      }
+      if (
+        typeof event.data === "object" &&
+        event.data !== null &&
+        "type" in event.data &&
+        event.data.type === ARTIFACT_SIGN_IN_BLOCKED_MESSAGE
+      ) {
+        setBlockedHref(url.href);
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [running, url.href, url.origin]);
   const connect = comments?.connect;
   useEffect(() => {
     if (!running || !frameRef.current || !connect) return undefined;
@@ -143,6 +165,31 @@ export function ArtifactPreviewPanel(props: {
             <CircleAlert aria-hidden="true" className="size-5 text-rose-400" />
           }
           title="The preview didn't open"
+        />
+      ) : running && blocked ? (
+        <PreviewStatus
+          action={
+            <a
+              className={buttonVariants({
+                variant: "outline",
+                className: "gap-1.5",
+              })}
+              href={url.href}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <ExternalLink aria-hidden="true" size={14} />
+              Open in a new tab
+            </a>
+          }
+          description="This browser can't show it here."
+          icon={
+            <ExternalLink
+              aria-hidden="true"
+              className="size-5 text-dashboard-text-muted"
+            />
+          }
+          title="Open the preview in a new tab"
         />
       ) : (
         <div className="flex h-full flex-col">

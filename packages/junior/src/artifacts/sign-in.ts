@@ -15,6 +15,7 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
 import { ARTIFACT_OPEN_PATH, artifactOpenPath } from "./open-path";
+import { signInBlockedPage } from "./preview-page";
 import {
   ARTIFACT_SESSION_CONTEXT,
   ARTIFACT_SESSION_COOKIE,
@@ -25,6 +26,7 @@ import {
 } from "./session";
 
 const CALLBACK_PATH = "/_sign-in/callback";
+const CHECK_PATH = "/_sign-in/check";
 const CODE_TTL_MS = 60 * 1000;
 
 // A code holds the session that it signs in to.
@@ -164,9 +166,20 @@ export async function handleArtifactSignIn(
     if (!claimed) return redirect(openUrl(app, host, next));
     const token = sessionToken(app, stored.data);
     const maxAge = Math.ceil((stored.data.exp - Date.now()) / 1000);
-    return redirect(next, {
+    // The check confirms that the browser kept the cookie before it loads
+    // the page.
+    return redirect(`${CHECK_PATH}?${new URLSearchParams({ next })}`, {
       "set-cookie": `${ARTIFACT_SESSION_COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=None; Partitioned`,
     });
+  }
+  if (url.pathname === CHECK_PATH && request.method === "GET") {
+    const next = safeNext(url.searchParams.get("next"));
+    return readArtifactSession(app, request, host)
+      ? redirect(next)
+      : signInBlockedPage({
+          dashboardOrigin: new URL(openUrl(app, host, next)).origin,
+          href: new URL(next, `https://${host}`).toString(),
+        });
   }
   if (!readArtifactSession(app, request, host)) {
     // Page loads sign in. Asset and fetch requests cannot follow a sign-in

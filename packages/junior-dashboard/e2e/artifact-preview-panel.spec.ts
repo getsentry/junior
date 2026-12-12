@@ -1,4 +1,7 @@
-import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
+import {
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+  CONVERSATION_VERSION_HEADER,
+} from "@sentry/junior/api/schema";
 import type { Page } from "@playwright/test";
 
 import {
@@ -343,4 +346,39 @@ test("a saved version shows in the panel, and its button publishes or unpublishe
   await expect(
     panel.getByRole("button", { name: "Publishing…" }),
   ).toBeDisabled();
+});
+
+test("a frame that cannot sign in offers a new tab", async ({
+  page,
+  dashboard,
+}) => {
+  const origin = "https://dev--ingest-latency-a1b2.junior-artifacts.dev";
+  await page.route(
+    (url) => url.pathname === "/_junior/artifacts/open",
+    (route) =>
+      // A routed redirect skips the routes, so the page moves itself.
+      route.fulfill({
+        body: `<script>location.replace("${origin}/")</script>`,
+        contentType: "text/html",
+      }),
+  );
+  // Stands in for the sign-in check page of a browser that dropped the
+  // artifact host's cookie.
+  await page.route(
+    (url) => url.origin === origin,
+    (route) =>
+      route.fulfill({
+        body: `<script>parent.postMessage({ type: "${ARTIFACT_SIGN_IN_BLOCKED_MESSAGE}" }, "*")</script>`,
+        contentType: "text/html",
+      }),
+  );
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByText("Open the preview in a new tab")).toBeVisible();
+  await expect(
+    panel.getByRole("status").getByRole("link", { name: "Open in a new tab" }),
+  ).toHaveAttribute("href", `${origin}/`);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toHaveCount(0);
 });
