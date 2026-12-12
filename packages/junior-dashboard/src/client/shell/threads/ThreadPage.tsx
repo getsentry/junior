@@ -38,6 +38,7 @@ import {
 import { buildThreadMarkdown } from "../../markdownExport";
 import {
   THREAD_ASK_PARAM,
+  THREAD_PREVIEW_EDIT_PARAM,
   THREAD_PREVIEW_PARAM,
   THREAD_EVENT_PARAM,
   THREAD_MESSAGE_PARAM,
@@ -176,10 +177,8 @@ export function ThreadPage(props: {
     useThreadDetailsOpen(eventOpen);
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
   // An open dev preview covers the other side panels until it closes.
-  const [preview, setPreview, artifactComments] = useArtifactPreview(
-    props.threadId,
-    props.detail.data,
-  );
+  const [preview, setPreview, artifactComments, editing, setEditing] =
+    useArtifactPreview(props.threadId, props.detail.data);
   // A memory chosen in details waits here until its transcript row renders.
   const [memoryJumpSeq, setMemoryJumpSeq] = useState<number>();
   // The transcript mounts only rows near the viewport. The rows of the last
@@ -470,6 +469,7 @@ export function ThreadPage(props: {
         (current) => {
           const next = new URLSearchParams(current);
           next.delete(THREAD_PREVIEW_PARAM);
+          next.delete(THREAD_PREVIEW_EDIT_PARAM);
           next.delete(THREAD_TURN_PARAM);
           if (seq === undefined) next.delete(THREAD_EVENT_PARAM);
           else next.set(THREAD_EVENT_PARAM, String(seq));
@@ -623,7 +623,9 @@ export function ThreadPage(props: {
       <ArtifactPreviewPanel
         card={preview}
         conversationId={threadId}
+        editing={editing}
         onClose={() => setPreview(undefined)}
+        onEditingChange={setEditing}
       />
     </ArtifactCommentsContext>
   ) : (
