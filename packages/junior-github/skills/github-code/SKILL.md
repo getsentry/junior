@@ -1,6 +1,8 @@
 ---
 name: github-code
 description: Work with GitHub repositories, source code, branches, commits, pull requests, reviews, diffs, CI, and repository credentials. Use for implementation, source investigation, clone/fetch/branch workflows, PR creation or updates, review feedback, GitHub Actions checks, and repository permission failures. Prefer this skill for repository tasks even when they concern a Sentry product.
+metadata:
+  tools: github_updatePullRequest github_commentOnPullRequest github_submitPullRequestReview github_getStatus
 ---
 
 # GitHub code

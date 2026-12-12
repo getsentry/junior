@@ -5,6 +5,7 @@ import {
   bm25Saturation,
 } from "@/search/bm25";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
+import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
 
 export const SEARCH_TOOLS_NAME = "searchTools";
 
@@ -228,6 +229,40 @@ export function summarizeModelVisibleDescription(description: string): string {
     return normalized;
   }
   return `${normalized.slice(0, MODEL_VISIBLE_DESCRIPTION_CAP - 3).trimEnd()}...`;
+}
+
+function callNotes(definition: AnyToolDefinition): string[] {
+  return [
+    ...(definition.promptSnippet?.trim()
+      ? [definition.promptSnippet.trim()]
+      : []),
+    ...(definition.promptGuidelines
+      ?.map((guideline) => guideline.trim())
+      .filter(Boolean) ?? []),
+  ];
+}
+
+/**
+ * Build the model-visible entry of one catalog tool, as `searchTools` and
+ * `loadSkill` return it. Without `schema`, the entry has a `params` preview.
+ */
+export function catalogToolEntry(
+  name: string,
+  definition: AnyToolDefinition,
+  include: { source: boolean; schema: boolean },
+) {
+  const notes = callNotes(definition);
+  return {
+    tool_name: name,
+    description: summarizeModelVisibleDescription(definition.description),
+    ...(include.source && definition.source
+      ? { source: definition.source.id }
+      : undefined),
+    ...(include.schema
+      ? { input_schema: definition.inputSchema }
+      : { params: summarizeInputSchema(definition.inputSchema) }),
+    ...(notes.length > 0 ? { call_notes: notes } : undefined),
+  };
 }
 
 /**
