@@ -19,9 +19,9 @@ export interface PluginInboxSubjectKind {
    */
   codeChange?: boolean;
   /**
-   * Where the owner Conversation of an item is, which decides who can see
-   * it: a table that maps the subject id to a `conversationId` (unique,
-   * snake_case columns), or `annotation`, the Conversation that first saved
+   * Where the owner Thread of an item is, which decides who can see
+   * it: a table that maps the subject id to a Thread id (unique,
+   * snake_case columns), or `annotation`, the Thread that first saved
    * an object Annotation of the subject, whose title then names the item.
    * Register each kind that an object Annotation uses.
    */
@@ -41,7 +41,7 @@ export interface PluginInboxSubjectKind {
   ask?: PluginInboxSubjectAsk;
   /**
    * Each assignee holds a role on the object, such as a GitHub assignee, so
-   * they are on the item without the owner Conversation. Nobody can take it.
+   * they are on the item without the owner Thread. Nobody can take it.
    * A dismiss removes only the person who dismissed it, and changes nothing
    * on the provider. With nobody left, the item closes.
    */
@@ -87,9 +87,9 @@ export interface PluginInboxSubjectStoredAsk {
   table: string;
 }
 
-/** The table and columns that map a subject id to its owner Conversation. */
+/** The table and columns that map a subject id to its owner Thread. */
 export interface PluginInboxSubjectOwner {
-  conversationId: string;
+  threadId: string;
   subjectId: string;
   table: string;
 }
@@ -113,7 +113,7 @@ export interface PluginReviewNotice {
   /**
    * Everyone who has an ask on the object now. Junior assigns the User
    * linked to each Identity, but only when that User is in the notice's
-   * Conversation. A person who is on the open item and not in this list
+   * Thread. A person who is on the open item and not in this list
    * leaves it: Junior cancels their snooze and clears their push. When
    * nobody is left, the item closes.
    */
@@ -134,7 +134,7 @@ export interface PluginReviewNotice {
   subject: PluginInboxItemSubject;
   /**
    * The assignees must act, such as merge a pull request that is ready. The
-   * item then waits on them: its Conversation shows in their Needs you, and
+   * item then waits on them: its Thread shows in their Needs you, and
    * it counts in their Inbox. Leave it unset for a notice that is only for
    * information.
    */
@@ -156,7 +156,7 @@ export interface PluginInboxItemRecord {
 
 /**
  * Inbox items that a plugin adds and closes from its own events. Each item
- * belongs to one Conversation. Core owns visibility, assignment rules, and
+ * belongs to one Thread. Core owns visibility, assignment rules, and
  * the Slack cards.
  */
 export interface PluginInboxItems {
@@ -179,7 +179,7 @@ export interface PluginInboxItems {
 }
 
 /**
- * A plugin changed an open item through a Conversation that does not own it.
+ * A plugin changed an open item through a Thread that does not own it.
  * A plugin that picks the owner from provider data, such as a GitHub issue
  * footer, can catch it when that data is stale.
  */
@@ -190,9 +190,9 @@ export class PluginInboxItemOwnerError extends Error {
   }
 }
 
-/** Inbox items of a plugin, for the Conversation that each item belongs to. */
-export interface PluginConversationInboxItems {
-  forConversation(conversationId: string): PluginInboxItems;
+/** Inbox items of a plugin, for the Thread that each item belongs to. */
+export interface PluginThreadInboxItems {
+  forThread(threadId: string): PluginInboxItems;
 }
 
 /** A person ran an action of the kind of an item that this plugin added. */
@@ -201,8 +201,8 @@ export interface InboxItemActionHookContext extends PluginContext {
   action: string;
   /** Junior's native code index, as from a plugin route. */
   codeChanges: PluginCodeChanges;
-  /** The Conversation that the item belongs to. */
-  conversationId: string;
+  /** The Thread that the item belongs to. */
+  threadId: string;
   /** The subject of the item, with the plugin's own kind. */
   subject: PluginInboxItemSubject;
   /** Publish events, as from a plugin route. */
@@ -211,17 +211,17 @@ export interface InboxItemActionHookContext extends PluginContext {
   itemId: string;
   nowMs: number;
   /** Inbox items, as from a plugin route. */
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   state: PluginState;
-  /** Watches of the item's Conversation. */
-  watches: PluginConversationWatches;
+  /** Watches of the item's Thread. */
+  watches: PluginThreadWatches;
 }
 
-/** Watches of one Conversation, for a plugin outside a tool call. */
-export interface PluginConversationWatches extends PluginEventToolContext {
+/** Watches of one Thread, for a plugin outside a tool call. */
+export interface PluginThreadWatches extends PluginEventToolContext {
   /**
-   * Whether an active Watch of this Conversation starts a Turn for this
-   * event type on this plugin resource. Watches of other Conversations and
+   * Whether an active Watch of this Thread starts a Turn for this
+   * event type on this plugin resource. Watches of other Threads and
    * event automations do not count.
    */
   watching(input: { eventType: string; identifier: string }): Promise<boolean>;

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type {
-  PluginConversationEventReader,
-  PluginConversationEventRecord,
+  PluginThreadEventReader,
+  PluginThreadEventRecord,
   PluginRegistration,
   PluginTurnEventReader,
 } from "@sentry/junior-plugin-api";
@@ -14,7 +14,7 @@ function registeredEventName(
   eventName: string,
 ): string {
   if (
-    !plugin.conversationEvents?.some(
+    !plugin.threadEvents?.some(
       (definition) => definition.eventName === eventName,
     )
   ) {
@@ -29,18 +29,18 @@ function registeredEventName(
 export function createPluginThreadEventReader(
   app: Pick<AppContext, "sql">,
   plugin: PluginRegistration,
-): PluginConversationEventReader {
+): PluginThreadEventReader {
   return {
     async list(input) {
       const eventName = registeredEventName(plugin, input.eventName);
       const db = app.sql.db();
       const access = (
-        await readThreadAccessFromSql(db, [input.conversationId], input.viewer)
-      ).get(input.conversationId);
+        await readThreadAccessFromSql(db, [input.threadId], input.viewer)
+      ).get(input.threadId);
       if (!access?.canViewPrivateContent) return undefined;
 
       return await listPluginEvents(app, {
-        filters: [eq(juniorThreadEvents.conversationId, input.conversationId)],
+        filters: [eq(juniorThreadEvents.conversationId, input.threadId)],
         newestFirst: true,
         plugin,
         eventName,
@@ -84,7 +84,7 @@ async function listPluginEvents(
     newestFirst: boolean;
     plugin: PluginRegistration;
   },
-): Promise<PluginConversationEventRecord[]> {
+): Promise<PluginThreadEventRecord[]> {
   const rows = await app.sql
     .db()
     .select({

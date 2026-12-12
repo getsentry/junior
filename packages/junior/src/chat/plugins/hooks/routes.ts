@@ -210,14 +210,14 @@ export function getPluginRoutes(options: {
         plugin: pluginName,
       }),
       codeChanges: createPluginCodeChanges(options.app, pluginName),
-      conversationChanges: createPluginThreadChanges(options.app, {
+      threadChanges: createPluginThreadChanges(options.app, {
         plugin: pluginName,
         show: options.showInboxItem ?? (async () => {}),
       }),
       httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(options.app, pluginName),
       inboxItems: {
-        forConversation: (conversationId) =>
+        forThread: (conversationId) =>
           createPluginInboxItems(options.app, {
             conversationId,
             plugin: pluginName,
@@ -299,7 +299,7 @@ export function getPluginApiRoutes(
     }
     const routeApp = hook({
       ...basePluginContext(app, plugin),
-      conversationEvents: createPluginThreadEventReader(app, plugin),
+      threadEvents: createPluginThreadEventReader(app, plugin),
       eventStats: createPluginThreadEventStats(app, plugin),
       users: { resolve: (email) => resolveViewerUser(app, email) },
     });
@@ -367,7 +367,7 @@ export function getPluginSlackConversationLink(
     }
     const link = hook({
       ...basePluginContext(app, plugin),
-      conversationId,
+      threadId: conversationId,
     });
     const url = trustedSlackConversationUrl(pluginName, link);
     if (url) {

@@ -7,7 +7,7 @@
 import type {
   CodeChangeInput,
   PluginCodeChanges,
-  PluginConversationChanges,
+  PluginThreadChanges,
   PluginLogger,
 } from "@sentry/junior-plugin-api";
 import type { GitHubDb } from "../db/database.js";
@@ -51,7 +51,7 @@ export function githubCodeChange(
  */
 export async function applyGitHubPullRequestOutcome(args: {
   codeChanges: PluginCodeChanges;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   db: GitHubDb;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   outcome: GitHubPullRequestOutcomeInput;
@@ -86,7 +86,7 @@ export async function applyGitHubPullRequestOutcome(args: {
   });
   if (ended) {
     try {
-      await args.conversationChanges.apply({ inboxItems: ended.inboxItems });
+      await args.threadChanges.apply({ inboxItems: ended.inboxItems });
     } catch (error) {
       logFailOpenFailure(
         args.log,

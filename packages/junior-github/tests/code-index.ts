@@ -27,8 +27,8 @@ export function memoryCodeIndex() {
   /** Every code change that the plugin recorded, in order. */
   const recorded: CodeChangeInput[] = [];
   const link = (stored: StoredChange, conversationIds: string[]) => {
-    stored.conversationIds = [
-      ...new Set([...stored.conversationIds, ...conversationIds]),
+    stored.threadIds = [
+      ...new Set([...stored.threadIds, ...conversationIds]),
     ].sort();
   };
   const store = (input: CodeChangeInput) => {
@@ -37,7 +37,7 @@ export function memoryCodeIndex() {
     if (stored && stored.updatedAt > change.updatedAt) return;
     const next: StoredChange = {
       closedAt: change.closedAt,
-      conversationIds: stored?.conversationIds ?? [],
+      threadIds: stored?.threadIds ?? [],
       mergedAt: change.mergedAt,
       number: change.number,
       providerId: change.providerId,
@@ -48,15 +48,15 @@ export function memoryCodeIndex() {
       state: change.state,
       updatedAt: change.updatedAt,
     };
-    link(next, change.conversationIds);
+    link(next, change.threadIds);
     changes.set(change.providerId, next);
   };
   /** Requester identity ids of each code change, by provider id. */
   const requesters = new Map<string, string[]>();
   const codeChanges: PluginCodeChanges = {
-    async associateConversations(input) {
+    async associateThreads(input) {
       const stored = changes.get(input.providerId);
-      if (stored) link(stored, input.conversationIds);
+      if (stored) link(stored, input.threadIds);
     },
     async associateRequesters(input) {
       if (!changes.has(input.providerId)) return;
@@ -72,13 +72,13 @@ export function memoryCodeIndex() {
     },
     async list(input) {
       const filter = codeChangeFilterSchema.parse(input);
-      const conversationIds = new Set(filter.conversationIds);
+      const conversationIds = new Set(filter.threadIds);
       const providerIds = new Set(filter.providerIds);
       return [...changes.values()]
         .filter(
           (change) =>
-            (!filter.conversationIds ||
-              change.conversationIds.some((id) => conversationIds.has(id))) &&
+            (!filter.threadIds ||
+              change.threadIds.some((id) => conversationIds.has(id))) &&
             (!filter.providerIds || providerIds.has(change.providerId)) &&
             (!filter.repository ||
               (change.repository.name.toLowerCase() ===
@@ -158,7 +158,7 @@ export async function recordJuniorPullRequest(
     .values({ ...row, pullRequestId });
   fixture.codeIndex.seed({
     closedAt: state === "open" ? undefined : finishedAt,
-    conversationIds,
+    threadIds: conversationIds,
     mergedAt: state === "merged" ? finishedAt : undefined,
     number,
     openedAt,

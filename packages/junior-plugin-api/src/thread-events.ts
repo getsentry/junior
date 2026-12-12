@@ -1,14 +1,14 @@
 import * as z from "zod";
 import type { User } from "./context";
 
-const conversationEventNameSchema = z
+const threadEventNameSchema = z
   .string()
   .trim()
   .min(1)
   .max(64)
   .regex(/^[a-z][a-z0-9_]*$/);
 
-export const conversationEventIconSchema = z.enum([
+export const threadEventIconSchema = z.enum([
   "activity",
   "brain",
   "calendar",
@@ -21,7 +21,7 @@ export const conversationEventIconSchema = z.enum([
   "warning",
 ]);
 
-const conversationEventDetailSchema = z
+const threadEventDetailSchema = z
   .object({
     content: z
       .string()
@@ -34,45 +34,45 @@ const conversationEventDetailSchema = z
   })
   .strict();
 
-/** Safe, core-rendered presentation for one plugin conversation event. */
-export const conversationEventPresentationSchema = z
+/** Safe, core-rendered presentation for one plugin Thread event. */
+export const threadEventPresentationSchema = z
   .object({
-    details: z.array(conversationEventDetailSchema).max(100).optional(),
-    icon: conversationEventIconSchema.optional(),
+    details: z.array(threadEventDetailSchema).max(100).optional(),
+    icon: threadEventIconSchema.optional(),
     preview: z.string().trim().min(1).max(500).optional(),
     title: z.string().trim().min(1).max(120),
   })
   .strict();
 
-export type ConversationEventPresentation = z.output<
-  typeof conversationEventPresentationSchema
+export type ThreadEventPresentation = z.output<
+  typeof threadEventPresentationSchema
 >;
 
-/** One validated plugin event value waiting for conversation-bound emission. */
-export interface PluginConversationEventValue {
+/** One validated plugin event value waiting for Thread-bound emission. */
+export interface PluginThreadEventValue {
   readonly data: Record<string, unknown>;
-  readonly definition: PluginConversationEventDefinition;
+  readonly definition: PluginThreadEventDefinition;
 }
 
 /** Registered schema and optional transcript presentation for one event version. */
-export interface PluginConversationEventDefinition {
+export interface PluginThreadEventDefinition {
   readonly eventName: string;
   readonly version: number;
   parse(data: unknown): Record<string, unknown>;
   renderEvent(
     data: Record<string, unknown>,
-  ): ConversationEventPresentation | undefined;
+  ): ThreadEventPresentation | undefined;
 }
 
-/** Typed factory returned while authoring one plugin conversation event. */
-export interface DefinedConversationEvent<
+/** Typed factory returned while authoring one plugin Thread event. */
+export interface DefinedThreadEvent<
   TInput,
-> extends PluginConversationEventDefinition {
-  (data: TInput): PluginConversationEventValue;
+> extends PluginThreadEventDefinition {
+  (data: TInput): PluginThreadEventValue;
 }
 
-/** Define one typed, versioned plugin-owned conversation event. */
-export function defineConversationEvent<
+/** Define one typed, versioned plugin-owned Thread event. */
+export function defineThreadEvent<
   TSchema extends z.ZodType<Record<string, unknown>>,
 >(definition: {
   name: string;
@@ -80,19 +80,17 @@ export function defineConversationEvent<
   schema: TSchema;
   renderEvent(
     event: z.output<TSchema>,
-  ): z.input<typeof conversationEventPresentationSchema> | undefined;
-}): DefinedConversationEvent<z.input<TSchema>> {
+  ): z.input<typeof threadEventPresentationSchema> | undefined;
+}): DefinedThreadEvent<z.input<TSchema>> {
   const identity = z
     .object({
-      name: conversationEventNameSchema,
+      name: threadEventNameSchema,
       version: z.number().int().positive(),
     })
     .strict()
     .parse({ name: definition.name, version: definition.version });
-  let eventDefinition: DefinedConversationEvent<z.input<TSchema>>;
-  const createEvent = (
-    data: z.input<TSchema>,
-  ): PluginConversationEventValue => ({
+  let eventDefinition: DefinedThreadEvent<z.input<TSchema>>;
+  const createEvent = (data: z.input<TSchema>): PluginThreadEventValue => ({
     data: definition.schema.parse(data),
     definition: eventDefinition,
   });
@@ -107,57 +105,57 @@ export function defineConversationEvent<
       const presentation = definition.renderEvent(parsed);
       return presentation === undefined
         ? undefined
-        : conversationEventPresentationSchema.parse(presentation);
+        : threadEventPresentationSchema.parse(presentation);
     },
   });
   return eventDefinition;
 }
 
-/** Conversation-bound event writer supplied by Junior core. */
-export interface PluginConversationEvents {
-  emit(event: PluginConversationEventValue): Promise<void>;
+/** Thread-bound event writer supplied by Junior core. */
+export interface PluginThreadEvents {
+  emit(event: PluginThreadEventValue): Promise<void>;
 }
 
-export interface PluginConversationEventCostDay {
+export interface PluginThreadEventCostDay {
   costUsd: number;
   date: string;
   events: number;
 }
 
-export interface PluginConversationEventRecord {
+export interface PluginThreadEventRecord {
   content: Record<string, unknown>;
   createdAt: string;
-  /** Position in the Conversation's events. The transcript opens there. */
+  /** Position in the Thread's events. The transcript opens there. */
   seq: number;
   /** Turn that emitted the event. Events from outside a Turn have none. */
   turnId?: string;
   version: number;
 }
 
-/** Read events owned by the current plugin namespace after Conversation access checks. */
-export interface PluginConversationEventReader {
+/** Read events owned by the current plugin namespace after Thread access checks. */
+export interface PluginThreadEventReader {
   list(input: {
-    conversationId: string;
+    threadId: string;
     eventName: string;
     viewer: User;
-  }): Promise<PluginConversationEventRecord[] | undefined>;
+  }): Promise<PluginThreadEventRecord[] | undefined>;
 }
 
 /**
  * Read events that the current plugin emitted in one Turn. The Turn is bound,
- * so no Conversation access check is needed.
+ * so no Thread access check is needed.
  */
 export interface PluginTurnEventReader {
-  list(input: { eventName: string }): Promise<PluginConversationEventRecord[]>;
+  list(input: { eventName: string }): Promise<PluginThreadEventRecord[]>;
 }
 
 /**
  * Events that Junior writes in a plugin's namespace for the cost of each
  * priced `model`, `decider`, `embedder`, or `reranker` call in a
- * Conversation, by the context that made the call. Junior counts them in
- * Conversation cost, so plugin events must not repeat that cost. A plugin
+ * Thread, by the context that made the call. Junior counts them in
+ * Thread cost, so plugin events must not repeat that cost. A plugin
  * cannot register these names. It can read their costs through
- * `PluginConversationEventStats`.
+ * `PluginThreadEventStats`.
  */
 export const pluginModelCostEventNames = {
   afterToolExecute: "after_tool_execute_model_called",
@@ -177,13 +175,13 @@ export function isPluginModelCostEventName(eventName: string): boolean {
  * Read aggregate costs for events owned by the current plugin namespace:
  * registered events and `pluginModelCostEventNames`.
  */
-export interface PluginConversationEventStats {
+export interface PluginThreadEventStats {
   costsByDay(input: {
     days: 7 | 30 | 90;
     eventName: string;
-  }): Promise<PluginConversationEventCostDay[]>;
+  }): Promise<PluginThreadEventCostDay[]>;
   costsByHour(input: {
     eventName: string;
     hours?: number;
-  }): Promise<PluginConversationEventCostDay[]>;
+  }): Promise<PluginThreadEventCostDay[]>;
 }

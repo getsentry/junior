@@ -136,7 +136,7 @@ export async function selectPluginGrant(
         ? { bodyText: input.bodyText }
         : undefined),
       ...(input.conversationId
-        ? { conversationId: input.conversationId }
+        ? { threadId: input.conversationId }
         : undefined),
       ...(input.gitPush ? { gitPush: input.gitPush } : undefined),
       ...(input.graphql ? { graphql: input.graphql } : undefined),
@@ -196,7 +196,7 @@ export async function onPluginEgressResponse(
     },
     request: {
       ...(input.conversationId
-        ? { conversationId: input.conversationId }
+        ? { threadId: input.conversationId }
         : undefined),
       method: input.method,
       ...(input.operation ? { operation: input.operation } : undefined),

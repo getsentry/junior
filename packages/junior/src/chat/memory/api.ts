@@ -6,8 +6,8 @@
 import * as z from "zod";
 import {
   pluginApiRouteRequestContextSchema,
-  type PluginConversationEventReader,
-  type PluginConversationEventStats,
+  type PluginThreadEventReader,
+  type PluginThreadEventStats,
   type PluginRouteApp,
   type User,
 } from "@sentry/junior-plugin-api";
@@ -143,9 +143,9 @@ const memoryListQuerySchema = z
   .strict();
 
 interface MemoryApiOptions {
-  conversationEvents: PluginConversationEventReader;
+  threadEvents: PluginThreadEventReader;
   db: MemoryDb;
-  eventStats: PluginConversationEventStats;
+  eventStats: PluginThreadEventStats;
   users: {
     resolve(email: string): Promise<User | undefined>;
   };
@@ -201,15 +201,15 @@ function viewerEmail(context: unknown): string | undefined {
  * the active memories they can access.
  */
 async function threadMemories(args: {
-  conversationEvents: PluginConversationEventReader;
+  threadEvents: PluginThreadEventReader;
   conversationId: string;
   db: MemoryDb;
   viewer: User;
 }): Promise<z.output<typeof threadMemoryListResponseSchema> | undefined> {
   const [captured, recalled] = await Promise.all(
     (["memories_captured", "memories_recalled"] as const).map((eventName) =>
-      args.conversationEvents.list({
-        conversationId: args.conversationId,
+      args.threadEvents.list({
+        threadId: args.conversationId,
         eventName,
         viewer: args.viewer,
       }),
@@ -344,7 +344,7 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
 
         if (conversationPath && isRead) {
           const body = await threadMemories({
-            conversationEvents: options.conversationEvents,
+            threadEvents: options.threadEvents,
             conversationId: decodeURIComponent(conversationPath[1]!),
             db: options.db,
             viewer,

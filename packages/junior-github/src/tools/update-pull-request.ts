@@ -191,13 +191,13 @@ export function createGitHubUpdatePullRequestTool(
       ctx: {
         actor?: Actor | undefined;
         codeChanges: Pick<PluginCodeChanges, "associateRequesters" | "list">;
-        conversationId?: string | undefined;
+        threadId?: string | undefined;
         db: unknown;
         decider: PluginDecider;
         egress: PluginEgress;
         log: PluginLogger;
         events: { canSubscribe: boolean };
-        conversationLink?: { url: string };
+        threadLink?: { url: string };
         resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
         state: PluginState;
       },
@@ -232,8 +232,8 @@ export function createGitHubUpdatePullRequestTool(
                   requester,
                   currentBody,
                 ),
-                nonEmptyString(ctx.conversationId, "conversationId"),
-                ctx.conversationLink?.url,
+                nonEmptyString(ctx.threadId, "threadId"),
+                ctx.threadLink?.url,
               ),
             }
           : undefined),

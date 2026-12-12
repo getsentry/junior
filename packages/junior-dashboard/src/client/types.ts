@@ -18,7 +18,7 @@ import type {
   InboxItemChangeRecord,
 } from "@sentry/junior/api/schema";
 import type { ThreadDetailReport } from "@sentry/junior/api/schema";
-import type { ConversationEventPresentation } from "@sentry/junior-plugin-api";
+import type { ThreadEventPresentation } from "@sentry/junior-plugin-api";
 import type { DashboardConfig, DashboardIdentity } from "../api/schema";
 import type { ArtifactComments } from "@sentry/junior/api/schema";
 
@@ -83,7 +83,7 @@ export type TranscriptViewStructuredEventPart = {
   mentions?: ActorIdentity[];
   name: string;
   namespace: string;
-  presentation: ConversationEventPresentation;
+  presentation: ThreadEventPresentation;
   /** Turn that emitted the event. */
   turnId?: string;
   type: "structured_event";

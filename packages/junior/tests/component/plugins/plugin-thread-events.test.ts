@@ -2,9 +2,9 @@ import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   createLocalSource,
-  defineConversationEvent,
+  defineThreadEvent,
   defineJuniorPlugin,
-  type PluginConversationEventDefinition,
+  type PluginThreadEventDefinition,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
@@ -84,7 +84,7 @@ describe("plugin conversation events", () => {
     const runId = randomUUID();
     const conversationId = `local:test:prompt-event-${runId}`;
     const sessionId = `prompt-event-session:${runId}`;
-    const recallEvent = defineConversationEvent({
+    const recallEvent = defineThreadEvent({
       name: "memories_recalled",
       version: 1,
       schema: z
@@ -104,7 +104,7 @@ describe("plugin conversation events", () => {
         displayName: "Prompt Event Demo",
         description: "Prompt event demo",
       },
-      conversationEvents: [recallEvent],
+      threadEvents: [recallEvent],
       tasks: {
         processSession: {
           async run(ctx) {
@@ -249,7 +249,7 @@ describe("plugin conversation events", () => {
     const runId = randomUUID();
     const conversationId = `local:test:event-cost-${runId}`;
     const sessionId = `event-cost-session:${runId}`;
-    const completedEvent = defineConversationEvent({
+    const completedEvent = defineThreadEvent({
       name: "session_processed",
       version: 1,
       schema: z.object({ costUsd: z.number() }).strict(),
@@ -266,7 +266,7 @@ describe("plugin conversation events", () => {
         displayName: "Event Cost Demo",
         description: "Event cost demo",
       },
-      conversationEvents: [completedEvent],
+      threadEvents: [completedEvent],
       hooks: {
         async operationalReport(ctx) {
           observedDays = await ctx.eventStats.costsByDay({
@@ -343,7 +343,7 @@ describe("plugin conversation events", () => {
     const runId = randomUUID();
     const conversationId = `local:test:structured-events-${runId}`;
     const sessionId = `structured-event-session:${runId}`;
-    const completedEventV1 = defineConversationEvent({
+    const completedEventV1 = defineThreadEvent({
       name: "session_processed",
       version: 1,
       schema: z.object({ summary: z.string() }).strict(),
@@ -351,7 +351,7 @@ describe("plugin conversation events", () => {
         return { title: "Session processed", preview: event.summary };
       },
     });
-    const completedEventV2 = defineConversationEvent({
+    const completedEventV2 = defineThreadEvent({
       name: "session_processed",
       version: 2,
       schema: z.object({ costUsd: z.number(), summary: z.string() }).strict(),
@@ -360,14 +360,14 @@ describe("plugin conversation events", () => {
       },
     });
     let emittedVersion: 1 | 2 = 1;
-    const plugin = (conversationEvents: PluginConversationEventDefinition[]) =>
+    const plugin = (threadEvents: PluginThreadEventDefinition[]) =>
       defineJuniorPlugin({
         manifest: {
           name: "task-event-demo",
           displayName: "Task Event Demo",
           description: "Task event demo",
         },
-        conversationEvents,
+        threadEvents,
         tasks: {
           processSession: {
             async run(ctx) {

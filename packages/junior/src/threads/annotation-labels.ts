@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ConversationAnnotation } from "@sentry/junior-plugin-api";
+import type { ThreadAnnotation } from "@sentry/junior-plugin-api";
 
 /**
  * Load the function that makes the short label of an Annotation from the
@@ -10,10 +10,7 @@ export async function loadAnnotationLabeler(
   app: Pick<AppContext, "config" | "plugins">,
 ): Promise<
   (
-    annotation: Pick<
-      ConversationAnnotation,
-      "key" | "objectType" | "plugin"
-    > & {
+    annotation: Pick<ThreadAnnotation, "key" | "objectType" | "plugin"> & {
       url: string | null;
     },
   ) => string

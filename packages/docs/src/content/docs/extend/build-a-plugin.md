@@ -610,7 +610,7 @@ Use `ctx.state` for plugin-namespaced durable state. Use
 `ctx.agent.dispatch(...)` when the heartbeat needs Junior to run an autonomous
 agent task, and `ctx.agent.get(...)` to reconcile that dispatch later. Use
 `ctx.events`, `ctx.annotations`, `ctx.codeChanges`, `ctx.inboxItems`, and
-`ctx.conversationChanges` as from a plugin route.
+`ctx.threadChanges` as from a plugin route.
 
 A plugin that adds Inbox items with `ctx.inboxItems` registers each subject
 kind in `inboxSubjects`. Each kind sets `owner`: a table of the plugin, the
@@ -647,7 +647,7 @@ inboxSubjects: [
     owner: {
       table: "my_provider_deploys",
       subjectId: "deploy_id",
-      conversationId: "conversation_id",
+      threadId: "conversation_id",
     },
   },
 ],
@@ -658,16 +658,16 @@ A plugin that records code changes with `ctx.codeChanges` also sets
 `codeLinks.change({ repository, number })` and `codeLinks.repository(name)` to
 link each code change and repository.
 
-Use `ctx.conversationChanges.apply(...)` when readers must see Inbox item
+Use `ctx.threadChanges.apply(...)` when readers must see Inbox item
 changes together, such as the close of every ask of a merged pull request.
 Junior saves the batch in one write. When one entry fails, Junior saves no
 entry. A batch has at most 100 entries. A change at the provider changes no
 annotation: cards read the object live.
 
 ```ts
-await ctx.conversationChanges.apply({
+await ctx.threadChanges.apply({
   inboxItems: [
-    { conversationId, close: { subject, reason, status: "done" } },
+    { threadId, close: { subject, reason, status: "done" } },
   ],
 });
 ```
@@ -766,7 +766,7 @@ defineJuniorPlugin({
 ```
 
 The task context has `ctx.payload`, `ctx.state`, `ctx.annotations`,
-`ctx.codeChanges`, `ctx.conversationChanges`, and `ctx.events`, as in a
+`ctx.codeChanges`, `ctx.threadChanges`, and `ctx.events`, as in a
 plugin route. Use `ctx.events.publish(...)` to publish an Event that the task
 finds.
 

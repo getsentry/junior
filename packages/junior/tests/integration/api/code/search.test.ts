@@ -68,7 +68,7 @@ async function codeChange(
   const repository = args.repository ?? "getsentry/junior";
   const at = new Date(Date.UTC(2026, 7, args.day, 12));
   await recordCodeChange(app.sql.db(), "github", {
-    conversationIds: args.conversationIds,
+    threadIds: args.conversationIds,
     number: args.number,
     openedAt: at,
     providerId: `${repository}#${args.number}`,
