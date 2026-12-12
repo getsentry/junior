@@ -17,7 +17,7 @@ import { signedInViewer } from "../../../../fixtures/user";
 
 const testApp = useAppContext();
 
-/** Read Inbox items over REST, as the iOS app does. */
+/** Read Inbox items over REST, which has `needsViewer`. MCP does not. */
 function connectInboxRoutes() {
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (context, next) => {
@@ -57,11 +57,13 @@ describe("getInboxItem MCP tool", () => {
         body: "Pick one.",
         canAct: true,
         kind: "action",
-        needsViewer: true,
         question: "Ship it?",
         title: "Approve the release",
       }),
     });
+    expect(
+      (result.structuredContent as { item: object }).item,
+    ).not.toHaveProperty("needsViewer");
   });
 
   it("marks only open actions that wait on the viewer now", async () => {
@@ -100,50 +102,24 @@ describe("getInboxItem MCP tool", () => {
       nowMs: Date.now(),
       userId: snoozed.assignees[0]!.userId,
     });
-    const call = await connectMcpTools();
-
-    const noticeResult = await call("getInboxItem", { id: notice.id });
-    const everyoneAndViewerResult = await call("getInboxItem", {
-      id: forEveryoneAndViewer.id,
-    });
-    const everyoneOnlyResult = await call("getInboxItem", {
-      id: forEveryoneOnly.id,
-    });
-    const snoozedResult = await call("getInboxItem", { id: snoozed.id });
-
-    expect(noticeResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        canAct: true,
-        kind: "notice",
-        needsViewer: false,
-      }),
-    });
-    expect(everyoneAndViewerResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        assignees: [],
-        needsViewer: true,
-      }),
-    });
-    expect(everyoneOnlyResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        assignees: [],
-        canAct: true,
-        needsViewer: false,
-      }),
-    });
-    expect(snoozedResult.structuredContent).toEqual({
-      item: expect.objectContaining({ canAct: true, needsViewer: false }),
-    });
-
     const read = connectInboxRoutes();
-    expect(await read(notice.id)).toMatchObject({ needsViewer: false });
+
+    expect(await read(notice.id)).toMatchObject({
+      canAct: true,
+      kind: "notice",
+      needsViewer: false,
+    });
     expect(await read(forEveryoneAndViewer.id)).toMatchObject({
       needsViewer: true,
     });
     expect(await read(forEveryoneOnly.id)).toMatchObject({
+      canAct: true,
       needsViewer: false,
     });
-    expect(await read(snoozed.id)).toMatchObject({ needsViewer: false });
+    expect(await read(snoozed.id)).toMatchObject({
+      canAct: true,
+      needsViewer: false,
+    });
   });
 
   it("refuses another person's private Inbox item", async () => {

@@ -24,7 +24,6 @@ import { readThreadMessageEventSeq } from "@/threads/event-page";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpThreadSchema = z
@@ -195,8 +194,7 @@ export type McpAuthors = Readonly<Record<string, ActorIdentity>>;
 
 // The name and photo of the person who wrote one Message. As in the
 // dashboard transcript, the participant behind the Identity comes first,
-// then the author that the Message stored. The photo path is the REST path;
-// `withMcpAvatarPaths` moves it to the MCP edge for MCP results.
+// then the author that the Message stored.
 function mcpAuthor(
   message: { actorIdentity?: ActorIdentity; actorIdentityId?: string },
   authors: McpAuthors,
@@ -215,48 +213,10 @@ function mcpAuthor(
   };
 }
 
-type WithAuthorAvatar = { authorAvatarUrl?: string };
-
-// The MCP edge serves the same photo and accepts the MCP bearer token.
-function atMcpEdge<T extends WithAuthorAvatar>(message: T): T {
-  const photo = message.authorAvatarUrl;
-  return photo?.startsWith(AVATAR_PATH_PREFIX)
-    ? {
-        ...message,
-        authorAvatarUrl:
-          MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
-      }
-    : message;
-}
-
-/**
- * Move the photo paths in a Thread view from the REST API to the MCP edge.
- * An MCP token cannot read the REST paths, and a REST token cannot read the
- * MCP ones.
- */
-export function withMcpAvatarPaths<
-  T extends {
-    lastReply?: WithAuthorAvatar;
-    messages?: WithAuthorAvatar[];
-    pendingMessages?: WithAuthorAvatar[];
-  },
->(view: T): T {
-  return {
-    ...view,
-    ...(view.lastReply ? { lastReply: atMcpEdge(view.lastReply) } : undefined),
-    ...(view.messages ? { messages: view.messages.map(atMcpEdge) } : undefined),
-    ...(view.pendingMessages
-      ? { pendingMessages: view.pendingMessages.map(atMcpEdge) }
-      : undefined),
-  };
-}
-
 const mcpAuthorAvatarUrlSchema = z
   .string()
   .optional()
-  .describe(
-    "Path of the author's profile photo on this server. GET it with the same bearer token.",
-  );
+  .describe("Path of the author's profile photo in this server's REST API.");
 
 /** MCP view of one user or assistant Message. */
 export const mcpMessageSchema = z
@@ -295,6 +255,26 @@ export const mcpMessageSchema = z
 
 /** One user or assistant Message in an MCP result. */
 export type McpMessage = z.output<typeof mcpMessageSchema>;
+
+/**
+ * A Message as MCP clients get it: without the photo paths, cards, and Event
+ * counts that only the REST API returns, for the iOS app.
+ */
+export const mcpAgentMessageSchema = mcpMessageSchema.omit({
+  authorAvatarUrl: true,
+  cards: true,
+  events: true,
+});
+
+/** Drop the fields that only the REST API returns from one Message. */
+export function mcpAgentMessage({
+  authorAvatarUrl: _authorAvatarUrl,
+  cards: _cards,
+  events: _events,
+  ...message
+}: z.input<typeof mcpMessageSchema>): z.input<typeof mcpAgentMessageSchema> {
+  return message;
+}
 
 /**
  * Keep the user and assistant Messages of a report event page, in order.
@@ -342,7 +322,7 @@ export const mcpUploadIdsSchema = z
   .array(z.string().min(1).max(64))
   .max(MAX_INPUT_ATTACHMENTS)
   .describe(
-    "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
+    "Files to attach: each `uploadId` from the REST API's `POST /api/attachment-uploads`, reserved with the same `idempotencyKey`.",
   );
 
 /** Return why a send cannot form one Message, or nothing when it can. */
@@ -398,6 +378,22 @@ export const mcpPendingMessagesSchema = z
   .describe(
     "Accepted messages that no turn has read yet, oldest first. A message leaves this list when a turn reads it.",
   );
+
+/** Pending Messages as MCP clients get them: without photo paths. */
+export const mcpAgentPendingMessagesSchema = z
+  .array(mcpPendingMessageSchema.omit({ authorAvatarUrl: true }))
+  .describe(
+    "Accepted messages that no turn has read yet, oldest first. A message leaves this list when a turn reads it.",
+  );
+
+/** Drop the photo paths, which only the REST API returns. */
+export function mcpAgentPendingMessages(
+  messages: z.input<typeof mcpPendingMessagesSchema>,
+): z.input<typeof mcpAgentPendingMessagesSchema> {
+  return messages.map(
+    ({ authorAvatarUrl: _authorAvatarUrl, ...message }) => message,
+  );
+}
 
 /** Authorization that a parked Turn waits for. */
 export const mcpAuthorizationSchema = z
@@ -533,4 +529,14 @@ export const mcpAcceptedMessageSchema = {
   authorization: mcpAuthorizationSchema.optional(),
   cursor: mcpCursorSchema,
   url: z.string().optional().describe("Dashboard link."),
+};
+
+/** Result of an MCP tool that sends a message. */
+export const mcpAgentAcceptedMessageSchema = {
+  ...mcpAcceptedMessageSchema,
+  pendingMessages: mcpAgentPendingMessagesSchema
+    .optional()
+    .describe(
+      "Accepted messages that no turn has read yet, oldest first. Missing when the read failed after your message was accepted; use getThread.",
+    ),
 };
