@@ -4,7 +4,11 @@ import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadEventPage } from "@/threads/event-page";
 import { readThreadAuthors } from "@/threads/participants";
 import { readThreadRecordFromSql } from "@/threads/record";
-import { mcpThreadIdSchema, mcpMessages, mcpMessageSchema } from "../thread";
+import {
+  mcpThreadIdSchema,
+  mcpMessageEntries,
+  mcpMessageSchema,
+} from "../thread";
 import {
   isThreadParticipant,
   mcpToolError,
@@ -83,15 +87,19 @@ export function registerListThreadMessagesTool(
         conversationId: threadId,
         limit: EVENT_SCAN_LIMIT,
       });
-      const scanned = mcpMessages(
+      const scanned = mcpMessageEntries(
         page.events,
         (await readThreadAuthors(app.sql.db(), threadId)).authors,
       );
-      const messages = scanned.slice(-limit);
+      const entries = scanned.slice(-limit);
+      // Start the older page before the files that the oldest Message holds,
+      // so they do not show again there.
       const olderSeq =
-        scanned.length > messages.length ? messages[0]?.seq : page.previousSeq;
+        scanned.length > entries.length
+          ? entries[0]?.firstSeq
+          : page.previousSeq;
       return mcpToolResult({
-        messages,
+        messages: entries.map((entry) => entry.message),
         ...(olderSeq === undefined
           ? undefined
           : {

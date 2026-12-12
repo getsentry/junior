@@ -578,6 +578,7 @@ describe("remote MCP HTTP", () => {
       "listThreadMessages",
       "markThreadRead",
       "pinThread",
+      "readThreadAttachment",
       "runAutomationNow",
       "searchAutomations",
       "searchInboxItems",
@@ -594,6 +595,7 @@ describe("remote MCP HTTP", () => {
       "getCurrentUser",
       "getThread",
       "listThreadMessages",
+      "readThreadAttachment",
       "searchThreads",
     ]);
     expect(
