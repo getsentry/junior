@@ -1,3 +1,4 @@
+import { recordedEgressSignals } from "../fixtures/egress-signals";
 import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -6,7 +7,6 @@ import { defineJuniorPlugins } from "@/app";
 import { resolveAppContentPaths } from "@/chat/discovery";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import {
-  consumeSandboxEgressAuthRequiredSignal,
   createSandboxEgressCredentialToken,
   getSandboxEgressCredentialLease,
   parseSandboxEgressCredentialToken,
@@ -353,9 +353,8 @@ describe("sandbox egress workload identity credentials", () => {
 
     expect(response.status).toBe(401);
     expect(upstreamFetch).not.toHaveBeenCalled();
-    const signal = await consumeSandboxEgressAuthRequiredSignal(
-      appContext,
-      EGRESS_ID,
+    const signal = await recordedEgressSignals(appContext, EGRESS_ID).then(
+      (signals) => signals.authRequired,
     );
     expect(signal).toMatchObject({
       kind: "unavailable",
@@ -376,9 +375,8 @@ describe("sandbox egress workload identity credentials", () => {
 
     expect(response.status).toBe(401);
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
-    const signal = await consumeSandboxEgressAuthRequiredSignal(
-      appContext,
-      EGRESS_ID,
+    const signal = await recordedEgressSignals(appContext, EGRESS_ID).then(
+      (signals) => signals.authRequired,
     );
     expect(signal).toMatchObject({
       kind: "unavailable",
@@ -404,7 +402,9 @@ describe("sandbox egress workload identity credentials", () => {
     );
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
     expect(
-      await consumeSandboxEgressAuthRequiredSignal(appContext, EGRESS_ID),
+      await recordedEgressSignals(appContext, EGRESS_ID).then(
+        (signals) => signals.authRequired,
+      ),
     ).toBeUndefined();
 
     expect((await sendFromSandbox(appContext, GOOGLE_API_HOST)).status).toBe(

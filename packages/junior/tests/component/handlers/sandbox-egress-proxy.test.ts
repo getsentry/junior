@@ -1,3 +1,4 @@
+import { recordedEgressSignals } from "../../fixtures/egress-signals";
 import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
@@ -24,10 +25,7 @@ import {
   isVercelSandboxEgressRequest,
   proxyVercelSandboxEgressRequest,
 } from "@/chat/sandbox/egress/vercel";
-import {
-  consumeSandboxEgressPermissionDeniedSignal,
-  createSandboxEgressCredentialToken,
-} from "@/chat/sandbox/egress/session";
+import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
 import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
@@ -583,7 +581,9 @@ describe("sandbox egress proxy composition", () => {
       "Bearer token-2",
     ]);
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(testApp(), EGRESS_ID),
+      recordedEgressSignals(testApp(), EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
+      ),
     ).resolves.toBeUndefined();
 
     const persistent = await proxy(
@@ -602,7 +602,9 @@ describe("sandbox egress proxy composition", () => {
       "Bearer token-4",
     ]);
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(testApp(), EGRESS_ID),
+      recordedEgressSignals(testApp(), EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
+      ),
     ).resolves.toMatchObject({
       provider: "sentry",
       grant: { name: "default", access: "read" },

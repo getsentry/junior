@@ -2160,7 +2160,8 @@ describe("createTestSandbox", () => {
     expect(invocation.args?.at(-1)).toContain("sentry-cli issues list");
   });
 
-  it("clears stale sandbox egress signals before running bash commands", async () => {
+  it("does not attach egress signals recorded before a bash command started", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const sandbox = makeSandbox("sbx_stale_auth_signal");
     sandbox.runCommand.mockImplementationOnce(async () => ({
       exitCode: 1,
@@ -2206,6 +2207,8 @@ describe("createTestSandbox", () => {
         upstreamPath: "/getsentry/junior.git/info/refs",
       },
     );
+
+    vi.setSystemTime(Date.now() + 60_000);
 
     const executor = createTestSandbox(testApp(), {
       sandboxId: "sbx_stale_auth_signal",
@@ -2305,36 +2308,36 @@ describe("createTestSandbox", () => {
     });
   });
 
-  it("keeps egress auth signals with their own command when two bash calls start together", async () => {
+  it("runs bash calls at the same time, and gives a signal to each call that ran when egress recorded it", async () => {
     const sandbox = makeSandbox("sbx_parallel_auth_signal");
-    let releaseFirst!: () => void;
-    const firstHolds = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
+    let releaseLong!: () => void;
+    const longHolds = new Promise<void>((resolve) => {
+      releaseLong = resolve;
     });
-    let firstEntered!: () => void;
-    const firstStarted = new Promise<void>((resolve) => {
-      firstEntered = resolve;
+    let longEntered!: () => void;
+    const longStarted = new Promise<void>((resolve) => {
+      longEntered = resolve;
     });
     sandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.at(-1)).includes("gh issue create")) {
-        await setSandboxEgressAuthRequiredSignal(
-          testApp(),
-          {
-            credentials: { actor: { type: "user", userId: "U123" } },
-            egressId: "sbx_parallel_auth_signal_session",
-            expiresAtMs: Date.now() + 60_000,
-            contextId: "ctx-parallel",
-          },
-          {
-            provider: "github",
-            grant: { name: "user-write", access: "write" },
-          },
-        );
-        firstEntered();
-        await firstHolds;
-        return { exitCode: 1, stdout: async () => "", stderr: async () => "" };
+      if (String(input.args?.at(-1)).includes("pnpm test")) {
+        longEntered();
+        await longHolds;
+        return { exitCode: 0, stdout: async () => "", stderr: async () => "" };
       }
-      return { exitCode: 0, stdout: async () => "ok", stderr: async () => "" };
+      await setSandboxEgressAuthRequiredSignal(
+        testApp(),
+        {
+          credentials: { actor: { type: "user", userId: "U123" } },
+          egressId: "sbx_parallel_auth_signal_session",
+          expiresAtMs: Date.now() + 60_000,
+          contextId: "ctx-parallel",
+        },
+        {
+          provider: "github",
+          grant: { name: "user-write", access: "write" },
+        },
+      );
+      return { exitCode: 1, stdout: async () => "", stderr: async () => "" };
     });
     sandboxGetMock.mockResolvedValue(sandbox);
 
@@ -2343,106 +2346,29 @@ describe("createTestSandbox", () => {
     });
     executor.configureSkills([]);
 
-    const first = executor.execute<StructuredSandboxResult>({
+    const long = executor.execute<StructuredSandboxResult>({
+      toolName: "bash",
+      input: { command: "pnpm test" },
+    });
+    await longStarted;
+    // The short command ends while the long one still runs.
+    const short = await executor.execute<StructuredSandboxResult>({
       toolName: "bash",
       input: { command: "gh issue create" },
     });
-    await firstStarted;
-    const second = executor.execute<StructuredSandboxResult>({
-      toolName: "bash",
-      input: { command: "echo ok" },
-    });
-    // The second command waits; it must not clear or read the first one's
-    // signal.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(sandbox.runCommand).toHaveBeenCalledTimes(1);
-    releaseFirst();
-    const [firstResult, secondResult] = await Promise.all([first, second]);
+    releaseLong();
+    const longResult = await long;
 
-    expect(firstResult.result.details["auth_required"]).toMatchObject({
+    expect(short.result.details["auth_required"]).toMatchObject({
       provider: "github",
       grant: { name: "user-write", access: "write" },
     });
-    expect(secondResult.result.details["exit_code"]).toBe(0);
-    expect(secondResult.result.details["auth_required"]).toBeUndefined();
-  });
-
-  it("runs a queued bash command on the sandbox that replaced the one it saw", async () => {
-    const initialSandbox = makeSandbox("sbx_queued_initial");
-    const nextSandbox = makeSandbox("sbx_queued_next");
-    sandboxCreateMock
-      .mockResolvedValueOnce(initialSandbox)
-      .mockResolvedValueOnce(nextSandbox);
-    const initialWorkspace = await storeWorkspace(testApp(), {
-      name: "initial",
+    // The proxy cannot tell which command sent the request, so the command
+    // that also ran then gets the signal too.
+    expect(longResult.result.details["exit_code"]).toBe(0);
+    expect(longResult.result.details["auth_required"]).toMatchObject({
+      provider: "github",
     });
-    const nextWorkspace = await storeWorkspace(testApp(), { name: "next" });
-    await storeWorkspaceSnapshot(testApp(), initialWorkspace, "snap_initial");
-    await storeWorkspaceSnapshot(testApp(), nextWorkspace, "snap_next");
-    let releaseFirst!: () => void;
-    const firstHolds = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
-    let firstEntered!: () => void;
-    const firstStarted = new Promise<void>((resolve) => {
-      firstEntered = resolve;
-    });
-    initialSandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.at(-1)).includes("first")) {
-        firstEntered();
-        await firstHolds;
-      }
-      return { exitCode: 0, stdout: async () => "", stderr: async () => "" };
-    });
-    nextSandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.at(-1)).includes("echo second")) {
-        await setSandboxEgressAuthRequiredSignal(
-          testApp(),
-          {
-            credentials: { actor: { type: "user", userId: "U123" } },
-            egressId: "sbx_queued_next_session",
-            expiresAtMs: Date.now() + 60_000,
-            contextId: "ctx-queued",
-          },
-          {
-            provider: "github",
-            grant: { name: "user-write", access: "write" },
-          },
-        );
-      }
-      return { exitCode: 1, stdout: async () => "", stderr: async () => "" };
-    });
-    const sandbox = createSandbox(testApp(), {
-      workspace: initialWorkspace,
-      skills: [],
-      referenceFiles: [],
-    });
-    const bash = (command: string) =>
-      sandbox.tools.execute({ toolName: "bash", input: { command } });
-
-    const first = bash("echo first");
-    await firstStarted;
-    // Queued behind the first command, with the initial sandbox resolved.
-    const second = bash("echo second");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await sandbox.switchWorkspace(nextWorkspace);
-    releaseFirst();
-    const [, secondResult] = await Promise.all([first, second]);
-
-    // The signal comes from the session the command ran on.
-    expect(secondResult).toMatchObject({
-      details: { auth_required: { provider: "github" } },
-    });
-    // The switch result already says that files do not carry over.
-    expect(
-      (secondResult as StructuredSandboxResult).details,
-    ).not.toHaveProperty("sandbox_notice");
-    const ranOn = (target: MockSandbox) =>
-      target.runCommand.mock.calls.some(([input]) =>
-        String(input.args?.at(-1)).includes("echo second"),
-      );
-    expect(ranOn(nextSandbox)).toBe(true);
-    expect(ranOn(initialSandbox)).toBe(false);
   });
 
   it("attaches sandbox egress auth signals to bash results with exit code 0 (pipe-masked failures)", async () => {
