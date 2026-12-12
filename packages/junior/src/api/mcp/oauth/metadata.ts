@@ -5,13 +5,20 @@
  * advertise Client ID Metadata Documents and no client registration endpoint.
  */
 import { resolvePublicOrigin } from "@/api/public-origin";
-import { MCP_SCOPES } from "./scopes";
+import { API_SCOPE, MCP_SCOPES } from "./scopes";
 
 export const MCP_PATH = "/api/mcp";
 /** The REST API, the other resource that this server issues tokens for. */
 export const API_PATH = "/api";
 export const MCP_RESOURCE_METADATA_PATH =
   "/.well-known/oauth-protected-resource/api/mcp";
+/**
+ * RFC 9728 metadata of the REST API. A Junior serves it only when its REST
+ * API has every route that its apps call, so an app reads it to choose
+ * between the REST API and MCP.
+ */
+export const API_RESOURCE_METADATA_PATH =
+  "/.well-known/oauth-protected-resource/api";
 export const MCP_AUTHORIZATION_SERVER_METADATA_PATH =
   "/.well-known/oauth-authorization-server";
 export const MCP_AUTHORIZE_PATH = "/api/mcp/oauth/authorize";
@@ -67,6 +74,16 @@ export function protectedResourceMetadata(urls: McpUrls) {
     authorization_servers: [urls.issuer],
     bearer_methods_supported: ["header"],
     scopes_supported: [...MCP_SCOPES],
+  };
+}
+
+/** RFC 9728 protected resource metadata for the REST API. */
+export function apiProtectedResourceMetadata(urls: McpUrls) {
+  return {
+    resource: urls.apiResource,
+    authorization_servers: [urls.issuer],
+    bearer_methods_supported: ["header"],
+    scopes_supported: [API_SCOPE],
   };
 }
 
