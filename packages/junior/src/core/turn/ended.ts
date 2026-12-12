@@ -151,27 +151,6 @@ export type HandleTurnEnded = (
   metadata: QueueMessageMetadata,
 ) => Promise<void>;
 
-/**
- * Reads the messages that a Turn ended: it checks that core sent each one,
- * then calls `handle`. It acknowledges a message with a bad or expired
- * signature and retries one that cannot be checked yet. The host mounts the
- * consumer on its queue provider.
- */
-export function readTurnEndedMessages(
-  ctx: Pick<
-    EngineContext,
-    "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
-  >,
-  handle: HandleTurnEnded,
-): QueueConsumer {
-  return turnEndedTopic.consumer(ctx, (message, metadata) =>
-    handle(
-      { conversationId: message.conversationId, turnId: message.turnId },
-      metadata,
-    ),
-  );
-}
-
 /** Says whether this try of the Turn-ended work is its last allowed one. */
 export type TurnEndedTry = { finalAttempt: boolean };
 
@@ -204,7 +183,11 @@ export function readTurnEndedWork(
     beforeDone?: (message: TurnEndedMessage) => Promise<void>;
   },
 ): QueueConsumer {
-  return readTurnEndedMessages(ctx, async (message, metadata) => {
+  return turnEndedTopic.consumer(ctx, async (signed, metadata) => {
+    const message = {
+      conversationId: signed.conversationId,
+      turnId: signed.turnId,
+    };
     const attempts = await countEndWorkAttempt(ctx, message.turnId);
     if (attempts === undefined) {
       return;
