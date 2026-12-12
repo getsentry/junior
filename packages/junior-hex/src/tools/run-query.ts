@@ -62,8 +62,10 @@ async function waitForThread(
   for (let poll = 0; poll < MAX_POLLS && !signal?.aborted; poll++) {
     // oxlint-disable-next-line no-await-in-loop -- each poll reads the status that the one before saw as running.
     const read = await readThread(mcp, threadId);
-    if (read.status !== "running") return { ...read, status: read.status };
     url = read.url ?? url;
+    if (read.status !== "running") {
+      return { ...read, status: read.status, ...(url ? { url } : undefined) };
+    }
   }
   return {
     status: "timeout",
