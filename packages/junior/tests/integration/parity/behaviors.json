@@ -17311,21 +17311,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-search-ranking.test.ts",
-        "line": 259,
+        "line": 251,
         "name": "ranks the fitting tool first",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-search-ranking.test.ts",
-        "line": 296,
+        "line": 288,
         "name": "returns nothing when no tool fits",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-search-ranking.test.ts",
-        "line": 309,
+        "line": 301,
         "name": "skips the model when one tool clearly wins",
         "path": "main-only"
       },

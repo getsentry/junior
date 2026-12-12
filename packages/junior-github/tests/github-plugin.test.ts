@@ -4803,25 +4803,28 @@ via **Pat Requester**.
   it.each([
     [
       "git clone https://github.com/getsentry/junior.git",
-      'arguments {"repo":"getsentry/junior"}',
+      'github_cloneRepository with {"repo":"getsentry/junior"}',
     ],
     [
       "cd /tmp && git -C repos clone git@github.com:getsentry/junior.git",
-      'arguments {"repo":"getsentry/junior"}',
+      'github_cloneRepository with {"repo":"getsentry/junior"}',
     ],
     [
       "GIT_TERMINAL_PROMPT=0 gh repo clone getsentry/junior",
-      'arguments {"repo":"getsentry/junior"}',
+      'github_cloneRepository with {"repo":"getsentry/junior"}',
     ],
     [
       "gh repo clone https://github.com/getsentry/junior repos/junior",
-      'arguments {"repo":"getsentry/junior"}',
+      'github_cloneRepository with {"repo":"getsentry/junior"}',
     ],
     [
       "gh repo fork getsentry/junior --clone",
-      'arguments {"repo":"getsentry/junior"}',
+      'github_cloneRepository with {"repo":"getsentry/junior"}',
     ],
-    ["gh repo clone junior", 'arguments {"repo":"owner/name"}'],
+    [
+      "gh repo clone junior",
+      'github_cloneRepository with {"repo":"owner/name"}',
+    ],
     ["git clone /vercel/sandbox/repos/junior /tmp/junior", undefined],
     ["git clone https://example.com/github.com/getsentry/junior", undefined],
     ["git fetch origin main", undefined],
@@ -4872,7 +4875,7 @@ via **Pat Requester**.
     [
       "names github_cloneRepository inside another Workspace",
       async () => ({ name: "sentry" }),
-      'Call executeTool with tool_name "github_cloneRepository" and arguments {"repo":"getsentry/junior"}.',
+      'Call github_cloneRepository with {"repo":"getsentry/junior"}.',
     ],
   ])(
     "redirects a bash clone of a Workspace repository: %s",
@@ -4927,7 +4930,7 @@ via **Pat Requester**.
     await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
 
     expect(before.blocked?.message).toContain(
-      'Call executeTool with tool_name "github_cloneRepository" and arguments {"repo":"getsentry/junior"}',
+      'Call github_cloneRepository with {"repo":"getsentry/junior"}',
     );
   });
 

@@ -244,6 +244,7 @@ export const gitHubGetPullRequestTool = definePluginTool({
   },
   description:
     "Get a GitHub pull request with its required checks, merge state, and related conversations. Use this when an existing PR may need event monitoring; the result includes a subscribable hint when GitHub webhooks are configured.",
+  exposure: "direct",
   inputSchema,
   outputSchema,
   async execute(
