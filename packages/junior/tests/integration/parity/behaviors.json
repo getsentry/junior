@@ -12201,7 +12201,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-tools.test.ts",
-        "line": 222,
+        "line": 220,
         "name": "lists each installed skill in the skill input of createAutomation",
         "path": "switchable"
       }
@@ -15301,14 +15301,14 @@
     "id": "tools-guardian:execute-tool-bad-arguments",
     "domain": "tools-guardian",
     "area": "tool-catalog",
-    "behavior": "executeTool arguments that do not match the catalog tool's schema, or that are not an object, fail with a tool input error that names the bad path; the tool does not run.",
+    "behavior": "executeTool or Code Mode script arguments that do not match the tool's schema fail with a tool input error that names the bad path and the tool's expected arguments; executeTool arguments that are not an object fail too. The tool does not run.",
     "sources": [
       "packages/junior/src/chat/tool-support/catalog-tool-call.ts:prepareCatalogToolCall",
       "packages/junior/src/chat/tool-support/dispatcher-envelope.ts:nestedArgumentsErrorMap"
     ],
-    "entryPoints": ["executeTool"],
+    "entryPoints": ["executeTool", "codemode"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool arguments that miss the catalog tool's schema, or that are not an object, fail with main's tool input error. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments. Parity case: parity/tool-catalog.test.ts:74, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool and Code Mode script arguments that miss the tool's schema fail with main's tool input error and the tool's expected arguments, and that executeTool arguments that are not an object fail. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments. Parity case: parity/tool-catalog.test.ts:74, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:execute-tool-runs-catalog",
