@@ -1,0 +1,238 @@
+/**
+ * The git and pnpm steps that the artifact tools run in a checkout of the
+ * artifacts repository, so the agent spends its Turn on the content.
+ */
+import type { SandboxCommandResult } from "@/chat/sandbox/workspace";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import {
+  artifactBranch,
+  GIT_TIMEOUT_MS,
+  type ArtifactToolArgs,
+} from "./tool-support";
+
+/** Timeout of `pnpm install`, a commit with its hooks, or a push. */
+export const LONG_COMMAND_TIMEOUT_MS = 5 * 60_000;
+// Long logs keep their end, where the error is.
+const MAX_LOG_CHARS = 4_000;
+
+type Workspace = ArtifactToolArgs["workspace"];
+
+/** The end of a command's output, where its error is. */
+export function logTail(result: SandboxCommandResult): string {
+  return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
+}
+
+function git(
+  workspace: Workspace,
+  cwd: string,
+  args: string[],
+  timeoutMs = GIT_TIMEOUT_MS,
+) {
+  return workspace.runCommand({ args, cmd: "git", cwd, timeoutMs });
+}
+
+/** Whether the checkout has changes that are not committed. */
+export async function hasUncommittedChanges(
+  workspace: Workspace,
+  cwd: string,
+): Promise<boolean> {
+  const status = await git(workspace, cwd, ["status", "--porcelain"]);
+  return status.exitCode !== 0 || status.stdout.trim() !== "";
+}
+
+/** The checked-out branch, or an empty string when HEAD is detached. */
+export async function currentBranch(
+  workspace: Workspace,
+  cwd: string,
+): Promise<string> {
+  const head = await git(workspace, cwd, ["branch", "--show-current"]);
+  return head.stdout.trim();
+}
+
+/** Fetch origin, and return the remote-tracking ref of its default branch. */
+async function fetchOrigin(workspace: Workspace, cwd: string) {
+  const fetched = await git(workspace, cwd, ["fetch", "--quiet", "origin"]);
+  if (fetched.exitCode !== 0) {
+    throw new ToolInputError(
+      `git fetch origin failed in ${cwd}. Call this tool again.\n${logTail(fetched)}`,
+      { reason: "artifact_fetch_failed" },
+    );
+  }
+  const readHead = () =>
+    git(workspace, cwd, [
+      "symbolic-ref",
+      "--short",
+      "refs/remotes/origin/HEAD",
+    ]);
+  let head = await readHead();
+  if (head.exitCode !== 0) {
+    // A clone made without a checkout has no origin/HEAD yet.
+    await git(workspace, cwd, ["remote", "set-head", "origin", "--auto"]);
+    head = await readHead();
+  }
+  if (head.exitCode !== 0) {
+    throw new ToolInputError(
+      `Could not find the default branch of origin in ${cwd}. Clone the artifacts repository again, and call this tool from there.`,
+      { reason: "artifact_default_branch_missing" },
+    );
+  }
+  return head.stdout.trim();
+}
+
+/** Branch the artifact from origin's default branch, and check it out. */
+export async function createArtifactBranch(
+  workspace: Workspace,
+  cwd: string,
+  slug: string,
+): Promise<void> {
+  const base = await fetchOrigin(workspace, cwd);
+  const branch = artifactBranch(slug);
+  const created = await git(workspace, cwd, [
+    "switch",
+    "--quiet",
+    "--no-track",
+    "--create",
+    branch,
+    base,
+  ]);
+  if (created.exitCode !== 0) {
+    throw new ToolInputError(
+      `Could not create ${branch} from ${base} in ${cwd}.\n${logTail(created)}`,
+      { reason: "artifact_branch_failed" },
+    );
+  }
+}
+
+async function merge(
+  workspace: Workspace,
+  cwd: string,
+  ref: string,
+  branch: string,
+) {
+  const merged = await git(workspace, cwd, ["merge", "--no-edit", ref]);
+  if (merged.exitCode === 0) return;
+  const unmerged = await git(workspace, cwd, [
+    "diff",
+    "--name-only",
+    "--diff-filter=U",
+  ]);
+  await git(workspace, cwd, ["merge", "--abort"]);
+  const conflicts = unmerged.stdout.trim();
+  throw new ToolInputError(
+    conflicts
+      ? `Merging ${ref} into ${branch} conflicts in:\n${conflicts}\nRun \`git merge ${ref}\` in ${cwd}, resolve the conflicts so both sides stay, commit, and call this tool again.`
+      : `git merge ${ref} failed in ${cwd}.\n${logTail(merged)}`,
+    {
+      reason: conflicts ? "artifact_merge_conflict" : "artifact_merge_failed",
+    },
+  );
+}
+
+/**
+ * Check out the artifact's branch, and merge into it the commits that others
+ * pushed to it and the latest default branch. Merge, not rebase: a published
+ * branch must never need a force push. Throws a repairable error when the
+ * checkout has changes on another branch.
+ */
+export async function updateArtifactBranch(
+  workspace: Workspace,
+  cwd: string,
+  slug: string,
+): Promise<void> {
+  const branch = artifactBranch(slug);
+  const current = await currentBranch(workspace, cwd);
+  if (await hasUncommittedChanges(workspace, cwd)) {
+    if (current === branch) return;
+    throw new ToolInputError(
+      `${cwd} has uncommitted changes on ${current || "a detached HEAD"}. Commit or stash them, then call this tool again.`,
+      { reason: "artifact_checkout_dirty" },
+    );
+  }
+  const base = await fetchOrigin(workspace, cwd);
+  if (current !== branch) {
+    // Makes the branch from origin's copy when the checkout has none.
+    const switched = await git(workspace, cwd, ["switch", "--quiet", branch]);
+    if (switched.exitCode !== 0) {
+      throw new ToolInputError(
+        `${branch} is neither in ${cwd} nor on origin. Check that the slug is right; an artifact that was never pushed is lost with its sandbox.`,
+        { reason: "artifact_branch_missing" },
+      );
+    }
+  }
+  const pushed = await git(workspace, cwd, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `refs/remotes/origin/${branch}`,
+  ]);
+  if (pushed.exitCode === 0) {
+    await merge(workspace, cwd, `origin/${branch}`, branch);
+  }
+  await merge(workspace, cwd, base, branch);
+}
+
+/** Install the checkout's dependencies, as its lockfile pins them. */
+export async function installDependencies(
+  workspace: Workspace,
+  cwd: string,
+): Promise<void> {
+  const installed = await workspace.runCommand({
+    args: ["install", "--frozen-lockfile"],
+    cmd: "pnpm",
+    cwd,
+    timeoutMs: LONG_COMMAND_TIMEOUT_MS,
+  });
+  if (installed.exitCode !== 0) {
+    throw new ToolInputError(
+      `pnpm install failed in ${cwd}. After a dependency change, run \`pnpm install\` and commit pnpm-lock.yaml, then call this tool again.\n${logTail(installed)}`,
+      { reason: "artifact_install_failed" },
+    );
+  }
+}
+
+/** Commit every change in the checkout, when it has any. */
+export async function commitChanges(
+  workspace: Workspace,
+  cwd: string,
+  message: string,
+): Promise<void> {
+  if (!(await hasUncommittedChanges(workspace, cwd))) return;
+  const added = await git(workspace, cwd, ["add", "--all"]);
+  // The repository's commit hook checks the staged files.
+  const committed =
+    added.exitCode === 0
+      ? await git(
+          workspace,
+          cwd,
+          ["commit", "--quiet", "--message", message],
+          LONG_COMMAND_TIMEOUT_MS,
+        )
+      : added;
+  if (committed.exitCode !== 0) {
+    throw new ToolInputError(
+      `git commit failed in ${cwd}. Fix what it reports, then call this tool again.\n${logTail(committed)}`,
+      { reason: "artifact_commit_failed" },
+    );
+  }
+}
+
+/** Push HEAD to the artifact's branch on origin, with the push hook. */
+export async function pushArtifactBranch(
+  workspace: Workspace,
+  cwd: string,
+  slug: string,
+): Promise<void> {
+  const branch = artifactBranch(slug);
+  const pushed = await git(
+    workspace,
+    cwd,
+    ["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`],
+    LONG_COMMAND_TIMEOUT_MS,
+  );
+  if (pushed.exitCode !== 0) {
+    throw new ToolInputError(
+      `git push to ${branch} failed. Fix what it reports, then call this tool again.\n${logTail(pushed)}`,
+      { reason: "artifact_push_failed" },
+    );
+  }
+}
