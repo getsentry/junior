@@ -380,23 +380,19 @@ function renderRuleSection(
   );
 }
 
-function buildJobSection(
+function buildJobSections(
   mode: RuleSet,
   attributes?: SectionAttributes,
-): string {
+): string[] {
   if (mode === "automation_run") {
-    return renderRuleSection(
-      "automation-run",
-      AUTOMATION_RUN_RULES,
-      attributes,
-    );
+    return [
+      renderRuleSection("automation-run", AUTOMATION_RUN_RULES, attributes),
+    ];
   }
   if (mode === "child_agent") {
-    return renderRuleSection(
-      "child-agent-run",
-      CHILD_AGENT_RUN_RULES,
-      attributes,
-    );
+    return [
+      renderRuleSection("child-agent-run", CHILD_AGENT_RUN_RULES, attributes),
+    ];
   }
   const taskExecution = renderRuleSection(
     "task-execution",
@@ -404,31 +400,28 @@ function buildJobSection(
     attributes,
   );
   if (mode === "lead") {
-    return [
-      taskExecution,
-      renderRuleSection("lead", LEAD_RULES, attributes),
-    ].join("\n\n");
+    return [taskExecution, renderRuleSection("lead", LEAD_RULES, attributes)];
   }
-  return taskExecution;
+  return [taskExecution];
 }
 
-function buildWorkingPrinciplesSection(mode: PromptMode): string {
+function buildWorkingPrinciplesSections(mode: PromptMode): string[] {
   const routing = SENDER_ROUTING[mode];
   return [
     ...(routing ? [renderRuleSection(...routing)] : []),
-    ...MODE_RULE_SETS[mode].map((set) =>
-      buildJobSection(set.rules, senderAttributes(set)),
+    ...MODE_RULE_SETS[mode].flatMap((set) =>
+      buildJobSections(set.rules, senderAttributes(set)),
     ),
     renderRuleSection(
       "evidence",
       mode === "lead" ? LEAD_EVIDENCE_RULES : EVIDENCE_RULES,
     ),
-  ].join("\n\n");
+  ];
 }
 
 // The trust lines that every rule set of the mode has go in one section with
 // no `for`, after the sections with the lines of one sender.
-function buildContextTrustSection(mode: PromptMode): string {
+function buildContextTrustSections(mode: PromptMode): string[] {
   const sets = MODE_RULE_SETS[mode];
   const shared = RULE_SET_TRUST_RULES[sets[0]!.rules].filter((line) =>
     sets.every((set) => RULE_SET_TRUST_RULES[set.rules].includes(line)),
@@ -443,14 +436,14 @@ function buildContextTrustSection(mode: PromptMode): string {
         : [];
     }),
     renderRuleSection("context-trust", [...shared, ...CONTEXT_TRUST_RULES]),
-  ].join("\n\n");
+  ];
 }
 
-function buildToolsSection(): string {
+function buildToolsSections(): string[] {
   return [
     renderRuleSection("tool-policy", TOOL_POLICY_RULES),
     renderRuleSection("skill-policy", SKILL_POLICY_RULES),
-  ].join("\n\n");
+  ];
 }
 
 function buildCommunicationSections(
@@ -494,15 +487,13 @@ function buildCommunicationSections(
   ];
 }
 
-function buildCommunicationSection(
+function buildModeCommunicationSections(
   platform: Platform,
   mode: PromptMode,
-): string {
-  return MODE_RULE_SETS[mode]
-    .flatMap((set) =>
-      buildCommunicationSections(platform, set.rules, senderAttributes(set)),
-    )
-    .join("\n\n");
+): string[] {
+  return MODE_RULE_SETS[mode].flatMap((set) =>
+    buildCommunicationSections(platform, set.rules, senderAttributes(set)),
+  );
 }
 
 /** Block 6 `<output>` lines for Slack formatting. */
@@ -559,16 +550,77 @@ function buildOutputSection(
   ]);
 }
 
-/** Return the core rule blocks 2 to 6 for one platform and Prompt mode. */
-export function buildRuleBlocks(
+/** Return the sections of core rule blocks 2 to 6, in prompt order. */
+export function buildRuleSections(
   platform: Platform,
   mode: PromptMode,
 ): string[] {
   return [
-    buildWorkingPrinciplesSection(mode),
-    buildContextTrustSection(mode),
+    ...buildWorkingPrinciplesSections(mode),
+    ...buildContextTrustSections(mode),
     renderRuleSection("safety", SAFETY_RULES),
-    buildToolsSection(),
-    buildCommunicationSection(platform, mode),
+    ...buildToolsSections(),
+    ...buildModeCommunicationSections(platform, mode),
   ];
+}
+
+// The rule sections by tag. A tag that two senders have holds both.
+function ruleSectionsByTag(
+  platform: Platform,
+  mode: PromptMode,
+): Record<string, string> {
+  const byTag: Record<string, string> = {};
+  for (const section of buildRuleSections(platform, mode)) {
+    const tag = /^<([\w-]+)/.exec(section)![1]!;
+    byTag[tag] = byTag[tag] ? `${byTag[tag]}\n\n${section}` : section;
+  }
+  return byTag;
+}
+
+// The Prompt mode that holds only one rule set. No fork runs an Automation's
+// own rules, so `automation_run` has no mode of its own.
+const RULE_SET_MODE: Record<RuleSet, PromptMode> = {
+  conversation: "conversation",
+  child_agent: "child_agent",
+  automation_run: "automation",
+  lead: "lead",
+};
+
+/**
+ * The update that a fork's Turn makes to its source's system prompt, as
+ * pi-ai system prompt sections by tag: its own rule sections, and null for
+ * each source section that its rules lack. `base` holds the source's rule
+ * sections, so only the sections that differ are sent. When the source's
+ * mode has the Turn's own rule set, the Turn uses that set's sender.
+ */
+export function forkSystemPromptUpdate(args: {
+  sourceMode: PromptMode;
+  sourcePlatform: Platform;
+  own: { promptMode: PromptMode; sender?: TurnInputSender | undefined };
+}): {
+  sender?: TurnInputSender | undefined;
+  base: Record<string, string>;
+  sections: Record<string, string | null>;
+} {
+  const ownSets = MODE_RULE_SETS[args.own.promptMode];
+  const own = (
+    ownSets.find((set) => set.sender === args.own.sender) ?? ownSets[0]!
+  ).rules;
+  const match = MODE_RULE_SETS[args.sourceMode].find(
+    (set) => set.rules === own,
+  );
+  // A fork replies on the web or to its parent, so its rules are local.
+  const target = ruleSectionsByTag(
+    "local",
+    match ? args.sourceMode : RULE_SET_MODE[own],
+  );
+  const base = ruleSectionsByTag(args.sourcePlatform, args.sourceMode);
+  return {
+    sender: match?.sender,
+    base,
+    sections: {
+      ...Object.fromEntries(Object.keys(base).map((tag) => [tag, null])),
+      ...target,
+    },
+  };
 }

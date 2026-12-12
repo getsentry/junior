@@ -235,7 +235,7 @@ interface ToolWiringArgs {
   conversationPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
-  /** From `loadForkPromptLocation`. */
+  /** From `loadForkSource`. */
   forkPromptLocation?: SlackLocation | undefined;
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];

@@ -123,6 +123,10 @@ describe.each(ENGINES)(
         expect(fixture.model.agentSessions()[forkIndex]).toBe(
           fixture.model.agentSessions()[0],
         );
+        // It replies on the web, so it updates its Slack system prompt.
+        expect(messageTexts(prompts[forkIndex]!).join()).toContain(
+          'Removed system prompt section "slack-actions".',
+        );
       });
     });
   },

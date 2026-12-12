@@ -219,6 +219,10 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       )!;
       expect(child.tools).toEqual(parent.tools);
       expect(child.system).toBe(parent.system);
+      // A later system message updates it to the child agent rules.
+      expect(texts.join()).toContain(
+        'Updated system prompt section "child-agent-run"',
+      );
       const calledTools = child.messages.flatMap((message) =>
         Array.isArray(message.content)
           ? message.content.flatMap((block) =>

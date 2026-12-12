@@ -14,8 +14,9 @@ import {
   renderSystemMessageUpdate,
   type SystemMessage,
 } from "@earendil-works/pi-ai";
-import type { Platform, SlackLocation } from "@sentry/junior-plugin-api";
-import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
+import type { Platform } from "@sentry/junior-plugin-api";
+import type { PromptMode } from "@/chat/system-prompt-rules";
+import type { TurnPrompt } from "@/threads/fork-prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { buildCapabilitySections, buildTurnContextPrompt } from "@/chat/prompt";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
@@ -675,8 +676,6 @@ export async function assemblePrompt(
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
     bot: BotNames;
-    /** From `loadForkPromptLocation`: the Turn gets Slack's system prompt. */
-    forkPromptLocation?: SlackLocation | undefined;
     currentActor?: Actor | undefined;
     availableSkills: SkillMetadata[];
     configurationValues: Record<string, unknown>;
@@ -688,10 +687,8 @@ export async function assemblePrompt(
     existingTurnMessages: PiMessage[];
     priorPiMessages?: PiMessage[] | undefined;
     promptSaved: boolean;
-    /** From `turnBehavior`. */
-    promptMode: PromptMode;
-    /** From `turnBehavior`. */
-    sender?: TurnInputSender | undefined;
+    /** From `turnPrompt`. */
+    prompt: TurnPrompt;
     /** AGENTS.md read from the sandbox when this slice started. */
     repositoryInstructions?: RepositoryInstructions | undefined;
     resumedFromSessionRecord: boolean;
@@ -736,13 +733,12 @@ export async function assemblePrompt(
     shouldPromptAgent &&
     !replayedPrompt &&
     !hasRuntimeTurnContext(promptHistoryMessages);
-  const platform = args.forkPromptLocation
-    ? "slack"
-    : promptPlatform(args.run, args.promptMode);
+  const platform =
+    args.prompt.platform ?? promptPlatform(args.run, args.prompt.promptMode);
   const baseInstructions = await buildDeploymentSystemPrompt(
     app,
     platform,
-    args.promptMode,
+    args.prompt.promptMode,
     args.bot,
   );
   // A replayed or checkpointed prompt already holds the context of this Turn,
@@ -760,15 +756,18 @@ export async function assemblePrompt(
   const sectionsMessage = loadsTurnContext
     ? systemSectionsUpdate(
         promptHistoryMessages,
-        buildCapabilitySections({
-          availableSkills: args.availableSkills,
-          activeMcpCatalogs: args.activeMcpCatalogs,
-          scriptTools: args.scriptTools,
-          toolGuidance: args.toolGuidance,
-          workspaces: workspaces ?? [],
-          repliesOnWeb: Boolean(args.forkPromptLocation),
-        }),
+        {
+          ...buildCapabilitySections({
+            availableSkills: args.availableSkills,
+            activeMcpCatalogs: args.activeMcpCatalogs,
+            scriptTools: args.scriptTools,
+            toolGuidance: args.toolGuidance,
+            workspaces: workspaces ?? [],
+          }),
+          ...args.prompt.sections,
+        },
         trimmedPrompt.promptTimestamp ?? Date.now(),
+        args.prompt.baseSections,
       )
     : undefined;
   // It returns nothing when no section has news for this Turn.
@@ -778,7 +777,7 @@ export async function assemblePrompt(
         conversationNotes,
         includeSessionContext: needsBootstrapContextForPrompt,
         pluginPromptContributions: pluginUserPromptContributions,
-        ...(args.sender ? { turnInput: args.sender } : undefined),
+        ...(args.prompt.sender ? { turnInput: args.prompt.sender } : undefined),
         userCustomization,
         runtime: {
           conversationId: args.spanContext.conversationId,

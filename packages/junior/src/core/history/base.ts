@@ -257,6 +257,31 @@ export async function loadModelSession(
 }
 
 /**
+ * The Conversation that a fork was forked from, through any fork of a fork,
+ * or undefined for a Conversation with no History base. Unlike
+ * `loadModelSession`, it reads the base of every History version, so a fork
+ * keeps its source after compaction.
+ */
+export async function loadForkSourceId(
+  executor: JuniorSqlDatabase,
+  conversationId: string,
+): Promise<string | undefined> {
+  const e = juniorThreadEvents;
+  const [baseRow] = await executor
+    .db()
+    .select()
+    .from(e)
+    .where(
+      and(eq(e.conversationId, conversationId), eq(e.type, HISTORY_BASE_TYPE)),
+    )
+    .orderBy(asc(e.seq))
+    .limit(1);
+  return baseRow
+    ? await historyBaseSession(executor, historyBaseFromRow(baseRow))
+    : undefined;
+}
+
+/**
  * Find the source row that a Conversation's History base stands for at
  * `seq`, of any History version of the source through the base. The model
  * of a fork reads these rows as its own, such as a cleared tool result that
