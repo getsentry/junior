@@ -658,11 +658,11 @@ export function githubPlugin(
       workspacePrepare: prepareWorkspace,
       sandboxPrepare: prepareSandboxGit,
       async beforeToolExecute(ctx) {
-        if (ctx.tool.name !== "bash") {
+        if (!ctx.tool.runsCommands) {
           return;
         }
         const command = ctx.tool.input["command"];
-        if (typeof command === "string") {
+        if (ctx.tool.name === "bash" && typeof command === "string") {
           const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
           if (cloneRedirect) {
             ctx.decision.redirect(cloneRedirect, {

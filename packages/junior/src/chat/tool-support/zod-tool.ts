@@ -20,6 +20,7 @@ type ZodToolDefinitionBase<TInputSchema extends ZodTypeAny> = Pick<
   | "promptSnippet"
   | "promptGuidelines"
   | "executionMode"
+  | "runsCommands"
 > & {
   describeProposal?(input: z.output<TInputSchema>): string;
   guardian?(

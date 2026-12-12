@@ -190,6 +190,8 @@ interface ToolCallTarget {
 /** A tool call after checks and plugin hooks, ready for action review. */
 interface PreparedToolCall {
   action: ToolAction;
+  /** Env that plugin hooks set for the call's Sandbox commands. */
+  commandEnv: Record<string, string>;
   /** Tool input with hook-injected env. Execution only; review never sees it. */
   executionInput: Record<string, unknown>;
 }
@@ -279,6 +281,7 @@ export function createToolPipeline(
       ? await agentHooks.beforeToolExecute({
           name: toolName,
           input: params,
+          ...(toolDef.runsCommands ? { runsCommands: true } : undefined),
         })
       : { input: params, env: {} };
     const toolInput = beforeTool.input;
@@ -286,6 +289,7 @@ export function createToolPipeline(
     await onToolCall?.(toolCallId, toolName, toolInput);
     return {
       action: { toolCallId, toolName, tool: toolDef, input: toolInput },
+      commandEnv: beforeTool.env,
       executionInput,
     };
   };
@@ -296,7 +300,7 @@ export function createToolPipeline(
     setSpanAttributes: SetSpanAttributes;
   }) => {
     const { prepared, review, signal, setSpanAttributes } = args;
-    const { executionInput } = prepared;
+    const { commandEnv, executionInput } = prepared;
     const {
       toolCallId,
       toolName,
@@ -326,6 +330,7 @@ export function createToolPipeline(
               ...(signal ? { signal } : undefined),
               conversationPrivacy: effectiveConversationPrivacy,
               toolCallId,
+              ...(toolDef.runsCommands ? { commandEnv } : undefined),
             }),
           ),
       signal,

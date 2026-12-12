@@ -65,6 +65,11 @@ export interface ToolExecuteOptions {
   signal?: AbortSignal;
   conversationPrivacy?: ThreadPrivacy;
   toolCallId?: string;
+  /**
+   * Env that plugin hooks set for the Sandbox commands of this call, such as
+   * a git identity. Only tools with `runsCommands` get it.
+   */
+  commandEnv?: Record<string, string>;
 }
 
 interface BaseToolDefinition<
@@ -178,6 +183,11 @@ export interface AnyToolDefinition extends ToolApprovalMetadata {
    * removed in a future major version.
    */
   promptGuidelines?: string[];
+  /**
+   * The tool runs commands in the Sandbox, such as git. Plugin hooks see it
+   * and can set env for those commands (`ToolExecuteOptions.commandEnv`).
+   */
+  runsCommands?: true;
   executionMode?: ToolExecutionMode;
   execute?(
     input: unknown,

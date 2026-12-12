@@ -9,6 +9,7 @@ export const bashToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
+  runsCommands: true,
   // No approvalMode: Guardian reviews it through `ALWAYS_REVIEWED_TOOLS`.
   // The Sandbox runs one command at a time (`takeBashTurn`).
   description:

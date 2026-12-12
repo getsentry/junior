@@ -38,6 +38,8 @@ import { getRegistrations } from "./registry";
 export interface ToolHookInput {
   input: Record<string, unknown>;
   name: string;
+  /** The tool runs Sandbox commands; see `AnyToolDefinition.runsCommands`. */
+  runsCommands?: boolean;
 }
 
 export interface ToolHookResult {
@@ -353,6 +355,7 @@ export function createPluginHookRunner(
               tool: {
                 name: tool.name,
                 input: nextInput,
+                runsCommands: tool.runsCommands === true,
               },
               users: {
                 resolveActor: async () =>

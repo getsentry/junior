@@ -16,6 +16,7 @@ import {
   pushArtifactBranch,
   runArtifactStep,
   updateArtifactBranch,
+  withCommandEnv,
 } from "../checkout";
 import { publishArtifactVersion, readPublishedCommit } from "../store";
 import {
@@ -56,13 +57,6 @@ function stalePublish(branch: string) {
 export function createPublishArtifactTool(
   args: ArtifactToolArgs & { storage: Pick<AttachmentStorage, "put"> },
 ) {
-  const { workspace } = args;
-  const run = (
-    cwd: string,
-    cmd: string,
-    cmdArgs: string[],
-    timeoutMs: number,
-  ) => workspace.runCommand({ args: cmdArgs, cmd, cwd, timeoutMs });
   return zodTool({
     exposure: "deferred",
     source: ARTIFACTS_TOOL_SOURCE,
@@ -73,6 +67,8 @@ export function createPublishArtifactTool(
       readOnlyHint: false,
     },
     approvalMode: "review",
+    // Commits and merges, so it needs the git identity that plugins set.
+    runsCommands: true,
     description:
       "Commit the changes in an artifact's checkout, merge in the latest default branch and commits pushed by others, run the repository's publish checks, push the artifact's branch, build it, and serve that build at the artifact's URL. A failed step stops the publish and returns its output. Returns the URL and the commit it serves.",
     // Anyone who can sign in to the dashboard can open the URL.
@@ -98,7 +94,14 @@ export function createPublishArtifactTool(
       })
       .strict(),
     outputSchema,
-    async execute({ message, slug, path: checkoutPath }) {
+    async execute({ message, slug, path: checkoutPath }, { commandEnv }) {
+      const workspace = withCommandEnv(args.workspace, commandEnv);
+      const run = (
+        cwd: string,
+        cmd: string,
+        cmdArgs: string[],
+        timeoutMs: number,
+      ) => workspace.runCommand({ args: cmdArgs, cmd, cwd, timeoutMs });
       await requireArtifact(args.app.sql, slug);
       const cwd = normalizeSandboxPath(checkoutPath);
       const branch = artifactBranch(slug);
