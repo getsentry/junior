@@ -9,7 +9,7 @@ import {
 import { eventCatalogEntry } from "@/chat/events/catalog";
 import { createWatch, listWatches, turnEvents } from "@/chat/events/store";
 import type { WatchCreator } from "@/chat/events/watch-creator";
-import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { deliveredQuietEvents, isChildAgent } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
 /**
@@ -84,10 +84,15 @@ export function createPluginWatches(
       });
       // Quiet Events never wake the Conversation, so the agent does not
       // count on them. It can still watch them with watchEvents.
+      const quiet = deliveredQuietEvents(
+        subscription,
+        registration.events,
+        await isChildAgent(app, conversationId),
+      );
       return {
-        events: (await receivesQuietEvents(app, conversationId))
-          ? turnEvents(subscription)
-          : subscription.events,
+        events: subscription.events.filter(
+          (eventType) => !quiet.includes(eventType),
+        ),
         id: subscription.id,
       };
     },

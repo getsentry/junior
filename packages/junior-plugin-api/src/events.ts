@@ -490,6 +490,13 @@ export const pluginEventDeclarationSchema = z
      * such as "When getsentry/junior#12 is merged".
      */
     phrase: z.string().trim().min(1).max(80).optional(),
+    /**
+     * An Event of this type ends its resource, such as a merge
+     * (`EventInput.terminal`). A child agent's Watch that lists it in
+     * `quietEvents` still starts a Turn for it, so the parent hears. Set it
+     * on each such event type that a Watch can list as quiet.
+     */
+    terminal: z.boolean().optional(),
   })
   .strict();
 
