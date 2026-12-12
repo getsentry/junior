@@ -899,13 +899,15 @@ export async function createEngineFixture({
     /** Junior's Slack posts wait while `send` runs and the route runs. */
     postsWait: holds.posts,
     /**
-     * Read or delete a path of the latest Sandbox, count the Sandboxes made
-     * and the sessions stopped, and fail the next Sandbox that is made.
+     * Read or delete a path of the latest Sandbox, count the Sandboxes made,
+     * resumed, and the sessions stopped, and fail the next Sandbox that is
+     * made.
      */
     sandbox: {
       readFile: sandbox.readFile,
       removePath: sandbox.removePath,
       created: sandbox.created,
+      resumed: sandbox.resumed,
       failNextCreate: sandbox.failNextCreate,
       stopped: sandbox.stopped,
     },
