@@ -278,6 +278,87 @@ describe("event tools", () => {
     await expect(storedWatches()).resolves.toEqual([]);
   });
 
+  it("skips events that another watched event covers and says so", async () => {
+    const tool = createWatchEventsTool(toolContext(), {
+      github: eventCatalogEntry({
+        resourceTypes: [
+          {
+            type: "pull_request",
+            supportedEvents: [
+              "pull_request.checks.completed",
+              "pull_request.checks.passed",
+              "pull_request.checks.recovered",
+            ],
+          },
+        ],
+        events: {
+          "pull_request.checks.completed": { reach: "resource" },
+          "pull_request.checks.passed": {
+            reach: "resource",
+            coveredBy: ["pull_request.checks.completed"],
+          },
+          "pull_request.checks.recovered": {
+            reach: "resource",
+            coveredBy: [
+              "pull_request.checks.passed",
+              "pull_request.checks.completed",
+            ],
+          },
+        },
+      }),
+    });
+    const watch = (events: string[], identifier: string) =>
+      tool.execute!(
+        {
+          identifier,
+          namespace: "github",
+          resource_type: "pull_request",
+          label: `GitHub PR ${identifier}`,
+          events,
+          intent: "Report when CI finishes.",
+        },
+        {},
+      );
+
+    const both = await watch(
+      [
+        "pull_request.checks.passed",
+        "pull_request.checks.recovered",
+        "pull_request.checks.completed",
+      ],
+      "getsentry/junior#1",
+    );
+    const passed = await watch(
+      ["pull_request.checks.passed", "pull_request.checks.recovered"],
+      "getsentry/junior#2",
+    );
+    const recovered = await watch(
+      ["pull_request.checks.recovered"],
+      "getsentry/junior#3",
+    );
+
+    expect(both).toMatchObject({
+      events: ["pull_request.checks.completed"],
+      note: "Not watched: pull_request.checks.passed (pull_request.checks.completed covers it), pull_request.checks.recovered (pull_request.checks.completed covers it).",
+    });
+    expect(passed).toMatchObject({
+      events: ["pull_request.checks.passed"],
+      note: "Not watched: pull_request.checks.recovered (pull_request.checks.passed covers it).",
+    });
+    expect(recovered).toMatchObject({
+      events: ["pull_request.checks.recovered"],
+    });
+    expect(recovered).not.toHaveProperty("note");
+    const stored = await storedWatches();
+    expect(
+      Object.fromEntries(stored.map((row) => [row.identifier, row.events])),
+    ).toEqual({
+      "getsentry/junior#1": ["pull_request.checks.completed"],
+      "getsentry/junior#2": ["pull_request.checks.passed"],
+      "getsentry/junior#3": ["pull_request.checks.recovered"],
+    });
+  });
+
   it("rejects a watch duration over 30 days instead of shortening it", async () => {
     const tool = createWatchEventsTool(toolContext(), GITHUB_EVENTS);
 

@@ -41,6 +41,21 @@ const GITHUB_EVENT_PHRASES: Record<string, string> = {
 };
 
 /**
+ * `checks.completed` also fires when every suite passes, with the passing
+ * count. `checks.recovered` fires once for each passing suite, and the
+ * commit-wide events report the whole pull request, also after a fix.
+ */
+const GITHUB_CHECK_EVENT_COVERS: Partial<
+  Record<GitHubPullRequestEvent, GitHubPullRequestEvent[]>
+> = {
+  "pull_request.checks.passed": ["pull_request.checks.completed"],
+  "pull_request.checks.recovered": [
+    "pull_request.checks.passed",
+    "pull_request.checks.completed",
+  ],
+};
+
+/**
  * Declare the reach and guidance of every GitHub event.
  *
  * - Deployment events reach every repository. They carry status facts,
@@ -78,6 +93,8 @@ export function gitHubEventDeclarations(
     };
     const guidance = pullRequestGuidance[eventType];
     if (guidance) declaration.guidance = guidance;
+    const coveredBy = GITHUB_CHECK_EVENT_COVERS[eventType];
+    if (coveredBy) declaration.coveredBy = coveredBy;
     declarations[eventType] = declaration;
   }
   return declarations;
