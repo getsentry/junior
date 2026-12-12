@@ -15,6 +15,7 @@ struct RootView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var window: WindowModel
   @State private var inbox = InboxModel()
+  @State private var dictationHandoff = DictationHandoff()
   /// How open the drawer is while a finger drags it, from 0 to 1.
   @State private var drawerDrag: CGFloat?
   /// The corners of the screen, for the stack as it falls back and the drawer.
@@ -61,6 +62,7 @@ struct RootView: View {
     .onChange(of: app.dictationRequested, initial: true) { openDictationIfRequested() }
     .environment(window)
     .environment(inbox)
+    .environment(dictationHandoff)
   }
 
   /// Open the dictation sheet that Ask Junior asked for. It waits while the

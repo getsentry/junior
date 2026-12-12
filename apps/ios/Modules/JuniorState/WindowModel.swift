@@ -67,6 +67,12 @@ public final class WindowModel {
     changelogOpen = components.queryItems?.contains { $0.name == "changelog" } == true
   }
 
+  public func openConversation(_ id: String) {
+    place = .conversations
+    path = [.conversation(id)]
+    drawerOpen = false
+  }
+
   public func go(_ place: Place) {
     self.place = place
     path = []

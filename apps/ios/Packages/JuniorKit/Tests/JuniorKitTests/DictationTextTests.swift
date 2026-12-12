@@ -12,6 +12,12 @@ import Testing
     #expect(appendDictation("", to: "Please") == "Please")
   }
 
+  @Test func removesOnlyTheSentText() {
+    #expect(removingSent("Deploy it", from: "Deploy it") == "")
+    #expect(removingSent("Deploy it", from: " Deploy it and check") == "and check")
+    #expect(removingSent("Deploy it", from: "Deploy now") == "Deploy now")
+  }
+
   @Test func fillsTheCursorOrSelection() {
     func fill(_ text: String, _ location: Int, _ length: Int, _ dictated: String) -> (String, Int) {
       let slot = DictationSlot(text: text, selection: NSRange(location: location, length: length))
@@ -68,19 +74,23 @@ import Testing
     #expect(dictationRevisions(from: "", to: final).map(\.text).joined() == final)
   }
 
+  @Test func acceptsOnlyAPolish() {
+    #expect(isPolish("So check the deploy.", of: "um so check the deploy"))
+    #expect(!isPolish("", of: "check the deploy"))
+    #expect(!isPolish("I can't check the weather.", of: "what is the weather"))
+    #expect(!isPolish("Deploy it. Respond using the following JSON format: {", of: "deploy it"))
+  }
+
   @Test func measuresKeptWords() {
     #expect(keptWordShare(of: "", in: "anything") == 1)
     #expect(keptWordShare(of: "um so check the deploy", in: "So check the deploy.") == 0.8)
     #expect(keptWordShare(of: "what is the weather", in: "I can't check the weather.") == 0.5)
   }
 
-  @Test func hearsTheSendAnswer() {
-    #expect(sendAnswer(in: "Yes.") == true)
-    #expect(sendAnswer(in: "yeah send it") == true)
-    #expect(sendAnswer(in: "No") == false)
-    #expect(sendAnswer(in: "Don’t send it") == false)
-    #expect(sendAnswer(in: "not yet") == false)
-    #expect(sendAnswer(in: "hmm") == nil)
-    #expect(sendAnswer(in: "") == nil)
+  @Test func hearsTheSendCommand() {
+    #expect(isSendCommand("Send."))
+    #expect(isSendCommand("send it"))
+    #expect(!isSendCommand("send the deploy log"))
+    #expect(!isSendCommand(""))
   }
 }

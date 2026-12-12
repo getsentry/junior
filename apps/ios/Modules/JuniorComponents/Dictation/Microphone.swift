@@ -17,17 +17,12 @@ final class Microphone: @unchecked Sendable {
   private var inputs: AsyncStream<AnalyzerInput>.Continuation?
 
   /// Starts the audio session for recording. Call it before `start`.
-  /// `speaks` also lets the app speak through the speaker, as `SendPrompt` does.
-  func activate(speaks: Bool = false) async throws {
+  func activate() async throws {
     try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
       Self.session.async {
         do {
           let session = AVAudioSession.sharedInstance()
-          if speaks {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-          } else {
-            try session.setCategory(.record, mode: .default)
-          }
+          try session.setCategory(.record, mode: .default)
           try session.setActive(true, options: .notifyOthersOnDeactivation)
           done.resume()
         } catch {

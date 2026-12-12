@@ -10,9 +10,9 @@ struct JuniorShortcuts: AppShortcutsProvider {
       shortTitle: "Ask Junior",
       systemImageName: "mic")
     AppShortcut(
-      intent: TellJuniorIntent(),
-      phrases: ["Tell \(.applicationName)", "Send \(.applicationName) a message"],
-      shortTitle: "Tell Junior",
+      intent: PromptJuniorIntent(),
+      phrases: ["Prompt \(.applicationName)", "Give \(.applicationName) a prompt"],
+      shortTitle: "Prompt Junior",
       systemImageName: "bubble.left")
   }
 }

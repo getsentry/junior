@@ -18,6 +18,14 @@ public final class AppModel {
   public var theme: ThemeChoice {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
   }
+  /// How many seconds without new words before dictation sends by itself.
+  public var sendCountdown: Int {
+    didSet { UserDefaults.standard.set(sendCountdown, forKey: "sendCountdown") }
+  }
+  /// Dictation sends the words heard when the countdown ends.
+  public var sendsAfterCountdown: Bool {
+    didSet { UserDefaults.standard.set(sendsAfterCountdown, forKey: "sendsAfterCountdown") }
+  }
 
   /// The server's version, such as `0.314.0`, and when the app last read it:
   /// from `initialize` at launch, then from each tool call's response, so a
@@ -82,6 +90,8 @@ public final class AppModel {
     self.client = Self.client(for: server, store: store, reportError: reportError, traceCall: traceCall)
     self.signedIn = store.load()?.server == server
     self.theme = launch.theme ?? ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
+    self.sendCountdown = defaults.object(forKey: "sendCountdown") as? Int ?? 3
+    self.sendsAfterCountdown = defaults.bool(forKey: "sendsAfterCountdown")
     self.fixedNow = launch.fixedNow
     self.changelogBadge = BundledChangelog.hasUnseen()
   }

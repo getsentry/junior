@@ -9,7 +9,9 @@ let dictationLog = Logger(subsystem: "io.sentry.junior", category: "dictation")
 /// Dictation into a composer, on the device. While the person speaks, the
 /// preview shows the settled words and the transcriber's current guess.
 /// When they stop, the final transcript is polished, and the composer
-/// reveals how it differs from the preview before it takes the text.
+/// reveals how it differs from the preview before it takes the text. A send
+/// while it listens, by Send, "send", or the end of `autoSendCountdown`,
+/// takes the words heard so far and keeps listening.
 @MainActor @Observable
 public final class Dictation {
   enum Phase: Equatable {
@@ -39,18 +41,25 @@ public final class Dictation {
   var typing = false
   /// Why the last dictation stopped, for the person.
   var error: String?
-  /// The person tapped Send, so the composer sends the final text.
+  /// The person tapped Send after recording ended, so the composer sends
+  /// the final text.
   private var sendsWhenDone = false
-  /// Stop listening after a pause in speech, as Ask Junior does.
-  var stopsOnPause = false
-  /// The last dictation stopped on a pause, not on a tap.
-  private(set) var stoppedOnPause = false
+  /// Words that Send cut while dictation listens, polished, for the
+  /// composer to send with `takeHeard()`.
+  private(set) var heardToSend: String?
+  /// A Send while listening is cutting and polishing its words.
+  private var sendingHeard = false
+  /// How many final results came in, so `settle()` sees a new one.
+  private var finals = 0
+  /// Seconds without new words before it sends the words heard by itself.
+  /// Nil when it sends only on a tap or on "send".
+  var autoSendAfter: TimeInterval?
   /// When the preview last changed.
-  private var lastHeard = ContinuousClock.now
+  private var lastHeard = Date()
 
   private var session: Task<Void, Never>?
   private var results: Task<Void, Never>?
-  private var pauseWatch: Task<Void, Never>?
+  private var countdownWatch: Task<Void, Never>?
   private var microphone: Microphone?
   private var analyzer: SpeechAnalyzer?
   private var locale = Locale.current
@@ -62,6 +71,15 @@ public final class Dictation {
   /// Whether the composer can send `text` with the words dictation heard.
   public func canSend(_ text: String) -> Bool {
     (isActive ? text + preview : text).contains { !$0.isWhitespace }
+  }
+
+  /// The countdown to the next send by itself, from the last new words.
+  /// Nil when nothing waits to send, or while the person types.
+  public var autoSendCountdown: ClosedRange<Date>? {
+    guard let autoSendAfter, phase == .listening, !typing, !sendingHeard,
+      preview.contains(where: { !$0.isWhitespace })
+    else { return nil }
+    return lastHeard...lastHeard.addingTimeInterval(autoSendAfter)
   }
 
   /// Words of `preview` that the transcriber will not change.
@@ -83,7 +101,6 @@ public final class Dictation {
   public func start() {
     guard phase == .idle else { return }
     error = nil
-    stoppedOnPause = false
     phase = .preparing(downloading: false)
     session = Task { await listen() }
   }
@@ -102,20 +119,28 @@ public final class Dictation {
     }
   }
 
-  /// Stops recording if it still runs, and sends the final text when the
-  /// composer takes it.
+  /// Sends what the person dictated. While it listens, it hands the words
+  /// heard so far to the composer and keeps listening, so the person can
+  /// dictate and send with no gap. After recording ended, the composer sends
+  /// the final text when it takes it.
   public func finishAndSend() {
     guard isActive else { return }
+    if phase == .listening { return sendHeard() }
     sendsWhenDone = true
     finish()
+  }
+
+  /// The words that the last Send cut, once. Nil when none wait.
+  func takeHeard() -> String? {
+    defer { heardToSend = nil }
+    return heardToSend
   }
 
   /// Drops the dictation and its text.
   func cancel() {
     session?.cancel()
     results?.cancel()
-    pauseWatch?.cancel()
-    stoppedOnPause = false
+    countdownWatch?.cancel()
     microphone?.stop()
     if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
     reset()
@@ -159,9 +184,9 @@ public final class Dictation {
       try Task.checkCancellation()
       locale = transcriber.locale
       phase = .listening
-      lastHeard = .now
+      lastHeard = Date()
       results = Task { await consume(transcriber) }
-      if stopsOnPause { pauseWatch = Task { await watchForPause() } }
+      countdownWatch = Task { await watchCountdown() }
     } catch is CancellationError {
     } catch {
       fail("Dictation stopped. Try again.", error)
@@ -184,8 +209,14 @@ public final class Dictation {
 
   private func apply(_ text: String, isFinal: Bool) {
     let before = preview
-    defer { if preview != before { lastHeard = .now } }
+    defer { if preview != before { lastHeard = Date() } }
     if isFinal {
+      finals += 1
+      // "Send" on its own is the command, not words to send.
+      if isSendCommand(text) {
+        tentative = ""
+        return sendHeard()
+      }
       heardSettled = appendDictation(text, to: heardSettled)
       tentative = ""
     } else {
@@ -193,15 +224,48 @@ public final class Dictation {
     }
   }
 
-  /// Finishes once the person has said something and then no new words come
-  /// for `pauseToStop`. Not while they type.
-  private func watchForPause() async {
+  /// Sends the words heard when `autoSendCountdown` ends.
+  private func watchCountdown() async {
     while phase == .listening {
-      do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-      guard phase == .listening, !typing, !preview.isEmpty, ContinuousClock.now - lastHeard >= pauseToStop
-      else { continue }
-      stoppedOnPause = true
-      finish()
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+      if let countdown = autoSendCountdown, Date() >= countdown.upperBound { sendHeard() }
+    }
+  }
+
+  /// Cuts the settled words after the last cut, polishes them, and puts
+  /// them in `heardToSend`. The words after them stay in the preview.
+  private func sendHeard() {
+    guard !sendingHeard else { return }
+    sendingHeard = true
+    Task {
+      defer { sendingHeard = false }
+      await settle()
+      guard phase == .listening else { return }
+      let heard = settled.trimmingCharacters(in: .whitespacesAndNewlines)
+      // A cut while typing can take guesses past the settled words.
+      cutWords = max(cutWords, wordCount(heardSettled))
+      let final = heard.isEmpty ? "" : await polish(heard, locale: locale)
+      // A cancel drops the words. A stop during the polish still sends them.
+      guard isActive else { return }
+      heardToSend = final
+    }
+  }
+
+  /// Makes the transcriber's current guess final, without the end of the
+  /// input, and waits up to a second for that result. Then the words that
+  /// Send cuts do not change after the cut.
+  private func settle() async {
+    guard !tentative.isEmpty, let analyzer else { return }
+    let before = finals
+    do {
+      try await analyzer.finalize(through: nil)
+    } catch {
+      dictationLog.error("Finalize failed: \(error.localizedDescription, privacy: .public)")
+      return
+    }
+    let deadline = ContinuousClock.now + .seconds(1)
+    while finals == before, phase == .listening, ContinuousClock.now < deadline {
+      try? await Task.sleep(for: .milliseconds(20))
     }
   }
 
@@ -241,17 +305,15 @@ public final class Dictation {
     level = 0
     revisions = []
     sendsWhenDone = false
+    heardToSend = nil
     typing = false
     session = nil
     results = nil
-    pauseWatch = nil
+    countdownWatch = nil
     microphone = nil
     analyzer = nil
   }
 }
-
-/// How long a pause in speech ends a dictation that `stopsOnPause`.
-private let pauseToStop = Duration.seconds(2)
 
 /// The best transcriber for the person's language on this device.
 /// `SpeechTranscriber` needs newer hardware; `DictationTranscriber` is the

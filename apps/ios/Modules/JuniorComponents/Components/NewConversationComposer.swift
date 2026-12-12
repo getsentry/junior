@@ -6,11 +6,13 @@ import SwiftUI
 /// Pasted and attached images show above the field and send with the
 /// message. `docked`
 /// puts it at the bottom of the screen, under the list. Ask Junior passes
-/// `listens`, to listen at once with Junior under the composer and stop on
-/// a pause, then ask aloud whether to send, and `onSent`, to leave after a
-/// send.
+/// `listens`, to listen at once with Junior under the composer, and
+/// `onSent`, to leave after a send. A send during dictation opens the new
+/// Conversation, where dictation goes on.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
+  @Environment(WindowModel.self) private var window
+  @Environment(DictationHandoff.self) private var handoff
   public var docked = true
   var listens = false
   var onSent: () -> Void = {}
@@ -28,7 +30,6 @@ public struct NewConversationComposer: View {
   @State private var idempotencyKey = UUID()
   @State private var focused = false
   @State private var dictation = Dictation()
-  @State private var sendPrompt = SendPrompt()
   @State private var size = ComposerSize.fitting
   @State private var fieldHeight: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,12 +63,6 @@ public struct NewConversationComposer: View {
   private var form: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
-      if sendPrompt.asking {
-        Text("Send it? Say yes or no.")
-          .type(.sm)
-          .foregroundStyle(Tokens.textMuted)
-          .padding(.horizontal, 4)
-      }
       ComposerSurface(focused: $focused, dictation: dictation) {
         if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
         HStack(alignment: .top, spacing: 0) {
@@ -87,8 +82,10 @@ public struct NewConversationComposer: View {
           VStack(spacing: 8) {
             ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
             DictationButton(dictation: dictation)
-            // During dictation, Send stops it and sends the final text.
-            SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
+            // During dictation, Send sends the words heard so far and keeps listening.
+            SendButton(enabled: canSend, countdown: dictation.autoSendCountdown) {
+              dictation.isActive ? dictation.finishAndSend() : send()
+            }
           }
           .padding(8)
         }
@@ -102,45 +99,36 @@ public struct NewConversationComposer: View {
       }
     }
     // Without focus, so no keyboard shows.
-    .onAppear {
-      guard listens else { return }
-      dictation.stopsOnPause = true
-      dictation.start()
-    }
-    // The text that a pause ended is in the field once dictation is idle.
-    .onChange(of: dictation.phase) { _, phase in
-      if phase != .idle { return sendPrompt.cancel() }
-      if dictation.stoppedOnPause, canSend { askToSend() }
-    }
-    // A tap in the text, to fix a word, is a no.
-    .onChange(of: focused) { _, focused in if focused { sendPrompt.cancel() } }
-    .onDisappear { sendPrompt.cancel() }
-  }
-
-  private func askToSend() {
-    Task {
-      if await sendPrompt.ask(), canSend { send() }
-    }
+    .onAppear { if listens { dictation.start() } }
+    .autoSends(dictation)
   }
 
   private func send() {
-    sendPrompt.cancel()
     let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let dictating = dictation.isActive
     sending = true
     error = nil
     Task {
       defer { sending = false }
       do {
-        // Stay on the list: the app does not stream the Turn, so the new
-        // Conversation would open on an empty transcript.
-        _ = try await app.startConversation(
+        let accepted = try await app.startConversation(
           message, files: ComposerImage.files(images), visibility: visibility, idempotencyKey: idempotencyKey)
-        text = ""
+        // Dictation can add words while the send runs.
+        text = removingSent(message, from: text)
         images = []
         size = .fitting
         idempotencyKey = UUID()
         focused = false
         onSent()
+        // After `onSent`, which can go to the list. Without dictation, the
+        // list stays, where the new Conversation shows.
+        // The dictation moves to the Conversation and keeps listening. This
+        // composer gets a new one, so leaving does not stop the microphone.
+        if dictating {
+          handoff.hand(dictation, to: accepted.conversationId)
+          dictation = Dictation()
+          window.openConversation(accepted.conversationId)
+        }
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }

@@ -3,8 +3,9 @@ import JuniorState
 import SwiftUI
 
 /// Start a Conversation by voice, as the Ask Junior App Intent asks: the home
-/// composer, which listens at once. Tap Send to stop and send, or tap the
-/// text or the mic to stop and fix a word first.
+/// composer, which listens at once. A send, by Send, "send", or the end of
+/// the countdown, goes on dictating in the new Conversation. Tap the text or
+/// the mic to stop and fix a word first.
 ///
 /// Shown in a full-screen cover, not a sheet: a sheet with the keyboard up
 /// goes to its largest detent, and animates only between detents it already
@@ -53,7 +54,8 @@ public struct DictationSheet: View {
         // A send that ends after you leave does not move the window.
         guard window.dictating else { return }
         window.dictating = false
-        // The list, as the home composer does: the Turn is not streamed.
+        // The list. The composer then opens the Conversation when it sent
+        // during dictation.
         window.go(.conversations)
       }
     }

@@ -4,8 +4,8 @@ import JuniorState
 import SwiftUI
 import UIKit
 
-/// Settings (`SettingsPage.tsx` General): the theme, done Conversations, and
-/// the Junior this app is signed in to.
+/// Settings (`SettingsPage.tsx` General): the theme, dictation, done
+/// Conversations, and the Junior this app is signed in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(\.splitColumn) private var column
@@ -13,6 +13,9 @@ public struct SettingsScreen: View {
   @State private var archiveResult: String?
   @State private var logsResult: String?
   @State private var debugMenu = false
+
+  /// The seconds without new words before dictation sends by itself.
+  private static let countdownRange = 1...15
 
   public init() {}
 
@@ -27,6 +30,37 @@ public struct SettingsScreen: View {
           ThemeRow(theme: $app.theme)
             .padding(.horizontal, 8)
             .panelCard(radius: 10)
+          card(
+            "Dictation",
+            description: app.sendsAfterCountdown
+              ? "After you stop speaking, Junior automatically sends the prompt."
+              : "While you dictate, say “send” to send."
+          ) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text(app.sendCountdown == 1 ? "Countdown: 1 second" : "Countdown: \(app.sendCountdown) seconds")
+                .type(.sm).foregroundStyle(Tokens.text)
+              Slider(
+                value: Binding(
+                  get: { Double(app.sendCountdown) },
+                  set: { app.sendCountdown = Int($0.rounded()) }),
+                in: Double(Self.countdownRange.lowerBound)...Double(Self.countdownRange.upperBound),
+                step: 1
+              )
+              .tint(Color.palette(.rose, 500))
+              .accessibilityLabel("Countdown")
+              .accessibilityValue(app.sendCountdown == 1 ? "1 second" : "\(app.sendCountdown) seconds")
+              .sensoryFeedback(.selection, trigger: app.sendCountdown)
+            }
+            Toggle(isOn: $app.sendsAfterCountdown) {
+              HStack {
+                Text("Send when the time ends").type(.sm).foregroundStyle(Tokens.text)
+                Spacer()
+                if app.sendsAfterCountdown {
+                  CountdownJunior(seconds: app.sendCountdown, range: Self.countdownRange)
+                }
+              }
+            }
+          }
           card(
             "Done conversations",
             description: "Archive your completed conversations now. Archive applies to everyone in them."
