@@ -4230,7 +4230,7 @@
     ],
     "note": "Main throws AssistantMessageDeliveryError from the message_end listener, so the agent asks the model nothing more; a refusal fails the Turn with delivery_failed and posts main's failure notice, and the undrained steer runs as a new Turn. Core records the refusal and its notice when the row fails (src/delivery/reply-failed.ts), and the host fails the Turn before its next step takes inputs (src/turn-steps/step-delivery.ts), so the steer is returned and placed in a new Turn; the compat labels write main's turn_failed delivery_failed, and no second notice is sent (src/turn-steps/failure-notice.ts getsFailureNotice). Intended difference, decided by the Lead: on a retryable failure, core retries delivering the same row, for up to five tries (src/delivery/deliver.ts), while the Turn goes on, and the Turn fails this way only once the row fails; main instead re-runs the step from its last safe boundary once (src/chat/agent/resume.ts:383-470), and fails on a second failure. Core does not re-run the step, because a re-run costs a model request and can repeat tool side effects.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. On a retryable mid-Turn send failure, core retries the same outbox row while the Turn goes on, and main re-runs the step. A re-run costs a model request and can repeat tool side effects."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "delivery:reply-input-during-final-reply",
@@ -4958,9 +4958,9 @@
         "path": "core-only"
       }
     ],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply (decided on delivery:slack-reply-retryable-failure-retried). Several Destinations: the intended difference above.",
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply (decided on delivery:slack-reply-retryable-failure-retried). Several Destinations: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another.",
     "coreFlag": "intended-difference",
-    "decision": "Pending sign-off by Thomas Jiang: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another. Keep core's?"
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "delivery:slack-reply-outbound-normalization",
@@ -9052,7 +9052,7 @@
     ],
     "note": "Main saves the prompt before the model call (src/chat/agent/index.ts:1432-1446), and a stop does not undo it. Core saves it in a lease-checked commit before the model call; a stop that lands before the save blocks it, and the input drops. The parity test checks on both engines that the next Turn gets the input of a Turn stopped during its model call. Intended difference (turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn): core aborts the stopped model request and its tools, while main finishes the step first.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. A stop during a model step aborts core's model request and the step's tools, and the step writes nothing. Main finishes the step and runs its tool calls after the stop. A stop must actually stop."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "model-prompt:failed-turn-note",
@@ -16106,7 +16106,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. After the sign-in, core replays the waited call with its auth gate's \"call this tool again to keep waiting\" result, and main replays the call's original result. The intended rows tools-guardian:mcp-auth-newer-request and tools-guardian:mcp-pending-provider-not-restored depend on it: the text tells the woken Turn to call the tool again and answer the newest request.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "The parity cases check on both engines that a sign-in parks the Turn, the approval resumes it with its context once, and the answer uses the provider's result; a grant revoked during a call parks it again. Intended difference: the resumed prompt replays the waited searchMcpTools call with main's original result on main, and with the auth gate's wait text on core (src/turn-steps/auth-gate.ts)."
   },
   {
@@ -18704,7 +18704,7 @@
     "mergedIds": ["turn-lifecycle:stop-ends-running-turn"],
     "note": "Covered on both engines in dashboard-stop.test.ts through the dashboard stop. MCP stopThread runs the same operation; ACP cancel is not exercised. Both engines end the Turn cancelled with no reply and no second model request, but they differ inside the step: core's lease check aborts the running model request and its tools (src/core/turn/lease-watch.ts:whileLeased), so the Turn has no tool rows; main finishes the step and runs its systemTime call after the stop, and only then sees the stop.",
     "coreFlag": "intended-difference",
-    "decision": "Decided 2026-12-07 (Lead): intended difference. A stop during a model step aborts core's model request and the step's tools, and the step writes nothing. Main finishes the step and runs its tool calls after the stop. A stop must actually stop."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "turn-lifecycle:dashboard-other-participant-waits",
@@ -19274,7 +19274,7 @@
     ],
     "coreFlag": "intended-difference",
     "proof": "main-only",
-    "decision": "Marked 2026-12-06 (Lead): intended difference. Core's sweep recovers the lost wake, so the person gets the Turn's reply and no error notice.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "Main's case drives main's old runtime. On the webhook path both engines recover a failed wake send with no notice (turn-lifecycle:heartbeat-requeues-stranded-input)."
   },
   {
@@ -19588,7 +19588,7 @@
     "proof": "main-only",
     "note": "Main-only mechanism (src/chat/task-execution/state.ts:recordThreadRetry drops all pending input). Core: a wake that comes again takes over a Turn whose invocation died mid-step, and after its last attempt the Turn fails attempts_exhausted; it moves only inputs that came after its last claim, which wait for a new Turn (src/core/turn/advance.ts:runNextStep, takeUnreadInputs).",
     "coreFlag": "intended-difference",
-    "decision": "Marked 2026-12-06 (Lead): intended difference. Core has no slices. A Turn that runs out of attempts fails alone, and later input still gets its own Turn."
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\""
   },
   {
     "id": "turn-lifecycle:mcp-send-defer-default",
@@ -21303,7 +21303,7 @@
     "entryPoints": ["Slack mention"],
     "mainCases": [],
     "coreFlag": "intended-difference",
-    "decision": "Follows turn-lifecycle:stop-sent-before-received-after (Decided 2026-11-28, Thomas Jiang): core drops that input, so it clears its receipt. Main runs the input, and its receipt settles with the Turn.",
+    "decision": "Decided 2026-12-11 (Thomas Jiang): \"yeah ok keep all\"",
     "note": "Added with getsentry/junior#4992, which clears the receipts of input that placement drops. parity/slack-receipts.test.ts:334 asserts each engine's side (:349): main runs the late mention and its receipt shows completed; core drops it and clears its receipt."
   },
   {
