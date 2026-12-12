@@ -234,6 +234,7 @@ schemes:
         "-JuniorDisableAnimations": false
         "-JuniorSkipOnboarding": false
         "-JuniorTypeDraft": false
+        "-JuniorAskJunior": false
   JuniorUITests:
     build:
       targets:

@@ -73,6 +73,8 @@ struct RootView: View {
   private func openDictationIfRequested() {
     guard app.dictationRequested, app.signedIn, !window.voiceOnboarding else { return }
     app.dictationRequested = false
+    // On iPad Settings is a sheet, which would cover the card.
+    window.settingsOpen = false
     window.dictating = true
   }
 
@@ -86,11 +88,10 @@ struct RootView: View {
         .accessibilityHidden(window.dictating)
         .background(
           DrawerEdgeSwipe(
-            edge: .leading, enabled: !window.drawerOpen, width: splitDrawerWidth,
+            edge: .leading, enabled: !window.drawerOpen && !window.dictating, width: splitDrawerWidth,
             changed: dragDrawer, ended: settleDrawer)
             .frame(width: 0, height: 0))
 
-      dictationLayer.zIndex(0.5)
 
       if window.drawerOpen {
         Tokens.overlay.ignoresSafeArea()
@@ -102,9 +103,12 @@ struct RootView: View {
           .frame(maxWidth: splitDrawerWidth)
           .offset(x: drawerDrag.map { -(1 - $0) * splitDrawerWidth } ?? 0)
           .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityHidden(window.dictating)
           .transition(.move(edge: .leading))
           .zIndex(2)
       }
+
+      dictationLayer.zIndex(3)
     }
     .sheet(isPresented: $window.settingsOpen) {
       SettingsScreen { window.settingsOpen = false }.sentryTrace("Settings")
@@ -138,7 +142,7 @@ struct RootView: View {
             StackFallback(depth: backDepth, corners: screenCorners).frame(width: 0, height: 0))
           .background(
             DrawerEdgeSwipe(
-              edge: .leading, enabled: !window.drawerOpen && !window.settingsOpen,
+              edge: .leading, enabled: !window.drawerOpen && !window.settingsOpen && !window.dictating,
               changed: dragDrawer, ended: settleDrawer
             )
             .frame(width: 0, height: 0))
@@ -151,13 +155,6 @@ struct RootView: View {
       // As under a cover, VoiceOver reads only Ask Junior's card or Settings.
       .accessibilityHidden(window.dictating || window.settingsOpen)
 
-      // Falls back with the stack.
-      dictationLayer
-        .safeAreaPadding(safeArea)
-        .scaleEffect(1 - 0.1 * backDepth)
-        .accessibilityHidden(window.settingsOpen)
-        .zIndex(1)
-
       if window.drawerOpen {
         Drawer(safeArea: safeArea)
           .overlay { Color.black.opacity(0.3 * settingsDepth).allowsHitTesting(false) }
@@ -167,11 +164,11 @@ struct RootView: View {
           .offset(x: drawerDrag.map { -(1 - $0) * size.width } ?? 0)
           .background(
             DrawerEdgeSwipe(
-              edge: .trailing, enabled: !window.settingsOpen,
+              edge: .trailing, enabled: !window.settingsOpen && !window.dictating,
               changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) }
             )
             .frame(width: 0, height: 0))
-          .accessibilityHidden(window.settingsOpen)
+          .accessibilityHidden(window.settingsOpen || window.dictating)
           .transition(.move(edge: .leading))
           .zIndex(2)
       }
@@ -186,14 +183,18 @@ struct RootView: View {
           .transition(.move(edge: .bottom))
           .zIndex(4)
       }
+
+      dictationLayer
+        .safeAreaPadding(safeArea)
+        .zIndex(5)
     }
     // The swipe back and the drawer swipes start at the side edges. On iPhone
     // Duo's inner display, the system takes a swipe there first.
     .defersSystemGestures(on: .horizontal)
   }
 
-  /// Ask Junior's card, under the drawer, so a drawer swipe comes in over it.
-  /// Not a full-screen cover, which UIKit shows over the whole window.
+  /// Ask Junior's card, over the drawer. The drawer does not open while it
+  /// shows. A layer, not a full-screen cover, so the card sits on the keyboard.
   private var dictationLayer: some View {
     ZStack {
       if window.dictating {
