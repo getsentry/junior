@@ -8,6 +8,7 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
+import { VERSION_HOST_COMMIT_LENGTH } from "./session";
 import { readArtifact } from "./store";
 
 /** Timeout of one git command in an artifact checkout. */
@@ -47,6 +48,15 @@ export function artifactToolConfig(
 /** The URL where an artifact's published version serves. */
 export function artifactUrl(domain: string, slug: string): string {
   return `https://${slug}.${domain}/`;
+}
+
+/** The URL where one saved version of an artifact serves. */
+export function artifactVersionUrl(
+  domain: string,
+  slug: string,
+  commitSha: string,
+): string {
+  return `https://${commitSha.slice(0, VERSION_HOST_COMMIT_LENGTH)}--${slug}.${domain}/`;
 }
 
 /** The URL where an artifact's dev preview serves. */

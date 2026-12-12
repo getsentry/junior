@@ -42,9 +42,9 @@ export const juniorArtifacts = pgTable(
 );
 
 /**
- * One built commit of an artifact. The manifest never changes, so assets cache
- * forever. At most one version of an artifact is published; an artifact with
- * none serves nothing.
+ * One built commit of an artifact, saved when it is published. The manifest
+ * never changes, so assets cache forever. At most one version of an artifact
+ * is published; an artifact with none serves nothing.
  */
 export const juniorArtifactVersions = pgTable(
   "junior_artifact_versions",
@@ -52,6 +52,8 @@ export const juniorArtifactVersions = pgTable(
     slug: text("slug").notNull(),
     commitSha: text("commit_sha").notNull(),
     manifest: jsonb("manifest").$type<ArtifactManifest>().notNull(),
+    /** The subject line of the commit. Null on versions saved before it was. */
+    message: text("message"),
     published: boolean("published").notNull().default(false),
     createdAt: timestamptz("created_at").notNull(),
   },

@@ -334,6 +334,67 @@ describe("artifact hosts", () => {
     expect((await get("/")).status).toBe(404);
   });
 
+  it("serves a saved version on its own host to people who can read the dev preview's Conversation", async () => {
+    const { app, context } = await createArtifactApp();
+    const slug = "demo-x7k2";
+    const versionHost = `aaaaaaa--${slug}.${DOMAIN}`;
+    await publish(context, slug, "a".repeat(40), {
+      "assets/index-1a2b.js": "console.log(1)",
+      "index.html": "<h1>first</h1>",
+    });
+    await publish(context, slug, "b".repeat(40), {
+      "index.html": "<h1>second</h1>",
+    });
+    for (const [conversationId, email] of [
+      ["c-ada", "ada@example.com"],
+      ["c-grace", "grace@example.com"],
+    ] as const) {
+      await seedMcpThread(context, {
+        conversationId,
+        email,
+        title: email,
+        visibility: "private",
+      });
+    }
+    const db = context.sql.db();
+    await db.insert(juniorArtifactPreviews).values({
+      conversationId: "c-ada",
+      sandboxId: "sbx-1",
+      slug,
+      updatedAt: new Date(),
+      upstreamUrl: "https://sb-1.vercel.run",
+    });
+    const get = async (host: string, path: string) =>
+      await app.fetch(
+        new Request(`https://${host}${path}`, {
+          headers: { cookie: await signIn(context, app, host) },
+        }),
+      );
+
+    // The first version serves on its host while the second is published.
+    const page = await get(versionHost, "/");
+    expect(await page.text()).toBe("<h1>first</h1>");
+    expect(page.headers.get("content-security-policy")).toBe(
+      `frame-ancestors 'self' ${BASE_URL}`,
+    );
+    expect(
+      await (await get(versionHost, `/_a/${slug}/assets/index-1a2b.js`)).text(),
+    ).toBe("console.log(1)");
+    expect((await get(`ccccccc--${slug}.${DOMAIN}`, "/")).status).toBe(404);
+
+    // Unpublished, a version still serves only in its Conversation.
+    await db
+      .update(juniorArtifactVersions)
+      .set({ published: false })
+      .where(eq(juniorArtifactVersions.slug, slug));
+    expect((await get(versionHost, "/")).status).toBe(200);
+    await db
+      .update(juniorArtifactPreviews)
+      .set({ conversationId: "c-grace" })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    expect((await get(versionHost, "/")).status).toBe(404);
+  });
+
   it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {
     const sandbox = createLocalSandboxProvider();
     onTestFinished(() => sandbox.close());

@@ -38,7 +38,7 @@ function codeKey(code: string): string {
   return `junior:artifacts:v1:code:${hash}`;
 }
 
-function sign(app: SignInApp, payload: string): string {
+function sign(app: Pick<AppContext, "config">, payload: string): string {
   const secret = app.config.secrets.juniorSecret;
   if (!secret) {
     throw new Error("Cannot sign artifact sessions without JUNIOR_SECRET");
@@ -58,7 +58,7 @@ function sessionToken(
 
 /** Return the person whose session cookie the request sends for this host. */
 export function readArtifactSession(
-  app: SignInApp,
+  app: Pick<AppContext, "config">,
   request: Request,
   host: string,
 ): { userId: string } | undefined {

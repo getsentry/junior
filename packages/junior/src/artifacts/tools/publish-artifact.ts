@@ -122,6 +122,12 @@ export function createPublishArtifactTool(
           { reason: "artifact_not_pushed" },
         );
       }
+      const subject = await run(
+        cwd,
+        "git",
+        ["log", "-1", "--format=%s", "HEAD"],
+        GIT_TIMEOUT_MS,
+      );
       const directory = artifactDirectory(slug);
       const layout = await run(cwd, "test", ["-d", directory], GIT_TIMEOUT_MS);
       if (layout.exitCode !== 0) {
@@ -203,6 +209,7 @@ export function createPublishArtifactTool(
         commitSha,
         expectedCommitSha: published,
         manifest,
+        message: (subject.exitCode === 0 && subject.stdout.trim()) || null,
         slug,
       });
       if (!updated) throw stalePublish(branch);

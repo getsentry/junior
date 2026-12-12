@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
-import { and, eq, ne } from "drizzle-orm";
-import type { JuniorSqlDatabase } from "@/db/db";
+import { and, desc, eq, ne } from "drizzle-orm";
+import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";
 import type { ArtifactManifest } from "./types";
 
@@ -88,8 +88,29 @@ export async function readPublishedCommit(
   return row?.commitSha ?? null;
 }
 
+// One transaction, locked per artifact: two publishes at once would both try
+// to be the published version. Returns false, and changes nothing, when the
+// published commit is no longer `expectedCommitSha`.
+async function publishLocked(
+  db: JuniorSqlDatabase,
+  args: { expectedCommitSha: string | null; slug: string },
+  write: (tx: JuniorDatabase) => Promise<boolean>,
+): Promise<boolean> {
+  return await db.withLock(
+    `junior:artifacts:publish:${args.slug}`,
+    async () => {
+      if (
+        (await readPublishedCommit(db, args.slug)) !== args.expectedCommitSha
+      ) {
+        return false;
+      }
+      return await write(db.db());
+    },
+  );
+}
+
 /**
- * Record a built commit of an artifact and make it the published version,
+ * Save a built commit of an artifact and make it the published version,
  * when the published commit is still `expectedCommitSha`. Returns false,
  * and changes nothing, when another publish got there first. Publishing a
  * commit again keeps its first manifest: a commit always builds the same
@@ -101,17 +122,12 @@ export async function publishArtifactVersion(
     commitSha: string;
     expectedCommitSha: string | null;
     manifest: ArtifactManifest;
+    message: string | null;
     slug: string;
   },
 ): Promise<boolean> {
-  const { commitSha, manifest, slug } = args;
-  // One transaction, locked per artifact: two publishes at once would both
-  // try to be the published version.
-  return await db.withLock(`junior:artifacts:publish:${slug}`, async () => {
-    if ((await readPublishedCommit(db, slug)) !== args.expectedCommitSha) {
-      return false;
-    }
-    const tx = db.db();
+  const { commitSha, manifest, message, slug } = args;
+  return await publishLocked(db, args, async (tx) => {
     // At most one version is published, so the old one goes first.
     await tx
       .update(juniorArtifactVersions)
@@ -128,15 +144,84 @@ export async function publishArtifactVersion(
         commitSha,
         createdAt: new Date(),
         manifest,
+        message,
         published: true,
         slug,
       })
       .onConflictDoUpdate({
         target: [juniorArtifactVersions.slug, juniorArtifactVersions.commitSha],
-        set: { published: true },
+        set: { message, published: true },
       });
     return true;
   });
+}
+
+/**
+ * Make a saved version the published one, when the published commit is
+ * still `expectedCommitSha`. Returns false, and changes nothing, when
+ * another publish got there first or the artifact has no such version.
+ */
+export async function publishSavedArtifactVersion(
+  db: JuniorSqlDatabase,
+  args: { commitSha: string; expectedCommitSha: string | null; slug: string },
+): Promise<boolean> {
+  const { commitSha, slug } = args;
+  return await publishLocked(db, args, async (tx) => {
+    const [saved] = await tx
+      .select({ commitSha: juniorArtifactVersions.commitSha })
+      .from(juniorArtifactVersions)
+      .where(
+        and(
+          eq(juniorArtifactVersions.slug, slug),
+          eq(juniorArtifactVersions.commitSha, commitSha),
+        ),
+      );
+    if (!saved) return false;
+    await tx
+      .update(juniorArtifactVersions)
+      .set({ published: false })
+      .where(
+        and(
+          eq(juniorArtifactVersions.slug, slug),
+          ne(juniorArtifactVersions.commitSha, commitSha),
+        ),
+      );
+    await tx
+      .update(juniorArtifactVersions)
+      .set({ published: true })
+      .where(
+        and(
+          eq(juniorArtifactVersions.slug, slug),
+          eq(juniorArtifactVersions.commitSha, commitSha),
+        ),
+      );
+    return true;
+  });
+}
+
+/** Read the saved versions of an artifact, newest first. */
+export async function listArtifactVersions(
+  db: JuniorSqlDatabase,
+  slug: string,
+): Promise<
+  {
+    commitSha: string;
+    createdAt: Date;
+    message: string | null;
+    published: boolean;
+  }[]
+> {
+  return await db
+    .db()
+    .select({
+      commitSha: juniorArtifactVersions.commitSha,
+      createdAt: juniorArtifactVersions.createdAt,
+      message: juniorArtifactVersions.message,
+      published: juniorArtifactVersions.published,
+    })
+    .from(juniorArtifactVersions)
+    .where(eq(juniorArtifactVersions.slug, slug))
+    .orderBy(desc(juniorArtifactVersions.createdAt));
 }
 
 /** Stop serving an artifact. Its versions stay, so it can publish again. */
