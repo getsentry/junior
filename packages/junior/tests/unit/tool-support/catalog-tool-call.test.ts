@@ -120,6 +120,8 @@ describe("catalog tool calls", () => {
           { agentDemo_lookupCustomer: definition },
         ),
       ),
-    ).toThrow("arguments do not match schema");
+    ).toThrow(
+      "executeTool arguments do not match schema for agentDemo_lookupCustomer: /customerId Expected required property. Expected arguments: customerId: string",
+    );
   });
 });
