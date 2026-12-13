@@ -57,8 +57,8 @@ export function createOpenArtifactPreviewTool(args: PreviewToolArgs) {
       await requireArtifact(args.app.sql, slug);
       const cwd = normalizeSandboxPath(checkoutPath);
       await requireArtifactCheckout(args, cwd);
-      await updateArtifactBranch(args.workspace, cwd, slug);
-      await installDependencies(args.workspace, cwd);
+      await updateArtifactBranch(args, cwd, slug);
+      await installDependencies(args, cwd);
       return { ...(await openPreview(args, { cwd, slug })), slug };
     },
   });

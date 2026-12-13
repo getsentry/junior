@@ -119,7 +119,10 @@ export async function buildTurnToolContext(
   deps: TurnToolDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
-  sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
+  sandbox: Pick<
+    AgentSandbox,
+    "runActorCommand" | "workspace" | "sandboxRef" | "switchWorkspace"
+  >,
   { destination, location, locationConfiguration }: TurnPlace,
   supportsImageInput: () => boolean,
 ): Promise<{
@@ -177,6 +180,7 @@ export async function buildTurnToolContext(
         handleAuthRequired: async (signal) => throwAuthRequired(signal),
       },
     }),
+    runActorCommand: sandbox.runActorCommand,
     workspace: sandbox.workspace,
     attachmentStorage: deps.attachmentStorage,
     supportsImageInput,

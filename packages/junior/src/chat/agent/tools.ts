@@ -159,6 +159,7 @@ export async function createRunSandbox(
     : undefined;
   const attachmentStorage = args.run.environment?.attachmentStorage;
   const agentSandbox = createAgentSandbox(args.app, {
+    actorCommandEnv: () => pluginHooks.commandEnv(),
     sandboxRef: args.state.sandboxRef,
     rotateOldSession: args.rotateOldSession,
     workspace,
@@ -530,6 +531,7 @@ export async function wireAgentTools(
       },
     }),
     mcpToolManager,
+    runActorCommand: agentSandbox.runActorCommand,
     workspace: agentSandbox.workspace,
     supportsImageInput: args.supportsImageInput,
     surface: args.surface,

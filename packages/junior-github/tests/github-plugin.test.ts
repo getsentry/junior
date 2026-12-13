@@ -4768,7 +4768,7 @@ via **Pat Requester**.
     });
 
     await expect(
-      plugin.hooks?.beforeToolExecute?.(before.ctx as never),
+      plugin.hooks?.commandEnv?.(before.ctx as never),
     ).rejects.toThrow("Missing GITHUB_APP_BOT_NAME");
   });
 
@@ -4784,7 +4784,7 @@ via **Pat Requester**.
       userName: "dcramer",
     });
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.blocked).toBeUndefined();
     expect(before.env).toMatchObject({
@@ -4969,7 +4969,7 @@ via **Pat Requester**.
       }),
     );
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",
@@ -4994,7 +4994,7 @@ via **Pat Requester**.
       userName: "dcramer",
     });
     before.ctx.juniorRoot = hook.juniorRoot;
-    await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+    await githubPlugin().hooks?.commandEnv?.(before.ctx as never);
 
     const repoDir = mkdtempSync(join(tmpdir(), "junior-github-commit-"));
 
@@ -5055,11 +5055,11 @@ via **Pat Requester**.
       userName: "dcramer",
     });
     human.ctx.juniorRoot = hook.juniorRoot;
-    await githubPlugin().hooks?.beforeToolExecute?.(human.ctx as never);
+    await githubPlugin().hooks?.commandEnv?.(human.ctx as never);
     // A PR follow-up run, such as a failed check or review comment event.
     const event = beforeToolContext({ platform: "system", name: "event" });
     event.ctx.juniorRoot = hook.juniorRoot;
-    await githubPlugin().hooks?.beforeToolExecute?.(event.ctx as never);
+    await githubPlugin().hooks?.commandEnv?.(event.ctx as never);
     expect(event.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe("");
 
     const repoDir = mkdtempSync(join(tmpdir(), "junior-github-rewrite-"));
@@ -5201,7 +5201,7 @@ via **Pat Requester**.
         userName: "dcramer",
       });
       before.ctx.juniorRoot = hook.juniorRoot;
-      await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+      await githubPlugin().hooks?.commandEnv?.(before.ctx as never);
 
       const repoDir = mkdtempSync(join(tmpdir(), "junior-github-commit-"));
       const runGit = (...args: string[]) =>
@@ -5289,7 +5289,7 @@ via **Pat Requester**.
     before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"] =
       "Co-Authored-By: Model Supplied <model@example.com>";
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.blocked).toBeUndefined();
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
@@ -5327,7 +5327,7 @@ via **Pat Requester**.
       },
     ]);
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.blocked).toBeUndefined();
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
@@ -5356,7 +5356,7 @@ via **Pat Requester**.
       },
     ]);
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <dave@example.com>",
@@ -5402,7 +5402,7 @@ via **Pat Requester**.
       },
     ]);
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.blocked).toBeUndefined();
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
@@ -5426,7 +5426,7 @@ via **Pat Requester**.
     before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"] =
       "Co-Authored-By: Model Supplied <model@example.com>";
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.blocked).toBeUndefined();
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
@@ -5568,7 +5568,7 @@ via **Pat Requester**.
       userName: "U039RR91S",
     });
 
-    await plugin.hooks?.beforeToolExecute?.(before.ctx as never);
+    await plugin.hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.blocked).toBeUndefined();
     expect(before.env).toMatchObject({

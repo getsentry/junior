@@ -482,7 +482,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -755,7 +755,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 387,
+        "line": 388,
         "name": "sends a Lead the tools of a root",
         "path": "main-only"
       }
@@ -9671,14 +9671,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       },
@@ -10300,14 +10300,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10487,14 +10487,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -12730,7 +12730,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -14212,7 +14212,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 883,
+        "line": 884,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -15135,7 +15135,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 553,
+        "line": 554,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15187,7 +15187,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 257,
+        "line": 258,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -15654,7 +15654,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/agent/sandbox.test.ts",
-        "line": 176,
+        "line": 177,
         "name": "handles jr-rpc commands without touching the provider sandbox",
         "path": "main-only"
       }
@@ -16602,7 +16602,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 800,
+        "line": 801,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -17029,7 +17029,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 655,
+        "line": 656,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17086,7 +17086,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 765,
+        "line": 766,
         "name": "runs reviewed tools and sandbox bash in parallel",
         "path": "main-only"
       },
@@ -17113,7 +17113,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 441,
+        "line": 442,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17233,7 +17233,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/agent/sandbox.test.ts",
-        "line": 77,
+        "line": 78,
         "name": "returns the preparing message to plugin bash callers",
         "path": "engine-neutral"
       }
@@ -17823,7 +17823,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 697,
+        "line": 698,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }
