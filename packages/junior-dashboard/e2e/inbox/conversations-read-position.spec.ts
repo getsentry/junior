@@ -311,15 +311,29 @@ test.describe("new UI", () => {
         const row = page.getByRole("link", { name: /Read position/ }).first();
         await expect(row).toBeVisible();
         // Only the touch's own wait may run, not the long press delay.
-        // The clock started at NOW_MS, and this test runs for seconds.
-        await page.clock.pauseAt(NOW_MS + 60_000);
+        await page.clock.pauseAt(NOW_MS + test.info().timeout);
+        // Which touch each detail read came from. A read that the cancelled
+        // touch started can arrive late, so it is told apart by when the
+        // browser sent it, not by when the mock saw it.
+        let touch: "cancelled" | "held" = "cancelled";
+        const readsByTouch: string[] = [];
+        page.on("request", (request) => {
+          if (
+            new URL(request.url()).pathname === `/api/threads/${mock.threadId}`
+          ) {
+            readsByTouch.push(touch);
+          }
+        });
 
         // A scroll that starts on the row cancels the touch and fetches
         // nothing.
         const cancel = await holdTouch(page, row, { x: 8, y: 8 });
         await cancel("touchCancel");
         await page.clock.runFor(1_000);
-        expect(mock.detailRequests).toEqual([]);
+        // A round trip to the page, so a read that the timer sent is seen.
+        await expect(row).toBeVisible();
+        expect(readsByTouch).toEqual([]);
+        touch = "held";
 
         // A finger that stays down fetches what the open would, before the
         // tap ends.
@@ -331,6 +345,7 @@ test.describe("new UI", () => {
         const lift = await holdTouch(page, row, { x: 16, y: 16 });
         await page.clock.runFor(100);
         await prefetched;
+        expect(readsByTouch).toEqual(["held"]);
         expect(mock.detailRequests).toEqual(["?unreadPage=true&mailbox=true"]);
 
         // The tap opens the Conversation from that read. It only checks for
