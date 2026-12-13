@@ -8,6 +8,7 @@ import {
   reloadForNewDashboardBuild,
 } from "./dashboard-version";
 import { readDashboardResponse } from "./http";
+import { recordPageLoadFailed } from "./sentry";
 import { cn, dashboardContainerClass } from "./styles";
 
 type RouteErrorBoundaryState = {
@@ -62,7 +63,9 @@ export function RouteLoadError() {
       })
       .catch(() => undefined)
       .then((build) => {
-        if (current && !reloadForNewDashboardBuild(build)) setChecked(true);
+        if (!current || reloadForNewDashboardBuild(build)) return;
+        recordPageLoadFailed();
+        setChecked(true);
       });
     return () => {
       current = false;
