@@ -166,7 +166,7 @@ export function recordPageLoadFailed(): void {
 
 // Response schemas are strict, so a tab that still runs an older bundle can
 // reject a field that a newer server added. Name that cause, not the schema
-// issues. The version drift banner offers the refresh.
+// issues. The update toast offers the refresh.
 function parseResponseValue<T>(
   response: Response,
   schema: { parse: (value: unknown) => T },
