@@ -142,6 +142,12 @@ interface BaseToolRuntimeContext {
   locationConfiguration?: LocationConfigurationService | undefined;
   egress: PluginEgress;
   mcpToolManager?: McpToolManager;
+  /**
+   * Run a command for the Actor, with the env that `bash` gets, such as a
+   * git identity. `workspace.runCommand` adds none of it. Tools that commit
+   * for the Actor exist only with it.
+   */
+  runActorCommand?: SandboxWorkspace["runCommand"];
   workspace: SandboxWorkspace;
   workspaces?: {
     activeWorkspaceId(): string | undefined;

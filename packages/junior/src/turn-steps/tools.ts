@@ -365,6 +365,7 @@ async function turnTools(
         await getPersistedThreadState(deps.app, turn.conversationId),
       );
       return createAgentSandbox(deps.app, {
+        actorCommandEnv: () => hooks.current.commandEnv(),
         sandboxRef,
         // As main (`chat/agent/index.ts:710`), only a Turn's start replaces
         // an old session: a later step can depend on unpushed work in it.

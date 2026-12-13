@@ -4,10 +4,10 @@
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 
-/** The plugin hooks that a sandbox runs when it starts or switches. */
+/** The plugin hooks that a sandbox runs: on start, switch, and commands. */
 export type SandboxHooks = Pick<
   PluginHookRunner,
-  "prepareSandbox" | "prepareWorkspace"
+  "commandEnv" | "prepareSandbox" | "prepareWorkspace"
 >;
 
 /** The sandboxes that the steps of one wake share, one for each Turn. */

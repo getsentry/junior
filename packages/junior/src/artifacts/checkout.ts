@@ -19,7 +19,10 @@ export const LONG_COMMAND_TIMEOUT_MS = 5 * 60_000;
 // Long logs keep their end, where the error is.
 const MAX_LOG_CHARS = 4_000;
 
-type Workspace = ArtifactToolArgs["workspace"];
+// Git steps act for the Actor, so their commits carry the plugins' git
+// identity. Repository scripts, such as `pnpm install`, get no plugin env.
+type Checkout = Pick<ArtifactToolArgs, "runActorCommand" | "workspace">;
+type RunCommand = ArtifactToolArgs["runActorCommand"];
 
 /** The end of a command's output, where its error is. */
 export function logTail(result: SandboxCommandResult): string {
@@ -42,7 +45,7 @@ export type ArtifactStep =
  * which step it spent its time on.
  */
 export async function runArtifactStep(
-  workspace: Workspace,
+  run: RunCommand,
   step: ArtifactStep,
   input: SandboxCommandInput,
 ): Promise<SandboxCommandResult> {
@@ -51,7 +54,7 @@ export async function runArtifactStep(
     "artifact.step",
     {},
     async (setSpanAttributes) => {
-      const result = await workspace.runCommand(input);
+      const result = await run(input);
       setSpanAttributes({ "process.exit.code": result.exitCode });
       return result;
     },
@@ -60,22 +63,22 @@ export async function runArtifactStep(
 }
 
 function git(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
   args: string[],
   timeoutMs = GIT_TIMEOUT_MS,
 ) {
-  return workspace.runCommand({ args, cmd: "git", cwd, timeoutMs });
+  return checkout.runActorCommand({ args, cmd: "git", cwd, timeoutMs });
 }
 
 function gitStep(
-  workspace: Workspace,
+  checkout: Checkout,
   step: ArtifactStep,
   cwd: string,
   args: string[],
   timeoutMs = GIT_TIMEOUT_MS,
 ) {
-  return runArtifactStep(workspace, step, {
+  return runArtifactStep(checkout.runActorCommand, step, {
     args,
     cmd: "git",
     cwd,
@@ -85,27 +88,36 @@ function gitStep(
 
 /** Whether the checkout has changes that are not committed. */
 export async function hasUncommittedChanges(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
 ): Promise<boolean> {
-  const status = await git(workspace, cwd, ["status", "--porcelain"]);
+  const status = await git(checkout, cwd, ["status", "--porcelain"]);
   return status.exitCode !== 0 || status.stdout.trim() !== "";
 }
 
 /** The checked-out branch, or an empty string when HEAD is detached. */
 export async function currentBranch(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
 ): Promise<string> {
-  const head = await git(workspace, cwd, ["branch", "--show-current"]);
+  const head = await git(checkout, cwd, ["branch", "--show-current"]);
   return head.stdout.trim();
 }
 
-/** Fetch origin, and return the remote-tracking ref of its default branch. */
-async function fetchOrigin(workspace: Workspace, cwd: string) {
-  const fetched = await gitStep(workspace, "fetch", cwd, [
+/**
+ * Fetch origin, and return the remote-tracking ref of its default branch.
+ * A clone can be shallow and track only the default branch, so this deepens
+ * it for merges and fetches `branch` by name when given.
+ */
+async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
+  const shallow = await git(checkout, cwd, [
+    "rev-parse",
+    "--is-shallow-repository",
+  ]);
+  const fetched = await gitStep(checkout, "fetch", cwd, [
     "fetch",
     "--quiet",
+    ...(shallow.stdout.trim() === "true" ? ["--unshallow"] : []),
     "origin",
   ]);
   if (fetched.exitCode !== 0) {
@@ -114,16 +126,30 @@ async function fetchOrigin(workspace: Workspace, cwd: string) {
       { reason: "artifact_fetch_failed" },
     );
   }
-  const readHead = () =>
-    git(workspace, cwd, [
-      "symbolic-ref",
-      "--short",
-      "refs/remotes/origin/HEAD",
+  if (branch) {
+    const fetchedBranch = await gitStep(checkout, "fetch", cwd, [
+      "fetch",
+      "--quiet",
+      "origin",
+      `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
     ]);
+    // A branch that was never pushed is not on origin, which is no error.
+    if (
+      fetchedBranch.exitCode !== 0 &&
+      !fetchedBranch.stderr.includes("couldn't find remote ref")
+    ) {
+      throw new ToolInputError(
+        `git fetch of ${branch} failed in ${cwd}. Call this tool again.\n${logTail(fetchedBranch)}`,
+        { reason: "artifact_fetch_failed" },
+      );
+    }
+  }
+  const readHead = () =>
+    git(checkout, cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   let head = await readHead();
   if (head.exitCode !== 0) {
     // A clone made without a checkout has no origin/HEAD yet.
-    await git(workspace, cwd, ["remote", "set-head", "origin", "--auto"]);
+    await git(checkout, cwd, ["remote", "set-head", "origin", "--auto"]);
     head = await readHead();
   }
   if (head.exitCode !== 0) {
@@ -137,13 +163,13 @@ async function fetchOrigin(workspace: Workspace, cwd: string) {
 
 /** Branch the artifact from origin's default branch, and check it out. */
 export async function createArtifactBranch(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
   slug: string,
 ): Promise<void> {
-  const base = await fetchOrigin(workspace, cwd);
+  const base = await fetchOrigin(checkout, cwd);
   const branch = artifactBranch(slug);
-  const created = await git(workspace, cwd, [
+  const created = await git(checkout, cwd, [
     "switch",
     "--quiet",
     "--no-track",
@@ -160,27 +186,27 @@ export async function createArtifactBranch(
 }
 
 async function merge(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
   ref: string,
   branch: string,
 ): Promise<"merged" | "up_to_date"> {
-  const head = await git(workspace, cwd, ["rev-parse", "HEAD"]);
-  const merged = await gitStep(workspace, "merge", cwd, [
+  const head = await git(checkout, cwd, ["rev-parse", "HEAD"]);
+  const merged = await gitStep(checkout, "merge", cwd, [
     "merge",
     "--no-edit",
     ref,
   ]);
   if (merged.exitCode === 0) {
-    const after = await git(workspace, cwd, ["rev-parse", "HEAD"]);
+    const after = await git(checkout, cwd, ["rev-parse", "HEAD"]);
     return after.stdout === head.stdout ? "up_to_date" : "merged";
   }
-  const unmerged = await git(workspace, cwd, [
+  const unmerged = await git(checkout, cwd, [
     "diff",
     "--name-only",
     "--diff-filter=U",
   ]);
-  await git(workspace, cwd, ["merge", "--abort"]);
+  await git(checkout, cwd, ["merge", "--abort"]);
   const conflicts = unmerged.stdout.trim();
   throw new ToolInputError(
     conflicts
@@ -199,43 +225,60 @@ async function merge(
  * checkout has changes on another branch.
  */
 export async function updateArtifactBranch(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
   slug: string,
 ): Promise<void> {
   const branch = artifactBranch(slug);
-  const current = await currentBranch(workspace, cwd);
-  if (await hasUncommittedChanges(workspace, cwd)) {
+  const current = await currentBranch(checkout, cwd);
+  if (await hasUncommittedChanges(checkout, cwd)) {
     if (current === branch) return;
     throw new ToolInputError(
       `${cwd} has uncommitted changes on ${current || "a detached HEAD"}. Commit or stash them, then call this tool again.`,
       { reason: "artifact_checkout_dirty" },
     );
   }
-  const base = await fetchOrigin(workspace, cwd);
+  const base = await fetchOrigin(checkout, cwd, branch);
+  const hasRef = async (ref: string) =>
+    (await git(checkout, cwd, ["rev-parse", "--verify", "--quiet", ref]))
+      .exitCode === 0;
+  const pushed = await hasRef(`refs/remotes/origin/${branch}`);
   if (current !== branch) {
-    // Makes the branch from origin's copy when the checkout has none.
-    const switched = await git(workspace, cwd, ["switch", "--quiet", branch]);
-    if (switched.exitCode !== 0) {
+    const local = await hasRef(`refs/heads/${branch}`);
+    if (!local && !pushed) {
       throw new ToolInputError(
         `${branch} is neither in ${cwd} nor on origin. Check that the slug is right; an artifact that was never pushed is lost with its sandbox.`,
         { reason: "artifact_branch_missing" },
       );
     }
+    const switched = await git(
+      checkout,
+      cwd,
+      local
+        ? ["switch", "--quiet", branch]
+        : [
+            "switch",
+            "--quiet",
+            "--no-track",
+            "--create",
+            branch,
+            `refs/remotes/origin/${branch}`,
+          ],
+    );
+    if (switched.exitCode !== 0) {
+      throw new ToolInputError(
+        `Could not check out ${branch} in ${cwd}.\n${logTail(switched)}`,
+        { reason: "artifact_branch_failed" },
+      );
+    }
   }
-  const pushed = await git(workspace, cwd, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `refs/remotes/origin/${branch}`,
-  ]);
-  if (pushed.exitCode === 0) {
-    await merge(workspace, cwd, `origin/${branch}`, branch);
+  if (pushed) {
+    await merge(checkout, cwd, `origin/${branch}`, branch);
   }
   // How often a tool call brings in framework changes from main.
   setSpanAttributes({
     "app.artifact.default_branch_merge": await merge(
-      workspace,
+      checkout,
       cwd,
       base,
       branch,
@@ -245,15 +288,19 @@ export async function updateArtifactBranch(
 
 /** Install the checkout's dependencies, as its lockfile pins them. */
 export async function installDependencies(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
 ): Promise<void> {
-  const installed = await runArtifactStep(workspace, "install", {
-    args: ["install", "--frozen-lockfile"],
-    cmd: "pnpm",
-    cwd,
-    timeoutMs: LONG_COMMAND_TIMEOUT_MS,
-  });
+  const installed = await runArtifactStep(
+    (input) => checkout.workspace.runCommand(input),
+    "install",
+    {
+      args: ["install", "--frozen-lockfile"],
+      cmd: "pnpm",
+      cwd,
+      timeoutMs: LONG_COMMAND_TIMEOUT_MS,
+    },
+  );
   if (installed.exitCode !== 0) {
     throw new ToolInputError(
       `pnpm install failed in ${cwd}. After a dependency change, run \`pnpm install\` and commit pnpm-lock.yaml, then call this tool again.\n${logTail(installed)}`,
@@ -264,17 +311,17 @@ export async function installDependencies(
 
 /** Commit every change in the checkout, when it has any. */
 export async function commitChanges(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
   message: string,
 ): Promise<void> {
-  if (!(await hasUncommittedChanges(workspace, cwd))) return;
-  const added = await git(workspace, cwd, ["add", "--all"]);
+  if (!(await hasUncommittedChanges(checkout, cwd))) return;
+  const added = await git(checkout, cwd, ["add", "--all"]);
   // The repository's commit hook checks the staged files.
   const committed =
     added.exitCode === 0
       ? await gitStep(
-          workspace,
+          checkout,
           "commit",
           cwd,
           ["commit", "--quiet", "--message", message],
@@ -291,13 +338,13 @@ export async function commitChanges(
 
 /** Push HEAD to the artifact's branch on origin, with the push hook. */
 export async function pushArtifactBranch(
-  workspace: Workspace,
+  checkout: Checkout,
   cwd: string,
   slug: string,
 ): Promise<void> {
   const branch = artifactBranch(slug);
   const pushed = await gitStep(
-    workspace,
+    checkout,
     "push",
     cwd,
     ["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`],

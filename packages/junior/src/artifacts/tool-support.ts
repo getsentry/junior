@@ -32,6 +32,8 @@ export interface ArtifactToolArgs {
   repository: string;
   /** The Junior User who runs the Turn, or undefined for no person. */
   resolveUser(): Promise<{ id: string; name: string } | undefined>;
+  /** Run a git step for the Actor, so its commits carry their identity. */
+  runActorCommand: SandboxWorkspace["runCommand"];
   workspace: SandboxWorkspace;
 }
 

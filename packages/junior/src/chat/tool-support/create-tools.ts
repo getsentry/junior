@@ -559,8 +559,8 @@ const TURN_TOOL_LIMITS: Partial<
 // needs the app's attachment storage, which plugin tools cannot reach.
 function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
   const config = artifactToolConfig(run.context.app);
-  const { resolveActorIdentity } = run.context;
-  return config
+  const { resolveActorIdentity, runActorCommand } = run.context;
+  return config && runActorCommand
     ? {
         app: run.context.app,
         conversationId: run.context.conversationId,
@@ -577,6 +577,7 @@ function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
               }
             : undefined;
         },
+        runActorCommand,
         workspace: run.context.workspace,
       }
     : undefined;

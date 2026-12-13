@@ -99,7 +99,7 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
       }
       const cwd = normalizeSandboxPath(checkoutPath);
       await requireArtifactCheckout(args, cwd);
-      if (await hasUncommittedChanges(workspace, cwd)) {
+      if (await hasUncommittedChanges(args, cwd)) {
         throw new ToolInputError(
           `${cwd} has uncommitted changes. Commit or stash them, or use a fresh clone, then create the artifact.`,
           { reason: "artifact_checkout_dirty" },
@@ -116,23 +116,27 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
         );
       }
 
-      await createArtifactBranch(workspace, cwd, slug);
-      await installDependencies(workspace, cwd);
-      const scaffolded = await runArtifactStep(workspace, "scaffold", {
-        args: [
-          "new",
-          slug,
-          "--title",
-          title,
-          "--description",
-          description,
-          "--owner",
-          owner.name,
-        ],
-        cmd: "pnpm",
-        cwd,
-        timeoutMs: LONG_COMMAND_TIMEOUT_MS,
-      });
+      await createArtifactBranch(args, cwd, slug);
+      await installDependencies(args, cwd);
+      const scaffolded = await runArtifactStep(
+        (input) => workspace.runCommand(input),
+        "scaffold",
+        {
+          args: [
+            "new",
+            slug,
+            "--title",
+            title,
+            "--description",
+            description,
+            "--owner",
+            owner.name,
+          ],
+          cmd: "pnpm",
+          cwd,
+          timeoutMs: LONG_COMMAND_TIMEOUT_MS,
+        },
+      );
       if (scaffolded.exitCode !== 0) {
         throw new ToolInputError(
           `pnpm new failed for ${slug}. Fix what it reports, then run it in ${cwd} as \`pnpm new ${slug} --title ... --description ... --owner ...\`, and call openArtifactPreview.\n${logTail(scaffolded)}`,

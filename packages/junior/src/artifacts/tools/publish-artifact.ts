@@ -3,6 +3,7 @@ import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
+import type { SandboxCommandInput } from "@/chat/sandbox/workspace";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool } from "@/chat/tool-support/zod-tool";
@@ -63,6 +64,7 @@ export function createPublishArtifactTool(
     cmdArgs: string[],
     timeoutMs: number,
   ) => workspace.runCommand({ args: cmdArgs, cmd, cwd, timeoutMs });
+  const runScript = (input: SandboxCommandInput) => workspace.runCommand(input);
   return zodTool({
     exposure: "deferred",
     source: ARTIFACTS_TOOL_SOURCE,
@@ -103,10 +105,10 @@ export function createPublishArtifactTool(
       const cwd = normalizeSandboxPath(checkoutPath);
       const branch = artifactBranch(slug);
       await requireArtifactCheckout(args, cwd);
-      if ((await currentBranch(workspace, cwd)) === branch) {
-        await commitChanges(workspace, cwd, message);
+      if ((await currentBranch(args, cwd)) === branch) {
+        await commitChanges(args, cwd, message);
       }
-      await updateArtifactBranch(workspace, cwd, slug);
+      await updateArtifactBranch(args, cwd, slug);
       const directory = artifactDirectory(slug);
       const layout = await run(cwd, "test", ["-d", directory], GIT_TIMEOUT_MS);
       if (layout.exitCode !== 0) {
@@ -115,8 +117,8 @@ export function createPublishArtifactTool(
           { reason: "artifact_checkout_wrong_branch" },
         );
       }
-      await installDependencies(workspace, cwd);
-      const checked = await runArtifactStep(workspace, "check", {
+      await installDependencies(args, cwd);
+      const checked = await runArtifactStep(runScript, "check", {
         args: ["check:publish"],
         cmd: "pnpm",
         cwd,
@@ -128,7 +130,7 @@ export function createPublishArtifactTool(
           { reason: "artifact_checks_failed" },
         );
       }
-      await pushArtifactBranch(workspace, cwd, slug);
+      await pushArtifactBranch(args, cwd, slug);
       const head = await run(cwd, "git", ["rev-parse", "HEAD"], GIT_TIMEOUT_MS);
       const commitSha = head.stdout.trim();
       // The published version must match a commit that git keeps.
@@ -155,7 +157,7 @@ export function createPublishArtifactTool(
         GIT_TIMEOUT_MS,
       );
 
-      const build = await runArtifactStep(workspace, "build", {
+      const build = await runArtifactStep(runScript, "build", {
         args: ["build:publish"],
         cmd: "pnpm",
         cwd,
