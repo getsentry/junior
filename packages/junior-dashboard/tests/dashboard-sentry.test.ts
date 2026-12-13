@@ -240,4 +240,65 @@ describe("dashboard browser Sentry", () => {
       server.close();
     }
   });
+  it("reports an aborted fetch as cancelled, not failed", async () => {
+    const server = createServer((_request, response) => {
+      // Answer only the request that is not aborted.
+      setTimeout(() => response.end("{}"), 50);
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const { port } = server.address() as AddressInfo;
+    vi.stubGlobal("window", {
+      __JUNIOR_DASHBOARD_SENTRY__: {
+        dsn: "https://public@example.com/1",
+        tracesSampleRate: 1,
+      },
+    });
+    const originalFetch = globalThis.fetch;
+    try {
+      initDashboardSentry();
+      const client = getClient();
+      const spans: Span[] = [];
+      client?.on("beforeEnvelope", (envelope) => {
+        for (const [, payload] of envelope[1]) {
+          spans.push(...((payload as { items?: Span[] }).items ?? []));
+        }
+      });
+
+      const abort = new AbortController();
+      const aborted = fetch(`http://127.0.0.1:${port}/api/aborted`, {
+        signal: abort.signal,
+      });
+      abort.abort();
+      await expect(aborted).rejects.toThrow();
+      // A request that fails on its own stays failed.
+      server.close();
+      await expect(
+        fetch(`http://127.0.0.1:${port}/api/refused`),
+      ).rejects.toThrow();
+
+      await vi.waitFor(async () => {
+        await client?.flush();
+        const statuses = Object.fromEntries(
+          spans
+            .filter(
+              ({ attributes }) =>
+                (attributes["sentry.op"] as { value?: string })?.value ===
+                "http.client",
+            )
+            .map(({ attributes, status }) => [
+              new URL((attributes["url.full"] as { value: string }).value)
+                .pathname,
+              status,
+            ]),
+        );
+        expect(statuses).toEqual({
+          "/api/aborted": "ok",
+          "/api/refused": "error",
+        });
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+      server.close();
+    }
+  });
 });

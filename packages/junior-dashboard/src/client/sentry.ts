@@ -351,6 +351,41 @@ function trackResponseBodySize(): {
 }
 
 /**
+ * Mark a fetch span `cancelled` when the page aborted its request, such as a
+ * read that a navigation or a newer read replaced. The SDK reports each
+ * failed fetch as `internal_error`, so aborts hid the real failures.
+ */
+function markAbortedRequests(client: BrowserClient): void {
+  const signals = new WeakMap<Span, AbortSignal>();
+  client.on("beforeOutgoingRequestSpan", (span, hint) => {
+    if (!("input" in hint) || !Array.isArray(hint.input)) return;
+    const args: readonly unknown[] = hint.input;
+    const [input, init] = args;
+    const signal =
+      typeof init === "object" &&
+      init !== null &&
+      "signal" in init &&
+      init.signal instanceof AbortSignal
+        ? init.signal
+        : input instanceof Request
+          ? input.signal
+          : undefined;
+    if (signal) signals.set(span, signal);
+  });
+  // Runs before the span is sent. A response that arrived keeps its status,
+  // even when the signal aborted later.
+  client.on("spanEnd", (span) => {
+    if (!signals.get(span)?.aborted) return;
+    const { attributes, status } = spanToJSON(span);
+    if (status !== "error" || "http.response.status_code" in attributes) {
+      return;
+    }
+    // Code 2 is the SDK's error code. Sentry reads `cancelled` as not failed.
+    span.setStatus({ code: 2, message: "cancelled" });
+  });
+}
+
+/**
  * Send dashboard performance spans and reader feedback to the server's Sentry
  * project when the server provides a DSN. Error events and breadcrumbs stay
  * off: they could carry conversation content shown on the page.
@@ -391,6 +426,7 @@ export function initDashboardSentry(): void {
     ],
   });
   client.on("spanEnd", bodySize.onSpanEnd);
+  markAbortedRequests(client);
   setCurrentClient(client);
   client.init();
 }
