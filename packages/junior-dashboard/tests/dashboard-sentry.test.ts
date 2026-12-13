@@ -1,6 +1,7 @@
 import {
   getClient,
   getCurrentScope,
+  getGlobalScope,
   type BrowserOptions,
 } from "@sentry/browser";
 import { createServer } from "node:http";
@@ -8,7 +9,11 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { initDashboardSentry, sendFeedback } from "@dashboard/sentry";
+import {
+  initDashboardSentry,
+  recordPageLoadFailed,
+  sendFeedback,
+} from "@dashboard/sentry";
 
 type Span = Parameters<NonNullable<BrowserOptions["beforeSendSpan"]>>[0];
 
@@ -28,6 +33,7 @@ describe("dashboard browser Sentry", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     getCurrentScope().setClient(undefined);
+    getGlobalScope().removeAttribute("app.dashboard.display_mode");
   });
 
   it("does not start without a server DSN", () => {
@@ -239,5 +245,43 @@ describe("dashboard browser Sentry", () => {
       globalThis.fetch = originalFetch;
       server.close();
     }
+  });
+  it("names the display mode on each span, and counts failed page loads", async () => {
+    const spansIn = async (standalone: boolean) => {
+      vi.stubGlobal("window", {
+        __JUNIOR_DASHBOARD_SENTRY__: {
+          dsn: "https://public@example.com/1",
+          tracesSampleRate: 1,
+        },
+        matchMedia: (query: string) => ({
+          matches: standalone && query === "(display-mode: standalone)",
+        }),
+      });
+      initDashboardSentry();
+      const client = getClient();
+      const spans: Span[] = [];
+      client?.on("beforeEnvelope", (envelope) => {
+        for (const [, payload] of envelope[1]) {
+          spans.push(...((payload as { items?: Span[] }).items ?? []));
+        }
+      });
+      recordPageLoadFailed();
+      await vi.waitFor(async () => {
+        await client?.flush();
+        expect(spans.map(({ name }) => name)).toEqual(["Page failed to load"]);
+      });
+      return spans;
+    };
+
+    const [installed] = await spansIn(true);
+    expect(installed?.attributes["app.dashboard.display_mode"]).toEqual({
+      type: "string",
+      value: "standalone",
+    });
+    const [tab] = await spansIn(false);
+    expect(tab?.attributes["app.dashboard.display_mode"]).toEqual({
+      type: "string",
+      value: "browser",
+    });
   });
 });

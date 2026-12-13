@@ -6,6 +6,7 @@ import {
   fetchTracingIntegration,
   getActiveSpan,
   getClient,
+  getGlobalScope,
   getRootSpan,
   linkedTracesIntegration,
   longTasksIntegration,
@@ -18,6 +19,7 @@ import {
   type Span,
 } from "@sentry/browser";
 import type { BrowserSentryConfig } from "@sentry/junior/instrumentation";
+import { isStandalone } from "./notifications/push";
 import {
   DASHBOARD_BUILD_DRIFT_MESSAGE,
   dashboardServerBuild,
@@ -144,6 +146,19 @@ export function recordCatchUpOffered(threadId: string): void {
   startInactiveSpan({
     attributes: { "gen_ai.conversation.id": threadId },
     name: "Catch-up offered",
+    op: "ui.render",
+    parentSpan: activeRouteSpan(),
+  }).end();
+}
+
+/**
+ * Record that a page showed its load error, so failed page loads can be
+ * counted. Browser error events stay off, so nothing else reports them. The
+ * route is the name of the parent span.
+ */
+export function recordPageLoadFailed(): void {
+  startInactiveSpan({
+    name: "Page failed to load",
     op: "ui.render",
     parentSpan: activeRouteSpan(),
   }).end();
@@ -391,6 +406,11 @@ export function initDashboardSentry(): void {
     ],
   });
   client.on("spanEnd", bodySize.onSpanEnd);
+  // Tells spans from the installed app apart from spans from a browser tab.
+  getGlobalScope().setAttribute(
+    "app.dashboard.display_mode",
+    isStandalone() ? "standalone" : "browser",
+  );
   setCurrentClient(client);
   client.init();
 }
