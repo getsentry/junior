@@ -86,6 +86,9 @@ export function ArtifactPreviewPanel(props: {
   const blocked = url !== undefined && blockedHref === url.href;
   const frameHref = url?.href;
   const frameOrigin = url?.origin;
+  // The live version keeps one URL across publishes, so its commit also
+  // names the frame: a new publish loads a new frame.
+  const frameKey = shown ? `${shown.commitSha} ${frameHref}` : frameHref;
   useEffect(() => {
     const frame = frameRef.current;
     if (!running || !frame || !frameHref) return undefined;
@@ -107,12 +110,12 @@ export function ArtifactPreviewPanel(props: {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [running, frameHref, frameOrigin]);
+  }, [running, frameKey, frameHref, frameOrigin]);
   const connect = comments?.connect;
   useEffect(() => {
     if (!running || !frameRef.current || !connect) return undefined;
     return connect(frameRef.current);
-  }, [connect, running, frameHref]);
+  }, [connect, running, frameKey]);
   const edit = () => {
     setSelectedSha(undefined);
     props.onEditingChange(true);
@@ -308,7 +311,7 @@ export function ArtifactPreviewPanel(props: {
             resize drag runs. */
             <iframe
               className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
-              key={url.href}
+              key={frameKey}
               ref={frameRef}
               src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
               title={props.card.title}
