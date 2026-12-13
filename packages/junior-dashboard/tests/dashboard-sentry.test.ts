@@ -240,9 +240,15 @@ describe("dashboard browser Sentry", () => {
       server.close();
     }
   });
+
   it("reports an aborted fetch as cancelled, not failed", async () => {
-    const server = createServer((_request, response) => {
-      // Answer only the request that is not aborted.
+    const server = createServer((request, response) => {
+      if (request.url === "/api/failed") {
+        response.writeHead(500);
+        response.end();
+        return;
+      }
+      // Answer late, after the page aborted the read.
       setTimeout(() => response.end("{}"), 50);
     });
     await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -270,11 +276,25 @@ describe("dashboard browser Sentry", () => {
       });
       abort.abort();
       await expect(aborted).rejects.toThrow();
-      // A request that fails on its own stays failed.
+      // A request that fails on its own stays failed, even when the page
+      // aborts its signal after it settled.
+      const late = new AbortController();
+      expect(
+        (
+          await fetch(`http://127.0.0.1:${port}/api/failed`, {
+            signal: late.signal,
+          })
+        ).status,
+      ).toBe(500);
+      late.abort();
       server.close();
+      const lateRefused = new AbortController();
       await expect(
-        fetch(`http://127.0.0.1:${port}/api/refused`),
+        fetch(`http://127.0.0.1:${port}/api/refused`, {
+          signal: lateRefused.signal,
+        }),
       ).rejects.toThrow();
+      lateRefused.abort();
 
       await vi.waitFor(async () => {
         await client?.flush();
@@ -293,6 +313,7 @@ describe("dashboard browser Sentry", () => {
         );
         expect(statuses).toEqual({
           "/api/aborted": "ok",
+          "/api/failed": "error",
           "/api/refused": "error",
         });
       });

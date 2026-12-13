@@ -356,7 +356,8 @@ function trackResponseBodySize(): {
  * failed fetch as `internal_error`, so aborts hid the real failures.
  */
 function markAbortedRequests(client: BrowserClient): void {
-  const signals = new WeakMap<Span, AbortSignal>();
+  // When each request's signal aborted, in seconds, like span timestamps.
+  const abortedAt = new WeakMap<Span, number>();
   client.on("beforeOutgoingRequestSpan", (span, hint) => {
     if (!("input" in hint) || !Array.isArray(hint.input)) return;
     const args: readonly unknown[] = hint.input;
@@ -370,17 +371,28 @@ function markAbortedRequests(client: BrowserClient): void {
         : input instanceof Request
           ? input.signal
           : undefined;
-    if (signal) signals.set(span, signal);
+    if (!signal) return;
+    const record = () =>
+      abortedAt.set(span, (performance.timeOrigin + performance.now()) / 1000);
+    if (signal.aborted) record();
+    else signal.addEventListener("abort", record, { once: true });
   });
-  // Runs before the span is sent. A response that arrived keeps its status,
-  // even when the signal aborted later.
+  // Runs before the span is sent. The span can end up to 300ms after its
+  // request settled, so an abort after the settle leaves a failure failed. A
+  // response that arrived keeps its status.
   client.on("spanEnd", (span) => {
-    if (!signals.get(span)?.aborted) return;
-    const { attributes, status } = spanToJSON(span);
-    if (status !== "error" || "http.response.status_code" in attributes) {
+    const at = abortedAt.get(span);
+    if (at === undefined) return;
+    const { attributes, end_timestamp, status } = spanToJSON(span);
+    if (
+      status !== "error" ||
+      "http.response.status_code" in attributes ||
+      end_timestamp === undefined ||
+      at > end_timestamp
+    ) {
       return;
     }
-    // Code 2 is the SDK's error code. Sentry reads `cancelled` as not failed.
+    // Code 2 is the SDK's error code. The SDK sends a `cancelled` span as ok.
     span.setStatus({ code: 2, message: "cancelled" });
   });
 }
