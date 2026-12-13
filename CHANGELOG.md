@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.344.0
+
+### New Features ✨
+
+- (hex) Read existing Hex threads and trim the hex skill by @dcramer with @sentry-junior in [#5680](https://github.com/getsentry/junior/pull/5680)
+
+### Bug Fixes 🐛
+
+#### Artifacts
+
+- Load a new publish in the open panel by @thomasjiangcy with @sentry-junior in [#5685](https://github.com/getsentry/junior/pull/5685)
+- Run tool git steps with the Actor's command env by @thomasjiangcy with @sentry-junior in [#5676](https://github.com/getsentry/junior/pull/5676)
+- Show the live version from the published host by @thomasjiangcy with @sentry-junior in [#5677](https://github.com/getsentry/junior/pull/5677)
+
+### Internal Changes 🔧
+
+- (agent-browser) Embed visual QA screenshots by sandbox path by @sentry-junior in [#5679](https://github.com/getsentry/junior/pull/5679)
+
 ## 0.343.0
 
 ### New Features ✨
