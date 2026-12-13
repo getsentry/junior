@@ -5,7 +5,6 @@ import { QueryClient } from "@tanstack/react-query";
 import { webMessageId } from "@sentry/junior/api/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadReportEvent } from "@sentry/junior/api/schema";
-import { JUNIOR_VERSION } from "@sentry/junior/version";
 import * as z from "zod";
 
 import { createDashboardApp } from "../src/app";
@@ -19,7 +18,7 @@ import {
   DASHBOARD_VERSION_DRIFT_MESSAGE,
   dashboardVersionDrift,
 } from "../src/client/dashboard-version";
-import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
+import { DASHBOARD_BUILD_HEADER } from "../src/dashboard-version";
 import {
   threadDetailQueryOptions,
   readThreadData,
@@ -33,6 +32,11 @@ import {
 import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+// Client builds: the one the page loaded, and one a later deploy serves.
+// Both run the same Junior version.
+const PAGE_BUILD = "dashboard-page0000.js";
+const NEW_BUILD = "dashboard-next0000.js";
 
 let appContext: AppContext;
 beforeEach(() => {
@@ -364,11 +368,14 @@ describe("dashboard client API", () => {
     expect(interval(query)).toBe(2_000);
   });
 
-  it("detects a newer server version without false positives", () => {
-    expect(dashboardVersionDrift("999.0.0")).toBe(true);
-    expect(dashboardVersionDrift(JUNIOR_VERSION)).toBe(false);
-    expect(dashboardVersionDrift("unknown")).toBe(false);
+  it("detects a newer client build without false positives", () => {
+    vi.stubGlobal("window", { __JUNIOR_DASHBOARD_BUILD__: PAGE_BUILD });
+    expect(dashboardVersionDrift(NEW_BUILD)).toBe(true);
+    expect(dashboardVersionDrift(PAGE_BUILD)).toBe(false);
     expect(dashboardVersionDrift()).toBe(false);
+    // A page from a server without a client build knows no build to compare.
+    vi.stubGlobal("window", {});
+    expect(dashboardVersionDrift(NEW_BUILD)).toBe(false);
   });
 
   it("publishes the server version from dashboard responses", async () => {
@@ -379,7 +386,7 @@ describe("dashboard client API", () => {
       vi.fn(async () =>
         Response.json(
           { events: [], eventHistory: { status: "available" }, generatedAt },
-          { headers: { [DASHBOARD_VERSION_HEADER]: "999.0.0" } },
+          { headers: { [DASHBOARD_BUILD_HEADER]: NEW_BUILD } },
         ),
       ),
     );
@@ -388,22 +395,25 @@ describe("dashboard client API", () => {
 
     expect(dispatchEvent).toHaveBeenCalledOnce();
     expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({
-      detail: "999.0.0",
+      detail: NEW_BUILD,
       type: "junior:dashboard-version",
     });
   });
 
   it("names version drift when a newer server sends unknown fields", async () => {
     const schema = z.object({ label: z.string() }).strict();
-    const respond = (version: string) =>
+    const respond = (build: string) =>
       Response.json(
         { label: "PR", title: "New field" },
-        { headers: { [DASHBOARD_VERSION_HEADER]: version } },
+        { headers: { [DASHBOARD_BUILD_HEADER]: build } },
       );
-    vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+    vi.stubGlobal("window", {
+      __JUNIOR_DASHBOARD_BUILD__: PAGE_BUILD,
+      dispatchEvent: vi.fn(),
+    });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => respond("999.0.0")),
+      vi.fn(async () => respond(NEW_BUILD)),
     );
 
     await expect(fetchDashboardJson(schema, "/api/x")).rejects.toThrow(
@@ -412,7 +422,7 @@ describe("dashboard client API", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => respond(JUNIOR_VERSION)),
+      vi.fn(async () => respond(PAGE_BUILD)),
     );
 
     await expect(fetchDashboardJson(schema, "/api/x")).rejects.toThrow(

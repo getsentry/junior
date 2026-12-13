@@ -282,6 +282,7 @@ export function renderDashboard(
   <script>
     window.__JUNIOR_DASHBOARD_BASE_PATH__ = ${JSON.stringify(basePath)};
     window.__JUNIOR_DASHBOARD_AGENT_NAME__ = ${encodedAgentName};
+    window.__JUNIOR_DASHBOARD_BUILD__ = ${JSON.stringify(client.entry)};
     ${bootstrapScript}
     (function () {
       function escapeHtml(value) {

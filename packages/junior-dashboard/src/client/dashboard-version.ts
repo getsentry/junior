@@ -1,6 +1,12 @@
-import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { useEffect, useState } from "react";
-import { DASHBOARD_VERSION_HEADER } from "../dashboard-version";
+import { DASHBOARD_BUILD_HEADER } from "../dashboard-version";
+
+declare global {
+  interface Window {
+    /** The client build that the page shell loaded. */
+    __JUNIOR_DASHBOARD_BUILD__?: string;
+  }
+}
 
 const DASHBOARD_VERSION_EVENT = "junior:dashboard-version";
 
@@ -8,12 +14,15 @@ const DASHBOARD_VERSION_EVENT = "junior:dashboard-version";
 export const DASHBOARD_VERSION_DRIFT_MESSAGE =
   "The dashboard changed. Refresh to load the latest version.";
 
-/** Read the Junior version that one dashboard response reports. */
+// The dashboard version is the client build, not the Junior version: a deploy
+// can change the client without a new Junior version.
+
+/** Read the client build that one dashboard response reports. */
 export function dashboardServerVersion(response: Response): string | undefined {
-  return response.headers.get(DASHBOARD_VERSION_HEADER)?.trim() || undefined;
+  return response.headers.get(DASHBOARD_BUILD_HEADER)?.trim() || undefined;
 }
 
-/** Publish the Junior version reported by one dashboard response. */
+/** Publish the client build reported by one dashboard response. */
 export function recordDashboardServerVersion(response: Response): void {
   const version = dashboardServerVersion(response);
   if (!version || typeof window === "undefined") return;
@@ -22,14 +31,9 @@ export function recordDashboardServerVersion(response: Response): void {
   );
 }
 
-/** Return the newest Junior version reported by the dashboard server. */
-export function useDashboardServerVersion(
-  initialVersion?: string,
-): string | undefined {
-  const [version, setVersion] = useState(initialVersion);
-  useEffect(() => {
-    if (initialVersion) setVersion(initialVersion);
-  }, [initialVersion]);
+/** Return the newest client build reported by the dashboard server. */
+export function useDashboardServerVersion(): string | undefined {
+  const [version, setVersion] = useState<string>();
   useEffect(() => {
     const update = (event: Event) => {
       setVersion((event as CustomEvent<string>).detail);
@@ -64,12 +68,11 @@ export function reloadForNewDashboardVersion(serverVersion?: string): boolean {
   return true;
 }
 
-/** Report whether the browser bundle and server use different known versions. */
+/** Report whether the server serves a different client build than this page. */
 export function dashboardVersionDrift(serverVersion?: string): boolean {
-  return (
-    Boolean(serverVersion) &&
-    JUNIOR_VERSION !== "unknown" &&
-    serverVersion !== "unknown" &&
-    serverVersion !== JUNIOR_VERSION
-  );
+  const pageBuild =
+    typeof window === "undefined"
+      ? undefined
+      : window.__JUNIOR_DASHBOARD_BUILD__;
+  return Boolean(serverVersion && pageBuild && serverVersion !== pageBuild);
 }

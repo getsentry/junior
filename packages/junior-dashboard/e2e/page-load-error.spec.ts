@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
-import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
+import { DASHBOARD_BUILD_HEADER } from "../src/dashboard-version";
 import { screenshot } from "./screenshot";
 
 const AUTOMATIONS_CHUNK = "**/chunks/AutomationsPage-*.js";
@@ -76,10 +76,10 @@ test("a page whose code is gone after a deploy reloads once to the new version",
   const loads = countDocumentLoads(page);
   await failAutomationsChunk(page);
   await page.goto(`${dashboard.baseURL}/inbox`);
-  // A deploy moved the server to a newer version.
+  // A deploy moved the server to a newer client build.
   await page.route("**/api/versions*", (route) =>
     route.fulfill({
-      headers: { [DASHBOARD_VERSION_HEADER]: "999.0.0" },
+      headers: { [DASHBOARD_BUILD_HEADER]: "dashboard-next0000.js" },
       json: {
         threadDetails: {},
         threads: "mock",

@@ -159,7 +159,7 @@ describe("dashboard shell routes", () => {
         [
           "x-junior-detail-version",
           "x-junior-conversation-version",
-          "x-junior-version",
+          "x-junior-dashboard-build",
         ].flatMap((name): Array<[string, string]> => {
           const value = read.headers.get(name);
           return value === null ? [] : [[name, value]];

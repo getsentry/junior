@@ -5,7 +5,11 @@ import { readUserSettings } from "@/api/user-settings";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { createDashboardApp } from "../src/app";
-import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
+import {
+  DASHBOARD_BUILD_HEADER,
+  DASHBOARD_VERSION_HEADER,
+} from "../src/dashboard-version";
+import { readDashboardClientManifest } from "../src/public-assets";
 import type { DashboardSession } from "../src/auth";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
@@ -690,6 +694,9 @@ describe("dashboard routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get(DASHBOARD_VERSION_HEADER)).toBe(JUNIOR_VERSION);
+    expect(response.headers.get(DASHBOARD_BUILD_HEADER)).toBe(
+      readDashboardClientManifest().entry,
+    );
     expect(await response.json()).toEqual({
       allowedDomainCount: 1,
       authRequired: true,

@@ -490,7 +490,6 @@
     "packages/junior-dashboard/src/client/threads/transcriptScrollRoot.ts": 1,
     "packages/junior-dashboard/src/client/threads/transcriptSearch.tsx": 3,
     "packages/junior-dashboard/src/client/threads/turnActivity.ts": 1,
-    "packages/junior-dashboard/src/client/dashboard-version.ts": 1,
     "packages/junior-dashboard/src/client/display-text/DisplayText.tsx": 1,
     "packages/junior-dashboard/src/client/display-text/ObjectLinks.tsx": 1,
     "packages/junior-dashboard/src/client/format.ts": 4,

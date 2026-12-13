@@ -236,7 +236,7 @@ function Shell() {
   const query = useDashboardCoreData();
   const userPagesQuery = usePluginUserPagesData();
   const data = query.data;
-  const serverVersion = useDashboardServerVersion(data?.config.version);
+  const serverVersion = useDashboardServerVersion();
   const userPages = userPagesQuery.data ?? [];
   const loading = !data && !query.error;
   // With auth off, the server still resolves the local viewer for every API

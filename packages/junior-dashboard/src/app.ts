@@ -30,7 +30,10 @@ import {
   routeNameMiddleware,
 } from "@sentry/junior/instrumentation";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
-import { DASHBOARD_VERSION_HEADER } from "./dashboard-version";
+import {
+  DASHBOARD_BUILD_HEADER,
+  DASHBOARD_VERSION_HEADER,
+} from "./dashboard-version";
 import { revalidateThread } from "./thread-cache";
 import { threadOpenReadPath, type ThreadOpenDetail } from "./thread-open";
 import type {
@@ -92,6 +95,7 @@ import {
 } from "./shell";
 import {
   DASHBOARD_ASSETS_PATH,
+  dashboardClientBuild,
   dashboardPublicAssetResponse,
 } from "./public-assets";
 import {
@@ -111,7 +115,7 @@ const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
 const THREAD_OPEN_DETAIL_HEADERS = [
   THREAD_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
-  DASHBOARD_VERSION_HEADER,
+  DASHBOARD_BUILD_HEADER,
 ];
 /** Process-local profile settings for mock reporting only. */
 const mockDisplayNamesByEmail = new Map<string, string>();
@@ -474,6 +478,8 @@ export function createDashboardApp(
   app.use("*", async function dashboardVersionHeader(c, next) {
     await next();
     c.header(DASHBOARD_VERSION_HEADER, JUNIOR_VERSION);
+    const build = dashboardClientBuild();
+    if (build) c.header(DASHBOARD_BUILD_HEADER, build);
   });
 
   app.get(dashboardLoginPath(basePath), async (c) => {

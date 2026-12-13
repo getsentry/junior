@@ -73,21 +73,32 @@ export type DashboardClientManifest = z.infer<
   typeof dashboardClientManifestSchema
 >;
 
-/**
- * Read the client manifest. Without embedded assets, read the build output on
- * each call, so a client rebuild never leaves the page on a deleted file.
- */
-export function readDashboardClientManifest(): DashboardClientManifest {
+// Without embedded assets, read the build output on each call, so a client
+// rebuild never leaves the page on a deleted file.
+function findDashboardClientManifest(): DashboardClientManifest | undefined {
   if (dashboardClientManifest) return dashboardClientManifest;
   const dir = publicDir();
   const manifestPath =
     dir && path.join(dir, "..", DASHBOARD_CLIENT_MANIFEST_FILE);
-  if (!manifestPath || !existsSync(manifestPath)) {
-    throw new Error("Dashboard client bundle was not found");
-  }
+  if (!manifestPath || !existsSync(manifestPath)) return undefined;
   return dashboardClientManifestSchema.parse(
     JSON.parse(readFileSync(manifestPath, "utf8")),
   );
+}
+
+/** Read the client manifest. Fails when no client was built. */
+export function readDashboardClientManifest(): DashboardClientManifest {
+  const manifest = findDashboardClientManifest();
+  if (!manifest) throw new Error("Dashboard client bundle was not found");
+  return manifest;
+}
+
+/**
+ * Name the client build that this server serves, the file name of its entry,
+ * or undefined when no client was built.
+ */
+export function dashboardClientBuild(): string | undefined {
+  return findDashboardClientManifest()?.entry;
 }
 
 function readPublicAsset(
