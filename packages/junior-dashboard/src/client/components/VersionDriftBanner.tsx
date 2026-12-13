@@ -1,15 +1,15 @@
 import {
-  DASHBOARD_VERSION_DRIFT_MESSAGE,
-  dashboardVersionDrift,
+  DASHBOARD_BUILD_DRIFT_MESSAGE,
+  dashboardBuildDrift,
 } from "../dashboard-version";
 import { Alert } from "./ui/alert";
 import { Button } from "./ui/button";
 
 /** Prompt the viewer to load the dashboard bundle that matches the server. */
 export function VersionDriftBanner(props: {
-  serverVersion?: string | undefined;
+  serverBuild?: string | undefined;
 }) {
-  if (!dashboardVersionDrift(props.serverVersion)) return null;
+  if (!dashboardBuildDrift(props.serverBuild)) return null;
 
   return (
     <Alert
@@ -18,7 +18,7 @@ export function VersionDriftBanner(props: {
       role="status"
       variant="banner"
     >
-      <span>{DASHBOARD_VERSION_DRIFT_MESSAGE}</span>
+      <span>{DASHBOARD_BUILD_DRIFT_MESSAGE}</span>
       <Button
         className="text-xs font-semibold leading-normal text-dashboard-accent-text underline decoration-dashboard-accent/40 underline-offset-2 hover:text-dashboard-text-solid"
         onClick={() => window.location.reload()}

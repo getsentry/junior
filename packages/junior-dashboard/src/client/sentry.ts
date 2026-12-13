@@ -19,9 +19,9 @@ import {
 } from "@sentry/browser";
 import type { BrowserSentryConfig } from "@sentry/junior/instrumentation";
 import {
-  DASHBOARD_VERSION_DRIFT_MESSAGE,
-  dashboardServerVersion,
-  dashboardVersionDrift,
+  DASHBOARD_BUILD_DRIFT_MESSAGE,
+  dashboardServerBuild,
+  dashboardBuildDrift,
 } from "./dashboard-version";
 
 declare global {
@@ -160,8 +160,8 @@ function parseResponseValue<T>(
   try {
     return schema.parse(value);
   } catch (error) {
-    if (!dashboardVersionDrift(dashboardServerVersion(response))) throw error;
-    throw new Error(DASHBOARD_VERSION_DRIFT_MESSAGE, { cause: error });
+    if (!dashboardBuildDrift(dashboardServerBuild(response))) throw error;
+    throw new Error(DASHBOARD_BUILD_DRIFT_MESSAGE, { cause: error });
   }
 }
 

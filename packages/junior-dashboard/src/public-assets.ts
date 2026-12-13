@@ -73,21 +73,43 @@ export type DashboardClientManifest = z.infer<
   typeof dashboardClientManifestSchema
 >;
 
-/**
- * Read the client manifest. Without embedded assets, read the build output on
- * each call, so a client rebuild never leaves the page on a deleted file.
- */
-export function readDashboardClientManifest(): DashboardClientManifest {
+// Without embedded assets, read the build output on each call, so a client
+// rebuild never leaves the page on a deleted file.
+function findDashboardClientManifest(): DashboardClientManifest | undefined {
   if (dashboardClientManifest) return dashboardClientManifest;
   const dir = publicDir();
   const manifestPath =
     dir && path.join(dir, "..", DASHBOARD_CLIENT_MANIFEST_FILE);
-  if (!manifestPath || !existsSync(manifestPath)) {
-    throw new Error("Dashboard client bundle was not found");
-  }
+  if (!manifestPath || !existsSync(manifestPath)) return undefined;
   return dashboardClientManifestSchema.parse(
     JSON.parse(readFileSync(manifestPath, "utf8")),
   );
+}
+
+/** Read the client manifest. Fails when no client was built. */
+export function readDashboardClientManifest(): DashboardClientManifest {
+  const manifest = findDashboardClientManifest();
+  if (!manifest) throw new Error("Dashboard client bundle was not found");
+  return manifest;
+}
+
+/**
+ * Name a client build by its entry and stylesheet. The stylesheet is built
+ * apart from the entry, so a CSS-only change leaves the entry name as it was.
+ */
+export function dashboardClientBuildName(
+  manifest: DashboardClientManifest,
+): string {
+  return `${manifest.entry} ${manifest.stylesheet}`;
+}
+
+/**
+ * Name the client build that this server serves, or undefined when no client
+ * was built.
+ */
+export function dashboardClientBuild(): string | undefined {
+  const manifest = findDashboardClientManifest();
+  return manifest && dashboardClientBuildName(manifest);
 }
 
 function readPublicAsset(
