@@ -774,15 +774,6 @@ function stringConsoleToken(
   return normalized ? `${label}=${normalized}` : undefined;
 }
 
-function booleanConsoleToken(
-  label: string,
-  value: AttributeValue | undefined,
-): string | undefined {
-  return typeof value === "boolean"
-    ? `${label}=${value ? "yes" : "no"}`
-    : undefined;
-}
-
 function shouldShowPrettyCorrelation(eventName: string): boolean {
   return !(
     eventName === "startup.discovery.completed" || eventName.endsWith(".loaded")
@@ -804,14 +795,6 @@ function getPrettyConsoleSummaryTokens(
     eventName.startsWith("plugin.heartbeat.")
       ? stringConsoleToken("plugin", attributes["app.plugin.name"])
       : (toOptionalString(attributes["app.plugin.name"]) ?? undefined),
-  );
-  pushPrettyConsoleToken(
-    tokens,
-    numericConsoleToken("config", attributes["app.plugin.config_key_count"]),
-  );
-  pushPrettyConsoleToken(
-    tokens,
-    booleanConsoleToken("mcp", attributes["app.plugin.has_mcp"]),
   );
   pushPrettyConsoleToken(
     tokens,
