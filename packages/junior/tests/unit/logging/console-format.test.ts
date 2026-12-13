@@ -49,24 +49,24 @@ describe("console log formatting", () => {
       .mockImplementation(() => undefined);
 
     log.info(
-      "plugin.manifest.loaded",
+      "startup.discovery.completed",
       {
-        "app.plugin.name": "github",
-        "app.plugin.config_key_count": 1,
-        "app.plugin.has_mcp": false,
-        "file.directory":
+        "app.plugin.count": 2,
+        "app.skill.count": 3,
+        "app.file.directories": [
           "/home/dcramer/src/junior/apps/example/node_modules/@sentry/junior-github",
+        ],
       },
-      "Loaded plugin",
+      "Discovered skills",
     );
 
     expect(infoSpy).toHaveBeenCalledTimes(1);
     const line = stripAnsi(String(infoSpy.mock.calls[0]?.[0] ?? ""));
     expect(line).toMatch(
-      /^\d{2}:\d{2}:\d{2} INF Loaded plugin github config=1 mcp=no$/,
+      /^\d{2}:\d{2}:\d{2} INF Discovered skills plugins=2 skills=3$/,
     );
     expect(line).not.toContain("event.name=");
-    expect(line).not.toContain("file.directory=");
+    expect(line).not.toContain("app.file.directories=");
   });
 
   it("labels plugin heartbeat summary fields", () => {
@@ -110,18 +110,18 @@ describe("console log formatting", () => {
       .mockImplementation(() => undefined);
 
     log.info(
-      "plugin.manifest.loaded",
+      "startup.discovery.completed",
       {
         "app.plugin.name": "github",
         "messaging.destination.name": "C123",
       },
-      "Loaded plugin",
+      "Discovered skills",
     );
 
     expect(infoSpy).toHaveBeenCalledTimes(1);
     const line = stripAnsi(String(infoSpy.mock.calls[0]?.[0] ?? ""));
-    expect(line).toContain("2026-04-14T16:29:00.133Z INF Loaded plugin");
-    expect(line).toContain("event.name=plugin.manifest.loaded");
+    expect(line).toContain("2026-04-14T16:29:00.133Z INF Discovered skills");
+    expect(line).toContain("event.name=startup.discovery.completed");
     expect(line).toContain("app.plugin.name=github");
     expect(line).not.toContain("messaging.destination.name=C123");
 
