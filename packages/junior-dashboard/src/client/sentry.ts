@@ -366,6 +366,53 @@ function trackResponseBodySize(): {
 }
 
 /**
+ * Mark a fetch span `cancelled` when the page aborted its request, such as a
+ * read that a navigation or a newer read replaced. The SDK reports each
+ * failed fetch as `internal_error`, so aborts hid the real failures.
+ */
+function markAbortedRequests(client: BrowserClient): void {
+  // When each request's signal aborted, in seconds, like span timestamps.
+  const abortedAt = new WeakMap<Span, number>();
+  client.on("beforeOutgoingRequestSpan", (span, hint) => {
+    if (!("input" in hint) || !Array.isArray(hint.input)) return;
+    const args: readonly unknown[] = hint.input;
+    const [input, init] = args;
+    const signal =
+      typeof init === "object" &&
+      init !== null &&
+      "signal" in init &&
+      init.signal instanceof AbortSignal
+        ? init.signal
+        : input instanceof Request
+          ? input.signal
+          : undefined;
+    if (!signal) return;
+    const record = () =>
+      abortedAt.set(span, (performance.timeOrigin + performance.now()) / 1000);
+    if (signal.aborted) record();
+    else signal.addEventListener("abort", record, { once: true });
+  });
+  // Runs before the span is sent. The span can end up to 300ms after its
+  // request settled, so an abort after the settle leaves a failure failed. A
+  // response that arrived keeps its status.
+  client.on("spanEnd", (span) => {
+    const at = abortedAt.get(span);
+    if (at === undefined) return;
+    const { attributes, end_timestamp, status } = spanToJSON(span);
+    if (
+      status !== "error" ||
+      "http.response.status_code" in attributes ||
+      end_timestamp === undefined ||
+      at > end_timestamp
+    ) {
+      return;
+    }
+    // Code 2 is the SDK's error code. The SDK sends a `cancelled` span as ok.
+    span.setStatus({ code: 2, message: "cancelled" });
+  });
+}
+
+/**
  * Send dashboard performance spans and reader feedback to the server's Sentry
  * project when the server provides a DSN. Error events and breadcrumbs stay
  * off: they could carry conversation content shown on the page.
@@ -406,6 +453,7 @@ export function initDashboardSentry(): void {
     ],
   });
   client.on("spanEnd", bodySize.onSpanEnd);
+  markAbortedRequests(client);
   // Tells spans from the installed app apart from spans from a browser tab.
   getGlobalScope().setAttribute(
     "app.dashboard.display_mode",
