@@ -20,7 +20,9 @@ import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
+import type { AppContext } from "@/app/context";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 import {
@@ -46,9 +48,12 @@ const TOKEN_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/token`;
 
 let waitUntil: WaitUntilCollector;
 
-async function callback(query: string): Promise<Response> {
+async function callback(
+  query: string,
+  app: AppContext = testApp(),
+): Promise<Response> {
   return await GET(
-    testApp(),
+    app,
     new Request(
       `https://junior.example.com/api/oauth/callback/mcp/${PROVIDER}?${query}`,
       { method: "GET" },
@@ -354,7 +359,12 @@ describe("mcp oauth callback handler", () => {
       actorId: "dashboard:alice",
     });
 
-    const response = await callback(signIn.query);
+    const response = await callback(
+      signIn.query,
+      patchConfig(testApp(), {
+        dashboard: { baseURL: "https://junior.example.com" },
+      }),
+    );
     await waitUntil.flush();
 
     expect(response.status).toBe(200);
@@ -362,7 +372,8 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).not.toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${testApp().config.bot.name}.`,
+      'href="https://junior.example.com/conversations/local%3Aweb%3Aalice"',
     );
+    expect(body).not.toContain("You can close this tab");
   });
 });
