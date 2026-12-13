@@ -8,58 +8,55 @@ declare global {
   }
 }
 
-const DASHBOARD_VERSION_EVENT = "junior:dashboard-version";
+const DASHBOARD_BUILD_EVENT = "junior:dashboard-build";
 
 /** What a tab whose bundle is older than the server tells the viewer. */
-export const DASHBOARD_VERSION_DRIFT_MESSAGE =
+export const DASHBOARD_BUILD_DRIFT_MESSAGE =
   "The dashboard changed. Refresh to load the latest version.";
 
-// The dashboard version is the client build, not the Junior version: a deploy
-// can change the client without a new Junior version.
-
 /** Read the client build that one dashboard response reports. */
-export function dashboardServerVersion(response: Response): string | undefined {
+export function dashboardServerBuild(response: Response): string | undefined {
   return response.headers.get(DASHBOARD_BUILD_HEADER)?.trim() || undefined;
 }
 
 /** Publish the client build reported by one dashboard response. */
-export function recordDashboardServerVersion(response: Response): void {
-  const version = dashboardServerVersion(response);
-  if (!version || typeof window === "undefined") return;
+export function recordDashboardServerBuild(response: Response): void {
+  const build = dashboardServerBuild(response);
+  if (!build || typeof window === "undefined") return;
   window.dispatchEvent(
-    new CustomEvent<string>(DASHBOARD_VERSION_EVENT, { detail: version }),
+    new CustomEvent<string>(DASHBOARD_BUILD_EVENT, { detail: build }),
   );
 }
 
 /** Return the newest client build reported by the dashboard server. */
-export function useDashboardServerVersion(): string | undefined {
-  const [version, setVersion] = useState<string>();
+export function useDashboardServerBuild(): string | undefined {
+  const [build, setBuild] = useState<string>();
   useEffect(() => {
     const update = (event: Event) => {
-      setVersion((event as CustomEvent<string>).detail);
+      setBuild((event as CustomEvent<string>).detail);
     };
-    window.addEventListener(DASHBOARD_VERSION_EVENT, update);
-    return () => window.removeEventListener(DASHBOARD_VERSION_EVENT, update);
+    window.addEventListener(DASHBOARD_BUILD_EVENT, update);
+    return () => window.removeEventListener(DASHBOARD_BUILD_EVENT, update);
   }, []);
-  return version;
+  return build;
 }
 
-// The version that this tab last reloaded to reach. A tab that still fails
-// on that version stops, so a broken file does not reload it forever.
-const RELOADED_FOR_VERSION_KEY = "junior:dashboard:reloaded-for-version";
+// The build that this tab last reloaded to reach. A tab that still fails on
+// that build stops, so a broken file does not reload it forever.
+const RELOADED_FOR_BUILD_KEY = "junior:dashboard:reloaded-for-build";
 
 /**
  * Reload once to load the server's newer bundle. A deploy removes the files
  * of the old bundle, so this tab's lazy files can fail to load. Returns false
- * when the versions match, or this tab already reloaded for that version.
+ * when the builds match, or this tab already reloaded for that build.
  */
-export function reloadForNewDashboardVersion(serverVersion?: string): boolean {
-  if (!serverVersion || !dashboardVersionDrift(serverVersion)) return false;
+export function reloadForNewDashboardBuild(serverBuild?: string): boolean {
+  if (!serverBuild || !dashboardBuildDrift(serverBuild)) return false;
   try {
-    if (sessionStorage.getItem(RELOADED_FOR_VERSION_KEY) === serverVersion) {
+    if (sessionStorage.getItem(RELOADED_FOR_BUILD_KEY) === serverBuild) {
       return false;
     }
-    sessionStorage.setItem(RELOADED_FOR_VERSION_KEY, serverVersion);
+    sessionStorage.setItem(RELOADED_FOR_BUILD_KEY, serverBuild);
   } catch {
     // Without storage, the tab cannot tell a second reload from the first.
     return false;
@@ -69,10 +66,10 @@ export function reloadForNewDashboardVersion(serverVersion?: string): boolean {
 }
 
 /** Report whether the server serves a different client build than this page. */
-export function dashboardVersionDrift(serverVersion?: string): boolean {
+export function dashboardBuildDrift(serverBuild?: string): boolean {
   const pageBuild =
     typeof window === "undefined"
       ? undefined
       : window.__JUNIOR_DASHBOARD_BUILD__;
-  return Boolean(serverVersion && pageBuild && serverVersion !== pageBuild);
+  return Boolean(serverBuild && pageBuild && serverBuild !== pageBuild);
 }

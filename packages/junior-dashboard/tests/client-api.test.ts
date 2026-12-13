@@ -15,8 +15,8 @@ import {
   setMockThreadArchived,
 } from "../src/mock-reporting/fixtures";
 import {
-  DASHBOARD_VERSION_DRIFT_MESSAGE,
-  dashboardVersionDrift,
+  DASHBOARD_BUILD_DRIFT_MESSAGE,
+  dashboardBuildDrift,
 } from "../src/client/dashboard-version";
 import { DASHBOARD_BUILD_HEADER } from "../src/dashboard-version";
 import {
@@ -370,12 +370,12 @@ describe("dashboard client API", () => {
 
   it("detects a newer client build without false positives", () => {
     vi.stubGlobal("window", { __JUNIOR_DASHBOARD_BUILD__: PAGE_BUILD });
-    expect(dashboardVersionDrift(NEW_BUILD)).toBe(true);
-    expect(dashboardVersionDrift(PAGE_BUILD)).toBe(false);
-    expect(dashboardVersionDrift()).toBe(false);
+    expect(dashboardBuildDrift(NEW_BUILD)).toBe(true);
+    expect(dashboardBuildDrift(PAGE_BUILD)).toBe(false);
+    expect(dashboardBuildDrift()).toBe(false);
     // A page from a server without a client build knows no build to compare.
     vi.stubGlobal("window", {});
-    expect(dashboardVersionDrift(NEW_BUILD)).toBe(false);
+    expect(dashboardBuildDrift(NEW_BUILD)).toBe(false);
   });
 
   it("publishes the server version from dashboard responses", async () => {
@@ -396,7 +396,7 @@ describe("dashboard client API", () => {
     expect(dispatchEvent).toHaveBeenCalledOnce();
     expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({
       detail: NEW_BUILD,
-      type: "junior:dashboard-version",
+      type: "junior:dashboard-build",
     });
   });
 
@@ -417,7 +417,7 @@ describe("dashboard client API", () => {
     );
 
     await expect(fetchDashboardJson(schema, "/api/x")).rejects.toThrow(
-      DASHBOARD_VERSION_DRIFT_MESSAGE,
+      DASHBOARD_BUILD_DRIFT_MESSAGE,
     );
 
     vi.stubGlobal(

@@ -4,8 +4,8 @@ import { Button } from "./components/ui/button";
 import { JuniorLogo } from "./components/JuniorLogo";
 import { LoadingView } from "./components/LoadingView";
 import {
-  dashboardServerVersion,
-  reloadForNewDashboardVersion,
+  dashboardServerBuild,
+  reloadForNewDashboardBuild,
 } from "./dashboard-version";
 import { readDashboardResponse } from "./http";
 import { cn, dashboardContainerClass } from "./styles";
@@ -47,9 +47,9 @@ export class RouteErrorBoundary extends Component<
 }
 
 /**
- * Show that the page failed, with a reload. When the server runs a newer
- * version, the failure is likely this tab's old files, so it reloads once
- * instead.
+ * Show that the page failed, with a reload. When the server serves a newer
+ * client build, the failure is likely this tab's old files, so it reloads
+ * once instead.
  */
 export function RouteLoadError() {
   const [checked, setChecked] = useState(false);
@@ -58,11 +58,11 @@ export function RouteLoadError() {
     void readDashboardResponse("/api/versions")
       .then(async (response) => {
         await response.body?.cancel();
-        return dashboardServerVersion(response);
+        return dashboardServerBuild(response);
       })
       .catch(() => undefined)
-      .then((version) => {
-        if (current && !reloadForNewDashboardVersion(version)) setChecked(true);
+      .then((build) => {
+        if (current && !reloadForNewDashboardBuild(build)) setChecked(true);
       });
     return () => {
       current = false;

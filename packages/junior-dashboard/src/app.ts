@@ -477,6 +477,8 @@ export function createDashboardApp(
   app.use("*", routeNameMiddleware());
   app.use("*", async function dashboardVersionHeader(c, next) {
     await next();
+    // Tabs that loaded a client from before the build header still compare
+    // this version.
     c.header(DASHBOARD_VERSION_HEADER, JUNIOR_VERSION);
     const build = dashboardClientBuild();
     if (build) c.header(DASHBOARD_BUILD_HEADER, build);

@@ -60,7 +60,7 @@ import { VisualViewportShell } from "../components/layout/VisualViewportShell";
 import { buildThreads, threadDetailTitle, threadDisplayTitle } from "../format";
 import { useSpaceData } from "../spaces/queries";
 import { isSpacePath, spaceIdFromPath } from "../spaces/spaceRoutes";
-import { useDashboardServerVersion } from "../dashboard-version";
+import { useDashboardServerBuild } from "../dashboard-version";
 import { ThreadWorkspace } from "./threads/ThreadWorkspace";
 import { ThreadWorkspaceLoading } from "./threads/ThreadWorkspaceLoading";
 import { useThreadData } from "../threads/queries";
@@ -236,7 +236,7 @@ function Shell() {
   const query = useDashboardCoreData();
   const userPagesQuery = usePluginUserPagesData();
   const data = query.data;
-  const serverVersion = useDashboardServerVersion();
+  const serverBuild = useDashboardServerBuild();
   const userPages = userPagesQuery.data ?? [];
   const loading = !data && !query.error;
   // With auth off, the server still resolves the local viewer for every API
@@ -422,7 +422,7 @@ function Shell() {
             }
             banner={
               <>
-                <VersionDriftBanner serverVersion={serverVersion} />
+                <VersionDriftBanner serverBuild={serverBuild} />
                 <ConnectionBanner />
               </>
             }

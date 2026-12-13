@@ -94,11 +94,22 @@ export function readDashboardClientManifest(): DashboardClientManifest {
 }
 
 /**
- * Name the client build that this server serves, the file name of its entry,
- * or undefined when no client was built.
+ * Name a client build by its entry and stylesheet. The stylesheet is built
+ * apart from the entry, so a CSS-only change leaves the entry name as it was.
+ */
+export function dashboardClientBuildName(
+  manifest: DashboardClientManifest,
+): string {
+  return `${manifest.entry} ${manifest.stylesheet}`;
+}
+
+/**
+ * Name the client build that this server serves, or undefined when no client
+ * was built.
  */
 export function dashboardClientBuild(): string | undefined {
-  return findDashboardClientManifest()?.entry;
+  const manifest = findDashboardClientManifest();
+  return manifest && dashboardClientBuildName(manifest);
 }
 
 function readPublicAsset(
