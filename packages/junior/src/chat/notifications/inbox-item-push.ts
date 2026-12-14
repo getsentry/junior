@@ -360,7 +360,7 @@ export async function pushInboxSnoozeWakes(
  */
 export async function pushThreadInboxItemsNow(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
-  rootConversationId: string,
+  rootThreadId: string,
 ): Promise<void> {
   if (!readWebPushConfig(app)) return;
   await runBestEffort(
@@ -384,8 +384,8 @@ export async function pushThreadInboxItemsNow(
           and(
             eq(juniorInboxItems.status, "open"),
             or(
-              eq(juniorThreads.conversationId, rootConversationId),
-              eq(juniorThreads.rootConversationId, rootConversationId),
+              eq(juniorThreads.conversationId, rootThreadId),
+              eq(juniorThreads.rootConversationId, rootThreadId),
             ),
           ),
         );
@@ -394,7 +394,7 @@ export async function pushThreadInboxItemsNow(
       );
     },
     "notification.inbox_item.push_failed",
-    { "app.conversation.id": rootConversationId },
+    { "app.conversation.id": rootThreadId },
   );
 }
 

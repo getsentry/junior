@@ -245,12 +245,12 @@ function logContextFromMetadata(
   modelId: string,
   metadata: Record<string, unknown> | undefined,
 ): LogContext {
-  const conversationId =
+  const threadId =
     typeof metadata?.["conversationId"] === "string" &&
     metadata["conversationId"]
       ? metadata["conversationId"]
       : undefined;
-  const messageConversationId =
+  const messageThreadId =
     typeof metadata?.["threadId"] === "string"
       ? metadata["threadId"]
       : undefined;
@@ -263,8 +263,10 @@ function logContextFromMetadata(
 
   return {
     modelId,
-    ...(conversationId ? { conversationId } : undefined),
-    ...(messageConversationId ? { messageConversationId } : undefined),
+    ...(threadId ? { conversationId: threadId } : undefined),
+    ...(messageThreadId
+      ? { messageConversationId: messageThreadId }
+      : undefined),
     ...(destinationName ? { destinationName } : undefined),
     ...(runId ? { runId } : undefined),
   };

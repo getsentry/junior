@@ -98,7 +98,7 @@ export function handleToolExecutionError(
   toolName: string,
   toolCallId: string | undefined,
   shouldTrace: boolean,
-  conversationPrivacy?: ThreadPrivacy,
+  threadPrivacy?: ThreadPrivacy,
   setExecutionSpanAttributes?: SetSpanAttributes,
 ): never {
   if (
@@ -110,7 +110,7 @@ export function handleToolExecutionError(
   }
   const errorAttributes = toolErrorSpanAttributes(error);
   const errorType = errorAttributes["error.type"];
-  const errorMessage = getMcpAwareTelemetryMessage(error, conversationPrivacy);
+  const errorMessage = getMcpAwareTelemetryMessage(error, threadPrivacy);
   if (setExecutionSpanAttributes) {
     setExecutionSpanAttributes(errorAttributes);
   } else {

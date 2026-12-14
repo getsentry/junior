@@ -18,15 +18,15 @@ export async function saveSkippedSlackMessage(
     skippedReason: string;
   },
 ): Promise<void> {
-  const conversation = coerceThreadState(undefined);
+  const thread = coerceThreadState(undefined);
   recordSkippedThreadMessage({
-    conversation,
+    conversation: thread,
     message: args.message,
     skippedReason: args.skippedReason,
     text: parseContent(args.message).text,
   });
   await appendThreadMessages(app.stores.events, {
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
   });
 }

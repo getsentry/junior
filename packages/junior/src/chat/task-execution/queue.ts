@@ -65,8 +65,8 @@ export interface ThreadWorkQueue {
 /** Build the idempotency key of a wake that one worker event sends. */
 export function nudgeIdempotencyKey(
   reason: string,
-  conversationId: string,
+  threadId: string,
   nowMs: number,
 ): string {
-  return `${reason}:${conversationId}:${nowMs}`;
+  return `${reason}:${threadId}:${nowMs}`;
 }

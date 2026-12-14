@@ -219,8 +219,8 @@ type ModelUsageCache = z.infer<typeof modelUsageCacheSchema>;
 const MODEL_USAGE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // v2 holds one Conversation. v1 held a whole subtree.
-function modelUsageCacheKey(conversationId: string): string {
-  return `conversation-model-usage:v2:${conversationId}`;
+function modelUsageCacheKey(threadId: string): string {
+  return `conversation-model-usage:v2:${threadId}`;
 }
 
 function addSums(

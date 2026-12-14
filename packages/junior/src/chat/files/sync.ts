@@ -87,9 +87,9 @@ function sandboxPath(relativePath: string): string {
   return `${FILES_DIR}/${relativePath}`;
 }
 
-function storageKey(conversationId: string, sha256: string): string {
+function storageKey(threadId: string, sha256: string): string {
   // Stored keys keep the prefix from before the rename.
-  return `conversations/${conversationId}/artifacts/${sha256}`;
+  return `conversations/${threadId}/artifacts/${sha256}`;
 }
 
 async function runChecked(

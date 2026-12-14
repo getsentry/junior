@@ -224,13 +224,13 @@ export function coerceThreadState(value: unknown): ThreadState {
  * Visible history lives in SQL. Image summaries use a separate disposable
  * cache, so thread scratch does not retain them.
  */
-export function buildThreadStatePatch(conversation: ThreadState): {
+export function buildThreadStatePatch(thread: ThreadState): {
   conversation: Pick<ThreadState, "schemaVersion" | "processing">;
 } {
   return {
     conversation: {
       schemaVersion: 1,
-      processing: { ...conversation.processing },
+      processing: { ...thread.processing },
     },
   };
 }

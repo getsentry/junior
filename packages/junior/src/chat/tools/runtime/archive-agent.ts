@@ -60,24 +60,24 @@ export function createArchiveAgentTool(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
 ) {
   return zodTool({
     ...archiveAgentToolDefinition,
     execute: async (input) => {
-      const childConversationId = input.conversation_id;
+      const childThreadId = input.conversation_id;
       const child = await app.stores.conversations.get({
-        conversationId: childConversationId,
+        conversationId: childThreadId,
       });
-      if (!child || child.parentConversationId !== conversationId) {
+      if (!child || child.parentConversationId !== threadId) {
         throw new ToolInputError(
-          `${childConversationId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
+          `${childThreadId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
         );
       }
       const result = await setThreadArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
-        conversationId: childConversationId,
+        conversationId: childThreadId,
         // New activity after this read, such as a person's message, refuses
         // the archive. An archived child keeps its time.
         lastSeenAt: new Date(child.lastActivityAtMs).toISOString(),
@@ -88,27 +88,27 @@ export function createArchiveAgentTool(
           // retry after a failed stop stops what still runs. A person's
           // message sent after the archive keeps running.
           await stopChildAgent(app, {
-            childConversationId,
-            parentConversationId: conversationId,
+            childConversationId: childThreadId,
+            parentConversationId: threadId,
             sentAtMs: Date.parse(result.archivedAt),
           });
           return {
-            conversation_id: childConversationId,
+            conversation_id: childThreadId,
             archived_at: result.archivedAt,
           };
         case "conflict":
           throw new ToolInputError(
-            `${childConversationId} received new activity. Check it again with listAgents before you archive it.`,
+            `${childThreadId} received new activity. Check it again with listAgents before you archive it.`,
           );
         case "unarchived_children":
           throw new ToolInputError(
-            `${childConversationId} has ${result.unarchivedChildCount} child conversation(s) that are not archived. Pass apply_to_children to archive them too.`,
+            `${childThreadId} has ${result.unarchivedChildCount} child conversation(s) that are not archived. Pass apply_to_children to archive them too.`,
           );
         case "missing":
         case "archived_ancestor":
         case "restored":
           throw new Error(
-            `Archive of child agent ${childConversationId} returned ${result.status}`,
+            `Archive of child agent ${childThreadId} returned ${result.status}`,
           );
       }
     },

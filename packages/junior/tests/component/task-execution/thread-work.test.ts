@@ -6,8 +6,8 @@ import {
   appendAndEnqueueInboundMessage,
   appendInboundMessage,
   checkInThreadWork,
-  CONVERSATION_ACTIVE_INDEX_KEY,
-  CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+  THREAD_ACTIVE_INDEX_KEY,
+  THREAD_BY_ACTIVITY_INDEX_KEY,
   completeThreadWork,
   THREAD_WORK_LEASE_TTL_MS,
   THREAD_WORK_MAX_DELIVERY_ATTEMPTS,
@@ -562,7 +562,7 @@ describe("conversation work execution", () => {
     await state.connect();
     const staleConversationId = "conversation-stale";
     await state.set(
-      CONVERSATION_ACTIVE_INDEX_KEY,
+      THREAD_ACTIVE_INDEX_KEY,
       Array.from({ length: 10_000 }, (_, index) => ({
         conversationId: `newer-${index}`,
         score: 10_000 + index,
@@ -592,8 +592,8 @@ describe("conversation work execution", () => {
   it("normalizes malformed emulated conversation indexes", async () => {
     const state = testApp().state;
     await state.connect();
-    await state.set(CONVERSATION_ACTIVE_INDEX_KEY, "not-an-index", 60_000);
-    await state.set(CONVERSATION_BY_ACTIVITY_INDEX_KEY, "not-an-index", 60_000);
+    await state.set(THREAD_ACTIVE_INDEX_KEY, "not-an-index", 60_000);
+    await state.set(THREAD_BY_ACTIVITY_INDEX_KEY, "not-an-index", 60_000);
 
     await expect(listActiveThreadIds({ state })).resolves.toEqual([]);
     await expect(listThreadsByActivity({ state, limit: 10 })).resolves.toEqual(

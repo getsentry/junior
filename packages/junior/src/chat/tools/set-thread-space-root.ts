@@ -80,18 +80,18 @@ export function createSetThreadSpaceRootTool(
           "This person has no linked User, so they cannot change a Space. No change to the call can fix this.",
         );
       }
-      const conversationId = input.conversation_id ?? context.conversationId;
+      const threadId = input.conversation_id ?? context.conversationId;
       try {
         const result = await setThreadSpaceRootForViewer(
           context.app,
           user,
-          conversationId,
+          threadId,
           {
             spaceRoot: input.space_root,
             ...(input.name ? { name: input.name } : undefined),
           },
         );
-        return { conversation_id: conversationId, space: result.space };
+        return { conversation_id: threadId, space: result.space };
       } catch (error) {
         // The checks speak to the person: a 404, a missing membership, or a
         // conversation that cannot change.

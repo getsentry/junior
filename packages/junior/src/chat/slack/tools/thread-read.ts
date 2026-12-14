@@ -258,7 +258,7 @@ export function createSlackThreadReadTool(
       const messages = replies.map((reply) =>
         slackMessageFields(reply, attachmentIdsBySlackFileId),
       );
-      const conversationIds = await findThreadIdsForSlackThread(app, {
+      const threadIds = await findThreadIdsForSlackThread(app, {
         channelId,
         teamId: context.teamId,
         threadTs: resolvedThreadTs,
@@ -270,9 +270,7 @@ export function createSlackThreadReadTool(
         ...(joined ? { joined_channel: true } : undefined),
         target_message_ts: messageTs,
         thread_ts: resolvedThreadTs,
-        ...(conversationIds.length > 0
-          ? { conversation_ids: conversationIds }
-          : undefined),
+        ...(threadIds.length > 0 ? { conversation_ids: threadIds } : undefined),
         count: messages.length,
         messages,
       };

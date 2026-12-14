@@ -36,14 +36,14 @@ export type ThreadDoneInput = {
  * and checks `assignedWork` itself.
  */
 export function isThreadWorkDone(
-  conversation: ThreadDoneInput,
+  thread: ThreadDoneInput,
   cutoffMs: number,
 ): boolean {
-  if (conversation.unfinishedWork) return false;
-  if (!conversation.assignedWork) return true;
-  const finishedAt = Date.parse(conversation.finishedWorkAt ?? "");
+  if (thread.unfinishedWork) return false;
+  if (!thread.assignedWork) return true;
+  const finishedAt = Date.parse(thread.finishedWorkAt ?? "");
   if (!Number.isFinite(finishedAt) || finishedAt > cutoffMs) return false;
-  const lastUserMessageAt = Date.parse(conversation.lastUserMessageAt ?? "");
+  const lastUserMessageAt = Date.parse(thread.lastUserMessageAt ?? "");
   return !(
     Number.isFinite(lastUserMessageAt) && lastUserMessageAt > finishedAt
   );
@@ -55,10 +55,10 @@ export function isThreadWorkDone(
  * links the work that the child does, such as a pull request, to the child.
  */
 function workOwners(
-  conversationIds: string[],
+  threadIds: string[],
   tree: ReadonlyMap<string, ThreadTreeNode>,
 ): Map<string, string> {
-  const owners = new Map(conversationIds.map((id) => [id, id]));
+  const owners = new Map(threadIds.map((id) => [id, id]));
   for (const child of tree.values()) {
     if (child.rootConversationId && !owners.has(child.conversationId)) {
       owners.set(child.conversationId, child.rootConversationId);
@@ -75,10 +75,10 @@ function workOwners(
  */
 export async function listThreadWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationIds: string[],
+  threadIds: string[],
   tree?: ReadonlyMap<string, ThreadTreeNode>,
 ): Promise<ThreadWork> {
-  if (conversationIds.length === 0) {
+  if (threadIds.length === 0) {
     return {
       assignedIds: [],
       failed: false,
@@ -87,8 +87,8 @@ export async function listThreadWork(
     };
   }
   const owners = workOwners(
-    conversationIds,
-    tree ?? (await readThreadTrees(app.sql.db(), conversationIds)),
+    threadIds,
+    tree ?? (await readThreadTrees(app.sql.db(), threadIds)),
   );
   const queriedIds = [...owners.keys()];
   const assigned = new Set<string>();
@@ -109,25 +109,25 @@ export async function listThreadWork(
         cache: createPluginCache(app, plugin.manifest.name),
       });
       for (const workId of result.threadIds) {
-        const conversationId = owners.get(workId);
-        if (!conversationId) continue;
-        unfinished.add(conversationId);
-        assigned.add(conversationId);
+        const threadId = owners.get(workId);
+        if (!threadId) continue;
+        unfinished.add(threadId);
+        assigned.add(threadId);
       }
       for (const workId of result.assignedThreadIds ?? []) {
-        const conversationId = owners.get(workId);
-        if (conversationId) assigned.add(conversationId);
+        const threadId = owners.get(workId);
+        if (threadId) assigned.add(threadId);
       }
       for (const [workId, finishedAt] of Object.entries(
         result.finishedWorkAtByThreadId ?? {},
       )) {
-        const conversationId = owners.get(workId);
-        if (!conversationId) continue;
+        const threadId = owners.get(workId);
+        if (!threadId) continue;
         const time = Date.parse(finishedAt);
         if (!Number.isFinite(time)) continue;
-        const current = finishedAtById.get(conversationId);
+        const current = finishedAtById.get(threadId);
         if (!current || time > Date.parse(current)) {
-          finishedAtById.set(conversationId, finishedAt);
+          finishedAtById.set(threadId, finishedAt);
         }
       }
     } catch (error) {
@@ -142,26 +142,22 @@ export async function listThreadWork(
     }
   });
   return {
-    assignedIds: conversationIds.filter((conversationId) =>
-      assigned.has(conversationId),
-    ),
+    assignedIds: threadIds.filter((threadId) => assigned.has(threadId)),
     failed,
     finishedAtById: Object.fromEntries(
-      conversationIds.flatMap((conversationId) => {
-        const finishedAt = finishedAtById.get(conversationId);
-        return finishedAt ? [[conversationId, finishedAt]] : [];
+      threadIds.flatMap((threadId) => {
+        const finishedAt = finishedAtById.get(threadId);
+        return finishedAt ? [[threadId, finishedAt]] : [];
       }),
     ),
-    unfinishedIds: conversationIds.filter((conversationId) =>
-      unfinished.has(conversationId),
-    ),
+    unfinishedIds: threadIds.filter((threadId) => unfinished.has(threadId)),
   };
 }
 
 /** Return candidate conversations that have unfinished plugin work. */
 export async function listUnfinishedWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<string[]> {
-  return (await listThreadWork(app, conversationIds)).unfinishedIds;
+  return (await listThreadWork(app, threadIds)).unfinishedIds;
 }

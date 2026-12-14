@@ -14,11 +14,11 @@ export interface SlackCard {
 export function renderSlackCard(
   app: Pick<AppContext, "config">,
   card: MessageCard,
-  conversationId: string,
+  threadId: string,
 ): SlackCard {
   switch (card.kind) {
     case "object":
-      return renderSlackObjectCard(app, card, conversationId);
+      return renderSlackObjectCard(app, card, threadId);
     case "automation":
       return renderSlackAutomationCard(app, card);
   }

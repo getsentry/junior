@@ -153,16 +153,14 @@ export async function wakePausedTurn(
   options: TurnWakeOptions = {},
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
-  const conversation = await (
+  const thread = await (
     options.conversationStore ?? app.stores.conversations
   ).get({ conversationId: request.conversationId });
   await requestThreadWork(app, {
     conversationId: request.conversationId,
     // A child keeps no Destination. Its workers read the Conversation.
     destination:
-      conversation && !isTopLevel(conversation)
-        ? undefined
-        : request.destination,
+      thread && !isTopLevel(thread) ? undefined : request.destination,
     nowMs,
     state: options.state ?? app.state,
   });

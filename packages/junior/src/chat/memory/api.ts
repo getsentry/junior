@@ -288,12 +288,12 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
 
       const url = new URL(request.url);
       const memoryPath = /^\/memories\/([^/]+)$/.exec(url.pathname);
-      const conversationPath = /^\/conversations\/([^/]+)\/memories$/.exec(
+      const threadPath = /^\/conversations\/([^/]+)\/memories$/.exec(
         url.pathname,
       );
       const isCollection = url.pathname === "/memories";
       const isDashboard = url.pathname === "/dashboard";
-      if (!isCollection && !isDashboard && !memoryPath && !conversationPath) {
+      if (!isCollection && !isDashboard && !memoryPath && !threadPath) {
         return json({ error: "Not found." }, 404);
       }
       const isRead = request.method === "GET" || request.method === "HEAD";
@@ -342,10 +342,10 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
             : json(body);
         }
 
-        if (conversationPath && isRead) {
+        if (threadPath && isRead) {
           const body = await threadMemories({
             threadEvents: options.threadEvents,
-            conversationId: decodeURIComponent(conversationPath[1]!),
+            conversationId: decodeURIComponent(threadPath[1]!),
             db: options.db,
             viewer,
           });

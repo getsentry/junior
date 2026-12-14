@@ -56,14 +56,14 @@ export function createStopAgentTool(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
 ) {
   return zodTool({
     ...stopAgentToolDefinition,
     execute: async (input) => {
       const stopped = await stopChildAgent(app, {
         childConversationId: input.conversation_id,
-        parentConversationId: conversationId,
+        parentConversationId: threadId,
       });
       if (!stopped) {
         throw new ToolInputError(

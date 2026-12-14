@@ -22,16 +22,16 @@ const FIELDS = [
   "summary",
 ] as const;
 
-function renderThread(conversation: RelatedWorkThread): string {
+function renderThread(thread: RelatedWorkThread): string {
   return [
-    `- conversation_id: ${conversation.conversation_id}`,
+    `- conversation_id: ${thread.conversation_id}`,
     ...FIELDS.flatMap((field) =>
-      conversation[field] ? [`  ${field}: ${conversation[field]}`] : [],
+      thread[field] ? [`  ${field}: ${thread[field]}`] : [],
     ),
-    ...(conversation.code_changes.length > 0
+    ...(thread.code_changes.length > 0
       ? [
           "  code_changes:",
-          ...conversation.code_changes.map((change) =>
+          ...thread.code_changes.map((change) =>
             [
               `    - ref: ${change.ref}`,
               ...(change.title ? [`      title: ${change.title}`] : []),

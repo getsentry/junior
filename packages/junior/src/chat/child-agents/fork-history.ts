@@ -51,19 +51,19 @@ function toolCalls(row: EventRow): { id: string; name: string }[] {
  */
 async function forkHistoryBase(
   app: Pick<AppContext, "sql">,
-  parentConversationId: string,
+  parentThreadId: string,
   parentToolCallId: string,
 ): Promise<HistoryBase> {
   const e = juniorThreadEvents;
   const db = app.sql.db();
   const inCurrentVersion = and(
-    eq(e.conversationId, parentConversationId),
+    eq(e.conversationId, parentThreadId),
     eq(
       e.historyVersion,
       db
         .select({ historyVersion: max(e.historyVersion) })
         .from(e)
-        .where(eq(e.conversationId, parentConversationId)),
+        .where(eq(e.conversationId, parentThreadId)),
     ),
   );
   const [lastCall] = await db
@@ -75,7 +75,7 @@ async function forkHistoryBase(
   const calls = lastCall ? toolCalls(lastCall) : [];
   if (lastCall && calls.map((call) => call.id).includes(parentToolCallId)) {
     return {
-      sourceConversationId: parentConversationId,
+      sourceConversationId: parentThreadId,
       historyVersion: lastCall.historyVersion,
       throughSeq: lastCall.seq,
       toolResults: calls.map((call) => ({
@@ -92,10 +92,10 @@ async function forkHistoryBase(
     .orderBy(desc(e.seq))
     .limit(1);
   if (!end) {
-    throw new Error(`Parent ${parentConversationId} has no history to fork`);
+    throw new Error(`Parent ${parentThreadId} has no history to fork`);
   }
   return {
-    sourceConversationId: parentConversationId,
+    sourceConversationId: parentThreadId,
     historyVersion: end.historyVersion,
     throughSeq: end.seq,
   };

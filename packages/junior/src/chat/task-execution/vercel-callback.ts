@@ -182,10 +182,10 @@ function logThreadQueueMessageRejected(
   metadata: QueueMessageMetadata,
   error?: unknown,
 ): void {
-  const conversationId = isThreadQueueMessageRejectedError(error)
+  const threadId = isThreadQueueMessageRejectedError(error)
     ? error.conversationId
     : undefined;
-  withLogContext({ conversationId }, () => {
+  withLogContext({ conversationId: threadId }, () => {
     logWarn("conversation.queue.message.rejected", {
       "app.queue.consumer_group": metadata.consumerGroup,
       "app.queue.delivery_count": metadata.deliveryCount,

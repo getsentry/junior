@@ -12,10 +12,10 @@ import { mapBounded } from "@/fan-out";
 /** Show native objects by default and let plugins select compact sidebar labels. */
 export async function listThreadSidebarAnnotations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationIds: string[],
-  annotationsByConversation: Map<string, LiveAnnotation[]>,
+  threadIds: string[],
+  annotationsByThread: Map<string, LiveAnnotation[]>,
 ): Promise<Record<string, ThreadSidebarAnnotation[]>> {
-  const candidates = new Set(conversationIds);
+  const candidates = new Set(threadIds);
   const selected: Record<string, ThreadSidebarAnnotation[]> = {};
   const plugins = app.plugins;
   const customOwners = new Set(
@@ -23,46 +23,46 @@ export async function listThreadSidebarAnnotations(
       .filter((plugin) => plugin.hooks?.threadSidebar)
       .map((plugin) => plugin.manifest.name),
   );
-  for (const conversationId of conversationIds) {
-    const objects = (
-      annotationsByConversation.get(conversationId) ?? []
-    ).flatMap((annotation) => {
-      if (customOwners.has(annotation.plugin) || !annotation.objectType)
-        return [];
-      return [
-        {
-          key: annotation.key,
-          label: annotation.label,
-          objectType:
-            annotation.objectType === "item" &&
-            annotation.kind === "object" &&
-            annotation.facts?.type === "deployment"
-              ? ("deployment" as const)
-              : annotation.objectType,
-          ...(annotation.kind === "object" && annotation.status
-            ? { status: annotation.status }
-            : undefined),
-        },
-      ];
-    });
-    if (objects.length) selected[conversationId] = objects;
+  for (const threadId of threadIds) {
+    const objects = (annotationsByThread.get(threadId) ?? []).flatMap(
+      (annotation) => {
+        if (customOwners.has(annotation.plugin) || !annotation.objectType)
+          return [];
+        return [
+          {
+            key: annotation.key,
+            label: annotation.label,
+            objectType:
+              annotation.objectType === "item" &&
+              annotation.kind === "object" &&
+              annotation.facts?.type === "deployment"
+                ? ("deployment" as const)
+                : annotation.objectType,
+            ...(annotation.kind === "object" && annotation.status
+              ? { status: annotation.status }
+              : undefined),
+          },
+        ];
+      },
+    );
+    if (objects.length) selected[threadId] = objects;
   }
   // Run the hooks at once, then add their annotations in plugin order.
   const results = await mapBounded(plugins, async (plugin) => {
     const hook = plugin.hooks?.threadSidebar;
     if (!hook) return [];
     const annotationsByThreadId = Object.fromEntries(
-      conversationIds.flatMap((conversationId) => {
-        const annotations = (
-          annotationsByConversation.get(conversationId) ?? []
-        ).filter((annotation) => annotation.plugin === plugin.manifest.name);
-        return annotations.length > 0 ? [[conversationId, annotations]] : [];
+      threadIds.flatMap((threadId) => {
+        const annotations = (annotationsByThread.get(threadId) ?? []).filter(
+          (annotation) => annotation.plugin === plugin.manifest.name,
+        );
+        return annotations.length > 0 ? [[threadId, annotations]] : [];
       }),
     );
     try {
       const result = await hook({
         annotationsByThreadId,
-        threadIds: conversationIds,
+        threadIds,
         db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },

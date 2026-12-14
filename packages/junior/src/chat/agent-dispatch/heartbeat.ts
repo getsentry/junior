@@ -186,9 +186,9 @@ export async function runHeartbeat(args: {
     args.conversationWorkQueue ?? createVercelThreadWorkQueue(args.app);
   const endStoppedChildWork = createEndStoppedChildWork(args.app, { queue });
   await recoverThreadWork(args.app, {
-    beforeWorkStops: async (conversationId, inboundMessageIds) => {
-      await endStoppedChildWork(conversationId, inboundMessageIds);
-      await failStoppedDispatch(args.app, conversationId);
+    beforeWorkStops: async (threadId, inboundMessageIds) => {
+      await endStoppedChildWork(threadId, inboundMessageIds);
+      await failStoppedDispatch(args.app, threadId);
     },
     nowMs: args.nowMs,
     queue,

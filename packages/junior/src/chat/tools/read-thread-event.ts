@@ -91,16 +91,15 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
   return zodTool({
     ...readThreadEventToolDefinition,
     execute: async (input) => {
-      const conversationId =
-        input.conversation_id?.trim() || context.conversationId;
+      const threadId = input.conversation_id?.trim() || context.conversationId;
       const offset = input.offset ?? 0;
       const limit = input.limit ?? undefined;
 
-      await assertCanReadThreadEvents(context, conversationId);
+      await assertCanReadThreadEvents(context, threadId);
       // The log query has no history-version filter, so this finds events
       // that a compaction replaced. No upper bound: `seq + 1` can pass the
       // column's range.
-      const page = await context.app.stores.events.query(conversationId, {
+      const page = await context.app.stores.events.query(threadId, {
         afterSeq: input.seq - 1,
         limit: 1,
       });
@@ -112,15 +111,11 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
       const inherited =
         own?.seq === input.seq
           ? undefined
-          : await loadHistoryBaseRow(
-              context.app.sql,
-              conversationId,
-              input.seq,
-            );
+          : await loadHistoryBaseRow(context.app.sql, threadId, input.seq);
       const event = inherited ? eventFromRow(inherited) : own;
       if (event?.seq !== input.seq) {
         throw new ToolInputError(
-          `Conversation event not found: seq ${input.seq} in ${conversationId}. Use searchConversationEvents to find a seq.`,
+          `Conversation event not found: seq ${input.seq} in ${threadId}. Use searchConversationEvents to find a seq.`,
         );
       }
 
@@ -135,7 +130,7 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
         limit === undefined ? undefined : offset + limit,
       );
       return {
-        conversation_id: conversationId,
+        conversation_id: threadId,
         seq: event.seq,
         history_version: event.historyVersion,
         created_at: new Date(event.createdAtMs).toISOString(),

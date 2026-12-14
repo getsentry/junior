@@ -79,7 +79,7 @@ export type SubagentOutcome = "aborted" | "blocked" | "error" | "success";
  */
 export async function recordChildAgentEnded(
   app: Pick<AppContext, "sql" | "state" | "stores">,
-  childConversationId: string,
+  childThreadId: string,
   outcome: SubagentOutcome,
   options: {
     includeWaiting?: boolean;
@@ -89,11 +89,11 @@ export async function recordChildAgentEnded(
 ): Promise<void> {
   // Only a child agent stores an agent config. Its parent messages are the
   // only input with these markers.
-  if (!(await readAgentConfig(app, childConversationId))) {
+  if (!(await readAgentConfig(app, childThreadId))) {
     return;
   }
   const work = await getThreadWorkState({
-    conversationId: childConversationId,
+    conversationId: childThreadId,
     state: options.state ?? app.state,
   });
   const running = new Set(work?.runningInboundMessageIds);
@@ -111,7 +111,7 @@ export async function recordChildAgentEnded(
   );
   await endTakenMarkers(
     app,
-    childConversationId,
+    childThreadId,
     taken,
     outcome,
     options.nowMs ?? Date.now(),
@@ -125,14 +125,14 @@ export async function recordChildAgentEnded(
  */
 export async function recordCoreChildAgentEnded(
   app: Pick<AppContext, "sql" | "stores">,
-  childConversationId: string,
+  childThreadId: string,
   turnId: string,
   outcome: SubagentOutcome,
 ): Promise<void> {
   const inputs = await findTurnInputs({ executor: app.sql }, turnId);
   await endTakenMarkers(
     app,
-    childConversationId,
+    childThreadId,
     inputs.map((input) => input.idempotencyKey),
     outcome,
     Date.now(),
@@ -147,18 +147,18 @@ export async function recordCoreChildAgentEnded(
  */
 export async function recordStoppedChildAgentEnded(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  childConversationId: string,
+  childThreadId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
-  await recordChildAgentEnded(app, childConversationId, "aborted", {
+  await recordChildAgentEnded(app, childThreadId, "aborted", {
     includeWaiting: true,
     nowMs: options.nowMs,
     state: options.state,
   });
   await endTakenMarkers(
     app,
-    childConversationId,
-    await findOpenInputKeys({ executor: app.sql }, childConversationId),
+    childThreadId,
+    await findOpenInputKeys({ executor: app.sql }, childThreadId),
     "aborted",
     options.nowMs ?? Date.now(),
   );
@@ -167,7 +167,7 @@ export async function recordStoppedChildAgentEnded(
 // Ends the open markers of the parent messages that the child took.
 async function endTakenMarkers(
   app: Pick<AppContext, "sql" | "stores">,
-  childConversationId: string,
+  childThreadId: string,
   taken: readonly string[],
   outcome: SubagentOutcome,
   nowMs: number,
@@ -175,7 +175,7 @@ async function endTakenMarkers(
   if (taken.length === 0) {
     return;
   }
-  const sender = await readChildThreadSender(app, childConversationId);
+  const sender = await readChildThreadSender(app, childThreadId);
   if (!sender) {
     return;
   }
@@ -215,13 +215,13 @@ async function endTakenMarkers(
 // A marker that already ended keeps its outcome: its key is taken.
 async function appendSubagentEnded(
   app: Pick<AppContext, "stores">,
-  parentConversationId: string,
+  parentThreadId: string,
   markerIds: readonly string[],
   outcome: SubagentOutcome,
   createdAtMs: number,
 ): Promise<void> {
   await app.stores.events.append(
-    parentConversationId,
+    parentThreadId,
     markerIds.map((id) => ({
       idempotencyKey: `${SUBAGENT_ENDED_KEY_PREFIX}${id}`,
       data: { type: "subagent_ended", subagentInvocationId: id, outcome },

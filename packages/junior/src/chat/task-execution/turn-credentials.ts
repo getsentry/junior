@@ -13,25 +13,25 @@ import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
  */
 export async function verifiedTimerWatchSubject(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   subject: CredentialSubject | undefined,
   fromParent: boolean,
 ): Promise<CredentialSubject | undefined> {
   if (subject?.binding.type !== "timer-watch") return undefined;
-  const watchConversationId = subject.binding.conversationId;
+  const watchThreadId = subject.binding.conversationId;
   if (
-    watchConversationId !== conversationId &&
+    watchThreadId !== threadId &&
     !(
       fromParent &&
-      (await readThreadLineage(app, conversationId)).some(
-        (entry) => entry.conversationId === watchConversationId,
+      (await readThreadLineage(app, threadId)).some(
+        (entry) => entry.conversationId === watchThreadId,
       )
     )
   ) {
     return undefined;
   }
   return verifyTimerWatchCredentialSubject(app, {
-    conversationId: watchConversationId,
+    conversationId: watchThreadId,
     subject,
     watchId: subject.binding.watchId,
   })

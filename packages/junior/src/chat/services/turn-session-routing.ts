@@ -35,23 +35,23 @@ export type RequiredTurnSessionRouting = TurnSessionRouting & {
 };
 
 async function loadThreadChain(
-  conversationId: string,
-  conversationStore: ThreadStore,
+  threadId: string,
+  threadStore: ThreadStore,
 ): Promise<Thread[]> {
   const chain: Thread[] = [];
   const seen = new Set<string>();
-  let cursor: string | undefined = conversationId;
+  let cursor: string | undefined = threadId;
   /* oxlint-disable no-await-in-loop -- Each step reads the parent of the Conversation before. */
   while (cursor && !seen.has(cursor)) {
     seen.add(cursor);
-    const conversation = await conversationStore.get({
+    const thread = await threadStore.get({
       conversationId: cursor,
     });
-    if (!conversation) {
+    if (!thread) {
       break;
     }
-    chain.push(conversation);
-    cursor = conversation.parentConversationId;
+    chain.push(thread);
+    cursor = thread.parentConversationId;
   }
   /* oxlint-enable no-await-in-loop */
   return chain;
@@ -95,17 +95,17 @@ export async function resolveThreadRouting(
     conversationStore?: ThreadStore | undefined;
   },
 ): Promise<TurnSessionRouting | undefined> {
-  const conversationStore = args.conversationStore ?? app.stores.conversations;
-  const chain = await loadThreadChain(args.conversationId, conversationStore);
+  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const chain = await loadThreadChain(args.conversationId, threadStore);
 
   let destination: Destination | undefined;
   let source: SessionSource | undefined;
   let location: Thread["location"];
 
-  for (const conversation of chain) {
-    destination ??= conversation.destination;
-    source ??= conversation.sessionSource;
-    location ??= conversation.location;
+  for (const thread of chain) {
+    destination ??= thread.destination;
+    source ??= thread.sessionSource;
+    location ??= thread.location;
     if (destination && source) {
       break;
     }
@@ -180,10 +180,10 @@ export async function resolveTurnResumeRouting(
   if (!dispatch) {
     throw new Error(`Dispatch record is missing for ${args.dispatchId}`);
   }
-  const dispatchConversationId = getDispatchThreadId(dispatch);
-  if (dispatchConversationId !== args.conversationId) {
+  const dispatchThreadId = getDispatchThreadId(dispatch);
+  if (dispatchThreadId !== args.conversationId) {
     throw new Error(
-      `Dispatch ${dispatch.id} belongs to ${dispatchConversationId}, not ${args.conversationId}`,
+      `Dispatch ${dispatch.id} belongs to ${dispatchThreadId}, not ${args.conversationId}`,
     );
   }
   const location = (await resolveThreadRouting(app, args))?.location;

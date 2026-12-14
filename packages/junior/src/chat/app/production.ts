@@ -19,7 +19,7 @@ export function createProductionSlackWebhookServices(options: {
   queue: ThreadWorkQueue;
   services?: JuniorRuntimeServiceOverrides;
 }): SlackWebhookServices {
-  const conversationStore = options.app.stores.conversations;
+  const threadStore = options.app.stores.conversations;
   const runtime = createSlackRuntime({
     app: options.app,
     getSlackAdapter: () => options.app.slackAdapter(),
@@ -33,7 +33,7 @@ export function createProductionSlackWebhookServices(options: {
     app: options.app,
     getSlackAdapter: () => options.app.slackAdapter(),
     getUserTokenStore: () => createUserTokenStore(options.app),
-    conversationStore,
+    conversationStore: threadStore,
     queue: options.queue,
     runtime,
   };
@@ -48,11 +48,11 @@ export function createProductionThreadWorkOptions(options: {
   services?: JuniorRuntimeServiceOverrides;
   waitUntil: (task: Promise<unknown>) => void;
 }): ThreadWorkCallbackOptions {
-  const conversationStore = options.app.stores.conversations;
+  const threadStore = options.app.stores.conversations;
   return createThreadWork({
     agentRunner: options.agentRunner,
     app: options.app,
-    conversationStore,
+    conversationStore: threadStore,
     getSlackAdapter: () => options.app.slackAdapter(),
     queue: options.queue,
     sendPluginTask: options.sendPluginTask,

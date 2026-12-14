@@ -438,7 +438,7 @@ export function assertRunConsistency(
     | "actor"
     | "dispatch"
   >,
-  conversation?: { kind: ThreadKind; hasParent: boolean },
+  thread?: { kind: ThreadKind; hasParent: boolean },
 ): void {
   const { destination, source } = run;
   switch (source.kind) {
@@ -485,7 +485,7 @@ export function assertRunConsistency(
         case "local": {
           // A person's Turn in a Thread replies in the Thread. Its
           // Destination is the Thread's own copy of its root's.
-          if (conversation?.kind === "thread" && conversation.hasParent) {
+          if (thread?.kind === "thread" && thread.hasParent) {
             break;
           }
           if (source.conversationId !== destination.conversationId) {
