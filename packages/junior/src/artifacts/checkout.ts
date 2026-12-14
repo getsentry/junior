@@ -33,6 +33,7 @@ export function logTail(result: SandboxCommandResult): string {
 export type ArtifactStep =
   | "build"
   | "check"
+  | "clone"
   | "commit"
   | "draft"
   | "fetch"

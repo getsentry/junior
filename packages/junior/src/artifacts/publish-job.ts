@@ -13,15 +13,19 @@ import { queueCallback } from "@/chat/queue/callback";
 import { ARTIFACT_PUBLISH_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandbox } from "@/chat/sandbox/sandbox";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import {
+  ToolInputError,
+  toolErrorReason,
+} from "@/chat/tool-support/tool-input-error";
 import { juniorUsers } from "@/db/schema/users";
+import type { QueueMessageMetadata } from "@/queue/contract";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
   verifyQueueMessage,
 } from "@/queue/sign";
 import { webActorFromUser } from "@/threads/web-input";
-import { logTail } from "./checkout";
+import { logTail, runArtifactStep } from "./checkout";
 import { publishArtifactCheckout } from "./publish";
 import {
   ARTIFACT_PUBLISH_STALE_MS,
@@ -87,7 +91,8 @@ export function createVercelArtifactPublishJobCallback(
         "app.queue.reject_reason": reason,
       }),
     retryDelaySeconds: () => RETRY_DELAY_SECONDS,
-    run: (message) => processArtifactPublishJob(app, message),
+    run: (message, metadata) =>
+      processArtifactPublishJob(app, message, metadata),
     verify: (value) =>
       verifyQueueMessage(
         app.config.secrets.juniorSecret,
@@ -122,6 +127,7 @@ function failureMessage(botName: string, error: unknown): string {
 export async function processArtifactPublishJob(
   app: AppContext,
   message: ArtifactPublishJobMessage,
+  metadata: Pick<QueueMessageMetadata, "createdAt" | "deliveryCount">,
 ): Promise<void> {
   const claimed = await claimArtifactPublish(app.sql, message);
   if (claimed === "running") {
@@ -134,8 +140,24 @@ export async function processArtifactPublishJob(
       "artifact.publish_job",
       "artifact.publish_job",
       { conversationId: claimed.conversationId },
-      () => publishDraft(app, claimed),
-      attributes,
+      async (setSpanAttributes) => {
+        try {
+          await publishDraft(app, claimed);
+          setSpanAttributes({ "app.artifact.publish.outcome": "published" });
+        } catch (error) {
+          setSpanAttributes({
+            "app.artifact.publish.outcome": "failed",
+            "app.tool_error.reason": toolErrorReason(error),
+          });
+          throw error;
+        }
+      },
+      {
+        ...attributes,
+        "app.artifact.publish.queue_wait_ms":
+          Date.now() - metadata.createdAt.getTime(),
+        "app.queue.delivery_count": metadata.deliveryCount,
+      },
     );
     await finishArtifactPublish(app.sql, claimed, { status: "published" });
   } catch (error) {
@@ -187,19 +209,23 @@ async function publishDraft(
     traceContext: { conversationId: request.conversationId },
   });
   try {
-    const clone = await sandbox.runActorCommand({
-      args: [
-        "clone",
-        "--quiet",
-        "--depth=1",
-        "--",
-        config.repository,
-        CHECKOUT_PATH,
-      ],
-      cmd: "git",
-      cwd: SANDBOX_WORKSPACE_ROOT,
-      timeoutMs: GIT_TIMEOUT_MS,
-    });
+    const clone = await runArtifactStep(
+      (input) => sandbox.runActorCommand(input),
+      "clone",
+      {
+        args: [
+          "clone",
+          "--quiet",
+          "--depth=1",
+          "--",
+          config.repository,
+          CHECKOUT_PATH,
+        ],
+        cmd: "git",
+        cwd: SANDBOX_WORKSPACE_ROOT,
+        timeoutMs: GIT_TIMEOUT_MS,
+      },
+    );
     if (clone.exitCode !== 0) {
       throw new Error(
         `Cloning the artifacts repository failed: ${logTail(clone)}`,
