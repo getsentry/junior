@@ -9,8 +9,8 @@ import {
 } from "../api";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { LoadingView } from "../components/LoadingView";
-import { VersionDriftBanner } from "../components/VersionDriftBanner";
 import { PageContentSkeleton } from "../components/PageContentSkeleton";
+import { UpdateAvailableToast } from "../components/UpdateAvailableToast";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { ProfileMenu, SpendSummary } from "./components/ProfileMenu";
 import {
@@ -343,6 +343,7 @@ function Shell() {
 
   return (
     <DashboardChromeProvider>
+      <UpdateAvailableToast serverBuild={serverBuild} />
       <PaneNavProvider
         navItems={primaryNavItems}
         onOpenChange={setPaneOpen}
@@ -420,12 +421,7 @@ function Shell() {
                 <PaneCollapsedControls />
               )
             }
-            banner={
-              <>
-                <VersionDriftBanner serverBuild={serverBuild} />
-                <ConnectionBanner />
-              </>
-            }
+            banner={<ConnectionBanner />}
             header={
               <DashboardHeader
                 mobileBackTo={areaBack ? area?.root : inboxHeader.backTo}
