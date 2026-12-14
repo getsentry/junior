@@ -22,7 +22,7 @@ test("mounts only the rows near the viewport of a long transcript", async ({
     paged: false,
   });
   await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
   ).toBeInViewport();
@@ -33,14 +33,14 @@ test("mounts only the rows near the viewport of a long transcript", async ({
   // item at the end first, as a person sees it before they jump. Its
   // message holds the top of the transcript viewport.
   const latest = page
-    .getByRole("navigation", { name: "Conversation outline" })
+    .getByRole("navigation", { name: "Thread outline" })
     .getByRole("button", { name: "Transcript message 1992 " });
   await expect(latest).toHaveAttribute("aria-current", "location");
   await expect(latest).toBeInViewport();
 
   // A memory jump mounts the far row of its Turn before it scrolls there.
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
     exact: true,
   });
   await details.getByRole("button", { name: /^Memories/ }).click();
@@ -57,7 +57,7 @@ test("mounts only the rows near the viewport of a long transcript", async ({
   // scrolls its list to it, a few frames after the jump. Wait for both, so
   // the shot does not catch the outline before the jump.
   const activeItem = page
-    .getByRole("navigation", { name: "Conversation outline" })
+    .getByRole("navigation", { name: "Thread outline" })
     .getByRole("button", { name: "Transcript message 996 with" });
   await expect(activeItem).toHaveAttribute("aria-current", "location");
   await expect(activeItem).toBeInViewport();
@@ -145,7 +145,7 @@ test("keeps a Reply rating while its row unmounts", async ({
     paged: false,
   });
   await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
   const reply = row(transcript, EVENT_COUNT - 1);
   const good = reply.getByRole("button", { name: "Good reply" });
   const bad = reply.getByRole("button", { name: "Bad reply" });
@@ -192,7 +192,7 @@ test("opens an event link on its row, or past the last event on the last row, an
   await page.goto(
     `${dashboard.baseURL}/conversations/${mock.threadId}#event-1200`,
   );
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
   // The latest page does not hold the row, so the read around it loads it.
   await expect.poll(() => mock.pageRequests).toEqual(["?event=1200&limit=300"]);
   await expect(row(transcript, 1_200)).toHaveCount(0);
@@ -228,7 +228,7 @@ test("holds the top row while earlier pages load above it", async ({
     paged: true,
   });
   await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
   ).toBeInViewport();
@@ -278,7 +278,7 @@ test("keeps the current search match while earlier pages load, and in view when 
     release = resolve;
   });
   await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  const transcript = page.getByLabel("Thread transcript");
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
   ).toBeInViewport();
@@ -334,7 +334,7 @@ test.describe("on a touch screen", () => {
       paged: false,
     });
     await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(
       transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
     ).toBeInViewport();

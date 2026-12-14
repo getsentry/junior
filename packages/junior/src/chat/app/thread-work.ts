@@ -8,7 +8,7 @@ import type {
   ThreadWorkerResult,
 } from "@/chat/task-execution/worker";
 import type { VercelThreadWorkCallbackOptions } from "@/chat/task-execution/vercel-callback";
-import { createSlackConversationWorker } from "@/chat/task-execution/slack-work";
+import { createSlackThreadWorker } from "@/chat/task-execution/slack-work";
 import { runNextPausedTurn } from "@/chat/task-execution/paused-turn";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import {
@@ -77,7 +77,7 @@ export function createThreadWork(
     waitUntil: options.waitUntil,
   });
   const runtime = options.wrapRuntime?.(baseRuntime) ?? baseRuntime;
-  const slackWorker = createSlackConversationWorker(options.app, {
+  const slackWorker = createSlackThreadWorker(options.app, {
     getSlackAdapter: options.getSlackAdapter,
     runNextPausedTurn: async (conversationId, runOptions) =>
       await runNextPausedTurn(

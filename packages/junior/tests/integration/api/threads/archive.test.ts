@@ -262,8 +262,8 @@ describe("conversation archive API", () => {
     await expect(feedTitles({ viewer: outsider })).resolves.toEqual([]);
     await expect(feedTitles({ actorEmail: viewer.email })).resolves.toEqual([
       {
-        displayTitle: "Private Conversation",
-        threads: ["Private Conversation", "Private Conversation"],
+        displayTitle: "Private Thread",
+        threads: ["Private Thread", "Private Thread"],
       },
     ]);
     expect(
@@ -272,7 +272,7 @@ describe("conversation archive API", () => {
           viewer: outsider,
         }),
       ).displayTitle,
-    ).toBe("Private Conversation");
+    ).toBe("Private Thread");
 
     const lastSeen = async (conversationId: string) =>
       threadDetailReportSchema.parse(

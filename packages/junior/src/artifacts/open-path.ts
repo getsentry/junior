@@ -8,3 +8,10 @@ export const ARTIFACT_OPEN_PATH = "/_junior/artifacts/open";
 export function artifactOpenPath(host: string, next: string): string {
   return `${ARTIFACT_OPEN_PATH}?${new URLSearchParams({ host, next })}`;
 }
+
+/**
+ * Message that an artifact host's frame posts to the dashboard when the
+ * browser drops the host's session cookie, so the frame cannot sign in.
+ */
+export const ARTIFACT_SIGN_IN_BLOCKED_MESSAGE =
+  "junior-preview:sign-in-blocked";

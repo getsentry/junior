@@ -323,7 +323,7 @@ function toHttpResponse(response: SlackMockHttpResponse): Response {
   });
 }
 
-function getSlackConversationParam(
+function getSlackChannelParam(
   params: Record<string, unknown>,
 ): { key: "channel" | "channel_id"; value: string } | undefined {
   const channel = params["channel"];
@@ -385,7 +385,7 @@ function validateSlackApiRequest(
   method: SlackApiMethod,
   params: Record<string, unknown>,
 ): SlackMockHttpResponse | undefined {
-  const conversation = getSlackConversationParam(params);
+  const conversation = getSlackChannelParam(params);
   if (conversation?.value.startsWith("slack:")) {
     return {
       body: slackError({

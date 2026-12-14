@@ -37,7 +37,7 @@ test.describe("phone toasts", () => {
       .click();
     await expect(page).toHaveURL(/\/conversations\//);
     await page
-      .getByRole("textbox", { name: "Continue this conversation" })
+      .getByRole("textbox", { name: "Continue this thread" })
       .fill("Status?");
     await page.getByRole("button", { name: "Send" }).click({ trial: true });
     await undo.click();

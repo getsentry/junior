@@ -238,7 +238,7 @@ describe("display text object links", () => {
     },
     {
       ...saved,
-      displayType: "Conversation",
+      displayType: "Thread",
       key: "slack:C1",
       label: "Investigate checkout latency",
       objectType: "conversation" as const,
@@ -472,11 +472,7 @@ describe("display text object links", () => {
     // title. A web page without a site name names its host.
     for (const [url, name, meta] of [
       [PERSON, "Person: Morgan Lee", "dev@example.com"],
-      [
-        CONVERSATION,
-        "Conversation: Investigate checkout latency",
-        "Conversation",
-      ],
+      [CONVERSATION, "Thread: Investigate checkout latency", "Thread"],
       [DOC, "Google Doc: Release checklist", "Google Doc"],
       [
         MESSAGE,

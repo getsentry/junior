@@ -121,7 +121,7 @@ export function useThreadActionToasts() {
         description: title,
         id: ARCHIVED_TOAST_ID,
         timeout: ARCHIVE_UNDO_TIMEOUT_MS,
-        title: "Conversation archived",
+        title: "Thread archived",
         type: "success",
       });
     },

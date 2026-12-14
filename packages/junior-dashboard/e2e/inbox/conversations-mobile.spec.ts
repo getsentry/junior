@@ -138,11 +138,11 @@ test.describe("new UI", () => {
     await page.setViewportSize({ height: 844, width: 390 });
     // A phone opens on the Inbox entries; "+" opens the composer.
     await page.goto(`${dashboard.baseURL}/inbox`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New thread" }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
 
     const heading = page.getByRole("heading", { name: "What do you need?" });
-    const composer = page.getByLabel("Start a conversation");
+    const composer = page.getByLabel("Start a thread");
     await expect(heading).toBeVisible();
     await expect(page.getByRole("button", { name: "Public" })).toBeVisible();
     await expect(composer).toBeVisible();
@@ -157,7 +157,7 @@ test.describe("new UI", () => {
       .poll(() =>
         composer.evaluate((node) => {
           const form = node.closest("form");
-          const section = node.closest('[aria-label="New conversation"]');
+          const section = node.closest('[aria-label="New thread"]');
           const title = section?.querySelector("h2");
           if (!form || !(title instanceof HTMLElement) || !section) {
             return "missing-compose-stack";
@@ -185,7 +185,7 @@ test.describe("new UI", () => {
       page.getByRole("button", { name: "Back to Inbox" }),
     ).toBeDisabled();
     await expect(
-      page.getByRole("heading", { level: 1, name: "New conversation" }),
+      page.getByRole("heading", { level: 1, name: "New thread" }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Open navigation" }),
@@ -208,7 +208,7 @@ test.describe("new UI", () => {
       await page.setViewportSize(mobile);
       await page.goto(`${dashboard.baseURL}/conversations/new`);
 
-      const composer = page.getByLabel("Start a conversation");
+      const composer = page.getByLabel("Start a thread");
       await expect(composer).toHaveAttribute("enterkeyhint", "enter");
       await composer.fill("First line");
       await composer.press("Enter");
@@ -248,13 +248,13 @@ test.describe("new UI", () => {
     }) => {
       await page.setViewportSize(mobile);
       await page.goto(`${dashboard.baseURL}/conversations/new`);
-      const composer = page.getByLabel("Start a conversation");
+      const composer = page.getByLabel("Start a thread");
       await expect(composer).toBeFocused();
 
       // A browser back and forward is not a request to type. A direct link
       // has no origin, so Back goes to Conversations.
       const conversationsUrl = `${dashboard.baseURL}/inbox?view=conversations`;
-      await page.getByRole("link", { name: "Back to Conversations" }).click();
+      await page.getByRole("link", { name: "Back to Threads" }).click();
       await expect(page).toHaveURL(conversationsUrl);
       await page.goBack();
       await page.goForward();
@@ -264,8 +264,8 @@ test.describe("new UI", () => {
       await expect(composer).not.toBeFocused();
 
       // "+" asks to type.
-      await page.getByRole("link", { name: "Back to Conversations" }).click();
-      await page.getByRole("button", { name: "New conversation" }).click();
+      await page.getByRole("link", { name: "Back to Threads" }).click();
+      await page.getByRole("button", { name: "New thread" }).click();
       await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
       await expect(composer).toBeFocused();
     });
@@ -291,7 +291,7 @@ test.describe("new UI", () => {
     const entries = page.getByRole("navigation", { name: "Primary" });
     await expect(entries.getByRole("link", { name: /^Inbox/ })).toBeVisible();
     await expect(
-      entries.getByRole("link", { name: "Conversations", exact: true }),
+      entries.getByRole("link", { name: "Threads", exact: true }),
     ).toBeVisible();
     await expect(
       entries.getByRole("link", { name: "Code", exact: true }),
@@ -372,7 +372,7 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("group", { name: "Transcript view" }),
     ).toBeHidden();
-    const menu = page.getByRole("button", { name: "Conversation menu" });
+    const menu = page.getByRole("button", { name: "Thread menu" });
     await expect(menu).toBeVisible();
     // The phone menu is a bottom sheet, with no App menu row: Back leads to
     // the list, which has the navigation button.
@@ -390,9 +390,9 @@ test.describe("new UI", () => {
       menuSheet.getByRole("button", { name: "App menu" }),
     ).toHaveCount(0);
     await menuSheet
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
-    const details = page.getByRole("dialog", { name: "Conversation details" });
+    const details = page.getByRole("dialog", { name: "Thread details" });
     await expect(details).toHaveAttribute("aria-modal", "true");
     // The sheet moves focus inside it.
     await expect(details.locator(":focus")).toHaveCount(1);
@@ -411,21 +411,21 @@ test.describe("new UI", () => {
     await expect(menu).toBeFocused();
     await menu.click();
     await menuSheet
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     await details.getByRole("button", { name: "Close", exact: true }).click();
     await expect(details).toBeHidden();
     await expect(menu).toBeFocused();
     await menu.click();
     await menuSheet
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     // The sheet moves focus inside it.
     await expect(details.locator(":focus")).toHaveCount(1);
     await page.mouse.click(8, 8);
     await expect(details).toBeHidden();
     await expect(menu).toBeFocused();
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(transcript.getByText("1.9k tokens")).toBeHidden();
     await expect(page.getByRole("note")).toBeHidden();
 
@@ -738,14 +738,14 @@ test.describe("new UI", () => {
       .getByRole("button", { name: "Open event log", exact: true })
       .click();
     const eventLog = page.getByRole("region", {
-      name: "Conversation event log",
+      name: "Thread event log",
     });
     await expect(eventLog).toBeVisible();
     await expect(page.getByPlaceholder("Search transcript…")).toBeHidden();
 
     // Back leaves the event log for its Conversation, then the list.
     await page
-      .getByRole("button", { name: "Back to conversation", exact: true })
+      .getByRole("button", { name: "Back to thread", exact: true })
       .click();
     await expect(eventLog).toBeHidden();
     await expect(page).toHaveURL(/\/conversations\//);
@@ -869,7 +869,7 @@ test.describe("new UI", () => {
       );
 
     await page.goto(`${dashboard.baseURL}/conversations/long-history`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const latest = transcript.getByText("Transcript message 79 ");
     await expect(latest).toBeInViewport();
 

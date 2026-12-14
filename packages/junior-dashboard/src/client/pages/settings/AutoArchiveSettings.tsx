@@ -28,9 +28,9 @@ const dashboardCoreQueryKey = ["dashboard", "core"] as const;
 const AUTO_ARCHIVE_GRACE_OPTIONS = [1, 6, 24, 72, AUTO_ARCHIVE_MAX_GRACE_HOURS];
 
 function formatArchivedCount(count: number): string {
-  if (count === 0) return "No done conversations to archive.";
+  if (count === 0) return "No done threads to archive.";
   return count === 1
-    ? "Archived 1 conversation."
+    ? "Archived 1 thread."
     : `Archived ${count} conversations.`;
 }
 
@@ -78,7 +78,7 @@ export function AutoArchiveSettings({
       <AnchorHeading
         anchor="conversations"
         className="m-0 text-lg font-bold"
-        title="Conversations"
+        title="Threads"
       />
       <Field className="mt-4" orientation="horizontal">
         <Checkbox
@@ -92,13 +92,12 @@ export function AutoArchiveSettings({
         />
         <FieldContent>
           <FieldLabel htmlFor="auto-archive-default">
-            Auto-archive conversations when done
+            Auto-archive threads when done
           </FieldLabel>
           <FieldDescription id="auto-archive-default-help">
-            Archive a conversation for everyone when all of its linked work,
-            such as pull requests, is merged or closed and nobody replies during
-            the wait time. You can change this for each conversation in its
-            details.
+            Archive a thread for everyone when all of its linked work, such as
+            pull requests, is merged or closed and nobody replies during the
+            wait time. You can change this for each thread in its details.
           </FieldDescription>
         </FieldContent>
       </Field>
@@ -120,7 +119,7 @@ export function AutoArchiveSettings({
           ))}
         </NativeSelect>
         <FieldDescription id="auto-archive-grace-help">
-          How long finished work and the conversation stay quiet before archive.
+          How long finished work and the thread stay quiet before archive.
         </FieldDescription>
       </Field>
       {update.isError ? (
@@ -146,14 +145,12 @@ export function AutoArchiveSettings({
             </p>
           ) : null}
           {archiveDone.isError ? (
-            <InlineError>
-              Could not archive conversations. Try again.
-            </InlineError>
+            <InlineError>Could not archive threads. Try again.</InlineError>
           ) : null}
         </div>
         <p className="m-0 text-xs text-dashboard-text-muted">
-          Archive every done conversation once, after the same wait time. Skips
-          conversations where you turned auto-archive off.
+          Archive every done thread once, after the same wait time. Skips
+          threads where you turned auto-archive off.
         </p>
       </div>
     </Card>

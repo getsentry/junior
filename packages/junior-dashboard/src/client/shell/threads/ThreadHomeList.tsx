@@ -56,19 +56,15 @@ export function ThreadHomeList(props: {
       >
         {({ releaseHold, sections }) =>
           props.loading && props.conversations.length === 0 ? (
-            <ThreadHomeListLoading label="Loading conversations" />
+            <ThreadHomeListLoading label="Loading threads" />
           ) : props.conversations.length === 0 ? (
             <div className="rounded-lg border border-dashboard-border-subtle bg-dashboard-fill-faint p-4">
               <EmptyTelemetry>
-                {props.emptyLabel ?? "No conversations match this view."}
+                {props.emptyLabel ?? "No threads match this view."}
               </EmptyTelemetry>
             </div>
           ) : (
-            <div
-              aria-label="Your conversations"
-              className="grid gap-5"
-              role="list"
-            >
+            <div aria-label="Your threads" className="grid gap-5" role="list">
               {sections.map((section) => (
                 <ThreadCardSection
                   collapsed={collapsedKeys.has(section.key)}
@@ -226,9 +222,7 @@ function ThreadCard(props: ThreadCardProps) {
       />
       <span className="pointer-events-none relative z-[1] mt-0.5 grid size-8 place-items-center rounded-md border border-dashboard-border-subtle bg-dashboard-surface-panel text-dashboard-text-muted">
         <VisibilityIcon
-          aria-label={
-            isPrivate ? "Private conversation" : "Public conversation"
-          }
+          aria-label={isPrivate ? "Private thread" : "Public thread"}
           role="img"
           size={15}
         />

@@ -279,7 +279,7 @@ describe("people profile API", () => {
       expect(malformed.recentThreads).toEqual([
         expect.objectContaining({
           threadId: malformedConversationId,
-          displayTitle: "Private Conversation",
+          displayTitle: "Private Thread",
           isParticipant: false,
         }),
       ]);
@@ -326,7 +326,7 @@ describe("people profile API", () => {
             threads: 1,
             durationMs: 500,
             failed: 1,
-            label: "Private Conversation",
+            label: "Private Thread",
             tokens: 50,
           }),
         ],
@@ -350,9 +350,9 @@ describe("people profile API", () => {
         "working",
       ]);
       expect(report.recentThreads[0]).toMatchObject({
-        channelName: "Private Conversation",
+        channelName: "Private Thread",
         channelNameRedacted: true,
-        displayTitle: "Private Conversation",
+        displayTitle: "Private Thread",
       });
       expect(report.recentThreads[1]).toMatchObject({
         threadId: "slack:C1:123",

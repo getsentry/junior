@@ -49,11 +49,11 @@ function failingTools(
   tools: ToolDefinition[] = [],
 ): TestToolsBuilder {
   const build = staticTools(tools);
-  return (turn, inputs, wake, client) => {
+  return (turn, inputs, wake, client, sandboxes) => {
     const failure = failures.shift();
     return failure
       ? Promise.reject(failure)
-      : build(turn, inputs, wake, client);
+      : build(turn, inputs, wake, client, sandboxes);
   };
 }
 

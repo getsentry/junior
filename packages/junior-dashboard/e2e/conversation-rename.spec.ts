@@ -33,7 +33,7 @@ function recordRenames(page: Page): unknown[] {
  * The new UI shows that menu as a bottom sheet on a phone.
  */
 async function openRename(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await page.getByRole("button", { name: "Thread menu" }).click();
   await threadMenuRow(page, "Rename").click();
 }
 
@@ -42,7 +42,7 @@ test("renames a conversation from the menu", async ({ page, dashboard }) => {
   const renames = recordRenames(page);
   await page.goto(`${dashboard.baseURL}${CONVERSATION_PATH}`);
   const title = page.getByRole("heading", { name: TITLE });
-  const field = page.getByRole("textbox", { name: "Conversation title" });
+  const field = page.getByRole("textbox", { name: "Thread title" });
   await expect(title).toBeVisible();
   // The title is text, not a control that a stray click or tap edits.
   await expect(title.getByRole("button")).toHaveCount(0);
@@ -98,7 +98,7 @@ test("a failed rename on a phone keeps the old title", async ({
   await page.goto(`${dashboard.baseURL}${CONVERSATION_PATH}`);
 
   await openRename(page);
-  const field = page.getByRole("textbox", { name: "Conversation title" });
+  const field = page.getByRole("textbox", { name: "Thread title" });
   await expect(field).toBeFocused();
   await field.fill("Checkout latency follow-up");
   await screenshot(page, "conversation-title-editing", {

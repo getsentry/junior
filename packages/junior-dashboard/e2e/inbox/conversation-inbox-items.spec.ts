@@ -214,7 +214,7 @@ test.describe("new UI", () => {
     await expect(card.getByText("0 of 2 answered")).toBeVisible();
     await approve.click();
     await expect(card.getByText("1 of 2 answered")).toBeVisible();
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
 
     // A message drops the picks, so it asks first.
     await composer.fill("Friday works.");

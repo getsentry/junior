@@ -111,7 +111,7 @@ async function runScript(source: string) {
   return result;
 }
 
-async function recordSlackConversation(args: {
+async function recordSlackThread(args: {
   channelId: string;
   conversationId: string;
   visibility: "private" | "public";
@@ -131,7 +131,7 @@ async function recordSlackConversation(args: {
 
 describe("readConversationEvent", () => {
   it("reads a large tool result from a replaced history version", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
@@ -245,7 +245,7 @@ describe("readConversationEvent", () => {
   });
 
   it("reads back a tool result that a prepared-summary swap cleared", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
@@ -336,13 +336,13 @@ describe("readConversationEvent", () => {
   });
 
   it("refuses events of a private conversation outside the current tree", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const privateConversationId = "slack:D999:1700000000.300000";
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "D999",
       conversationId: privateConversationId,
       visibility: "private",

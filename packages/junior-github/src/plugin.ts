@@ -662,22 +662,27 @@ export function githubPlugin(
           return;
         }
         const command = ctx.tool.input["command"];
-        if (typeof command === "string") {
-          const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
-          if (cloneRedirect) {
-            ctx.decision.redirect(cloneRedirect, {
-              reason: "github_clone_in_bash",
-            });
-            return;
-          }
-          const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
-          if (hooksPathRedirect) {
-            ctx.decision.redirect(hooksPathRedirect, {
-              reason: "git_hooks_path_override",
-            });
-            return;
-          }
+        if (typeof command !== "string") {
+          return;
         }
+        const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
+        if (cloneRedirect) {
+          ctx.decision.redirect(cloneRedirect, {
+            reason: "github_clone_in_bash",
+          });
+          return;
+        }
+        const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
+        if (hooksPathRedirect) {
+          ctx.decision.redirect(hooksPathRedirect, {
+            reason: "git_hooks_path_override",
+          });
+        }
+      },
+      // Every command run for the Actor commits as the bot, with the people
+      // who asked as co-authors: bash, and core tool steps such as an
+      // artifact's commit.
+      async commandEnv(ctx) {
         const botName = requireEnv(botNameEnv);
         const botEmail = requireEnv(botEmailEnv);
         ctx.env.set("GIT_AUTHOR_NAME", botName);

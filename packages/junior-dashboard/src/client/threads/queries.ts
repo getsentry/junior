@@ -730,7 +730,7 @@ export function useThreadData(
     pendingMessages,
     loadCompleteTranscript: () => {
       if (!threadId || !detailData) {
-        throw new Error("Cannot load a conversation without an id");
+        throw new Error("Cannot load a thread without an id");
       }
       return loadCompleteThreadTranscript({
         detail: detailData,
@@ -862,7 +862,7 @@ export function readThreadEvents(
     signal,
   ).then((page) => {
     if (page.previousCursor === before) {
-      throw new Error("Conversation history cursor did not advance");
+      throw new Error("Thread history cursor did not advance");
     }
     return page;
   });

@@ -47,9 +47,7 @@ export function automationRunTitle(
   run: AutomationExecution,
   automationTitle: string,
 ): string {
-  return (
-    run.title?.trim() || (run.threadId ? automationTitle : "No conversation")
-  );
+  return run.title?.trim() || (run.threadId ? automationTitle : "No thread");
 }
 
 /** Name the Automation on one of its runs, so run details can show it. */

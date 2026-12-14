@@ -14,10 +14,10 @@ export function threadMenuRow(page: Page, name: string | RegExp) {
 /** Switch the transcript view from the conversation `⋯` menu. */
 export async function chooseTranscriptView(
   page: Page,
-  view: "Conversation" | "Event log",
+  view: "Thread" | "Event log",
 ) {
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  const name = view === "Event log" ? "Open event log" : "Back to conversation";
+  await page.getByRole("button", { name: "Thread menu" }).click();
+  const name = view === "Event log" ? "Open event log" : "Back to thread";
   await threadMenuRow(page, name).click();
 }
 

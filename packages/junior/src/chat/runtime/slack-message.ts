@@ -1,6 +1,6 @@
 import type { Message, Thread as SlackThread } from "chat";
 import { toOptionalString } from "@/chat/coerce";
-import { isDmChannel, normalizeSlackConversationId } from "@/chat/slack/client";
+import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack/client";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { isSlackTeamId } from "@/chat/slack/ids";
 import {
@@ -95,7 +95,7 @@ export function getChannelId(
   message: Message,
 ): string | undefined {
   return (
-    normalizeSlackConversationId(toOptionalString(slackThread.channelId)) ??
+    normalizeSlackChannelId(toOptionalString(slackThread.channelId)) ??
     resolveSlackChannelIdFromMessage(message)
   );
 }

@@ -91,9 +91,9 @@ installation ID.
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. Pass factory options to `githubPlugin({ ... })` in `plugins.ts`. Set the named deployment variables, then redeploy. Explicit repositories in requests always win over defaults.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. Pass factory options to `githubPlugin({ ... })` in `plugins.ts`. Set the named deployment variables, then redeploy. Explicit repositories in requests always win over defaults.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>github.org</code></summary>
@@ -525,7 +525,7 @@ Every check suite on the head commit passed. A suite passes when it finishes wit
 <details class="event">
 <summary><code>pull_request.comment.created</code></summary>
 
-A conversation comment was added. Trusted data includes `senderId`, `senderLogin`, and `mentionsBot` for who wrote it, the same as `issue.comment.created`.
+A Thread comment was added. Trusted data includes `senderId`, `senderLogin`, and `mentionsBot` for who wrote it, the same as `issue.comment.created`.
 
 </details>
 
@@ -673,7 +673,7 @@ only while people work on it, or right after Junior's own push:
   later fix that does not land adds the item again.
 - **Keep fixing** counts as activity by a person, so the count starts
   again. It adds the pull request's watch again if it expired, so the
-  event reaches the conversation, and publishes the event at once. Until a
+  event reaches the Thread, and publishes the event at once. Until a
   fix lands after it, Junior publishes no event. If no fix lands in a day,
   Junior adds the item again. Keep fixing on a pull request that GitHub can
   merge does nothing.

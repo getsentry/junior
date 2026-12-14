@@ -283,7 +283,7 @@ test.describe("new UI", () => {
 
     // ⌘K searches memories on the server, and picking one opens it.
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("runbook");
     const memories = palette.getByRole("group").first();
     await expect(memories).toHaveAccessibleName("Memories");

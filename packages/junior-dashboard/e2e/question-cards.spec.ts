@@ -56,7 +56,7 @@ for (const view of [desktop, mobile]) {
       0,
     );
     const composer = page.getByRole("textbox", {
-      name: "Continue this conversation",
+      name: "Continue this thread",
     });
     await expect(composer).toBeVisible();
     await expect(composer).not.toBeFocused();
@@ -323,7 +323,7 @@ test("a typed message still answers the question", async ({
   });
   await expect(card.getByRole("region", { name: "Question" })).toBeVisible();
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.fill("Hold until Monday, the EU team is out.");
   await composer.press("Enter");
@@ -364,7 +364,7 @@ test("Respond quotes into the message box beside a question", async ({
   await page.getByRole("button", { name: "Respond", exact: true }).click();
 
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await expect(composer).toBeFocused();
   await expect.poll(() => composer.innerText()).toContain(`> ${quote}`);

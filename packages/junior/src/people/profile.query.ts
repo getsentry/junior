@@ -120,12 +120,12 @@ function locationLabel(row: {
 }): string {
   if (row.surface !== "slack")
     return surfaceLabel(row.surface as "api" | "internal" | "scheduler");
-  if (row.visibility !== "public") return "Private Conversation";
+  if (row.visibility !== "public") return "Private Thread";
   return (
     slackLocationLabel({
       channel: row.channel || undefined,
       channelName: row.channelName ?? undefined,
-    }) ?? "Conversation"
+    }) ?? "Thread"
   );
 }
 

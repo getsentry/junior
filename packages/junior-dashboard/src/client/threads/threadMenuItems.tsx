@@ -261,7 +261,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
     {
       icon: menu.eventLogOpen ? MessagesSquare : ScrollText,
       key: "event-log",
-      label: menu.eventLogOpen ? "Back to conversation" : "Open event log",
+      label: menu.eventLogOpen ? "Back to thread" : "Open event log",
       onClick: actions.eventLog,
     },
     {

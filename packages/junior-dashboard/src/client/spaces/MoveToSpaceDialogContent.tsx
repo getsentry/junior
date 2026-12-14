@@ -61,7 +61,7 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
   };
   const error = move.error
     ? (move.error instanceof DashboardApiError && move.error.apiError) ||
-      "Could not move the conversation. Try again."
+      "Could not move the thread. Try again."
     : memberSpaces.error
       ? "Could not load Spaces. Try again."
       : undefined;

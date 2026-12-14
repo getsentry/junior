@@ -21,7 +21,7 @@ export function LeaveThreadDialog(props: {
       }}
     >
       <AlertDialogContent>
-        <AlertDialogTitle>Leave this private conversation?</AlertDialogTitle>
+        <AlertDialogTitle>Leave this private thread?</AlertDialogTitle>
         <AlertDialogDescription>
           You lose access to it. Only someone still in it can invite you back.
         </AlertDialogDescription>

@@ -167,4 +167,36 @@ describe("skill frontmatter validation", () => {
     const result = parseSkillFile(raw, "brief");
     expect(result.ok).toBe(false);
   });
+
+  it("parses metadata.tools as a space-separated list of at most six tools", () => {
+    const skillFile = (tools: string) =>
+      [
+        "---",
+        "name: brief",
+        "description: Create a candidate brief from public engineering signals.",
+        "metadata:",
+        `  tools: ${tools}`,
+        "---",
+        "",
+        "# Body",
+      ].join("\n");
+
+    const six = parseSkillFile(skillFile("a b c d e f"), "brief");
+    const seven = parseSkillFile(skillFile("a b c d e f g"), "brief");
+    const list = parseSkillFile(skillFile("[a, b]"), "brief");
+
+    expect(six.ok ? six.skill.tools : six.error).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+    ]);
+    expect(seven).toEqual({
+      ok: false,
+      error: "metadata.tools must list at most 6 tools",
+    });
+    expect(list).toMatchObject({ ok: false });
+  });
 });

@@ -142,6 +142,19 @@ targets:
       Debug: Config/Junior.xcconfig
       Test: Config/Junior.xcconfig
       Release: Config/Junior.xcconfig
+    postBuildScripts:
+      # A local build shows its commit in the drawer, with `-dirty` when the
+      # working tree has changes. The TestFlight lane sets JUNIOR_COMMIT.
+      - name: Write the git commit
+        basedOnDependencyAnalysis: false
+        # So it runs after Xcode writes the Info.plist.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          [ -z "$JUNIOR_COMMIT" ] || exit 0
+          commit=$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null) || exit 0
+          [ -z "$(git -C "$SRCROOT" status --porcelain)" ] || commit="$commit-dirty"
+          /usr/libexec/PlistBuddy -c "Set :JuniorCommit $commit" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
   # The Messages sticker pack, with Junior and Seer art. It has no code.
   JuniorStickers:
     type: app-extension.messages-sticker-pack
@@ -221,6 +234,7 @@ schemes:
         "-JuniorDisableAnimations": false
         "-JuniorSkipOnboarding": false
         "-JuniorTypeDraft": false
+        "-JuniorAskJunior": false
   JuniorUITests:
     build:
       targets:

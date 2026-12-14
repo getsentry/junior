@@ -75,7 +75,7 @@ test.describe("new UI", () => {
     await expect(sidebarLink).toHaveCount(0);
 
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("archived restore");
     await pickOption(
       palette.getByRole("option", {
@@ -90,7 +90,7 @@ test.describe("new UI", () => {
       (request) =>
         request.method() === "POST" && request.url().endsWith(ARCHIVE_PATH),
     );
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     expect((await restoreRequest).postDataJSON()).toMatchObject({
       archived: false,
@@ -98,7 +98,7 @@ test.describe("new UI", () => {
     // The menu offers Archive again only after the restore settles, which
     // waits for the reads that it refreshes. Leave the page after that, so
     // the navigation does not cut those reads off.
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await expect(
       page.getByRole("menuitem", { name: "Archive", exact: true }),
     ).toBeEnabled();
@@ -165,7 +165,7 @@ test.describe("new UI", () => {
     expect(page.url()).toBe(currentUrl);
 
     const undoNotice = page.getByRole("dialog").filter({
-      hasText: "Conversation archived",
+      hasText: "Thread archived",
     });
     await expect(undoNotice).toBeVisible();
     await expect(undoNotice).toContainText("Dashboard QA edge cases");
@@ -215,7 +215,7 @@ test.describe("new UI", () => {
 
     // The list must report the result even while it is hidden.
     await page.getByRole("button", { name: "Hide sidebar" }).click();
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
 
     // The list shows before the archive request finishes.
@@ -253,12 +253,12 @@ test.describe("new UI", () => {
     );
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await openRow(page.getByRole("link", { name: /Dashboard QA edge cases/ }));
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await threadMenuRow(page, "Archive").click();
 
     const undoNotice = page
       .getByRole("region", { name: "Notifications" })
-      .getByRole("dialog", { name: "Conversation archived" });
+      .getByRole("dialog", { name: "Thread archived" });
     const restoreRequest = page.waitForRequest(
       (request) =>
         request.method() === "POST" &&
@@ -283,11 +283,11 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("junior:internal:dashboard-qa:advisor-plan")}`,
     );
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
 
     const confirm = page.getByRole("alertdialog", {
-      name: "Also archive its child conversations?",
+      name: "Also archive its child threads?",
     });
     await expect(confirm).toContainText("for everyone");
     const archived = page.waitForResponse(
@@ -315,7 +315,7 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("junior:internal:dashboard-qa:archived-thread")}`,
     );
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(page.getByText(error)).toBeVisible();
   });

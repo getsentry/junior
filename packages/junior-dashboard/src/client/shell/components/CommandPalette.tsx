@@ -18,12 +18,12 @@ const CommandPaletteDialog = lazy(() =>
 export const COMMAND_PALETTE_SHORTCUT = platformShortcut("k");
 
 /** Name of the command palette and the controls that open it. */
-export const COMMAND_PALETTE_LABEL = "Go to conversation";
+export const COMMAND_PALETTE_LABEL = "Go to thread";
 
 // The Inbox lists Conversations, so they rank first there.
 const DESTINATION_GROUPS: Record<"automations" | "inbox", string> = {
   automations: "Automations",
-  inbox: "Conversations",
+  inbox: "Threads",
 };
 
 /**

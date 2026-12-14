@@ -284,10 +284,10 @@ export type PluginApiRouteRequestContext = z.output<
   typeof pluginApiRouteRequestContextSchema
 >;
 
-export interface SlackConversationLink {
+export interface SlackFooterLink {
   url: string;
 }
 
-export interface SlackConversationLinkHookContext extends PluginContext {
+export interface SlackFooterLinkHookContext extends PluginContext {
   threadId: string;
 }

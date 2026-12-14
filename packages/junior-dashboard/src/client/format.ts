@@ -514,7 +514,7 @@ export function threadDetailTitle(
 
 /** Return the display title prepared by the reporting API. */
 export function threadDisplayTitle(conversation: Thread | undefined): string {
-  return conversation?.displayTitle ?? "Conversation";
+  return conversation?.displayTitle ?? "Thread";
 }
 
 /** Prefer stable actor identifiers while keeping Slack ids as a last resort. */
@@ -583,15 +583,15 @@ export function unavailableTranscriptLabel(
   conversation: ThreadTranscript,
 ): string {
   if (conversation.eventHistory.status === "redacted") {
-    return "Transcript hidden because this conversation is not public.";
+    return "Transcript hidden because this thread is not public.";
   }
   if (conversation.eventHistory.status === "expired") {
-    return "Transcript expired for this conversation.";
+    return "Transcript expired for this thread.";
   }
   if (threadTurnIsActive(conversation)) {
-    return "Transcript pending while this conversation is active.";
+    return "Transcript pending while this thread is active.";
   }
-  return "Transcript unavailable for this conversation.";
+  return "Transcript unavailable for this thread.";
 }
 
 /** Build the canonical actor profile route for a trusted email address. */

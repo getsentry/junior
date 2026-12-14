@@ -11,10 +11,8 @@ import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import type { AgentInput } from "@/chat/task-execution/store";
 
-const slackConversationRouteSchema = z.enum(["mention", "subscribed"]);
-export type SlackConversationRoute = z.output<
-  typeof slackConversationRouteSchema
->;
+const slackMessageRouteSchema = z.enum(["mention", "subscribed"]);
+export type SlackMessageRoute = z.output<typeof slackMessageRouteSchema>;
 
 const serializedDateSchema = z.iso.datetime();
 const mdastPointSchema = z
@@ -348,13 +346,13 @@ const slackInstallationSchema = z
   })
   .strict() satisfies z.ZodType<SlackInstallationContext>;
 
-const slackConversationMessageMetadataBaseSchema = z.object({
+const slackMessageMetadataBaseSchema = z.object({
   // Ingress found the author on the allowed domains.
   authorTrusted: z.literal(true).optional(),
   installation: slackInstallationSchema.optional(),
   message: serializedMessageSchema,
   platform: z.literal("slack"),
-  route: slackConversationRouteSchema,
+  route: slackMessageRouteSchema,
   // The message's `action_token`, sealed for it (`chat/slack/action-token.ts`).
   // `message` and `thread` never hold the token itself.
   sealedActionToken: z
@@ -364,9 +362,9 @@ const slackConversationMessageMetadataBaseSchema = z.object({
   thread: serializedSlackThreadSchema,
 });
 
-const slackConversationMessageMetadataSchema = z.union([
-  slackConversationMessageMetadataBaseSchema.strict(),
-  slackConversationMessageMetadataBaseSchema
+const slackMessageMetadataSchema = z.union([
+  slackMessageMetadataBaseSchema.strict(),
+  slackMessageMetadataBaseSchema
     .extend({
       kind: z.literal("event"),
       event: z
@@ -384,14 +382,12 @@ const slackConversationMessageMetadataSchema = z.union([
     .strict(),
 ]);
 
-export type SlackConversationMessageMetadata = z.output<
-  typeof slackConversationMessageMetadataSchema
->;
+export type SlackMessageMetadata = z.output<typeof slackMessageMetadataSchema>;
 
 /** Parse the serialized Slack message/thread envelope stored in the mailbox. */
 export function parseSlackMetadata(
   value: AgentInput["metadata"],
-): SlackConversationMessageMetadata | undefined {
-  const parsed = slackConversationMessageMetadataSchema.safeParse(value);
+): SlackMessageMetadata | undefined {
+  const parsed = slackMessageMetadataSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }

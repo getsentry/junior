@@ -179,7 +179,7 @@ async function ensureThreadTitleOnce(
     // Run input starts with task boilerplate, so a failed run title stays
     // unset and the dashboard keeps its fallback label.
     if (!title && kind === "conversation") {
-      title = fallbackShortTitle(sourceText, "Conversation");
+      title = fallbackShortTitle(sourceText, "Thread");
     }
     const normalized = title?.trim();
     if (!normalized) {

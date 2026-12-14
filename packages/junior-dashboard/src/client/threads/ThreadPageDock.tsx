@@ -106,7 +106,7 @@ export function ThreadJoinDock(props: { joining: boolean; onJoin(): void }) {
     <ComposerDock>
       <div className="flex items-center justify-center gap-3 rounded-lg border border-dashboard-border px-3 py-2">
         <p className="m-0 text-xs text-dashboard-text-muted">
-          Join this conversation to reply.
+          Join this thread to reply.
         </p>
         <Button disabled={props.joining} onClick={props.onJoin}>
           <StableLabel labels={["Joining…", "Join"]}>

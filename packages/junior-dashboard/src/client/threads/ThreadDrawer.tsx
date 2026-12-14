@@ -202,7 +202,7 @@ function ThreadDrawerContent(
               }}
               to={threadPath(props.target.threadId)}
             >
-              Open conversation
+              Open thread
               <ExternalLink aria-hidden="true" size={12} strokeWidth={2} />
             </Link>
           </div>
@@ -221,11 +221,11 @@ function ThreadDrawerContent(
         >
           <CircleAlert aria-hidden="true" />
           <AlertTitle className="font-display text-base font-semibold leading-tight">
-            Conversation failed to load.
+            Thread failed to load.
           </AlertTitle>
           <AlertDescription className="leading-relaxed">
-            Could not load this conversation. Use Open conversation to view it
-            on its own page.
+            Could not load this thread. Use Open thread to view it on its own
+            page.
           </AlertDescription>
         </Alert>
       ) : detail ? (
@@ -243,7 +243,7 @@ function ThreadDrawerContent(
           view={view}
         />
       ) : (
-        <EmptyTelemetry>Conversation unavailable.</EmptyTelemetry>
+        <EmptyTelemetry>Thread unavailable.</EmptyTelemetry>
       )}
     </Drawer>
   );

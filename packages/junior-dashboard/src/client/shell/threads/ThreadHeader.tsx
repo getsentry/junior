@@ -199,7 +199,7 @@ export function ThreadHeader(props: {
       {
         icon: Info,
         key: "details",
-        label: "Conversation details",
+        label: "Thread details",
         onClick: props.onDetailsClick,
       },
     ],
@@ -225,7 +225,7 @@ export function ThreadHeader(props: {
           <button
             className="flex max-w-full cursor-pointer text-left text-dashboard-text-muted hover:text-dashboard-text hover:underline"
             onClick={() => props.onViewChange("rich")}
-            title="Back to conversation"
+            title="Back to thread"
             type="button"
           >
             {titleText}
@@ -337,7 +337,7 @@ export function ThreadHeader(props: {
         <Button
           aria-expanded={sheet.open}
           aria-haspopup="dialog"
-          aria-label="Conversation menu"
+          aria-label="Thread menu"
           className={cn(THREAD_MENU_BUTTON_CLASS, "size-10 rounded-lg")}
           onClick={sheet.show}
           ref={menuButtonRef}
@@ -426,7 +426,7 @@ export function ThreadHeader(props: {
                 ref={detailsButtonRef}
                 expanded={false}
                 keyShortcuts="Meta+Alt+B Control+Alt+B"
-                label="Conversation details"
+                label="Thread details"
                 onClick={openDetails}
                 shortcut={DETAILS_TOGGLE_SHORTCUT}
               >

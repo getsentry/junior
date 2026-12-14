@@ -5,7 +5,7 @@ import {
   getFilePermalink,
   getSlackClient,
   isThreadScopedChannel,
-  normalizeSlackConversationId,
+  normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
 import { extractCanvasId } from "@/chat/slack/canvas-references";
@@ -46,7 +46,7 @@ export async function createCanvas(
   input: CanvasCreateInput,
 ): Promise<{ canvasId: string; permalink?: string | undefined }> {
   const client = getSlackClient(app);
-  const normalizedChannelId = normalizeSlackConversationId(input.channelId);
+  const normalizedChannelId = normalizeSlackChannelId(input.channelId);
   const channelPrefix = normalizedChannelId?.slice(0, 1) ?? "none";
   const normalizedContent = normalizeCanvasMarkdown(input.markdown);
 

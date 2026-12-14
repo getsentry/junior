@@ -76,7 +76,7 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
       ),
   );
   return (
-    <section aria-label="Conversations" className="grid gap-3">
+    <section aria-label="Threads" className="grid gap-3">
       <div className="flex items-center justify-end gap-2">
         <ThreadStateFilters
           pinned={pinnedOnly}
@@ -86,17 +86,17 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
       </div>
       {feed.error ? (
         <EmptyTelemetry>
-          Conversations are unavailable. Try refreshing the dashboard.
+          Threads are unavailable. Try refreshing the dashboard.
         </EmptyTelemetry>
       ) : (
         <ThreadHomeList
           conversations={pageItems(conversations, page, PAGE_SIZE)}
           emptyLabel={
             state !== "all"
-              ? "No conversations match these filters."
+              ? "No threads match these filters."
               : pinnedOnly
-                ? "Nothing pinned. Pin a conversation from its menu."
-                : "No conversations are linked to this repository yet."
+                ? "Nothing pinned. Pin a thread from its menu."
+                : "No threads are linked to this repository yet."
           }
           loading={!feed.data}
           timeZone={getDashboardTimeZone()}

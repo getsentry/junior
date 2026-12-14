@@ -2,6 +2,7 @@ import { objectIconImages } from "./object-icon-images";
 import { Hono, type Context, type Next } from "hono";
 import { routePath } from "hono/route";
 import {
+  authenticateApiBearerToken,
   authenticatePersonalToken,
   createJuniorApi,
   jsonResponse,
@@ -29,7 +30,10 @@ import {
   routeNameMiddleware,
 } from "@sentry/junior/instrumentation";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
-import { DASHBOARD_VERSION_HEADER } from "./dashboard-version";
+import {
+  DASHBOARD_BUILD_HEADER,
+  DASHBOARD_VERSION_HEADER,
+} from "./dashboard-version";
 import { revalidateThread } from "./thread-cache";
 import { threadOpenReadPath, type ThreadOpenDetail } from "./thread-open";
 import type {
@@ -48,7 +52,7 @@ import {
 } from "./api/schema";
 import {
   dashboardBearerSession,
-  dashboardPersonalBearerToken,
+  dashboardBearerToken,
   dashboardSessionIsAuthorized,
   sanitizeDashboardSession,
   verifiedDashboardSessionEmail,
@@ -91,6 +95,7 @@ import {
 } from "./shell";
 import {
   DASHBOARD_ASSETS_PATH,
+  dashboardClientBuild,
   dashboardPublicAssetResponse,
 } from "./public-assets";
 import {
@@ -110,7 +115,7 @@ const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
 const THREAD_OPEN_DETAIL_HEADERS = [
   THREAD_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
-  DASHBOARD_VERSION_HEADER,
+  DASHBOARD_BUILD_HEADER,
 ];
 /** Process-local profile settings for mock reporting only. */
 const mockDisplayNamesByEmail = new Map<string, string>();
@@ -472,7 +477,11 @@ export function createDashboardApp(
   app.use("*", routeNameMiddleware());
   app.use("*", async function dashboardVersionHeader(c, next) {
     await next();
+    // Tabs that loaded a client from before the build header still compare
+    // this version.
     c.header(DASHBOARD_VERSION_HEADER, JUNIOR_VERSION);
+    const build = dashboardClientBuild();
+    if (build) c.header(DASHBOARD_BUILD_HEADER, build);
   });
 
   app.get(dashboardLoginPath(basePath), async (c) => {
@@ -578,16 +587,27 @@ export function createDashboardApp(
       });
     }
     const browserSession = await auth.getSession(c.req.raw);
-    const token = dashboardPersonalBearerToken(c.req.raw);
-    const tokenEmail =
+    const token = dashboardBearerToken(c.req.raw);
+    const bearerApi =
       !appRoute &&
       !browserSession &&
       token &&
-      (c.req.method === "GET" || c.req.method === "HEAD") &&
       pathname.startsWith("/api/") &&
       !pathname.startsWith("/api/personal-tokens")
-        ? await authenticatePersonalToken(options.app, token)
+        ? token
         : undefined;
+    // An OAuth token for the REST API, such as the iOS app's, reads and
+    // writes. A personal token only reads.
+    const tokenEmail = bearerApi
+      ? ((await authenticateApiBearerToken(
+          options.app,
+          c.req.raw,
+          bearerApi,
+        )) ??
+        (c.req.method === "GET" || c.req.method === "HEAD"
+          ? await authenticatePersonalToken(options.app, bearerApi)
+          : undefined))
+      : undefined;
     const session =
       browserSession ??
       (tokenEmail ? dashboardBearerSession(tokenEmail) : null);

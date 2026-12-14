@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import { recordDashboardServerVersion } from "./dashboard-version";
+import { recordDashboardServerBuild } from "./dashboard-version";
 import { readResponseJson } from "./sentry";
 
 declare global {
@@ -21,7 +21,7 @@ function takeEarlyResponse(path: string): Promise<Response> | undefined {
   if (early?.path !== path) return undefined;
   delete window.__JUNIOR_DASHBOARD_EARLY_RESPONSE__;
   return early.response.then((response) => {
-    recordDashboardServerVersion(response);
+    recordDashboardServerBuild(response);
     return response;
   });
 }
@@ -197,7 +197,7 @@ async function fetchDashboard(
   init?: RequestInit,
 ): Promise<Response> {
   const response = await fetch(input, init);
-  recordDashboardServerVersion(response);
+  recordDashboardServerBuild(response);
   return response;
 }
 

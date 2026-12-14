@@ -6,7 +6,7 @@ import { viewAsParticipant } from "./conversationMenu";
 test.describe("new UI", () => {
   /** The Conversations bundle, which lists every Conversation with its menu. */
   function conversationsList(page: Page): Locator {
-    return page.getByRole("region", { name: "Conversations", exact: true });
+    return page.getByRole("region", { name: "Threads", exact: true });
   }
 
   // A row's own link. Other rows' summaries can link the same Conversation
@@ -71,7 +71,7 @@ test.describe("new UI", () => {
       // Pinned shows only the pin, also after a reload.
       // Pinned is a tab of the state filters, which start on All.
       const rowsToShow = page.getByRole("navigation", {
-        name: "Conversations to show",
+        name: "Threads to show",
       });
       const all = rowsToShow.getByRole("link", { exact: true, name: "All" });
       const pinnedTab = rowsToShow.getByRole("link", {
@@ -126,7 +126,7 @@ test.describe("new UI", () => {
       await expect(working).toBeVisible();
       await expect(asking).toBeVisible();
       const filters = page.getByRole("navigation", {
-        name: "Conversations to show",
+        name: "Threads to show",
       });
       const filter = (name: string) =>
         filters.getByRole("link", { exact: true, name });
@@ -171,7 +171,7 @@ test.describe("new UI", () => {
       // Watching finds none here.
       await filter("Watching").click();
       await expect(
-        page.getByText("No conversations match these filters"),
+        page.getByText("No threads match these filters"),
       ).toBeVisible();
 
       await filter("All").click();
@@ -242,7 +242,7 @@ test.describe("new UI", () => {
       // A form dialog opens as a sheet with its own close button.
       await row.click({ button: "right" });
       await page.getByRole("menuitem", { name: "Rename" }).click();
-      const rename = page.getByRole("dialog", { name: "Rename conversation" });
+      const rename = page.getByRole("dialog", { name: "Rename thread" });
       await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
       await screenshot(page, "conversation-rename-sheet", { view: "mobile" });
       await rename.getByRole("button", { exact: true, name: "Close" }).click();

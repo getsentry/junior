@@ -68,7 +68,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await list.getByRole("link", { name: /^Roll out payments-v42/ }).hover();
     await list

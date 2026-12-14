@@ -66,12 +66,13 @@ async function openPreview(args: {
 }
 
 /**
- * Open the dev preview of `slug`, and return its state and a retry that
- * opens it again after it failed.
+ * Open the dev preview of `slug` while `enabled`, and return its state and a
+ * retry that opens it again after it failed.
  */
 export function useArtifactPreviewOpening(
   conversationId: string,
   slug: string,
+  enabled: boolean,
 ): { retry(): void; state: ArtifactPreviewOpening } {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ArtifactPreviewOpening>("opening");
@@ -84,6 +85,7 @@ export function useArtifactPreviewOpening(
     });
   });
   useEffect(() => {
+    if (!enabled) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     setState("opening");
@@ -101,6 +103,6 @@ export function useArtifactPreviewOpening(
       },
     );
     return () => controller.abort();
-  }, [attempt, slug]);
+  }, [attempt, enabled, slug]);
   return { retry: () => setAttempt((count) => count + 1), state };
 }

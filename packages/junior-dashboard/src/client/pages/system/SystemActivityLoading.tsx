@@ -36,13 +36,13 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
   const per = bucketUnit === "6hour" ? "6 hours" : bucketUnit;
   return (
     <div aria-busy="true" role="status">
-      <span className="sr-only">Loading conversation metrics</span>
+      <span className="sr-only">Loading thread metrics</span>
       <div aria-hidden="true" className="grid gap-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatCard
-            detail={`Root conversations in the ${timeRangeDetail(props.range)}`}
+            detail={`Root threads in the ${timeRangeDetail(props.range)}`}
             icon={MessageSquare}
-            label="Conversations"
+            label="Threads"
             value={<SkeletonText className="w-16" />}
           />
           <StatCard
@@ -80,7 +80,7 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
             }
           />
           <ChartCardLoading
-            description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
+            description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Thread."
             title="Spend by Actor"
             trailing={
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
@@ -99,8 +99,8 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
           <ChartCardLoading title="Runtime" total />
         </div>
         <ChartCardLoading
-          description={`Root conversations with recorded activity, per ${per}.`}
-          title="Conversation activity"
+          description={`Root threads with recorded activity, per ${per}.`}
+          title="Thread activity"
           total
         />
         <GuardianLoading bucketUnit={bucketUnit} />

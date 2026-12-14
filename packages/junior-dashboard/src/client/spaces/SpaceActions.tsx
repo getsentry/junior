@@ -156,8 +156,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
             <AlertDialogContent>
               <AlertDialogTitle>Archive {space.name}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This stops and archives every conversation in the Space, for
-                everyone.
+                This stops and archives every thread in the Space, for everyone.
               </AlertDialogDescription>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>

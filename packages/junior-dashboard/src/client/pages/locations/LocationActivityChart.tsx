@@ -34,11 +34,11 @@ export function LocationActivityChart(props: {
   return (
     <Card>
       <CardHeader
-        description="Daily persisted conversations for this location."
-        title="Conversation activity"
+        description="Daily persisted threads for this location."
+        title="Thread activity"
         trailing={
           <ChartLegend
-            ariaLabel="Conversation activity period"
+            ariaLabel="Thread activity period"
             inline
             items={[
               {
@@ -53,7 +53,7 @@ export function LocationActivityChart(props: {
       <div className="px-2 py-3 sm:px-4 sm:py-4">
         <ChartContainer className="aspect-auto h-60 w-full" config={{}}>
           <BarChart
-            aria-label="Daily conversations for this location"
+            aria-label="Daily threads for this location"
             data={props.days}
             margin={activityChartMargin}
             role="img"
@@ -75,7 +75,7 @@ export function LocationActivityChart(props: {
               content={
                 <ActivityChartTooltipContent
                   rows={(day: DailyThreadActivity) => [
-                    ["conversations", day.threads],
+                    ["threads", day.threads],
                     ["active", day.active],
                     ["failed", day.failed],
                   ]}

@@ -26,7 +26,7 @@ function activeTurn(
     status: "working",
     turnActive: true,
     surface: "slack",
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     generatedAt: "2026-01-01T00:00:10.000Z",
     isParticipant: false,
     eventHistory: { status: "available" },

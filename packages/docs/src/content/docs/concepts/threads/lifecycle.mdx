@@ -1,14 +1,14 @@
 ---
-title: Conversation Lifecycle
-description: How a Junior conversation moves from working to done, and how its status shows where it is.
+title: Thread Lifecycle
+description: How a Junior Thread moves from working to done, and how its status shows where it is.
 type: conceptual
-summary: Follow a conversation from its first turn to done, and read its status and roll-up.
+summary: Follow a Thread from its first turn to done, and read its status and roll-up.
 prerequisites:
-  - /concepts/conversations/
+  - /concepts/threads/
 related:
-  - /concepts/conversations/execution-model/
+  - /concepts/threads/execution-model/
   - /concepts/watches/
-prev: "Conversations"
+prev: "Threads"
 ---
 
 import Diagram from "../../../../components/Diagram.astro";
@@ -20,7 +20,7 @@ import WalkthroughStep from "../../../../components/WalkthroughStep.astro";
 import agentsShot from "../../../../assets/conversation-lifecycle/agents.webp";
 import { space } from "../../../../data/conversation-lifecycle-example.ts";
 
-A conversation starts working when it gets input. Then it may need a person, fail, wait, or finish. A person can also stop it or archive it. Its **status** shows where it is now, and every person sees the same status.
+A Thread starts working when it gets input. Then it may need a person, fail, wait, or finish. A person can also stop it or archive it. Its **status** shows where it is now, and every person sees the same status.
 
 ## Statuses
 
@@ -33,12 +33,12 @@ A conversation starts working when it gets input. Then it may need a person, fai
 | <StatusBadge status="done" /> | The work is finished. | None |
 | <StatusBadge status="stopped" /> | A person or the parent agent stopped it. | None |
 
-An archived conversation keeps its status.
+An archived Thread keeps its status.
 
 ## How It Moves
 
 <Diagram
-  label="How a conversation status changes"
+  label="How a Thread status changes"
   caption="New input moves any status to working. A stop moves any status to stopped."
   code={`%%{init: {"flowchart": {"nodeSpacing": 8, "padding": 6, "diagramPadding": 0}}}%%
 flowchart TB
@@ -54,14 +54,14 @@ flowchart TB
   class failed failed`}
 />
 
-A child agent is done when its result completes the task from its parent. Any other conversation is done when it replied to the latest message or trigger and no watch is live.
+A child agent is done when its result completes the task from its parent. Any other Thread is done when it replied to the latest message or trigger and no watch is live.
 
 ## Roll-ups
 
-A conversation can start child agents. Lists, the Space sidebar, and the Threads panel show the **roll-up** of a tree: the first of `needs_input`, `failed`, `working`, and `idle` that any conversation in the tree has. If none has one, the tree is `done`, or `stopped` when its top conversation is stopped.
+A Thread can start child agents. Lists, the Space sidebar, and the Threads panel show the **roll-up** of a tree: the first of `needs_input`, `failed`, `working`, and `idle` that any Thread in the tree has. If none has one, the tree is `done`, or `stopped` when its top Thread is stopped.
 
-- A Space shows the roll-up of its root conversation's tree.
-- Archived conversations do not count.
+- A Space shows the roll-up of its root Thread's tree.
+- Archived Threads do not count.
 - Roll-ups are the same for every person. What waits on you is in your Inbox.
 
 <Walkthrough label="How one Space's roll-up changes">
@@ -74,14 +74,14 @@ A conversation can start child agents. Lists, the Space sidebar, and the Threads
     <Tree label="Space tree: person signs in" root={space({ root: "idle", signIn: "done", backfill: "failed", audit: "working" })} />
   </WalkthroughStep>
   <WalkthroughStep title="All done">
-    <p>The backfill ran again, and every conversation finished. The Space shows nothing.</p>
+    <p>The backfill ran again, and every Thread finished. The Space shows nothing.</p>
     <Tree label="Space tree: all done" root={space({ root: "done", signIn: "done", backfill: "done", audit: "done" })} />
   </WalkthroughStep>
 </Walkthrough>
 
 <Screenshot
   src={agentsShot}
-  alt="A conversation's Agents panel and the Space rows, each with its indicator"
+  alt="A Thread's Agents panel and the Space rows, each with its indicator"
   caption="In the dashboard, the Agents panel shows each child agent's own status, and each Space row shows its roll-up."
   maxWidth="40rem"
 />
@@ -90,4 +90,4 @@ For the full rules, such as interim results and the automated-turn limit, see [d
 
 ## Next Step
 
-Read [Execution Model](/concepts/conversations/execution-model/) to see how a turn runs, pauses, and recovers.
+Read [Execution Model](/concepts/threads/execution-model/) to see how a turn runs, pauses, and recovers.

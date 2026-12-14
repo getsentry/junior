@@ -55,7 +55,7 @@ export function LocationsPageContent(props: {
   if (!props.data && !props.error) {
     return (
       <SystemRouteLoading
-        description="Public destinations and their conversation activity."
+        description="Public destinations and their thread activity."
         label="Loading locations"
         title="Locations"
         variant="stats"
@@ -122,7 +122,7 @@ export function LocationsPageContent(props: {
             <StatCard
               detail="Across public destinations"
               icon={MessageSquare}
-              label="Conversations"
+              label="Threads"
               value={formatCompactNumber(publicThreads)}
             />
             <StatCard
@@ -134,7 +134,7 @@ export function LocationsPageContent(props: {
             <StatCard
               detail="Combined to preserve privacy"
               icon={LockKeyhole}
-              label="Private conversations"
+              label="Private threads"
               value={formatCompactNumber(props.data.privateActivity.threads)}
             />
           </div>

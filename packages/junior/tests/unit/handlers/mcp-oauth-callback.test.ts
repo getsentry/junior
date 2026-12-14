@@ -20,7 +20,9 @@ import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
+import type { AppContext } from "@/app/context";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 import {
@@ -41,14 +43,17 @@ const testApp = useAppContext({
 });
 const sentry = useSentryCapture();
 
-const SLACK_CONVERSATION_ID = "slack:C123:1700000000.001";
+const SLACK_THREAD_ID = "slack:C123:1700000000.001";
 const TOKEN_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/token`;
 
 let waitUntil: WaitUntilCollector;
 
-async function callback(query: string): Promise<Response> {
+async function callback(
+  query: string,
+  app: AppContext = testApp(),
+): Promise<Response> {
   return await GET(
-    testApp(),
+    app,
     new Request(
       `https://junior.example.com/api/oauth/callback/mcp/${PROVIDER}?${query}`,
       { method: "GET" },
@@ -87,7 +92,7 @@ async function putSlackAuthSession(authSessionId: string): Promise<void> {
     authSessionId,
     provider: PROVIDER,
     userId: "U123",
-    conversationId: SLACK_CONVERSATION_ID,
+    conversationId: SLACK_THREAD_ID,
     sessionId: "turn-1",
     userMessage: "use MCP",
     channelId: "C123",
@@ -171,7 +176,7 @@ describe("mcp oauth callback handler", () => {
   it("clears stale DCR client and discovery state on provider error callbacks", async () => {
     await putSlackAuthSession("state-123");
     await waitForSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       authSessionId: "state-123",
     });
     await putMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER, {
@@ -198,7 +203,7 @@ describe("mcp oauth callback handler", () => {
     };
     await putSlackAuthSession("state-123");
     await waitForSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       authSessionId: "state-newer",
       sessionId: "turn-2",
     });
@@ -221,12 +226,12 @@ describe("mcp oauth callback handler", () => {
 
   it("logs safe metadata for callback provider failures", async () => {
     const signIn = await approveSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       channelId: "C123",
       threadTs: "1700000000.001",
     });
     await waitForSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       authSessionId: signIn.state,
     });
     mswServer.use(
@@ -258,7 +263,7 @@ describe("mcp oauth callback handler", () => {
   it("expires callbacks that do not match the current pending attempt", async () => {
     await putSlackAuthSession("state-123");
     await waitForSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       authSessionId: "newer-state",
     });
 
@@ -273,7 +278,7 @@ describe("mcp oauth callback handler", () => {
 
   it("saves the credential when the request no longer waits for it", async () => {
     const signIn = await approveSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       channelId: "C123",
       threadTs: "1700000000.001",
     });
@@ -291,12 +296,12 @@ describe("mcp oauth callback handler", () => {
 
   it("rechecks the exact attempt inside shared credential mutations", async () => {
     const signIn = await approveSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       channelId: "C123",
       threadTs: "1700000000.001",
     });
     await waitForSignIn({
-      conversationId: SLACK_CONVERSATION_ID,
+      conversationId: SLACK_THREAD_ID,
       authSessionId: signIn.state,
     });
     // A newer sign-in replaces this one while the provider issues its token.
@@ -304,7 +309,7 @@ describe("mcp oauth callback handler", () => {
     mswServer.use(
       http.post(TOKEN_ENDPOINT, async () => {
         await waitForSignIn({
-          conversationId: SLACK_CONVERSATION_ID,
+          conversationId: SLACK_THREAD_ID,
           authSessionId: "newer-state",
         });
       }),
@@ -354,7 +359,12 @@ describe("mcp oauth callback handler", () => {
       actorId: "dashboard:alice",
     });
 
-    const response = await callback(signIn.query);
+    const response = await callback(
+      signIn.query,
+      patchConfig(testApp(), {
+        dashboard: { baseURL: "https://junior.example.com" },
+      }),
+    );
     await waitUntil.flush();
 
     expect(response.status).toBe(200);
@@ -362,7 +372,8 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).not.toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${testApp().config.bot.name}.`,
+      'href="https://junior.example.com/conversations/local%3Aweb%3Aalice"',
     );
+    expect(body).not.toContain("You can close this tab");
   });
 });

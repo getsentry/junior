@@ -36,7 +36,7 @@ for (const touch of [false, true]) {
               ).recordShare(data),
           });
         });
-        await page.getByRole("button", { name: "Conversation menu" }).click();
+        await page.getByRole("button", { name: "Thread menu" }).click();
         await page.evaluate(() => navigator.clipboard.writeText("unchanged"));
         const shareButton = threadMenuRow(page, "Share");
         await shareButton.click();

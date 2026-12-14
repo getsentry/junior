@@ -8,6 +8,8 @@ struct NavRow: View {
   /// Adds "+" to the count: more follow than were counted.
   var countCapped = false
   let active: Bool
+  /// Opens a dashboard page in the browser.
+  var external = false
   let action: () -> Void
 
   var body: some View {
@@ -26,6 +28,7 @@ struct NavRow: View {
             .padding(.leading, -2)
         }
         Spacer(minLength: 0)
+        if external { Icon("external-link", size: 14) }
       }
       .type(.sm, .medium)
       .foregroundStyle(active ? Tokens.accentText : Tokens.textMuted)
@@ -35,6 +38,7 @@ struct NavRow: View {
     }
     .buttonStyle(PressableStyle(pressedFill: Tokens.fillSoft))
     .accessibilityAddTraits(active ? .isSelected : [])
+    .accessibilityAddTraits(external ? .isLink : [])
     .accessibilityLabel(count > 0 ? "\(label), \(count)" : label)
   }
 }

@@ -46,6 +46,7 @@ function fullContext(
     conversationPrivacy: "public" as const,
     egress: { fetch: unavailable },
     turnTools: LISTED_TURN_TOOLS,
+    runActorCommand: unavailable,
     workspace: {
       activeSandboxId: unavailable,
       createPreview: unavailable,

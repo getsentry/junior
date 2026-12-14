@@ -511,7 +511,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await inbox(cy).count()).toEqual(
       expect.objectContaining({ needsViewer: 0 }),
     );
-    expect(await titleFor(cy)).toBe("Private Conversation");
+    expect(await titleFor(cy)).toBe("Private Thread");
   });
 
   function publisher() {

@@ -18,7 +18,7 @@ import {
 // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
 import { postSlackMessage } from "@/chat/slack/outbound";
 
-import { logWarn, runBestEffort } from "@/chat/logging";
+import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
@@ -40,6 +40,10 @@ import {
 } from "@/threads/projection";
 import { getThreadPendingAuth } from "@/chat/services/pending-auth";
 import { escapeHtml } from "@/api/html";
+import {
+  getDashboardSettingsLink,
+  getDashboardThreadLink,
+} from "@/chat/dashboard-link";
 import type { WaitUntilFn } from "@/handlers/types";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
@@ -441,6 +445,17 @@ export async function GET(
     ...parsedTokenResponse,
     ...(account ? { account } : undefined),
   });
+  // Junior now holds this person's token. The provider account id and scope
+  // let a reviewer match the grant to the provider's own audit log.
+  logAudit("oauth.callback.completed", {
+    "user.id": stored.userId,
+    "app.actor.type": "user",
+    "app.actor.id": stored.userId,
+    "app.credential.provider": provider,
+    "app.credential.provider_account_id": account?.id,
+    "app.credential.scope": parsedTokenResponse.scope,
+    "gen_ai.conversation.id": stored.resumeConversationId,
+  });
   const linkActor = stored.actor;
   if (
     account &&
@@ -602,14 +617,14 @@ export async function GET(
   const { botName } = options;
   const continuesOnWeb =
     resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
-  const nextStep =
-    stored.destination?.platform === "local" && !resumesWebTurn
+  // Web Turns also have a local Destination.
+  const nextStep = continuesOnWeb
+    ? `Your request is continuing in ${botName}.`
+    : stored.destination?.platform === "local" && stored.source?.kind !== "web"
       ? `Your request is continuing in the local ${botName} client.`
-      : continuesOnWeb
-        ? `Your request is continuing in ${botName}.`
-        : resumesAgentTurn || resumesCoreTurn
-          ? "Your request is being processed in Slack."
-          : undefined;
+      : resumesAgentTurn || resumesCoreTurn
+        ? "Your request is being processed in Slack."
+        : undefined;
   const accountMessage = account?.label
     ? `Connected as ${account.label}.`
     : nextStep
@@ -622,10 +637,19 @@ export async function GET(
     stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`
       : "You can close this tab and return to Slack.";
+  const webConversationId =
+    stored.source?.kind === "web"
+      ? (coreTurn?.conversationId ?? stored.resumeConversationId)
+      : undefined;
+  const returnUrl = webConversationId
+    ? getDashboardThreadLink(app, webConversationId)
+    : webActor
+      ? getDashboardSettingsLink(app)
+      : undefined;
   return htmlCallbackResponse(
     escapeHtml(`${providerLabel} account connected`),
     escapeHtml(statusMessage),
     200,
-    { botName, footerMessage: escapeHtml(footerMessage) },
+    { botName, footerMessage: escapeHtml(footerMessage), returnUrl },
   );
 }

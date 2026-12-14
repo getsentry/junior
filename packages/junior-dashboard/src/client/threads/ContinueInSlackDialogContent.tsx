@@ -87,7 +87,7 @@ export function ContinueInSlackDialogContent(
   };
   const error = move.error
     ? (move.error instanceof DashboardApiError && move.error.apiError) ||
-      "Could not move the conversation. Try again."
+      "Could not move the thread. Try again."
     : directory.error
       ? "Could not load channels. Try again."
       : undefined;
@@ -201,8 +201,8 @@ export function ContinueInSlackDialogContent(
                 ) : null}
               </Command>
               <FieldDescription>
-                {getDashboardAgentName()} starts a thread there with this
-                conversation. You can move a conversation once.
+                {getDashboardAgentName()} moves this thread there as a new Slack
+                thread. You can move a thread once.
               </FieldDescription>
               <FieldError id={errorId}>{error}</FieldError>
             </Field>

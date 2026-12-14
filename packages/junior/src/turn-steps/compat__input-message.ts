@@ -22,7 +22,7 @@ import type { DispatchRecord } from "@/chat/agent-dispatch/types";
 import { dispatchInputMessage } from "@/chat/slack/dispatch-turn";
 import { webThreadMessage } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
-import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
+import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import type { ThreadMessage } from "@/chat/state/thread";
 
@@ -49,7 +49,7 @@ export function compat__visibleMessage(
  * `isMention`.
  */
 export function compat__isExplicitSlackMention(
-  route: SlackConversationRoute,
+  route: SlackMessageRoute,
   message: Message,
 ): boolean {
   return route === "mention" || Boolean(message.isMention);

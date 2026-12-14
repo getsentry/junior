@@ -41,7 +41,7 @@ test.describe("new UI", () => {
     });
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await expect(list.getByText("Loading", { exact: true })).toBeAttached();
     releaseFeed?.();
@@ -51,11 +51,11 @@ test.describe("new UI", () => {
     await screenshot(page, "conversations");
 
     // "+" opens the composer, which takes focus.
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New thread" }).click();
     await expect(
       page.getByRole("heading", { name: "What do you need?", exact: true }),
     ).toBeVisible();
-    const composer = page.getByLabel("Start a conversation");
+    const composer = page.getByLabel("Start a thread");
     await expect(composer).toBeFocused();
     await screenshot(page, "conversation-create-focused");
   });
@@ -66,10 +66,10 @@ test.describe("new UI", () => {
   }) => {
     await openActiveConversation(page, dashboard.baseURL);
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await expect(details).toBeVisible();
@@ -106,10 +106,10 @@ test.describe("new UI", () => {
   }) => {
     await openActiveConversation(page, dashboard.baseURL);
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await expect(details).toBeVisible();
@@ -153,7 +153,7 @@ test.describe("new UI", () => {
     await expect(contextPanel).toBeHidden();
     await expect(details).toBeVisible();
     await details
-      .getByRole("button", { name: "Close conversation details", exact: true })
+      .getByRole("button", { name: "Close thread details", exact: true })
       .click();
     await expect(details).toBeHidden();
     // Small screens show the same panel as a sheet.
@@ -202,7 +202,7 @@ test.describe("new UI", () => {
         await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
         await expect(
           page
-            .getByRole("region", { exact: true, name: "Conversations" })
+            .getByRole("region", { exact: true, name: "Threads" })
             .getByRole("link", { name: /Checkout latency triage/ })
             .first(),
         ).toBeVisible();
@@ -288,7 +288,7 @@ test.describe("new UI", () => {
         .some((url) => url === below),
     );
     await page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("link", { name: /Inbox comfortable rows pass/ })
       .first()
       .scrollIntoViewIfNeeded();
@@ -316,7 +316,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(heading).toBeVisible();
 
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
     await composer.fill("Keep this draft through reconnect");
     await expect(page.getByText(/Connect to send/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -470,7 +470,7 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "Long transcript" }),
     ).toBeVisible();
 
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const geometry = await page.evaluate(() => ({
       documentHeight: document.documentElement.scrollHeight,
       viewportHeight: document.documentElement.clientHeight,
@@ -498,9 +498,9 @@ test.describe("new UI", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
     // The list scrolls in its own pane too.
-    await page.getByRole("link", { name: "Back to Conversations" }).click();
+    await page.getByRole("link", { name: "Back to Threads" }).click();
     const conversationList = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .locator(".overflow-y-auto")
       .first();
     await expect
@@ -640,10 +640,10 @@ test.describe("new UI", () => {
     // Details list Tasks in Agents with their own state. A blocked Task
     // names why, from the update that the transcript hides.
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     const work = details.getByRole("region", { exact: true, name: "Agents" });
@@ -662,7 +662,7 @@ test.describe("new UI", () => {
       reviewerDrawer.getByText("blocked", { exact: true }),
     ).toBeVisible();
     await expect(
-      reviewerDrawer.getByRole("link", { name: "Open conversation" }),
+      reviewerDrawer.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent("junior:internal:dashboard-qa:advisor-review")}`,
@@ -682,7 +682,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await screenshot(page, "conversation-child-agent-drawer");
     await expect(
-      drawer.getByRole("link", { name: "Open conversation" }),
+      drawer.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent(childThreadId)}`,
@@ -754,7 +754,7 @@ test.describe("new UI", () => {
     await page.setViewportSize({ height: 844, width: 390 });
     await expect(drawer).toBeVisible();
     await expect(
-      page.locator('[data-dashboard-modal][aria-label="Conversation details"]'),
+      page.locator('[data-dashboard-modal][aria-label="Thread details"]'),
     ).toBeAttached();
     await page.evaluate(
       () =>
@@ -781,7 +781,7 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(childThreadId)}`,
     );
-    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("button", { name: "Thread menu" }).click();
     await expect(threadMenuRow(page, "Pin")).toBeDisabled();
   });
 
@@ -807,7 +807,7 @@ test.describe("new UI", () => {
       page.goto(
         `${dashboard.baseURL}/conversations/${encodeURIComponent(ACTIVE_CONVERSATION_ID)}`,
       );
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const good = transcript.getByRole("button", { name: "Good reply" });
     const bad = transcript.getByRole("button", { name: "Bad reply" });
 

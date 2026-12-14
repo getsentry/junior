@@ -273,10 +273,7 @@ function TurnContextCard(props: { context: TranscriptViewTurnContext }) {
   const related = relatedThreadsContent(props.context);
   if (related) {
     return (
-      <DetailsCard
-        count={related.conversations.length}
-        title="Related conversations"
-      >
+      <DetailsCard count={related.conversations.length} title="Related threads">
         <RelatedThreads conversations={related.conversations} />
       </DetailsCard>
     );

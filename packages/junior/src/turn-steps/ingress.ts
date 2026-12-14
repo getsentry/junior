@@ -55,7 +55,7 @@ import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
 import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import { saveSlackActorAvatar } from "@/chat/slack/avatar";
 import { readSlackRawMessageContext } from "@/chat/slack/context";
-import { threadVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
+import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
 import {
   parseContent,
   replaceTopLevelText,

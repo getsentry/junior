@@ -9,17 +9,17 @@ import {
 } from "@/chat/slack/tool-support/channel-target";
 
 /** Slack channel filter of Conversation search. Its schema is part of the tool definition. */
-export const slackConversationSearchChannelFilter = {
+export const slackThreadSearchChannelFilter = {
   channelFilterSchema: slackChannelRefParam,
 };
 
 /** Create Slack-owned channel filtering and match details for Conversation search. */
-export function createSlackConversationSearchChannelPort(
+export function createSlackThreadSearchChannelPort(
   app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
 ): ThreadSearchChannelPort {
   return {
-    ...slackConversationSearchChannelFilter,
+    ...slackThreadSearchChannelFilter,
     async resolveChannel(input) {
       const target = await resolveSlackChannelRef(app, {
         field: "channel_id",

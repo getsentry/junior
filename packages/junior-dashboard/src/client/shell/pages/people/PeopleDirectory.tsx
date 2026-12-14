@@ -61,7 +61,7 @@ function spendDelta(window: ActorWindowMetrics): number {
 const PEOPLE_SORT_OPTIONS = [
   { label: "Most spend", value: "spend" },
   { label: "Biggest spend increase", value: "spendDelta" },
-  { label: "Most conversations", value: "conversations" },
+  { label: "Most threads", value: "conversations" },
   { label: "Recently active", value: "recent" },
   { label: "Most runtime", value: "runtime" },
 ] as const satisfies readonly { label: string; value: PeopleSort }[];
@@ -150,7 +150,7 @@ export function PeopleDirectory(props: {
             <EmptyTelemetry>No people yet.</EmptyTelemetry>
           ) : undefined
         }
-        headers={["Person", "Conversations", "Spend", "Runtime"]}
+        headers={["Person", "Threads", "Spend", "Runtime"]}
         loading={props.loading}
       >
         {props.people.map((person) => {
@@ -170,7 +170,7 @@ export function PeopleDirectory(props: {
                 title={actorName(person)}
               />
               <DirectoryMetric
-                label="Conversations"
+                label="Threads"
                 value={formatCompactNumber(window.threads)}
               />
               <DirectoryMetric

@@ -19,7 +19,7 @@ export function ThreadWorkspaceLoading(props: { detail: boolean }) {
       role="status"
     >
       <span className="sr-only">
-        {props.detail ? "Loading conversation" : "Loading conversations"}
+        {props.detail ? "Loading thread" : "Loading threads"}
       </span>
       {sidebarOpen ? <ThreadSidebarLoading /> : null}
       {props.detail ? <ThreadDetailLoading /> : <ThreadHomeLoading />}
@@ -71,11 +71,11 @@ function ThreadHomeLoading() {
 export function ThreadDetailLoading() {
   return (
     <section
-      aria-label="Selected conversation"
+      aria-label="Selected thread"
       className="grid min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden bg-dashboard-fill-faint"
     >
       <ChatLayout
-        scrollAriaLabel="Conversation transcript"
+        scrollAriaLabel="Thread transcript"
         scrollClassName="thin-scrollbar px-4 pb-4 md:px-7 md:pb-6"
         scroll={
           <section className="min-w-0">

@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
+import DurationSequencer from "./tests/fixtures/duration-sequencer";
 import { loadJuniorTestEnvFiles } from "./tests/fixtures/env";
 
 const workspaceRoot = path.resolve(__dirname, "../..");
@@ -54,6 +55,9 @@ export default defineConfig({
     // `pg` and pi-ai, as the build does in production. SQL budget tests
     // count `pg` calls, and model spans come from pi-ai.
     execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
+    // `--shard` splits by tests/fixtures/integration-durations.json. To
+    // refresh it, run scripts/integration-durations.mjs on the CI reports.
+    sequence: { sequencer: DurationSequencer },
     projects: [
       {
         extends: true,

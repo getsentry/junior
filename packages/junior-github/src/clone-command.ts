@@ -40,7 +40,7 @@ export async function githubCloneCommandRedirect(
   const repo = clones.find((clone) => clone !== "");
   const next = repo
     ? await nextCall(repo, ctx)
-    : `Call executeTool with tool_name "github_cloneRepository" and arguments {"repo":"owner/name"}.`;
+    : `Call github_cloneRepository with {"repo":"owner/name"}.`;
   return `Do not clone GitHub repositories in bash. ${next}`;
 }
 
@@ -48,7 +48,7 @@ async function nextCall(
   repo: string,
   ctx: { log: PluginLogger; workspaces: PluginWorkspaceToolContext },
 ): Promise<string> {
-  const cloneCall = `Call executeTool with tool_name "github_cloneRepository" and arguments ${JSON.stringify({ repo })}.`;
+  const cloneCall = `Call github_cloneRepository with ${JSON.stringify({ repo })}.`;
   let workspaces: string[];
   let active: { name?: string } | undefined;
   try {

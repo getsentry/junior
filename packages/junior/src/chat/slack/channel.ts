@@ -142,7 +142,7 @@ export async function listSlackThreadReplies(
   return replies.slice(0, targetLimit);
 }
 
-export interface SlackConversationInfo {
+export interface SlackChannelInfo {
   id: SlackChannelId;
   name?: string;
   topic?: string;
@@ -158,7 +158,7 @@ export interface SlackConversationInfo {
 }
 
 /** Return whether anyone in the workspace can read the conversation. */
-export function isPublicSlackChannel(info: SlackConversationInfo): boolean {
+export function isPublicSlackChannel(info: SlackChannelInfo): boolean {
   return info.isChannel && !info.isPrivate && !info.isIm && !info.isMpim;
 }
 
@@ -166,7 +166,7 @@ export function isPublicSlackChannel(info: SlackConversationInfo): boolean {
 export async function getThreadInfo(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
-): Promise<SlackConversationInfo> {
+): Promise<SlackChannelInfo> {
   const client = getSlackClient(app);
   const response = await withSlackRetries(
     () =>

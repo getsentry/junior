@@ -53,7 +53,7 @@ import {
 } from "@/chat/task-execution/state";
 import {
   parseSlackMetadata,
-  type SlackConversationMessageMetadata,
+  type SlackMessageMetadata,
 } from "@/chat/task-execution/slack-metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
@@ -202,7 +202,7 @@ export function slackPassiveRouteConsumer(
 type HeldMessage = {
   inbound: InboundMessage;
   message: Message;
-  saved: SlackConversationMessageMetadata;
+  saved: SlackMessageMetadata;
   text: TurnMessageText;
 };
 
@@ -442,7 +442,7 @@ async function skipBatch(
 async function optOut(
   app: PassiveRouteApp,
   conversationId: string,
-  saved: SlackConversationMessageMetadata,
+  saved: SlackMessageMetadata,
 ): Promise<void> {
   await cancelSubscriptions(app, { conversationId });
   await app.state.unsubscribe(saved.thread.id);

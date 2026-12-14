@@ -409,7 +409,7 @@ function runNewAction(
 
 /** New where a page names nothing else, such as the Inbox and areas. */
 const NEW_THREAD_ACTION: PaneNewAction = {
-  label: "New conversation",
+  label: "New thread",
   to: COMPOSER_PATH,
 };
 

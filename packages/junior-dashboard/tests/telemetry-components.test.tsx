@@ -62,7 +62,7 @@ function thread(
     kind: "thread",
     threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -434,11 +434,11 @@ describe("dashboard canonical-event components", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(html).toContain('title="Back to conversation"');
+    expect(html).toContain('title="Back to thread"');
     expect(html).toMatch(/aria-current="page"[^>]*>Event log</);
     expect(html).not.toContain('aria-label="Search transcript"');
-    expect(html).toContain('aria-label="Conversation details"');
-    expect(html).toContain('aria-label="Conversation menu"');
+    expect(html).toContain('aria-label="Thread details"');
+    expect(html).toContain('aria-label="Thread menu"');
     // Archive and the view switch wait in the closed menu.
     expect(html).not.toContain('aria-label="Archive"');
   });
@@ -1372,7 +1372,7 @@ describe("dashboard canonical-event components", () => {
           threads: 2,
           durationMs: 1_200,
           failed: 0,
-          label: "Conversation",
+          label: "Thread",
         },
         {
           active: 0,
@@ -1408,20 +1408,20 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("$0.42");
     expect(html).toContain("30d");
     expect(html).not.toContain("Incident triage");
-    expect(html).toContain("Daily Assistant conversation activity");
+    expect(html).toContain("Daily Assistant thread activity");
     expect(html).toContain("52 weeks");
     expect(html).toContain(">Jan<");
     expect(html).toContain(">Less<");
     expect(html).toContain(">More<");
     const activityStart = html.indexOf(
-      'aria-label="Daily Assistant conversation activity"',
+      'aria-label="Daily Assistant thread activity"',
     );
     expect(
       html
         .slice(
           activityStart,
           html.indexOf(
-            'aria-label="2026-01-01: 0 conversations, 0ms, $0.00 spend, 0 tokens"',
+            'aria-label="2026-01-01: 0 threads, 0ms, $0.00 spend, 0 tokens"',
           ),
         )
         .match(
@@ -1487,7 +1487,7 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("Location telemetry refresh failed");
     expect(html).toContain("#proj-alpha");
     expect(html).toContain("Private activity");
-    expect(html).toContain("Conversations: ");
+    expect(html).toContain("Threads: ");
   });
 
   it("renders Location detail actors without recent conversations through stale data", () => {
@@ -1546,7 +1546,7 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("Location telemetry refresh failed");
     expect(html).toContain("avery@example.com");
     expect(html).not.toContain("Investigate checkout");
-    expect(html).not.toContain("Recent conversations");
+    expect(html).not.toContain("Recent threads");
   });
 
   it("keeps plugin loading, failure, and stale data states distinct", () => {
@@ -1612,7 +1612,7 @@ describe("dashboard canonical-event components", () => {
 
     const systemHtml = renderSystemPage("/system", data);
     expect(systemHtml).not.toContain("Usage over time");
-    expect(systemHtml).toContain("Conversation activity");
+    expect(systemHtml).toContain("Thread activity");
     expect(systemHtml).toContain("Missing data in 1 of 1");
     expect(systemHtml).toContain("Input cache");
     expect(systemHtml).toContain("Model spend");
@@ -1905,7 +1905,7 @@ describe("dashboard canonical-event components", () => {
     );
 
     expect(html).toContain(
-      'aria-label="2026-01-01: 1 conversations, unknown, $0.42 spend, 1.2k tokens"',
+      'aria-label="2026-01-01: 1 threads, unknown, $0.42 spend, 1.2k tokens"',
     );
     expect(html).toContain("spend");
     expect(html).toContain("$0.42");

@@ -166,7 +166,7 @@ test.describe("new UI", () => {
     await link.hover();
     await expect(
       page.getByRole("region", {
-        name: "Conversation: Investigate checkout latency",
+        name: "Thread: Investigate checkout latency",
       }),
     ).toBeVisible();
     await screenshot(page, "conversation-resolved-object-links", {

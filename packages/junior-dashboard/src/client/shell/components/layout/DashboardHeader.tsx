@@ -63,7 +63,7 @@ export function DashboardHeader(props: {
   const mobileBack = useMobileHeaderBack();
   const conversationMode = Boolean(props.mobileBackTo || mobileBack);
   const title = props.mobileTitle ?? mobileBack?.title;
-  const mobileTitle = title === undefined ? "Conversation" : title.trim();
+  const mobileTitle = title === undefined ? "Thread" : title.trim();
 
   const sheetLinkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
@@ -104,7 +104,7 @@ export function DashboardHeader(props: {
           </button>
         ) : conversationMode && props.mobileBackTo ? (
           <Link
-            aria-label={props.mobileBackLabel ?? "Back to conversations"}
+            aria-label={props.mobileBackLabel ?? "Back to threads"}
             className={mobileBackClass}
             to={props.mobileBackTo}
           >

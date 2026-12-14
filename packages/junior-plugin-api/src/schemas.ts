@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 const slackTeamIdSchema = z.string().regex(/^T[A-Z0-9]+$/);
-const slackConversationIdSchema = z.string().regex(/^(C|G|D)[A-Z0-9]+$/);
+const slackChannelIdSchema = z.string().regex(/^(C|G|D)[A-Z0-9]+$/);
 const localThreadIdSchema = z
   .string()
   .regex(/^local:[a-z0-9_-]+:[a-z0-9][a-z0-9_-]*$/);
@@ -35,7 +35,7 @@ export const slackLocationSchema = baseLocationSchema
   .extend({
     provider: z.literal("slack"),
     teamId: slackTeamIdSchema,
-    channelId: slackConversationIdSchema,
+    channelId: slackChannelIdSchema,
     threadTs: exactNonBlankStringSchema.optional(),
   })
   .strict();
@@ -58,7 +58,7 @@ const slackAddressSchema = z
   .object({
     platform: z.literal("slack"),
     teamId: slackTeamIdSchema.describe("Slack workspace ID, such as T123."),
-    channelId: slackConversationIdSchema.describe(
+    channelId: slackChannelIdSchema.describe(
       "Slack channel or DM ID, such as C123 or D123.",
     ),
     threadTs: exactNonBlankStringSchema
@@ -111,7 +111,7 @@ export const slackSourceSchema = z
   .object({
     kind: z.literal("slack"),
     teamId: slackTeamIdSchema,
-    channelId: slackConversationIdSchema,
+    channelId: slackChannelIdSchema,
     visibility: sourceVisibilitySchema,
     messageTs: nonBlankStringSchema.optional(),
     threadTs: nonBlankStringSchema.optional(),

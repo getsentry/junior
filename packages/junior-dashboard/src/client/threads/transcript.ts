@@ -71,7 +71,7 @@ export async function loadCompleteThreadTranscript(args: {
 
   while (before) {
     if (seenCursors.has(before)) {
-      throw new Error("Conversation history cursor did not advance");
+      throw new Error("Thread history cursor did not advance");
     }
     seenCursors.add(before);
 

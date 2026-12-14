@@ -88,9 +88,7 @@ export function showMemoryRow(
   showRow: ShowTranscriptRow,
 ) {
   // Only the rows of this Conversation's transcript count.
-  const transcript = root?.querySelector(
-    '[aria-label="Conversation transcript"]',
-  );
+  const transcript = root?.querySelector('[aria-label="Thread transcript"]');
   let row: Element | undefined;
   let rowSeq: number | undefined;
   // Rows are in seq order. A question moved after its reply keeps the reply

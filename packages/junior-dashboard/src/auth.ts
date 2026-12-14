@@ -15,16 +15,14 @@ export interface DashboardAuth {
   ): Promise<Response>;
 }
 
-/** Read a personal bearer token from one dashboard API request. */
-export function dashboardPersonalBearerToken(
-  request: Request,
-): string | undefined {
+/** Read a bearer token from one dashboard API request. */
+export function dashboardBearerToken(request: Request): string | undefined {
   const authorization = request.headers.get("authorization");
   if (!authorization) return undefined;
   return /^Bearer ([^\s]+)$/.exec(authorization)?.[1];
 }
 
-/** Adapt a verified personal-token email to dashboard session policy. */
+/** Adapt a verified bearer-token email to dashboard session policy. */
 export function dashboardBearerSession(email: string): DashboardSession {
   return { user: { email, emailVerified: true } };
 }

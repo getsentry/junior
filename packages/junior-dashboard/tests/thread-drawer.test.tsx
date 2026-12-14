@@ -104,7 +104,7 @@ function thread(
     kind: "thread",
     threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -158,9 +158,9 @@ describe("ConversationDrawer", () => {
     expect(html).toContain("Advisor review");
     expect(html).toContain("child detail answer");
     expect(html).toContain("/conversations/child-1");
-    expect(html).toContain("Open conversation");
+    expect(html).toContain("Open thread");
     expect(html).toContain('aria-label="Search transcript"');
-    expect(html).toContain('aria-label="Conversation"');
+    expect(html).toContain('aria-label="Thread"');
     expect(html).toContain('aria-label="Event log"');
   });
 
@@ -214,7 +214,7 @@ describe("ConversationDrawer", () => {
     );
     expect(drawerHtml).toContain(">done</span>");
     expect(drawerHtml).not.toContain(">running</span>");
-    expect(drawerHtml).toContain("Open conversation");
+    expect(drawerHtml).toContain("Open thread");
   });
 
   it("announces child conversation load failures with an error tone", async () => {
@@ -256,7 +256,7 @@ describe("ConversationDrawer", () => {
         </QueryClientProvider>
       </MemoryRouter>,
     );
-    expect(html).toContain("Conversation failed to load.");
+    expect(html).toContain("Thread failed to load.");
     expect(html).toContain('role="alert"');
   });
 
@@ -300,6 +300,6 @@ describe("ConversationDrawer", () => {
     );
 
     expect(html).toContain("cached child answer");
-    expect(html).not.toContain("Conversation failed to load.");
+    expect(html).not.toContain("Thread failed to load.");
   });
 });

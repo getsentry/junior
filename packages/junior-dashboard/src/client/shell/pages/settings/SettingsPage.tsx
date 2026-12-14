@@ -133,7 +133,7 @@ function GeneralSettings({ identity }: SettingsPageProps) {
               value={displayName}
             />
             <FieldDescription id="display-name-help">
-              Your display name is shown with your conversations and activity.
+              Your display name is shown with your threads and activity.
             </FieldDescription>
           </Field>
           <div className="mt-5 flex items-center gap-3">
@@ -208,14 +208,14 @@ function ThreadStartSetting() {
     <SettingFrame
       anchor="open-conversations-at"
       frame="row"
-      title="Open conversations at"
+      title="Open threads at"
     >
       <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        {getDashboardAgentName()} keeps your place in each conversation on all
-        your devices.
+        {getDashboardAgentName()} keeps your place in each thread on all your
+        devices.
       </p>
       <RadioGroup<ThreadStartPosition>
-        aria-label="Open conversations at"
+        aria-label="Open threads at"
         className="grid gap-3"
         onValueChange={setStartPosition}
         value={startPosition}
@@ -311,7 +311,7 @@ function KeyboardShortcutsSetting() {
           </FieldLabel>
           <FieldDescription id="single-key-shortcuts-help">
             Press one letter when you are not typing, such as N for a new
-            conversation. Turn this off if you use speech input.
+            thread. Turn this off if you use speech input.
           </FieldDescription>
         </FieldContent>
       </Field>

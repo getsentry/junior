@@ -117,6 +117,53 @@ describe("the skills of a core Turn", () => {
     ).toBeUndefined();
   });
 
+  it("returns the schemas of the deferred catalog tools that a skill lists, and only those", async () => {
+    const app = await useSkills([
+      {
+        ...RELEASE_NOTES,
+        // `systemTime` is direct. `addReaction` is disabled: this Turn has
+        // no Slack message to react to. `notATool` is no tool of this Turn.
+        tools: [
+          "listAutomationRuns",
+          "systemTime",
+          "addReaction",
+          "notATool",
+          "searchConversationEvents",
+        ],
+      },
+    ]);
+    harness = await createTurnHarness(app, {
+      tools: hostTurnTools(app),
+    });
+
+    const result = await runLoadSkillTurn(
+      "Write the release notes.",
+      "release-notes",
+      "call-1",
+    );
+
+    // An array in `toMatchObject` matches only at the same length.
+    expect(result).toMatchObject({
+      toolName: "loadSkill",
+      isError: false,
+      details: {
+        tools: [
+          {
+            tool_name: "listAutomationRuns",
+            description: expect.any(String),
+            input_schema: {
+              type: "object",
+              properties: expect.objectContaining({
+                after: expect.any(Object),
+              }),
+            },
+          },
+          { tool_name: "searchConversationEvents" },
+        ],
+      },
+    });
+  });
+
   it("fails an unknown skill with an error that names the loadable skills", async () => {
     const app = await useSkills([RELEASE_NOTES, DEPLOY_CHECKLIST]);
     harness = await createTurnHarness(app, {

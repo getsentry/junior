@@ -1,13 +1,13 @@
 /**
- * Own MCP OAuth grants: authorization codes, access tokens, and refresh
- * tokens. Every secret is random, opaque, and stored only as a SHA-256 hash
- * in shared state with a TTL. A grant ends `GRANT_MAX_AGE_MS` after consent,
- * and refresh does not extend it.
+ * Own OAuth grants for MCP and the REST API: authorization codes, access
+ * tokens, and refresh tokens. Every secret is random, opaque, and stored
+ * only as a SHA-256 hash in shared state with a TTL. A grant ends
+ * `GRANT_MAX_AGE_MS` after consent, and refresh does not extend it.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import { mcpScopeValueSchema, parseMcpScopes, type McpScope } from "./scopes";
+import { grantScopeValueSchema, parseMcpScopes, type McpScope } from "./scopes";
 import { mcpStateKey, readRecord, sha256Hex, type McpState } from "./state";
 
 const CODE_TTL_MS = 60 * 1000;
@@ -29,7 +29,7 @@ const authorizationCodeSchema = z
     grantId: z.string().uuid(),
     redirectUri: z.string().min(1),
     resource: z.string().min(1),
-    scope: mcpScopeValueSchema,
+    scope: grantScopeValueSchema,
   })
   .strict();
 
@@ -40,7 +40,7 @@ const grantSchema = z
     /** Absolute end of the grant. Refresh never moves it. */
     expiresAtMs: z.number().int().positive(),
     resource: z.string().min(1),
-    scope: mcpScopeValueSchema,
+    scope: grantScopeValueSchema,
   })
   .strict();
 
@@ -254,8 +254,8 @@ export async function refreshGrant(args: {
   // Refresh cannot narrow or widen a grant. Connect again for other scopes.
   if (
     args.scope !== undefined &&
-    parseMcpScopes(args.scope)?.join(" ") !==
-      parseMcpScopes(grant.scope)?.join(" ")
+    (parseMcpScopes(args.scope)?.join(" ") ?? args.scope) !==
+      (parseMcpScopes(grant.scope)?.join(" ") ?? grant.scope)
   ) {
     return {
       description: `Refresh keeps the granted scope: ${grant.scope}.`,
@@ -293,15 +293,15 @@ export async function refreshGrant(args: {
 export type McpAccessGrant = { email: string; scopes: McpScope[] };
 
 /**
- * Return the user email and scopes of one MCP access token for one
- * resource. Personal tokens and other bearer values never match, because
- * only this module stores MCP access tokens.
+ * Return the grant of one access token for one resource. Personal tokens
+ * and other bearer values never match, because only this module stores
+ * OAuth access tokens.
  */
-export async function authenticateMcpAccessToken(args: {
+async function readAccessGrant(args: {
   resource: string;
   state: McpState;
   token: string;
-}): Promise<McpAccessGrant | undefined> {
+}): Promise<Grant | undefined> {
   if (!args.token.startsWith(ACCESS_TOKEN_PREFIX)) return undefined;
   const token = await readRecord(
     args.state,
@@ -310,7 +310,27 @@ export async function authenticateMcpAccessToken(args: {
   );
   if (!token) return undefined;
   const grant = await readGrant(args.state, token.grantId);
-  if (!grant || grant.resource !== args.resource) return undefined;
-  // The stored value is already validated, so it always parses.
-  return { email: grant.email, scopes: parseMcpScopes(grant.scope) ?? [] };
+  return grant?.resource === args.resource ? grant : undefined;
+}
+
+/** Return the user email and scopes of one MCP access token. */
+export async function authenticateMcpAccessToken(args: {
+  resource: string;
+  state: McpState;
+  token: string;
+}): Promise<McpAccessGrant | undefined> {
+  const grant = await readAccessGrant(args);
+  // The resource check means that the stored scope names MCP scopes.
+  return (
+    grant && { email: grant.email, scopes: parseMcpScopes(grant.scope) ?? [] }
+  );
+}
+
+/** Return the user email of one REST API access token. */
+export async function authenticateApiAccessToken(args: {
+  resource: string;
+  state: McpState;
+  token: string;
+}): Promise<string | undefined> {
+  return (await readAccessGrant(args))?.email;
 }

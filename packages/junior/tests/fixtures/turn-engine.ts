@@ -31,6 +31,7 @@ import {
 } from "@/core/prompt/layout";
 import type { StepTools, ToolDefinition } from "@/core/tool";
 import type { TurnToolsBuilder } from "@/turn-steps/consumer";
+import { createWakeSandboxes } from "@/turn-steps/wake-sandboxes";
 import {
   advanceThread,
   runNextStep,
@@ -123,8 +124,8 @@ export type TestToolsBuilder = (
 
 /** `builder`'s tools, with the model client that the step gets. */
 export function withStepClient(builder: TestToolsBuilder): TurnToolsBuilder {
-  return async (turn, inputs, wake, client) => ({
-    ...(await builder(turn, inputs, wake, client)),
+  return async (turn, inputs, wake, client, sandboxes) => ({
+    ...(await builder(turn, inputs, wake, client, sandboxes)),
     client,
   });
 }
@@ -265,7 +266,18 @@ export async function startTurnEngine(
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
       historyOmissions: () => Promise.resolve(new Set()),
-      tools: (turn, inputs, wake) => tools(turn, inputs, wake, client),
+      // Each step here is its own wake, so its sandboxes close with it.
+      tools: async (turn, inputs, wake) => {
+        const sandboxes = createWakeSandboxes();
+        const built = await tools(turn, inputs, wake, client, sandboxes);
+        return {
+          ...built,
+          close: async () => {
+            await built.close();
+            sandboxes.close();
+          },
+        };
+      },
       maxAttempts: MAX_ATTEMPTS,
       maxModelAttempts: MAX_ATTEMPTS,
       // The lease limits each call unless the step sets a shorter time.

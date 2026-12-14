@@ -26,7 +26,7 @@ import { parseSlackThreadId } from "@/chat/slack/context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
+import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import {
   appendAndEnqueueInboundMessage,
@@ -54,7 +54,7 @@ export function normalizeMessageSlackThreadId(message: Message): {
 async function buildSlackThread(args: {
   adapter: SlackAdapter;
   message: Message;
-  route: SlackConversationRoute;
+  route: SlackMessageRoute;
   state: StateAdapter;
 }): Promise<SlackThreadImpl> {
   const normalized = normalizeMessageSlackThreadId(args.message);
@@ -74,17 +74,17 @@ async function buildSlackThread(args: {
 }
 
 /**
- * The Conversation of a Slack thread: its owner, or the thread itself.
- * With `claimAtMs`, it claims an unowned thread for that Conversation.
+ * The Thread of a Slack thread: its owner, or the Slack thread itself.
+ * With `claimAtMs`, it claims an unowned Slack thread for that Thread.
  */
-export async function resolveSlackConversationId(
+export async function resolveThreadIdForSlackThread(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     canonicalSlackThreadId: string;
-    /** Claim an unowned thread for the Conversation this message starts. */
+    /** Claim an unowned Slack thread for the Thread this message starts. */
     claimAtMs?: number;
     conversationStore?: ThreadStore | undefined;
     installation: SlackInstallationContext;
@@ -134,7 +134,7 @@ export async function buildSlackInput(
     installation: SlackInstallationContext;
     message: Message;
     receivedAtMs: number;
-    route: SlackConversationRoute;
+    route: SlackMessageRoute;
     state: StateAdapter;
   },
 ): Promise<{ inbound: InboundMessage; slackThread: SlackThreadImpl }> {
@@ -172,7 +172,7 @@ export async function persistSlackMessage(
     conversationStore?: ThreadStore | undefined;
     queue: ThreadWorkQueue;
     receivedAtMs: number;
-    route: SlackConversationRoute;
+    route: SlackMessageRoute;
     state: StateAdapter;
     conversationId?: string;
   },
@@ -183,7 +183,7 @@ export async function persistSlackMessage(
   );
   const conversationId =
     args.conversationId ??
-    (await resolveSlackConversationId(app, {
+    (await resolveThreadIdForSlackThread(app, {
       canonicalSlackThreadId,
       ...(args.route === "mention"
         ? { claimAtMs: args.receivedAtMs }

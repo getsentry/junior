@@ -44,7 +44,7 @@ export function ThreadDock(
         notice={
           isSpaceRoot(dock.detail.data)
             ? "This Space is archived."
-            : "This conversation is archived."
+            : "This thread is archived."
         }
         onRestore={onRestore}
         restoring={restoring}
@@ -80,10 +80,10 @@ export function ThreadDock(
       <ThreadReadOnlyDock
         notice={
           data.visibility === "public"
-            ? "Join the conversation this one started from to reply."
+            ? "Join the thread this one started from to reply."
             : left
               ? "You left. A participant can invite you back."
-              : "Only participants can reply to a private conversation."
+              : "Only participants can reply to a private thread."
         }
       />
     );

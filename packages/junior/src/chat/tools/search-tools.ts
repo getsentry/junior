@@ -4,6 +4,7 @@ import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
 import {
+  catalogToolEntry,
   PARAMS_PREVIEW_HINT,
   searchCatalogTools,
   summarizeModelVisibleDescription,
@@ -12,7 +13,6 @@ import {
   rerankSearchCandidates,
   type SearchToolsRerank,
 } from "@/chat/tool-support/catalog-search-rerank";
-import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
@@ -75,17 +75,6 @@ function listCatalogTools(
     .sort((left, right) => left.localeCompare(right));
 }
 
-function callNotes(definition: AnyToolDefinition): string[] {
-  return [
-    ...(definition.promptSnippet?.trim()
-      ? [definition.promptSnippet.trim()]
-      : []),
-    ...(definition.promptGuidelines
-      ?.map((guideline) => guideline.trim())
-      .filter(Boolean) ?? []),
-  ];
-}
-
 function sourceSummaries(
   tools: Record<string, AnyToolDefinition>,
 ): SourceSummary[] {
@@ -133,27 +122,6 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
     "Available sources:",
     ...knownSources.map((source) => `- ${source.id}: ${source.description}`),
   ].join("\n");
-}
-
-/** Build the agent-visible catalog tool summary returned by searchTools. */
-function toolMetadata(
-  name: string,
-  definition: AnyToolDefinition,
-  includeSource: boolean,
-  includeSchema: boolean,
-) {
-  const notes = callNotes(definition);
-  return {
-    tool_name: name,
-    description: summarizeModelVisibleDescription(definition.description),
-    ...(includeSource && definition.source
-      ? { source: definition.source.id }
-      : undefined),
-    ...(includeSchema
-      ? { input_schema: definition.inputSchema }
-      : { params: summarizeInputSchema(definition.inputSchema) }),
-    ...(notes.length > 0 ? { call_notes: notes } : undefined),
-  };
 }
 
 /**
@@ -252,6 +220,15 @@ export function createSearchToolsTool(
       } else if (hasQuery) {
         setSpanAttributes({ "app.tool_search.rerank.ran": false });
       }
+      // These facts hold no conversation text, so private Conversations keep
+      // them. An unknown source is free text from the model, so it is left out.
+      setSpanAttributes({
+        "app.tool_search.query.exact_tool_name": search.exactToolName,
+        "app.tool_search.source": sourceExists
+          ? (requestedSource ?? undefined)
+          : undefined,
+        "app.tool_search.total_matches": allMatches.length,
+      });
       const matches = allMatches.slice(0, maxResults);
       const sources = !sourceExists
         ? knownSources
@@ -273,12 +250,10 @@ export function createSearchToolsTool(
       const includePerToolSource = requestedSource === null;
       // A source listing is not ranked, so it shows no full schema.
       const renderedTools = matches.map((name, index) =>
-        toolMetadata(
-          name,
-          catalogTools[name]!,
-          includePerToolSource,
-          hasQuery && index === 0,
-        ),
+        catalogToolEntry(name, catalogTools[name]!, {
+          source: includePerToolSource,
+          schema: hasQuery && index === 0,
+        }),
       );
       const result: z.infer<typeof searchToolsOutputSchema> = {
         query: query ?? null,

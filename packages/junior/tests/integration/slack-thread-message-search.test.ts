@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
+import { createSlackThreadMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { chatGetPermalinkOk } from "../fixtures/slack/factories/api";
@@ -60,7 +60,7 @@ describe("searchConversationMessages", () => {
           "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
       }),
     });
-    const tool = createSlackConversationMessageSearchTool(
+    const tool = createSlackThreadMessageSearchTool(
       testApp(),
       teamId,
       "slack:CREQUEST:1700000000.900000",
@@ -115,7 +115,7 @@ describe("searchConversationMessages", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    const dashboardTool = createSlackConversationMessageSearchTool(
+    const dashboardTool = createSlackThreadMessageSearchTool(
       dashboardApp,
       teamId,
       "slack:CREQUEST:1700000000.900000",

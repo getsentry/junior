@@ -406,9 +406,9 @@ test.describe("new UI", () => {
       await expect(more).toHaveAttribute("aria-expanded", "false");
       // The one Conversation link is the card's main action. It opens the
       // reply.
-      const open = card.getByRole("link", { name: "Open conversation" });
+      const open = card.getByRole("link", { name: "Open thread" });
       await expect(open).toHaveCount(1);
-      await expect(open).toHaveText("Conversation");
+      await expect(open).toHaveText("Thread");
       await expect(open).toHaveAttribute(
         "href",
         `/conversations/${encodeURIComponent(replyThreadId)}?message=m-reply`,
@@ -440,7 +440,7 @@ test.describe("new UI", () => {
       .getByRole("region", { name: replyNotice.title, exact: true });
     await expect(card).toContainText(replyNotice.body);
     await expect(
-      card.getByRole("link", { name: "Open conversation" }),
+      card.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent(replyThreadId)}?ask=${replyNotice.id}`,

@@ -147,7 +147,7 @@ export function ThreadDetails(props: {
           ? undefined
           : { label: "Back to details", onBack: () => setView("details") }
       }
-      label="Conversation details"
+      label="Thread details"
       onClose={props.onClose}
       sheetTitle={shown === "details" ? undefined : title}
       title={

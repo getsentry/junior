@@ -46,7 +46,7 @@ export function RowOwnerLink(props: {
       to={props.path ?? props.open.path}
     >
       <OwnerIcon aria-hidden="true" size={15} />
-      {props.open.automation ? "Automation" : "Conversation"}
+      {props.open.automation ? "Automation" : "Thread"}
     </Link>
   );
 }

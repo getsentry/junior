@@ -34,7 +34,7 @@ export function surfaceLabel(surface: ThreadSurface): string {
   if (surface === "scheduler") return "Scheduler";
   if (surface === "api") return "API";
   if (surface === "internal") return "Internal";
-  return "Conversation";
+  return "Thread";
 }
 
 /** Return the dashboard-safe Slack location label for a conversation. */

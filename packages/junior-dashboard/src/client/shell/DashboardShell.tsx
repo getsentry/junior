@@ -9,8 +9,8 @@ import {
 } from "../api";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { LoadingView } from "../components/LoadingView";
-import { VersionDriftBanner } from "../components/VersionDriftBanner";
 import { PageContentSkeleton } from "../components/PageContentSkeleton";
+import { UpdateAvailableToast } from "../components/UpdateAvailableToast";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { ProfileMenu, SpendSummary } from "./components/ProfileMenu";
 import {
@@ -60,7 +60,7 @@ import { VisualViewportShell } from "../components/layout/VisualViewportShell";
 import { buildThreads, threadDetailTitle, threadDisplayTitle } from "../format";
 import { useSpaceData } from "../spaces/queries";
 import { isSpacePath, spaceIdFromPath } from "../spaces/spaceRoutes";
-import { useDashboardServerVersion } from "../dashboard-version";
+import { useDashboardServerBuild } from "../dashboard-version";
 import { ThreadWorkspace } from "./threads/ThreadWorkspace";
 import { ThreadWorkspaceLoading } from "./threads/ThreadWorkspaceLoading";
 import { useThreadData } from "../threads/queries";
@@ -236,7 +236,7 @@ function Shell() {
   const query = useDashboardCoreData();
   const userPagesQuery = usePluginUserPagesData();
   const data = query.data;
-  const serverVersion = useDashboardServerVersion(data?.config.version);
+  const serverBuild = useDashboardServerBuild();
   const userPages = userPagesQuery.data ?? [];
   const loading = !data && !query.error;
   // With auth off, the server still resolves the local viewer for every API
@@ -343,6 +343,7 @@ function Shell() {
 
   return (
     <DashboardChromeProvider>
+      <UpdateAvailableToast serverBuild={serverBuild} />
       <PaneNavProvider
         navItems={primaryNavItems}
         onOpenChange={setPaneOpen}
@@ -420,12 +421,7 @@ function Shell() {
                 <PaneCollapsedControls />
               )
             }
-            banner={
-              <>
-                <VersionDriftBanner serverVersion={serverVersion} />
-                <ConnectionBanner />
-              </>
-            }
+            banner={<ConnectionBanner />}
             header={
               <DashboardHeader
                 mobileBackTo={areaBack ? area?.root : inboxHeader.backTo}
@@ -575,7 +571,7 @@ function Shell() {
                 element={
                   loading ? (
                     <SystemRouteLoading
-                      description="Public destinations and their conversation activity."
+                      description="Public destinations and their thread activity."
                       label="Loading locations"
                       title="Locations"
                       variant="stats"

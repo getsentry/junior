@@ -1,11 +1,11 @@
-import { normalizeSlackConversationId } from "@/chat/slack/client";
+import { normalizeSlackChannelId } from "@/chat/slack/client";
 import { parseSlackThreadId } from "@/chat/slack/context";
 
 /** Slack Events API channel_type values relevant to message surfaces. */
 export type SlackEventChannelType = "channel" | "group" | "mpim" | "im";
 
 /** Slack conversation categories Junior can share with agents. */
-export type SlackConversationType =
+export type SlackChannelType =
   | "public_channel"
   | "private_channel"
   | "group_dm"
@@ -13,24 +13,24 @@ export type SlackConversationType =
   | "private_channel_or_group_dm";
 
 /** Conversation visibility classification derived from source-provided signals. */
-export type SlackConversationVisibility = "public" | "private";
+export type SlackChannelVisibility = "public" | "private";
 
 /** Slack conversation facts available to the bot for runtime context. */
-export interface SlackConversationContext {
-  type: SlackConversationType;
+export interface SlackChannelContext {
+  type: SlackChannelType;
   name?: string;
   /** Channel topic. Channel members write it, so it is untrusted text. */
   topic?: string;
   /** Channel description (Slack purpose). Channel members write it. */
   description?: string;
   /** Visibility proven by source or persisted metadata. */
-  visibility?: SlackConversationVisibility;
+  visibility?: SlackChannelVisibility;
   /** Junior's own Slack user ID, so the agent can recognize its mentions. */
   botUserId?: string;
 }
 
 function normalizeThreadName(
-  type: SlackConversationType,
+  type: SlackChannelType,
   channelName: string | undefined,
 ): string | undefined {
   const trimmed = channelName?.trim();
@@ -47,7 +47,7 @@ function normalizeThreadName(
 
 function typeFromSlackChannelType(
   channelType: SlackEventChannelType | undefined,
-): SlackConversationType | undefined {
+): SlackChannelType | undefined {
   if (channelType === "channel") return "public_channel";
   if (channelType === "group") return "private_channel";
   if (channelType === "mpim") return "group_dm";
@@ -58,8 +58,8 @@ function typeFromSlackChannelType(
 function typeFromChannelId(
   channelId: string | undefined,
   channelName: string | undefined,
-): SlackConversationType | undefined {
-  const normalized = normalizeSlackConversationId(channelId);
+): SlackChannelType | undefined {
+  const normalized = normalizeSlackChannelId(channelId);
   if (!normalized) return undefined;
   if (normalized.startsWith("C")) return "public_channel";
   if (normalized.startsWith("D")) return "direct_message";
@@ -93,7 +93,7 @@ function toSlackEventChannelType(
  */
 export function threadVisibilityFromSlackChannelType(
   channelType: SlackEventChannelType | undefined,
-): SlackConversationVisibility | undefined {
+): SlackChannelVisibility | undefined {
   if (!channelType) return undefined;
   return channelType === "channel" ? "public" : "private";
 }
@@ -130,14 +130,14 @@ export function resolveSlackChannelTypeFromMessage(
 }
 
 /** Build Slack conversation facts available to runtime consumers. */
-export function resolveSlackConversationContext(input: {
+export function resolveSlackChannelContext(input: {
   botUserId?: string | undefined;
   channelId?: string | undefined;
   channelName?: string | undefined;
   channelTopic?: string | undefined;
   channelDescription?: string | undefined;
   channelType?: SlackEventChannelType | undefined;
-}): SlackConversationContext | undefined {
+}): SlackChannelContext | undefined {
   const type =
     typeFromSlackChannelType(input.channelType) ??
     typeFromChannelId(input.channelId, input.channelName);
@@ -159,14 +159,14 @@ export function resolveSlackConversationContext(input: {
 }
 
 /** Build Slack conversation facts from Junior's persisted Slack thread id. */
-export function resolveSlackConversationContextFromThreadId(input: {
+export function resolveSlackChannelContextFromThreadId(input: {
   slackThreadId?: string;
   channelName?: string | undefined;
-  visibility?: SlackConversationVisibility;
-}): SlackConversationContext | undefined {
+  visibility?: SlackChannelVisibility;
+}): SlackChannelContext | undefined {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
   const slackThread = parseSlackThreadId(input.slackThreadId);
-  const context = resolveSlackConversationContext({
+  const context = resolveSlackChannelContext({
     channelId: slackThread?.channelId,
     channelName: input.channelName,
   });
@@ -184,9 +184,7 @@ export function resolveSlackConversationContextFromThreadId(input: {
 }
 
 /** Render a human label for a privacy-preserving Slack conversation type. */
-export function formatSlackConversationTypeLabel(
-  type: SlackConversationType,
-): string {
+export function formatSlackChannelTypeLabel(type: SlackChannelType): string {
   if (type === "public_channel") return "Public Channel";
   if (type === "private_channel") return "Private Channel";
   if (type === "group_dm") return "Group DM";
@@ -195,17 +193,17 @@ export function formatSlackConversationTypeLabel(
 }
 
 /** Render a Slack conversation label for surfaces allowed to expose names. */
-export function formatSlackConversationContextLabel(
-  context: SlackConversationContext | undefined,
+export function formatSlackChannelContextLabel(
+  context: SlackChannelContext | undefined,
 ): string | undefined {
   if (!context) return undefined;
-  return context.name ?? formatSlackConversationTypeLabel(context.type);
+  return context.name ?? formatSlackChannelTypeLabel(context.type);
 }
 
 /** Render a Slack conversation label without exposing conversation names. */
-export function formatSlackConversationRedactedLabel(
-  context: SlackConversationContext | undefined,
+export function formatSlackChannelRedactedLabel(
+  context: SlackChannelContext | undefined,
 ): string | undefined {
   if (!context) return undefined;
-  return formatSlackConversationTypeLabel(context.type);
+  return formatSlackChannelTypeLabel(context.type);
 }

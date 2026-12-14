@@ -50,9 +50,7 @@ for (const view of [desktop, mobile]) {
       page.getByRole("region", { name: "Asked Pick the canary region" }),
     ).toBeVisible();
     await expect
-      .poll(() =>
-        distanceFromBottom(page.getByLabel("Conversation transcript")),
-      )
+      .poll(() => distanceFromBottom(page.getByLabel("Thread transcript")))
       .toBeLessThanOrEqual(1);
     // A phone opens the question in a sheet.
     await expectRelated(await openAsk(question, view === mobile), false);

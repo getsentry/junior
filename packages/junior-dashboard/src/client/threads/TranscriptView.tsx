@@ -193,7 +193,7 @@ export function Transcript(props: {
   if (!props.transcript) {
     return (
       <EmptyTelemetry>
-        No transcript is available for this conversation.
+        No transcript is available for this thread.
       </EmptyTelemetry>
     );
   }
@@ -211,7 +211,7 @@ export function Transcript(props: {
       >
         {redacted ? (
           <div className="mb-2 min-w-0 break-words text-sm leading-relaxed text-dashboard-text-muted">
-            Hidden because this conversation is not public.
+            Hidden because this thread is not public.
           </div>
         ) : null}
         {props.hasPreviousPage || props.loadingPreviousPage ? (

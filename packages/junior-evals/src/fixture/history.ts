@@ -42,7 +42,7 @@ import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { evalTurnEngine } from "./engine";
 import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
-import { threadVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
+import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
 import { parseContent } from "@/chat/slack/message/content";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { latestThreadMessageSeq } from "@/chat/services/thread-memory";

@@ -911,12 +911,12 @@ export async function openRow(head: Locator) {
   const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
   // A phone opens the row in a sheet.
   const open = row
-    .getByRole("link", { name: "Open conversation" })
+    .getByRole("link", { name: "Open thread" })
     .or(
       head
         .page()
         .getByRole("dialog")
-        .getByRole("link", { name: "Open conversation" }),
+        .getByRole("link", { name: "Open thread" }),
     )
     .first();
   await head.hover();

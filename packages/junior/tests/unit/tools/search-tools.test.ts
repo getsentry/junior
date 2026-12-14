@@ -554,6 +554,46 @@ describe("searchTools", () => {
     }
   });
 
+  it("puts a tool first with no rerank when the query is its exact name", () => {
+    const source = {
+      id: "bigquery",
+      description: "Read-only SQL on the data warehouse.",
+    };
+    const bigqueryTool = (description: string) =>
+      tool({
+        description,
+        source,
+        exposure: "deferred",
+        inputSchema: Type.Object(
+          { sql: Type.String({ description: "SQL to run." }) },
+          { additionalProperties: false },
+        ),
+      });
+    const tools = {
+      bigquery_query: bigqueryTool("Run a read-only SQL query."),
+      bigquery_queryStatus: bigqueryTool("Get the status of a query job."),
+      bigquery_listTables: bigqueryTool("List the tables you can query."),
+      bigquery_getTableSchema: bigqueryTool("Get the schema of a table."),
+    };
+
+    for (const [query, sourceId] of [
+      ["bigquery_query", null],
+      [" bigquery_query ", "bigquery"],
+    ] as const) {
+      const search = searchCatalogTools(tools, query, sourceId);
+
+      expect({ query, search }).toMatchObject({
+        query,
+        search: {
+          matches: expect.arrayContaining(["bigquery_query"]),
+          unclearCandidates: [],
+          exactToolName: "bigquery_query",
+        },
+      });
+      expect(search.matches[0]).toBe("bigquery_query");
+    }
+  });
+
   it("drops weak matches that share only common words", () => {
     const { matches: names } = searchCatalogTools(
       mixedCatalog(),

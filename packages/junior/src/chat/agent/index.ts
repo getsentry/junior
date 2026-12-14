@@ -373,7 +373,7 @@ async function executeAgentRunInPrivacyContext(
     actor: run.actor,
     credentialContext: run.credentialContext,
     source: run.source,
-    slackConversation: run.slackConversation,
+    slackChannel: run.slackChannel,
     slackActionToken: run.slackActionToken,
     destination: run.destination,
     surface: run.surface,
@@ -594,7 +594,7 @@ async function executeAgentRunInPrivacyContext(
     }
     const currentUserIntent = (): string => guardianIntentParts.join("\n\n");
     resume = createResumeState(app, {
-      channelName: routing.slackConversation?.name,
+      channelName: routing.slackChannel?.name,
       ...(routing.credentialContext &&
       "subject" in routing.credentialContext &&
       routing.credentialContext.subject

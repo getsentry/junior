@@ -39,7 +39,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await summaryWithLinks(page, baseURL);
     await page.goto(`${baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("listitem")
       .filter({ has: page.getByRole("link", { exact: true, name: TITLE }) })
       .first();

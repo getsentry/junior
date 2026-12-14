@@ -8,6 +8,8 @@ import { resolvePublicOrigin } from "@/api/public-origin";
 import { MCP_SCOPES } from "./scopes";
 
 export const MCP_PATH = "/api/mcp";
+/** The REST API, the other resource that this server issues tokens for. */
+export const API_PATH = "/api";
 export const MCP_RESOURCE_METADATA_PATH =
   "/.well-known/oauth-protected-resource/api/mcp";
 export const MCP_AUTHORIZATION_SERVER_METADATA_PATH =
@@ -27,6 +29,8 @@ export interface McpUrls {
   issuer: string;
   /** RFC 8707 resource indicator. Tokens are bound to this exact value. */
   resource: string;
+  /** Resource indicator of the REST API. Only Junior's own apps get it. */
+  apiResource: string;
   resourceMetadata: string;
   token: string;
   consent(authorizationId: string): string;
@@ -43,6 +47,7 @@ export function resolveMcpUrls(request: Request, baseURL?: string): McpUrls {
     authorize: url(MCP_AUTHORIZE_PATH),
     issuer: origin.origin,
     resource: url(MCP_PATH),
+    apiResource: url(API_PATH),
     resourceMetadata: url(MCP_RESOURCE_METADATA_PATH),
     token: url(MCP_TOKEN_PATH),
     consent: (authorizationId) =>
