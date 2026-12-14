@@ -295,14 +295,20 @@ describe("event tools", () => {
           "pull_request.checks.completed": { reach: "resource" },
           "pull_request.checks.passed": {
             reach: "resource",
-            coveredBy: ["pull_request.checks.completed"],
+            coveredBy: {
+              events: ["pull_request.checks.completed"],
+              reason: "it also fires when every suite passes",
+            },
           },
           "pull_request.checks.recovered": {
             reach: "resource",
-            coveredBy: [
-              "pull_request.checks.passed",
-              "pull_request.checks.completed",
-            ],
+            coveredBy: {
+              events: [
+                "pull_request.checks.passed",
+                "pull_request.checks.completed",
+              ],
+              reason: "it fires once for each passing suite",
+            },
           },
         },
       }),
@@ -339,11 +345,11 @@ describe("event tools", () => {
 
     expect(both).toMatchObject({
       events: ["pull_request.checks.completed"],
-      note: "Not watched: pull_request.checks.passed (pull_request.checks.completed covers it), pull_request.checks.recovered (pull_request.checks.completed covers it).",
+      note: "Not watched: pull_request.checks.passed, because pull_request.checks.completed covers it: it also fires when every suite passes; pull_request.checks.recovered, because pull_request.checks.completed covers it: it fires once for each passing suite.",
     });
     expect(passed).toMatchObject({
       events: ["pull_request.checks.passed"],
-      note: "Not watched: pull_request.checks.recovered (pull_request.checks.passed covers it).",
+      note: "Not watched: pull_request.checks.recovered, because pull_request.checks.passed covers it: it fires once for each passing suite.",
     });
     expect(recovered).toMatchObject({
       events: ["pull_request.checks.recovered"],

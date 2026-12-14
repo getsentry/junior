@@ -40,19 +40,23 @@ const GITHUB_EVENT_PHRASES: Record<string, string> = {
   "pull_request.synchronized": "gets new commits",
 };
 
-/**
- * `checks.completed` also fires when every suite passes, with the passing
- * count. `checks.recovered` fires once for each passing suite, and the
- * commit-wide events report the whole pull request, also after a fix.
- */
+/** Check events that a commit-wide check event in the same Watch repeats. */
 const GITHUB_CHECK_EVENT_COVERS: Partial<
-  Record<GitHubPullRequestEvent, GitHubPullRequestEvent[]>
+  Record<
+    GitHubPullRequestEvent,
+    { events: GitHubPullRequestEvent[]; reason: string }
+  >
 > = {
-  "pull_request.checks.passed": ["pull_request.checks.completed"],
-  "pull_request.checks.recovered": [
-    "pull_request.checks.passed",
-    "pull_request.checks.completed",
-  ],
+  "pull_request.checks.passed": {
+    events: ["pull_request.checks.completed"],
+    reason:
+      "the covering event also fires when every check suite passes, and says how many passed",
+  },
+  "pull_request.checks.recovered": {
+    events: ["pull_request.checks.passed", "pull_request.checks.completed"],
+    reason:
+      "this event fires once for each passing check suite, and the covering event reports the whole pull request, also after a fix",
+  },
 };
 
 /**

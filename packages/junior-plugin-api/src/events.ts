@@ -492,10 +492,17 @@ export const pluginEventDeclarationSchema = z
     phrase: z.string().trim().min(1).max(80).optional(),
     /**
      * Event types that make this one redundant, such as a summary event that
-     * already fires for every case this one reports. A Watch that also asks
-     * for one of them does not watch this one, so it starts no extra Turns.
+     * already fires for every case this one reports, and why. A Watch that
+     * also asks for one of them does not watch this one, and its result
+     * gives the reason, so it starts no extra Turns.
      */
-    coveredBy: z.array(eventTypeSchema).min(1).optional(),
+    coveredBy: z
+      .object({
+        events: z.array(eventTypeSchema).min(1),
+        reason: z.string().trim().min(1).max(200),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -588,7 +595,7 @@ export const pluginEventsSchema = z
           path: ["events", eventType],
         });
       }
-      for (const cover of declaration.coveredBy ?? []) {
+      for (const cover of declaration.coveredBy?.events ?? []) {
         if (!registration.events[cover]) {
           context.addIssue({
             code: "custom",

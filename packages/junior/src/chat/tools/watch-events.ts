@@ -124,6 +124,8 @@ function ttlMs(input: Input): number {
   return input.ttl_ms;
 }
 
+type CoveredEvent = { event: string; by: string; reason: string };
+
 /**
  * Split requested events into the ones to watch and the ones that another
  * requested event covers (`coveredBy`). An event is dropped only for a cover
@@ -133,27 +135,32 @@ function dropCoveredEvents(
   catalog: EventCatalog,
   namespace: string,
   events: string[],
-): { events: string[]; covered: Array<{ event: string; by: string }> } {
+): { events: string[]; covered: CoveredEvent[] } {
   const declarations = catalog[namespace]?.events ?? {};
   const requested = new Set(events);
   const isCovered = (event: string) =>
-    declarations[event]?.coveredBy?.some((cover) => requested.has(cover));
-  const covered: Array<{ event: string; by: string }> = [];
+    declarations[event]?.coveredBy?.events.some((cover) =>
+      requested.has(cover),
+    );
+  const covered: CoveredEvent[] = [];
   const kept: string[] = [];
   for (const event of events) {
-    const by = declarations[event]?.coveredBy?.find(
+    const coveredBy = declarations[event]?.coveredBy;
+    const by = coveredBy?.events.find(
       (cover) => requested.has(cover) && !isCovered(cover),
     );
-    if (by) covered.push({ event, by });
+    if (by && coveredBy) covered.push({ event, by, reason: coveredBy.reason });
     else kept.push(event);
   }
   return { events: kept, covered };
 }
 
-/** Name each requested event that the Watch skips, and its cover. */
-function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
-  const pairs = covered.map(({ event, by }) => `${event} (${by} covers it)`);
-  return `Not watched: ${pairs.join(", ")}.`;
+/** Name each requested event that the Watch skips, its cover, and why. */
+function coveredEventsNote(covered: CoveredEvent[]) {
+  const pairs = covered.map(
+    ({ event, by, reason }) => `${event}, because ${by} covers it: ${reason}`,
+  );
+  return `Not watched: ${pairs.join("; ")}.`;
 }
 
 /**

@@ -439,7 +439,10 @@ describe("triggers with no identifier", () => {
           "deployment.failed": { reach: { anyOf: ["isDraft"] } },
           "pull_request.opened": {
             reach: "all",
-            coveredBy: ["pull_request.reopened"],
+            coveredBy: {
+              events: ["pull_request.reopened"],
+              reason: "it repeats this event",
+            },
           },
           "issue.closed": { reach: "all" },
         },
