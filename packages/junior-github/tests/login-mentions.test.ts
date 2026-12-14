@@ -19,8 +19,9 @@ describe("GitHub login mentions", () => {
     ).toBe("<@U123> and <@U456> reviewed, cc @octocat");
   });
 
-  it("does not mention logins in code, links, emails, or packages", () => {
+  it("does not mention logins in code, links, quotes, emails, or packages", () => {
     const text = [
+      "> Draft: cc @byk",
       "`@byk`",
       "[@byk](https://github.com/byk)",
       "a@byk.io, @byk/core, <@U123>",
