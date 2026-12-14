@@ -14,8 +14,6 @@ export async function replaceFileFromStream(
     const moved = await session.runCommand({
       cmd: "mv",
       args: ["-f", "--", partial, file.path],
-      // A relative path is relative to the workspace, as in
-      // `writeFileStream`, and not to the image's default directory.
       cwd: SANDBOX_WORKSPACE_ROOT,
     });
     if (moved.exitCode !== 0) {
