@@ -5,7 +5,7 @@ import { threadDestinationKey } from "./destination";
 
 export async function hasPendingThreadDelivery(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const rows = await app.sql
     .db()
@@ -14,10 +14,7 @@ export async function hasPendingThreadDelivery(
     .where(
       and(
         eq(juniorTurnOutbox.state, "pending"),
-        eq(
-          juniorTurnOutbox.destinationKey,
-          threadDestinationKey(conversationId),
-        ),
+        eq(juniorTurnOutbox.destinationKey, threadDestinationKey(threadId)),
       ),
     )
     .limit(1);
@@ -26,7 +23,7 @@ export async function hasPendingThreadDelivery(
 
 export async function listPendingThreadSenders(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Set<string>> {
   const rows = await app.sql
     .db()
@@ -35,10 +32,7 @@ export async function listPendingThreadSenders(
     .where(
       and(
         eq(juniorTurnOutbox.state, "pending"),
-        eq(
-          juniorTurnOutbox.destinationKey,
-          threadDestinationKey(conversationId),
-        ),
+        eq(juniorTurnOutbox.destinationKey, threadDestinationKey(threadId)),
       ),
     );
   return new Set(rows.map((row) => row.conversationId));

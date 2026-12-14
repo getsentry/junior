@@ -80,25 +80,25 @@ export async function expireWaits(
     EngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const [due] = await executor
     .db()
     .select({ id: juniorTurns.id })
     .from(juniorTurns)
-    .where(waitExpired(conversationId))
+    .where(waitExpired(threadId))
     .limit(1);
   if (!due) {
     return [];
   }
   const ended = await executor.transaction(() =>
-    withThreadEventLock(executor, conversationId, () =>
-      endExpiredWaits({ executor }, conversationId),
+    withThreadEventLock(executor, threadId, () =>
+      endExpiredWaits({ executor }, threadId),
     ),
   );
   await publishEndedTurns(
     { executor, queue, queueSecret, tracer, reportTurnEnded },
-    conversationId,
+    threadId,
   );
   return ended;
 }

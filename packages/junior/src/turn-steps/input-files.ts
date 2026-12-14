@@ -130,13 +130,10 @@ export function stepInputsLoader(
     rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
-    const conversation = coerceThreadState(undefined);
-    conversation.vision = await loadThreadVisionCache(
-      app,
-      context.conversationId,
-    );
+    const thread = coerceThreadState(undefined);
+    thread.vision = await loadThreadVisionCache(app, context.conversationId);
     await hydrateThreadMessages(app, {
-      conversation,
+      conversation: thread,
       conversationId: context.conversationId,
     });
     const userAttachments: AgentAttachment[] = (
@@ -144,7 +141,7 @@ export function stepInputsLoader(
         conversationId: context.conversationId,
         ...(context.actorId ? { actorId: context.actorId } : undefined),
         runId: context.turnId,
-        conversation,
+        conversation: thread,
         modelImages: context.modelImages,
         ...(slack
           ? {

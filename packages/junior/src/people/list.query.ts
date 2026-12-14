@@ -165,10 +165,10 @@ type RangeSpend = {
 
 function rangeWindow(
   spend: RangeSpend | undefined,
-  conversations: number,
+  threads: number,
 ): ActorWindowMetrics {
   return {
-    threads: conversations,
+    threads,
     costUsd: microUsdToUsd(spend?.costMicroUsd ?? 0),
     durationMs: spend?.durationMs ?? 0,
     priorCostUsd: microUsdToUsd(spend?.priorCostMicroUsd ?? 0),

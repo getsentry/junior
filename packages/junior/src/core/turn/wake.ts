@@ -35,10 +35,10 @@ const wakeTopic = signedTopic<WakeMessage>({
 
 export async function publishWake(
   ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
-  conversationId: string,
+  threadId: string,
   options: { delayMs?: number; idempotencyKey?: string } = {},
 ): Promise<void> {
-  await wakeTopic.publish(ctx, { conversationId }, options);
+  await wakeTopic.publish(ctx, { conversationId: threadId }, options);
 }
 
 export type RunWake = (

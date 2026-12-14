@@ -59,19 +59,19 @@ export async function publishEndedTurns(
     EngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  const unsent = await findUnpublishedEnds(ctx, conversationId);
+  const unsent = await findUnpublishedEnds(ctx, threadId);
   for (const turnId of unsent) {
     // oxlint-disable-next-line no-await-in-loop -- A Conversation has few unsent ends.
-    await publishTurnEnded(ctx, { conversationId, turnId });
+    await publishTurnEnded(ctx, { conversationId: threadId, turnId });
   }
   await reportTurnsEnded(ctx, await markEndsPublished(ctx, unsent));
 }
 
 async function findUnpublishedEnds(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const rows = await executor
     .db()
@@ -79,7 +79,7 @@ async function findUnpublishedEnds(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         isNotNull(juniorTurns.endedAt),
         isNull(juniorTurns.endPublishedAt),
       ),

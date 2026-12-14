@@ -153,8 +153,8 @@ function inboxItemForEveryoneOfOwner(userId: string): SQL {
   )!;
 }
 
-export function inboxItemLinkedTo(conversationId: string): SQL {
-  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.conversationId} = ${conversationId})`;
+export function inboxItemLinkedTo(threadId: string): SQL {
+  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.conversationId} = ${threadId})`;
 }
 
 export function inboxItemAddedByAutomation(automationId: string): SQL {
@@ -252,10 +252,10 @@ export async function canUserReadInboxItem(
   );
   if (ownerId && access.get(ownerId)?.canViewPrivateContent) return true;
   return item.conversationIds.some((id) => {
-    const conversation = access.get(id);
+    const thread = access.get(id);
     return (
-      conversation?.isParticipant === true ||
-      (isPublicQuestion(item) && conversation?.visibility === "public")
+      thread?.isParticipant === true ||
+      (isPublicQuestion(item) && thread?.visibility === "public")
     );
   });
 }
@@ -263,18 +263,14 @@ export async function canUserReadInboxItem(
 export async function inboxItemReaderForUserInThread(
   app: Pick<AppContext, "sql">,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboxItemReader> {
   const reader = inboxItemReaderForUser(user);
-  const access = await readThreadAccessFromSql(
-    app.sql.db(),
-    [conversationId],
-    user,
-  );
-  const conversation = access.get(conversationId);
-  if (conversation?.isParticipant) return { ...reader, conversationId };
-  return conversation?.visibility === "public"
-    ? { ...reader, publicConversationId: conversationId }
+  const access = await readThreadAccessFromSql(app.sql.db(), [threadId], user);
+  const thread = access.get(threadId);
+  if (thread?.isParticipant) return { ...reader, conversationId: threadId };
+  return thread?.visibility === "public"
+    ? { ...reader, publicConversationId: threadId }
     : reader;
 }
 
@@ -369,24 +365,24 @@ export async function requireInboxItemLinks(
     args.conversationIds,
     args.scope.user,
   );
-  for (const conversationId of args.conversationIds) {
-    const conversation = access.get(conversationId);
-    if (!conversation || !isSameTenant(conversation.tenant, args.tenant)) {
+  for (const threadId of args.conversationIds) {
+    const thread = access.get(threadId);
+    if (!thread || !isSameTenant(thread.tenant, args.tenant)) {
       throw new ToolInputError(
-        `Conversation ${conversationId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+        `Conversation ${threadId} is not found. Check conversation_ids, or search Conversations to find the id.`,
       );
     }
-    if (args.allowedIds.has(conversationId)) continue;
+    if (args.allowedIds.has(threadId)) continue;
     if (args.visibility === "private") {
       throw new ToolInputError(
         "A private item links only to the Conversation that added it. Remove the other ids from `conversation_ids`.",
       );
     }
-    if (conversation.visibility !== "public") {
+    if (thread.visibility !== "public") {
       throw new ToolInputError(
-        conversation.canViewPrivateContent
-          ? `Conversation ${conversationId} is private. Only public Conversations can be linked.`
-          : `Conversation ${conversationId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+        thread.canViewPrivateContent
+          ? `Conversation ${threadId} is private. Only public Conversations can be linked.`
+          : `Conversation ${threadId} is not found. Check conversation_ids, or search Conversations to find the id.`,
       );
     }
   }

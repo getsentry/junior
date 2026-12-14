@@ -9,14 +9,14 @@ import { blockScheduledAutomation } from "@/automations/schedules/tasks";
 
 export async function blockRunAutomation(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  conversationId: string,
+  threadId: string,
   blocked: BlockedReport,
 ): Promise<void> {
-  const dispatchId = getDispatchIdForThread(conversationId);
-  const automation = await readThreadAutomationRun(app, conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
+  const automation = await readThreadAutomationRun(app, threadId);
   if (!automation) {
     logWarn("automation.block.unresolved", {
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
     return;
   }

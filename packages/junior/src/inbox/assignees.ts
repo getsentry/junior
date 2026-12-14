@@ -45,7 +45,7 @@ export async function resolveAssignee(
 
 export async function activeParticipantUserIds(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const rows = await db
     .select({ userId: juniorThreadParticipants.userId })
@@ -59,7 +59,7 @@ export async function activeParticipantUserIds(
     )
     .where(
       and(
-        eq(juniorThreads.conversationId, conversationId),
+        eq(juniorThreads.conversationId, threadId),
         isNull(juniorThreadParticipants.leftAt),
       ),
     );

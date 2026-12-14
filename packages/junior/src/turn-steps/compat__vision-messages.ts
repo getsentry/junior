@@ -4,11 +4,11 @@ import type { ThreadState } from "@/chat/state/thread";
 
 export async function compat__saveVisionMessages(
   app: AppContext,
-  conversationId: string,
-  conversation: ThreadState,
+  threadId: string,
+  thread: ThreadState,
 ): Promise<void> {
   await appendThreadMessages(app.stores.events, {
-    conversation,
-    conversationId,
+    conversation: thread,
+    conversationId: threadId,
   });
 }

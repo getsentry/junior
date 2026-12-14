@@ -41,14 +41,14 @@ export type AgentHistory = {
 
 export async function loadAgentHistory(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   omitted: ReadonlySet<number>,
 ): Promise<AgentHistory> {
   const db = executor.db();
   const currentHistoryVersionQuery = db
     .select({ historyVersion: max(juniorThreadEvents.historyVersion) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.conversationId, threadId));
   const rows = await withHistoryBaseRows(
     executor,
     await db
@@ -56,7 +56,7 @@ export async function loadAgentHistory(
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, conversationId),
+          eq(juniorThreadEvents.conversationId, threadId),
           eq(juniorThreadEvents.historyVersion, currentHistoryVersionQuery),
           inArray(juniorThreadEvents.type, READ_TYPES),
         ),
@@ -68,7 +68,7 @@ export async function loadAgentHistory(
   const baseRow = rows.find((row) => row.type === HISTORY_BASE_TYPE);
   const session = baseRow
     ? await historyBaseSession(executor, historyBaseFromRow(baseRow))
-    : conversationId;
+    : threadId;
   for (const row of rows) {
     if (row.type === HISTORY_BASE_TYPE) continue;
     const data = agentHistoryFromRow(row);
@@ -97,7 +97,7 @@ export async function loadAgentHistory(
   return {
     historyVersion:
       rows[0]?.historyVersion ??
-      (await readEventCursor(executor, conversationId)).historyVersion,
+      (await readEventCursor(executor, threadId)).historyVersion,
     entries,
     session,
     ...(replacementSeq === undefined ? undefined : { replacementSeq }),

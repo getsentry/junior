@@ -97,7 +97,7 @@ async function readSignIn(
 
 async function signInTurns(
   ctx: HostEngineContext,
-  conversationId: string,
+  threadId: string,
   reason: string,
   requestTurnIds: string[],
 ): Promise<string[]> {
@@ -107,7 +107,7 @@ async function signInTurns(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         inArray(juniorTurns.id, requestTurnIds),
         or(
           and(

@@ -148,17 +148,17 @@ export async function createSpace(
     kind?: SpaceKind;
   },
 ): Promise<Space> {
-  const conversationId = `local:web:${randomUUID()}`;
+  const threadId = `local:web:${randomUUID()}`;
   const id = await app.sql.transaction(async () => {
     await recordWebThreadActivity(app, {
       actor: webActorFromUser(args.creator),
-      conversationId,
+      conversationId: threadId,
       nowMs: Date.now(),
       rootTitle: args.name,
       rootVisibility: args.visibility,
     });
     return await makeSpaceRoot(app, {
-      conversationId,
+      conversationId: threadId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
       kind: args.kind,

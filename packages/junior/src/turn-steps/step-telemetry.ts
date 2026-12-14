@@ -120,7 +120,7 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
 
 export async function findRootThreadId(
   executor: EngineContext["executor"],
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
@@ -129,12 +129,12 @@ export async function findRootThreadId(
       parentConversationId: juniorThreads.parentConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return (
     row?.rootConversationId ??
     (!row ||
     isTopLevel({ parentConversationId: row.parentConversationId ?? undefined })
-      ? conversationId
+      ? threadId
       : undefined)
   );
 }

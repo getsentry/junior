@@ -35,7 +35,7 @@ export function createAppContext(input: AppContextInput): AppContext {
   catalog.setConfig(input.pluginConfig);
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
-  const conversationTitles = new Map<string, Promise<string | undefined>>();
+  const threadTitles = new Map<string, Promise<string | undefined>>();
   let slackAdapter: SlackAdapter | undefined;
   const sortedPlugins = [...plugins].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
@@ -67,10 +67,10 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackUsers: new Map(),
     skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),
-    conversationTitles,
+    conversationTitles: threadTitles,
     stepToolPlans: new WeakMap(),
     close: async () => {
-      await Promise.allSettled(conversationTitles.values());
+      await Promise.allSettled(threadTitles.values());
       await Promise.all([state.close(), sql.close()]);
     },
   };

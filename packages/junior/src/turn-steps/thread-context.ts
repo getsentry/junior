@@ -25,26 +25,23 @@ async function loadThreadContext(
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
-  const conversation = coerceThreadState(undefined);
+  const thread = coerceThreadState(undefined);
 
-  conversation.vision = await loadThreadVisionCache(
-    deps.app,
-    turn.conversationId,
-  );
+  thread.vision = await loadThreadVisionCache(deps.app, turn.conversationId);
   await hydrateThreadMessages(deps.app, {
-    conversation,
+    conversation: thread,
     conversationId: turn.conversationId,
   });
   const failed = await compat__markFailedTurnMessages(
     deps,
     turn.conversationId,
-    conversation,
+    thread,
   );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
-    conversation,
+    conversation: thread,
     conversationId: turn.conversationId,
-    excludeMessageIds: conversation.messages
+    excludeMessageIds: thread.messages
       .map((message) => message.id)
       .filter(
         (id) =>

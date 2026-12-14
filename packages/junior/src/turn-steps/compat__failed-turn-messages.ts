@@ -5,15 +5,15 @@ import { compat__personMessageId } from "./compat__message-id";
 
 export async function compat__markFailedTurnMessages(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-  conversation: ThreadState,
+  threadId: string,
+  thread: ThreadState,
 ): Promise<Set<string>> {
   const ids = new Set(
-    (await findFailedUnreadInputs({ executor }, conversationId)).map(
+    (await findFailedUnreadInputs({ executor }, threadId)).map(
       compat__personMessageId,
     ),
   );
-  for (const message of conversation.messages) {
+  for (const message of thread.messages) {
     if (ids.has(message.id)) {
       message.meta = {
         ...message.meta,

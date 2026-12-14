@@ -11,18 +11,18 @@ import type { ThreadStore } from "@/threads/store";
 import type { TurnInputPayload } from "./input-payload";
 
 export async function eventDestinations(
-  conversationStore: ThreadStore,
-  conversationId: string,
+  threadStore: ThreadStore,
+  threadId: string,
 ): Promise<{
   destination: Destination | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
 }> {
-  const conversation = await conversationStore.get({ conversationId });
-  if (!conversation) return { destination: null };
-  const { location } = conversation;
+  const thread = await threadStore.get({ conversationId: threadId });
+  if (!thread) return { destination: null };
+  const { location } = thread;
   const behavior = turnBehavior({
-    kind: conversation.kind,
-    hasParent: !isTopLevel(conversation),
+    kind: thread.kind,
+    hasParent: !isTopLevel(thread),
     personInput: false,
   });
   const place: Destination | undefined =
@@ -35,8 +35,7 @@ export async function eventDestinations(
         }
       : undefined;
   return {
-    destination:
-      place && deliversToLocation(behavior, conversation) ? place : null,
+    destination: place && deliversToLocation(behavior, thread) ? place : null,
     ...(behavior.gated
       ? { answerDestinations: keyedDestinations(place ? [place] : []) }
       : undefined),

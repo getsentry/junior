@@ -17,7 +17,7 @@ const RULES: Record<HoldReason, string> = {
 
 export async function writeHeldInputNotes(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   { inputIds, reason }: { inputIds: readonly string[]; reason: HoldReason },
 ): Promise<void> {
   if (inputIds.length === 0) {
@@ -40,7 +40,7 @@ export async function writeHeldInputNotes(
     await addThreadNote(
       { stores },
       {
-        conversationId,
+        conversationId: threadId,
         createdAtMs: row.sentAt.getTime(),
         key: `held_input:${row.inputId}`,
         text: `${RULES[reason]} ${heldInputFacts(row)}`,

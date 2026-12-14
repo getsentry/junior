@@ -160,14 +160,14 @@ function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
 
 export async function isThreadWaitingOnUser(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   userId: string,
 ): Promise<boolean> {
   const items = waitingRootIdsQuery(db, userId).as("waiting_items");
   const rows = await db
     .select({ conversationId: items.conversationId })
     .from(items)
-    .where(eq(items.conversationId, conversationId))
+    .where(eq(items.conversationId, threadId))
     .limit(1);
   return rows.length > 0;
 }

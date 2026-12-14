@@ -327,8 +327,8 @@ export function turnModelSettings({
 
 export async function threadPrivacy(
   executor: EngineContext["executor"],
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadPrivacy> {
-  const { visibility } = await resolveRootVisibility(executor, conversationId);
+  const { visibility } = await resolveRootVisibility(executor, threadId);
   return resolveThreadPrivacy({ visibility: visibility ?? undefined });
 }

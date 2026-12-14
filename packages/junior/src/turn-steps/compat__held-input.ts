@@ -22,7 +22,7 @@ export function compat__keptAsNote({
 
 export async function compat__writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   inputIds: readonly string[],
 ): Promise<void> {
   if (inputIds.length === 0) {
@@ -45,7 +45,7 @@ export async function compat__writeHeldInputs(
       asc(juniorTurnInbox.idempotencyKey),
     );
   await createSqlThreadEventStore(executor, state).append(
-    conversationId,
+    threadId,
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
       const payload = turnInputPayloadSchema.parse(row.payload);

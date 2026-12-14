@@ -34,8 +34,8 @@ export async function runPluginInboxItemAction(
 ): Promise<void> {
   const { item } = args;
   const pluginName = inboxItemPlugin(item);
-  const conversationId = ownerThreadId(item);
-  if (!pluginName || !conversationId) return;
+  const threadId = ownerThreadId(item);
+  if (!pluginName || !threadId) return;
   const plugin = app.plugins.find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemAction;
   if (!plugin || !hook) return;
@@ -46,7 +46,7 @@ export async function runPluginInboxItemAction(
     ...basePluginContext(app, plugin),
     action: args.action,
     codeChanges: createPluginCodeChanges(app, pluginName),
-    threadId: conversationId,
+    threadId,
     subject: {
       id: item.subject.id,
       kind: item.subject.kind.slice(pluginName.length + 1),
@@ -55,14 +55,14 @@ export async function runPluginInboxItemAction(
     itemId: item.id,
     nowMs: args.nowMs,
     inboxItems: {
-      forThread: (conversationId) =>
+      forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId,
+          conversationId: threadId,
           plugin: pluginName,
           show: args.delivery.show,
         }),
     },
     state: createPluginState(app, pluginName),
-    watches: createPluginThreadWatches(app, plugin, conversationId),
+    watches: createPluginThreadWatches(app, plugin, threadId),
   });
 }

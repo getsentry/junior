@@ -43,17 +43,17 @@ export function historyBaseFromRow(row: EventRow): HistoryBase {
 
 export async function appendHistoryBase(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   base: HistoryBase,
   createdAtMs: number,
 ): Promise<void> {
   const event = { idempotencyKey: "history-base", createdAtMs };
-  const [pending] = await unseenEvents(executor, conversationId, [event]);
+  const [pending] = await unseenEvents(executor, threadId, [event]);
   if (!pending) return;
-  const cursor = await readEventCursor(executor, conversationId);
+  const cursor = await readEventCursor(executor, threadId);
   await insertEventRows(
     executor,
-    conversationId,
+    threadId,
     {
       nextSeq: Math.max(cursor.nextSeq, base.throughSeq + 1),
       historyVersion: cursor.historyVersion,
@@ -192,27 +192,25 @@ export async function historyBaseSession(
 
 export async function loadModelSession(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   const e = juniorThreadEvents;
   const [baseRow] = await executor
     .db()
     .select()
     .from(e)
-    .where(
-      and(eq(e.conversationId, conversationId), eq(e.type, HISTORY_BASE_TYPE)),
-    )
+    .where(and(eq(e.conversationId, threadId), eq(e.type, HISTORY_BASE_TYPE)))
     .limit(1);
-  if (!baseRow) return conversationId;
-  const { historyVersion } = await readEventCursor(executor, conversationId);
+  if (!baseRow) return threadId;
+  const { historyVersion } = await readEventCursor(executor, threadId);
   return baseRow.historyVersion === historyVersion
     ? await historyBaseSession(executor, historyBaseFromRow(baseRow))
-    : conversationId;
+    : threadId;
 }
 
 export async function loadHistoryBaseRow(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   seq: number,
 ): Promise<EventRow | undefined> {
   const e = juniorThreadEvents;
@@ -220,9 +218,7 @@ export async function loadHistoryBaseRow(
     .db()
     .select()
     .from(e)
-    .where(
-      and(eq(e.conversationId, conversationId), eq(e.type, HISTORY_BASE_TYPE)),
-    )
+    .where(and(eq(e.conversationId, threadId), eq(e.type, HISTORY_BASE_TYPE)))
     .limit(1);
   const base = baseRow ? historyBaseFromRow(baseRow) : undefined;
   if (!base || base.throughSeq < seq) return undefined;
@@ -242,5 +238,5 @@ export async function loadHistoryBaseRow(
     row && row.type !== HISTORY_BASE_TYPE
       ? row
       : await loadHistoryBaseRow(executor, base.sourceConversationId, seq);
-  return found && { ...found, conversationId, turnId: null };
+  return found && { ...found, conversationId: threadId, turnId: null };
 }

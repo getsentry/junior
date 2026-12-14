@@ -103,14 +103,14 @@ export function compactTask(
 
 export async function scheduleAutomationToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   task: ScheduledAutomation,
   isCreator: boolean,
   action: AnnotatedObject["action"],
 ) {
   return saveAutomationCardResult(
     app,
-    conversationId,
+    threadId,
     compactTask(app, task, isCreator),
     { task: task.task, fallbackTitle: "Scheduled automation" },
     action,

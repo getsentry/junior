@@ -242,7 +242,7 @@ export function compactEventAutomation(
 
 export async function eventAutomationToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,
   isCreator: boolean,
@@ -250,7 +250,7 @@ export async function eventAutomationToolResult(
 ) {
   return saveAutomationCardResult(
     app,
-    conversationId,
+    threadId,
     compactEventAutomation(app, task, catalog, isCreator),
     { task: task.task, fallbackTitle: "Event automation" },
     action,

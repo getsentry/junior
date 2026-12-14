@@ -56,12 +56,9 @@ function rowRootsOfItem(itemId: SQL | string) {
     .where(eq(itemLink.itemId, itemId));
 }
 
-export function inboxItemInRow(rootConversationId: string): SQL {
+export function inboxItemInRow(rootThreadId: string): SQL {
   return or(
-    inArray(
-      sql`${rootConversationId}`,
-      rowRootsOfItem(sql`${juniorInboxItems.id}`),
-    ),
+    inArray(sql`${rootThreadId}`, rowRootsOfItem(sql`${juniorInboxItems.id}`)),
     and(
       eq(juniorInboxItems.ownerKind, "conversation"),
       inArray(
@@ -71,8 +68,8 @@ export function inboxItemInRow(rootConversationId: string): SQL {
           .from(ownerRoot)
           .where(
             or(
-              eq(ownerRoot.conversationId, rootConversationId),
-              eq(ownerRoot.rootConversationId, rootConversationId),
+              eq(ownerRoot.conversationId, rootThreadId),
+              eq(ownerRoot.rootConversationId, rootThreadId),
             ),
           ),
       ),

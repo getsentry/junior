@@ -278,6 +278,10 @@ export function isThread(
   return thread.kind === "thread" && !isTopLevel(thread);
 }
 
+export function postsStartCard(kind: ThreadKind | undefined): boolean {
+  return kind === "thread";
+}
+
 export function watcherStartedThread(
   target: { parentConversationId?: string },
   watcherThreadId: string,

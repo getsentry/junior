@@ -177,7 +177,7 @@ export function compactAutomation(
 
 export function automationToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,
   action: AnnotatedObject["action"],
@@ -185,14 +185,14 @@ export function automationToolResult(
   return candidate.kind === "scheduled"
     ? scheduleAutomationToolResult(
         app,
-        conversationId,
+        threadId,
         candidate.task,
         candidate.ownedByViewer,
         action,
       )
     : eventAutomationToolResult(
         app,
-        conversationId,
+        threadId,
         candidate.task,
         catalog,
         candidate.ownedByViewer,

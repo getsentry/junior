@@ -52,8 +52,8 @@ export function inboxItemDelivery(
 }
 
 export function ownerLinks(item: InboxItem | undefined): string[] {
-  const conversationId = item ? ownerThreadId(item) : undefined;
-  return conversationId ? [conversationId] : [];
+  const threadId = item ? ownerThreadId(item) : undefined;
+  return threadId ? [threadId] : [];
 }
 
 export async function readableItem(

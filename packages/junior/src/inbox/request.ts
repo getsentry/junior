@@ -43,15 +43,15 @@ export const ASK_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 const ASK_SUBJECT_PREFIX = "askUserQuestion:";
 
-export function askQuestionId(conversationId: string, toolCallId: string) {
-  return `${ASK_SUBJECT_PREFIX}${conversationId}:${toolCallId}`;
+export function askQuestionId(threadId: string, toolCallId: string) {
+  return `${ASK_SUBJECT_PREFIX}${threadId}:${toolCallId}`;
 }
 
 export function askToolCallId(
   questionId: string,
-  conversationId: string,
+  threadId: string,
 ): string | undefined {
-  const prefix = askQuestionId(conversationId, "");
+  const prefix = askQuestionId(threadId, "");
   return questionId.startsWith(prefix) && questionId.length > prefix.length
     ? questionId.slice(prefix.length)
     : undefined;

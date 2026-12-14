@@ -211,7 +211,7 @@ function failed(result: ToolResult, text: string): ToolResult {
 
 async function waitsForSignIn(
   { executor }: TurnContextDeps,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const [conversation] = await executor
     .db()
@@ -220,7 +220,7 @@ async function waitsForSignIn(
       parentConversationId: juniorThreads.parentConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return turnBehavior({
     kind: conversation?.kind ?? "thread",
     hasParent: Boolean(conversation?.parentConversationId),

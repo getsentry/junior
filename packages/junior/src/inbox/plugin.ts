@@ -39,7 +39,7 @@ async function assigneeUsers(
   app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   identityIds: readonly string[],
-  conversationId: string,
+  threadId: string,
   roles: boolean,
 ): Promise<Array<{ identityId: string; userId: string }>> {
   const users = await mapBounded(
@@ -48,9 +48,9 @@ async function assigneeUsers(
       const user = (await readIdentityByIdFromSql(app, db, identityId))?.user;
       if (!user) return [];
       if (roles) return [{ identityId, userId: user.id }];
-      const access = (
-        await readThreadAccessFromSql(db, [conversationId], user)
-      ).get(conversationId);
+      const access = (await readThreadAccessFromSql(db, [threadId], user)).get(
+        threadId,
+      );
       return access?.isParticipant ? [{ identityId, userId: user.id }] : [];
     },
   );
@@ -89,11 +89,11 @@ function pluginItemSubject(plugin: string, subject: PluginInboxItemSubject) {
 
 function requireOwner(
   item: Pick<InboxItem, "id" | "owner">,
-  conversationId: string,
+  threadId: string,
 ): void {
-  if (ownerThreadId(item) !== conversationId) {
+  if (ownerThreadId(item) !== threadId) {
     throw new PluginInboxItemOwnerError(
-      `Inbox item ${item.id} belongs to another Conversation than ${conversationId}`,
+      `Inbox item ${item.id} belongs to another Conversation than ${threadId}`,
     );
   }
 }

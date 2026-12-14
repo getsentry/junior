@@ -43,9 +43,9 @@ export async function sweepTurns(
           findStaleUnhandledEnds(ctx, options),
         ]);
       let ended = 0;
-      for (const conversationId of expired) {
+      for (const threadId of expired) {
         // oxlint-disable-next-line no-await-in-loop -- Each takes its Conversation's lock, one at a time.
-        ended += (await expireWaits(ctx, conversationId)).length;
+        ended += (await expireWaits(ctx, threadId)).length;
       }
       const published = new Set<string>();
       for (const found of unpublished) {
@@ -64,19 +64,19 @@ export async function sweepTurns(
         });
         reportRequeued(ctx, { ...found, reason: "end_unhandled" });
       }
-      const byConversation = new Map<string, Stalled>();
+      const byThread = new Map<string, Stalled>();
       for (const found of [
         ...turns,
-        ...unplaced.map((conversation) => ({
-          ...conversation,
+        ...unplaced.map((thread) => ({
+          ...thread,
           reason: "input_unplaced",
         })),
       ]) {
-        if (!byConversation.has(found.conversationId)) {
-          byConversation.set(found.conversationId, found);
+        if (!byThread.has(found.conversationId)) {
+          byThread.set(found.conversationId, found);
         }
       }
-      for (const found of byConversation.values()) {
+      for (const found of byThread.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
         await publishWake(ctx, found.conversationId, {
           idempotencyKey: `sweep:${found.conversationId}:${Math.floor(found.stalledMs / STALE_MS)}`,
@@ -84,7 +84,7 @@ export async function sweepTurns(
         reportRequeued(ctx, found);
       }
       span.setAttributes({
-        "app.turn.sweep.requeued": byConversation.size,
+        "app.turn.sweep.requeued": byThread.size,
         "app.turn.sweep.wait_expired": ended,
         "app.turn.sweep.batch_full":
           turns.length === BATCH ||

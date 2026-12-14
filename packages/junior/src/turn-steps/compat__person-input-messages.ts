@@ -9,7 +9,7 @@ import {
 } from "./input-payload";
 
 export function compat__personInputMessages(
-  conversationId: string,
+  threadId: string,
   inputs: readonly SourcedUnreadInput[],
 ): InboundMessage[] {
   return inputs.flatMap((input) => {
@@ -24,7 +24,7 @@ export function compat__personInputMessages(
         ? slackInputPayloadSchema.parse(input.payload).compat__slackText
         : text;
     const message: InboundMessage = {
-      conversationId,
+      conversationId: threadId,
       createdAtMs: input.sentAt.getTime(),
       delivery: input.delivery === "steer" ? "interrupt" : input.delivery,
       inboundMessageId: input.idempotencyKey,

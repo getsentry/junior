@@ -75,23 +75,23 @@ export type TurnRequester = {
 
 async function verifiedSubject(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   subject: CredentialSubject | undefined,
 ): Promise<CredentialSubject | undefined> {
   return subject?.allowedWhen === "timer-watch"
-    ? await verifiedTimerWatchSubject(app, conversationId, subject, false)
+    ? await verifiedTimerWatchSubject(app, threadId, subject, false)
     : subject;
 }
 
 async function delegatedSubject(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   inputs: SourcedTurnInput[],
   requester: SourcedTurnInput,
 ): Promise<CredentialSubject | undefined> {
   if (requester.payload.actor.platform !== "system") return undefined;
   const subjects = await mapBounded(inputs, ({ payload }) =>
-    verifiedSubject(app, conversationId, payload.credentialSubject),
+    verifiedSubject(app, threadId, payload.credentialSubject),
   );
   const subject = subjects[inputs.indexOf(requester)];
   return subject && subjects.every((each) => each?.userId === subject.userId)

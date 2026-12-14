@@ -89,7 +89,7 @@ async function writeRun(
   automationVersion?: SQL,
 ): Promise<void> {
   const stored = scheduledRunSchema.parse(run);
-  const dispatchConversationId = stored.dispatchId
+  const dispatchThreadId = stored.dispatchId
     ? getDispatchThreadId({ id: stored.dispatchId })
     : undefined;
   const columns = {
@@ -98,12 +98,10 @@ async function writeRun(
     automationId: stored.taskId,
     claimedAtMs: stored.claimedAtMs,
     completedAtMs: stored.completedAtMs ?? null,
-    ...(dispatchConversationId
-      ? { conversationId: existingThreadId(dispatchConversationId) }
+    ...(dispatchThreadId
+      ? { conversationId: existingThreadId(dispatchThreadId) }
       : undefined),
-    costMicroUsd: dispatchConversationId
-      ? threadCostOf(dispatchConversationId)
-      : null,
+    costMicroUsd: dispatchThreadId ? threadCostOf(dispatchThreadId) : null,
     dispatchId: stored.dispatchId ?? null,
     errorMessage: stored.errorMessage ?? null,
     resultMessageTs: stored.resultMessageTs ?? null,

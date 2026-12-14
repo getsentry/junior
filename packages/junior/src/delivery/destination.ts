@@ -8,13 +8,13 @@ export const threadDestinationSchema = z
   .strict();
 
 export function threadDestination(
-  conversationId: string,
+  threadId: string,
 ): z.output<typeof threadDestinationSchema> {
-  return { platform: "conversation", conversationId };
+  return { platform: "conversation", conversationId: threadId };
 }
 
-export function threadDestinationKey(conversationId: string): string {
-  return `conversation:${conversationId}`;
+export function threadDestinationKey(threadId: string): string {
+  return `conversation:${threadId}`;
 }
 
 export const watchDestinationSchema = z

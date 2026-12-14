@@ -94,9 +94,9 @@ async function syncAssistantThreadTitle(
 ): Promise<void> {
   const source = await findTurnRequesterSource({ executor }, { turnId });
   if (source?.kind !== "slack" || !source.threadTs) return;
-  const conversation = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, { conversation, conversationId });
-  scheduleThreadTitle(app, { conversation, conversationId });
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, { conversation: thread, conversationId });
+  scheduleThreadTitle(app, { conversation: thread, conversationId });
   const title = await resolveThreadTitle(app, { conversationId });
   if (!title) return;
   const { channelId, teamId, threadTs } = source;

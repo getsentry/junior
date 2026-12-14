@@ -99,13 +99,13 @@ export async function buildTurnToolContext(
   context: ToolRuntimeContext;
   behavior: TurnBehavior;
 }> {
-  const conversationRead = readTurnThread(deps, turn, requester);
+  const threadRead = readTurnThread(deps, turn, requester);
   const [conversation, space, configuration, forkPromptLocation] =
     await Promise.all([
-      conversationRead,
+      threadRead,
       readThreadSpace(deps.app, turn.conversationId),
       resolveTurnConfiguration(deps.app, turn.conversationId, destination),
-      conversationRead.then(({ behavior }) =>
+      threadRead.then(({ behavior }) =>
         loadForkPromptLocation(
           deps.executor,
           turn.conversationId,

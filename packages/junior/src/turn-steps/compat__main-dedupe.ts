@@ -5,14 +5,14 @@ import type { createEngineContext } from "./engine-context";
 
 export async function compat__withMainSavedKeys<R>(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   save: (
     mainSaved: ReadonlySet<string>,
     recordSaved: (keys: readonly string[]) => Promise<void>,
   ) => Promise<R>,
 ): Promise<R> {
   return await withSavedInboundMessageIds(
-    { conversationId, state: app.state },
+    { conversationId: threadId, state: app.state },
     save,
   );
 }

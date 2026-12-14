@@ -87,10 +87,13 @@ async function runEndedTurnTasks(
 
 export async function writeThreadTitle(
   app: Parameters<typeof scheduleThreadTitle>[0],
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  const conversation = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, { conversation, conversationId });
-  scheduleThreadTitle(app, { conversation, conversationId });
-  await settleThreadTitleWork(app, conversationId);
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, {
+    conversation: thread,
+    conversationId: threadId,
+  });
+  scheduleThreadTitle(app, { conversation: thread, conversationId: threadId });
+  await settleThreadTitleWork(app, threadId);
 }

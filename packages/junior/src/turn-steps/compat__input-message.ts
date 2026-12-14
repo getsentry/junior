@@ -92,14 +92,14 @@ export function compat__dispatchMessage(
 }
 
 export function compat__parentMessage(
-  parentConversationId: string,
+  parentThreadId: string,
   text: string,
 ): CompatVisibleMessage {
   const requestText = text.trim();
   return {
     authorIdentityId: SYSTEM_IDENTITY_ID,
     meta: {
-      author: parentMessageAuthor(parentConversationId),
+      author: parentMessageAuthor(parentThreadId),
       explicitMention: true,
       ...(requestText ? { requestText } : undefined),
     },

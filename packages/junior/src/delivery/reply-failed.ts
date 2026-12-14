@@ -95,7 +95,7 @@ export async function findReplyFailure(
 
 export async function findRefusedReplySeqs(
   { executor }: Pick<HostEngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Set<number>> {
   const rows = await executor
     .db()
@@ -104,7 +104,7 @@ export async function findRefusedReplySeqs(
       payload: juniorThreadEvents.payload,
     })
     .from(juniorThreadEvents)
-    .where(and(...replyFailedConditions(conversationId)));
+    .where(and(...replyFailedConditions(threadId)));
   return new Set(
     rows.flatMap((row) => {
       const failure = readReplyFailure(row);
@@ -113,9 +113,9 @@ export async function findRefusedReplySeqs(
   );
 }
 
-function replyFailedConditions(conversationId: string) {
+function replyFailedConditions(threadId: string) {
   return [
-    eq(juniorThreadEvents.conversationId, conversationId),
+    eq(juniorThreadEvents.conversationId, threadId),
     eq(juniorThreadEvents.type, "structured_event"),
     eq(
       sql`${juniorThreadEvents.payload}->>'namespace'`,

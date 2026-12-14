@@ -271,7 +271,7 @@ async function discardedUsageUpdate(
 
 export async function findOpenTurn(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Turn | undefined> {
   const [turn] = await executor
     .db()
@@ -279,7 +279,7 @@ export async function findOpenTurn(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         inArray(juniorTurns.state, ["queued", "running"]),
       ),
     )
@@ -298,7 +298,7 @@ export type OpenTurn = Turn & {
 
 export async function findOpenTurns(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<OpenTurn[]> {
   const rows = await executor
     .db()
@@ -316,7 +316,7 @@ export async function findOpenTurns(
     .innerJoin(juniorTurnInbox, eq(juniorTurnInbox.turnId, juniorTurns.id))
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         or(
           inArray(juniorTurns.state, ["queued", "waiting"]),
           and(

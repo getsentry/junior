@@ -21,12 +21,12 @@ export async function readItemRoots(
   const ids = [
     ...new Set(
       items.flatMap((item) => {
-        const conversationId = ownerThreadId(item);
-        return !conversationId ||
+        const threadId = ownerThreadId(item);
+        return !threadId ||
           item.ownerRootConversationId === null ||
-          item.ownerRootConversationId === conversationId
+          item.ownerRootConversationId === threadId
           ? []
-          : [conversationId];
+          : [threadId];
       }),
     ),
   ];
@@ -55,10 +55,15 @@ export async function readItemRoots(
   return new Map(
     children.flatMap((child) => {
       const childAccess = access.get(child.conversationId);
-      const rootConversationId = childAccess?.rootConversationId;
-      if (!rootConversationId || !childAccess.canViewPrivateContent) return [];
+      const rootThreadId = childAccess?.rootConversationId;
+      if (!rootThreadId || !childAccess.canViewPrivateContent) return [];
       const label = child.title ?? child.bindingName ?? kindLabel(child.kind);
-      return [[child.conversationId, { label, rootConversationId }] as const];
+      return [
+        [
+          child.conversationId,
+          { label, rootConversationId: rootThreadId },
+        ] as const,
+      ];
     }),
   );
 }

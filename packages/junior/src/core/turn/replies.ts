@@ -111,7 +111,7 @@ export function replyText(row: EventRow): string | undefined {
 
 export async function findTurnReplies(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<EventRow[]> {
   const events = await executor
@@ -120,7 +120,7 @@ export async function findTurnReplies(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "assistant_message"),
         like(
           juniorThreadEvents.idempotencyKey,

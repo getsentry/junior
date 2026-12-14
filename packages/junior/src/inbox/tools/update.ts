@@ -139,7 +139,7 @@ export function createUpdateInboxItemTool(
         const request = asked
           ? { ...asked.request, ...(related ? { related } : undefined) }
           : item.request;
-        const conversationIds = [
+        const threadIds = [
           ...new Set([
             ...ownerLinks(item),
             ...(input.conversation_ids ?? item.conversationIds),
@@ -152,7 +152,7 @@ export function createUpdateInboxItemTool(
             ...ownerLinks(item),
             ...item.conversationIds,
           ]),
-          conversationIds,
+          conversationIds: threadIds,
           scope,
           tenant: item.tenant,
           visibility,
@@ -161,7 +161,7 @@ export function createUpdateInboxItemTool(
           assignedToEveryone: item.assignedToEveryone,
           assigneeUserIds: item.assignees.map((assignee) => assignee.userId),
           body: asked?.body ?? item.body,
-          conversationIds,
+          conversationIds: threadIds,
           id: item.id,
           kind: item.kind,
           nowMs: Date.now(),

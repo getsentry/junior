@@ -90,12 +90,12 @@ export async function compat__seedSlackThreadMessages(
       : undefined;
   if (location?.provider !== "slack" || !location.threadTs || !teamId) return;
 
-  const conversation = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, { conversation, conversationId });
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, { conversation: thread, conversationId });
   const inputIds = new Set(inputs.map(compat__personMessageId));
   if (
-    conversation.historyFromSeq !== undefined ||
-    conversation.messages.some((message) => !inputIds.has(message.id))
+    thread.historyFromSeq !== undefined ||
+    thread.messages.some((message) => !inputIds.has(message.id))
   ) {
     return;
   }
@@ -126,7 +126,7 @@ export async function compat__seedSlackThreadMessages(
           );
     },
   });
-  conversation.messages = seeded.filter(
+  thread.messages = seeded.filter(
     (message) =>
       message.createdAtMs < firstSentAtMs ||
       (message.createdAtMs === firstSentAtMs &&
@@ -134,7 +134,7 @@ export async function compat__seedSlackThreadMessages(
         message.id < firstTs),
   );
   await appendThreadMessages(app.stores.events, {
-    conversation,
+    conversation: thread,
     conversationId,
   });
 }
@@ -151,18 +151,18 @@ export async function compat__trimSlackThreadMessages(
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   if (!(await firstSlackInput({ executor }, turn.turnId))) return;
   const { conversationId } = turn;
-  const conversation = coerceThreadState(undefined);
+  const thread = coerceThreadState(undefined);
   if (isVisionEnabled(bot)) {
-    conversation.vision = await loadThreadVisionCache(app, conversationId);
+    thread.vision = await loadThreadVisionCache(app, conversationId);
   }
-  await hydrateThreadMessages(app, { conversation, conversationId });
-  const trimmed = await trimThreadMessages(conversation, bot, () =>
+  await hydrateThreadMessages(app, { conversation: thread, conversationId });
+  const trimmed = await trimThreadMessages(thread, bot, () =>
     loadThreadContextTrimFloor(app, conversationId),
   );
-  if (trimmed && conversation.historyFromSeq !== undefined) {
+  if (trimmed && thread.historyFromSeq !== undefined) {
     await persistThreadMessageWindow(app, {
       conversationId,
-      historyFromSeq: conversation.historyFromSeq,
+      historyFromSeq: thread.historyFromSeq,
     });
   }
 }

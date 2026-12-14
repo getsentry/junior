@@ -12,7 +12,7 @@ import { inputSource } from "./input-source";
 
 export async function compat__writeStoppedTurn(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   stoppedTurnIds: readonly string[],
   dropped: ReadonlyArray<{ inputId: string; source: TurnSource }>,
 ): Promise<void> {
@@ -58,7 +58,7 @@ export async function compat__writeStoppedTurn(
       },
     };
   });
-  await createSqlThreadEventStore(executor, state).append(conversationId, [
+  await createSqlThreadEventStore(executor, state).append(threadId, [
     ...messages,
     {
       idempotencyKey: turnStartedKey(turnId),

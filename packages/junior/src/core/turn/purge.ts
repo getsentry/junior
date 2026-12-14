@@ -5,9 +5,9 @@ import { juniorTurns } from "@/db/schema/turns";
 
 export async function purgeTurns(
   { executor }: Pick<EngineContext, "executor">,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<void> {
-  const ids = [...conversationIds];
+  const ids = [...threadIds];
   await executor
     .db()
     .delete(juniorTurnInbox)

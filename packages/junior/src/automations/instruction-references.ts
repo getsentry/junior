@@ -43,9 +43,9 @@ function taskTextProblem(
   },
 ): string | undefined {
   const { creator, requester, previousText, label } = references;
-  const conversationReference = THREAD_REFERENCE.exec(text)?.[0];
-  if (conversationReference && !THREAD_REFERENCE.test(previousText)) {
-    return `The run does not see this conversation, and its outcomes already set where it posts. Remove "${conversationReference}" and do not say where to post. Where the run reads or changes a channel, name it with a channel mention.`;
+  const threadReference = THREAD_REFERENCE.exec(text)?.[0];
+  if (threadReference && !THREAD_REFERENCE.test(previousText)) {
+    return `The run does not see this conversation, and its outcomes already set where it posts. Remove "${threadReference}" and do not say where to post. Where the run reads or changes a channel, name it with a channel mention.`;
   }
   const marker = findLegacyNoReplyMarker(text);
   if (marker && !previousText.includes(marker)) {

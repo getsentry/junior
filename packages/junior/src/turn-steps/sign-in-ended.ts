@@ -31,13 +31,13 @@ export async function endOpenSignIns(
 
 async function openRequestUsers(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<Set<string>> {
   const store = createSqlThreadEventStore(executor, state);
   const [requested, completed] = await Promise.all([
-    store.loadEventsOfType(conversationId, "authorization_requested"),
-    store.loadEventsOfType(conversationId, "authorization_completed"),
+    store.loadEventsOfType(threadId, "authorization_requested"),
+    store.loadEventsOfType(threadId, "authorization_completed"),
   ]);
   const completedAt = new Map<string, number>();
   for (const { data, seq } of completed) {

@@ -58,7 +58,7 @@ import { promptContextEvents } from "./prompt-context-events";
 const TURN_CONTEXT_TIMEOUT_MS = 15_000;
 
 function turnDestination(
-  conversationId: string,
+  threadId: string,
   destination: TurnDestination | null,
   location: Location | undefined,
 ): Destination {
@@ -74,7 +74,7 @@ function turnDestination(
       ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
     };
   }
-  return ownLocalDestination(conversationId);
+  return ownLocalDestination(threadId);
 }
 
 export async function readTurnDestination(
@@ -100,11 +100,11 @@ export async function readTurnDestination(
 
 export async function resolveTurnConfiguration(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   destination: Destination,
 ): Promise<Record<string, unknown>> {
   return await resolveThreadConfiguration(app, {
-    conversationId,
+    conversationId: threadId,
     locationConfiguration:
       destination.platform === "slack"
         ? getLocationConfigurationService(app, destination)
@@ -269,7 +269,7 @@ async function loadTurnContext(
 
 async function loadDispatch(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   { requester }: TurnRequester,
 ) {
   const kind = requester.source.kind;
@@ -280,7 +280,7 @@ async function loadDispatch(
   ) {
     return undefined;
   }
-  const dispatchId = getDispatchIdForThread(conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
   const record = dispatchId
     ? await getDispatchRecord(app, dispatchId)
     : undefined;

@@ -50,7 +50,7 @@ export async function settledTurnReplies(
 
 export async function assertRepliesSettled(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   const [row] = await executor
     .db()
@@ -58,7 +58,7 @@ export async function assertRepliesSettled(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.conversationId, threadId),
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )
