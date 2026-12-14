@@ -1,4 +1,5 @@
 import {
+  ARTIFACT_PUBLISH_QUEUE_TOPIC,
   BACKGROUND_COMPACTION_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
   DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
@@ -13,6 +14,7 @@ import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-titl
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { compat__wakeTopic } from "@/turn-steps/compat__wake-topic";
 import {
+  JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
   JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
@@ -55,6 +57,10 @@ export function queueCallbackRoutes(
     {
       route: JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
       topic: WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
+    },
+    {
+      route: JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
+      topic: ARTIFACT_PUBLISH_QUEUE_TOPIC,
     },
     {
       route: JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,

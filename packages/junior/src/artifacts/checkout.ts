@@ -33,6 +33,7 @@ export function logTail(result: SandboxCommandResult): string {
 export type ArtifactStep =
   | "build"
   | "check"
+  | "clone"
   | "commit"
   | "draft"
   | "fetch"
@@ -462,15 +463,16 @@ async function applyDraft(
 
 /**
  * Delete the draft that this checkout saved or applied, after a publish
- * that includes it. A newer draft from another checkout stays.
+ * that includes it. A newer draft from another checkout stays. Returns the
+ * draft that the publish took in, or undefined when the checkout had none.
  */
 export async function deleteArtifactDraft(
   checkout: Checkout,
   cwd: string,
   slug: string,
-): Promise<void> {
+): Promise<string | undefined> {
   const seen = await readDraftTrackingRef(checkout, cwd, slug);
-  if (!seen) return;
+  if (!seen) return undefined;
   const ref = artifactDraftRef(slug);
   // Like the draft's save, the delete skips the push hook.
   await gitStep(checkout, "push", cwd, [
@@ -482,6 +484,7 @@ export async function deleteArtifactDraft(
     `:${ref}`,
   ]);
   await git(checkout, cwd, ["update-ref", "-d", draftTrackingRef(slug)]);
+  return seen;
 }
 
 /**

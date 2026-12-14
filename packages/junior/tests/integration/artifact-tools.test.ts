@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -92,12 +96,15 @@ const NEW_SCRIPT = [
  * in the Sandbox, and the package scripts stand in for junior-artifacts'.
  * `pnpm check:publish` fails while the checkout has a FAIL file.
  */
-function checkoutScript(origin = ORIGIN): string {
+function checkoutScript(
+  origin = ORIGIN,
+  bare = "/vercel/sandbox/origin.git",
+): string {
   const build =
     "mkdir -p dist/assets && cp artifacts/*/index.html dist/ && echo 'run()' > dist/assets/index-1a2b.js";
   return [
     "set -e",
-    "git init -q --bare -b main /vercel/sandbox/origin.git",
+    `git init -q --bare -b main ${bare}`,
     `git init -q -b main ${CHECKOUT}`,
     `cd ${CHECKOUT}`,
     "git config user.email ada@example.com && git config user.name Ada",
@@ -123,7 +130,7 @@ function checkoutScript(origin = ORIGIN): string {
     "git add -A && git commit -qm framework",
     `git remote add origin ${origin}`,
     // A variable, so the sandbox path in the config key maps too.
-    "bare=/vercel/sandbox/origin.git",
+    `bare=${bare}`,
     `git config "url.$bare.insteadOf" ${origin}`,
     "git push -q origin main",
     "git remote set-head origin main",
@@ -141,6 +148,24 @@ function editPage(slug: () => string, title: string) {
 const stopDevServer = call("bash", () => ({
   command: 'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
 }));
+
+// Like the GitHub plugin, a plugin gives the git identity to commands run
+// for the Actor. A fresh clone has none of its own.
+const identity = defineJuniorPlugin({
+  manifest: {
+    name: "identity",
+    displayName: "Identity",
+    description: "Git identity for commands",
+  },
+  hooks: {
+    commandEnv({ env }) {
+      for (const role of ["AUTHOR", "COMMITTER"]) {
+        env.set(`GIT_${role}_NAME`, "Hook Bot");
+        env.set(`GIT_${role}_EMAIL`, "hook@example.com");
+      }
+    },
+  },
+});
 
 const createCall = catalogCall("createArtifact", () => ({
   name: "Ingest latency!",
@@ -342,7 +367,10 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     ).json();
     const [second, first] = listed.versions;
     expect(listed).toEqual({
+      canPublish: true,
       canUnpublish: false,
+      draftSavedAt: null,
+      publish: null,
       versions: [
         {
           commitSha: expect.stringMatching(/^[0-9a-f]{40}$/),
@@ -483,23 +511,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("works in a shallow clone of main, and commits as the plugin's git identity", async () => {
-    // Like the GitHub plugin, a plugin gives the git identity to commands
-    // run for the Actor. The fresh clone has none of its own.
-    const identity = defineJuniorPlugin({
-      manifest: {
-        name: "identity",
-        displayName: "Identity",
-        description: "Git identity for commands",
-      },
-      hooks: {
-        commandEnv({ env }) {
-          for (const role of ["AUTHOR", "COMMITTER"]) {
-            env.set(`GIT_${role}_NAME`, "Hook Bot");
-            env.set(`GIT_${role}_EMAIL`, "hook@example.com");
-          }
-        },
-      },
-    });
     const fixture = await createFixture([identity]);
     const fresh = "/vercel/sandbox/fresh";
     let created = "";
@@ -695,6 +706,126 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(String(resaved!["stdout"]).trim()).toBe(
       "<title>Draft three</title>",
     );
+  });
+
+  it("publishes the draft from the dev preview in a sandbox of its own, as the person who clicks", async () => {
+    // Each sandbox is its own directory, so origin is on the host, where
+    // the publish's fresh clone finds it through the global git config.
+    const hostDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "artifacts-origin-"),
+    );
+    const bare = path.join(hostDir, "origin.git");
+    const gitConfig = path.join(hostDir, "gitconfig");
+    await fs.writeFile(
+      gitConfig,
+      `[url "${bare}"]\n\tinsteadOf = ${REPOSITORY}\n`,
+    );
+    vi.stubEnv("GIT_CONFIG_GLOBAL", gitConfig);
+    try {
+      const fixture = await createFixture([identity]);
+      let created = "";
+      fixture.model.reply(
+        call("bash", () => ({ command: checkoutScript(REPOSITORY, bare) })),
+        createCall,
+        call("bash", (prompt) => {
+          created = String(lastResult(prompt)["slug"]);
+          return { command: `touch ${CHECKOUT}/FAIL` };
+        }),
+        editPage(() => created, "Draft one"),
+        stopDevServer,
+        "Done.",
+      );
+      await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const conversationId = fixture.conversationId(THREAD_TS);
+      const base = `/api/artifacts/${created}`;
+      const versions = async () =>
+        await (
+          await fixture.dashboardRequest(VIEWER, `${base}/versions`)
+        ).json();
+      const publish = async () =>
+        await (
+          await fixture.dashboardRequest(VIEWER, `${base}/publish`, {
+            method: "POST",
+          })
+        ).json();
+      // Publishing acts in the Thread, so a reader who has not joined it
+      // cannot.
+      await expect(publish()).rejects.toThrow(/returned 403/);
+      await fixture.webJoin(conversationId);
+      expect(await versions()).toEqual(
+        expect.objectContaining({
+          canPublish: true,
+          draftSavedAt: expect.any(String),
+          publish: null,
+          versions: [],
+        }),
+      );
+
+      // The draft has the FAIL file, so its checks fail. The job runs when
+      // the queue delivers it.
+      expect(await publish()).toEqual(
+        expect.objectContaining({ error: null, status: "queued" }),
+      );
+      await fixture.drain();
+      expect(await versions()).toEqual(
+        expect.objectContaining({
+          draftSavedAt: expect.any(String),
+          publish: expect.objectContaining({
+            error: expect.stringContaining(
+              "The changes didn't pass the checks, so nothing was published.",
+            ),
+            status: "failed",
+          }),
+          versions: [],
+        }),
+      );
+
+      fixture.model.reply(
+        call("bash", () => ({ command: `rm ${CHECKOUT}/FAIL` })),
+        editPage(() => created, "Draft two"),
+        "Done.",
+      );
+      await fixture.mention({
+        text: "Fix it.",
+        ts: "1712345.000300",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await publish();
+      await fixture.drain();
+
+      const listed = await versions();
+      expect(listed).toEqual(
+        expect.objectContaining({
+          draftSavedAt: null,
+          publish: expect.objectContaining({
+            error: null,
+            status: "published",
+          }),
+          versions: [
+            expect.objectContaining({
+              message: "Publish changes from the dev preview",
+              published: true,
+            }),
+          ],
+        }),
+      );
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-C", bare, ...args], { encoding: "utf8" }).trim();
+      // The publish committed the draft as the person, with the plugins'
+      // env, pushed the branch, and deleted the draft it took in.
+      expect(git("log", "-1", "--format=%an|%s", `artifact/${created}`)).toBe(
+        "Hook Bot|Publish changes from the dev preview",
+      );
+      expect(
+        git("show", `artifact/${created}:artifacts/${created}/index.html`),
+      ).toBe("<title>Draft two</title>");
+      expect(git("for-each-ref", "refs/drafts")).toBe("");
+    } finally {
+      await fs.rm(hostDir, { force: true, recursive: true });
+    }
   });
 
   it("shows the dev server's output when it does not start", async () => {
