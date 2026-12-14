@@ -21,6 +21,7 @@ import type { PlacementDecision, WaitingInput } from "@/core/turn/place";
 /** What main's supersede of its open Turns reads and writes. */
 export type MainTurnsApp = Pick<
   AppContext,
+  | "attachmentStorage"
   | "catalog"
   | "config"
   | "conversationTitles"

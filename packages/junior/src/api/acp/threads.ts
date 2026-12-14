@@ -152,6 +152,7 @@ async function latestEventCursor(
 export function createAcpThreads(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

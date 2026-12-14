@@ -39,6 +39,7 @@ import { getChildAgentLockName } from "./ids";
 export async function stopChildAgent(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -102,6 +103,7 @@ export async function stopChildAgent(
 export async function stopChildAgentsOf(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -155,6 +157,7 @@ export async function stopChildAgentsOf(
 export async function stopChildAgentsBelow(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -270,6 +273,7 @@ export async function dropOwnUnreadLoopReplies(
 async function finishStoppedTree(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

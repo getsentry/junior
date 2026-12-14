@@ -311,6 +311,7 @@ function getPendingRecords(
 export function createSlackThreadWorker(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

@@ -158,6 +158,7 @@ export async function setThreadArchive(
 export async function stopArchivedWork(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -217,6 +218,7 @@ export async function stopArchivedWork(
 
 type ArchiveApp = Pick<
   AppContext,
+  | "attachmentStorage"
   | "catalog"
   | "config"
   | "conversationTitles"

@@ -178,6 +178,7 @@ async function seedThreadBackfill(
 export function createPrepareTurnState(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

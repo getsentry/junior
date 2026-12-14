@@ -21,6 +21,7 @@ import { readThreadAccessFromSql } from "./access";
 export async function stopThreadTurnForViewer(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
