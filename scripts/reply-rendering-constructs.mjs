@@ -197,7 +197,7 @@ export const CONSTRUCTS = [
   }),
   markdown("table", {
     slack: native(at(`${SLACK}/output.ts`, "function splitOutsideTable(")),
-    dashboard: native(at(DASHBOARD_MARKDOWN, "table: ({ children })"), [
+    dashboard: native(at(DASHBOARD_MARKDOWN, "table: MarkdownTable"), [
       "table",
       "thead",
       "tbody",
