@@ -237,7 +237,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
         objectCards: [{ objectType: "conversation", url: threadUrl }],
       });
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
-        `Started.\n\nConversation\n<${threadUrl}|Rollout plan>\nRollout plan`,
+        `Started.\n\nThread\n<${threadUrl}|Rollout plan>\nRollout plan`,
       ]);
       expect(lastPostEntities()).toEqual([
         expect.objectContaining({ url: threadUrl }),
