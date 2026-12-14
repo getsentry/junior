@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Inbox } from "lucide-react";
+import { ChevronRight, Inbox } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
 import { cn } from "../../styles";
@@ -93,32 +93,35 @@ export function AreaSidebar(props: { area: Area; phone?: boolean }) {
         !props.phone && "border-r border-dashboard-border",
       )}
     >
-      <div className="grid gap-1 px-3.5 pt-3 pb-2">
-        {/* The way out, with the Inbox count, which every pane keeps in view. */}
-        <nav aria-label="Primary" className="flex items-center gap-2">
+      {/* The way out is the parent in a path to the area, with the Inbox
+          count, which every pane keeps in view. */}
+      <nav
+        aria-label="Primary"
+        className="flex items-center gap-2 px-3.5 pt-3.5 pb-2.5"
+      >
+        <div className="flex min-w-0 flex-1 items-baseline gap-1.5 font-display text-lg font-medium leading-tight tracking-tight">
           <Link
-            className="inline-flex w-fit items-center gap-1 rounded font-sans text-xs font-medium text-dashboard-text-muted no-underline transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
+            className="min-w-0 truncate rounded text-dashboard-text-muted no-underline transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
             to={back.to}
           >
-            <ArrowLeft aria-hidden="true" size={13} />
             {back.label}
           </Link>
-          <span className="flex-1" />
-          {inboxCount ? (
-            <Link
-              aria-label={`Inbox, ${inboxCount} waiting`}
-              className="inline-flex items-center gap-1 rounded-md font-sans text-xs font-medium tabular-nums text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
-              to={NAV_PAGES.inbox.to}
-            >
-              <Inbox aria-hidden="true" size={11} strokeWidth={2.2} />
-              {inboxCount}
-            </Link>
-          ) : null}
-        </nav>
-        <h2 className="m-0 font-display text-lg font-medium leading-tight tracking-tight text-dashboard-text">
-          {area.label}
-        </h2>
-      </div>
+          <span aria-hidden="true" className="text-dashboard-text-faint">
+            /
+          </span>
+          <h2 className="m-0 shrink-0 text-dashboard-text">{area.label}</h2>
+        </div>
+        {inboxCount ? (
+          <Link
+            aria-label={`Inbox, ${inboxCount} waiting`}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md font-sans text-xs font-medium tabular-nums text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
+            to={NAV_PAGES.inbox.to}
+          >
+            <Inbox aria-hidden="true" size={11} strokeWidth={2.2} />
+            {inboxCount}
+          </Link>
+        ) : null}
+      </nav>
       <ul className="thin-scrollbar m-0 grid min-h-0 content-start gap-0.5 overflow-y-auto px-1.5 pb-4">
         {area.items.map((item) => {
           // On phones the list is its own screen, so nothing is picked.
