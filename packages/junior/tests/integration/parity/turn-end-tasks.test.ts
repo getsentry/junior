@@ -3,6 +3,7 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { modelCalls } from "../../fixtures/ai-emulator";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
@@ -125,6 +126,36 @@ describe.each(ENGINES)(
           "app.conversation.privacy": "public",
           "gen_ai.input.messages": expect.any(String),
         });
+      });
+
+      it("titles a web Conversation from a paste that went in as a file", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("Done.");
+        const conversationId = await fixture.webMessage({
+          text: "",
+          files: [
+            {
+              filename: "pasted-text.txt",
+              contentType: "text/plain",
+              body: "\nRename the deploy queue topic\nsecond line",
+            },
+          ],
+        });
+        await fixture.drain();
+
+        expect(
+          (await fixture.conversationMetadata(conversationId))?.title,
+        ).toBeTruthy();
+        const prompts = (await modelCalls()).flatMap((call) =>
+          call.messages.flatMap((message) =>
+            message.parts.map((part) => part.text ?? ""),
+          ),
+        );
+        expect(prompts).toContainEqual(
+          expect.stringContaining(
+            "First user message: Rename the deploy queue topic\nsecond line",
+          ),
+        );
       });
 
       it("keeps a private Conversation's title span free of content", async () => {

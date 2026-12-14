@@ -122,6 +122,7 @@ export async function getPersistedThreadState(
 export async function persistThreadStateById(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

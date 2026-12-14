@@ -114,6 +114,7 @@ export async function persistThreadMessageWindow(
 export async function persistThreadMessages(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
