@@ -38,6 +38,7 @@ import {
   wakePausedTurn,
 } from "@/chat/task-execution/turn-wake";
 
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import type { WaitUntilFn } from "@/handlers/types";
 
@@ -108,7 +109,7 @@ class McpOAuthAttemptExpiredError extends Error {
 function htmlResponse(
   botName: string,
   kind: keyof ReturnType<typeof callbackPages>,
-  options?: { local?: boolean },
+  options?: { local?: boolean; returnUrl?: string | undefined },
 ): Response {
   const pages = callbackPages(botName);
   const page =
@@ -125,6 +126,7 @@ function htmlResponse(
   return htmlCallbackResponse(page.title, page.message, page.status, {
     botName,
     footerMessage,
+    returnUrl: options?.returnUrl,
   });
 }
 
@@ -491,10 +493,18 @@ export async function GET(
       });
     }
 
+    const returnUrl =
+      authSession.source?.kind === "web"
+        ? getDashboardThreadLink(
+            app,
+            coreTurn?.conversationId ?? authSession.conversationId,
+          )
+        : undefined;
     if (attempt === "ended") {
-      return htmlResponse(options.botName, "connected");
+      return htmlResponse(options.botName, "connected", { returnUrl });
     }
     return htmlResponse(options.botName, "success", {
+      returnUrl,
       // Web roots keep a local destination for conversation-only delivery.
       // Only the CLI path should get the local-client success copy.
       local:
