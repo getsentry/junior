@@ -86,6 +86,13 @@ function adaptSession(
       await run(async () => await fileSystem.stat(filePath, statOptions)),
   };
 
+  // A resumed session lists Vercel's interactive shell port among its routes,
+  // and `update` rejects that port in `ports`, so it is not a preview.
+  const previewPorts = () =>
+    session.routes
+      .map((route) => route.port)
+      .filter((port) => port !== session.interactivePort);
+
   return {
     sandboxId: sandbox.name,
     sessionId: session.sessionId,
@@ -94,8 +101,8 @@ function adaptSession(
     fs,
     createPreview(port) {
       return run(async () => {
-        // `ports` replaces the whole list, so keep the routes that exist.
-        const ports = new Set(session.routes.map((route) => route.port));
+        // `ports` replaces the whole list, so keep the previews that exist.
+        const ports = new Set(previewPorts());
         if (!ports.has(port)) {
           await sandbox.update({ ports: [...ports, port] });
         }
@@ -103,7 +110,7 @@ function adaptSession(
       });
     },
     previewUrls() {
-      return session.routes.map((route) => session.domain(route.port));
+      return previewPorts().map((port) => session.domain(port));
     },
     keepRunningUntil(untilMs) {
       return run(async () => {
