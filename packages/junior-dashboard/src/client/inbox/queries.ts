@@ -229,10 +229,12 @@ export function useInboxItemStates(ids: readonly string[]): InboxItemState[] {
 export function useLinkedThreadTitles(
   threadIds: readonly string[],
 ): (string | undefined)[] {
-  const urls = threadIds.map(threadUrl);
+  // A static render has no page origin to link to, so it reads no titles.
+  const urls = typeof window === "undefined" ? [] : threadIds.map(threadUrl);
   const listed = useListedObjects(urls);
-  return urls.map(
-    (url) => sameTypeCard(listed(url).card, "conversation")?.title,
+  return threadIds.map(
+    (_threadId, index) =>
+      sameTypeCard(listed(urls[index]).card, "conversation")?.title,
   );
 }
 
