@@ -97,6 +97,7 @@ const resultDataSchema = z
     match: z.record(z.string(), z.unknown()).optional(),
     expires_at: z.string().datetime().optional(),
     stop_watching: stopWatchingActionSchema.optional(),
+    note: z.string().min(1).optional(),
   })
   .strict();
 
@@ -121,6 +122,38 @@ function ttlMs(input: Input): number {
     );
   }
   return input.ttl_ms;
+}
+
+/**
+ * Split requested events into the ones to watch and the ones that another
+ * requested event covers (`coveredBy`). An event is dropped only for a cover
+ * that no requested event covers, so a cycle of covers drops nothing.
+ */
+function dropCoveredEvents(
+  catalog: EventCatalog,
+  namespace: string,
+  events: string[],
+): { events: string[]; covered: Array<{ event: string; by: string }> } {
+  const declarations = catalog[namespace]?.events ?? {};
+  const requested = new Set(events);
+  const isCovered = (event: string) =>
+    declarations[event]?.coveredBy?.some((cover) => requested.has(cover));
+  const covered: Array<{ event: string; by: string }> = [];
+  const kept: string[] = [];
+  for (const event of events) {
+    const by = declarations[event]?.coveredBy?.find(
+      (cover) => requested.has(cover) && !isCovered(cover),
+    );
+    if (by) covered.push({ event, by });
+    else kept.push(event);
+  }
+  return { events: kept, covered };
+}
+
+/** Name each requested event that the Watch skips, and its cover. */
+function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
+  const pairs = covered.map(({ event, by }) => `${event} (${by} covers it)`);
+  return `Not watched: ${pairs.join(", ")}.`;
 }
 
 /**
@@ -186,7 +219,11 @@ export function createWatchEventsTool(
         input.resource_type,
       );
       if (unavailable) throw new ToolInputError(unavailable);
-      const events = cleanStrings(input.events);
+      const { events, covered } = dropCoveredEvents(
+        catalog,
+        input.namespace,
+        cleanStrings(input.events),
+      );
       const intent = input.intent.trim();
       if (!intent) {
         throw new ToolInputError(
@@ -247,6 +284,9 @@ export function createWatchEventsTool(
             arguments: { id: subscription.id },
           },
         },
+        ...(covered.length > 0
+          ? { note: coveredEventsNote(covered) }
+          : undefined),
       };
       return details;
     },
