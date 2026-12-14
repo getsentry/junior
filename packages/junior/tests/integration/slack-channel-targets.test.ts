@@ -86,7 +86,10 @@ describe("Slack channel targets", () => {
     await expect(
       tool.guardian?.({ title: "Plan", markdown: "x" }),
     ).resolves.toEqual({
-      target: { ref: "Slack channel #partner-room", audience: "world" },
+      target: {
+        ref: "this Conversation's Slack channel #partner-room",
+        audience: "world",
+      },
     });
   });
 
