@@ -497,8 +497,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@vercel/sandbox':
-        specifier: 4.0.0
-        version: 4.0.0
+        specifier: 5.3.0
+        version: 5.3.0
       ai:
         specifier: 7.0.153
         version: 7.0.153(zod@4.6.7)
@@ -5778,17 +5778,28 @@ packages:
   '@vercel/cli-config@0.3.1':
     resolution: {integrity: sha512-sISbygqlFXYb8qfPu/+2Cf/A8IjrlAuZePdag3EDQr2PRA455s7UZtl9Ro674CWsB/saBRmz3jEkw0YsQs8OoQ==}
 
+  '@vercel/cli-config@0.4.0':
+    resolution: {integrity: sha512-7+DnWjfcHA/u2FjiPMknhlqZFmJZZq1qS5ziIxNH+3zNBo2U4NQjkJABKDGMZlLBlBLK94RXuA2dceC4SCFumA==}
+
   '@vercel/cli-exec@1.0.1':
     resolution: {integrity: sha512-g9XerViJ/paZujufXYcu5XYI2vU2rtB4sgdpjUHde5RnOkdmpu0ngH46LCFGHoPXO/C+qDPSczIHIRN+8Q2YKQ==}
+    engines: {node: '>= 18'}
+
+  '@vercel/cli-exec@1.1.0':
+    resolution: {integrity: sha512-g7i9LUiBddzrXTi26DzMMbqcFGsKT++2f4ju+JjCVdpMFzVQz/K2eoossmvq0Ca7KryE4hpHcSAE2vY8fWct5Q==}
     engines: {node: '>= 18'}
 
   '@vercel/detect-agent@1.2.3':
     resolution: {integrity: sha512-VYNCgUc0nOmC4WJmWw9GkrKdfr8Zl4/rxhC5SvgacBgxiW9W/9NRttUoHHXV8xdII3MaRgkZZVX8Ikzc/Jmjag==}
     engines: {node: '>=14'}
 
-  '@vercel/detect-agent@1.2.5':
-    resolution: {integrity: sha512-0krENrjuitlW8s6TJu0MlqCevyCU7K7JK63jZAf7xZ6n17tx+vUEwzHT3sTxawtwZxaW21hu+oFUpoOrm49FsQ==}
+  '@vercel/detect-agent@1.2.7':
+    resolution: {integrity: sha512-5tWaC9V+u4SHcSMKBz9FQb3Dhl/1A2lQ6QqHovu8uQeb8dTyjEevpJMANm/uQEn/usYB63fpdjWYjkJ8/bGtjA==}
     engines: {node: '>=14'}
+
+  '@vercel/drives@1.2.1':
+    resolution: {integrity: sha512-BM1276IQ33gXh+W9JZjEKSh/4NxKYZS1Y3KttQqGbcLiQKlFqDXeQ6OpipkTujoIExYH4vHSvYXQRRcwpii72g==}
+    engines: {node: '>=22.19.0'}
 
   '@vercel/elysia@0.1.80':
     resolution: {integrity: sha512-H2NBFYP1hAML/3TCz9r0hTyd1dRCxKzUl7k2ShziIh/tNx5qfcOPhc2sA8s/9W8O5Yg5rQb4lyLh8qxR+96grg==}
@@ -5866,6 +5877,10 @@ packages:
     resolution: {integrity: sha512-ko6ATeRUlHZMB5hLFdC7+/Q1dI2f3NX3gZHxtpALdkxurwjD5HFHGWYF+4o+4SF0E47jg6KzcHknmRpHcKgJ5A==}
     engines: {node: '>= 20'}
 
+  '@vercel/oidc@5.0.1':
+    resolution: {integrity: sha512-AaJchX1vXUOJy8WsBFRqJ0nANcCzyPebYE5tu4Ld6WC0O4/bMQM9C5EmZrI0lrFXdcGcy2QyVmTma8GcncmTTw==}
+    engines: {node: '>= 20'}
+
   '@vercel/prepare-flags-definitions@0.2.1':
     resolution: {integrity: sha512-ouXTsqn7I9xZ1KKezgvn/w3tZeQHL/tc52j9GHiOYi6kT8xgdbT8s2x8C9BQr44iceX0hfhtZwk9q7NuI2Tqbw==}
 
@@ -5894,8 +5909,8 @@ packages:
   '@vercel/sandbox@1.9.0':
     resolution: {integrity: sha512-zgr1ad0tkT1xZn/8Vxo60wOUOLqMAVGo4WqJQ8/UDcUtWynNJsBjI2tiMdWZrAo9EKH1MIqEzJNkcclF0UT1EQ==}
 
-  '@vercel/sandbox@4.0.0':
-    resolution: {integrity: sha512-wFYlkheUEofX47e5MWKQ80MumZ+tYmqLc+Ni3DT4mMRXiQdbyg1caH7hSr24CgnGVWmRO0QV8oQwi6Pgyt9CRQ==}
+  '@vercel/sandbox@5.3.0':
+    resolution: {integrity: sha512-6+A5tbvs2NzkfbJyHYvEul0qAdNfy3/z/1lSUYR5SAu1dn11SwK0VcMaZEUI/TBtXylt9g2FNwWfR7zQyATJcQ==}
     engines: {node: '>=22.19.0'}
 
   '@vercel/static-build@2.9.30':
@@ -15025,7 +15040,7 @@ snapshots:
       '@vercel/functions': 3.6.0
       '@vercel/oidc': 3.8.5
       '@vercel/queue': 0.2.0
-      '@vercel/sandbox': 4.0.0
+      '@vercel/sandbox': 5.3.0
       ai: 7.0.153(zod@4.6.7)
       aws4fetch: 1.0.20
       better-auth: 1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)
@@ -15158,7 +15173,7 @@ snapshots:
       '@vercel/functions': 3.6.0
       '@vercel/oidc': 3.8.5
       '@vercel/queue': 0.2.0
-      '@vercel/sandbox': 4.0.0
+      '@vercel/sandbox': 5.3.0
       ai: 7.0.153(zod@4.6.7)
       aws4fetch: 1.0.20
       better-auth: 1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(vitest@4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
@@ -15291,7 +15306,7 @@ snapshots:
       '@vercel/functions': 3.6.0
       '@vercel/oidc': 3.8.5
       '@vercel/queue': 0.2.0
-      '@vercel/sandbox': 4.0.0
+      '@vercel/sandbox': 5.3.0
       ai: 7.0.153(zod@4.6.7)
       aws4fetch: 1.0.20
       better-auth: 1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
@@ -16213,16 +16228,37 @@ snapshots:
 
   '@vercel/cli-config@0.3.1':
     dependencies:
-      xdg-app-paths: 5.5.1
+      xdg-app-paths: 5.1.0
       zod: 4.1.11
+
+  '@vercel/cli-config@0.4.0':
+    dependencies:
+      xdg-app-paths: 5.1.0
+      zod: 4.6.7
 
   '@vercel/cli-exec@1.0.1':
     dependencies:
       execa: 5.1.1
 
+  '@vercel/cli-exec@1.1.0':
+    dependencies:
+      execa: 5.1.1
+
   '@vercel/detect-agent@1.2.3': {}
 
-  '@vercel/detect-agent@1.2.5': {}
+  '@vercel/detect-agent@1.2.7': {}
+
+  '@vercel/drives@1.2.1':
+    dependencies:
+      '@vercel/cli-config': 0.4.0
+      '@vercel/detect-agent': 1.2.7
+      '@vercel/oidc': 5.0.1
+      '@workflow/serde': 4.1.0-beta.2
+      async-retry: 1.3.3
+      ms: 2.1.3
+      picocolors: 1.1.1
+      undici: 8.12.4
+      zod: 4.6.7
 
   '@vercel/elysia@0.1.80':
     dependencies:
@@ -16421,6 +16457,11 @@ snapshots:
       '@vercel/cli-exec': 1.0.1
       jose: 5.9.6
 
+  '@vercel/oidc@5.0.1':
+    dependencies:
+      '@vercel/cli-config': 0.4.0
+      '@vercel/cli-exec': 1.1.0
+
   '@vercel/prepare-flags-definitions@0.2.1': {}
 
   '@vercel/python-analysis@0.11.1':
@@ -16490,9 +16531,10 @@ snapshots:
       - bare-abort-controller
       - react-native-b4a
 
-  '@vercel/sandbox@4.0.0':
+  '@vercel/sandbox@5.3.0':
     dependencies:
-      '@vercel/detect-agent': 1.2.5
+      '@vercel/detect-agent': 1.2.7
+      '@vercel/drives': 1.2.1
       '@vercel/oidc': 4.0.0
       '@workflow/serde': 4.1.0-beta.2
       async-retry: 1.3.3

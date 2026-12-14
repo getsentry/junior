@@ -19,7 +19,7 @@ function script(input: SandboxCommandInput): string {
 }
 
 describe("snapshot dependency installation", () => {
-  it("installs repository packages before packages that use them", async () => {
+  it("refreshes package lists, then installs packages in order", async () => {
     const sandbox = session(async () => ({
       exitCode: 0,
       stderr: "",
@@ -27,14 +27,15 @@ describe("snapshot dependency installation", () => {
     }));
 
     await dependencies(sandbox, [
-      { type: "system", package: "spal-release" },
+      { type: "system", package: "docker.io" },
       { type: "system", package: "ripgrep" },
     ]);
 
     const calls = vi.mocked(sandbox.runCommand).mock.calls;
     expect(calls.map(([input]) => script(input))).toEqual([
-      expect.stringContaining("'dnf' 'install' '-y' 'spal-release'"),
-      expect.stringContaining("'dnf' 'install' '-y' 'ripgrep'"),
+      expect.stringContaining("'apt-get' 'update'"),
+      expect.stringContaining("'apt-get' 'install' '-y' 'docker.io'"),
+      expect.stringContaining("'apt-get' 'install' '-y' 'ripgrep'"),
     ]);
     expect(calls.every(([input]) => input.sudo)).toBe(true);
   });
@@ -45,7 +46,7 @@ describe("snapshot dependency installation", () => {
         return {
           exitCode: 0,
           stderr: "",
-          stdout: `${"b".repeat(64)}  /tmp/tool.rpm`,
+          stdout: `${"b".repeat(64)}  /tmp/tool.deb`,
         };
       }
       return { exitCode: 0, stderr: "", stdout: "" };
@@ -55,7 +56,7 @@ describe("snapshot dependency installation", () => {
       dependencies(sandbox, [
         {
           type: "system",
-          url: "https://example.com/tool.rpm",
+          url: "https://example.com/tool.deb",
           sha256: "a".repeat(64),
         },
       ]),
@@ -64,22 +65,17 @@ describe("snapshot dependency installation", () => {
     const calls = vi.mocked(sandbox.runCommand).mock.calls;
     expect(
       calls.some(([input]) =>
-        script(input).includes("'dnf' 'install' '-y' '/tmp/"),
+        script(input).includes("'apt-get' 'install' '-y' '/tmp/"),
       ),
     ).toBe(false);
   });
 
-  it("adds the GitHub CLI repository when the base image lacks gh", async () => {
-    const sandbox = session(async (input) => {
-      const command = script(input);
-      if (
-        command.includes("'dnf' 'install' '-y' 'gh'") &&
-        !command.includes("'--repo' 'gh-cli'")
-      ) {
-        return { exitCode: 1, stderr: "package not found", stdout: "" };
-      }
-      return { exitCode: 0, stderr: "", stdout: "" };
-    });
+  it("installs gh from the GitHub CLI apt repository", async () => {
+    const sandbox = session(async () => ({
+      exitCode: 0,
+      stderr: "",
+      stdout: "",
+    }));
 
     await dependencies(sandbox, [{ type: "system", package: "gh" }]);
 
@@ -87,11 +83,10 @@ describe("snapshot dependency installation", () => {
       .mocked(sandbox.runCommand)
       .mock.calls.map(([input]) => script(input));
     expect(scripts).toEqual([
-      expect.stringContaining("'dnf' 'install' '-y' 'gh'"),
-      expect.stringContaining(
-        "'dnf' 'config-manager' 'addrepo' '--from-repofile=https://cli.github.com/packages/rpm/gh-cli.repo'",
-      ),
-      expect.stringContaining("'dnf' 'install' '-y' 'gh' '--repo' 'gh-cli'"),
+      expect.stringContaining("'apt-get' 'update'"),
+      expect.stringContaining("https://cli.github.com/packages stable main"),
+      expect.stringContaining("'apt-get' 'update'"),
+      expect.stringContaining("'apt-get' 'install' '-y' 'gh'"),
     ]);
   });
 });

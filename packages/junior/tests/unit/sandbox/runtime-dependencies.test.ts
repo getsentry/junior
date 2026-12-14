@@ -36,21 +36,19 @@ async function startDownloadServer(): Promise<{ server: Server; url: string }> {
 }
 
 describe("global sandbox runtime dependencies", () => {
-  it("provisions core tools after their package repositories", () => {
+  it("provisions Docker, Compose, and ripgrep from Ubuntu packages", () => {
     expect(GLOBAL_RUNTIME_DEPENDENCIES).toEqual([
-      { type: "system", package: "docker" },
-      { type: "system", package: "spal-release" },
+      { type: "system", package: "docker.io" },
+      { type: "system", package: "docker-buildx" },
+      { type: "system", package: "docker-compose-v2" },
       { type: "system", package: "ripgrep" },
     ]);
   });
 
-  it("installs compose, dockerd ensure helper, and PATH wrappers", () => {
+  it("installs the dockerd ensure helper and PATH wrappers", () => {
     expect(GLOBAL_RUNTIME_POSTINSTALL).toHaveLength(1);
     const script = GLOBAL_RUNTIME_POSTINSTALL[0]?.args?.[1];
     expect(script).toEqual(expect.any(String));
-    expect(script).toContain(`curl ${CURL_DOWNLOAD_ARGS.join(" ")} `);
-    expect(script).toContain("docker-compose-linux-");
-    expect(script).toContain("/usr/local/libexec/junior-docker-compose");
     expect(script).toContain("/usr/local/bin/junior-ensure-docker");
     expect(script).toContain("/usr/local/bin/docker");
     expect(script).toContain("/usr/local/bin/docker-compose");

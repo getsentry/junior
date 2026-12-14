@@ -27,7 +27,7 @@ const TRACE_HEADERS = {
   traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
 };
 const SANDBOX_TIMEOUT_MS = 10 * 60 * 1000;
-/** The first run builds the runtime image with `dnf`. */
+/** The first run builds the runtime image with `apt-get`. */
 const LIVE_TEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 const echoSchema = z.object({ headers: z.record(z.string(), z.string()) });

@@ -326,17 +326,18 @@ interface MockSandbox {
 }
 
 /**
- * The provider waits for the guest's boot CA refresh before it returns a
- * session. The fake guest has no refresh, so that wait finishes at once and
- * is not recorded as a command. Docker preparation goes to `ensureDocker`,
- * so tests see only the commands that they run.
+ * The provider waits for the guest's boot CA refresh and creates the
+ * workspace root before it returns a session. The fake guest has no
+ * refresh, so that command finishes at once and is not recorded. Docker
+ * preparation goes to `ensureDocker`, so tests see only the commands that
+ * they run.
  */
 function guestRunCommand(
   runCommand: (input: { args?: string[] }) => Promise<unknown>,
   ensureDocker: (input: { signal?: AbortSignal }) => Promise<unknown>,
 ): MockSandbox["runCommand"] {
   return vi.fn(async (input: { args?: string[]; signal?: AbortSignal }) => {
-    if (input.args?.some((arg) => arg.includes("ca-trust"))) {
+    if (input.args?.some((arg) => arg.includes("[u]pdate-ca-"))) {
       return { exitCode: 0, stdout: async () => "", stderr: async () => "" };
     }
     if (input.args?.some((arg) => arg.includes("junior-ensure-docker"))) {
@@ -3678,7 +3679,7 @@ describe("createTestSandbox", () => {
     expect(sandboxCreateMock).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        runtime: "node24",
+        image: "vercel/sandbox/node:24",
         timeout: 1000 * 60 * 30,
       }),
     );
@@ -3941,7 +3942,7 @@ describe("createTestSandbox", () => {
     );
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
     expect(sandboxCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ runtime: "node24" }),
+      expect.objectContaining({ image: "vercel/sandbox/node:24" }),
     );
   });
 });
