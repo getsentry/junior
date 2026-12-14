@@ -17,6 +17,9 @@ export const GLOBAL_RUNTIME_DEPENDENCIES: PluginRuntimeDependency[] = [
   { type: "system", package: "docker-buildx" },
   { type: "system", package: "docker-compose-v2" },
   { type: "system", package: "ripgrep" },
+  // Workspace setup scripts run repo tooling that calls `make`, such as
+  // getsentry's `devenv sync`. The base image does not include it.
+  { type: "system", package: "make" },
 ];
 
 /**
