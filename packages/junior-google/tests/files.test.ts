@@ -492,7 +492,7 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     );
     await expect(
       run(tools, "readGoogleFile", { file: SLIDES_ID }),
-    ).rejects.toThrow('"Meet recording" is larger than 2 GB');
+    ).rejects.toThrow('"Meet recording" is larger than 2 GiB');
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
