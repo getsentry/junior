@@ -315,6 +315,14 @@ describe.each(ENGINES)(
         const detail = await (
           await fixture.webRequest(path, { method: "GET" })
         ).json();
+        const afterStop = await pendingReport(fixture, path);
+        fixture.model.reply("NEXT-DONE");
+        await post(fixture, `${path}/messages`, {
+          idempotencyKey: "next",
+          message: "WEB-NEXT",
+        });
+        await fixture.drain();
+        const afterNext = await pendingReport(fixture, path);
 
         expect(stop).toMatchObject({
           threadId: conversationId,
@@ -328,6 +336,10 @@ describe.each(ENGINES)(
           event.type === "message" ? [String(event.payload["text"])] : [],
         );
         expect(shown).not.toContain("WEB-QUEUED");
+        // On core, the queued message joined the running Turn unread.
+        // It stays off the queue after the stop and after the next Turn.
+        expect(afterStop.messages).toEqual([]);
+        expect(afterNext.messages).toEqual([]);
       });
     });
   },

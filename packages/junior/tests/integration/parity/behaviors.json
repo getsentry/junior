@@ -19900,7 +19900,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-supersede.test.ts",
-        "line": 55,
+        "line": 57,
         "name": "ends the running Turn with no reply and runs the mention as its author",
         "path": "switchable"
       },
