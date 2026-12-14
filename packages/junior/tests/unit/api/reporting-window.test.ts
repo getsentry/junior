@@ -34,7 +34,6 @@ describe("reporting-window six-hour buckets", () => {
       rows: new Map(),
     });
     expect(hours).toHaveLength(168);
-    // 168 inclusive hours ending at 14:00 start at 15:00 the prior week.
     expect(hours[0]?.date).toBe("2026-06-08T15");
     expect(hours.at(-1)?.date).toBe("2026-06-15T14");
 
@@ -48,7 +47,6 @@ describe("reporting-window six-hour buckets", () => {
   });
 
   it("sums hour rows into six-hour buckets", () => {
-    // End in the 18:00 bucket so both the 12:00 and 18:00 rolls are in-window.
     const endInEighteenMs = Date.parse("2026-06-15T19:30:00.000Z");
     const hours = [
       { date: "2026-06-15T12", value: 1 },

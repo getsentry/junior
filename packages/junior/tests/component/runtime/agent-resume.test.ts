@@ -181,7 +181,6 @@ describe("agent resume", () => {
     const earlier = message("earlier");
     const prompt = message("prompt");
     const first = await resumeState(conversationId, turnId);
-    // The input checkpoint failed, so the pause saves the earlier boundary.
     first.resume.adoptCommittedBoundary([earlier]);
     first.resume.markPromptAdded(2);
     await first.resume.parkForAuth(
@@ -221,8 +220,6 @@ describe("agent resume", () => {
   });
 
   it("parks at the yield boundary when the hard timeout ends the same step", async () => {
-    // JUNIOR-25W: the step commits a steering message and yields. The hard
-    // timeout then captures live history, which ends in Pi's aborted reply.
     const conversationId = "local:test:yield-then-timeout";
     const turnId = "turn-yield-then-timeout";
     const prompt = message("check the deploy");

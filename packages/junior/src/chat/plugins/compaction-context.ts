@@ -6,12 +6,6 @@ import { runPluginHooksAtOnce } from "@/chat/plugins/hook-runner";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import { renderPluginContextSection } from "@/chat/prompt";
 
-/**
- * Append the `compactionContext` contributions of plugins to the text of a
- * compaction summary, so their state survives the History replacement. A
- * hook that fails fails the compaction: a summary without that state would
- * lose it.
- */
 export async function appendPluginCompactionContext(
   app: Pick<
     AppContext,

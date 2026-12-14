@@ -7,7 +7,6 @@ import { inboxItemKind, textRepeatsHead } from "../src/client/inbox/inboxModel";
 function pullRequestAsk(
   subject: Partial<InboxItemPayload["subject"]>,
 ): InboxItemPayload {
-  // Only the fields that name the kind.
   return {
     kind: "action",
     status: "open",
@@ -28,14 +27,12 @@ describe("inboxItemKind", () => {
     const object = {
       title: "Fix it",
     } as InboxItemPayload["subject"]["object"];
-    // The stored ask wins over the title.
     expect(
       inboxItemKind(pullRequestAsk({ ask: "Ready to merge", object })),
     ).toBe("Ready to merge");
     expect(
       inboxItemKind(pullRequestAsk({ ask: "Review requested", object })),
     ).toBe("Review requested");
-    // With no stored ask, the item does not group by a title it parses.
     expect(inboxItemKind(pullRequestAsk({}))).not.toBe("Review requested");
   });
 });
@@ -65,7 +62,6 @@ describe("askTypeOf", () => {
   });
 
   it("keeps a notice that only cites a pull request out of PRs", () => {
-    // An agent's notice links the pull request, but no plugin owns it.
     expect(
       askTypeOf({ ...pullRequestAsk({ kind: "question" }), kind: "notice" }),
     ).toBe("other");

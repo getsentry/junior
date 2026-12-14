@@ -1,8 +1,3 @@
-/**
- * In-process plugin task queue for `createApp({ pluginTaskQueue })`. It
- * keeps each started task until the test delivers it, so a test controls
- * the time of each delivery, as the queue's delay and backoff would.
- */
 import type { createApp } from "@/app";
 import {
   pluginTaskId,
@@ -21,11 +16,6 @@ interface QueuedTask {
   options: PluginTaskSendOptions | undefined;
 }
 
-/**
- * Return a check that is true only for the first send of each queue dedupe
- * key. The key is the real sender's: the send's own key, or the task id of
- * a session task (`createVercelPluginTaskSender`).
- */
 export function createPluginTaskDedupe() {
   const keys = new Set<string>();
   return (
@@ -41,7 +31,6 @@ export function createPluginTaskDedupe() {
   };
 }
 
-/** Create the queue. Pass `pluginTaskQueue` to `createApp`. */
 export function createPluginTaskQueueTestAdapter() {
   let consume: Parameters<PluginTaskQueueOption>[0] | undefined;
   const sent: QueuedTask[] = [];
@@ -57,13 +46,7 @@ export function createPluginTaskQueueTestAdapter() {
   };
   return {
     pluginTaskQueue,
-    /** The tasks that were sent, oldest first, with their send options. */
     sent: () => sent.map(({ message, options }) => ({ message, options })),
-    /**
-     * Deliver each task that is not done once, or only the tasks named
-     * `only.name`. A task that throws stays for its next delivery. Return
-     * the number of deliveries.
-     */
     async deliver(only?: { name: string }): Promise<number> {
       if (!consume) throw new Error("Create the app with this queue first");
       const due = sent.filter(
@@ -74,9 +57,7 @@ export function createPluginTaskQueueTestAdapter() {
         try {
           await consume(task.message, { deliveryCount: task.deliveries });
           task.done = true;
-        } catch {
-          // The queue delivers it again after its backoff.
-        }
+        } catch {}
       }
       return due.length;
     },

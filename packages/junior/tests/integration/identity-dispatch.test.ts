@@ -24,7 +24,6 @@ import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
-/** Read the Conversation and the first Message that an Identity dispatch made. */
 async function readStartedThread(app: AppContext, conversationId: string) {
   const conversation = await app.stores.conversations.get({
     conversationId,
@@ -72,7 +71,6 @@ describe("plugin Identity dispatch", () => {
             },
           },
         }),
-        // A plugin that shares a native provider name.
         defineJuniorPlugin({
           manifest: {
             name: "google",
@@ -117,7 +115,6 @@ describe("plugin Identity dispatch", () => {
       status: "created",
     });
     if (result.status !== "created") throw new Error("Expected a dispatch");
-    // The work is not in Slack.
     expect(getCapturedSlackApiCalls("conversations.open")).toEqual([]);
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({ conversationId: result.threadId }),
@@ -130,7 +127,6 @@ describe("plugin Identity dispatch", () => {
       message: { authorId: userId, text: "Look at demo issue 7." },
       visibility: "public",
     });
-    // The dashboard lists it for the person and shows it to everyone else.
     const access = await readThreadAccessFromSql(
       appContext.sql.db(),
       [result.threadId],
@@ -141,7 +137,6 @@ describe("plugin Identity dispatch", () => {
       visibility: "public",
     });
 
-    // A redelivered webhook reuses its idempotency key.
     await expect(agent.dispatchForIdentity(request)).resolves.toEqual({
       threadId: result.threadId,
       status: "already_exists",
@@ -154,7 +149,6 @@ describe("plugin Identity dispatch", () => {
       linked: { handle: "octocat", provider: "demo", subjectId: "1001" },
       slackUserId: "U123",
     });
-    // Another provider's account id does not name a demo Identity.
     await seedLinkedPerson(appContext, {
       email: "other@example.com",
       linked: { provider: "github", subjectId: "2001" },
@@ -165,7 +159,6 @@ describe("plugin Identity dispatch", () => {
       linked: { provider: "demo", subjectId: "1003" },
       slackUserId: "U456",
     });
-    // One person with two Slack accounts in the workspace is ambiguous.
     await seedLinkedPerson(appContext, {
       email: "twice@example.com",
       slackUserId: "U777",
@@ -175,7 +168,6 @@ describe("plugin Identity dispatch", () => {
       linked: { provider: "demo", subjectId: "1004" },
       slackUserId: "U778",
     });
-    // Core links native Google sign-in identities, not plugin OAuth.
     await seedLinkedPerson(appContext, {
       email: "signed-in@example.com",
       linked: { provider: "google", subjectId: "google-sub-1" },
@@ -241,13 +233,10 @@ describe("plugin Identity dispatch", () => {
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U900", email: "Maya@Example.com" }),
     });
-    // The person changed the email of their Slack profile.
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U901", email: "new@example.com" }),
     });
     const results: unknown[] = [];
-    // The Google plugin shares a native provider name. That blocks only
-    // `subjectId`, not a verified email.
     onGoogleHeartbeat = async (heartbeatAgent) => {
       for (const verifiedEmail of [
         "MAYA@example.com",

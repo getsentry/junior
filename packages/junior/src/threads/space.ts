@@ -16,10 +16,6 @@ import { throwApiError } from "@/api/http";
 import type { SpaceRefReport } from "@/spaces/schema/space";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Return the Space that the viewer puts work in. Only a member starts or
- * moves work into a Space, and an archived Space takes no new work.
- */
 export async function requireSpaceForWork(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -36,13 +32,6 @@ export async function requireSpaceForWork(
   return space;
 }
 
-/**
- * Put one Conversation in a Space, as a child of the Space's root, or make it
- * a one-off root with null. Only a participant moves it. They must be a
- * member of the Space that it leaves and of the Space that it joins. Only
- * public work moves, and only into a public Space. A move drops a Slack
- * Location, so the Slack thread hears about it once, as on a detach.
- */
 export async function setThreadSpaceForViewer(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
@@ -99,8 +88,6 @@ export async function setThreadSpaceForViewer(
   }
   const location = conversation.location;
   if (location?.provider === "slack") {
-    // Best-effort: the move is saved and dropped the Location, so a retry
-    // would not post again.
     await runBestEffort(
       () =>
         runWithSlackInstallation(app, {
@@ -115,13 +102,6 @@ export async function setThreadSpaceForViewer(
   return response;
 }
 
-/**
- * Make one root Conversation the root of a new Space, or turn its Space back
- * into a plain Conversation. Only a participant changes it. The new Space
- * keeps the root's visibility, and its Participants become the members. Only
- * a member removes a Space. That deletes the Space's instructions and
- * configuration, and the root keeps its children.
- */
 export async function setThreadSpaceRootForViewer(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,

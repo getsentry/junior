@@ -10,7 +10,6 @@ import {
 import type { MemoryDb } from "./store";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
-// TODO: add hour categories + `1` when these system widgets can plot 24h hourly.
 const WINDOWS = [7, 30, 90] as const;
 
 function startOfUtcDay(value: number): Date {
@@ -79,7 +78,6 @@ function formatUsd(value: number): string {
   }).format(value);
 }
 
-/** Build aggregate memory storage and indexing diagnostics for the System page. */
 export async function buildMemoryOperationalReport(args: {
   db: MemoryDb;
   extractionDays: Promise<PluginThreadEventCostDay[]>;
@@ -106,7 +104,6 @@ export async function buildMemoryOperationalReport(args: {
           sql<number>`count(*) filter (where ${juniorMemoryMemories.createdAtMs} >= ${args.nowMs - 30 * DAY_MS})`.mapWith(
             Number,
           ),
-        // EXISTS, not a join: a memory can have one vector per model.
         embedded:
           sql<number>`count(*) filter (where ${active} and exists (select 1 from ${juniorMemoryEmbeddings} where ${juniorMemoryEmbeddings.memoryId} = ${juniorMemoryMemories.id}))`.mapWith(
             Number,

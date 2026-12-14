@@ -22,7 +22,6 @@ async function png(width: number, height: number): Promise<ImageContent> {
   };
 }
 
-// Random pixels do not compress, so the PNG data is large.
 async function noisePng(
   width: number,
   height: number,
@@ -61,8 +60,6 @@ describe("fitModelImage", () => {
   });
 
   it("turns an image upright from its EXIF orientation when it scales it", async () => {
-    // Orientation 6 shows the stored pixels a quarter turn clockwise, so the
-    // red top half of the stored pixels is the right half when upright.
     const redTop = await sharp({
       create: { width: 4000, height: 1500, channels: 3, background: "#f00" },
     })
@@ -158,7 +155,6 @@ describe("createContextImageFitter", () => {
       height: 177,
     });
     expect((toolResult as { content: ImageContent[] }).content[0]).toBe(wide);
-    // The same image is fitted once, so each request sends the same bytes.
     expect((second[1] as { content: ImageContent[] }).content[0]).toBe(
       fittedImage,
     );

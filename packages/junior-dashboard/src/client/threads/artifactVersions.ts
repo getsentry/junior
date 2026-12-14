@@ -9,19 +9,13 @@ import type * as z from "zod";
 import { useToastManager } from "../components/ui/toast";
 import { fetchDashboardJson, post } from "../http";
 
-/** One saved version of an artifact. */
 export type ArtifactVersion = z.output<
   typeof artifactVersionsSchema
 >["versions"][number];
 
 type ArtifactVersions = z.output<typeof artifactVersionsSchema>;
 
-/**
- * Every artifact's versions. A Turn that publishes or saves a draft moves its
- * Conversation, which refreshes them.
- */
 export const ARTIFACT_VERSIONS_QUERY_KEY = ["dashboard", "artifact-versions"];
-// A publish of the draft takes about a minute.
 const PUBLISH_POLL_MS = 2_000;
 
 function publishing(data: ArtifactVersions | undefined): boolean {
@@ -29,10 +23,6 @@ function publishing(data: ArtifactVersions | undefined): boolean {
   return status === "queued" || status === "running";
 }
 
-/**
- * Read the saved versions of an artifact, and change which one is published.
- * Publishing the draft runs on the server, as the viewer.
- */
 export function useArtifactVersions(slug: string) {
   const queryClient = useQueryClient();
   const toast = useToastManager();
@@ -81,7 +71,6 @@ export function useArtifactVersions(slug: string) {
   const data = query.data;
   const failed =
     data?.publish?.status === "failed" &&
-    // A draft saved after the failure has changes that may fix it.
     !(
       data.draftSavedAt &&
       Date.parse(data.draftSavedAt) > Date.parse(data.publish.updatedAt)
@@ -92,11 +81,8 @@ export function useArtifactVersions(slug: string) {
     busy: change.isPending,
     canPublish: data?.canPublish ?? false,
     canUnpublish: data?.canUnpublish ?? false,
-    /** When the unpublished changes were saved, or null for none. */
     draftSavedAt: data?.draftSavedAt ?? null,
-    /** Why the last publish of the changes failed, while it still applies. */
     failed,
-    // A failed read counts as loaded, so the panel can still edit.
     loaded: !query.isPending,
     publish: (commitSha: string) => change.mutate(commitSha),
     publishChanges: () => publishDraft.mutate(),

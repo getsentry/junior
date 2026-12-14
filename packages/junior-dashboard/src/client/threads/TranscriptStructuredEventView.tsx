@@ -7,7 +7,6 @@ import { formatMessageTimestamp } from "../time";
 
 type TranscriptPresentationEventPart = TranscriptViewStructuredEventPart;
 
-/** Render one structured event with core-owned transcript interaction. */
 export function TranscriptStructuredEventView(props: {
   part: TranscriptPresentationEventPart;
   timestamp?: number | undefined;
@@ -17,10 +16,7 @@ export function TranscriptStructuredEventView(props: {
   const timestamp = formatMessageTimestamp(props.timestamp);
   const details = presentation.details ?? [];
   const mentions = props.part.mentions ?? [];
-  // The rail icon box is h-6. A leading-6 title shares its center line.
   const surfaceClass = "min-w-0 font-sans text-xs";
-  // A lone detail often repeats the event title, such as "Loaded AGENTS.md"
-  // over "AGENTS.md". Skip that repeated title.
   const repeatsTitle = (title: string) =>
     details.length === 1 && presentation.title.includes(title);
   const body =
@@ -60,8 +56,6 @@ export function TranscriptStructuredEventView(props: {
       </div>
     ) : null;
   const collapsible = details.length > 0 && !search.active;
-  // The header can sit inside the row button, so it uses only inline elements
-  // and no links.
   const header = (
     <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 max-md:grid-cols-[minmax(0,1fr)]">
       <span className="min-w-0">

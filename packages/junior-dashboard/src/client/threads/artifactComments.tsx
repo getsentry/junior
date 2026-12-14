@@ -1,8 +1,3 @@
-// Comments on selections in an artifact's dev preview. The preview page
-// (junior-artifacts' dev:preview comments script) holds the selections and
-// talks to the dashboard over `junior-preview:*` messages. The composer shows
-// the page's comments as rows, and the message that sends them carries them
-// as `artifactComments`.
 import type { ArtifactComments } from "@sentry/junior/api/schema";
 import { X } from "lucide-react";
 import {
@@ -31,11 +26,9 @@ const pageCommentSchema = z.object({
   comment: z.string(),
 });
 
-/** One comment as the preview page holds it. */
 type PageComment = z.output<typeof pageCommentSchema>;
 
 const pageMessageSchema = z.discriminatedUnion("type", [
-  // `restores`: the page takes back the comments from before a reload.
   z.object({
     type: z.literal("junior-preview:ready"),
     restores: z.literal(true).optional(),
@@ -47,8 +40,6 @@ const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("junior-preview:select-off") }),
 ]);
 
-// Unsent comments by Thread and artifact, so a reload of the dashboard keeps
-// them, like the composer's draft text.
 const STORAGE_PREFIX = "junior:dashboard:artifact-comments:";
 
 function storageKey(conversationId: string, slug: string): string {
@@ -62,7 +53,6 @@ function readStoredComments(key: string): readonly PageComment[] {
       .safeParse(JSON.parse(window.localStorage.getItem(key) ?? "[]"));
     return parsed.success ? parsed.data : [];
   } catch {
-    // Without the store, comments still hold while the page shows.
     return [];
   }
 }
@@ -74,9 +64,7 @@ function writeStoredComments(key: string, comments: readonly PageComment[]) {
     } else {
       window.localStorage.removeItem(key);
     }
-  } catch {
-    // Without the store, comments still hold while the page shows.
-  }
+  } catch {}
 }
 
 type DashboardMessage =
@@ -87,9 +75,7 @@ type DashboardMessage =
   | { type: "junior-preview:focus"; id: string | null }
   | { type: "junior-preview:restore"; comments: readonly PageComment[] };
 
-/** The open preview's comments, shared by its panel and the composer. */
 export type ArtifactCommentsStore = {
-  /** The page posted `ready`, so it can select. */
   ready: boolean;
   comments: readonly PageComment[];
   selecting: boolean;
@@ -98,25 +84,17 @@ export type ArtifactCommentsStore = {
   edit(id: string, comment: string): void;
   focus(id: string | null): void;
   clear(): void;
-  /** What a send carries, or undefined when there are no comments. */
   message(): ArtifactComments | undefined;
-  /** Talk to the preview frame. Returns the cleanup. */
   connect(frame: HTMLIFrameElement): () => void;
 };
 
-/** The open preview's comments. Null when no preview is open. */
 export const ArtifactCommentsContext =
   createContext<ArtifactCommentsStore | null>(null);
 
-/** Read the open preview's comments. */
 export function useArtifactComments() {
   return use(ArtifactCommentsContext);
 }
 
-/**
- * Own the comments of the open dev preview. A preview starts with the
- * comments that this browser kept for it in the Thread.
- */
 export function useArtifactCommentsStore(
   card: ArtifactPreviewCard | undefined,
   conversationId: string,
@@ -125,7 +103,6 @@ export function useArtifactCommentsStore(
   const [selecting, setSelectingState] = useState(false);
   const [ready, setReady] = useState(false);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
-  // A page that loads again reads them from here.
   const commentsRef = useRef(comments);
   useEffect(() => {
     commentsRef.current = comments;
@@ -162,7 +139,6 @@ export function useArtifactCommentsStore(
     (frame: HTMLIFrameElement) => {
       frameRef.current = frame;
       const onMessage = (event: MessageEvent) => {
-        // Only the preview frame, from the preview's origin.
         if (event.source !== frame.contentWindow || event.origin !== origin) {
           return;
         }
@@ -171,8 +147,6 @@ export function useArtifactCommentsStore(
         const data = parsed.data;
         if (data.type === "junior-preview:comments") save(data.comments);
         if (data.type === "junior-preview:select-off") setSelectingState(false);
-        // A page that loads again, such as after a full reload, starts with
-        // no comments. One that restores gets them back.
         if (data.type === "junior-preview:ready") {
           setReady(true);
           setSelectingState(false);
@@ -236,7 +210,6 @@ type ShownComment = {
   comment: string;
 };
 
-/** `h1 · “Ingest latency” · main.tsx:260` for a comment's selection. */
 function selectionLabel(comment: ShownComment) {
   return [
     comment.element,
@@ -255,7 +228,6 @@ function Pin(props: { n: number }) {
   );
 }
 
-/** The composer's comments: one row each. Click to edit, × to remove. */
 export function ComposerArtifactComments(props: {
   store: ArtifactCommentsStore;
 }) {
@@ -269,7 +241,6 @@ export function ComposerArtifactComments(props: {
   return (
     <ul
       aria-label="Comments on the preview"
-      // Many comments scroll here, so the composer keeps its height.
       className="col-span-full m-0 flex max-h-40 min-w-0 list-none flex-col gap-0.5 overflow-y-auto px-2 pt-2"
     >
       {store.comments.map((comment, index) =>
@@ -367,7 +338,6 @@ function pageShown(comment: PageComment): ShownComment {
   };
 }
 
-/** A sent message's comments: one row each. Click to read the whole one. */
 export function TranscriptArtifactComments(props: {
   comments: ArtifactComments;
 }) {

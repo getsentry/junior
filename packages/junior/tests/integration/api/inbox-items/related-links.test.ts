@@ -32,7 +32,6 @@ const OTHER_ID = "slack:CPUB:1.000004";
 const OTHER_TENANT_ID = "slack:CEXT:1.000006";
 const BUSY_ID = "slack:CPUB:1.000007";
 const SMOKE_ID = "slack:CPUB:1.000008";
-// A question is about its related links, such as a release page.
 const RELEASE_URL = "https://sentry.example.com/releases/payments-v42";
 const PR_URL = "https://github.com/getsentry/junior/pull/4164";
 
@@ -81,9 +80,6 @@ async function update(conversationId: string, input: Record<string, unknown>) {
   return await (tool as any).execute((tool as any).prepareArguments(input), {});
 }
 
-// Ask `askedBy` `question` as the agent of `conversationId`, then link
-// `conversation_ids`, as an agent does. Parse each input first, as the
-// agent runtime does.
 async function ask(
   conversationId: string,
   question: string,
@@ -111,8 +107,6 @@ async function ask(
 
 let legacyCount = 0;
 
-// An item that an agent stored before `askUserQuestion`, when an ask or a
-// notice could carry related links. Its stored links still show.
 async function legacyItem(
   app: AppContext,
   conversationId: string,
@@ -197,10 +191,6 @@ describe("inbox item related links", () => {
       title: "Approve the payments-v42 rollout",
     });
     const added = { item: rolloutItem };
-    // Other work in the related Conversation, in the linked Conversation,
-    // and a question that links the same release. Only the linked
-    // Conversation's work is related: a related link relates a question to
-    // no other item.
     await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {
       askedBy: "ana@example.com",
     });
@@ -218,15 +208,10 @@ describe("inbox item related links", () => {
     await ask(OTHER_ID, "Roll out billing-v7?", {
       askedBy: "ana@example.com",
     });
-    // An open item that Ana cannot see stays out of her related work.
     await ask(OTHER_TENANT_ID, "Release notes elsewhere", {
       askedBy: "ben@example.com",
     });
 
-    // The page reads its items, then the related work of the whole page at
-    // once: the linked work and the access of the linked Conversations,
-    // then the headlines of the related items. More items do not add
-    // statements.
     const list = await (
       await expectSqlBudget(
         () => api(testApp(), fixture, ana)("?sort=waiting"),
@@ -240,8 +225,6 @@ describe("inbox item related links", () => {
       (item: { id: string }) => item.id === added.item.id,
     );
     expect(rollout.request.related).toEqual(links);
-    // The related links show on the card, but they do not decide it: the
-    // subject is the question, which has no link or card of its own.
     expect(rollout.subject).toEqual({
       id: added.item.subject.id,
       kind: "question",
@@ -250,13 +233,11 @@ describe("inbox item related links", () => {
       threadIds: [ROLLBACK_ID],
       items: [{ id: hold.item.id, title: "Hold the payments-v42 deploy" }],
     });
-    // The single read has the same related work.
     const single = await (
       await api(testApp(), fixture, ana)(`/${added.item.id}`)
     ).json();
     expect(single.related).toEqual(rollout.related);
 
-    // New questions keep the stored related links.
     const changed = await update(ROLLOUT_ID, {
       id: added.item.id,
       questions: questions("Approve the payments-v42 rollout now?"),
@@ -273,7 +254,6 @@ describe("inbox item related links", () => {
   });
 
   it("keeps a stored notice's pull request link off its card", async () => {
-    // The GitHub plugin's link types read pull request links.
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -281,7 +261,6 @@ describe("inbox item related links", () => {
     await slackConversation(created.context, ROLLOUT_ID, "CPUB", "public");
     const ana = await user(created.context, "ana@example.com");
     const links = [{ label: "The pull request", url: PR_URL }];
-    // A stored notice asks nothing, so its request holds only related links.
     const merged = await legacyItem(created.context, ROLLOUT_ID, ana, {
       kind: "notice",
       request: { related: links },
@@ -296,17 +275,11 @@ describe("inbox item related links", () => {
     const list = await (await api(created.context, fixture, ana)("")).json();
     const listed = (id: string) =>
       list.items.find((item: { id: string }) => item.id === id);
-    // The notice's related link does not decide its card, as for a
-    // question.
     expect(listed(merged.id)).toMatchObject({ kind: "notice" });
     expect(listed(merged.id).subject).toEqual(merged.subject);
-    // Its card shows the related links instead.
     expect(listed(merged.id).request).toEqual({ related: links });
-    // Linking one pull request does not relate the two.
     expect(listed(rollout.id).related).toBeUndefined();
     expect(listed(merged.id).related).toBeUndefined();
-    // Only the question is a decision. A question that links a pull
-    // request is not a pull request's own ask.
     expect(
       await (await api(created.context, fixture, ana)("/count")).json(),
     ).toMatchObject({
@@ -334,7 +307,6 @@ describe("inbox item related links", () => {
       title: "Fix the thing",
       updatedAt: new Date(now),
     });
-    // The opener's row names the Conversation that owns both items.
     await app.sql
       .db()
       .execute(
@@ -358,8 +330,6 @@ describe("inbox item related links", () => {
     const list = await (await api(app, fixture, ana)("")).json();
     const listed = (id: string) =>
       list.items.find((item: { id: string }) => item.id === id);
-    // Each names the other as every surface names an item: its ask, then
-    // its pull request.
     expect(listed(review.id).related.items).toEqual([
       {
         id: conflict.id,
@@ -380,8 +350,6 @@ describe("inbox item related links", () => {
       await slackConversation(testApp(), id, "CPUB", "public");
     }
     const ana = await user(testApp(), "ana@example.com");
-    // The related question is older than every question in the busy
-    // Conversation.
     const rose = await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {
       askedBy: "ana@example.com",
     });
@@ -409,8 +377,6 @@ describe("inbox item related links", () => {
       conversation_ids: [LATENCY_ID],
     });
 
-    // The busy Conversation keeps only its own newest candidates, so the
-    // quiet one on the same page still finds its older related question.
     const list = await (
       await expectSqlBudget(
         () => api(testApp(), fixture, ana)("?sort=waiting"),

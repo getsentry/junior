@@ -1,13 +1,3 @@
-/**
- * Context compaction.
- *
- * Bounds Pi history for long conversations and commits a history
- * replacement. Capacity compaction gets its summary from the caller, which
- * asks the agent model with the cached request prefix. Mid-turn replacements
- * keep the authored instruction before the summary. Turn-start replacements keep recent user
- * messages, then the summary; the caller adds the instruction. Checkpoints
- * can append fresh runtime context; the next replacement removes it again.
- */
 import type { AppContext } from "@/app/context-types";
 import {
   escapeTagTextAndQuotes,
@@ -80,27 +70,16 @@ import {
 
 const RETAINED_USER_MESSAGE_TOKENS = 20_000;
 
-/** Inputs of a capacity compaction or a prepared-summary swap. */
 export interface ActiveContextCompactionArgs {
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
-  /**
-   * Messages that the caller adds after the replacement. They count toward
-   * the estimates and the target, and the replacement leaves them out.
-   */
   appendedLater?: PiMessage[] | undefined;
   conversationId: string;
   modelId: string;
   contextWindowTokens: number;
   onCompactionStart?: () => void | Promise<void>;
-  /**
-   * The Turn's new messages, such as its instruction or steering. They
-   * count toward the estimates and the target, and in `blocking` they keep
-   * recent user messages. The plan leaves them out: the caller adds them
-   * after the replacement.
-   */
   pendingMessages?:
     | Array<{
         message: PiMessage;
@@ -108,27 +87,15 @@ export interface ActiveContextCompactionArgs {
       }>
     | undefined;
   piMessages: PiMessage[];
-  /**
-   * `blocking` runs before the first model request of a Turn. With a new
-   * instruction, it keeps recent user messages from committed history before
-   * the summary. `active` runs between model calls and keeps only the
-   * instruction.
-   */
   mode: CompactionMode;
-  /**
-   * Estimated tokens of the system prompt and tool definitions. Provider
-   * usage counts them, so a replacement estimate must count them too.
-   */
   requestOverheadTokens?: number;
   runtimeContextMessages?: PiMessage[];
   signal?: AbortSignal | undefined;
-  /** True when the runtime context message at `index` belongs to this Turn. */
   isTurnMessage?:
     | ((messages: readonly PiMessage[], index: number) => boolean)
     | undefined;
 }
 
-/** Raised when Junior cannot compact history below the active model's hard ceiling. */
 export class ContextInputLimitExceededError extends Error {
   readonly estimatedTokens: number;
   readonly inputLimitTokens: number;
@@ -155,7 +122,6 @@ function textPart(value: unknown): string | undefined {
   return undefined;
 }
 
-/** Render Pi message text for retained user-message selection. */
 function messageText(message: PiMessage): string {
   const content = (message as { content?: unknown }).content;
   const unwrapTask = (message as { role?: unknown }).role === "user";
@@ -174,22 +140,19 @@ function messageText(message: PiMessage): string {
 }
 
 function sanitizeText(text: string): string {
-  return (
-    text
-      // Provider tool output, not a Junior prompt tag: redact its payload.
-      .replace(
-        // oxlint-disable-next-line junior/no-prompt-tag-matching
-        /<data_base64>[\s\S]*?<\/data_base64>/g,
-        // oxlint-disable-next-line junior/no-hand-built-prompt-tags
-        "<data_base64>[omitted]</data_base64>",
-      )
-      .replace(
-        /data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi,
-        "[image data omitted]",
-      )
-      .replaceAll("\u0000", " ")
-      .trim()
-  );
+  return text
+    .replace(
+      // oxlint-disable-next-line junior/no-prompt-tag-matching
+      /<data_base64>[\s\S]*?<\/data_base64>/g,
+      // oxlint-disable-next-line junior/no-hand-built-prompt-tags
+      "<data_base64>[omitted]</data_base64>",
+    )
+    .replace(
+      /data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi,
+      "[image data omitted]",
+    )
+    .replaceAll("\u0000", " ")
+    .trim();
 }
 
 function truncateToTokenBudget(text: string, maxTokens: number): string {
@@ -211,7 +174,6 @@ function isPayloadHeavy(text: string): boolean {
   );
 }
 
-/** Build a text-only user message for a replacement history. */
 export function userMessage(text: string): PiMessage {
   return {
     role: "user",
@@ -242,19 +204,10 @@ function isTurnContextText(text: string | undefined): text is string {
   return text !== undefined && startsWithTag(text, [TURN_CONTEXT_TAG]);
 }
 
-/**
- * Remove the sections that only the Turn that received them can use. The
- * summary holds the plugin state that must survive.
- */
 function withoutRequestContext(text: string): string {
   return stripTags(text, Object.values(REQUEST_CONTEXT_SECTION_TAG));
 }
 
-/**
- * Remove the copies of capability sections that the Turn context of older
- * Turns held. Later system messages hold them now, and compaction folds
- * those.
- */
 function withoutCapabilitySections(content: unknown[]): unknown[] {
   return content.map((part) => {
     const text = textPart(part);
@@ -267,7 +220,6 @@ function withoutCapabilitySections(content: unknown[]): unknown[] {
   });
 }
 
-/** Find the latest session context and keep only its session sections. */
 function latestSessionContext(messages: PiMessage[]): PiMessage | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
@@ -361,14 +313,6 @@ function runtimeContextMessage(
   return toRuntimeContextMessage(effectiveRuntimeContext(messages), timestamp);
 }
 
-/**
- * Build the runtime context that the current Turn can use after an in-turn
- * replacement.
- *
- * Request context, such as plugin context and disabled tools, is true only for
- * the Turn that received it. From earlier Turns, keep only the latest session
- * context and AGENTS.md instructions.
- */
 function turnRuntimeContextMessage(
   messages: PiMessage[],
   isTurnMessage:
@@ -399,11 +343,6 @@ function turnRuntimeContextMessage(
   );
 }
 
-/**
- * Build the runtime context of summarized history that the kept history
- * does not carry: the latest session context and the AGENTS.md instructions.
- * Request context of earlier Turns is left out.
- */
 export function summarizedRuntimeContextMessage(
   summarized: PiMessage[],
   kept: PiMessage[],
@@ -428,10 +367,6 @@ interface RetainedUserMessage {
   sourceIndex: number;
 }
 
-/**
- * Build retained user messages for a compacted Pi replacement history. Each
- * entry keeps the index of its source message.
- */
 export function selectRetainedUserMessageEntries(
   messages: PiMessage[],
   maxTokens = RETAINED_USER_MESSAGE_TOKENS,
@@ -444,7 +379,6 @@ export function selectRetainedUserMessageEntries(
     sourceIndex >= 0;
     sourceIndex -= 1
   ) {
-    // Check the pair in place: alone, a context message looks like an ask.
     if (isStandaloneRuntimeContextMessage(messages, sourceIndex)) {
       continue;
     }
@@ -480,7 +414,6 @@ export function selectRetainedUserMessageEntries(
   return selected.reverse();
 }
 
-/** Build retained user messages for a compacted Pi replacement history. */
 export function selectRetainedUserMessages(
   messages: PiMessage[],
   maxTokens = RETAINED_USER_MESSAGE_TOKENS,
@@ -490,7 +423,6 @@ export function selectRetainedUserMessages(
   );
 }
 
-/** Match a message across a durable commit, which can reorder JSON keys. */
 function retainedMessageKey(message: PiMessage): string {
   const { role, timestamp } = message as {
     role?: unknown;
@@ -499,10 +431,6 @@ function retainedMessageKey(message: PiMessage): string {
   return `${String(role)}:${String(timestamp)}:${messageText(message)}`;
 }
 
-/**
- * Load recent user messages from committed history. Each one keeps its
- * original author and source event.
- */
 async function loadRetainedUserMessages(
   args: ActiveContextCompactionArgs,
   pendingMessages: PiMessage[],
@@ -510,9 +438,6 @@ async function loadRetainedUserMessages(
   const projection = await loadThreadProjection(args.app, {
     conversationId: args.conversationId,
   });
-  // The Turn can commit its context and new instruction before compaction.
-  // They follow the summary, so leave them and everything after them out of
-  // the selection.
   const pendingKeys = new Set(pendingMessages.map(retainedMessageKey));
   let pendingStart = projection.messages.findIndex((message) =>
     pendingKeys.has(retainedMessageKey(message)),
@@ -545,12 +470,6 @@ async function loadRetainedUserMessages(
 const COMPACTION_READ_BACK_NOTE =
   "The summary replaced earlier messages and tool results and leaves out most of their details. Before you call a detail unknown or ask for it, search for it with a searchConversationEvents query, then read the full text with readConversationEvent.";
 
-/**
- * Keep generated text inside the existing evidence-only prompt boundary. The
- * last line says where replaced detail stays readable: without it, the model
- * often decides a detail from a compacted tool result is gone, and asks the
- * person for it.
- */
 export function renderCompactionSummary(summary: string): string {
   return [
     COMPACTION_SUMMARY_PREFIX,
@@ -599,7 +518,6 @@ function loadCompactionSource(
   return { reason: "missing_context" };
 }
 
-/** Estimates history, pending and appended messages, and request overhead. */
 export function estimateSourceTokens(
   args: Pick<
     ActiveContextCompactionArgs,
@@ -619,14 +537,6 @@ export function estimateSourceTokens(
   );
 }
 
-/**
- * Replace oversized active history at Pi's next-turn boundary before another
- * provider request can observe it.
- *
- * `summarize` gets the history without pending messages. When it fails, the
- * history stays as it is, unless the history is at the input limit. `write`
- * commits the replacement.
- */
 export async function compactActiveContextIfNeeded(
   args: ActiveContextCompactionArgs,
   summarize: (
@@ -666,10 +576,6 @@ export async function compactActiveContextIfNeeded(
   });
 }
 
-/**
- * Summarize the history and build its replacement, or say why not. It
- * writes nothing.
- */
 async function planActiveCompaction(
   args: ActiveContextCompactionArgs,
   summarize: (
@@ -685,11 +591,6 @@ async function planActiveCompaction(
     args.mode === "blocking" && pendingMessages.length > 0;
   const triggerTokens = calculateContextCompactionTriggerTokens(budget);
   const inputLimitTokens = calculateContextInputLimitTokens(budget);
-  // `app.compaction.skip_reason`. `over_target`: the kept context is above
-  // the target without a summary. `last_over_threshold`: the first model call
-  // after the latest full compaction was above the threshold.
-  // `over_input_limit`: the kept context is at the input limit, so no summary
-  // fits. The first two compact again at the input limit.
   const skip = (
     reason: "last_over_threshold" | "over_input_limit" | "over_target",
   ) => {
@@ -704,9 +605,6 @@ async function planActiveCompaction(
       reason: reason === "over_input_limit" ? reason : "over_target",
     } as const;
   };
-  // A summary replaces only agent history. When the kept context alone stays
-  // over the threshold, another summary cannot get under it, and the next
-  // model call would compact again. Then compact only at the input limit.
   const belowInputLimit = source.estimatedTokens < inputLimitTokens;
   const measuredTokens = measuredReplacementTokens(source.messages);
   if (
@@ -736,8 +634,6 @@ async function planActiveCompaction(
     ? [{ message: contextMessage, provenance: contextProvenance }]
     : [];
   const instructionEntries = retainedInstruction ? [retainedInstruction] : [];
-  // At Turn start, earlier asks and the summary come first, then the new
-  // Turn's context and instruction, as they would after a normal Turn.
   const retainedUserMessages = retainUserMessages
     ? await loadRetainedUserMessages(args, pending)
     : [];
@@ -763,8 +659,6 @@ async function planActiveCompaction(
   ) {
     return skip("over_target");
   }
-  // When the kept context alone is at the input limit, no summary can fit.
-  // The model request still runs: the provider decides if it fits.
   if (keptTokens >= inputLimitTokens) {
     return skip("over_input_limit");
   }
@@ -801,10 +695,6 @@ async function planActiveCompaction(
     ),
     provenance: contextProvenance,
   };
-  // The current system state directly follows the summary of the history
-  // that held it. A system message must follow a user message. With no
-  // assistant message before it, the request folds it into the system
-  // prompt.
   const replacement: Array<{
     message: PiMessage;
     provenance: ThreadMessageProvenance;

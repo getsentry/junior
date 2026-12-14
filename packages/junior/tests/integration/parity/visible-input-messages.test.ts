@@ -1,5 +1,3 @@
-// The visible message that each input kind stores for main's readers, such
-// as the dashboard and the next Turn's thread context, on each engine.
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { isEventMessage } from "@/api/schema";
@@ -33,12 +31,8 @@ type Kind =
   | "watch event"
   | "automation";
 
-// Who writes each kind's message in main's row: a person's Identity, the
-// system Identity, or none.
 type Writer = "person" | "system" | "none";
 
-// What main stores for each input kind: the row's writer, its meta keys and
-// the author in its meta.
 const MAIN_MESSAGES: Record<
   Kind,
   { writer: Writer; keys: string[]; author: Record<string, unknown> }
@@ -122,7 +116,6 @@ const MAIN_MESSAGES: Record<
   },
 };
 
-// The input kind of a stored user message, by its Conversation and text.
 function kindOf(conversationId: string, text: string): Kind {
   if (conversationId.startsWith("agent-dispatch:")) return "automation";
   if (conversationId.startsWith("local:web:")) return "web";
@@ -138,8 +131,6 @@ function writerOf(actorIdentityId: string | null): Writer {
   return actorIdentityId === SYSTEM_IDENTITY_ID ? "system" : "person";
 }
 
-// The stored user messages of every Conversation: each one's kind, writer,
-// meta keys and author.
 async function storedMessages() {
   const rows = await testApp()
     .sql.db()
@@ -180,8 +171,6 @@ describe.each(ENGINES)(
   (engine) => {
     describe("intake:visible-message-shape", () => {
       it("stores each input kind's visible message with main's meta and author", async () => {
-        // Main reads a child's message and a result that arrive together
-        // as one Message, so the message comes from a later child.
         const { fixture, run } = await delegate(
           engine,
           calls(startAgent({ task: "TASK-DONE." })),

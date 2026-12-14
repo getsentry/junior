@@ -68,9 +68,6 @@ type PersistedThreadEvent = {
   createdAtMs: number;
 };
 
-// Main's model history also reads completed sign-ins
-// (`projectThreadEvents`), so a fork reads its source's too, and the
-// fork's prompt starts with the source's cached prefix.
 const MODEL_HOST_EVENT_TYPES = ["authorization_completed"] as const;
 
 const messageHistoryEventTypes = [
@@ -79,26 +76,11 @@ const messageHistoryEventTypes = [
   "message_handled",
 ] as const;
 
-/**
- * True when a Turn input message is addressed to Junior, which joins its
- * author again (contract: `threads/participation.ts`). A Slack
- * message in a subscribed thread that does not mention Junior is marked
- * `explicitMention: false`. Other Sources, such as the dashboard and Slack
- * mentions and DMs, always address Junior.
- */
 function eventAddressesJunior(data: ThreadEventData): boolean {
   return data.type === "message" && data.meta?.["explicitMention"] !== false;
 }
 
-/**
- * Whether one event should restore an archived conversation to the feed.
- *
- * Archive hides finished noise until a human comes back. Events,
- * turn lifecycle, compaction, and other system writes may still refresh
- * activity clocks, but they must not unarchive on their own.
- */
 function eventUnarchivesThread(data: ThreadEventData): boolean {
-  // message_updated is hydration/delivery on an existing row, not a new human.
   if (data.type !== "message") {
     return false;
   }
@@ -120,10 +102,6 @@ function eventUnarchivesThread(data: ThreadEventData): boolean {
   return true;
 }
 
-/**
- * Encode event data as a row payload: core's types with core's encoding, the
- * host's types as they are.
- */
 export function encodeEventPayload(data: ThreadEventData): {
   schemaVersion: number;
   payload: Record<string, unknown>;
@@ -133,7 +111,6 @@ export function encodeEventPayload(data: ThreadEventData): {
   return { schemaVersion: 1, payload };
 }
 
-/** Validate and encode one event as a row for shared event storage. */
 function rowFromEvent(
   event: PersistedThreadEvent,
   actorIdentityId?: string,
@@ -151,7 +128,6 @@ function rowFromEvent(
   };
 }
 
-/** Read a Conversation's stored event rows as they are, in seq order. */
 export async function readThreadEventRows(
   db: JuniorDatabase,
   conversationId: string,
@@ -163,7 +139,6 @@ export async function readThreadEventRows(
     .orderBy(asc(juniorThreadEvents.seq));
 }
 
-/** Parse one physical event row into the storage-compatible domain envelope. */
 export function eventFromRow(row: ThreadEventRow): ThreadEvent {
   const payload =
     row.actorIdentityId &&
@@ -187,7 +162,6 @@ export function eventFromRow(row: ThreadEventRow): ThreadEvent {
   });
 }
 
-/** Decode the summary row that defines a readable message-history suffix. */
 function messagesSummarizedEventFromRow(
   row: ThreadEventRow,
 ): MessagesSummarizedEvent {
@@ -202,7 +176,6 @@ function messagesSummarizedEventFromRow(
 
 class SqlThreadEventStore implements ThreadEventStore {
   private readonly executor: JuniorSqlDatabase;
-  /** The state whose identity cache Identity writes clear. */
   private readonly app: { state: StateAdapter };
 
   constructor(executor: JuniorSqlDatabase, state: StateAdapter) {
@@ -279,8 +252,6 @@ class SqlThreadEventStore implements ThreadEventStore {
         }
       }
       /* oxlint-enable no-await-in-loop */
-      // A retry of events that are stored already sets no status. Only a
-      // Turn's end passes a status, and it appends one event.
       const status =
         options.status ??
         pending
@@ -297,12 +268,6 @@ class SqlThreadEventStore implements ThreadEventStore {
     });
   }
 
-  /**
-   * Add the authors of Turn input messages to the conversation. Only people
-   * who start a Turn join it. Thread context, such as backfilled
-   * or skipped messages, and Event Messages keep their author without
-   * membership.
-   */
   private async recordTurnInputParticipants(
     conversationId: string,
     inputMessageIds: readonly string[],
@@ -320,9 +285,6 @@ class SqlThreadEventStore implements ThreadEventStore {
           ]),
         ),
       );
-    // A person who restores an archived root also joins again, so a
-    // restored root is never left in no feed (contract:
-    // `threads/participation.ts`).
     const rootArchived = await rootThreadIsArchived(
       this.executor,
       conversationId,
@@ -332,12 +294,8 @@ class SqlThreadEventStore implements ThreadEventStore {
     for (const row of rows) {
       const { data } = eventFromRow(row);
       if (!row.actorIdentityId || data.type !== "message") continue;
-      // An Event author writes its Message for attribution only. They did
-      // not address this Conversation, so they do not join it.
       if (data.meta?.["eventType"]) continue;
       const unarchives = eventUnarchivesThread(data);
-      // Only a Participant restores an archive, as only one may Unarchive.
-      // A Slack Message adds its author first. A web Message does not.
       const isParticipant = await recordThreadParticipant(this.executor, {
         actorIdentityId: row.actorIdentityId,
         conversationId,
@@ -348,7 +306,6 @@ class SqlThreadEventStore implements ThreadEventStore {
       restores ||= isParticipant && unarchives;
     }
     /* oxlint-enable no-await-in-loop */
-    // Archive is shared, so any person's message restores it for everyone.
     if (restores) {
       await restoreArchivedPath(this.executor.db(), conversationId);
     }
@@ -363,8 +320,6 @@ class SqlThreadEventStore implements ThreadEventStore {
     return withThreadEventLock(this.executor, conversationId, async () => {
       const cursor = await readEventCursor(this.executor, conversationId);
       const currentHistoryVersion = cursor.historyVersion;
-      // Checked under the event lock so a concurrent replacement or a newer
-      // compaction cannot slip in between the check and the write.
       if (
         options.expectedHistoryVersion !== undefined &&
         options.expectedHistoryVersion !== currentHistoryVersion
@@ -397,7 +352,6 @@ class SqlThreadEventStore implements ThreadEventStore {
 
   async loadCurrentHistory(conversationId: string): Promise<ThreadEvent[]> {
     const db = this.executor.db();
-    // One statement: the current version and its events come from one snapshot.
     const currentHistoryVersion = db
       .select({
         historyVersion: sql<number>`max(${juniorThreadEvents.historyVersion})`,
@@ -470,8 +424,6 @@ class SqlThreadEventStore implements ThreadEventStore {
           eq(juniorThreadEvents.seq, seq),
         ),
       );
-    // One statement. The range always includes the boundary row, so no rows
-    // means the boundary does not exist.
     const rows = await db
       .select()
       .from(juniorThreadEvents)
@@ -619,8 +571,6 @@ class SqlThreadEventStore implements ThreadEventStore {
     types: readonly KnownThreadEventType[],
   ): Promise<ThreadEvent[]> {
     const db = this.executor.db();
-    // One statement, as in `loadCurrentHistory`. Older versions stay out of
-    // the read, so its cost does not grow with every compaction.
     const currentHistoryVersion = db
       .select({
         historyVersion: sql<number>`max(${juniorThreadEvents.historyVersion})`,
@@ -671,7 +621,6 @@ class SqlThreadEventStore implements ThreadEventStore {
       typeFilter,
     );
 
-    // Default to the newest matching page so debug callers start near recent activity.
     const newestFirst = query.afterSeq === undefined;
     const rows = await this.executor
       .db()
@@ -717,7 +666,6 @@ class SqlThreadEventStore implements ThreadEventStore {
     return { events, hasOlder, hasNewer };
   }
 
-  /** Return whether any matching event exists inside the exclusive seq window. */
   private async hasMatchingEvent(args: {
     afterSeq?: number;
     beforeSeq?: number;
@@ -752,7 +700,6 @@ class SqlThreadEventStore implements ThreadEventStore {
   }
 }
 
-/** Create a SQL-backed canonical conversation event store. */
 export function createSqlThreadEventStore(
   executor: JuniorSqlDatabase,
   state: StateAdapter,

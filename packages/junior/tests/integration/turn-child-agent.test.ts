@@ -1,8 +1,3 @@
-// Messages between agents on the core Turn engine. Placement drops a parent
-// message that does not come from the Conversation's stored parent, as
-// main's sender check does, and a child's message to its parent runs as the
-// child Turn's Actor. tests/integration/parity/agent-teams.test.ts covers
-// what both engines do.
 import { eq } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -78,7 +73,6 @@ describe("a child's message to its parent on core", () => {
     });
     expect(message?.payload["actor"]).toEqual(person?.payload["actor"]);
     expect(message?.actorIdentityId).toBe(person?.actorIdentityId);
-    // One Turn per author, never with Watch Events.
     expect(message?.groupKey).toMatch(
       new RegExp(`^${person?.actorIdentityId}:event:agent-invocation:slack:`),
     );

@@ -12,19 +12,11 @@ import {
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import type { ThreadState } from "@/chat/state/thread";
 
-/** Facts returned after provider Delivery. */
 export type DeliveryResult = {
   providerMessageId?: string;
   providerConversationBindings?: ProviderThreadReference[];
 };
 
-/**
- * Deliver one Message through the provider that owns its Location.
- *
- * TODO(dcramer): Delete DeliveryResult and DeliverMessage after the core Turn
- * lifecycle stores completed assistant Messages and the mailbox worker can
- * accept provider Delivery directly.
- */
 export type DeliverMessage = (input: {
   cards?: MessageCard[];
   conversationId: string;
@@ -32,11 +24,9 @@ export type DeliverMessage = (input: {
   text: string;
 }) => Promise<DeliveryResult>;
 
-/** Store one assistant Message and its Agent history. */
 export async function commitAssistantMessage(
   app: Pick<AppContext, "sql" | "state">,
   args: {
-    /** The bot name, as the author of the Message. */
     assistantName: string;
     cards?: MessageCard[];
     agentMessage?: AssistantMessage;
@@ -59,8 +49,6 @@ export async function commitAssistantMessage(
     userMessageId: args.userMessageId,
   });
   if (args.deliveryResult?.providerMessageId) {
-    // TODO(dcramer): Remove this Slack-only branch after Message update can
-    // store a provider Message ID.
     markThreadMessage(args.conversation, conversationMessageId, {
       slackTs: args.deliveryResult.providerMessageId,
     });

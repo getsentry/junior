@@ -10,10 +10,6 @@ import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
   conversationStore?: ThreadStore;
-  /**
-   * How many levels of child agents can start their own child agents, from
-   * `limits.maxAgentDepth`. 0 lets only the root start them.
-   */
   maxAgentDepth: number;
   state?: StateAdapter;
 } & (
@@ -24,10 +20,6 @@ type SpawnOptions = {
   | { queue?: undefined; turnInbox: ChildTurnInbox }
 );
 
-/**
- * Count the parents of the Conversation that starts a child agent. A chain
- * that does not end at a root, such as a cycle, cannot start one.
- */
 async function assertCanStartChildAgent(
   app: Pick<AppContext, "sql">,
   conversationId: string,
@@ -44,10 +36,6 @@ async function assertCanStartChildAgent(
   }
 }
 
-/**
- * Bind a Run's Actor and credentials to new child agents. A core Turn binds
- * the same facts of its requester.
- */
 export function bindSpawnAgent(
   app: Pick<
     AppContext,

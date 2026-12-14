@@ -1,7 +1,3 @@
-// Core owns host-level route ordering for Junior. ACP and MCP mount before
-// plugin routes, and plugin routes mount before the dashboard (see
-// dashboard-routes).
-
 import { Hono, type Context } from "hono";
 import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
@@ -163,79 +159,27 @@ export type { JuniorDashboardOptions } from "./dashboard-routes";
 export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
-  /**
-   * Embed the searchable events of a Conversation after each completed Turn,
-   * so `searchConversationEvents` also matches its history by meaning. This
-   * costs one embedding call per 32 new events. Disabled by default. Word
-   * search works without it.
-   */
   eventEmbeddings?: { enabled?: boolean };
-  /**
-   * Domains that may use Junior. Slack checks the email domain of the
-   * author's Slack profile. Dashboard Google sign-in checks the `hd` claim of
-   * the Google Workspace account. Defaults to `JUNIOR_ALLOWED_DOMAINS`.
-   * Recommended. Dashboard auth requires at least one. Empty lets every
-   * Slack workspace member use Junior.
-   */
   allowedDomains?: string[];
-  /**
-   * The `juniorNitro()` build of this app. Defaults to the build that bundles
-   * this server. With no build, such as in `nitro dev`, each Turn builds its
-   * system prompt from the plugins and the app files.
-   */
   build?: JuniorBuild;
-  /** Authenticated dashboard mounted by core when configured. */
   dashboard?: JuniorDashboardOptions;
-  /**
-   * Opt into unstable product features. Experimental keys may change or be
-   * removed without a stable migration path; leave unset in production unless
-   * you are deliberately dogfooding a pre-stable surface.
-   */
   experimental?: ExperimentalFeaturesConfig;
-  /** Turn and conversation limits. Unset limits keep their defaults. */
   limits?: RuntimeLimits;
-  /** Long-term Memory settings. Memory is always on. */
   memory?: MemoryOptions;
-  /** Slack-specific overrides applied after env parsing. */
   slack?: {
-    /** Slack emoji shown while Junior is processing. Defaults to `eyes`. */
     processingReactionEmoji?: string;
-    /** Slack emoji shown after a turn completes. Defaults to `white_check_mark`. */
     completedReactionEmoji?: string;
-    /**
-     * Slack user IDs of bots that may start a Turn from a mention or DM. Bots
-     * have no profile email, so `allowedDomains` blocks them otherwise.
-     */
     allowedBotUserIds?: string[];
-    /**
-     * Join each public channel created after this is on. Existing channels
-     * are not joined. The Slack app must subscribe to `channel_created`.
-     * Defaults to `false`.
-     */
     autoJoinNewChannels?: boolean;
   };
-  /** Install-wide provider defaults. Unregistered `provider.key` entries warn at startup. */
   configDefaults?: Record<string, unknown>;
-  /** Build the conversation worker's queue wiring from this app's context. */
   conversationWork?: (context: AppContext) => ThreadWorkCallbackOptions;
-  /**
-   * Replace the Vercel Queue transport for conversation work, for example
-   * with an in-process queue. `consume` runs one message through this app's
-   * worker. Every app route and worker sends to the returned queue.
-   */
   conversationWorkQueue?: (
     consume: (
       message: ThreadQueueMessage,
       delivery: { messageId: string },
     ) => Promise<void>,
   ) => ThreadWorkQueue;
-  /**
-   * Replace the Vercel Queue transport for plugin tasks, for example with an
-   * in-process queue. `consume` runs one task through this app's task runner.
-   * Completed Slack turns send their plugin tasks to the returned queue.
-   * Mailbox turns, such as web turns, run their plugin tasks in the worker
-   * and do not use this queue.
-   */
   pluginTaskQueue?: (
     consume: (
       message: PluginTaskQueueMessage,
@@ -247,54 +191,23 @@ export interface JuniorAppOptions extends BotModelConfig {
       options?: PluginTaskSendOptions,
     ): Promise<void>;
   };
-  /**
-   * Replace the Vercel Queue transport for background compaction jobs, for
-   * example with an in-process queue. `consume` runs one job.
-   */
   backgroundCompactionQueue?: (
     consume: (message: BackgroundCompactionMessage) => Promise<void>,
   ) => BackgroundCompactionQueue;
-  /** Direct plugin set override. Usually omitted when `juniorNitro()` uses a plugin module. */
   plugins?: JuniorPluginSet;
-  /**
-   * Directories of the app content. The built-in skills load before
-   * `skillRoots`. Defaults to the app in the working directory: its `app/`
-   * directory, with `skills/` and `plugins/` in it.
-   */
   paths?: JuniorAppPaths;
-  /** Vercel Queues settings. */
   queue?: {
-    /**
-     * Vercel Queues API base URL, such as `http://127.0.0.1:3100`, for a local
-     * queue server in development or tests. Defaults to `JUNIOR_QUEUE_API_URL`.
-     */
     apiUrl?: string | undefined;
   };
-  /** Sandbox execution options. */
   sandbox?: {
-    /**
-     * Run sandboxes on this provider instead of the one that
-     * `JUNIOR_SANDBOX_PROVIDER` selects, such as a local one in tests.
-     */
     provider?: SandboxProvider | undefined;
-    /**
-     * vCPUs of each sandbox. Each vCPU adds 2 GB of memory. A Workspace vCPU
-     * count wins over it, and it wins over `SANDBOX_VCPUS`.
-     */
     vcpus?: number | undefined;
-    /**
-     * Egress domains allowed to carry Sentry trace propagation headers.
-     * Entries may be exact domains or leading wildcard domains such as
-     * `*.sentry.io`; wildcard entries match subdomains, not the apex domain.
-     */
     egressTracePropagationDomains?: string[] | undefined;
   };
-  /** The engine that runs Turns. Defaults to `JUNIOR_TURN_ENGINE`. */
   turnEngine?: "main" | "core" | undefined;
   waitUntil?: WaitUntilFn;
 }
 
-/** Build a `WaitUntilFn`, preferring Vercel's lifetime extension when available. */
 async function defaultWaitUntil(): Promise<WaitUntilFn> {
   try {
     const { waitUntil } = await import("@vercel/functions");
@@ -303,7 +216,6 @@ async function defaultWaitUntil(): Promise<WaitUntilFn> {
       waitUntil(promise);
     };
   } catch {
-    // Outside Vercel (e.g. local dev via node-server), fire-and-forget.
     return (task) => {
       const promise = typeof task === "function" ? task() : task;
       promise.catch(console.error);
@@ -311,7 +223,6 @@ async function defaultWaitUntil(): Promise<WaitUntilFn> {
   }
 }
 
-/** Config values that createApp options and the build set over env. */
 function appConfigInput(
   options: JuniorAppOptions | undefined,
   build: JuniorBuild | undefined,
@@ -376,7 +287,6 @@ function warnUnregisteredConfigDefaults(
   }
 }
 
-/** Mount HTTP handlers before core routes claim those paths. */
 function mountRoutes(app: Hono, routes: HostRouteRegistration[]): void {
   for (const route of routes) {
     const handler = (c: Context) => route.handler(c.req.raw);
@@ -396,21 +306,14 @@ function mountRoutes(app: Hono, routes: HostRouteRegistration[]): void {
   }
 }
 
-/** A Junior app: its routes, and the app context that it owns. */
 export interface JuniorApp {
   app: Hono;
-  /**
-   * The app services. `context.close()` releases them and puts back the
-   * context that the app replaced.
-   */
   context: AppContext;
 }
 
-/** Create a Hono app with all Junior routes, and the app context it uses. */
 export async function createApp(
   options?: JuniorAppOptions,
 ): Promise<JuniorApp> {
-  // The build puts the bot name in the system prompt, so only the build sets it.
   if (options && "botName" in options) {
     throw new Error(
       "createApp({ botName }) was removed; set botName in juniorNitro() instead",
@@ -432,8 +335,6 @@ export async function createApp(
     hasConfiguredPluginCatalog(pluginConfig) ||
     Boolean(configuredPlugins?.registrations.length) ||
     Boolean(Object.keys(options?.configDefaults ?? {}).length);
-  // Resolve the whole config from env and this app's options, so this app
-  // cannot inherit an earlier app's models, limits, or Slack settings.
   const config = loadConfig({
     env: process.env,
     options: appConfigInput(options, build),
@@ -452,7 +353,6 @@ export async function createApp(
       : createSandboxProvider,
   });
   try {
-    // Fail at startup on a bad database config, not on the first request.
     context.sql.db();
     return await mountApp({
       configuredPlugins,
@@ -464,7 +364,6 @@ export async function createApp(
       shouldValidatePluginCatalog,
     });
   } catch (error) {
-    // Startup failed before any request, so nothing waits on the close.
     void context.close().catch(() => undefined);
     throw error;
   }
@@ -480,8 +379,6 @@ interface AppMount {
   shouldValidatePluginCatalog: boolean;
 }
 
-// Build the routes of an app over its context. A throw here makes createApp
-// close the context.
 async function mountApp({
   build,
   configuredPlugins,
@@ -503,7 +400,6 @@ async function mountApp({
       options?.sandbox?.egressTracePropagationDomains,
     );
   warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
-  // One domain list for Slack authors and dashboard sign-ins.
   assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
   const allowedDomains = context.config.trust.allowedDomains;
   if (allowedDomains.length === 0) {
@@ -512,8 +408,6 @@ async function mountApp({
         "allowedDomains is empty, so any Slack workspace member can use the bot",
     });
   }
-  // One entry point for plugin routes and heartbeats, so both use the
-  // same rules for who counts as a person.
   const dispatchForIdentity = createIdentityDispatcher(context, {
     conversationWorkQueue: () => conversationWorkQueue,
   });
@@ -541,14 +435,12 @@ async function mountApp({
     app: context,
     dispatchForIdentity,
     events,
-    // The queue is chosen below, before any route runs.
     sendPluginTask: (message, options) => sendPluginTask(message, options),
     showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
     pluginApiRoutes = getPluginApiRoutes(context);
-    // Fail at load when two link types claim the same URLs.
     readObjectLinkTypes(context, plugins);
   }
 
@@ -585,8 +477,6 @@ async function mountApp({
     app: context,
     attachmentStorage,
     backgroundCompactionQueue,
-    // Compat: a Run's agent inputs go to the intake of their target's
-    // engine.
     bindMessageAgent: (request) =>
       compat__messageOnTargetEngine(context, request.conversationId, {
         core: bindMessageAgent(context, request, {
@@ -641,7 +531,6 @@ async function mountApp({
         state: StateAdapter;
       }
     | undefined;
-  /** Create ACP state and Conversation bindings only after the first ACP request. */
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
     const work = getConversationWorkOptions();
@@ -686,8 +575,6 @@ async function mountApp({
     method: ["GET", "POST"],
     path: MCP_CONSENT_PATH,
   };
-  // Artifact hosts sign in through the dashboard at the public base URL, so
-  // they need both, and that host must not look like an artifact host.
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -734,7 +621,6 @@ async function mountApp({
     dashboard,
     routes: pluginRoutes,
   });
-  // The Google sign-in session of the dashboard.
   const signInAuth: SignInAuth | undefined = signInConfig
     ? createSignInAuth(context, signInConfig)
     : undefined;
@@ -755,8 +641,6 @@ async function mountApp({
   });
   app.use("*", refuseUnhookedUpgrades);
 
-  // Artifact hosts are whole hostnames, so they are answered here, ahead of
-  // every other route, and never reach the API or the dashboard.
   if (artifactsDomain && artifactsBaseUrl) {
     const dashboardOrigin = new URL(artifactsBaseUrl).origin;
     app.use("*", async function artifactHost(c, next) {
@@ -818,7 +702,6 @@ async function mountApp({
       auth: signInAuth,
       authenticatedRoutes,
       conversationWorkQueue,
-      // Keep dashboard redirects on the origin of the sign-in callback.
       dashboard:
         dashboard && signInConfig
           ? { ...dashboard, baseURL: signInConfig.baseURL }
@@ -840,8 +723,6 @@ async function mountApp({
     );
   }
 
-  // MCP callback must be registered before the generic OAuth callback
-  // because Hono matches routes top-down and `:provider` would swallow `mcp/`.
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
     return mcpOauthCallbackGET(
       context,
@@ -964,8 +845,6 @@ async function mountApp({
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        // As main's recovery (chat/task-execution/heartbeat.ts), the
-        // conversation work kill switch stops the Turn sweep.
         if (context.config.conversationWorkEnabled) {
           await sweepTurns(engineCtx);
         } else {

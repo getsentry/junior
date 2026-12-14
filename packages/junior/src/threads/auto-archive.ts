@@ -1,9 +1,3 @@
-/**
- * Auto-archive archives a conversation when its work is done, for users who
- * turn it on. Archive applies to everyone, so one user's run archives the
- * root for every participant. A new human message restores it, and a manual
- * restore turns auto-archive off for that conversation and that user.
- */
 import type { User } from "@sentry/junior-plugin-api";
 import { threadIsActiveSql } from "@/threads/sql/status";
 import {
@@ -49,14 +43,8 @@ import { subqueries } from "@/db/subqueries";
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Participant rows checked per page. A run reads pages until none remain. */
 const AUTO_ARCHIVE_PAGE_SIZE = 500;
 
-/**
- * One archive run for one user. A scheduled run needs the user's effective
- * auto-archive choice and waits the grace period. A manual run skips only
- * conversations where the user turned auto-archive off.
- */
 type ArchiveRun = {
   graceHours: number;
   kind: "manual" | "scheduled";
@@ -74,13 +62,6 @@ function runCutoff(run: ArchiveRun): Date {
   return new Date(run.now.getTime() - run.graceHours * HOUR_MS);
 }
 
-/**
- * True when the participant row's root and every child conversation are idle
- * and had no activity after the cutoff. Child activity does not move the
- * root's `lastActivityAt`, so the whole tree is checked. A stopped
- * conversation counts from its stop: held input still saves Messages, which
- * would keep it from ever being quiet.
- */
 function treeIsQuiet(run: ArchiveRun) {
   const active = subqueries
     .select({ conversationId: juniorThreads.conversationId })
@@ -110,12 +91,6 @@ function treeIsQuiet(run: ArchiveRun) {
   return sql`not exists (${active})`;
 }
 
-/**
- * True when nothing in the participant row's tree needs a person: no
- * `needs_input` or `failed` status and no open To-do assigned to a person.
- * Archive applies to everyone, so input that waits on anyone keeps the tree.
- * An archived child counts for nothing, as in the tree state.
- */
 function treeNeedsNoOne() {
   const assignedToPerson = subqueries
     .select({ id: juniorTodos.id })
@@ -154,12 +129,6 @@ function treeNeedsNoOne() {
   return sql`not exists (${needing})`;
 }
 
-/**
- * True when no joined Participant of the row's root pinned it or turned
- * auto-archive off for it. Archive applies to everyone, so one person's run
- * must not undo another person's pin or manual restore. A person who left
- * no longer keeps it.
- */
 function noParticipantKeepsRoot() {
   const keeper = alias(juniorThreadParticipants, "keeping_participant");
   const keeping = subqueries
@@ -178,11 +147,6 @@ function noParticipantKeepsRoot() {
   return sql`not exists (${keeping})`;
 }
 
-/**
- * True when the participant row's root is not archived and is not a Space's
- * root. The Space's root is its home, not a feed row, so it is never
- * archived.
- */
 function rootIsArchivable() {
   const root = alias(juniorThreads, "archive_root");
   const eligible = subqueries
@@ -198,22 +162,12 @@ function rootIsArchivable() {
   return sql`exists (${eligible})`;
 }
 
-/**
- * Conditions that a participant row must meet when it is selected and again
- * when it is archived, so new activity, a new run, a new Inbox item, or a
- * changed setting wins over a stale read.
- */
 function archivableRow(run: ArchiveRun) {
   return and(
     eq(juniorThreadParticipants.userId, run.userId),
-    // A person who left gave the conversation to the others.
     isNull(juniorThreadParticipants.leftAt),
     rootIsArchivable(),
-    // A pin keeps the conversation in the feed on purpose.
     noParticipantKeepsRoot(),
-    // The user's own message or a root activity snapshot sets
-    // `lastMessageAt`. A later value means the tree had activity after the
-    // cutoff, so this cheap indexed check removes most rows first.
     lte(juniorThreadParticipants.lastMessageAt, runCutoff(run)),
     runOptsIn(run),
     run.kind === "scheduled"
@@ -224,15 +178,8 @@ function archivableRow(run: ArchiveRun) {
   );
 }
 
-/** Keyset position in the user's rows, ordered by last message. */
 type CandidateCursor = { lastMessageAt: string; rootConversationId: string };
 
-/**
- * One page of the user's participant rows on unarchived roots that may be
- * done. Pages follow `junior_conversation_participants_user_activity_idx`, so
- * a run reads only rows older than the cutoff. Archive writes during the run
- * do not move `lastMessageAt`, so they do not skip rows.
- */
 async function selectCandidateRoots(
   db: JuniorDatabase,
   run: ArchiveRun,
@@ -240,7 +187,6 @@ async function selectCandidateRoots(
 ) {
   return await db
     .select({
-      // Text keeps the full timestamp precision for the next page.
       lastMessageAt: sql<string>`${juniorThreadParticipants.lastMessageAt}::text`,
       rootConversationId: juniorThreadParticipants.rootConversationId,
     })
@@ -261,10 +207,6 @@ async function selectCandidateRoots(
     .limit(AUTO_ARCHIVE_PAGE_SIZE);
 }
 
-/**
- * Keep the roots whose work is done. Work comes first, so the message
- * history read covers only roots with finished work.
- */
 async function selectDoneRoots(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
@@ -272,7 +214,6 @@ async function selectDoneRoots(
   cutoffMs: number,
 ): Promise<string[]> {
   const work = await listThreadWork(app, rootIds);
-  // A failed plugin may hide open work, so archive nothing in this page.
   if (work.failed) return [];
   const assigned = new Set(work.assignedIds);
   const unfinished = new Set(work.unfinishedIds);
@@ -301,10 +242,6 @@ async function selectDoneRoots(
   );
 }
 
-/**
- * Archive roots for everyone when they are still archivable for the run's
- * user, in one statement, and return the archived roots.
- */
 async function archiveRoots(
   db: JuniorDatabase,
   run: ArchiveRun,
@@ -332,7 +269,6 @@ async function archiveRoots(
   );
 }
 
-/** Archive every done conversation of one user and return the roots. */
 async function archiveUserDoneThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
@@ -362,10 +298,6 @@ async function archiveUserDoneThreads(
   return { archived, scanned };
 }
 
-/**
- * Users with auto-archive on by default or for at least one unarchived
- * conversation. Most users never turn it on, so the sweep reads only these.
- */
 async function selectAutoArchiveUsers(db: JuniorDatabase) {
   const optedInConversation = subqueries
     .select({ userId: juniorThreadParticipants.userId })
@@ -392,10 +324,6 @@ async function selectAutoArchiveUsers(db: JuniorDatabase) {
     .orderBy(asc(juniorUsers.id));
 }
 
-/**
- * Run one auto-archive sweep over every user who wants it and return how
- * many participant rows it checked and how many roots it archived.
- */
 export async function runAutoArchiveSweep(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: { nowMs: number },
@@ -422,11 +350,6 @@ export async function runAutoArchiveSweep(
   return { archived, scanned };
 }
 
-/**
- * Archive all of the viewer's done conversations now. It uses the viewer's
- * grace period and skips conversations where the viewer turned auto-archive
- * off.
- */
 export async function archiveViewerDoneThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   viewer: User,
@@ -449,7 +372,6 @@ export async function archiveViewerDoneThreads(
   };
 }
 
-/** Turn auto-archive on or off for one conversation and the viewer. */
 export async function setThreadAutoArchive(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -468,7 +390,6 @@ export async function setThreadAutoArchive(
     .where(eq(juniorThreads.conversationId, rootConversationId))
     .limit(1);
   if (!root) throwApiError(404, "Conversation not found.");
-  // The detail ETag reads the auto-archive choice on each request.
   // oxlint-disable-next-line junior/touch-conversation-detail -- see above.
   await db
     .insert(juniorThreadParticipants)

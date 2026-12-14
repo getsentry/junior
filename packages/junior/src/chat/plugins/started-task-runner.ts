@@ -1,10 +1,3 @@
-/**
- * Run plugin tasks that `tasks.start` started.
- *
- * The queue message carries the payload. A failed run throws to the queue,
- * which delivers the message again after the fixed plugin task backoff. The
- * last allowed delivery logs `plugin.task.failed` and acknowledges.
- */
 import type { AppContext } from "@/app/context-types";
 import type {
   PluginRegistration,
@@ -33,11 +26,8 @@ import type { SendPluginTask } from "./task-runner";
 import { createPluginTaskStarter, startedTaskDefinition } from "./task-start";
 
 interface StartedTaskOptions {
-  /** Queue delivery of this message, when the queue reports it. */
   deliveryCount?: number | undefined;
-  /** Core event publisher, which the queue consumer of the app supplies. */
   events: AppEventPublisher;
-  /** Sends the tasks that this task starts. */
   sendPluginTask: SendPluginTask;
   showInboxItem?: ShowInboxItem | undefined;
 }
@@ -89,7 +79,6 @@ function startedTaskContext(
   };
 }
 
-/** Run one delivery of a started task. */
 export async function processStartedPluginTask(
   app: Pick<
     AppContext,
@@ -109,7 +98,6 @@ export async function processStartedPluginTask(
   const definition = startedTaskDefinition(plugin?.tasks, message.name);
   const payload = definition?.payload.safeParse(message.payload);
   if (!plugin || !definition || !payload?.success) {
-    // A retry cannot fix a missing task or a payload it cannot read.
     logException(
       new Error(
         `Plugin task "${message.plugin}.${message.name}" is not registered or cannot read its payload`,

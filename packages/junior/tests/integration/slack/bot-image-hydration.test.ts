@@ -20,8 +20,6 @@ import { resetTestEnv } from "../../fixtures/stub-env";
 const testApp = useAppContext();
 
 const listSlackThreadRepliesMock = vi.fn();
-// Inline vision summaries are the fallback when a profile model cannot read
-// images.
 const TEXT_ONLY_MODEL_ID = "alibaba/qwen3.7-max";
 const PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -119,8 +117,6 @@ describe("bot image hydration", () => {
       },
     });
 
-    // The prior visible message lives in SQL now; thread-state only carries the
-    // backfill/vision scratch that keeps this run from re-backfilling.
     const seededConversation = coerceThreadState({});
     seededConversation.messages.push({
       id: "1700000000.100",
@@ -417,8 +413,6 @@ describe("bot image hydration", () => {
       message: {} as never,
     }));
 
-    // Capture scratch before createRuntime reloads modules and forks a fresh
-    // memory adapter; seed it into the second instance below.
     const firstScratch = await firstThread.getState();
     const secondRuntime = await createRuntime(
       {

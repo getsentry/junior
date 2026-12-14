@@ -31,13 +31,11 @@ export interface ProcessThreadQueueMessageOptions {
   beforeWorkStops?: BeforeWorkStops | undefined;
   checkInIntervalMs?: number;
   conversationStore?: ThreadStore;
-  /** Slack installation lookup for work that runs after the Run ends. */
   getSlackAdapter?: () => SlackAdapter;
   nowMs?: (() => number) | undefined;
   queue?: ThreadWorkQueue;
   run(context: ThreadWorkerContext): Promise<ThreadWorkerResult>;
   softYieldAfterMs?: number | undefined;
-  /** Keep background work started by a turn, such as titles, alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
 
@@ -46,7 +44,6 @@ export interface VercelThreadWorkCallbackOptions extends ProcessThreadQueueMessa
   visibilityTimeoutSeconds?: number;
 }
 
-/** Parse the signed callback body before conversation work reaches the worker. */
 function parseThreadQueueMessage(message: unknown): ThreadQueueMessage {
   const parsed = threadQueueMessageSchema.safeParse(message);
   if (!parsed.success) {
@@ -55,7 +52,6 @@ function parseThreadQueueMessage(message: unknown): ThreadQueueMessage {
   return parsed.data;
 }
 
-/** Resolve queue visibility so redelivery waits past the host timeout boundary. */
 export function resolveThreadWorkVisibilityTimeoutSeconds(
   app: Pick<AppContext, "config">,
   functionMaxDurationSeconds = app.config.functionMaxDurationSeconds,
@@ -70,10 +66,6 @@ type QueueTelemetryMetadata = Pick<
   "createdAt" | "deliveryCount" | "messageId" | "topicName"
 >;
 
-/**
- * Sentry queue attributes for the worker span. The span always sets the
- * messaging system and destination so the inherited Slack values do not win.
- */
 function queueProcessAttributes(
   app: Pick<AppContext, "config" | "queue">,
   metadata: QueueTelemetryMetadata | undefined,
@@ -91,10 +83,6 @@ function queueProcessAttributes(
   };
 }
 
-/**
- * Process one queue payload with the generic conversation worker.
- * Pass the queue metadata to record time in queue and retries on the span.
- */
 export async function processThreadQueueMessage(
   app: Pick<
     AppContext,
@@ -142,16 +130,10 @@ export async function processThreadQueueMessage(
       queueProcessAttributes(app, metadata, options.nowMs?.() ?? Date.now()),
     );
   } finally {
-    // Turns start title work in the background. The worker owns it.
     options.waitUntil?.(settleThreadTitleWork(app, parsed.conversationId));
   }
 }
 
-/**
- * Run one queue message through the worker without a queue push callback.
- * In-process queues use this. The callback's kill switch, request deadline,
- * and permanent rejection rules apply; signature checks do not.
- */
 export async function consumeThreadQueueMessage(
   app: Pick<
     AppContext,
@@ -211,12 +193,10 @@ function threadWorkCallback(
   options: VercelThreadWorkCallbackOptions,
 ) {
   return queueCallback<ThreadQueueMessage>(app, {
-    // Conversation work stores and limits failed attempts in durable state.
     maxDeliveries: null,
     onRejected: logThreadQueueMessageRejected,
     permanentError: (error) =>
       isThreadQueueMessageRejectedError(error) ? error.reason : undefined,
-    // Kill switch must ack before sign checks so a missing secret cannot retry.
     skip: (metadata) => {
       if (app.config.conversationWorkEnabled) {
         return false;
@@ -239,7 +219,6 @@ function threadWorkCallback(
   });
 }
 
-/** Create the Vercel Queue push callback for conversation work nudges. */
 export function createVercelThreadWorkCallback(
   app: Pick<
     AppContext,

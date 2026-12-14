@@ -130,8 +130,6 @@ describe("dashboard browser Sentry", () => {
       },
       type: "feedback",
     });
-    // The reader is only in the feedback context. The sent payload has no
-    // breadcrumbs, request, or page content.
     expect(Object.keys(JSON.parse(JSON.stringify(event))).sort()).toEqual([
       "contexts",
       "environment",
@@ -181,7 +179,6 @@ describe("dashboard browser Sentry", () => {
   });
 
   it("records each compressed body size on its own fetch span", async () => {
-    // Two requests to one URL overlap, and the first one finishes last.
     const bodies = [
       gzipSync(JSON.stringify({ rows: "x".repeat(10_000) })),
       gzipSync(JSON.stringify({ rows: "y" })),
@@ -254,7 +251,6 @@ describe("dashboard browser Sentry", () => {
         response.end();
         return;
       }
-      // Answer late, after the page aborted the read.
       setTimeout(() => response.end("{}"), 50);
     });
     await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -282,8 +278,6 @@ describe("dashboard browser Sentry", () => {
       });
       abort.abort();
       await expect(aborted).rejects.toThrow();
-      // A request that fails on its own stays failed, even when the page
-      // aborts its signal after it settled.
       const late = new AbortController();
       expect(
         (

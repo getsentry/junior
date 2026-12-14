@@ -1,5 +1,3 @@
-// The work after a Turn ends, on each engine: the Conversation's title, the
-// plugin session tasks and the Conversation's metadata.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -10,7 +8,6 @@ import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
 const THREAD_TS = "1712345.000900";
 const sentry = useSentryCapture();
 
-/** The attributes of the span that wrote the Conversation title. */
 function titleSpan() {
   return sentry.spans.find(
     (span) =>
@@ -51,8 +48,6 @@ describe.each(ENGINES)(
         });
         const metadata = await fixture.conversationMetadata(conversationId);
         expect(metadata?.summary).toBeTruthy();
-        // Each step after the Turn runs once its input is written, so none
-        // is handed back to the queue to try again.
         expect(fixture.coreQueueRetries()).toBe(0);
       });
     });
@@ -120,7 +115,6 @@ describe.each(ENGINES)(
         expect(
           (await fixture.conversationMetadata(conversationId))?.title,
         ).toBe(first?.title);
-        // A public Conversation's title span records content.
         expect(titleSpan()).toMatchObject({
           "app.conversation.privacy": "public",
           "gen_ai.input.messages": expect.any(String),

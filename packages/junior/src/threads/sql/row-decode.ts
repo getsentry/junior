@@ -5,7 +5,6 @@ import type { juniorDestinations } from "@/db/schema";
 
 type DestinationRow = typeof juniorDestinations.$inferSelect;
 
-/** Read an optional SQL timestamp as epoch milliseconds. */
 export function msFromDate(
   value: Date | string | null | undefined,
 ): number | undefined {
@@ -16,7 +15,6 @@ export function msFromDate(
   return date.getTime();
 }
 
-/** Read a required SQL timestamp as epoch milliseconds. */
 export function requiredMsFromDate(value: Date | string): number {
   const ms = msFromDate(value);
   if (typeof ms !== "number" || Number.isNaN(ms)) {
@@ -25,7 +23,6 @@ export function requiredMsFromDate(value: Date | string): number {
   return ms;
 }
 
-/** Read a stored Conversation source, or undefined when it is unknown. */
 export function sourceFromValue(value: unknown): ThreadSource | undefined {
   if (
     value === "api" ||
@@ -42,7 +39,6 @@ export function sourceFromValue(value: unknown): ThreadSource | undefined {
   return undefined;
 }
 
-/** Read a stored execution status, and reject an invalid one. */
 export function executionStatusFromValue(
   value: unknown,
 ): ThreadExecutionStatus {
@@ -58,7 +54,6 @@ export function executionStatusFromValue(
   throw new Error("Conversation record execution status is invalid");
 }
 
-/** Read the Destination of a stored Destination row. */
 export function destinationFromRow(
   destination: DestinationRow | null,
 ): Destination | undefined {

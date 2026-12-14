@@ -39,7 +39,6 @@ function emptyDirectoryDay(date: string): PeopleActivityDayReport {
 
 type ActivityUnit = "day" | "hour" | "six_hour";
 
-/** Pick one series from activity rows, without the unit. */
 function activitySeries(
   rows: {
     activePeople: number;
@@ -93,14 +92,12 @@ function directoryActivitySixHours(
   });
 }
 
-/** Start of the current period of each directory range. */
 function rangeStart(nowMs: number, range: Range): Date {
   return range === 1
     ? trailingUtcHourWindow(nowMs, 24).start
     : trailingUtcDayWindow(nowMs, range).start;
 }
 
-/** Start of the prior period of each range, of equal length. */
 function rangePriorStart(nowMs: number, range: Range): Date {
   return new Date(
     rangeStart(nowMs, range).getTime() -
@@ -110,11 +107,6 @@ function rangePriorStart(nowMs: number, range: Range): Date {
 
 type SpendMetric = "cost_micro_usd" | "duration_ms";
 
-/**
- * Sum one metric of one range: the current period and, for cost, the prior
- * period. A column that does not apply to the metric is null, so the cost
- * and duration branches of `identitySpend` have the same columns.
- */
 function rangeSpendSums(nowMs: number, range: Range, metric: SpendMetric) {
   const start = rangeStart(nowMs, range);
   const sumWhere = (when: SQL | undefined) =>
@@ -137,12 +129,6 @@ function rangeSpendSums(nowMs: number, range: Range, metric: SpendMetric) {
   };
 }
 
-/**
- * Sum each identity's spend in every range in one pass over the metric
- * rows, grouped before any join. Cost and duration are separate branches,
- * so each row checks only its own metric's periods, and duration rows are
- * read only for the longest current period.
- */
 function identitySpend(db: JuniorDatabase, nowMs: number) {
   const byIdentity = (metric: SpendMetric, since: Date) =>
     db
@@ -163,7 +149,6 @@ function identitySpend(db: JuniorDatabase, nowMs: number) {
     .as("person_identity_totals");
 }
 
-/** Sum one range of a person's spend over their identities. */
 function rangeSpendColumns(spend: ReturnType<typeof identitySpend>[Range]) {
   return {
     costMicroUsd: microUsdSql(sql`sum(${spend.costMicroUsd})`),
@@ -190,16 +175,6 @@ function rangeWindow(
   };
 }
 
-/**
- * Count active people and root Conversations in each bucket of each series,
- * from one read of the Turns since `since`. The Turns are grouped by bucket,
- * Identity, and Conversation before any join, so the joins and the counts
- * read a few rows for each Conversation, not one for each Turn. Six-hour
- * buckets roll up hour buckets.
- *
- * Each count is a hashed `DISTINCT` of (bucket, person) or (bucket, root)
- * pairs, which costs less than sorting for `COUNT(DISTINCT)`.
- */
 function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
   const utc = sql`(${metrics.occurredAt} AT TIME ZONE 'UTC')`;
   const readBucket = sql<Date>`date_trunc(${sql.raw(`'${read}'`)}, ${utc})`;
@@ -215,15 +190,10 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
     })
     .from(metrics)
     .where(
-      and(
-        // Every Run writes one `duration_ms` row.
-        eq(metrics.metric, "duration_ms"),
-        gte(metrics.occurredAt, since),
-      ),
+      and(eq(metrics.metric, "duration_ms"), gte(metrics.occurredAt, since)),
     )
     .groupBy(readBucket, metrics.actorIdentityId, metrics.conversationId)
     .as("activity_bucket_turns");
-  // One row per bucket, person, and root, so the counts read few rows.
   const turns = db.$with("activity_turns").as(
     db
       .select({
@@ -288,11 +258,6 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
   return db.with(turns).select().from(counts);
 }
 
-/**
- * Read one row per verified person who ever ran a Turn: their identity and
- * their first and last Turn over all time. Each edge is a probe of the actor
- * index, so the cost grows with identities, not with Turns.
- */
 function personTurnRange(db: JuniorDatabase) {
   const edge = (fn: "min" | "max") =>
     sql`(${db
@@ -310,7 +275,6 @@ function personTurnRange(db: JuniorDatabase) {
       ),
       firstAt: sql<Date>`min(${edge("min")})`.as("range_first_at"),
       lastAt: sql<Date>`max(${edge("max")})`.as("range_last_at"),
-      // Web identities use the email as the subject. Only Slack fills these.
       slackUserId: sql<
         string | null
       >`max(CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.providerSubjectId} END)`.as(
@@ -339,11 +303,6 @@ function personTurnRange(db: JuniorDatabase) {
     .as("person_turn_range");
 }
 
-/**
- * Count each person's root Conversations with a Turn in each range. Only
- * Turns since the start of the longest range are read, and they are grouped
- * before any join.
- */
 function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
   const verifiedIdentities = db
     .select({ id: juniorIdentities.id })
@@ -364,7 +323,6 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
     .where(
       and(
         inArray(metrics.actorIdentityId, verifiedIdentities),
-        // Every Run writes one `duration_ms` row.
         eq(metrics.metric, "duration_ms"),
         gte(metrics.occurredAt, since),
       ),
@@ -401,13 +359,6 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
     .as("person_range_conversations");
 }
 
-/**
- * Load the complete People directory with grouping and metrics owned by SQL.
- *
- * Every count and total comes from Turns. A person counts a Conversation when
- * they ran a Turn in it, whoever started it. Only the Turn range is
- * all-time; every other statement reads at most the last 180 days.
- */
 export async function readPeopleListFromSql(
   db: JuniorDatabase,
 ): Promise<ActorDirectoryReport> {
@@ -415,7 +366,6 @@ export async function readPeopleListFromSql(
   const { end, start } = trailingUtcDayWindow(nowMs, DIRECTORY_ACTIVITY_DAYS);
   const hourWindow = trailingUtcHourWindow(nowMs, WINDOW_SEVEN_DAY_HOURS);
   const sixHourWindow = trailingUtcSixHourWindow(nowMs);
-  // One hour read serves the hour and six-hour series.
   const hourlySince = new Date(
     Math.min(hourWindow.start.getTime(), sixHourWindow.start.getTime()),
   );

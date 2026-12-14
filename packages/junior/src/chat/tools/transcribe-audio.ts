@@ -20,20 +20,15 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 import { logWarn } from "@/chat/logging";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-/** Deferred tool catalog source for speech transcription. */
 const AUDIO_TOOL_SOURCE = {
   id: "audio",
   description: "Transcribe speech in audio and video attachments.",
 } as const;
 
-// The provider starts its download when the request arrives, so a short
-// expiry is enough. Each call signs a new URL.
 const DOWNLOAD_URL_TTL_MS = 5 * 60 * 1000;
 
-// Slack and browsers label some audio with no specific type.
 const UNTYPED_CONTENT_TYPE = "application/octet-stream";
 
-// Room for fields that the runtime adds to a result, such as continuation.
 const INLINE_RESERVE_CHARS = 1_000;
 
 const transcribeAudioOutputSchema = juniorToolOutputSchema
@@ -46,7 +41,6 @@ const transcribeAudioOutputSchema = juniorToolOutputSchema
   })
   .strict();
 
-/** Storage that can sign a download URL for an outside service. */
 type SignedDownloadStorage = AttachmentStorage &
   Required<Pick<AttachmentStorage, "createDownloadUrl">>;
 
@@ -59,7 +53,6 @@ function mayHaveAudio(contentType: string): boolean {
   );
 }
 
-/** Format seconds as `MM:SS.s`, or `H:MM:SS.s` from one hour. */
 function timestamp(seconds: number): string {
   const tenths = Math.floor(seconds * 10);
   const hours = Math.floor(tenths / 36_000);
@@ -69,7 +62,6 @@ function timestamp(seconds: number): string {
   return hours > 0 ? `${hours}:${time}` : time;
 }
 
-/** One log-style line per entry: start time, then speaker and text. */
 function transcriptLine(entry: TranscriptEntry): string {
   const text = entry.text.replace(/\s+/g, " ");
   const body =
@@ -81,10 +73,6 @@ function transcriptLine(entry: TranscriptEntry): string {
   return `[${timestamp(entry.startSeconds)}] ${body}`;
 }
 
-/**
- * Keep the leading lines whose JSON-escaped size fits in `budget` chars.
- * The cut is always on a line boundary.
- */
 function leadingLines(
   lines: string[],
   budget: number,
@@ -92,7 +80,6 @@ function leadingLines(
   let used = 0;
   let count = 0;
   for (const line of lines) {
-    // JSON quotes cost 2 chars. The escaped newline before a line costs 2.
     used += JSON.stringify(line).length - 2 + (count > 0 ? 2 : 0);
     if (used > budget) break;
     count += 1;
@@ -103,15 +90,7 @@ function leadingLines(
   };
 }
 
-/**
- * Create a tool that transcribes speech in one Conversation attachment.
- *
- * The model provider downloads the file from a short-lived signed URL. The
- * URL never leaves this call. A large Slack file is stored first, so its
- * first transcription streams it through the host once.
- *
- * @runBuilt transcribeAudio
- */
+/** @runBuilt transcribeAudio */
 export function createTranscribeAudioTool(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -119,7 +98,6 @@ export function createTranscribeAudioTool(
     db: JuniorSqlDatabase;
     modelCost: ThreadModelCost;
     modelId: string;
-    /** Downloads a file that Junior recorded without storing it yet. */
     readAttachmentSource?: ReadAttachmentSource;
     storage: SignedDownloadStorage;
     workspace: Pick<SandboxWorkspace, "writeFiles">;
@@ -134,8 +112,6 @@ export function createTranscribeAudioTool(
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: true,
-      // The transcript file is scratch output in Junior's own sandbox, like
-      // the file that a cut tool result writes. Nothing outside changes.
       readOnlyHint: true,
     },
     inputSchema: z.object({
@@ -190,11 +166,8 @@ export function createTranscribeAudioTool(
         ATTACHMENT_DIR,
         `${attachment.id}.transcript.txt`,
       );
-      // A failed write still returns the transcript. The model was already
-      // paid for, and the inline lines are useful without the file.
       let saved = true;
       try {
-        // Sandbox writes create missing parent directories.
         await args.workspace.writeFiles([
           { content: `${lines.join("\n")}\n`, path: transcriptPath },
         ]);

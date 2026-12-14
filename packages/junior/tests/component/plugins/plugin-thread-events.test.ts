@@ -170,14 +170,11 @@ describe("plugin conversation events", () => {
     await eventStore.append(conversationId, [
       turnContext("prompt-event-demo", 3_000),
     ]);
-    // Another Turn of the same Conversation emits its own event.
     await getPluginUserPromptContributions(builtApp, {
       ...request,
       turnId: `${sessionId}:next`,
     });
 
-    // A hook reads only its own plugin's contexts, and a History replacement
-    // drops the earlier ones.
     expect(histories).toEqual([
       {
         contexts: [
@@ -190,7 +187,6 @@ describe("plugin conversation events", () => {
         ],
       },
       { startedAtMs: 2_000, contexts: [] },
-      // Only the context of the current History version comes back.
       {
         startedAtMs: 2_000,
         contexts: [
@@ -226,7 +222,6 @@ describe("plugin conversation events", () => {
       }),
     ]);
 
-    // A task reads only the events of the Turn that it processes.
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     await processPluginTask(
       {
@@ -307,7 +302,6 @@ describe("plugin conversation events", () => {
       events: 1,
     });
 
-    // Past days come from the cache, and the current day is read again.
     const costEvent = (createdAtMs: number) => ({
       createdAtMs,
       data: {

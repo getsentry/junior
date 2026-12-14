@@ -1,5 +1,3 @@
-// Parity cases for a person's stop from the dashboard, run on both Turn
-// engines, and of a stop of a Turn that waits for a sign-in.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptedThreadMessageSchema } from "@/api/schema";
@@ -46,7 +44,6 @@ async function status(fixture: Fixture, path: string) {
   return ((await response.json()) as { status: unknown }).status;
 }
 
-// An MCP provider that each person signs in to.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -71,10 +68,8 @@ const searchBudget = {
 };
 
 const THREAD_TS = "1712345.000100";
-// The Slack person that the fixture mentions as, in the dashboard.
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
-/** The Conversation's visible messages and Turn rows, in order. */
 async function transcript(fixture: Fixture, conversationId: string) {
   return (await fixture.events(conversationId)).flatMap((event) => {
     if (event.type === "message") {
@@ -92,7 +87,6 @@ async function transcript(fixture: Fixture, conversationId: string) {
   });
 }
 
-/** A new private Conversation whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
@@ -160,7 +154,6 @@ describe.each(ENGINES)(
         ]);
       });
       it("still ends that message as cancelled when the stop's first try fails to save it", async () => {
-        // Injected fault: the first write of the stopped Turn's rows fails.
         await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("NEVER");
@@ -177,7 +170,6 @@ describe.each(ENGINES)(
           await stop(fixture, path).catch(() => {
             firstStopFailed = true;
           });
-          // The person stops again after the first stop fails.
           await stop(fixture, path);
         });
         expect(firstStopFailed).toBe(engine === "core");
@@ -196,8 +188,6 @@ describe.each(ENGINES)(
       it("drops all waiting person input, also input sent after the stop time", async () => {
         const { fixture, conversationId, path, release } =
           await runningThread(engine);
-        // The waiting input is sent after the stop's time. A wake that it
-        // sends is due by the input's clock, so the drain waits that long.
         vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2_000 });
         await post(fixture, `${path}/messages`, {
           idempotencyKey: "later",
@@ -240,12 +230,7 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:stop-partial-failure-keeps-input", () => {
-      // A stop that fails part way leaves the person's message to run.
-      // Core cancels in the stop's own commit, so its failure changes
-      // nothing, as a failed stop leaves main's message pending.
       it("runs a waiting message when the stop fails before it cancels", async () => {
-        // Injected fault: the stop's cancel fails. Core writes the stopped
-        // Turn's rows in it, and main its own stop of the queued work.
         if (engine === "core") {
           await failFirstEventInsert(
             testApp().sql,
@@ -264,8 +249,6 @@ describe.each(ENGINES)(
         fixture.model.reply("FIRST-DONE");
         let conversationId = "";
         let stopError = "";
-        // Placement waits until the stop returns, so the message waits at
-        // the stop, and the drain then places it after the failed stop.
         await fixture.together(async () => {
           const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
@@ -304,8 +287,6 @@ describe.each(ENGINES)(
           idempotencyKey: "later",
           message: "WEB-LATER",
         });
-        // Injected fault: the stop's first lock of the Conversation's state
-        // fails, after core's cut commits and before main's stop runs.
         const mutationLock = `junior:conversation:v2:mutation:${conversationId}`;
         let failLock = true;
         const acquireLock = fixture.state.acquireLock.bind(fixture.state);

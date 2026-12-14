@@ -10,21 +10,12 @@ import {
 } from "@earendil-works/pi-ai";
 import { logWarn } from "@/chat/logging";
 
-// TODO(dcramer): Rename ConversationPrivacy to ConversationVisibility after
-// all readers use Conversation visibility instead of legacy Destination rows.
 export type ThreadPrivacy = "public" | "private";
 type TraceAttributeValue = string | number | boolean | string[];
 const SAFE_METADATA_KEY_LIMIT = 20;
 const threadPrivacyStorage = new AsyncLocalStorage<ThreadPrivacy>();
 
-/**
- * Resolve whether a Conversation may expose full transcript and tool data.
- *
- * Read visibility from the stored Conversation. If it is missing, warn and
- * treat the Conversation as private. Do not infer visibility from identifiers.
- */
 export function resolveThreadPrivacy(input: {
-  /** Stored Conversation visibility, when known. */
   visibility?: ThreadPrivacy | "direct" | "unknown" | undefined;
 }): ThreadPrivacy {
   if (input.visibility === undefined) {
@@ -33,20 +24,16 @@ export function resolveThreadPrivacy(input: {
   return input.visibility === "public" ? "public" : "private";
 }
 
-/** Return whether a public Conversation may expose transcript and tool data. */
 export function canExposeThreadPayload(input: {
-  /** Conversation visibility, when known. */
   visibility?: ThreadPrivacy | "direct" | "unknown" | undefined;
 }): boolean {
   return resolveThreadPrivacy(input) === "public";
 }
 
-/** Return privacy for the current agent Turn. */
 export function getCurrentThreadPrivacy(): ThreadPrivacy | undefined {
   return threadPrivacyStorage.getStore();
 }
 
-/** Bind one conversation privacy mode to all async work in a turn. */
 export function runWithThreadPrivacy<T>(
   privacy: ThreadPrivacy,
   callback: () => T,
@@ -72,7 +59,6 @@ function serializedLength(payload: unknown): number {
   return serialized?.length ?? 0;
 }
 
-/** Convert an arbitrary payload into safe structured metadata for trace data fields. */
 export function toGenAiPayloadMetadata(
   payload: unknown,
 ): Record<string, unknown> {
@@ -90,7 +76,6 @@ export function toGenAiPayloadMetadata(
   };
 }
 
-/** Convert an arbitrary payload into safe flattened trace attributes. */
 export function toGenAiPayloadTraceAttributes(
   prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
   payload: unknown,
@@ -148,10 +133,6 @@ function summarizeContent(content: unknown): {
   return { chars, partTypes: [...partTypes] };
 }
 
-// ---------------------------------------------------------------------------
-// Canonical gen_ai attribute format mappers
-// ---------------------------------------------------------------------------
-
 function normalizeFinishReason(reason: string): string {
   return reason === "toolUse" ? "tool_call" : reason;
 }
@@ -191,10 +172,6 @@ function toCanonicalParts(
   return parts.map(toCanonicalPart).filter((part) => part !== undefined);
 }
 
-/**
- * Map a pi-ai AssistantMessage to the canonical gen_ai.output.messages shape:
- * `{ role, parts: [...], finish_reason }` — drops provider noise fields.
- */
 export function toCanonicalOutputMessage(
   message: AssistantMessage,
 ): Record<string, unknown> {
@@ -205,10 +182,6 @@ export function toCanonicalOutputMessage(
   };
 }
 
-/**
- * Map a pi-ai Message (system/user/assistant/toolResult) to the canonical
- * gen_ai.input.messages shape: `{ role, parts: [...] }`.
- */
 export function toCanonicalInputMessage(
   message: Message,
 ): Record<string, unknown> {
@@ -237,11 +210,9 @@ export function toCanonicalInputMessage(
       ],
     };
   }
-  // AssistantMessage appearing as a prior turn in input context
   return toCanonicalOutputMessage(message);
 }
 
-/** Summarize a message list without exposing raw message content. */
 export function toGenAiMessagesTraceAttributes(
   prefix: "gen_ai.input" | "gen_ai.output",
   messages: unknown[],

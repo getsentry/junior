@@ -135,8 +135,6 @@ describe("sendSlackReply", () => {
   it("keeps two tables apart when a post ends between them", async () => {
     const first = "| A | B |\n|---|---|\n| a1 | b1 |";
     const second = `| ${"C".repeat(200)} | D |\n|---|---|\n| c1 | d1 |`;
-    // The 4,000-character budget ends inside the second table's header row,
-    // so the post splits at the blank line between the tables.
     const prose = "x".repeat(3_900 - 2 - first.length);
     await sendSlackReply(testApp(), {
       channelId: "C123",
@@ -168,7 +166,6 @@ describe("sendSlackReply", () => {
       }),
     );
     expect(posts[0]?.params).not.toHaveProperty("thread_ts");
-    // Later chunks reply under the first posted message.
     expect(posts[1]?.params).toEqual(
       expect.objectContaining({
         channel: "C123",
@@ -299,7 +296,6 @@ describe("sendSlackReply", () => {
           key: `repo#${index}`,
           url: `https://example.com/issues/${index}`,
         })),
-        // Slack counts each non-ASCII character as a 6-byte escape.
         {
           ...card,
           key: "repo#big",
@@ -348,7 +344,6 @@ describe("sendSlackReply", () => {
           label: "web@abc123",
           objectType: "deployment",
           title: "Deploy web",
-          // Too large for Slack metadata, so the card posts as text.
           url: `https://example.com/deploys/${"step/".repeat(400)}1`,
           description,
           warning,
@@ -429,7 +424,6 @@ describe("sendSlackReply", () => {
       }),
     ]);
 
-    // A bare Slack user ID stays a Slack mention, not a GitHub login.
     resetSlackApiMockState();
     await sendSlackReply(created.context, {
       channelId: "C123",

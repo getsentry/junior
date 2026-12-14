@@ -4,19 +4,10 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 const MAX_SUGGESTIONS = 3;
 const MAX_SOURCE_TOOLS = 10;
 
-/**
- * What an unknown tool name error adds: close names, or the tools of the
- * source that the name starts with when none of them is close.
- */
 export type ToolNameHint =
   | { suggestions: string[] }
   | { source: string; tools: string[] };
 
-/**
- * A call named a tool that the caller cannot call. `message` already holds
- * the rendered hint. `hint` comes from {@link findToolNameHint} and can be
- * empty.
- */
 export class ToolNameMissError extends ToolInputError {
   readonly hint: ToolNameHint;
 
@@ -27,7 +18,6 @@ export class ToolNameMissError extends ToolInputError {
   }
 }
 
-/** Number of close names in a hint. A source listing has none. */
 export function suggestionCount(hint: ToolNameHint): number {
   return "suggestions" in hint ? hint.suggestions.length : 0;
 }
@@ -36,7 +26,6 @@ function normalize(name: string): string {
   return name.toLowerCase().replace(/[._-]/g, "");
 }
 
-/** Lowercase words of a camelCase, snake_case, dotted, or kebab name. */
 function words(name: string): string[] {
   return name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -45,7 +34,6 @@ function words(name: string): string[] {
     .filter(Boolean);
 }
 
-/** True when each wanted word starts a word of `candidate`, in order. */
 function hasWordsInOrder(candidate: string[], wanted: string[]): boolean {
   let next = 0;
   for (const word of candidate) {
@@ -56,10 +44,6 @@ function hasWordsInOrder(candidate: string[], wanted: string[]): boolean {
   return next === wanted.length;
 }
 
-/**
- * Hint for a name that starts with a source id, such as `agents.stop`. The
- * model can only mean a tool of that source, so other tools never match.
- */
 function sourceHint(
   source: string,
   remainder: string,
@@ -67,7 +51,6 @@ function sourceHint(
 ): ToolNameHint {
   const wanted = normalize(remainder);
   const id = normalize(source);
-  // Plugin tools carry the source as a name prefix (`agentBrowser_`).
   const forms = (tool: string) => {
     const full = normalize(tool);
     return full.startsWith(id) ? [full, full.slice(id.length)] : [full];
@@ -88,8 +71,6 @@ function sourceHint(
   if (byWords.length > 0) {
     return { suggestions: byWords.slice(0, MAX_SUGGESTIONS) };
   }
-  // Only this source's tools are candidates, so an edit cannot cross into
-  // another source.
   const allowed = editBudget(wanted);
   const byEdits = tools
     .map((tool) => ({
@@ -107,7 +88,6 @@ function sourceHint(
   return { source, tools };
 }
 
-/** The normalized name, then the name after each source id it starts with. */
 function nameForms(name: string, sourceIds: readonly string[]): string[] {
   const base = normalize(name);
   return [
@@ -118,12 +98,10 @@ function nameForms(name: string, sourceIds: readonly string[]): string[] {
   ];
 }
 
-/** Most edits a match may need: about a third of the name, at least one. */
 function editBudget(name: string): number {
   return Math.max(1, Math.floor(name.length / 3));
 }
 
-/** Edit distance where swapping two neighbors costs one edit. */
 function editDistance(a: string, b: string): number {
   let before: number[] = [];
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -144,18 +122,6 @@ function editDistance(a: string, b: string): number {
   return previous[b.length]!;
 }
 
-/**
- * Hint for an unknown tool name. Pass only the tools that the caller can
- * call, so a hidden tool is never named.
- *
- * A name whose first `.` or `_` part is a source id, such as `agents.stop`,
- * matches only tools of that source: an exact match on the rest, then the
- * tools whose words start with its words in order, then the tools within
- * about a third of its length in edits, else a list of the source's tools.
- * Other names match ignoring case, `.`, `_`, `-`, and a source id prefix on
- * either name, then by full names within about a third of the name's
- * length in edits. A match returns up to three names.
- */
 export function findToolNameHint(
   name: string,
   tools: Record<string, AnyToolDefinition>,
@@ -190,9 +156,6 @@ export function findToolNameHint(
   const allowed = editBudget(wanted);
   const ranked = Object.keys(tools).flatMap((candidate) => {
     const [full, ...withoutSource] = nameForms(candidate, sourceIds);
-    // A source id stripped from one side must leave an exact match. With
-    // edits on top, deleting a short prefix fits the edit budget, so
-    // `slack_createCanvas` would find `github_createCanvas`.
     const exact =
       wantedWithoutSource.includes(full!) || withoutSource.includes(wanted);
     const distance = exact ? 0 : editDistance(wanted, full!);
@@ -211,10 +174,6 @@ export function findToolNameHint(
   };
 }
 
-/**
- * Render a hint as error text, or "" when it is empty. `prefix` goes before
- * each tool name, such as `tools.` in Code Mode.
- */
 export function renderToolNameHint(hint: ToolNameHint, prefix = ""): string {
   if ("source" in hint) {
     const shown = hint.tools

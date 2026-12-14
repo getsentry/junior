@@ -1,4 +1,3 @@
-/** Shared input and result shapes of the Automation tools. */
 import type { AppContext } from "@/app/context-types";
 import {
   ownedObjectAnnotationSchema,
@@ -33,7 +32,6 @@ const automationResultSchema = z.discriminatedUnion("type", [
   compactEventAutomationResultSchema,
 ]);
 
-/** Validate the result of a tool that changes one Automation. */
 export const automationToolResultSchema = juniorToolOutputSchema
   .extend({
     automation: automationResultSchema,
@@ -41,7 +39,6 @@ export const automationToolResultSchema = juniorToolOutputSchema
   })
   .strict();
 
-/** Validate the result of the Automation search tool. */
 export const automationSearchResultSchema = juniorToolOutputSchema
   .extend({
     automations: z.array(automationResultSchema),
@@ -58,10 +55,6 @@ const scheduleTriggerSchema = z
   })
   .strict();
 
-/**
- * Build the trigger input of the create tool: a schedule, or the events of an
- * enabled plugin.
- */
 export function automationTriggerSchema(catalog: EventCatalog) {
   return z.discriminatedUnion("type", [
     scheduleTriggerSchema,
@@ -71,10 +64,6 @@ export function automationTriggerSchema(catalog: EventCatalog) {
   ]);
 }
 
-/**
- * Build the trigger input of the update tool. An event trigger changes its
- * filters key by key.
- */
 export function automationTriggerChangesSchema(catalog: EventCatalog) {
   return z.discriminatedUnion("type", [
     scheduleTriggerSchema,
@@ -84,11 +73,6 @@ export function automationTriggerChangesSchema(catalog: EventCatalog) {
   ]);
 }
 
-/**
- * Build the skill input of the create and update tools. The description
- * lists every discovered skill, because `<available-skills>` leaves out the
- * ones with `disable-model-invocation`, and an Automation can run those too.
- */
 export function automationSkillToolSchema(skills: readonly SkillMetadata[]) {
   const names = skills.map((skill) =>
     skill.disableModelInvocation ? `${skill.name} (manual only)` : skill.name,
@@ -98,21 +82,17 @@ export function automationSkillToolSchema(skills: readonly SkillMetadata[]) {
   );
 }
 
-/** Flat task fields of the Automation tools. */
 type TaskToolFields = {
   instruction?: string | undefined;
   skill?: string | undefined;
-  /** Null clears the context. Only an update can send it. */
   context?: string | null | undefined;
 };
 
-/** People that the task text checks need. */
 type TaskTextPeople = Omit<
   Parameters<typeof automationTaskTextProblems>[1],
   "current"
 >;
 
-/** Return why the task fields do not form one task mode, or undefined. */
 function taskModeProblem(
   current: AutomationTask | undefined,
   { instruction, skill, context }: TaskToolFields,
@@ -132,7 +112,6 @@ function taskModeProblem(
   return undefined;
 }
 
-/** Map the task fields of a new Automation to its task. */
 export function newAutomationTask(
   input: TaskToolFields,
   people: TaskTextPeople,
@@ -142,14 +121,6 @@ export function newAutomationTask(
   return task;
 }
 
-/**
- * Map the task fields of an update to the saved task, or undefined when they
- * change nothing. `instruction` switches to an instruction. `skill` switches
- * to a skill and keeps the current context. `context` needs skill mode.
- *
- * One rejection names every problem of the fields. Each rejection costs the
- * model another call, so naming one at a time can take several calls.
- */
 export function editedAutomationTask(
   current: AutomationTask | undefined,
   input: TaskToolFields,
@@ -175,24 +146,20 @@ export function editedAutomationTask(
   };
 }
 
-/** Automation trigger input after parsing. */
 export type AutomationTriggerInput = z.output<
   ReturnType<typeof automationTriggerSchema>
 >;
 
-/** Automation trigger changes after parsing. */
 export type AutomationTriggerChangesInput = z.output<
   ReturnType<typeof automationTriggerChangesSchema>
 >;
 
-/** Return the Automation kind of a trigger input. */
 export function triggerKind(
   trigger: Pick<AutomationTriggerInput, "type">,
 ): TaskCandidate["kind"] {
   return trigger.type === "schedule" ? "scheduled" : "event";
 }
 
-/** Project an Automation into the model-facing result shape. */
 export function compactAutomation(
   app: Pick<AppContext, "config">,
   candidate: TaskCandidate,
@@ -208,7 +175,6 @@ export function compactAutomation(
       );
 }
 
-/** Return the result of a tool that changed one Automation, with its card. */
 export function automationToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
@@ -234,10 +200,6 @@ export function automationToolResult(
       );
 }
 
-/**
- * Build a retry-stable Automation ID from the creator, Destination, and tool
- * call. A replayed create call gets the same ID.
- */
 export function automationIdForToolCall(args: {
   kind: TaskCandidate["kind"];
   creatorSlackUserId: string;
@@ -245,7 +207,6 @@ export function automationIdForToolCall(args: {
   toolCallId: string;
 }): string {
   const { destination } = args;
-  // Keep the IDs that each kind had before the tools merged.
   const key =
     args.kind === "scheduled"
       ? {

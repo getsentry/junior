@@ -1,8 +1,3 @@
-/**
- * Shared wiring for the next-action item tests: mocked GitHub REST and
- * GraphQL APIs, and the plugin's webhook route. `pull-request-webhooks.ts`
- * builds the webhooks.
- */
 import { generateKeyPairSync } from "node:crypto";
 import type {
   PluginThreadAnnotations,
@@ -25,11 +20,9 @@ import { mswServer } from "./msw";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 
 export const PULL_URL = "https://github.com/getsentry/junior/pull/946";
-/** The subject of the pull request's item: GitHub's id of #946. */
 export const SUBJECT = { id: "1001", kind: "pull_request" } as const;
 const BOT_USER_ID = 264270552;
 
-// GitHub returns the later of the last queue removal and force push.
 function lastRemovalOrForcePush(github: GitHubState) {
   const removal = github.mergeQueueRemoval;
   const forcePushedAt = github.forcePushedAt;
@@ -47,80 +40,47 @@ function lastRemovalOrForcePush(github: GitHubState) {
     : [];
 }
 
-/** GitHub state that the mocked REST and GraphQL APIs return. */
 export interface GitHubState {
   autoMerge?: boolean | undefined;
-  /** The base branch of the pull request. Defaults to `main`. */
   baseRefName?: string;
-  /** The head branches of the other open pull requests in the repo. */
   openPullRequestHeads?: string[];
-  /** Conversation comments on the pull request, oldest first. */
   comments?: Array<{ at: string; login: string }>;
   draft: boolean;
-  /** The commit at the head of the pull request. */
   headSha?: string;
-  /** When the head commit was made, as the time of the last push. */
   headCommittedAt?: string;
-  /** A person added the pull request to the merge queue. */
   inMergeQueue?: boolean;
-  /** The last time the merge queue removed the pull request, and why. */
   mergeQueueRemoval?: { at: string; reason: string };
-  /** When a person last force-pushed the head branch. */
   forcePushedAt?: string;
-  /** Each pull request read takes the next value. The last one repeats. */
   mergeableStates: Array<string | null>;
-  /** When set, the next pull request read waits for it. */
   holdNextPullRead?: Promise<void> | undefined;
   merged: boolean;
   requestedReviewers?: string[];
-  /** Teams whose review GitHub still requests. */
   requestedTeams?: string[];
-  /** The review requests on the pull request's timeline. */
   reviewRequests?: Array<{ at: string; login: string }>;
-  /** The review requests that a person removed, on the timeline. */
   reviewRequestRemovals?: Array<{ actor: string; at: string; login: string }>;
   reviews: Array<{
     body?: string;
     commit_id?: string;
-    /** The ids of the review's inline comments. */
     comments?: number[];
     id?: number;
     state: string;
     submitted_at?: string;
     user: { login: string };
   }>;
-  /**
-   * Junior's feedback reactions, by `review:<id>` for a review body and
-   * `comment:<id>` for an inline comment.
-   */
   feedback?: Record<string, string>;
-  /** Feedback keys that GitHub's GraphQL read does not show yet. */
   laggingFeedback?: string[];
-  /** GitHub rejects review requests, such as during an outage. */
   rejectReviewRequests?: boolean;
-  /**
-   * Each user's base role on the repository, by login. A user who is not
-   * listed has write access, so they can merge.
-   */
   permissions?: Record<string, "admin" | "none" | "read" | "write">;
-  /** The checks of the head commit. */
   checks?: Array<{ conclusion: string | null; name: string; status: string }>;
-  /** The checks that a ruleset of the base branch requires. */
   requiredChecks?: string[];
   state: "closed" | "open";
-  /** The pull request title. */
   title?: string;
-  /** The root AGENTS.md of the base branch. */
   agentsMd?: string;
-  /** The `.github/CODEOWNERS` file of the base branch. */
   codeOwners?: string;
-  /** The files that the pull request changes. GitHub lists none when null. */
   files?: string[] | null;
-  /** GitHub's review decision, which a repository with no rule lacks. */
   reviewDecision?: string;
 }
 
-// Each pull request read takes the next merge state, after any hold.
 async function readPull(github: GitHubState): Promise<string | null> {
   const mergeableState =
     github.mergeableStates.length > 1
@@ -132,14 +92,12 @@ async function readPull(github: GitHubState): Promise<string | null> {
   return mergeableState ?? null;
 }
 
-// GraphQL names a bot without the `[bot]` that REST adds.
 function graphqlActor(login: string) {
   return login.endsWith("[bot]")
     ? { __typename: "Bot", login: login.slice(0, -"[bot]".length) }
     : { __typename: "User", login };
 }
 
-// The 100 reviews before the cursor, oldest first. A cursor is an index.
 function reviewsPage(github: GitHubState, before: number) {
   const start = Math.max(0, before - 100);
   return {
@@ -153,7 +111,6 @@ function reviewsPage(github: GitHubState, before: number) {
   };
 }
 
-// The bot's reactions in GraphQL, as reaction groups.
 function graphqlReactionGroups(github: GitHubState, key: string) {
   return github.laggingFeedback?.includes(key)
     ? []
@@ -174,8 +131,6 @@ function botReactionGroups(github: GitHubState, key: string) {
     : [];
 }
 
-// What the feedback tool and the check suite webhook read to decide
-// whether to ask a reviewer again.
 function reviewAgainPull(github: GitHubState, reviewer: string) {
   const lower = reviewer.toLowerCase();
   const own = github.reviews.filter(
@@ -279,12 +234,10 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         });
       },
     ),
-    // The repository has no changelog categories, so defaults apply.
     http.get(
       "https://api.github.com/repos/getsentry/junior/contents/.github/release.yml",
       () => HttpResponse.json({ message: "Not Found" }, { status: 404 }),
     ),
-    // The merge webhook also classifies the commits.
     http.get(
       "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
       () => HttpResponse.json([]),
@@ -299,7 +252,6 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         );
       },
     ),
-    // The feedback tool reads one review, and sets its reaction.
     http.get(
       "https://api.github.com/repos/getsentry/junior/pulls/946/reviews/:id",
       ({ params }) => {
@@ -309,7 +261,6 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         return HttpResponse.json({ ...review, node_id: `PRR_${review?.id}` });
       },
     ),
-    // The feedback tool reads one inline comment, and sets its reaction.
     http.get(
       "https://api.github.com/repos/getsentry/junior/pulls/comments/:id",
       ({ params }) =>
@@ -462,7 +413,6 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                 state: github.merged ? "MERGED" : github.state.toUpperCase(),
                 timelineItems: {
                   nodes: [
-                    // GitHub returns null for a deleted or hidden item.
                     null,
                     ...(github.comments ?? []).map((comment) => ({
                       __typename: "IssueComment",
@@ -537,7 +487,6 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
       }
       return HttpResponse.json({ data: { node: { reactionGroups: [] } } });
     }),
-    // GitHub asks the reviewers again, as it does for a real request.
     http.post(
       "https://api.github.com/repos/getsentry/junior/pulls/946/requested_reviewers",
       async ({ request }) => {
@@ -557,15 +506,10 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
   );
 }
 
-/**
- * Mark one review body or inline review comment with the feedback tool, as
- * Junior does. `state` is the plugin state that the webhook route reads.
- */
 export async function markFeedback(
   state: PluginState,
   target: { id: number; kind: "review" | "review_body" },
   status: "addressed" | "declined" = "addressed",
-  /** Junior works for the requester, so it knows their GitHub login. */
   requesterWork?: GitHubFixture,
 ): Promise<void> {
   const tool = bindPluginTool(
@@ -600,9 +544,7 @@ export async function markFeedback(
   );
 }
 
-/** The requester, who linked the GitHub account `Requester`. */
 export const requesterUsers = {
-  // Nobody else linked a GitHub account.
   findLinkedIdentityIds: async (): Promise<Map<string, string>> => new Map(),
   readIdentity: async (identityId: string) =>
     identityId === "identity-requester"
@@ -635,30 +577,20 @@ export type InboxItemCall =
 export function route(
   fixture: GitHubFixture,
   calls: InboxItemCall[],
-  /** Each logged error, as `message: cause name` when it has a cause. */
   errors: string[] = [],
   failures = { close: 0 },
-  /** Keys of the other closed items, such as from before one item per pull request. */
   otherCloses: string[] = [],
-  /** The plugin state, shared with the feedback tool. */
   state: PluginState = memoryState(),
-  /** The Identity of each reviewer who linked their GitHub login. */
   linkedReviewers: Readonly<Record<string, string>> = {},
 ): PluginRoute {
   const isReady = (subject: { id: string; kind: string }) =>
     subject.kind === SUBJECT.kind && subject.id === SUBJECT.id;
-  // Like core: a person joins only when asked, an upsert that changes
-  // nothing and asks nobody does nothing, and a close needs an open item.
-  // A new route sees the item that an earlier route left open, as core
-  // does across webhooks.
   const last = calls.at(-1);
   let open: PluginReviewNotice | undefined =
     last?.kind === "upsert" ? (last.notice as PluginReviewNotice) : undefined;
   const inboxItems: PluginThreadInboxItems = {
     forThread(conversationId) {
       return {
-        // Only the merge conflict policy reads the history, and these
-        // webhooks add no merge conflict items.
         async history() {
           return [];
         },
@@ -702,11 +634,9 @@ export function route(
       };
     },
   };
-  // These webhooks use no Conversation dispatch.
   const unused = () => {
     throw new Error("The next-action webhooks do not use this");
   };
-  // The requester's repository access stays cached across webhooks.
   const cached = new Map<string, unknown>();
   const annotations: PluginThreadAnnotations = {
     async listObjects() {
@@ -744,7 +674,6 @@ export function route(
     plugin: { name: "github" },
     events: { hasMatch: async () => false, async publish() {} },
     cache: {
-      // The pull request webhook refreshes its cached object.
       async update() {},
       delete: unused,
       get: unused,
@@ -756,8 +685,6 @@ export function route(
     },
     inboxItems,
     state,
-    // The requester linked the GitHub account `Requester`, and each
-    // reviewer in `linkedReviewers` linked theirs.
     users: {
       ...requesterUsers,
       findLinkedIdentityIds: async (logins: readonly string[]) =>
@@ -774,8 +701,6 @@ export function route(
     PluginStartedTaskContext,
     "lastDelivery" | "name" | "payload" | "tasks"
   >;
-  // A started task runs at once, as if its delay ended, so a webhook test
-  // sees the sync of a check suite when its webhook returns.
   const tasks: PluginTaskStarter = {
     async start(input) {
       const task = githubPlugin().tasks?.[input.name];
@@ -792,7 +717,6 @@ export function route(
   const [webhook] = githubPlugin().hooks!.routes!({
     ...deps,
     agent: { dispatchForIdentity: unused },
-    // Core owns the HTTP cache. These reads go to GitHub as they are.
     httpCache: passThroughHttpCache,
     tasks,
   });
@@ -822,7 +746,6 @@ export async function seedJuniorPullRequest(
   });
 }
 
-/** Set the GitHub App environment that the webhook route and tools read. */
 export function stubGitHubAppEnv(): void {
   const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
     .privateKey.export({ type: "pkcs8", format: "pem" })

@@ -24,10 +24,6 @@ afterEach(() => {
   }
 });
 
-/**
- * A sandbox workspace root in a host temp directory. Commands run on the host
- * with the temp directory as their cwd, so the read runs its real script.
- */
 class HostSandbox {
   commandCount = 0;
   private readonly root = fs.mkdtempSync(
@@ -50,7 +46,6 @@ class HostSandbox {
     return this;
   }
 
-  /** Link `sandboxPath` to `target`, which is relative to the link. */
   symlink(sandboxPath: string, target: string): this {
     const hostPath = this.hostPath(sandboxPath);
     fs.mkdirSync(path.dirname(hostPath), { recursive: true });
@@ -352,7 +347,6 @@ describe("repository instructions", () => {
     const rules = await sandbox.read(["/vercel/sandbox/repos/rules"]);
     const tools = await sandbox.read(["/vercel/sandbox/repos/tools"]);
 
-    // The cut splits the two-byte character, as a full read would.
     expect(rules.instructions?.sources[0]?.content).toBe(
       Buffer.from(agents, "utf8")
         .subarray(0, 32 * 1024)

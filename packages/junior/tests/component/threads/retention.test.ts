@@ -76,7 +76,6 @@ async function readThread(
   return rows[0]!;
 }
 
-/** Set the visibility of the roots at a Destination, for test setup. */
 async function setVisibility(
   executor: JuniorSqlDatabase,
   destinationId: string,
@@ -94,7 +93,6 @@ async function setVisibility(
     );
 }
 
-/** Add a Turn that took one input, as the Turn engine writes them. */
 async function seedTurn(
   executor: JuniorSqlDatabase,
   conversationId: string,
@@ -145,7 +143,6 @@ async function seedTurn(
 
 describe("retention purge job", () => {
   let fixture: LocalJuniorSqlFixture;
-  // Retention reads the app's SQL executor, so point it at this fixture.
   const purgeApp = () => ({ ...testApp(), sql: fixture.sql });
 
   beforeEach(async () => {
@@ -191,9 +188,6 @@ describe("retention purge job", () => {
         title: "Continue the rollout?",
       }))!.id;
     const pubItem = await addItem("pub");
-    // A live Automation keeps its item up to date in later runs, but the item
-    // still names the Conversation of the first run. That run's row names the
-    // Automation.
     for (const [conversationId, destinationId] of [
       ["pub-run", publicDest],
       ["priv-run", privateDest],
@@ -251,7 +245,6 @@ describe("retention purge job", () => {
     const automationItem = await addItem("pub-run", "auto-rollout");
     const privateAutomationItem = await addItem("priv-run", "auto-rollout");
 
-    // At 15 days: private is expired (14d window), public is retained (90d).
     const first = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 15 * DAY_MS,
     });
@@ -262,12 +255,8 @@ describe("retention purge job", () => {
       null,
     );
     expect((await readItem(pubItem))?.status).toBe("open");
-    // A purge deletes a private item, but not an open item of an
-    // Automation, because a later run can still change it.
     expect((await readItem(privateAutomationItem))?.status).toBe("open");
 
-    // A purge that rolls back keeps the item and its question open: the
-    // dismiss and the question's close commit with the purge.
     const pubQuestionClosedAt = async () =>
       (
         await fixture.sql
@@ -295,8 +284,6 @@ describe("retention purge job", () => {
     );
     expect(await pubQuestionClosedAt()).toBeNull();
 
-    // At 91 days: the public conversation crosses its 90-day window. No
-    // agent can act on its open item after the purge, so the item closes.
     const second = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 91 * DAY_MS,
     });
@@ -306,12 +293,8 @@ describe("retention purge job", () => {
       closeReason: "Conversation purged",
       status: "dismissed",
     });
-    // A later run of the Automation can still change its item.
     expect((await readItem(automationItem))?.status).toBe("open");
 
-    // An older purge left an item open. The next run removes it, because
-    // the item is as private as its Conversation. Then the tree has no more
-    // work, because the Automation item is not work.
     const privItem = await addItem("priv");
     const third = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 91 * DAY_MS,
@@ -323,7 +306,6 @@ describe("retention purge job", () => {
     });
     expect(fourth.purged).toBe(0);
 
-    // After the Automation item closes, the next purge deletes it.
     await dismissOpenInboxItems(fixture.sql.db(), {
       automationId: "auto-rollout",
       nowMs: BASE_MS + 91 * DAY_MS,
@@ -393,7 +375,6 @@ describe("retention purge job", () => {
       .db()
       .select({ id: juniorInboxSnoozes.id })
       .from(juniorInboxSnoozes);
-    // A snoozed item stays snoozed until it wakes.
     expect(left.map((row) => row.id).sort()).toEqual(
       [oldSnoozed, recent].sort(),
     );
@@ -407,11 +388,9 @@ describe("retention purge job", () => {
       lastActivityAtMs: BASE_MS,
     });
 
-    // Still public at 15 days: retained.
     await runRetentionPurge(purgeApp(), { nowMs: BASE_MS + 15 * DAY_MS });
     expect(await eventCount(fixture.sql, "flip")).toBe(1);
 
-    // Flip to private, then the next pass at 15 days applies the 14-day window.
     await setVisibility(fixture.sql, dest, "private");
     const result = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 15 * DAY_MS,
@@ -459,7 +438,6 @@ describe("retention purge job", () => {
 
   it("rides descendants on the root window and purges the whole subtree", async () => {
     const dest = await seedDestination(fixture.sql, "public");
-    // Fresh public root, but its advisor child has old activity and content.
     await seedThread(fixture.sql, {
       conversationId: "root",
       destinationId: dest,
@@ -493,7 +471,6 @@ describe("retention purge job", () => {
         state: "pending",
       });
 
-    // The child is never a purge candidate on its own: it rides the root.
     const result = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 30 * DAY_MS,
     });
@@ -501,7 +478,6 @@ describe("retention purge job", () => {
     expect(await eventCount(fixture.sql, "child")).toBe(1);
     expect(await eventCount(fixture.sql, "grandchild")).toBe(1);
 
-    // Erasing the root purges the child's content too.
     await purgeThread(purgeApp(), "root", {
       nowMs: BASE_MS + 30 * DAY_MS,
     });
@@ -802,7 +778,6 @@ describe("retention purge job", () => {
     const first = await runRetentionPurge(purgeApp(), { nowMs, limit: 2 });
     expect(first.scanned).toBe(2);
     expect(first.purged).toBe(2);
-    // Oldest-activity-first: "a" and "b" go, "c" remains.
     expect(await eventCount(fixture.sql, "a")).toBe(0);
     expect(await eventCount(fixture.sql, "c")).toBe(1);
 
@@ -810,7 +785,6 @@ describe("retention purge job", () => {
     expect(second.purged).toBe(1);
     expect(await eventCount(fixture.sql, "c")).toBe(0);
 
-    // Nothing left to do once everything is purged.
     const third = await runRetentionPurge(purgeApp(), { nowMs, limit: 2 });
     expect(third.purged).toBe(0);
   });
@@ -850,8 +824,6 @@ describe("retention purge job", () => {
         { conversationId: "pub", ...embedding },
         { conversationId: "priv", ...embedding },
       ]);
-    // Each Conversation asked a question. Its item is as private as its
-    // Conversation.
     const itemIds: Record<string, string> = {};
     for (const conversationId of ["pub", "priv"]) {
       itemIds[conversationId] = (await insertInboxItem(
@@ -884,15 +856,11 @@ describe("retention purge job", () => {
     expect(priv.title).toBe(null);
     expect(priv.channelName).toBe(null);
     expect(priv.actor).toBe(null);
-    // A public summary survives expiry. A private one is scrubbed with the
-    // other metadata, and its embedding goes with it.
     expect(pub.summary).toBe("pub retention summary");
     expect(priv.summary).toBe(null);
     await expect(
       fixture.sql.db().select().from(juniorThreadEmbeddings),
     ).resolves.toMatchObject([{ conversationId: "pub", throughSeq: 0 }]);
-    // A metadata task that read the summary before the purge cannot bring
-    // its embedding back.
     await storeThreadEmbedding(
       fixture.sql.db(),
       {
@@ -915,8 +883,6 @@ describe("retention purge job", () => {
     await expect(
       fixture.sql.db().select().from(juniorThreadEmbeddings),
     ).resolves.toMatchObject([{ conversationId: "pub" }]);
-    // A private Inbox item holds content from its Conversation, so it goes
-    // with the summary. Its links and its question go with it.
     await expect(
       fixture.sql
         .db()
@@ -926,7 +892,6 @@ describe("retention purge job", () => {
     await expect(
       fixture.sql.db().select().from(juniorInboxItemThreads),
     ).resolves.toMatchObject([{ itemId: itemIds["pub"] }]);
-    // The metadata row itself survives the purge.
     expect(priv.conversationId).toBe("priv");
   });
 
@@ -939,7 +904,6 @@ describe("retention purge job", () => {
       title: "Fresh secret",
     });
 
-    // A daily pass at the same instant would keep it (well inside 14 days).
     const pass = await runRetentionPurge(purgeApp(), { nowMs: BASE_MS });
     expect(pass.purged).toBe(0);
     expect(await eventCount(fixture.sql, "fresh")).toBe(1);

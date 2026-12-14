@@ -1,6 +1,3 @@
-// With passive routing on, Junior decides whether to answer a message with
-// no mention in a thread that it joined. The decision model's answers are
-// scripted, so each test reads what people see: posts, receipts, and Turns.
 import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
@@ -26,7 +23,6 @@ const OTHER_USER = "U0OTHER";
 const ANOTHER_USER = "U0THIRD";
 const COMPLETED = ["white_check_mark"];
 
-// An MCP provider that each person signs in to.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -40,7 +36,6 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
-/** The skip reason of the Conversation's newest Message with `text`. */
 function skipReason(events: ThreadEvent[], text: string): unknown {
   const message = [...events]
     .reverse()
@@ -58,7 +53,6 @@ function skipReason(events: ThreadEvent[], text: string): unknown {
 const turnsStarted = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_started").length;
 
-/** A thread with passive routing whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -73,7 +67,6 @@ async function runningThread(engine: Engine) {
   await step.requested;
   return {
     fixture,
-    /** The person replies in the thread while the Turn waits. */
     replyWhileRunning: async (text: string) => {
       await fixture.threadMessage({ text, ts: REPLY_TS, threadTs: THREAD_TS });
       step.release();
@@ -127,7 +120,6 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Deploy is done."]);
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
-        // No Turn ran for the message, and the heartbeat indexes it.
         const conversationId = fixture.conversationId(THREAD_TS);
         expect(await fixture.unindexedEvents(conversationId)).not.toEqual([]);
         await fixture.heartbeat();
@@ -230,8 +222,6 @@ describe.each(ENGINES)(
           "\n",
         );
         expect(prompt).toContain("also check the logs");
-        // As main's worker, a skipped message names its author with their
-        // Slack profile in the thread context.
         expect(prompt).toContain(
           `author_id="${OTHER_USER}" author_name="Test User"`,
         );
@@ -240,8 +230,6 @@ describe.each(ENGINES)(
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual(COMPLETED);
       });
 
-      // A skipped message counts in the next decision, so a terse "why"
-      // after chatter is not a follow-up to Junior's reply.
       it("decides each held batch with the skips saved before it", async () => {
         const fixture = await createEngineFixture({
           engine,
@@ -277,7 +265,6 @@ describe.each(ENGINES)(
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual([]);
       });
 
-      // A message after one that Junior answers waits for that answer.
       it("decides a held batch after the Turn that an earlier batch started", async () => {
         const fixture = await createEngineFixture({
           engine,
@@ -320,8 +307,6 @@ describe.each(ENGINES)(
         );
       });
 
-      // Main ends the live Turn when it waits for a sign-in, so its worker
-      // decides the messages that came meanwhile.
       it("decides a thread message that came while the Turn started its sign-in wait", async () => {
         vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
         const fixture = await createEngineFixture({
@@ -362,8 +347,6 @@ describe.each(ENGINES)(
         );
       });
 
-      // An accepted input whose Turn does not exist yet holds the decision
-      // until its Turn ends, so "why?" follows that Turn's reply.
       it("decides a thread message after the Turn of an input that waits", async () => {
         const fixture = await answeredThread(engine);
         fixture.model.reply("Logs are clean.", "The deploy finished first.");
@@ -392,8 +375,6 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // A reply that waits to send holds the decision, so "why?" right
-      // after it is a follow-up to Junior.
       it("decides a thread message after Junior's pending reply is sent", async () => {
         const fixture = await createEngineFixture({
           engine,

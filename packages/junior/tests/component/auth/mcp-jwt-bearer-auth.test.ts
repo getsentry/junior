@@ -27,7 +27,6 @@ const AUTH = {
   privateKeyEnv: "TEST_BOT_MCP_PRIVATE_KEY",
 };
 
-// Key generation is slow, and no test mutates these.
 const TRUSTED_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const UNTRUSTED_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 });
 
@@ -53,10 +52,6 @@ function jwtBearerClient(): PluginMcpClient {
   });
 }
 
-/**
- * Serve a jwt-bearer MCP server that only trusts assertions signed by `trustedKey`.
- * The token endpoint makes the same assertion checks as an RFC 7523 identity-assertion server.
- */
 function useJwtBearerMcpServer(trustedKey: KeyObject) {
   const tokenRequests: URLSearchParams[] = [];
   mswServer.use(

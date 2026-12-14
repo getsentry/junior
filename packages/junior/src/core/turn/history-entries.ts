@@ -1,5 +1,3 @@
-// The history entries that a step commits, keyed so a rerun of the step
-// writes each one once.
 import type {
   AssistantMessage,
   ToolResultMessage,
@@ -19,17 +17,10 @@ import {
   stepEventKey,
 } from "@/core/turn/replies";
 
-/**
- * The history entries of a step's prompt messages. An input's entry has the
- * input's key, so writing it marks the input read.
- */
 export function promptHistoryEntries(
   turn: { turnId: string; stepSeq: number },
   prompt: PromptMessage[],
 ) {
-  // A fragment's key counts only its own messages: a retry of the step
-  // after its prompt saved leaves out the read inputs and the fragments
-  // that need them, and the rest must keep their keys.
   const seen = new Map<string, number>();
   return prompt.map((entry) =>
     entry.source === "input"
@@ -50,10 +41,6 @@ export function promptHistoryEntries(
   );
 }
 
-/**
- * The events that mark read the inputs that share a message with an earlier
- * input, keyed by each input, as a message keys its first input.
- */
 export function promptInputReadEvents(prompt: PromptMessage[]): HostEvent[] {
   return prompt.flatMap((entry) => {
     if (entry.source !== "input") return [];
@@ -74,10 +61,6 @@ function fragmentPart(seen: Map<string, number>, fragment: string): string {
   return `${fragment}:${count}`;
 }
 
-/**
- * The history entries of a step's own messages, keyed so Delivery finds the
- * Turn's replies.
- */
 export function stepHistoryEntries(
   turn: { turnId: string; stepSeq: number },
   messages: Array<AssistantMessage | ToolResultMessage>,
@@ -89,7 +72,6 @@ export function stepHistoryEntries(
   }));
 }
 
-/** The history entries of the host messages after a step's messages. */
 export function afterReplyHistoryEntries(
   turn: { turnId: string; stepSeq: number },
   messages: UserMessage[],

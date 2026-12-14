@@ -174,7 +174,6 @@ function memoryDb(fixture: MemoryFixture): MemoryDb {
   return fixture.db();
 }
 
-/** Insert a stored private row, as memory wrote before it became public only. */
 async function insertLegacyPrivateMemory(
   fixture: MemoryFixture,
   userId: string,
@@ -320,7 +319,6 @@ function createTestEmbedder(
   };
 }
 
-/** Fake reranker that scores each candidate memory by its content. */
 function testReranker(
   score: (content: string) => number = () => 0.9,
 ): PluginReranker {
@@ -331,14 +329,12 @@ function testReranker(
   };
 }
 
-// Automatic recall ranks with the reranker and never calls the model.
 const recallOnlyModel: PluginModel = {
   async completeObject() {
     throw new Error("automatic recall must not call the model");
   },
 };
 
-// Last-bucket costs of the dashboard test, by event name.
 const DASHBOARD_DAY_COSTS: Record<string, { costUsd: number; events: number }> =
   {
     memories_captured: { costUsd: 0.0042, events: 1 },
@@ -392,7 +388,6 @@ function extractionModel(
   return { calls, model };
 }
 
-/** Ids of the memories in a recall contribution. */
 function recalledMemoryIds(memories: unknown): string[] {
   return z
     .array(z.object({ id: z.string() }))
@@ -406,7 +401,6 @@ const defaultInstructionActor: Actor = {
   userId: "U123",
 };
 
-/** A run-actor instruction transcript message. */
 function instructionMessage(
   text: string,
   actor: Actor = defaultInstructionActor,
@@ -420,7 +414,6 @@ function instructionMessage(
   };
 }
 
-/** An attributed public participant instruction that is not run authority. */
 function nonRunActorInstructionMessage(
   text: string,
   actor: Actor,
@@ -434,7 +427,6 @@ function nonRunActorInstructionMessage(
   };
 }
 
-/** A non-run-actor ambient context transcript message. */
 function contextMessage(text: string, actor?: Actor): PluginRunTranscriptEntry {
   return {
     type: "message",
@@ -475,8 +467,6 @@ function slackContext(
     source: createSlackSource({
       teamId,
       channelId,
-      // The Slack boundary supplies normalized public visibility for these
-      // C-prefixed test channels unless a test overrides the channel id.
       visibility: channelId.startsWith("C") ? "public" : "private",
       messageTs: threadTs,
       threadTs,
@@ -618,7 +608,6 @@ function processSessionContext(
   };
 }
 
-/** Turn events that hold one automatic recall of `ids`. */
 function recalledTurnEvents(ids: string[]): MemoryTaskContext["turnEvents"] {
   return {
     async list({ eventName }) {
@@ -755,7 +744,6 @@ describe("memory plugin storage", () => {
         ]),
       );
 
-    // Every Source gets the same tools, so the cached tool list stays the same.
     const disabled =
       "Only a person's message in a public Conversation can write memory.";
     const readOnly = {
@@ -2095,8 +2083,6 @@ describe("memory plugin storage", () => {
         teamId: "T123",
         userId: "U456",
       };
-      // Seed the extraction cache with a preference proposed before the
-      // multi-actor gate existed. The routing gate must still drop it on replay.
       await state.set("memory-extraction:multi-actor-task", [
         {
           content: "Prefers concise standup notes.",
@@ -2453,7 +2439,6 @@ describe("memory plugin storage", () => {
         idempotencyKey: "session:api:second",
         kind: "knowledge",
       });
-      // Stored private rows, of another User and of the viewer, stay hidden.
       const hiddenId = await insertLegacyPrivateMemory(
         fixture,
         "user:T999:U999",
@@ -2597,9 +2582,6 @@ describe("memory plugin storage", () => {
       expect(
         threadMemoryListResponseSchema.parse(await conversationResponse.json()),
       ).toEqual({
-        // The viewer cannot read private rows in the store, so a recall drops
-        // them even though a capture snapshot has one, and a recall with only
-        // private memories drops out.
         events: [
           {
             memoryIds: [publicMemory.memory.id],
@@ -2634,7 +2616,6 @@ describe("memory plugin storage", () => {
           },
         ]),
       });
-      // A read again with the token of an unchanged list comes back empty.
       const conversationReadAgain = await api.fetch(
         new Request("http://localhost/conversations/conversation-1/memories", {
           headers: {
@@ -2754,8 +2735,6 @@ describe("memory plugin storage", () => {
       });
       expect(dashboard.days).toHaveLength(90);
       expect(dashboard.hours).toHaveLength(7 * 24);
-      // Cost adds legacy event cost and Junior's model cost events. Counts
-      // come from memory events only.
       expect(dashboard.extractionDays.at(-1)).toEqual({
         costUsd: 0.0052,
         date: "2026-07-28",
@@ -2797,8 +2776,6 @@ describe("memory plugin storage", () => {
       );
       expect(publicDeleteResponse.status).toBe(204);
 
-      // `second` is a public-channel memory (default "C123" test channel),
-      // so it is visible and archivable like any other public memory.
       const deleteResponse = await api.fetch(
         new Request(`http://localhost/memories/${second.memory.id}`, {
           method: "DELETE",
@@ -2815,8 +2792,6 @@ describe("memory plugin storage", () => {
       );
       expect(hiddenDeleteResponse.status).toBe(404);
 
-      // Archived public memory is listed apart, and deleting its archive
-      // restores it.
       const archivedResponse = await api.fetch(
         new Request("http://localhost/memories?archived=true"),
         requestContext,
@@ -2863,7 +2838,6 @@ describe("memory plugin storage", () => {
       expect(memoryApiSchema.parse(await restoreResponse.json())).toEqual(
         expect.not.objectContaining({ archivedAt: expect.anything() }),
       );
-      // The heartbeat writes the vectors that archive deleted.
       await reembedMemories({
         batchSize: 10,
         db: memoryDb(fixture),
@@ -2885,7 +2859,6 @@ describe("memory plugin storage", () => {
         expect(missingRestore.status).toBe(404);
       }
 
-      // A write that reuses an archived memory's write key keeps it archived.
       await expect(
         firstStore.createConversationMemory({
           content: "Deploy runbooks live in Confluence.",
@@ -2896,8 +2869,6 @@ describe("memory plugin storage", () => {
         created: false,
         memory: { id: second.memory.id },
       });
-      // An active memory written before archived write keys stayed retired
-      // can still hold the key.
       const holder = await firstStore.createConversationMemory({
         content: "Deploy runbooks live in Confluence.",
         idempotencyKey: "session:api:holder",
@@ -3195,11 +3166,9 @@ WHERE id = '${expired.memory.id}'
       expect(top).toEqual(expect.objectContaining({ id: react.memory.id }));
       expect(newEmbedder.inputTypes.at(-1)).toBe("query");
 
-      // A rerun finds nothing to embed.
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls).toHaveLength(2);
 
-      // A vector whose content hash went stale is embedded again.
       await fixture.execute(`
 UPDATE junior_memory_embeddings
 SET content_hash = 'stale'
@@ -3208,8 +3177,6 @@ WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls.at(-1)).toEqual([reactMemory]);
 
-      // The release before this one writes memories without a content hash
-      // while this one rolls out. The heartbeat embeds them once.
       await fixture.execute(`
 INSERT INTO junior_memory_memories (
   id, scope, scope_key, type, subject_type, content,
@@ -3271,11 +3238,6 @@ INSERT INTO junior_memory_memories (
     const fixture = await createMemoryFixture();
 
     try {
-      // Production embeds with a 1024-dimensional model, the only size with an
-      // HNSW index. Each memory has cosine `cosine` to the query, so the exact
-      // distance order is known. Vectors lie on a 3-dimensional sphere: HNSW
-      // cannot navigate vectors that are all at the same distance from each
-      // other.
       const dimensions = 1024;
       const query = "nearest neighbor probe";
       const context = slackContext();
@@ -3287,8 +3249,6 @@ INSERT INTO junior_memory_memories (
         scope: "private" | "public";
         scopeKey: string;
       }> = [
-        // Stored private rows are closest, so they use part of the HNSW
-        // candidate budget before the public filter removes them.
         ...Array.from({ length: 100 }, (_, index) => ({
           cosine: 0.99 - index * 0.0001,
           id: `mem_hnsw_other_${index}`,
@@ -3307,7 +3267,6 @@ INSERT INTO junior_memory_memories (
           scope: "private",
           scopeKey: ownerScopeKey,
         },
-        // More than the HNSW candidate budget is closer than this memory.
         {
           cosine: 0.6,
           id: "mem_hnsw_owner_far",
@@ -3367,7 +3326,6 @@ INSERT INTO junior_memory_memories (
       await expect(
         store.searchMemories({ limit: 10, query }).then(ids),
       ).resolves.toEqual(visibleByDistance.slice(0, 10));
-      // The recall cutoff keeps cosine >= 0.55 (distance <= 0.45) only.
       const withinCutoff = seeds
         .filter((seed) => seed.scope === "public" && seed.cosine >= 0.55)
         .map((seed) => seed.id)
@@ -3410,8 +3368,6 @@ INSERT INTO junior_memory_memories (
         idempotencyKey: "memory-test:recall-lexical-answer",
       });
 
-      // Hybrid recall must keep both legs. A close vector hit must not hide
-      // the exact/token memory that only lexical retrieval surfaces.
       await expect(store.recallMemories({ limit: 2, query })).resolves.toEqual(
         expect.arrayContaining([
           expect.objectContaining({ id: distractor.memory.id }),
@@ -3926,7 +3882,6 @@ INSERT INTO junior_memory_memories (
         )
           .map((row) => row.memoryId)
           .sort();
-      // Reads leave expired rows for the heartbeat to archive.
       await expect(archived()).resolves.toEqual([]);
       await expect(vectorMemoryIds()).resolves.toHaveLength(4);
 
@@ -4301,8 +4256,6 @@ INSERT INTO junior_memory_memories (
         expiresAtMs: TEST_NOW_MS + 1,
         idempotencyKey: "memory-test:recall-expired",
       });
-      // Recall in a private Conversation still skips stored private rows,
-      // also the person's own.
       await insertLegacyPrivateMemory(
         fixture,
         context.userId,
@@ -4326,7 +4279,6 @@ INSERT INTO junior_memory_memories (
         log: noopLogger,
         model: recallOnlyModel,
         plugin: { name: "memory" },
-        // The lower-ranked memory scores higher, so the prompt leads with it.
         reranker: testReranker((content) =>
           content === personal.memory.content ? 0.9 : 0.7,
         ),
@@ -4613,9 +4565,6 @@ INSERT INTO junior_memory_memories (
         text: "What should I know before the deploy?",
       });
 
-      // The history still holds the unchanged injected memory and the facts
-      // captured here after it started. A changed memory and a memory
-      // captured here before the History replacement come back.
       const contribution = result?.[0];
       if (!contribution || !("context" in contribution)) {
         throw new Error("Memory recall did not return structured context");
@@ -5691,7 +5640,6 @@ INSERT INTO junior_memory_memories (
 
     try {
       let nowMs = TEST_NOW_MS;
-      // No embedder: vector leg stays empty so lexical alone must fill limit.
       const store = createMemoryStore(memoryDb(fixture), slackContext(), {
         now: () => nowMs,
       });

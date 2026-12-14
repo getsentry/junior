@@ -33,24 +33,9 @@ export const GITHUB_PULL_REQUEST_EVENTS = [
 export type GitHubPullRequestEvent =
   (typeof GITHUB_PULL_REQUEST_EVENTS)[number];
 
-/**
- * A stack merges only with a linear history, so a stacked pull request is
- * rebased, never merged with its base. GitHub rebases the next pull request
- * after a merge, but it stops at a conflict and sends no event for it. The
- * conflict event gives `stack`. `gh stack checkout` reads a bare number as a
- * stack number first, so it gets the stack number.
- */
 const STACK_CONFLICT_STEPS =
   "run `gh stack rebase`, resolve each conflict so that both changes stay intact, stage the files, and run `gh stack rebase --continue`. Run the checks again, run `gh stack push`, and confirm that each open pull request in the stack can merge.";
 
-/**
- * Every comment on a pull request gets the same feedback status: a
- * conversation comment, an inline review comment, and a review body. A review
- * sets comment_id only when it has a body. A reply that hands the decision
- * back to the reviewer reaches their Inbox only through the mark
- * (`pull-request-review-again.ts`), so an unmarked comment drops the pull
- * request from it. Steering text names no core feature, such as the Inbox.
- */
 const PULL_REQUEST_FEEDBACK =
   "When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked.";
 
@@ -59,8 +44,6 @@ const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
 > = {
   "pull_request.checks.failed":
     "Fix only failures that the pull request causes. Do not skip, disable, or weaken a check to make it pass.",
-  // An approval with a body also arrives as review.commented in the same
-  // Turn, so this guidance must not tell the agent to hold off on that body.
   "pull_request.review.approved": `When the approval includes actionable feedback, address it like any other review feedback. ${PULL_REQUEST_FEEDBACK}`,
   "pull_request.review.changes_requested": PULL_REQUEST_FEEDBACK,
   "pull_request.review.commented": PULL_REQUEST_FEEDBACK,
@@ -69,7 +52,6 @@ const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
   "pull_request.merge_conflict": `\`stack\` in Verified details is the number of the GitHub stack that holds the pull request, or false when none does. With no \`stack\`, read it first: \`gh api 'repos/OWNER/REPO/stacks?pull_request=NUMBER'\`. In a stack, run \`gh stack checkout STACK\` with the stack number, then ${STACK_CONFLICT_STEPS} Not in a stack, fetch base_branch from Verified details and merge it into the pull request branch. Do not rebase. Resolve each conflict so that both the pull request change and the base branch change stay intact. Run the checks again, push, and confirm that the pull request can merge.`,
 };
 
-/** Combine provider defaults with app guidance for pull request events. */
 export function gitHubPullRequestEventGuidance(
   guidance?: Partial<Record<GitHubPullRequestEvent, string>>,
 ): Partial<Record<GitHubPullRequestEvent, string>> {
@@ -83,30 +65,16 @@ export function gitHubPullRequestEventGuidance(
   return merged;
 }
 
-/** App-configured pull request event behavior. */
 export interface GitHubPullRequestEventOptions {
-  /** App guidance applied within the matching subscription or event automation instruction. */
   guidance?: Partial<Record<GitHubPullRequestEvent, string>>;
-  /**
-   * Temporary subscription created after Junior creates a pull request.
-   * Defaults to the maintenance Watch below. `false` turns it off.
-   */
   subscribeAfterCreate?: GitHubPullRequestSubscriptionConfig | false;
 }
 
-/** Temporary subscription created after Junior creates a pull request. */
 export interface GitHubPullRequestSubscriptionConfig {
   events: GitHubPullRequestEvent[];
   intent: string;
 }
 
-/**
- * Junior maintains the pull requests it creates. The pull request is its own
- * work, so it answers and fixes review feedback without asking first.
- * GitHub already tells people about reviews, approvals, and closes, and the
- * Inbox shows the next action. So the Watch gets approvals and closes only
- * as Quiet Events, and posts in the thread only when a person must act.
- */
 const DEFAULT_PULL_REQUEST_SUBSCRIPTION: GitHubPullRequestSubscriptionConfig = {
   events: [
     "pull_request.checks.failed",
@@ -119,7 +87,6 @@ const DEFAULT_PULL_REQUEST_SUBSCRIPTION: GitHubPullRequestSubscriptionConfig = {
     "Maintain pull requests that you create. For actionable review feedback, failed checks, or merge conflicts, inspect the evidence, make scoped fixes, verify them, and push, without asking first. Do not merge it: a person merges it, even when a review says to ship it. Reply on GitHub to review comments and questions, in the thread where they were asked. Post in the originating thread only when a person must decide or act, such as a blocker that you cannot fix. Do not post status updates: GitHub already shows reviews, approvals, fixes, and replies.",
 };
 
-/** Resolve the Watch to create after Junior creates a pull request, if any. */
 export function gitHubPullRequestSubscription(
   config: GitHubPullRequestSubscriptionConfig | false | undefined,
 ): GitHubPullRequestSubscriptionConfig | undefined {
@@ -127,31 +94,14 @@ export function gitHubPullRequestSubscription(
   return config ?? DEFAULT_PULL_REQUEST_SUBSCRIPTION;
 }
 
-/**
- * State changes that need no action but that a later Turn must know, so that
- * it does not call an approved pull request unreviewed, or a closed one
- * open. An app config that lists one of them keeps it as a normal Event that
- * starts a Turn.
- */
 const QUIET_PULL_REQUEST_EVENTS = [
   "pull_request.review.approved",
   "pull_request.closed_unmerged",
 ] as const satisfies readonly GitHubPullRequestEvent[];
 
-/**
- * A merged pull request is often one step of a larger request, so the merge
- * is when the next step starts. The general Watch rule already ends the Turn
- * quietly when nothing is left.
- */
 const MERGED_GUIDANCE =
   "This pull request can be one step of a larger request in this Conversation. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
 
-/**
- * Build the Watch created after Junior creates a pull request. Code marks
- * Junior's draft ready or asks its requester to review it
- * (`webhooks/pull-request-draft.ts`), so passing checks and the requester's
- * approval start no Turn.
- */
 export function gitHubPullRequestCreateWatch(
   config: GitHubPullRequestSubscriptionConfig,
   pullRequest: { draft: boolean },
@@ -163,19 +113,13 @@ export function gitHubPullRequestCreateWatch(
 } {
   const quietEvents = [
     ...QUIET_PULL_REQUEST_EVENTS,
-    // A draft leaves draft state without a Turn, such as when code or a
-    // person marks it ready. A ready pull request has no such change to
-    // learn.
     ...(pullRequest.draft ? ["pull_request.ready_for_review" as const] : []),
   ].filter((eventType) => !config.events.includes(eventType));
   return {
     events: [
       ...new Set([
         ...config.events,
-        // GitHub sends no webhook for a new conflict, so keep the pull
-        // request ready to merge even when the app config omits this event.
         "pull_request.merge_conflict" as const,
-        // The rest of the request may wait on the merge (MERGED_GUIDANCE).
         "pull_request.merged" as const,
         ...quietEvents,
       ]),
@@ -198,21 +142,15 @@ export const GITHUB_PULL_REQUEST_SUGGESTED_EVENTS = [
   "pull_request.merge_conflict",
 ] as const;
 
-/**
- * Merge conflict events. GitHub sends no webhook when a pull request gets a
- * conflict or loses it, so the plugin reads the pull request for them.
- */
 const GITHUB_MERGE_CONFLICT_EVENTS = new Set<GitHubPullRequestEvent>([
   "pull_request.merge_conflict",
   "pull_request.merge_conflict.resolved",
 ]);
 
-/** Pull request events that a GitHub webhook payload describes. */
 const GITHUB_PULL_REQUEST_PAYLOAD_EVENTS = GITHUB_PULL_REQUEST_EVENTS.filter(
   (eventType) => !GITHUB_MERGE_CONFLICT_EVENTS.has(eventType),
 );
 
-/** Pull request events that a comment or review starts. */
 const GITHUB_PULL_REQUEST_COMMENT_EVENTS = [
   "pull_request.comment.created",
   "pull_request.review.approved",
@@ -221,7 +159,6 @@ const GITHUB_PULL_REQUEST_COMMENT_EVENTS = [
   "pull_request.review_comment.created",
 ] as const satisfies readonly GitHubPullRequestEvent[];
 
-/** Pull request events that a check suite result starts. */
 const GITHUB_PULL_REQUEST_CHECK_EVENTS = [
   "pull_request.checks.completed",
   "pull_request.checks.failed",
@@ -229,17 +166,6 @@ const GITHUB_PULL_REQUEST_CHECK_EVENTS = [
   "pull_request.checks.recovered",
 ] as const satisfies readonly GitHubPullRequestEvent[];
 
-/**
- * Exact values GitHub may set on pull request event data. Missing keys do not
- * match. The opener and author values load in
- * `webhooks/pull-request-match-data.ts` for every payload pull request event.
- * The pull request comment webhook has no head branch. A check suite result
- * that GitHub links to no pull request has no `pullRequest`. The webhook
- * checks for a Watch or event automation before it reads a pull request for
- * a conflict, so `pull_request.merge_conflict` and
- * `pull_request.merge_conflict.resolved` match only `repo` and
- * `pullRequest`.
- */
 export const GITHUB_PULL_REQUEST_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   ...gitHubCommentMatchFields(GITHUB_PULL_REQUEST_COMMENT_EVENTS),
   ...gitHubRepoMatchFields(GITHUB_PULL_REQUEST_EVENTS),
@@ -288,13 +214,11 @@ export const GITHUB_PULL_REQUEST_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   },
 });
 
-/** The identifier shape that `gitHubPullRequestResource` builds. */
 export const GITHUB_PULL_REQUEST_IDENTIFIER = {
   format: "owner/repo#number",
   pattern: String.raw`^[^\s/:#]+\/[^\s/:#]+#\d+$`,
 };
 
-/** Build the stable pull request identity shared by tools and webhooks. */
 export function gitHubPullRequestResource(input: {
   number: number;
   repo: string;
@@ -306,16 +230,10 @@ export function gitHubPullRequestResource(input: {
   };
 }
 
-/**
- * Describe a pull request as a resource that a conversation can watch.
- * Return undefined when the host cannot create Watches.
- */
 export function gitHubPullRequestSubscribable(input: {
-  /** `ctx.events.canSubscribe` from the tool context. */
   canSubscribe: boolean;
   number: number;
   repo: string;
-  /** Events already covered by a forced subscription; omit them from suggestions. */
   omitSuggestedEvents?: readonly string[];
 }): SubscribableResource | undefined {
   if (!input.canSubscribe) return undefined;

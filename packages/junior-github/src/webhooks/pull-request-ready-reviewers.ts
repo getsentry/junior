@@ -1,11 +1,3 @@
-/**
- * The review request for a Junior draft pull request when it becomes ready.
- *
- * Junior asks for no review while a pull request is a draft. When GitHub
- * marks the draft ready for review, Junior asks the reviewers that the person
- * named, or else the requester's linked GitHub account. A person who already
- * reviewed the draft is not asked again.
- */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { GitHubDb } from "../db/database.js";
@@ -23,11 +15,6 @@ const readyForReviewSchema = z.object({
   repository: z.object({ full_name: z.string().min(1) }),
 });
 
-/**
- * Ask for the review of a Junior pull request that GitHub marked ready for
- * review. The request is optional, so a failure is logged and does not fail
- * the delivery.
- */
 export async function requestGitHubReviewersWhenReady(args: {
   body: unknown;
   db: GitHubDb;
@@ -54,8 +41,6 @@ export async function requestGitHubReviewersWhenReady(args: {
         repositoryFullName: target.repositoryFullName,
       })
     ).get(target.number);
-    // Only a pull request that Junior opened has a conversation. A person who
-    // only asked Junior to update a pull request did not open it.
     if (!opener?.conversationId) return;
     const named = await readGitHubDraftReviewers(args.state, target);
     const requester = named

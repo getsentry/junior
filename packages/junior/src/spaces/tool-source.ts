@@ -1,4 +1,3 @@
-/** Deferred tool catalog source for the Space tools. */
 export const SPACES_TOOL_SOURCE = {
   id: "spaces",
   description:

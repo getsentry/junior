@@ -75,7 +75,6 @@ function createContext(
   return { ack, context };
 }
 
-/** Save the running checkpoint that a live Turn leaves after its first step. */
 async function saveRunningCheckpoint(
   dispatch: Awaited<ReturnType<typeof createDispatch>>,
   sliceId: number,
@@ -269,7 +268,6 @@ describe("agent dispatch worker contract", () => {
   it("starts a turn again when its worker died before the first checkpoint", async () => {
     const dispatch = await createDispatch("lost-before-checkpoint");
     await markDispatchRunning(testApp(), dispatch.id);
-    // The dead worker's `running` summary landed, but it saved no checkpoint.
     await recordTurnSummary(testApp(), {
       actor: dispatch.actor,
       conversationId: getDispatchThreadId(dispatch),

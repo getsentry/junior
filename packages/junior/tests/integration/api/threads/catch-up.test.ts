@@ -93,7 +93,6 @@ describe("conversation catch-up API", () => {
     expect(prompt).toContain("I pushed a Safari fix to PR #12.");
     expect(prompt).not.toContain("Please open a PR for the login fix.");
 
-    // The Conversation pays for its catch-up.
     const detail = threadDetailReportSchema.parse(
       await (
         await app.request(

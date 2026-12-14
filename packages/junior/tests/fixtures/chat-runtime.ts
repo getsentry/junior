@@ -37,7 +37,6 @@ export function createTestChatRuntime(
         queue: args.queue,
         state: args.state,
       }),
-      // The production default, unless the test watches plugin tasks.
       sendPluginTask: args.sendPluginTask ?? createVercelPluginTaskSender(app),
       services: args.services,
     }),

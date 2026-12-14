@@ -20,11 +20,6 @@ import {
 import type { z } from "zod";
 import type * as DashboardApp from "../src/app";
 
-// A test that changes a mock answer builds all of it here and fulfills it, so
-// the mock server never sees that read. These read the built dashboard
-// (`dist/app.js`): it holds the state that the running server reads, so the
-// answer shows the test's earlier writes. A plain string keeps the type check
-// from needing a build.
 const BUILT_APP = "../dist/app.js";
 
 async function mockReports(): Promise<typeof DashboardApp.mockReports> {
@@ -32,15 +27,10 @@ async function mockReports(): Promise<typeof DashboardApp.mockReports> {
   return app.mockReports;
 }
 
-/** The last path segment of a request URL, or the one `fromEnd` back, decoded. */
 function pathSegment(url: URL, fromEnd = 1): string {
   return decodeURIComponent(url.pathname.split("/").at(-fromEnd)!);
 }
 
-/**
- * The feed page that the mock API answers for `url`, which defaults to the
- * route's request.
- */
 export async function mockFeedPage(
   route: Route,
   url = new URL(route.request().url()),
@@ -55,12 +45,6 @@ export async function mockFeedPage(
 
 type MockThreadDetail = ThreadDetailReport & { mailbox?: unknown };
 
-/**
- * The detail that the mock API answers for a Conversation, with the mailbox
- * when the route's request asks for it, or undefined when the mock API has no
- * such Conversation. `threadId` defaults to the one that the request
- * names.
- */
 export async function findMockThreadDetail(
   route: Route,
   threadId?: string,
@@ -78,7 +62,6 @@ export async function findMockThreadDetail(
   return report.mailbox ? { ...detail, mailbox: report.mailbox } : detail;
 }
 
-/** Like `findMockThreadDetail`, for a Conversation that must exist. */
 export async function mockThreadDetail(
   route: Route,
   threadId?: string,
@@ -89,7 +72,6 @@ export async function mockThreadDetail(
   return detail;
 }
 
-/** The cards that the mock API answers for the links of `/api/objects`. */
 export async function mockObjectLinks(
   route: Route,
 ): Promise<ObjectLinksReport> {
@@ -97,7 +79,6 @@ export async function mockObjectLinks(
   return objectLinksReportSchema.parse((await mockReports()).objectLinks(urls));
 }
 
-/** The code report of the person that `/api/people/:email/code` names. */
 export async function mockPeopleCode(route: Route): Promise<CodePersonReport> {
   const email = pathSegment(new URL(route.request().url()), 2);
   const report = (await mockReports()).peopleCode(email);
@@ -105,7 +86,6 @@ export async function mockPeopleCode(route: Route): Promise<CodePersonReport> {
   return codePersonReportSchema.parse(report);
 }
 
-/** The report of the repository that `/api/code/repositories/:id` names. */
 export async function mockCodeRepository(
   route: Route,
 ): Promise<CodeRepositoryReport> {
@@ -119,7 +99,6 @@ export async function mockCodeRepository(
   return codeRepositoryReportSchema.parse(report);
 }
 
-/** The counts that the mock API answers for `/api/inbox-items/count`. */
 export async function mockInboxItemCount(
   route: Route,
 ): Promise<z.output<typeof inboxItemCountSchema>> {
@@ -129,24 +108,20 @@ export async function mockInboxItemCount(
   );
 }
 
-/** The rows that the mock API searches for `/api/search`. */
 export async function mockServerSearchRows() {
   return (await mockReports()).searchRows();
 }
 
-/** The notification settings that the mock API answers. */
 export async function mockNotificationSettings() {
   return (await mockReports()).notificationSettings();
 }
 
-/** The outline that the mock API answers for a Conversation. */
 export async function mockThreadOutline(threadId: string) {
   const outline = (await mockReports()).conversationOutline(threadId);
   if (!outline) throw new Error(`No mock Conversation ${threadId}`);
   return threadOutlineSchema.parse(outline);
 }
 
-/** The Spaces that the mock API lists for the query of `/api/spaces`. */
 export async function mockSpaceList(
   route: Route,
 ): Promise<z.output<typeof spaceListSchema>> {

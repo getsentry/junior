@@ -1,13 +1,3 @@
-/**
- * Link cards for one Sentry release.
- *
- * The viewer's own Sentry account reads the release, so Sentry decides who
- * may see it: it refuses a viewer who can see none of the release's
- * projects. The card lists the projects as Sentry returns them to that
- * viewer. The result is cached per viewer and release for a minute:
- * `canView` reads the release, and `resolve` draws the card from the same
- * entry. Junior's org read token only finds the org's region host.
- */
 import { createHash } from "node:crypto";
 import type {
   ObjectAnnotation,
@@ -23,12 +13,9 @@ import {
   type SentryReleaseLink,
 } from "./release-urls.js";
 
-// The same time as the card cache.
 const RELEASE_CACHE_TTL_MS = 60_000;
-// Sentry refuses a release that the token may not read, or a bad version.
 const REFUSED = [400, 401, 403, 404];
 
-/** What a release card shows, read with the viewer's own token. */
 interface SentryRelease {
   version: string;
   shortVersion: string;
@@ -70,8 +57,6 @@ function isoTime(value: string | null | undefined): string | undefined {
   return Number.isNaN(time) ? undefined : new Date(time).toISOString();
 }
 
-// Sentry gives each project its own crash-free rate. Weigh them by session
-// count, which gives the rate of all the release's sessions.
 function crashFreeSessions(
   projects: z.infer<typeof releaseSchema>["projects"],
 ): number | undefined {
@@ -88,7 +73,6 @@ function crashFreeSessions(
   return Math.min(100, Math.max(0, (crashFree / sessions) * 100));
 }
 
-/** Keep only the fields the card shows. */
 function sentryRelease(data: z.infer<typeof releaseSchema>): SentryRelease {
   const version = data.version.slice(0, 160);
   return {
@@ -112,13 +96,11 @@ function versionHash(version: string): string {
   return createHash("sha256").update(version).digest("hex").slice(0, 32);
 }
 
-/** Read the release with the viewer's token. Nothing when Sentry refuses. */
 async function readRelease(
   ctx: ObjectLinkContext,
   origin: string,
   link: SentryReleaseLink,
 ): Promise<SentryRelease | null> {
-  // Sentry reads `health=1`, not the `true` that the client would send.
   const query = new URLSearchParams({ health: "1" });
   if (link.project) query.set("project", link.project);
   const result = await sentryApi(
@@ -127,7 +109,6 @@ async function readRelease(
     "sentry.release.get",
   ).getOrganizationRelease({
     path: { organization_id_or_slug: link.org, version: link.version },
-    // The client calls the serializer only when it has a query.
     query: { health: true },
     querySerializer: () => query.toString(),
   });
@@ -136,7 +117,6 @@ async function readRelease(
   return parsed?.success ? sentryRelease(parsed.data) : null;
 }
 
-/** Read the release for this viewer, cached per viewer and release. */
 async function viewerRelease(
   ctx: ObjectLinkContext,
   url: URL,
@@ -171,7 +151,6 @@ async function resolveSentryReleaseLink(
   return {
     kind: "object",
     objectType: "release",
-    // A version can be 250 characters, longer than a key allows.
     key: `release:${link.org}/${link.project ?? ""}:${versionHash(link.version)}`,
     label: release.shortVersion,
     title: release.version,
@@ -190,7 +169,6 @@ async function resolveSentryReleaseLink(
   };
 }
 
-/** Sentry release links, on sentry.io and customer domains. */
 export const sentryReleaseLinks: PluginObjectLinkDefinition = {
   canView: canViewSentryReleaseLink,
   filters: SENTRY_RELEASE_LINK_FILTERS,

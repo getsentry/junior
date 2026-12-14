@@ -1,6 +1,3 @@
-// OAuth connections on each engine: once the person connects a plugin or an
-// MCP provider, an expired access token is refreshed during a later Turn,
-// with no new link.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +18,6 @@ import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
 const ISSUES_URL = "https://example.com/api/issues";
-// Past the provider's one-hour access token.
 const TWO_HOURS_S = 2 * 60 * 60;
 
 const budgetPlugin = defineJuniorPlugin({
@@ -42,7 +38,6 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-/** Records the grant type of each request to a token endpoint, in order. */
 function recordGrants(tokenEndpoint: string, grants: string[]) {
   return http.post(tokenEndpoint, async ({ request }) => {
     const params = new URLSearchParams(await request.clone().text());
@@ -65,7 +60,6 @@ describe.each(ENGINES)("plugin OAuth on %s", { timeout: 60_000 }, (engine) => {
 
   describe("tools-guardian:oauth-refresh-expired", () => {
     it("refreshes an expired access token in a later Turn without a new link", async () => {
-      // What the provider got, in order.
       const requests: string[] = [];
       mswServer.use(
         recordGrants(EVAL_OAUTH_TOKEN_ENDPOINT, requests),
@@ -141,7 +135,6 @@ describe.each(ENGINES)("plugin OAuth on %s", { timeout: 60_000 }, (engine) => {
       await fixture.approve(links[0]!);
       await fixture.drain();
 
-      // The MCP server keeps no clock: tell it that the token expired.
       await fixture.advanceTime(TWO_HOURS_S);
       expireEvalMcpAccessToken();
       await fixture.mention({

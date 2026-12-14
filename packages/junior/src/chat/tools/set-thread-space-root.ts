@@ -12,13 +12,11 @@ export const setThreadSpaceRootToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: SPACES_TOOL_SOURCE,
   annotations: {
-    // Turning a Space back deletes its instructions and configuration.
     destructiveHint: true,
     idempotentHint: true,
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // A Space is in this organization, so the change shows only to its people.
   guardian: ({ conversation_id }) => ({
     target: {
       ref: `Space of ${conversation_id ?? "this Conversation"}`,
@@ -59,12 +57,6 @@ export const setThreadSpaceRootToolDefinition = zodToolDefinition({
   }),
 });
 
-/**
- * Build the tool that makes a root Conversation a Space, or turns a Space
- * back, for the person who started the Turn. The registry offers it only to
- * a person's Turn. The actor comes from the runtime, and the change uses the
- * same checks as the API: `threads/space.ts`.
- */
 export function createSetThreadSpaceRootTool(
   context: Pick<
     ToolRuntimeContext,
@@ -93,8 +85,6 @@ export function createSetThreadSpaceRootTool(
         );
         return { conversation_id: conversationId, space: result.space };
       } catch (error) {
-        // The checks speak to the person: a 404, a missing membership, or a
-        // conversation that cannot change.
         if (error instanceof HTTPException && error.status < 500) {
           throw new ToolInputError(error.message);
         }

@@ -1,4 +1,3 @@
-/** Run a mailbox Turn and store its assistant Messages. */
 import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -140,10 +139,6 @@ function hasLostTurnInputCommit(error: unknown): boolean {
   return isTurnInputCommitLostError(error) || isTurnInputCommitLostError(cause);
 }
 
-/**
- * Return the author Identity id that every batched input shares.
- * A batch with more than one author has no single author yet.
- */
 function sharedAuthorIdentityId(
   messages: readonly InboundMessage[],
 ): string | undefined {
@@ -153,8 +148,6 @@ function sharedAuthorIdentityId(
   return ids.size === 1 ? [...ids][0] : undefined;
 }
 
-// What a Turn that posted no reply answered. A child's final text is its
-// reply: it stays in the transcript, and its update carries it.
 function turnAnswerText(reply: AgentRunResult): TurnAnswerText | undefined {
   if (reply.reply) return undefined;
   if (reply.blocked) return { kind: "note", text: reply.blocked.missing };
@@ -163,12 +156,6 @@ function turnAnswerText(reply: AgentRunResult): TurnAnswerText | undefined {
   return text ? { kind: "final_text", text } : undefined;
 }
 
-/**
- * Create the shared mailbox worker for web and event Turns of every
- * Conversation kind. `deliverMessage` posts to a Location. `updates` is
- * where each Turn's agent update goes, to the starter of a child agent and
- * to the Watches of any Conversation, by default the production queue.
- */
 export function createThreadTurnWorker(
   app: AppContext,
   agentRunner: AgentRunner,
@@ -186,8 +173,6 @@ export function createThreadTurnWorker(
     context: ThreadWorkerContext,
     resolved: MailboxTurnWork,
   ): Promise<ThreadWorkerResult> => {
-    // Wait out the event debounce window without sleeping in process. The
-    // worker re-enqueues this wake with the remaining delay.
     if (resolved.kind === "mailbox") {
       const delayMs = getEventBatchDelayMs(
         resolved.batch.map((entry) => entry.message),
@@ -205,7 +190,6 @@ export function createThreadTurnWorker(
     let startedAtMs = Date.now();
     let inputMessageIds: string[] = [];
     let eventMeta: ReturnType<typeof eventBatchMessageMeta> = {};
-    // A parent agent's task or message. On resume, its saved Source says so.
     let fromParent =
       resolved.kind === "mailbox" &&
       resolved.batch.every((entry) => readParentMessage(entry.message));
@@ -220,8 +204,6 @@ export function createThreadTurnWorker(
       conversationId: context.conversationId,
     });
     const kind = storedConversation?.kind ?? "thread";
-    // A child stores its root's visibility, so a child with none has a root
-    // with none. Missing visibility runs as private.
     const visibility = storedConversation?.visibility ?? "private";
     const mailboxDestination =
       resolved.kind === "mailbox"
@@ -276,7 +258,6 @@ export function createThreadTurnWorker(
         );
       }
       savedMessageIsEvent = isEventThreadMessage(userMessage);
-      // Resume has no new input. Restore Source and Actor from the Turn.
       fromParent = savedTurn?.source.kind === "parent_message";
       fromChildAgent = isChildAgentEvent(userMessage.meta);
       turnInputFacts = turnInputFactsFromThreadMessage(userMessage, {
@@ -286,10 +267,6 @@ export function createThreadTurnWorker(
         savedSource: savedTurn?.source,
         visibility,
       });
-      // Rebuild the inputs from every saved input Message. A web batch saved
-      // each Message apart. An Event or parent batch saved one Message with
-      // its inputs joined, so it resumes as one input; the prompt is rebuilt only when
-      // the Turn paused before its first prompt.
       const turnInputs = savedTurnInputMessages(
         conversation,
         userMessage,
@@ -330,8 +307,6 @@ export function createThreadTurnWorker(
     const instructionInputs = instructionForInputs(inputs);
     const { text } = instructionInputs;
     const instructionActor = instructionActorFor(actor);
-    // A timer Turn stays system-acted but may use its creator's grants. So
-    // does the result of a child agent that a timer Turn spawned.
     let credentialSubject: CredentialSubject | undefined;
     if (actor.platform === "system") {
       credentialSubject =
@@ -354,8 +329,6 @@ export function createThreadTurnWorker(
               fromParent,
             );
     }
-    // A Turn of Watch Events serves the instruction that set the Watch. A
-    // resumed Turn has no mailbox batch, so it reads the saved Watch.
     const turnWatch =
       actor.platform !== "system"
         ? undefined
@@ -368,13 +341,7 @@ export function createThreadTurnWorker(
       visibility,
     });
     const conversationLocation = storedConversation?.location;
-    // TODO(dcramer): Remove the saved Message check after every deployed Turn
-    // cursor stores Event Source.
-    // TODO(dcramer): Remove this Source-based Delivery choice after the core
-    // Turn lifecycle stores assistant Messages and web and Event work
-    // each supplies optional provider Delivery. Source must not select Delivery.
     const isEventTurn = source.kind === "event" || savedMessageIsEvent;
-    // Only an Event Turn delivers here, and an Event has no person.
     const postsToProvider = Boolean(conversationLocation) && isEventTurn;
     const behavior = turnBehavior({
       kind,
@@ -388,15 +355,10 @@ export function createThreadTurnWorker(
     const disabledFeatures: AgentFeature[] = signInActor
       ? []
       : ["interactive-auth"];
-    // A gated Turn posts only its `reply`.
     const deliverToProvider =
       postsToProvider && deliversToLocation(behavior, storedConversation);
-    // TODO(dcramer): Stop deriving surface from Delivery after active Turn
-    // lookup and reporting read Source for web and Event Turns.
     const surface = postsToProvider ? ("slack" as const) : ("api" as const);
 
-    // Input timing applies to new input. A resumed slice continues the trace
-    // of its first slice.
     const inputTelemetry =
       resolved.kind === "mailbox"
         ? turnInputTelemetry(resolved.batch.map((entry) => entry.message))
@@ -407,7 +369,6 @@ export function createThreadTurnWorker(
         ? { traceContexts: [savedTurn.traceContext] }
         : undefined);
 
-    // A resumed slice has no batch, so its Source names its one Event.
     const eventTypes =
       resolved.kind === "mailbox"
         ? resolved.batch.flatMap(({ message }) =>
@@ -483,12 +444,9 @@ export function createThreadTurnWorker(
             return await completeCancelledTurn();
           }
         } else {
-          // Save each web Message apart, so an answer in a batch stays an
-          // answer in the transcript and on resume.
           for (const message of webInputMessages) {
             upsertThreadMessage(conversation, message);
           }
-          // An Event or parent batch saves one Message with its inputs.
           if (webInputMessages.length === 0) {
             const requestText = turnRequestText({
               instruction: instructionInputs,
@@ -553,8 +511,6 @@ export function createThreadTurnWorker(
             context.conversationId,
           );
           let deliveryResult: DeliveryResult | undefined;
-          // Read the pause at reply time: a person can pause Delivery while
-          // this Turn runs.
           if (
             (options?.reply ? postsToProvider : deliverToProvider) &&
             !(await isThreadDeliveryPaused(app, context.conversationId))
@@ -595,8 +551,6 @@ export function createThreadTurnWorker(
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
-          // Match Slack: new input supersedes every other open mailbox Turn.
-          // A second open Turn makes every later resume fail.
           if (
             !isResume &&
             !(await supersedeOpenMailboxTurns(app, {
@@ -674,7 +628,6 @@ export function createThreadTurnWorker(
                 ...childTurn.instruction,
                 ...(turnWatch ? { watch: turnWatch } : undefined),
                 storedAttachments: attachments,
-                // Only a Slack thread holds Messages that are not Turn input.
                 context:
                   conversationLocation?.provider === "slack"
                     ? await buildTurnThreadContext(app, {
@@ -694,15 +647,12 @@ export function createThreadTurnWorker(
                 actor,
                 credentialSubject,
               ),
-              // TODO(dcramer): Remove AgentRun.destination after agent and tool
-              // code reads AgentRun.location and no Run consumer needs it.
               destination,
               source,
               ...(conversationLocation
                 ? { location: conversationLocation }
                 : undefined),
               surface,
-              // Pause before the host kills this request.
               deadlineAtMs: getTurnRequestDeadline()?.deadlineAtMs,
               ...(stopSignal ? { signal: stopSignal } : undefined),
               ...(signInActor
@@ -769,9 +719,6 @@ export function createThreadTurnWorker(
               const modelFailureReason = finalized.failureReason;
               const reply = finalized.reply;
               modelFailureEventId = finalized.eventId;
-              // The Turn's end, also a child's final text, `noReply` note, or
-              // blocked report, reaches its starter and Watches as one agent
-              // update when the lifecycle records it.
               if (reply.diagnostics.outcome !== "success") {
                 await deliverAssistantMessage(reply.text);
               } else if (reply.reply) {
@@ -800,8 +747,6 @@ export function createThreadTurnWorker(
                 sandboxRef: reply.sandboxRef ?? sandboxRef,
               });
               if (reply.piMessages?.length) {
-                // Prefer the live checkpoint slice after yield/resume; first
-                // completion has no prior record and starts at slice 1.
                 const latest = await getTurnRecord(
                   app,
                   context.conversationId,
@@ -815,8 +760,6 @@ export function createThreadTurnWorker(
                   messages: reply.piMessages,
                   durationMs: reply.diagnostics.durationMs,
                   usage: reply.diagnostics.usage,
-                  // TODO(dcramer): Remove checkpoint Destination after resume
-                  // reads the Conversation Location.
                   destination,
                   source,
                   actor,
@@ -875,9 +818,6 @@ export function createThreadTurnWorker(
             return { status: "yielded" };
           }
           if (outcome.status === "awaiting_auth") {
-            // Close the live turn the same way Slack does after private-link
-            // delivery. The turn record stays paused for OAuth resume; only
-            // the conversation active pointer is cleared.
             completeAuthPauseTurn({
               conversation,
               sessionId: turnId,
@@ -907,8 +847,6 @@ export function createThreadTurnWorker(
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
-          // A stored Watch record that fails its schema fails the same way on
-          // every retry, so fail the Turn now.
           if (
             !context.attempt.isFinalAttempt &&
             !isInvalidWatchRecordError(failure)

@@ -4,7 +4,6 @@ import { threadJoinResponseSchema } from "../schema/participation";
 import { joinThread } from "../participation";
 import { threadIdInput } from "./inputs";
 
-/** The viewer joins a Conversation. Nobody adds another person this way. */
 export const joinThreadOperation = defineOperation({
   name: "joinThread",
   description:

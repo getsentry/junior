@@ -141,16 +141,10 @@ import { useSubagentDrawer } from "./useSubagentDrawer";
 
 export { liveModelId } from "../../threads/ThreadMeta";
 
-/** Render the selected conversation transcript inside the workspace. */
 export function ThreadPage(props: {
   threadId: string;
   data?: { conversations: ThreadFeed } | undefined;
-  /**
-   * This Conversation's data. The shell fetches it, so a direct load does
-   * not wait for the dashboard core reads, and each visit fetches it once.
-   */
   detail: ThreadData;
-  /** The list this page opened from. An archive goes back to it. */
   listPath?: string | undefined;
   pendingArchiveUpdate?: PendingArchiveThreadUpdate | undefined;
   sidebarToggle?: ReactNode;
@@ -163,12 +157,9 @@ export function ThreadPage(props: {
   const focusDetailsOnOpen = useRef(false);
   const subagent = useSubagentDrawer();
   const [searchParams, setSearchParams] = useSearchParams();
-  // The URL owns the open event log entry so readers can share that link.
   const selectedEventSeq = parseThreadEventSeq(
     searchParams.get(THREAD_EVENT_PARAM),
   );
-  // A linked Turn opens the event that started it. Until that event is
-  // found, it acts like a linked event that is still loading.
   const linkedTurnId = searchParams.get(THREAD_TURN_PARAM) ?? undefined;
   const linkedMessageId = searchParams.get(THREAD_MESSAGE_PARAM) ?? undefined;
   const eventOpen =
@@ -176,20 +167,13 @@ export function ThreadPage(props: {
   const { closeDetails, closedByReader, detailsOpen, openDetails, reviewOpen } =
     useThreadDetailsOpen(eventOpen);
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
-  // An open dev preview covers the other side panels until it closes.
   const [preview, setPreview, artifactComments, editing, setEditing] =
     useArtifactPreview(props.threadId, props.detail.data);
-  // A memory chosen in details waits here until its transcript row renders.
   const [memoryJumpSeq, setMemoryJumpSeq] = useState<number>();
-  // The transcript mounts only rows near the viewport. The rows of the last
-  // memory or outline jump stay mounted, so the jump finds its row.
   const [revealSeq, setRevealSeq] = useState<number>();
-  // The question whose transcript card shows, and the Turn that
-  // asked it, so a row outside the loaded pages can load.
   const [askReveal, setAskReveal] = useState<
     TranscriptAskReveal & { turnId?: string | undefined }
   >();
-  // The page stays mounted across Conversations. Reveal state belongs to one.
   const [revealConversationId, setRevealConversationId] = useState(
     props.threadId,
   );
@@ -200,13 +184,10 @@ export function ThreadPage(props: {
     setAskReveal(undefined);
   }
   const quickQuestion = useQuickQuestionThread(props.threadId);
-  // Event details and turn context also show over a Quick question.
   const showQuickQuestion =
     Boolean(quickQuestion.thread) && !eventOpen && !turnContext;
   const spaceRoot = isSpaceRoot(props.detail.data);
   const spaceId = props.detail.data?.space?.id;
-  // A Space root's name and archive are its Space's, so its menu acts on the
-  // Space. Its Participants are its own, like any root.
   const rootSpace = useSpaceData(spaceRoot ? spaceId : undefined).data;
   const spaceActions = useSpaceActions(rootSpace);
   const showDetails =
@@ -215,22 +196,16 @@ export function ThreadPage(props: {
     !turnContext &&
     !quickQuestion.thread &&
     !preview;
-  // Zen mode hides details without changing the choice, so leaving it
-  // brings them back.
   const zen = useZenMode();
   const detailsShown = showDetails && !zen.active;
   useLayoutEffect(() => {
     if (!showDetails || !focusDetailsOnOpen.current) return;
     focusDetailsOnOpen.current = false;
-    // The inline opener leaves the tab order while details are visible.
     pageRef.current
       ?.querySelector<HTMLButtonElement>('[data-slot="details-panel-close"]')
       ?.focus({ preventScroll: true });
   }, [showDetails]);
-  // A sidebar row menu opens the event log with navigation state. The page
-  // can be open already, so each new navigation asks once.
   const location = useLocation();
-  // A `#event-<seq>` link shows the transcript row that holds that event.
   const linkedRowSeq = parseTranscriptRowHash(location.hash);
   const eventLogRequested = readOpenEventLog(location.state);
   const [viewState, setView] = useState<TranscriptViewMode>(() =>
@@ -251,27 +226,16 @@ export function ThreadPage(props: {
   const threadId = props.threadId;
   const summaries = props.data?.conversations.threads ?? [];
   const conversations = buildThreads(summaries);
-  // The page keeps the start preference from when the Conversation opened.
   const [startAtUnread] = useState(
     () => readThreadStartPosition() === "unread",
   );
-  // A link at open shows its row, so the transcript does not open at the
-  // latest message or the read position, unless the link fails first.
   const [startAtLink, setStartAtLink] = useState(
     () => readThreadLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
   const answerAwaitsTurn = useAnswerAwaitsTurn(threadId, detail.snapshot);
-  // Jump to latest, a send, or the mobile keyboard skips the newer pages for
-  // the rest of the visit. It can come before the unread page loads.
   const [showLatest, setShowLatest] = useState(false);
-  // A link at open wins over the read position. When the loaded rows hold
-  // the link, the transcript keeps them and does not page to the read
-  // position.
   const opensAtUnread = startAtUnread && !showLatest && !startAtLink;
-  // A linked row that the transcript does not hold. The transcript opens at
-  // the page around it until the reader jumps to the latest. A link at open
-  // starts there, so the first render reads no other page.
   const [linkStart, setLinkStart] = useState(() => {
     const link = readThreadLink(searchParams, location.hash);
     return link && unheldLinkStart(detail.data?.events, link);
@@ -281,8 +245,6 @@ export function ThreadPage(props: {
     setLinkStart(undefined);
   }, []);
   const memoryList = useThreadMemories(threadId).data;
-  // The outline needs only the id, so it starts with the page's other
-  // reads, not after the transcript's first render, which can be slower.
   useThreadOutline(
     threadId,
     view === "rich" &&
@@ -296,8 +258,6 @@ export function ThreadPage(props: {
       archived,
       lastSeenAt: conversation!.lastSeenAt,
     });
-    // Archiving hides this conversation, so go back to its list at once.
-    // The mutation keeps running after this page unmounts.
     if (archived) {
       void navigate(props.listPath ?? "/", {
         state: {
@@ -309,7 +269,6 @@ export function ThreadPage(props: {
   const pin = usePinThread(threadId);
   const joinOrLeave = useJoinOrLeaveThread(threadId);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  // Leaving removes access, so go back to the list once it is done.
   const leave = useLeaveThread(threadId, {
     onSuccess: () => void navigate(props.listPath ?? "/", { replace: true }),
   });
@@ -317,7 +276,6 @@ export function ThreadPage(props: {
   const rename = useRenameThread(threadId);
   const [renaming, setRenaming] = useState(false);
   const markRead = useMarkThreadRead(threadId);
-  // Focus or a click in the composer counts as reading, like transcript input.
   const [composerEngaged, setComposerEngaged] = useState(false);
   const engageComposer = useCallback(() => setComposerEngaged(true), []);
   const readAtOpen = useReadPositionAtOpen(detail.data, detail.fetchedDetail);
@@ -339,11 +297,8 @@ export function ThreadPage(props: {
   const unreadCursor = opensAtUnread ? readAtOpen.unreadCursor : undefined;
   const aroundHistory = useHistoryAround({
     threadId,
-    // Cached earlier pages from a past visit would look like newer events.
     detail: detail.latest,
     onShowLatest: showLatestPage,
-    // A link that fails to load is dropped. The transcript goes back to
-    // where it was.
     ...(linkStart
       ? { onStartFailed: dropLink, start: linkStart }
       : unreadCursor
@@ -355,17 +310,7 @@ export function ThreadPage(props: {
           }
         : undefined),
   });
-  // The transcript on screen, so it can stay while the next one loads. The
-  // page is keyed by Conversation, so at open this is the cached copy.
   const shownRef = useRef(detail.data);
-  // A reader far behind sees the events from their read position, and a
-  // link shows the events around its row. Others see the latest page and
-  // the pages before it. The transcript on screen stays until this visit's
-  // fetch tells where to open and the page around that row loads. It loads
-  // no earlier pages and shows no marker: at open, both would come from the
-  // cached read position. It reports no reads, because it can sit at rows
-  // the reader has not read yet. Then the transcript opens at the row, if
-  // the reader has not moved.
   const holdShown = Boolean(
     shownRef.current &&
     (aroundHistory?.isPending ||
@@ -400,7 +345,6 @@ export function ThreadPage(props: {
     { conversation, detail: conversationDetail },
     spaceRoot ? rootSpace : undefined,
   );
-  // A Space root's archive is its Space's.
   const archived = Boolean(menuState.conversation?.archivedAt);
   const archivePending = spaceRoot
     ? spaceActions.pending.archive
@@ -411,23 +355,16 @@ export function ThreadPage(props: {
     ? statusIndicatorState(conversation)
     : undefined;
   const links = threadLinks(conversationDetail);
-  // A Space root's title is its Space's name.
   const title =
     (spaceRoot ? rootSpace?.name : undefined) ??
     threadDetailTitle(detail.data) ??
     threadDisplayTitle(conversation);
   useDocumentTitle(detail.data || conversation ? title : undefined);
-  // A Task takes input only from its parent agent, and it runs without
-  // interactive auth, so it has no approval to show. Only a Participant
-  // posts (`canAddThreadMessages` in the API). A reader of a public
-  // root Joins first.
   const canReply =
     view === "rich" &&
     detail.data !== undefined &&
     detail.data.isParticipant &&
     detail.data.kind !== "task";
-  // A navigation can ask for the reply box. Ask the footer once for it, so
-  // coming back from the event log does not focus it again.
   const [replyFocusDoneKey, setReplyFocusDoneKey] = useState<string>();
   const replyFocus = readReplyFocus(location.state);
   const replyFocusRequest =
@@ -444,11 +381,8 @@ export function ThreadPage(props: {
       ? transcript.events
       : undefined;
   const selectOutlineItem = (seq: number) => {
-    // Search can hide the row.
     setSearch("");
     setRevealSeq(seq);
-    // The outline lists messages that the loaded rows do not hold. Then the
-    // transcript opens at the page around the message.
     const start = unheldLinkStart(history.data?.events, { event: seq });
     if (start) setLinkStart(start);
   };
@@ -456,15 +390,10 @@ export function ThreadPage(props: {
     transcript?.eventHistory.status === "expired"
       ? undefined
       : transcript?.events.find((event) => event.seq === selectedEventSeq);
-  // History and mailbox use the same deferred server snapshot.
   const live = threadTurnIsActive(detail.data, conversation);
   const setSelectedEventSeq = useCallback(
     (seq: number | undefined) => {
-      // Keep the event log after close, even when a link opened the page.
       setView("raw");
-      // One write: each write starts from the params of the last render.
-      // An event closes the preview, as do Details and a Quick question,
-      // which close the event too.
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -485,21 +414,15 @@ export function ThreadPage(props: {
       if (value !== "raw" && eventOpen) {
         setSelectedEventSeq(undefined);
       }
-      // Turn context belongs to a message in the Conversation view.
       setTurnContext(undefined);
       setView(value);
     },
     [eventOpen, setSelectedEventSeq],
   );
-  // The event log sits inside its Conversation, so mobile back leaves it.
   useRegisterMobileHeaderBack(
     view === "raw" ? "Back to thread" : undefined,
     () => onViewChange("rich"),
   );
-  // A linked event, Turn, or memory can be outside the loaded rows. Then the
-  // transcript opens at the page around it, which the server finds by the
-  // event seq or Turn id. Only a new link does this, so a reader who jumps to
-  // the latest stays there. Returns false when the loaded rows hold the link.
   const openLink = useEffectEvent((link: ThreadLink) => {
     const start = unheldLinkStart(history.data?.events, link);
     if (start) setLinkStart(start);
@@ -513,8 +436,6 @@ export function ThreadPage(props: {
       })),
     [],
   );
-  // A question that the reader moves to can sit outside the loaded rows.
-  // Then the transcript opens at the page around its Turn, like a link.
   const openAskTurn = useEffectEvent((itemId: string, turnId: string) => {
     const held = history.data?.events.some(
       (event) =>
@@ -530,15 +451,11 @@ export function ThreadPage(props: {
       openAskTurn(askReveal.itemId, askReveal.turnId);
     }
   }, [askReveal]);
-  // An Inbox link names the ask it opens for. Its record shows like a
-  // question the reader moves to, once, and the link drops the param.
   const askLinkId = searchParams.get(THREAD_ASK_PARAM) ?? undefined;
   const askLink = useInboxItemData(askLinkId).data;
   const showAskLink = useEffectEvent((item: InboxItemPayload) => {
     showQuestion({
       itemId: item.id,
-      // A child Conversation can add an item to this one. Its Turn is not
-      // in this transcript.
       turnId: itemThreadId(item) === threadId ? item.addedByTurnId : undefined,
     });
     setSearchParams(
@@ -562,14 +479,12 @@ export function ThreadPage(props: {
       openLink({ event: linkedRowSeq });
     }
   }, [linkedMessageId, linkedRowSeq, linkedTurnId, selectedEventSeq]);
-  // Replace a found Turn link with a link to its first event.
   const linkedTurnSeq = linkedTurnId
     ? turnStartedEventSeq(transcript?.events, linkedTurnId)
     : undefined;
   useEffect(() => {
     if (linkedTurnSeq !== undefined) setSelectedEventSeq(linkedTurnSeq);
   }, [linkedTurnSeq, setSelectedEventSeq]);
-  // Show a chosen memory's Turn once the page around its event loads.
   useEffect(() => {
     if (memoryJumpSeq === undefined || !transcript || holdShown) return;
     if (openLink({ event: memoryJumpSeq })) return;
@@ -577,15 +492,11 @@ export function ThreadPage(props: {
     if (showRow) showMemoryRow(pageRef.current, memoryJumpSeq, showRow);
     setMemoryJumpSeq(undefined);
   }, [holdShown, memoryJumpSeq, transcript, view]);
-  // Keep the panel while the transcript or a linked event loads, and for the
-  // render before a found Turn link becomes an event link.
   const eventLoading =
     eventOpen &&
     !selectedEvent &&
     (transcriptPending || holdShown || linkedTurnId !== undefined);
   const showEvent = Boolean(selectedEvent) || eventLoading;
-  // Step through the rows that the event log shows. The new UI's log has no
-  // search, so the transcript search must not filter them.
   const events = transcript?.events;
   const eventRows = useMemo(
     () => (eventOpen && events ? eventLogRows(events) : []),
@@ -644,8 +555,6 @@ export function ThreadPage(props: {
             onOpenSubagent={subagent.open}
             onEditSpace={spaceActions.edit}
             onSelectMemory={(entry) => {
-              // Memory rows show only in the Conversation view, and search
-              // can hide them.
               if (view !== "rich") onViewChange("rich");
               setSearch("");
               setRevealSeq(entry.seq);
@@ -687,8 +596,6 @@ export function ThreadPage(props: {
     </>
   );
 
-  // Pin the transcript to one row. The mobile sheet slot is a grid item too, and
-  // an implicit row for it took height from short transcripts.
   return (
     <div
       ref={pageRef}
@@ -714,8 +621,6 @@ export function ThreadPage(props: {
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
               errors={[
-                // A refused restore names the archived ancestor to restore
-                // first.
                 archive.error
                   ? (archive.error instanceof DashboardApiError &&
                       archive.error.apiError) ||
@@ -740,8 +645,6 @@ export function ThreadPage(props: {
                 }
               }}
               icon={
-                // A Space's root shows the icon that its Space shows
-                // elsewhere. No other Conversation shows its icon yet.
                 spaceRoot && detail.data ? (
                   <ThreadIcon
                     iconId={threadIconId(detail.data)}
@@ -808,7 +711,6 @@ export function ThreadPage(props: {
               searchMatch={searchMatch}
               sidebarToggle={props.sidebarToggle}
               space={
-                // A Space's root is its Space, so it links to no Space.
                 conversation?.space && !spaceRoot ? (
                   <SpaceChip className="shrink-0" space={conversation.space} />
                 ) : null
@@ -873,7 +775,6 @@ export function ThreadPage(props: {
                         onRead={holdShown ? undefined : markRead}
                         readEngaged={composerEngaged}
                         onSelectedEventSeqChange={setSelectedEventSeq}
-                        // Sends and the thinking row belong after the latest event.
                         pendingMessages={
                           history.newer ? undefined : detail.inlineMessages
                         }
@@ -882,8 +783,6 @@ export function ThreadPage(props: {
                         revealAsk={askReveal}
                         linkedMessageId={linkedMessageId}
                         linkedRowSeq={
-                          // A link past the last event shows the row that its
-                          // read lands on.
                           linkStart && "event" in linkStart
                             ? (aroundHistory?.shownSeq ?? linkedRowSeq)
                             : linkedRowSeq

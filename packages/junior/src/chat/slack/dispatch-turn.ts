@@ -29,7 +29,6 @@ type ExecuteSlackTurn = (
   },
 ) => Promise<void>;
 
-/** Build the Slack provider adapter for agent-dispatched conversation turns. */
 export function createSlackDispatchTurnRunner(
   app: Pick<AppContext, "state">,
   options: {
@@ -52,14 +51,10 @@ export function createSlackDispatchTurnRunner(
     await state.connect();
     const conversationId = getDispatchThreadId(dispatch);
     const adapter = options.getSlackAdapter();
-    // Thread.id is the Slack thread on every path. A top-level post has no
-    // thread yet, so it gets the channel-level id.
     const slackThreadId = adapter.encodeThreadId({
       channel: dispatch.destination.channelId,
       threadTs: dispatch.destination.threadTs ?? "",
     });
-    // TODO(dcramer): Remove this synthetic Slack Message and Thread after
-    // dispatch work supplies Slack Delivery to the shared Turn path.
     const message = dispatchInputMessage(dispatch, slackThreadId);
     const slackThread = new SlackThreadImpl({
       adapter,
@@ -103,7 +98,6 @@ export function createSlackDispatchTurnRunner(
       checkIn: hooks.checkIn,
       skipBackfill: true,
     });
-    // Without a reported outcome, the dispatch worker reads the turn record.
     if (
       resultMessageTs &&
       (outcome?.outcome === "blocked" ||
@@ -116,10 +110,6 @@ export function createSlackDispatchTurnRunner(
   };
 }
 
-/**
- * The synthetic Slack Message that a dispatch Turn reads as its input: the
- * Automation's request, by its system Actor, as a mention.
- */
 export function dispatchInputMessage(
   dispatch: DispatchRecord,
   slackThreadId: string,

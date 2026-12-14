@@ -4,7 +4,6 @@ import { listConnections } from "../accounts";
 import { defineOperation, readAnnotations } from "@/api/operation";
 import { connectionListSchema } from "../schema/connection";
 
-/** List the plugin accounts that the viewer can connect, and their state. */
 export const listConnectionsOperation = defineOperation({
   name: "listConnections",
   description: "List the plugin accounts that you can connect.",

@@ -386,14 +386,11 @@ describe("remote ACP recovery", () => {
   it("rejects another prompt and cancels while the Turn is auth-paused", async () => {
     try {
       resetTestEnv({
-        // The MCP callback uses the dashboard base URL of the ACP app.
         JUNIOR_BASE_URL: "http://junior.test",
         JUNIOR_SECRET: "junior-test-secret",
         JUNIOR_STATE_ADAPTER: "memory",
         SLACK_BOT_TOKEN: "xoxb-test-token",
       });
-      // The search connects the MCP provider. Without credentials, the Turn
-      // pauses for authorization and never reaches the reply.
       const harness = await createThreadWebHarness(
         testApp(),
         createModelStream([
@@ -482,7 +479,6 @@ describe("remote ACP recovery", () => {
 
       await expect(prompt).resolves.toEqual({ stopReason: "cancelled" });
       expect(harness.agentRuns).toHaveLength(1);
-      // The dashboard shows no connect prompt for the cancelled Turn.
       await expect(
         harness.pendingMessages(sessionId),
       ).resolves.not.toHaveProperty("authorization");
@@ -768,7 +764,6 @@ describe("remote ACP recovery", () => {
     await harness.drain();
 
     const failedAtMs = Date.now();
-    // Seed the residue of a Run that failed during cleanup.
     const workKey = `junior:conversation:v2:${conversationId}`;
     const raw = (await harness.state.get(workKey)) as {
       execution: { status: string; updatedAtMs: number };

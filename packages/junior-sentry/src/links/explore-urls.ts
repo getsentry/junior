@@ -1,10 +1,3 @@
-/**
- * Sentry Explore URLs, read as the time series query that their chart runs.
- *
- * The rules follow Sentry's own Slack unfurl
- * (`integrations/slack/unfurl/explore.py`), so a card shows the chart that
- * the Explore page shows: the same y-axes, groups, sort, and interval.
- */
 import type { ObjectLinkFilter } from "@sentry/junior-plugin-api";
 import { sentryOrgPath } from "./urls.js";
 
@@ -28,7 +21,6 @@ const PAGES = {
 
 type ExplorePage = keyof typeof PAGES;
 
-/** Filters for the Explore traces, logs, and metrics pages. */
 export const SENTRY_EXPLORE_LINK_FILTERS: ObjectLinkFilter[] = Object.keys(
   PAGES,
 ).flatMap((page) => [
@@ -36,15 +28,12 @@ export const SENTRY_EXPLORE_LINK_FILTERS: ObjectLinkFilter[] = Object.keys(
   { host: "*.sentry.io", pathPattern: `/explore/${page}` },
 ]);
 
-/** How the Explore page draws the chart. */
 export type ExploreDisplay = "line" | "bar" | "area";
 
-/** The chart that an Explore URL shows, as an `events-timeseries` query. */
 export interface SentryExploreLink {
   org: string;
   dataset: (typeof PAGES)[ExplorePage]["dataset"];
   display: ExploreDisplay;
-  /** The page name, such as "Explore traces". */
   pageTitle: string;
   yAxes: string[];
   groupBy: string[];
@@ -63,8 +52,6 @@ const DEFAULT_PERIOD = "14d";
 const TOP_N = 5;
 const UNIT_MS = { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5 } as const;
 const PERIOD_PATTERN = /^(\d{1,6})([smhdw])$/;
-// Explore's `MINIMUM_INTERVAL` ladder (`useChartInterval.tsx`): the
-// smallest interval that the page allows for a time range.
 const INTERVAL_LADDER: Array<[number, string]> = [
   [30 * UNIT_MS.d, "3h"],
   [14 * UNIT_MS.d, "1h"],
@@ -79,7 +66,6 @@ const CHART_TYPES: Record<number, ExploreDisplay | "heatmap"> = {
   2: "area",
   3: "heatmap",
 };
-// Explore draws these aggregates as bars by default, and others as lines.
 const BAR_AGGREGATES = new Set(["count", "count_unique", "sum"]);
 
 function periodMs(period: string): number | undefined {
@@ -88,23 +74,15 @@ function periodMs(period: string): number | undefined {
   return Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS];
 }
 
-// Sentry writes `start` and `end` in UTC, without a zone.
 function utcMs(value: string | null): number {
   if (!value) return Number.NaN;
   return Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(value) ? value : `${value}Z`);
 }
 
-/** A relative or an absolute time range, as Sentry's page filters keep it. */
 export type TimeRange =
   | { statsPeriod: string }
   | { start: string; end: string };
 
-/**
- * Read the time range that a Sentry page's URL sets, or nothing when it sets
- * no valid one. Sentry's page filters treat a valid `statsPeriod` as a live
- * window, even when the URL keeps stale `start` and `end` beside it. The
- * bounds count only as a pair.
- */
 export function urlTimeRange(params: URLSearchParams): TimeRange | undefined {
   const period = params.get("statsPeriod") ?? "";
   if (periodMs(period) !== undefined) return { statsPeriod: period };
@@ -119,7 +97,6 @@ export function urlTimeRange(params: URLSearchParams): TimeRange | undefined {
   };
 }
 
-/** Read the time range of a Sentry page's URL, with Sentry's default window. */
 export function timeRange(params: URLSearchParams): TimeRange {
   return urlTimeRange(params) ?? { statsPeriod: DEFAULT_PERIOD };
 }
@@ -130,11 +107,6 @@ function rangeMs(range: TimeRange): number {
     : Date.parse(range.end) - Date.parse(range.start);
 }
 
-/**
- * Return the `requested` interval, or the smallest one that the range
- * allows when it is finer. A stale URL or widget can ask for more buckets
- * than `events-timeseries` returns.
- */
 export function chartInterval(requested: string, range: TimeRange): string {
   const rangeLength = rangeMs(range);
   const minimum = INTERVAL_LADDER.find(
@@ -174,8 +146,6 @@ interface Visualization {
   sort: string[];
 }
 
-// Traces and logs keep each chart and each group in an `aggregateField`
-// JSON value. The first one with y-axes is the chart.
 function aggregateFields(entries: Array<Record<string, unknown>>) {
   const visualization: Visualization = { yAxes: [], groupBy: [], sort: [] };
   for (const entry of entries) {
@@ -193,8 +163,6 @@ function aggregateFields(entries: Array<Record<string, unknown>>) {
   return visualization;
 }
 
-// Metrics keep each chart in its own `metric` JSON value. The first visible
-// one is the chart, and all of its aggregates are series on that chart.
 function metricVisualization(
   params: URLSearchParams,
 ): Visualization | undefined {
@@ -279,11 +247,6 @@ function display(
     : "line";
 }
 
-/**
- * Return the chart that an Explore URL shows, or nothing when the page
- * shows no chart that a card can draw, such as a heat map or only hidden
- * metrics. Run it after a filter matched.
- */
 export function parseSentryExploreLink(
   url: URL,
 ): SentryExploreLink | undefined {
@@ -298,7 +261,6 @@ export function parseSentryExploreLink(
   const yAxes = chart.yAxes.length > 0 ? chart.yAxes : [config.defaultYAxis];
   const shown = display(chart.chartType, yAxes);
   if (!shown || shown === "heatmap") return undefined;
-  // Explore drops a sort that names neither a y-axis nor a group.
   const targets = new Set([...yAxes, ...chart.groupBy]);
   const sort = chart.sort.every((value) => targets.has(value.replace(/^-/, "")))
     ? chart.sort[0]

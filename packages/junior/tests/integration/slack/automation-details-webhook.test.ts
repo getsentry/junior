@@ -69,7 +69,6 @@ async function requestDetails(
         user,
         external_ref: { id, type },
         trigger_id: `trigger-${id}`,
-        // The URL and channel must not grant access or select the object.
         entity_url: "https://untrusted.example/automations/other",
         channel: "C123",
       },
@@ -152,7 +151,6 @@ describe("Slack Work Object details", () => {
   it("shows an annotation's label and link only within the viewer's Conversation access", async () => {
     await saveReminder();
     const conversationId = "slack:D123:annotation";
-    // A long key must still fit the 128-character Slack reference.
     const key = `repo/修正#1:"quoted"/${"segment/".repeat(25)}`;
     await testApp().stores.conversations.recordActivity({
       conversationId,
@@ -185,7 +183,6 @@ describe("Slack Work Object details", () => {
       conversationId,
     ).entity!.external_ref.id;
     expect(id).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
-    // No plugin reads the object, so details show only the label and link.
     const details = await requestDetails(
       testApp(),
       id,
@@ -211,7 +208,6 @@ describe("Slack Work Object details", () => {
     );
     expect(denied).toMatchObject({ error: { status: "not_found" } });
     expect(denied).not.toHaveProperty("metadata");
-    // Cards already posted with the earlier reference form keep their details.
     await createPluginAnnotations({
       conversationId,
       plugin: "objects",
@@ -265,7 +261,6 @@ describe("Slack Work Object details", () => {
           }),
         ),
       ),
-      // What GitHub shows signed out.
       http.get(
         `${GITHUB_REPO}/pull/37`,
         () => new HttpResponse(null, { status: 404 }),
@@ -274,7 +269,6 @@ describe("Slack Work Object details", () => {
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    // Alice sees the repository on GitHub. Bob has no GitHub account.
     await linkGitHubMember(created.context);
     await linkSlackUser(created.context, "bob@example.com", "UBOB");
     const annotation = {
@@ -284,7 +278,6 @@ describe("Slack Work Object details", () => {
       objectType: "code_change" as const,
       url: `${GITHUB_REPO}/pull/37`,
     };
-    // The posted card is a snapshot. Details never show it.
     const card = {
       ...annotation,
       plugin: "github",
@@ -393,8 +386,6 @@ describe("Slack Work Object details", () => {
       status: "paused",
     });
     expect(await live()).toMatchObject([{ key: task.id, status: "paused" }]);
-    // Another person cannot see the private Automation: only the stored
-    // title, its label, and the link.
     const other = await readThreadDetail(testApp(), conversationId, {
       viewer: await signedInViewer(testApp(), "other@example.com"),
     });
@@ -502,7 +493,6 @@ describe("Slack Work Object details", () => {
         },
       },
     });
-    // A completed Automation does not need attention.
     await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       ...task,
       status: "completed",
@@ -602,7 +592,6 @@ describe("Slack Work Object details", () => {
             }),
             expect.objectContaining({
               key: "warning",
-              // Linear is not enabled here, so the saved trigger has a problem.
               value:
                 "Trigger unavailable. The plugin for this source is not enabled.",
             }),

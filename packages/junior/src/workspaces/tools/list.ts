@@ -6,7 +6,6 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { listWorkspaces } from "../store";
 import { workspaceSchema, workspaceView } from "../tool-support";
 
-/** Static definition of `listWorkspaces`. */
 export const listWorkspacesToolDefinition = zodToolDefinition({
   annotations: {
     destructiveHint: false,
@@ -23,7 +22,6 @@ export const listWorkspacesToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Build `listWorkspaces` for the Run's Workspace switcher. */
 export function createListWorkspacesTool(
   app: Pick<AppContext, "sql">,
   workspaces: NonNullable<ToolRuntimeContext["workspaces"]>,

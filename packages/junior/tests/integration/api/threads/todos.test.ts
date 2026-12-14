@@ -75,7 +75,6 @@ describe("conversation To-dos API", () => {
       },
     });
 
-    // Titles and notes are conversation content.
     expect(await readTodos(outsider.app, conversationId)).toEqual([
       {
         id: draft!.id,
@@ -99,7 +98,6 @@ describe("conversation To-dos API", () => {
       }),
       expect.objectContaining({
         title: "Approve the brief",
-        // The viewer's own To-do says so, so the dashboard can show "You".
         assignee: { kind: "user", name: "owner@example.com", viewer: true },
       }),
     ]);

@@ -1,8 +1,3 @@
-// The tools of each step of a core Turn: main's tools from main's registry,
-// and the catalog tools (`searchTools`, `executeTool`). The Turn's requester
-// gives the credentials. The sandbox starts on the first call that needs it
-// and stays open for the Turn's later steps in the wake. Plugin hooks run
-// around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import * as z from "zod";
@@ -103,15 +98,11 @@ import { answerTextStop } from "./turn-answer";
 import { silentEndContinuation } from "./silent-end";
 import { stepPendingSwitches } from "./snapshot-ready";
 
-// The history stores a tool's details as JSON text, which drops undefined
-// fields. Main's tools leave optional fields undefined, so the details take
-// that same form here.
 function storedDetails(details: unknown): JsonValue | undefined {
   return details === undefined
     ? undefined
     : z.json().parse(JSON.parse(JSON.stringify(details)));
 }
-// Each tool's own schema parsed the input, so it is an object.
 const toolInputSchema = z.record(z.string(), z.unknown());
 
 type RunTool = (
@@ -121,10 +112,6 @@ type RunTool = (
 
 type PreparedStepCall = PreparedCall & { before: ToolHookResult };
 
-// The call that each tool call of one step runs: its `executeTool` target,
-// or itself. As on main, a disabled tool fails before the plugin hooks, and
-// `beforeToolExecute` runs before review, so Guardian decides the input that
-// runs. The call then runs with that input and the hooks' env.
 function stepPluginHooks(
   pluginHooks: PluginHookRunner,
   catalogTools: Record<string, AnyToolDefinition>,
@@ -144,7 +131,6 @@ function stepPluginHooks(
           : {
               toolName: call.name,
               definition: tool,
-              // The step ran the tool's `prepareArguments` already.
               arguments: toolInputSchema.parse(call.arguments),
             };
       const { toolName, definition } = target;
@@ -170,7 +156,6 @@ function stepPluginHooks(
     recordRun(callId: string, run: StepToolRun): void {
       runs.set(callId, run);
     },
-    /** The run of a call that returned, for a script that made the call. */
     takeRun(callId: string): StepToolRun | undefined {
       const run = runs.get(callId);
       runs.delete(callId);
@@ -181,9 +166,6 @@ function stepPluginHooks(
 
 type StepPluginHooks = ReturnType<typeof stepPluginHooks>;
 
-// Adapts one of main's tool definitions to a core tool. Plugin hooks may
-// add notes to its result. A call that may have run already runs again only
-// when main marks the tool idempotent. Main's sequential tools stay so.
 function coreTool(
   name: string,
   tool: AnyToolDefinition,
@@ -196,9 +178,6 @@ function coreTool(
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
     sequential: tool.executionMode === "sequential",
-    // As main, a disabled tool's call fails before its arguments are
-    // checked. Otherwise main's own parse gives an invalid call main's
-    // wording.
     ...(tool.disabledReason
       ? {
           prepareArguments: () => {
@@ -234,11 +213,6 @@ function coreTool(
   };
 }
 
-/**
- * The timeout of a bash call: the one it asks for, or the sandbox default,
- * cut to the time left before the step's deadline. Without the cut, a command
- * that the step gave a timeout result would keep running in the sandbox.
- */
 export function bashTimeoutMs(
   requestedMs: number | undefined,
   deadlineAtMs: number,
@@ -253,8 +227,6 @@ export function bashTimeoutMs(
   );
 }
 
-// Builds the sandbox input of one call, with a bash timeout that ends by the
-// step's deadline.
 function sandboxInput(
   name: string,
   input: unknown,
@@ -274,7 +246,6 @@ function sandboxInput(
   };
 }
 
-// Main's sandbox tools, which run in the Turn's sandbox.
 const SANDBOX_TOOL_NAMES = new Set([
   "bash",
   "readFile",
@@ -282,7 +253,6 @@ const SANDBOX_TOOL_NAMES = new Set([
   "editFile",
 ]);
 
-/** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
   deps: TurnToolDeps,
   limits: TurnLimits,
@@ -302,11 +272,6 @@ export function createTurnTools(
     );
 }
 
-/**
- * Builds the tools of one step of a core Turn. The sandbox reference is kept
- * where main keeps it, so a later wake, and main's engine, reopen the same
- * sandbox.
- */
 async function turnTools(
   deps: TurnToolDeps,
   turn: ClaimedTurn,
@@ -323,7 +288,6 @@ async function turnTools(
       loadTurnStepFacts(deps, turn.turnId),
       findTurnRequester(deps, turn).then(async (requester) => {
         const [review, skills, place] = await Promise.all([
-          // Read at review time, after `sandbox` below exists.
           createTurnToolReview(
             deps,
             turn,
@@ -344,7 +308,6 @@ async function turnTools(
       conversationId: turn.conversationId,
       models: deps.app.config.bot,
       turnId: turn.turnId,
-      // Read at call time, after `sandbox` below exists.
       sandbox: () => ({
         workspace: sandbox.workspace,
         workspaceId: () => sandbox.sandboxRef()?.workspaceId,
@@ -352,7 +315,6 @@ async function turnTools(
     },
   });
   const credentialSource = credentialAuditSource(requester.requester.source);
-  // A step whose requester has other credentials gets a new sandbox.
   const sandboxKey = JSON.stringify([
     requester.credentialContext,
     credentialSource,
@@ -368,11 +330,7 @@ async function turnTools(
       return createAgentSandbox(deps.app, {
         actorCommandEnv: () => hooks.current.commandEnv(),
         sandboxRef,
-        // As main (`chat/agent/index.ts:710`), only a Turn's start replaces
-        // an old session: a later step can depend on unpushed work in it.
         rotateOldSession: turn.stepSeq === 0 && !turn.resumed,
-        // A sandbox that must be made again keeps its Workspace, as main's
-        // does.
         workspace: sandboxRef?.workspaceId
           ? await getWorkspace(
               deps.app,
@@ -389,8 +347,6 @@ async function turnTools(
         credentialAuditSource: credentialSource,
         locationConfiguration: place.locationConfiguration,
         prepareSandbox: async (workspace) => {
-          // As main, a resumed Sandbox's Previews open for the person whose
-          // Turn resumed it (`chat/agent/tools.ts:183-191`).
           const identityId = requester.requester.actorIdentityId;
           if (identityId) {
             await renewPreviewOrigins(
@@ -425,9 +381,6 @@ async function turnTools(
       });
     },
   );
-  // As main's `activeModelId`, the Turn's model, or the refusal fallback
-  // that answers after a refusal. A step runs the tool calls of the reply
-  // before it, so the facts that earlier steps stored have its model.
   const modelId =
     facts.filter((fact) => fact.kind === "refusal_fallback").at(-1)?.modelId ??
     deps.app.config.bot.modelId;
@@ -463,8 +416,6 @@ async function turnTools(
   const tools = createTools(
     skills.loadable,
     {
-      // Main reads the loaded skill's metadata, which has its invocation
-      // policy, not the tool's result.
       onSkillLoaded: (loaded) =>
         recordLoadedSkill(
           deps.app,
@@ -505,7 +456,6 @@ async function turnTools(
   const pluginHooks = stepPluginHooks(pluginHookRunner, plan.catalogTools);
   const gated = (tool: ToolDefinition) =>
     withAuthGate(deps, turn, requester, tool);
-  // Each tool that a step can run, directly or as an `executeTool` target.
   const runnable = new Map<string, ToolDefinition>(
     Object.entries(tools).map(([name, tool]) => {
       if (SANDBOX_TOOL_NAMES.has(name)) {
@@ -564,8 +514,6 @@ async function turnTools(
     [SEARCH_TOOLS_NAME, searchTools],
     [EXECUTE_TOOL_NAME, executeTool],
   ]);
-  // As on main, `codemode` comes last, and a script cannot call the model's
-  // other tools that are not script tools.
   const codeModeTool = (deadlineAtMs: number, countToolCall: () => number) =>
     createCodeModeTool({
       countToolCall,
@@ -586,12 +534,7 @@ async function turnTools(
       }),
       scriptTools: plan.scriptTools,
     });
-  // The Turn's tool calls, for this step attempt: history before the step,
-  // plus each charge of its scripts, which the step commits only when it
-  // ends. A retried step reads history again.
   let stepToolCalls: Promise<{ count: number }> | undefined;
-  // Each call builds its own tool, with the call's deadline. The listed one
-  // only describes the tool.
   const listedCodeMode = codeModeTool(0, () => 0);
   const codeMode = coreTool(
     CODEMODE_TOOL_NAME,
@@ -631,9 +574,6 @@ async function turnTools(
     ...catalogModelTools,
     [CODEMODE_TOOL_NAME, listedCodeMode],
   ]);
-  // A script call that fails the Turn, such as one whose review is
-  // unavailable, ends the step from `afterCall`, as main's fatal tool error
-  // aborts its Run. The step makes any other tool's throw a result.
   const failedScripts = new Map<string, TurnFailedError>();
   const hooks = turnToolHooks({
     ctx: deps,
@@ -669,10 +609,7 @@ async function turnTools(
         description: executeTool.description,
         parameters: executeTool.inputSchema,
         replay: "never",
-        // Main's own parse of the envelope, so a bad one fails with main's
-        // wording.
         prepareArguments: executeTool.prepareArguments.bind(executeTool),
-        // `prepareCall` resolved the target, which runs as it does directly.
         execute: (args, context) =>
           runnable
             .get(pluginHooks.prepared(context.callId).toolName)!
@@ -680,8 +617,6 @@ async function turnTools(
       },
       {
         ...codeMode,
-        // A script call that makes the Turn wait stops the script, and the
-        // Turn waits with that call's result, as on main.
         async execute(args, context) {
           try {
             return await codeMode.execute(args, context);
@@ -722,14 +657,10 @@ async function turnTools(
     waitBeforeRequest: async (signal) => {
       const wait = await mcpWaitBeforeRequest(deps, turn, mcp);
       if (wait) return wait;
-      // Before the prompt, so its AGENTS.md and inputs see the new sandbox.
       await pendingSwitches.beforeRequest(signal);
       return undefined;
     },
     afterReply: async (messages) => {
-      // A text reply ends the Turn. Artifact tools are core tools, not a
-      // registration, and no plugin hook runs at a Turn's end with its
-      // sandbox, so the drafts save here.
       if (messages.at(-1)?.role === "assistant") {
         await saveArtifactDrafts(deps.app, turn.conversationId, sandbox);
       }

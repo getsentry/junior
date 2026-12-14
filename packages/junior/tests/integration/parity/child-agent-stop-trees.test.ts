@@ -1,7 +1,3 @@
-// A person's stop of a tree of child agents, a root's spawn and message
-// after a late stop, a grandchild's message that the stop skipped, and a
-// parent's input to a Thread while a person's Turn runs or waits for
-// sign-in there, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -36,10 +32,8 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const STOP_TS = "1712345.000200";
 const ASK_TS = "1712345.000150";
-// The Slack person that the fixture mentions as, in the dashboard.
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
-// An MCP provider that each person signs in to.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -66,10 +60,6 @@ async function status(fixture: Fixture, conversationId: string) {
   return ((await response.json()) as { status: unknown }).status;
 }
 
-/**
- * A plugin whose hook holds each call of `toolName` until `release`, so a
- * stop can come between the call's start and its work.
- */
 function spawnGate(toolName = "startAgent") {
   let held!: () => void;
   const spawnHeld = new Promise<void>((resolve) => {
@@ -92,17 +82,9 @@ function spawnGate(toolName = "startAgent") {
   return { plugin, spawnHeld, release };
 }
 
-// The text of a request's current instruction, its last message.
 const instruction = (prompt: AgentPrompt) => messageTexts(prompt).at(-1) ?? "";
 
-/**
- * A web root that starts the Thread `helper`, whose task ends. The root's
- * Turn for "FOLLOW-UP" sends the Thread "PARENT-MORE". `scriptPerson` adds
- * the Thread's steps for a person's message.
- */
 async function rootWithThread(fixture: Fixture, scriptPerson: () => void) {
-  // Earlier routes win, and later requests of a Thread hold its earlier
-  // texts.
   fixture.model.replyIn(
     "FOLLOW-UP",
     calls(messageAgent("helper", "PARENT-MORE")),
@@ -138,7 +120,6 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:tree-stop", () => {
       it("stops each running child agent below a root that a person stops", async () => {
         const fixture = await createEngineFixture({ engine });
-        // Each held step calls a tool, so a Turn that goes on asks again.
         const child = heldReply(calls(listAgents));
         const grandchild = heldReply(calls(listAgents));
         fixture.model.replyIn(
@@ -180,7 +161,6 @@ describe.each(ENGINES)(
         const grandchildId = JSON.parse(
           resultsIn(prompts, "TASK-TREE-CHILD")[0]!,
         ).conversation_id as string;
-        // Neither stopped Turn takes another step.
         expect(requestsWith(prompts, "TASK-TREE-CHILD")).toBe(2);
         expect(requestsWith(prompts, "TASK-TREE-GRANDCHILD")).toBe(1);
         expect(promptWith(prompts, "CHILD-DONE")).toBeUndefined();
@@ -197,10 +177,6 @@ describe.each(ENGINES)(
           engine,
           plugins: [gate.plugin],
         });
-        // The stop was sent before the root's Turn started, as a late Slack
-        // event is, but arrives while the Turn runs. Main's check sees the
-        // stop on its run, and core's sees that the stop cancelled the Turn,
-        // so both refuse the spawn.
         fixture.pinSlackTs(THREAD_TS, "1700000000.000100");
         fixture.pinSlackTs(STOP_TS, "1700000000.000200");
         const late = heldReply("LATE-DONE");
@@ -218,7 +194,6 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         gate.release();
-        // A child that the stop missed would wait at its held reply.
         await settle(fixture);
 
         const { agents } = threadChildAgentsReportSchema.parse(
@@ -240,8 +215,6 @@ describe.each(ENGINES)(
           engine,
           plugins: [gate.plugin],
         });
-        // The stop was sent before the root's second Turn started, but
-        // arrives while that Turn's messageAgent call waits.
         fixture.pinSlackTs(THREAD_TS, "1700000000.000100");
         fixture.pinSlackTs(ASK_TS, "1700000000.000150");
         fixture.pinSlackTs(STOP_TS, "1700000000.000200");
@@ -266,9 +239,6 @@ describe.each(ENGINES)(
           "TASK-NOTED",
         );
 
-        // A stop that a Turn's poll sees first aborts the call, often in its
-        // action review, and sends nothing. Here only the call's own stop
-        // check sees the stop, as when it lands between two polls.
         vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
         onTestFinished(() => {
           vi.useRealTimers();
@@ -317,8 +287,6 @@ describe.each(ENGINES)(
           conversationId: threadId,
         });
         const sent = person.requested.then(async () => {
-          // The parent's message reaches the Thread while the person's Turn
-          // waits at its model request.
           await fixture.settleNewWork(() =>
             fixture.webMessage({ text: "FOLLOW-UP", conversationId: rootId }),
           );
@@ -335,12 +303,10 @@ describe.each(ENGINES)(
         const parentTurn = prompts.findIndex((prompt) =>
           instruction(prompt).includes("PARENT-MORE"),
         );
-        // The person's Turn ends without the parent's message.
         expect(
           personTurn.filter((prompt) => !promptWith([prompt], "PARENT-MORE")),
         ).toHaveLength(2);
         expect(promptWith(prompts, "PERSON-ANSWER")).toBeDefined();
-        // Then the parent's message starts its own Turn.
         expect(parentTurn).toBeGreaterThan(prompts.indexOf(personTurn[1]!));
         expect(instruction(prompts[parentTurn]!)).not.toContain("PERSON-ASKS");
       });
@@ -405,8 +371,6 @@ describe.each(ENGINES)(
           calls(messageAgent("helper", "SKIPPED-HELPER")),
         );
         const leadSent = heldReply("Lead done.");
-        // Earlier routes win, and later requests of a Conversation hold its
-        // earlier texts.
         fixture.model.replyIn("NEWER-HELPER", "Newer done.", ...SPARE_STEPS);
         fixture.model.replyIn(
           "MORE-LEAD",
@@ -440,8 +404,6 @@ describe.each(ENGINES)(
           ...SPARE_STEPS,
         );
         const rootId = await fixture.webMessage({ text: PERSON_TEXT });
-        // The lead's message waits while the helper's Turn runs, and the
-        // person stops the tree before that Turn ends.
         const stopped = Promise.all([
           helper.requested,
           leadSends.requested,
@@ -468,8 +430,6 @@ describe.each(ENGINES)(
         await settle(fixture);
 
         const prompts = fixture.model.agentPrompts();
-        // The lead's message waited behind the helper's Turn, and its newer
-        // message ends the helper's stop.
         expect(
           resultsIn(prompts, "TASK-LEAD").map((result) => JSON.parse(result)),
         ).toEqual([
@@ -479,8 +439,6 @@ describe.each(ENGINES)(
         ]);
         expect(skippedBefore).toBe(0);
         expect(requestsWith(prompts, "NEWER-HELPER")).toBe(1);
-        // The message that the stop skipped never runs, also with the newer
-        // one.
         expect(requestsWith(prompts, "SKIPPED-HELPER")).toBe(0);
       });
     });

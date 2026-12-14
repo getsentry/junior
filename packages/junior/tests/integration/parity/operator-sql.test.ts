@@ -1,6 +1,3 @@
-// The operator SQL tool on each engine: only an app that opts in lists it,
-// never in a public Conversation, and it reads and writes the deployment's
-// database, with SQL mistakes as tool errors.
 import { describe, expect, it } from "vitest";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import {
@@ -22,7 +19,6 @@ const call = (args: Record<string, unknown>) => ({
     },
   ],
 });
-// The model searches the tool catalog for the operator's tools.
 const searchOperator = {
   text: "",
   toolCalls: [
@@ -30,7 +26,6 @@ const searchOperator = {
   ],
 };
 
-/** The first tool result in the prompt's latest message. */
 function firstResult(prompt: AgentPrompt) {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return undefined;
@@ -38,10 +33,6 @@ function firstResult(prompt: AgentPrompt) {
   return block && { content: block["content"], isError: block["is_error"] };
 }
 
-/**
- * The catalog tools that a search of the operator source finds in a Turn in
- * a public channel and in one in a DM.
- */
 async function listedTools(engine: Engine, optIn: boolean) {
   const fixture = await createEngineFixture({
     engine,

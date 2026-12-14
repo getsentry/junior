@@ -17,21 +17,11 @@ import { transcriptFailureSearchText } from "./transcriptFailure";
 import { stringifyPartValue } from "../format";
 import { isPlatformShortcut } from "../keyboard";
 
-// ─── Context ────────────────────────────────────────────────────────────────
-
 type TranscriptSearchContextValue = {
-  /** Raw query string as typed by the user. */
   query: string;
-  /** Trimmed, lowercase query used for matching. */
   normalizedQuery: string;
-  /** True when the normalised query is non-empty. */
   active: boolean;
-  /** Index of the current match among the matching rows. */
   match: number;
-  /**
-   * The transcript list reports how many rows match, and how many matches
-   * loaded history put before the first one it showed.
-   */
   onMatches?(count: number, prepended: number): void;
 };
 
@@ -76,13 +66,8 @@ export function useTranscriptSearch() {
   return useContext(TranscriptSearchContext);
 }
 
-/** The current match of one search box, and how many rows match. */
 export type TranscriptSearchMatch = ReturnType<typeof useTranscriptSearchMatch>;
 
-/**
- * Track the current match for `query`. A new query starts at the first
- * match. Steps wrap around at both ends.
- */
 export function useTranscriptSearchMatch(query: string) {
   const [position, setPosition] = useState({ index: 0, query });
   const [count, setCount] = useState(0);
@@ -94,8 +79,6 @@ export function useTranscriptSearchMatch(query: string) {
     (next: number, prepended: number) => {
       setCount(next);
       if (prepended === 0) return;
-      // Earlier history put matches before the current one. Keep the same
-      // row current.
       setPosition((current) => ({
         index: (current.query === query ? current.index : 0) + prepended,
         query,
@@ -111,7 +94,6 @@ export function useTranscriptSearchMatch(query: string) {
       if (count === 0) return;
       setPosition({ index: (index + delta + count) % count, query });
     },
-    /** Forget the current match, such as when another transcript opens. */
     reset() {
       setPosition({ index: 0, query: "" });
       setCount(0);
@@ -119,16 +101,7 @@ export function useTranscriptSearchMatch(query: string) {
   };
 }
 
-// ─── Find shortcut ───────────────────────────────────────────────────────────
-
-/**
- * Take ⌘F / Ctrl+F for transcript search. The first press opens or focuses
- * the search box; a press while the search box has focus goes to the
- * browser's find. Only the search in the front layer (the page, or the
- * topmost drawer or dialog) takes the shortcut.
- */
 export function useTranscriptFindShortcut(props: {
-  /** Element in the search's layer, such as its toggle button. */
   anchorRef: RefObject<HTMLElement | null>;
   inputRef: RefObject<HTMLInputElement | null>;
   onOpen(): void;
@@ -139,8 +112,6 @@ export function useTranscriptFindShortcut(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !isPlatformShortcut(event, "f")) return;
       const input = inputRef.current;
-      // A new press in the search box goes to the browser's find. A key
-      // repeat from holding the keys does not.
       if (input && document.activeElement === input && !event.repeat) return;
       if (!inFrontLayer(anchorRef.current)) return;
       event.preventDefault();
@@ -164,9 +135,6 @@ function inFrontLayer(element: HTMLElement | null): boolean {
   return element.closest("[data-dashboard-modal]") === front;
 }
 
-// ─── Inline highlighting ─────────────────────────────────────────────────────
-
-/** Renders plain text with case-insensitive query matches wrapped in a highlight mark. */
 export function HighlightText({ text }: { text: string }) {
   const { normalizedQuery, active } = useTranscriptSearch();
 
@@ -203,9 +171,6 @@ export function HighlightText({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
-// ─── Shiki decorations ───────────────────────────────────────────────────────
-
-/** Build Shiki DecorationItems for all case-insensitive matches of the query in text. */
 export function buildSearchDecorations(
   text: string,
   normalizedQuery: string,
@@ -229,9 +194,6 @@ export function buildSearchDecorations(
   return decorations;
 }
 
-// ─── Matching ────────────────────────────────────────────────────────────────
-
-/** Returns true if any rendered field in the entry contains the normalised query. */
 export function entryMatchesSearch(
   entry: RenderedTranscriptEntry,
   normalizedQuery: string,

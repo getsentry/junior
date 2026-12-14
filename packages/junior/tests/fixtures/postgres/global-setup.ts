@@ -26,7 +26,6 @@ export interface JuniorPostgresHarnessOptions {
   migrateTemplate?(executor: JuniorSqlMigrationExecutor): Promise<void>;
 }
 
-/** Provide the migrated Junior Postgres harness when real database tests are enabled. */
 export async function setupJuniorPostgresHarness(
   project: TestProject,
   options: JuniorPostgresHarnessOptions = {},
@@ -57,12 +56,6 @@ export async function setupJuniorPostgresHarness(
   };
 }
 
-/**
- * Add the tables of every first-party plugin, and the owner table of test
- * plugins' Inbox items (`tests/fixtures/plugin-inbox-owners.ts`). Inbox reads
- * join the owner table of each registered plugin, so the tables exist
- * whatever plugins a test registers, as in a deployment.
- */
 async function migrateTestPluginTables(
   executor: JuniorSqlMigrationExecutor,
 ): Promise<void> {
@@ -83,7 +76,6 @@ async function migrateTestPluginTables(
   await buildInboxItemHeads(executor, [githubPlugin()]);
 }
 
-/** Provide the harness with the plugin tables that tests use. */
 export default function setup(
   project: TestProject,
 ): Promise<() => Promise<void>> {

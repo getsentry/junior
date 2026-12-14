@@ -1,12 +1,6 @@
-// The work that the engine fixture's drain waits for, and how a drain that
-// is not idle names it.
 import type { InProcessWorkQueue } from "./in-process-work-queue";
 import type { watchCoreQueueDelays } from "./core-queue-delays";
 
-/**
- * Work that runs beside a request, such as a plugin task or a core queue
- * push. Each task has a label, and each failure goes to `errors`.
- */
 export function createBackgroundTasks() {
   const tasks = new Set<Promise<unknown>>();
   const labels = new WeakMap<Promise<unknown>, string>();
@@ -24,7 +18,6 @@ export function createBackgroundTasks() {
   return { errors, runningLabels, tasks, track };
 }
 
-/** Name the work that a drain still waits for, for its timeout error. */
 export function describePendingWork(args: {
   background: ReturnType<typeof createBackgroundTasks>;
   coreDelays: ReturnType<typeof watchCoreQueueDelays> | undefined;

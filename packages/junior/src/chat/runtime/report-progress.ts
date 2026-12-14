@@ -1,7 +1,6 @@
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { AssistantStatusSpec } from "@/chat/slack/assistant-thread/status-render";
 
-/** Convert a `reportProgress` tool payload into assistant status text. */
 export function buildReportedProgressStatus(
   input: unknown,
 ): AssistantStatusSpec | undefined {
@@ -22,7 +21,6 @@ export function buildReportedProgressStatus(
   return { text };
 }
 
-/** Recover the latest progress status from a resumable Pi transcript. */
 export function latestProgressStatus(
   messages: readonly PiMessage[],
 ): AssistantStatusSpec | undefined {

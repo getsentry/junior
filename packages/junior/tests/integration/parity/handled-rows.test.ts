@@ -1,4 +1,3 @@
-// The `message_handled` rows of an ended Turn, which main's projection reads.
 import { describe, expect, it } from "vitest";
 import {
   createEngineFixture,
@@ -8,7 +7,6 @@ import {
 
 const THREAD_TS = "1712345.000100";
 
-// Each visible Message row and `message_handled` row, by role or Message.
 function messageRows(events: ThreadEvent[]): string[] {
   const user = events.find(
     (event) => event.type === "message" && event.payload["role"] === "user",

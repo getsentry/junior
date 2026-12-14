@@ -32,7 +32,6 @@ async function authenticatedApi(email: string) {
   return { app, viewer };
 }
 
-// Readers in these tests are not participants, so the Conversation is public.
 async function recordThread(
   conversationId: string,
   visibility: "private" | "public" = "public",
@@ -111,13 +110,11 @@ describe("conversation read position API", () => {
       lastReadSeq: 2,
     });
 
-    // Another device that reports an older place does not move it back.
     const older = await putReadPosition(app, conversationId, 1);
     expect(threadReadPositionSchema.parse(await older.json())).toMatchObject({
       lastReadSeq: 2,
     });
 
-    // A place after the last event stops at the last event.
     const ahead = await putReadPosition(app, conversationId, 99);
     expect(threadReadPositionSchema.parse(await ahead.json())).toMatchObject({
       lastReadSeq: 4,
@@ -130,8 +127,6 @@ describe("conversation read position API", () => {
         }),
       ).readPosition,
     ).toEqual({ lastReadSeq: 4 });
-    // The reader's client already has the stored position, so a poll after
-    // a read does not rebuild the detail.
     const poll = await app.request(
       `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
       { headers: { [THREAD_DETAIL_VERSION_HEADER]: etag } },
@@ -173,7 +168,6 @@ describe("conversation read position API", () => {
       Array.from({ length: 10 }, (_, index) => 20 + index),
     );
     expect(detail.unreadCursor).toBeDefined();
-    // Polls do not ask for the page around the read position.
     expect(
       threadDetailReportSchema.parse(
         await readThreadDetail(testApp(), conversationId, {
@@ -190,15 +184,12 @@ describe("conversation read position API", () => {
       expect(response.status).toBe(200);
       return threadEventPageSchema.parse(await response.json());
     };
-    // The page around the read position ends half of its events with the
-    // last read event. The unread events follow it.
     const unread = await readPage(
       `around=${encodeURIComponent(detail.unreadCursor!)}`,
     );
     expect(unread.events.map((event) => event.seq)).toEqual(
       Array.from({ length: 10 }, (_, index) => 1 + index),
     );
-    // Detail brings the same page, so the reader needs no second request.
     expect({ ...detail.unreadPage, generatedAt: "" }).toEqual({
       ...unread,
       generatedAt: "",
@@ -218,7 +209,6 @@ describe("conversation read position API", () => {
     expect(earlier.events.map((event) => event.seq)).toEqual([0]);
     expect(earlier.previousCursor).toBeUndefined();
 
-    // Once the reader is inside the latest page, it opens there.
     await putReadPosition(app, conversationId, 25);
     expect(
       threadDetailReportSchema.parse(
@@ -237,8 +227,6 @@ describe("conversation read position API", () => {
     const { viewer: otherViewer } = await authenticatedApi(
       "other-reader@example.com",
     );
-    // Each reader also writes from Slack, with an Identity linked to them.
-    // The viewer has a second Identity, in another workspace.
     const identities = await testApp()
       .sql.db()
       .insert(juniorIdentities)
@@ -277,9 +265,6 @@ describe("conversation read position API", () => {
       }),
     );
 
-    // The viewer wrote Messages 2 and 3 after reading Message 1, so they and
-    // the rows before them are not new. Message 5 is from someone else, so
-    // it is new.
     const reported = await putReadPosition(app, conversationId, 1);
     expect(threadReadPositionSchema.parse(await reported.json())).toMatchObject(
       { lastReadSeq: 3 },
@@ -291,7 +276,6 @@ describe("conversation read position API", () => {
         }),
       ).readPosition,
     ).toEqual({ lastReadSeq: 3 });
-    // A reader who has not opened the Conversation keeps no position.
     expect(
       threadDetailReportSchema.parse(
         await readThreadDetail(testApp(), conversationId, {
@@ -321,8 +305,6 @@ describe("conversation read position API", () => {
     const missing = await putReadPosition(app, "local:test:no-such", 0);
     expect(missing.status).toBe(404);
 
-    // A private Conversation that the reader is not in answers like a
-    // missing one, and stores nothing.
     const privateConversationId = "local:test:read-position-private";
     await seedThread(privateConversationId, 1, "private");
     const denied = await putReadPosition(app, privateConversationId, 0);

@@ -6,7 +6,6 @@ import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { createToolState } from "@/chat/tool-support/create-tools";
 
-/** A manager whose `demo` provider is active with `tools`. */
 function fakeManager(tools: ManagedMcpTool[]) {
   return {
     activateProvider: vi.fn(async () => false),
@@ -243,7 +242,6 @@ describe("callMcpTool schema disclosure", () => {
     const searchMcpTools = createSearchMcpToolsTool(manager, state);
     const callMcpTool = createCallMcpToolTool(manager, state);
 
-    // The issue tool ranks first, so only it gets its full schema.
     await searchMcpTools.execute!({ query: "create issue" }, {});
     for (const name of [
       "mcp__demo__create_issue",

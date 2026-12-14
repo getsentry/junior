@@ -1,6 +1,5 @@
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 
-/** Name the Automation in the footer of the replies that its runs post. */
 export function automationReplyAttribution(
   title: string | undefined,
 ): ReplyAttribution {

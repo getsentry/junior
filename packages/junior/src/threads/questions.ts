@@ -15,13 +15,6 @@ import { resolveMentions } from "@/api/mentions";
 import type { ThreadQuestionsReport } from "./schema/questions";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Load the requested questions of one Conversation, newest first, with
- * their answers and the viewer's rights on each waiting one. It reads only
- * those ids, such as the loaded transcript's asks, so a long Conversation
- * costs no more. A viewer who cannot see its private content gets the same
- * 404 as a missing Conversation.
- */
 export async function requireThreadQuestions(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   conversationId: string,
@@ -59,8 +52,6 @@ export async function requireThreadQuestions(
     throwApiError(404, "Conversation not found.");
   }
   const tenantId = tenants.get(conversationId);
-  // Only a waiting question has rights, so a read of closed ones reads no
-  // items.
   const waitingIds = rows.filter((row) => !row.closedAt).map((row) => row.id);
   const [mentions, openItems] = await Promise.all([
     resolveMentions(

@@ -65,7 +65,6 @@ describe("Linear MCP create annotations", () => {
             updatedAt: input.id ? "2026-09-25T14:00:00Z" : null,
             url: issueUrl,
           };
-          // Hosted Linear returns the issue as JSON text, not structuredContent.
           return {
             content: [{ type: "text", text: JSON.stringify(issue) }],
             structuredContent:
@@ -172,7 +171,6 @@ describe("Linear MCP create annotations", () => {
             objectType: "task",
             key: "ENG-123",
             plugin: "linear",
-            // The saved card names the issue by Linear's uuid.
             subject: {
               id: "8a87ba83-4e33-4c81-8751-a885a554e2fd",
               kind: "issue",
@@ -230,8 +228,6 @@ describe("Linear MCP create annotations", () => {
             key: "ENG-123",
           },
         ]);
-        // A new issue gets the requester footer. An edit keeps the text.
-        // This install has no dashboard, so the footer has no session link.
         expect(saveCalls).toEqual([
           {
             ...createInput,
@@ -297,7 +293,6 @@ describe("Linear MCP create annotations", () => {
               if (ctx.tool.name !== "get_issue") {
                 throw new Error("annotation failed");
               }
-              // A plugin bug: it links the object of a read.
               readStores.push(ctx.annotations);
               return {
                 objectAnnotations: [
@@ -378,7 +373,6 @@ describe("Linear MCP create annotations", () => {
         .find((tool) => tool.rawName === "get_issue");
       const read = await getIssue!.execute({ id: "ENG-7" });
       expect(read.cards).toBeUndefined();
-      // A read-only tool's hook gets no annotation store.
       expect(readStores).toEqual([undefined]);
       await expect(
         listThreadAnnotations(builtApp.sql.db(), conversationId),

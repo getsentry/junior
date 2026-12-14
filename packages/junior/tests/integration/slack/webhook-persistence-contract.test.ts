@@ -31,7 +31,6 @@ import { readRootThread } from "@/chat/child-agents/root-thread";
 
 const testApp = useAppContext();
 
-/** Read the Identity id that Slack ingress saved for one author. */
 async function slackIdentityId(
   app: AppContext,
   userId: string,
@@ -293,7 +292,6 @@ describe("Slack webhook persistence contract", () => {
       expect(response.status).toBe(200);
     };
     await reply("U123", "follow-up without another mention", "1712345.000801");
-    // Only an author on the allowed domains is marked trusted.
     await reply("UTEAMMATE", "yes, go ahead", "1712345.000802");
     await reply("UCONTRACTOR", "yes, also delete it", "1712345.000803");
 
@@ -326,7 +324,6 @@ describe("Slack webhook persistence contract", () => {
         }),
       }),
     ]);
-    // Guardian reads an untrusted reply as context, never as a yes.
     const root = await readRootThread(configured, {
       actor: createSlackActor("T123", "U123", null),
       conversationId: slackThreadId,
@@ -443,8 +440,6 @@ describe("Slack webhook persistence contract", () => {
         true,
       );
     }
-    // Stop is control flow, not a mailbox message: it never enters the
-    // durable Run queue, so the stop starts no Turn.
     expect(queue.queuedMessages()).toEqual([]);
   });
 
@@ -513,7 +508,6 @@ describe("Slack webhook persistence contract", () => {
     const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
-    // No configured botUserId: identity must come from auth.test at initialize.
     const slackAdapter = createJuniorSlackAdapter({
       botToken: "slack-bot-fixture",
       signingSecret: SLACK_SIGNING_SECRET,
@@ -538,8 +532,6 @@ describe("Slack webhook persistence contract", () => {
     expect(failedResponse.status).toBe(503);
     expect(queue.queuedMessages()).toEqual([]);
 
-    // Slack redelivers: initialization must not have cached the broken
-    // adapter, so a healthy auth.test resolves identity and the message routes.
     queueSlackApiResponse("auth.test", {
       body: authTestOk({ userId: SLACK_BOT_USER_ID }),
     });

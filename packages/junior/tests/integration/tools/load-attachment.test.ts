@@ -32,14 +32,12 @@ const testApp = useAppContext();
 const THREAD_ID = "slack:C-load-attachment:1";
 const MIB = 1024 * 1024;
 
-/** `count` distinct one-MiB chunks. */
 function* chunks(count: number): Generator<Buffer> {
   for (let index = 0; index < count; index += 1) {
     yield Buffer.alloc(MIB, index);
   }
 }
 
-/** A Slack download body that arrives in one-MiB chunks. */
 function chunkedBody(count: number): ReadableStream<Uint8Array> {
   const source = chunks(count);
   return new ReadableStream<Uint8Array>({
@@ -51,7 +49,6 @@ function chunkedBody(count: number): ReadableStream<Uint8Array> {
   });
 }
 
-/** Record a large Slack file the way ingest does: a row with no object. */
 async function recordLargeSlackFile(args: {
   conversationId?: string;
   db: JuniorSqlExecutor;
@@ -156,7 +153,6 @@ describe("loadAttachment tool", () => {
 
     const result = await tool.execute?.({ attachment_id: stored.id }, {});
 
-    // The file streams in, so no whole-buffer write carries it.
     expect(workspace.writes).toEqual([]);
     const restored = await fs.readFile(
       path.join(root, String((result as { path: string }).path)),
@@ -181,7 +177,6 @@ describe("loadAttachment tool", () => {
       file: { data, filename: "trace.bin", mimeType: "application/zip" },
       storage,
     });
-    // Part of the file reaches the sandbox before the body ends.
     const shortReadStorage = {
       ...storage,
       get: async () =>
@@ -265,7 +260,6 @@ describe("loadAttachment tool", () => {
       path.join(root, String((first as { path: string }).path)),
     );
     expect(loaded.equals(data)).toBe(true);
-    // The sandbox gets bytes only: no Slack URL and no token.
     expect(workspace.commands.join("\n")).not.toMatch(/slack\.com|xox/);
     const [row] = await db
       .db()
@@ -286,8 +280,6 @@ describe("loadAttachment tool", () => {
 
   it("keeps one stored copy when two first loads race", async () => {
     const memory = createMemoryAttachmentStorage();
-    // Both writes start before either finishes, so both loads saw no
-    // stored copy.
     let release: () => void = () => undefined;
     const bothStarted = new Promise<void>((resolve) => {
       release = resolve;
@@ -368,8 +360,6 @@ describe("loadAttachment tool", () => {
     async ({ purge }) => {
       const memory = createMemoryAttachmentStorage();
       const db = testApp().sql;
-      // The purge commits after the load read the row, while the bytes
-      // stream to storage.
       const storage = {
         ...memory,
         put: async (input: Parameters<typeof memory.put>[0]) => {
@@ -426,7 +416,6 @@ describe("loadAttachment tool", () => {
       fileId: "F0GREW",
       storage,
     });
-    // The file was replaced in Slack after ingest and is now over the limit.
     queueSlackApiResponse("files.info", {
       body: filesInfoOk({
         fileId: "F0GREW",
@@ -467,7 +456,6 @@ describe("loadAttachment tool", () => {
       storage,
       workspace,
     });
-    // Slack reports the file gone, or still lists it but refuses the download.
     queueSlackApiError("files.info", { error: "file_not_found" });
     queueSlackApiResponse("files.info", {
       body: filesInfoOk({
@@ -487,7 +475,6 @@ describe("loadAttachment tool", () => {
         ),
       );
     }
-    // A deleted file is not retried, and the sandbox is not touched.
     expect(getCapturedSlackFileDownloadCalls()).toHaveLength(1);
     expect(workspace.commands).toEqual([]);
     expect(storage.objects.size).toBe(0);
@@ -542,7 +529,6 @@ describe("loadAttachment tool", () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
     await recordThread();
-    // Private, in another tree and at another Destination.
     const otherConversationId = "slack:D-load-attachment:other";
     await testApp().stores.conversations.recordActivity({
       conversationId: otherConversationId,
@@ -566,8 +552,6 @@ describe("loadAttachment tool", () => {
       workspace: localWorkspace(root),
     });
 
-    // A row id of a Conversation that this one cannot read, a raw Slack
-    // file id, and an unknown id all get the same error.
     for (const attachmentId of [elsewhere.id, "F0ELSEWHERE", "att_unknown"]) {
       await expect(
         tool.execute?.({ attachment_id: attachmentId }, {}),
@@ -630,9 +614,6 @@ describe("loadAttachment tool", () => {
       },
       storage,
     });
-    // Simulate an eventually-consistent object storage read (for example, a
-    // CDN edge that has not yet propagated a fresh write) that reports
-    // success but returns an empty body.
     const emptyReadStorage = {
       ...storage,
       get: async () =>

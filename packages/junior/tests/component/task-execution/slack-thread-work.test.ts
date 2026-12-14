@@ -85,7 +85,6 @@ interface ProcessQueuedSlackWorkArgs {
   nowMs?: () => number;
   queue: ThreadWorkQueueTestAdapter;
   runNextPausedTurn?: SlackWorkerOptions["runNextPausedTurn"];
-  /** Run a non-Slack attempt, as the app gives it to another worker. */
   runOtherSource?: (
     context: ThreadWorkerContext,
   ) => Promise<ThreadWorkerResult>;
@@ -115,7 +114,6 @@ function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
   });
 }
 
-/** Prove redundant queue deliveries do not replay already-drained Slack work. */
 async function expectRemainingQueuedSlackWorkIsNoop(
   args: ProcessQueuedSlackWorkArgs,
 ): Promise<void> {
@@ -594,8 +592,6 @@ describe("Slack conversation work execution", () => {
         throw new Error("unexpected subscribed route");
       },
     };
-    // The worker's profile lookup. A user that no other test looks up, so
-    // the Slack profile cache is cold.
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({
         userId: "U0DCRAMER",
@@ -842,7 +838,6 @@ describe("Slack conversation work execution", () => {
       checkIn: expect.any(Function),
       drainSteeringMessages: expect.any(Function),
       shouldYield: expect.any(Function),
-      // The resumed Run must observe a stop like a first Run does.
       stopSignal: expect.any(AbortSignal),
     });
     expect(calls).toEqual([
@@ -899,8 +894,6 @@ describe("Slack conversation work execution", () => {
           ),
           services: ingressServices,
         });
-        // The turn runs with U123's credentials, so another person cannot
-        // join it, even with the !! marker.
         await handleSlackWebhookAndFlush({
           request: slackWebhookRequest(
             slackEnvelope({
@@ -976,7 +969,6 @@ describe("Slack conversation work execution", () => {
     const runtime: SlackWorkerOptions["runtime"] = {
       handleNewMention: async (_thread, _message, hooks) => {
         await hooks.ack?.();
-        // A dashboard reader steers their queued message during the Slack turn.
         await appendInboundMessage(testApp(), {
           message: inboundMessage("web-steered", {
             input: { authorId: "dashboard:reader", text: "steer from web" },
@@ -993,7 +985,6 @@ describe("Slack conversation work execution", () => {
         throw new Error("unexpected subscribed route");
       },
     };
-    // The app gives web input to its own worker after the Slack turn.
     const webAttempts: string[][] = [];
     await expect(
       processNextQueuedSlackWork({
@@ -1463,8 +1454,6 @@ describe("Slack conversation work execution", () => {
       }),
     });
 
-    // The author's message waits for the Run to end. Another person's
-    // message ends the Run at its next step, so its own Turn can start.
     expect(yieldsAfterStep).toEqual([false, true]);
   });
 

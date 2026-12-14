@@ -33,7 +33,6 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
     });
 
   await expect(post()).resolves.toEqual({ target: "comment", url });
-  // A retried tool call records no second reply.
   await post();
 
   const history = await testApp().stores.events.loadHistory(conversationId);

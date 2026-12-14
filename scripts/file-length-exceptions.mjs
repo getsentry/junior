@@ -1,8 +1,3 @@
-/**
- * Existing files allowed to exceed 1,000 lines.
- *
- * Every entry needs a reason. Remove the entry when the file is split.
- */
 export const fileLengthExceptions = {
   "packages/junior-dashboard/src/mock-reporting/fixtures.ts":
     "Large static reporting fixture set.",

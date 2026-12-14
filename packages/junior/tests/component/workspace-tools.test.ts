@@ -36,10 +36,8 @@ useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-// Each test's app sends its snapshot jobs to its own queue.
 const testApp = () => ({ ...baseApp(), queue: queue() });
 
-/** The Workspace snapshot jobs that the app sent. */
 const sentSnapshotJobs = () =>
   queue()
     .pending(WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC)
@@ -320,8 +318,6 @@ describe("Workspace tools", () => {
     expect(delivered).toEqual([
       { text: "The missing Workspace was not found." },
     ]);
-    // The context message names each Workspace and its repositories, so the
-    // agent can switch without a rejected clone or a listWorkspaces call.
     expect(firstRequestText).toContain("<workspaces>");
     expect(firstRequestText).toContain("- relay: getsentry/relay");
     expect(firstRequestText).toContain("- sentry-web: getsentry/sentry");
@@ -560,7 +556,6 @@ describe("Workspace tools", () => {
     });
     const switchWorkspace = vi.fn();
     const conversationId = "slack:CWORKSPACE:1700000000.100000";
-    // The queue records whether the Watch exists when the job is sent.
     let subscribedBeforeSend = false;
     const sent = queue();
     const app = {

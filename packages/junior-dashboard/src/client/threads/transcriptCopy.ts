@@ -26,7 +26,6 @@ function selectionIntersectsNode(
   return false;
 }
 
-/** Decide when rich transcript copy should fall back to the raw message payload. */
 export function shouldCopyRawTranscript(
   rawText: string,
   selection: TranscriptCopySelection | null,

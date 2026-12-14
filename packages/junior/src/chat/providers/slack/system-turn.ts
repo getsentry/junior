@@ -8,12 +8,6 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 
-/**
- * Deliver system Turn output to Slack without a webhook Message.
- *
- * TODO(dcramer): Replace this Location-taking function with Delivery bound to one
- * Location after Event work supplies Delivery before the Run.
- */
 export function createSlackSystemTurnDelivery(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
@@ -38,7 +32,6 @@ export function createSlackSystemTurnDelivery(
             ...resolveSlackReplyTarget({ destination: location, location }),
             cards,
             conversationId,
-            // Plugin formatting reads the Location defaults, as Slack Turns do.
             formatting: {
               configuration: await getLocationConfigurationService(app, {
                 platform: "slack",

@@ -18,23 +18,16 @@ import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
 import { testViewer } from "../fixtures/user";
 
-// The artifact tools in a real Turn. The Sandbox is a temp directory, its
-// checkout pushes to a bare repository there through `insteadOf`, and
-// `pnpm build:publish` is a package script that writes two files.
-
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000200";
 const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
 const REPOSITORY = "https://git.example.com/acme/artifacts";
-// The scp form of REPOSITORY, in other case, which still matches it.
 const ORIGIN = "git@git.example.com:Acme/Artifacts.git";
-/** The engine fixture's web viewer. */
 const VIEWER = "alice@example.com";
 
 type Args = Record<string, unknown>;
 
-/** A step that calls a tool, with arguments that can read the request. */
 function call(name: string, args: Args | ((prompt: AgentPrompt) => Args)) {
   return {
     text: "",
@@ -42,12 +35,10 @@ function call(name: string, args: Args | ((prompt: AgentPrompt) => Args)) {
   } satisfies AgentStep;
 }
 
-/** A step that calls a catalog tool through `executeTool`. */
 function catalogCall(name: string, args: () => Args): AgentStep {
   return call("executeTool", () => ({ tool_name: name, arguments: args() }));
 }
 
-/** The value that the newest tool result returned, as JSON. */
 function lastResult(prompt: AgentPrompt): Record<string, unknown> {
   const content = prompt.messages.at(-1)?.content;
   const block = Array.isArray(content)
@@ -56,7 +47,6 @@ function lastResult(prompt: AgentPrompt): Record<string, unknown> {
   return JSON.parse(String(block?.["content"]));
 }
 
-/** Tool results that the model read after the first step, in order. */
 function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   return prompts.slice(1).flatMap((prompt) => {
     const content = prompt.messages.at(-1)?.content;
@@ -67,9 +57,6 @@ function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   });
 }
 
-// A dev server that answers only with the preview's secret, like
-// junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
-// It also needs the dashboard origin that its comment script talks to.
 const DEV_SERVER = [
   "const http = require('node:http');",
   "http.createServer((req, res) => {",
@@ -81,7 +68,6 @@ const DEV_SERVER = [
   "setTimeout(() => process.exit(0), 30000).unref();",
 ].join("\n");
 
-// `pnpm new <slug> --title ... --owner ...`, like junior-artifacts'.
 const NEW_SCRIPT = [
   "const fs = require('node:fs');",
   "const [slug, ...rest] = process.argv.slice(2);",
@@ -91,11 +77,6 @@ const NEW_SCRIPT = [
   "fs.writeFileSync(`artifacts/${slug}/owner.txt`, flag('owner'));",
 ].join("\n");
 
-/**
- * A clone of the artifacts repository on main. Origin is a bare repository
- * in the Sandbox, and the package scripts stand in for junior-artifacts'.
- * `pnpm check:publish` fails while the checkout has a FAIL file.
- */
 function checkoutScript(
   origin = ORIGIN,
   bare = "/vercel/sandbox/origin.git",
@@ -129,7 +110,6 @@ function checkoutScript(
     "pnpm install --silent",
     "git add -A && git commit -qm framework",
     `git remote add origin ${origin}`,
-    // A variable, so the sandbox path in the config key maps too.
     `bare=${bare}`,
     `git config "url.$bare.insteadOf" ${origin}`,
     "git push -q origin main",
@@ -137,20 +117,16 @@ function checkoutScript(
   ].join("\n");
 }
 
-/** A bash step that changes the artifact's page without committing. */
 function editPage(slug: () => string, title: string) {
   return call("bash", () => ({
     command: `cd ${CHECKOUT} && echo '<title>${title}</title>' > artifacts/${slug()}/index.html`,
   }));
 }
 
-/** A bash step that stops the dev server that a tool started. */
 const stopDevServer = call("bash", () => ({
   command: 'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
 }));
 
-// Like the GitHub plugin, a plugin gives the git identity to commands run
-// for the Actor. A fresh clone has none of its own.
 const identity = defineJuniorPlugin({
   manifest: {
     name: "identity",
@@ -195,7 +171,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     const fixture = await createFixture();
     let created = "";
     const slug = () => created;
-    // Another person changes the framework on main between the publishes.
     const frameworkChange = [
       "git clone -q /vercel/sandbox/origin.git /vercel/sandbox/other",
       "cd /vercel/sandbox/other",
@@ -247,7 +222,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(first).toEqual({
       branch: `artifact/${created}`,
       directory: `artifacts/${created}`,
-      // The dashboard opens the dev preview's card beside the Conversation.
       objectCards: [
         expect.objectContaining({
           key: `artifact-preview:${created}`,
@@ -260,14 +234,12 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       slug: created,
       url: `https://${created}.artifacts.test/`,
     });
-    // The tool made the branch, and named the person who asked as owner.
     const [shownBranch, owner] = String(branch.stdout).trim().split("\n");
     expect(shownBranch).toBe(`artifact/${created}`);
     expect(owner).toBe("Test User");
     expect(published).toEqual({
       commit_sha: expect.stringMatching(/^[0-9a-f]{40}$/),
       files: 2,
-      // The card takes its title from the page.
       objectCards: [
         expect.objectContaining({
           key: `artifact:${created}`,
@@ -287,7 +259,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       }),
     );
     expect(unpublished).toEqual({ published: false, slug: created });
-    // The second publish merged main into the pushed branch.
     expect(merged.stdout).toContain("v2");
 
     const db = testApp().sql.db();
@@ -300,7 +271,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       .select()
       .from(juniorArtifactVersions)
       .where(eq(juniorArtifactVersions.slug, created));
-    // The newest change names a version, not the merge of main.
     expect(versions).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -377,8 +347,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
           createdAt: expect.any(String),
           message: "Add the chart",
           published: true,
-          // The live version serves from the published host, which the CDN
-          // caches.
           url: `https://${created}.artifacts.test/`,
         },
         expect.objectContaining({ message: "init", published: false }),
@@ -404,7 +372,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
         { commitSha: second.commitSha, published: false },
       ]),
     );
-    // A commit that was never published has no saved version.
     await expect(post(`/versions/${"c".repeat(40)}/publish`)).rejects.toThrow(
       /returned 409/,
     );
@@ -429,7 +396,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     fixture.model.reply(
       call("bash", () => ({ command: checkoutScript() })),
       createCall,
-      // Not committed: the preview shows the checkout as it is.
       call("bash", (prompt) => {
         created = String(lastResult(prompt)["slug"]);
         return {
@@ -450,7 +416,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       typeof result === "string" ? JSON.parse(result) : result,
     );
     expect(results[3]).toEqual({
-      // The card takes its title from the checkout's page.
       objectCards: [
         expect.objectContaining({
           key: `artifact-preview:${created}`,
@@ -467,10 +432,8 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       .select()
       .from(juniorArtifactPreviews)
       .where(eq(juniorArtifactPreviews.slug, created));
-    // The server answered only because it got the secret and the origin.
     expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
     expect(preview?.checkoutPath).toBe(CHECKOUT);
-    // The Turn stopped the server. A viewer starts it again with no Turn.
     await fixture.webJoin(fixture.conversationId(THREAD_TS));
     const detail = await readThreadDetail(
       testApp(),
@@ -494,13 +457,11 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     await expect
       .poll(status, { timeout: 15_000 })
       .toEqual({ status: "running" });
-    // A start while it runs leaves it running.
     const again = await fixture.dashboardRequest(VIEWER, `${path}/start`, {
       method: "POST",
     });
     expect(await again.json()).toEqual({ status: "running" });
 
-    // Stop it, so the next test can start its own on the same port.
     fixture.model.reply(stopDevServer, "Done.");
     await fixture.mention({
       text: "Stop the preview.",
@@ -514,7 +475,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     const fixture = await createFixture([identity]);
     const fresh = "/vercel/sandbox/fresh";
     let created = "";
-    // Push the page, then change main, so the preview must merge main.
     const pushAndCloneMain = () =>
       [
         `cd ${CHECKOUT}`,
@@ -522,8 +482,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
         `git push -q origin HEAD:refs/heads/artifact/${created}`,
         "git switch -q main && echo v2 > framework.txt",
         "git add -A && git commit -qm 'Framework v2' && git push -q origin main",
-        // What github_cloneRepository makes: one branch, one commit deep.
-        // file:// so that --depth applies to a local origin.
         "bare=file://$(echo /vercel/sandbox/origin.git)",
         `git clone -q --depth 1 --single-branch "$bare" ${fresh}`,
         `cd ${fresh} && git remote set-url origin ${ORIGIN}`,
@@ -567,8 +525,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(results[7]).toEqual(
       expect.objectContaining({ commit_sha: expect.any(String) }),
     );
-    // The tools' commit and merge carry the plugin's identity, as the
-    // commit that bash made does.
     expect(String(results[8].stdout).trim().split("\n")).toEqual([
       "Hook Bot|Hook Bot|From a fresh clone",
       "Hook Bot|Hook Bot|Merge remote-tracking branch 'origin/main' into artifact/" +
@@ -584,8 +540,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     const origin = "/vercel/sandbox/origin.git";
     const showDraft = () =>
       `git -C ${origin} show refs/drafts/${created}:artifacts/${created}/index.html`;
-    // A new sandbox: a fresh clone at the same path, which never pushed the
-    // artifact's branch.
     const recloneScript = () =>
       [
         `rm -rf ${CHECKOUT}`,
@@ -654,8 +608,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     });
     await fixture.drain();
 
-    // A save whose Turn stopped after its push, before it recorded the
-    // draft, left the checkout's copy of the draft behind.
     fixture.model.reply(
       call("bash", () => ({ command: showDraft() })),
       call("bash", (prompt) => {
@@ -690,7 +642,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
     const [opened, shown, published, emptied, saved, resaved] = outputs;
     expect(opened).toEqual(expect.objectContaining({ slug: created }));
-    // The fresh clone got the branch and the draft's change from origin.
     expect(String(shown!["stdout"]).trim().split("\n")).toEqual([
       `artifact/${created}`,
       "<title>Draft one</title>",
@@ -698,19 +649,14 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(published).toEqual(
       expect.objectContaining({ commit_sha: expect.any(String) }),
     );
-    // The publish deleted the draft that it included.
     expect(String(emptied!["stdout"]).trim()).toBe("");
-    // The next Turn's change saved a new draft.
     expect(String(saved!["stdout"]).trim()).toBe("<title>Draft two</title>");
-    // The next save still replaced the draft that the checkout had made.
     expect(String(resaved!["stdout"]).trim()).toBe(
       "<title>Draft three</title>",
     );
   });
 
   it("publishes the draft from the dev preview in a sandbox of its own, as the person who clicks", async () => {
-    // Each sandbox is its own directory, so origin is on the host, where
-    // the publish's fresh clone finds it through the global git config.
     const hostDir = await fs.mkdtemp(
       path.join(os.tmpdir(), "artifacts-origin-"),
     );
@@ -750,8 +696,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
             method: "POST",
           })
         ).json();
-      // Publishing acts in the Thread, so a reader who has not joined it
-      // cannot.
       await expect(publish()).rejects.toThrow(/returned 403/);
       await fixture.webJoin(conversationId);
       expect(await versions()).toEqual(
@@ -763,8 +707,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
         }),
       );
 
-      // The draft has the FAIL file, so its checks fail. The job runs when
-      // the queue delivers it.
       expect(await publish()).toEqual(
         expect.objectContaining({ error: null, status: "queued" }),
       );
@@ -814,8 +756,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       );
       const git = (...args: string[]) =>
         execFileSync("git", ["-C", bare, ...args], { encoding: "utf8" }).trim();
-      // The publish committed the draft as the person, with the plugins'
-      // env, pushed the branch, and deleted the draft it took in.
       expect(git("log", "-1", "--format=%an|%s", `artifact/${created}`)).toBe(
         "Hook Bot|Publish changes from the dev preview",
       );
@@ -906,14 +846,12 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(String(results[1])).toBe(
       `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, and call this tool with the path of that clone.`,
     );
-    // Nothing was reserved.
     expect(await testApp().sql.db().select().from(juniorArtifacts)).toEqual([]);
   });
 
   it("refuses a commit older than the published one", async () => {
     const fixture = await createFixture();
     let created = "";
-    // Publish a second commit, then move the branch back to the first.
     const rollBack = () =>
       [
         `cd ${CHECKOUT}`,
@@ -973,7 +911,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
   it("lets only the owner unpublish", async () => {
     const fixture = await createFixture();
-    // An imported artifact, whose owner nobody verified.
     await testApp()
       .sql.db()
       .insert(juniorArtifacts)

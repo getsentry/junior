@@ -15,7 +15,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** The database of the test's app. */
 const appDb = () => testApp().sql.db();
 
 const rootTurnTools = turnBehavior({
@@ -53,7 +52,6 @@ function context(): ToolRuntimeContext {
   };
 }
 
-/** Tool context of a Turn in a web Conversation. */
 function webContext(conversationId: string): ToolRuntimeContext {
   return {
     app: testApp(),
@@ -98,8 +96,6 @@ async function recordSlackThread(args: {
   });
 }
 
-// The fake embedding model puts text about one topic on one axis, so a query
-// matches an event by meaning without a shared word.
 const TOPICS = [/pull request|getsentry\/junior#\d+/i, /lease/i];
 function topicVector(text: string): number[] {
   return [...TOPICS.map((topic) => (topic.test(text) ? 1 : 0)), 0.01];
@@ -108,7 +104,6 @@ const embedder: PluginEmbedder = {
   model: "test-embedding",
   provider: "test",
   async embedTexts({ texts }) {
-    // Like the real embedder, which trims each text.
     if (texts.some((text) => text.trim() === "")) {
       throw new Error("Embedding input is empty");
     }
@@ -235,7 +230,6 @@ describe("searchConversationEvents", () => {
       has_older: true,
       has_newer: true,
     });
-    // Bounds past the int4 seq column fail as fixable input errors.
     for (const bound of ["after_seq", "before_seq"]) {
       await expect(
         executeTool({
@@ -274,7 +268,6 @@ describe("searchConversationEvents", () => {
       types: ["tool_result"],
     });
 
-    // Cut text says how much is left and gives the call that reads it.
     expect(oversized.events).toEqual([
       {
         seq: 3,
@@ -286,8 +279,6 @@ describe("searchConversationEvents", () => {
       },
     ]);
 
-    // Agent history shows its text, not reasoning, signatures, usage, or
-    // runtime context.
     await events.append(CURRENT_THREAD_ID, [
       {
         createdAtMs: 5,
@@ -350,8 +341,6 @@ describe("searchConversationEvents", () => {
       conversation_id: CURRENT_THREAD_ID,
       after_seq: 3,
     });
-    // Tool calls keep their id and shape. This text is not the text that
-    // readConversationEvent reads, so its call has no offset.
     const readAgentMessage = 'readConversationEvent({"seq":5})';
     expect(history.events).toEqual([
       {
@@ -406,8 +395,6 @@ describe("searchConversationEvents", () => {
               type: "text",
               text: "<runtime-turn-context>dashboard skills</runtime-turn-context>",
             },
-            // Text cut inside an emoji keeps half of its surrogate pair,
-            // which Postgres jsonb rejects.
             {
               type: "text",
               text: `Why does the queue test fail? ${"\u{1F600}".slice(0, 1)}`,
@@ -467,7 +454,6 @@ describe("searchConversationEvents", () => {
       },
     });
 
-    // A file name matches inside a path, and the excerpt shows the line.
     const byPath = await executeTool({ query: "lease.ts" });
     expect(byPath.events[0]).toEqual({
       seq: 2,
@@ -483,7 +469,6 @@ describe("searchConversationEvents", () => {
     await expect(executeTool({ query: "ci-7421.log" })).resolves.toMatchObject({
       events: [{ seq: 1, type: "assistant_message" }],
     });
-    // A number inside a file name matches on its own.
     await expect(executeTool({ query: "7421" })).resolves.toMatchObject({
       events: [{ seq: 1, type: "assistant_message" }],
     });
@@ -495,7 +480,6 @@ describe("searchConversationEvents", () => {
         { seq: 3, excerpt: "Opened getsentry/junior#4821 with the fix." },
       ],
     });
-    // Runtime context is not searchable text.
     await expect(executeTool({ query: "dashboard" })).resolves.toMatchObject({
       events: [],
     });
@@ -503,13 +487,11 @@ describe("searchConversationEvents", () => {
       executeTool({ query: "lease.ts", types: ["message"] }),
     ).resolves.toMatchObject({ events: [] });
 
-    // Without vectors, a query with no shared word finds nothing.
     await expect(
       executeTool({ query: "pull request" }, context(), {
         embedder,
       }),
     ).resolves.toMatchObject({ events: [] });
-    // An event gets a vector after its lexemes are stored.
     await expect(
       embedThreadEvents(appDb(), embedder, CURRENT_THREAD_ID),
     ).resolves.toBe(0);
@@ -525,12 +507,10 @@ describe("searchConversationEvents", () => {
     await expect(
       embedThreadEvents(appDb(), embedder, CURRENT_THREAD_ID),
     ).resolves.toBe(0);
-    // Events past the meaning floor are not results.
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
       embedder,
     });
     expect(byMeaning.events.map((event) => event.seq)).toEqual([3]);
-    // A vector of another model and size does not break the search.
     await appDb()
       .update(juniorThreadEventEmbeddings)
       .set({ dimensions: 2, embedding: [1, 0], model: "other-embedding" })
@@ -543,8 +523,6 @@ describe("searchConversationEvents", () => {
       embedThreadEvents(appDb(), embedder, CURRENT_THREAD_ID),
     ).resolves.toBe(1);
 
-    // Stored lexemes give the same matches. Newer events without stored
-    // lexemes stay searchable, and an event without text gets empty ones.
     await events.append(CURRENT_THREAD_ID, [
       {
         createdAtMs: 6,
@@ -603,13 +581,10 @@ describe("searchConversationEvents", () => {
     await expect(executeTool({ query: "4822" })).resolves.toMatchObject({
       events: [{ seq: 6 }],
     });
-    // Text that trims to nothing is not embedded and does not stop the rest.
     await expect(
       embedThreadEvents(appDb(), embedder, CURRENT_THREAD_ID),
     ).resolves.toBe(1);
 
-    // The input of the running Turn is in the model context already, so a
-    // search in that Turn does not return it.
     await events.append(CURRENT_THREAD_ID, [
       {
         createdAtMs: 10,
@@ -647,8 +622,6 @@ describe("searchConversationEvents", () => {
       executeTool({ query: "lease.ts" }, { ...context(), turnId: "turn-ask" }),
     ).resolves.toMatchObject({ events: [{ seq: 2 }] });
 
-    // More events without text than one embedding batch do not end the run
-    // before the older events that have text.
     await events.append(
       CURRENT_THREAD_ID,
       Array.from({ length: 40 }, (_, index) => ({
@@ -764,8 +737,6 @@ describe("searchConversationEvents", () => {
       await testApp().stores.events.append(conversationId, turnStarted);
     }
 
-    // Public is public: a Slack requester reads public Slack Conversations
-    // of any workspace and public web Conversations.
     for (const conversationId of [
       publicConversationId,
       otherWorkspaceConversationId,
@@ -780,7 +751,6 @@ describe("searchConversationEvents", () => {
         events: [{ type: "turn_started" }],
       });
     }
-    // The read-back call of another Conversation's event names it.
     await testApp().stores.events.append(publicConversationId, [
       {
         createdAtMs: 2,
@@ -804,7 +774,6 @@ describe("searchConversationEvents", () => {
         },
       ],
     });
-    // A web requester reads public Slack Conversations.
     await expect(
       executeTool(
         { conversation_id: CURRENT_THREAD_ID, types: ["turn_started"] },
@@ -820,7 +789,6 @@ describe("searchConversationEvents", () => {
       conversationId: privateConversationId,
       visibility: "private",
     });
-    // A private Conversation stays isolated from every other surface.
     await expect(
       executeTool({ conversation_id: privateConversationId }),
     ).rejects.toThrow(
@@ -839,8 +807,6 @@ describe("searchConversationEvents", () => {
     ).rejects.toThrow(
       `Conversation events are not accessible: ${privateConversationId}`,
     );
-    // Another Conversation in the same private channel or DM has the same
-    // audience, so it reads the private Conversation.
     const privateNeighborId = "slack:D999:1700000000.350000";
     await recordSlackThread({
       channelId: "D999",
@@ -856,7 +822,6 @@ describe("searchConversationEvents", () => {
     ).resolves.toMatchObject({
       events: [{ type: "turn_started" }],
     });
-    // A missing Conversation gets the same error as a private one.
     const missingConversationId = "slack:C404:1700000000.400000";
     await expect(
       executeTool({ conversation_id: missingConversationId }),

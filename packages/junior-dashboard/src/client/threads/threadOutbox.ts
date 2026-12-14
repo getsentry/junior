@@ -7,17 +7,11 @@ import type {
 import type { DashboardCoreData } from "../types";
 import type { ArtifactComments } from "@sentry/junior/api/schema";
 
-/** Client-owned mailbox row waiting on accept, server visibility, or retry. */
 export type ThreadOutboxMessage = {
   actorIdentity?: ActorIdentity | undefined;
   createdAt: string;
   idempotencyKey: string;
-  /**
-   * Sent while Junior was idle and the queue was empty. The transcript shows
-   * the row in place, so it does not pass through the queue first.
-   */
   inline?: boolean | undefined;
-  /** Client time when the accept response arrived. */
   acceptedAtMs?: number;
   message: string;
   files?: File[];
@@ -26,14 +20,12 @@ export type ThreadOutboxMessage = {
   status: "accepted" | "failed" | "sending";
 };
 
-/** Pending mailbox row with optional client send lifecycle. */
 export type ThreadMailboxMessage = ThreadPendingMessage & {
   files?: File[];
   clientStatus?: ThreadOutboxMessage["status"];
   idempotencyKey?: string;
 };
 
-/** Identity of the viewer, for the outbox rows that they send. */
 export function outboxActorIdentity(
   queryClient: QueryClient,
 ): ActorIdentity | undefined {
@@ -49,12 +41,10 @@ export function outboxActorIdentity(
   };
 }
 
-/** Stable React Query key for one conversation's local send outbox. */
 export function threadOutboxQueryKey(threadId: string | undefined) {
   return ["conversation", threadId, "outbox"] as const;
 }
 
-/** Build one optimistic outbox row for a composer submit. */
 export function threadOutboxMessageForSubmit(input: {
   actorIdentity?: ActorIdentity | undefined;
   idempotencyKey: string;
@@ -81,7 +71,6 @@ export function threadOutboxMessageForSubmit(input: {
   };
 }
 
-/** Project one outbox row into the composer-attached mailbox stack. */
 export function mailboxMessageFromOutbox(
   message: ThreadOutboxMessage,
 ): ThreadMailboxMessage {
@@ -104,15 +93,6 @@ export function mailboxMessageFromOutbox(
   };
 }
 
-/**
- * Merge accepted mailbox rows with local outbox rows.
- *
- * Server rows win once present. Local rows stay visible until the server sees them
- * so a submit never depends on restoring text into the composer.
- *
- * Preserve list identity when the visible rows did not change so live polls do
- * not re-render the composer footer while the reader is typing.
- */
 export function mergeThreadMailboxMessages(
   server: readonly ThreadPendingMessage[] | undefined,
   outbox: readonly ThreadOutboxMessage[] | undefined,
@@ -133,7 +113,6 @@ export function mergeThreadMailboxMessages(
   return reuseThreadMailboxMessages(previous, next);
 }
 
-/** Keep the previous mailbox list when visible row identity is unchanged. */
 export function reuseThreadMailboxMessages(
   previous: readonly ThreadMailboxMessage[] | undefined,
   next: readonly ThreadMailboxMessage[],
@@ -171,8 +150,6 @@ function sameMailboxMessage(
     left.createdAt === right.createdAt &&
     left.receivedAt === right.receivedAt &&
     left.idempotencyKey === right.idempotencyKey &&
-    // Pending rows render actorLabel(actorIdentity) and mention names. Live
-    // polls may enrich them after the first accept; keep that change visible.
     sameActorIdentity(left.actorIdentity, right.actorIdentity) &&
     sameMentions(left.mentions, right.mentions)
   );
@@ -202,13 +179,10 @@ function sameActorIdentity(
   );
 }
 
-/** True while an outbox row belongs in the transcript instead of the queue. */
 export function isInlineOutboxMessage(message: ThreadOutboxMessage): boolean {
-  // A failed send moves to the queue, which owns the retry action.
   return Boolean(message.inline) && message.status !== "failed";
 }
 
-/** Ids of history Messages and of the input that started each Turn. */
 function historyMessageIds(events: readonly ThreadReportEvent[]): {
   messageIds: Set<string>;
   turnInputIds: Set<string>;
@@ -223,21 +197,10 @@ function historyMessageIds(events: readonly ThreadReportEvent[]): {
   return { messageIds, turnInputIds };
 }
 
-/**
- * Drop local sends that one server snapshot already shows.
- *
- * A queued row leaves when the mailbox or history has it. An inline row stays
- * while the mailbox lists it. The server writes the mailbox before it accepts
- * a send, and the snapshot reads the mailbox before history. So when a mailbox
- * read that started after the accept has neither copy, the send was removed,
- * or it is in history before the loaded events. Events hold only the latest
- * window, which can move past a send while the app is in the background.
- */
 export function settleThreadOutboxMessages(
   current: ThreadOutboxMessage[],
   snapshot: {
     events: readonly ThreadReportEvent[];
-    /** Client time when the snapshot started its mailbox read. */
     mailboxReadAtMs?: number | undefined;
     queued: readonly ThreadPendingMessage[];
   },
@@ -250,10 +213,6 @@ export function settleThreadOutboxMessages(
     message: ThreadOutboxMessage,
   ): ThreadOutboxMessage | undefined => {
     const queued = queuedIds.has(message.messageId);
-    // A Turn joins several sends into the Message of the first one, so a
-    // joined send has only its Turn input id. The Turn starts before the
-    // mailbox drops the send. Until then, keep the row, or the mailbox copy
-    // would show in the queue.
     const read =
       messageIds.has(message.messageId) ||
       (!queued && turnInputIds.has(message.messageId));
@@ -272,12 +231,6 @@ export function settleThreadOutboxMessages(
   return unchanged ? current : next;
 }
 
-/**
- * Split pending rows between the queue and the transcript.
- *
- * Inline rows prefer the server copy once the mailbox has it, so attachments
- * and identity match what the queue would show.
- */
 export function splitInlineMailboxMessages(
   merged: readonly ThreadMailboxMessage[],
   server: readonly ThreadPendingMessage[] | undefined,
@@ -303,7 +256,6 @@ export function splitInlineMailboxMessages(
   };
 }
 
-/** Append or replace one outbox row by idempotency key. */
 export function upsertThreadOutboxMessage(
   current: readonly ThreadOutboxMessage[] | undefined,
   message: ThreadOutboxMessage,
@@ -318,7 +270,6 @@ export function upsertThreadOutboxMessage(
   return next;
 }
 
-/** Keep the local row until a server snapshot contains the accepted Message. */
 export function acceptThreadOutboxMessage(
   current: readonly ThreadOutboxMessage[] | undefined,
   idempotencyKey: string,
@@ -331,7 +282,6 @@ export function acceptThreadOutboxMessage(
   );
 }
 
-/** Mark one outbox row failed after the accept request errors. */
 export function failThreadOutboxMessage(
   current: readonly ThreadOutboxMessage[] | undefined,
   idempotencyKey: string,
@@ -345,7 +295,6 @@ export function failThreadOutboxMessage(
 
 const EMPTY_MESSAGE_IDS: readonly string[] = [];
 
-/** Ids of the messages in history, for de-dupe against the mailbox. */
 export function committedMessageIds(
   events: readonly ThreadReportEvent[] | undefined,
 ): readonly string[] {

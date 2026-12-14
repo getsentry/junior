@@ -15,7 +15,6 @@ import {
   vimeoClient,
 } from "../tool-support/vimeo-api.js";
 
-/** List the videos in one Vimeo folder. */
 export const vimeoListFolderTool = definePluginTool({
   annotations: {
     destructiveHint: false,

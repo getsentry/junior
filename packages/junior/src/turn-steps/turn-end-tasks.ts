@@ -1,7 +1,3 @@
-// Main's work after a Turn, for a core Turn: its Conversation title, its
-// session tasks, such as memory capture, and its Conversation metadata. Its
-// own consumer group of the Turn-settled messages runs it, after main's end
-// event of the Turn, so its model calls do not hold up the next Turn.
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import type { QueueConsumer } from "@/queue/contract";
@@ -27,12 +23,6 @@ import { findRootThreadId, requesterLogContext } from "./step-telemetry";
 import { readTurnThread } from "./turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
 
-/**
- * The queue consumer that runs the work after each core Turn, once main's end
- * event of the Turn exists, as main runs it after the end. `sendPluginTask`
- * queues the session tasks, as main's Slack Turn does. Without it, they run
- * here, as the local CLI's do.
- */
 export function turnEndTasksConsumer(
   app: AppContext,
   engineCtx: HostEngineContext,
@@ -52,17 +42,12 @@ async function runCoreTurnEndTasks(
   send: SendPluginTask | undefined,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
-  // A Turn that never ran gets no end event, and main runs nothing for it.
   if (!turn?.startedAt) {
     return;
   }
-  // The Turn-settled message follows the end event, so this retries only if
-  // the end is missing.
   if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
-  // Main runs this work in its run's log context. Telemetry must not stop
-  // the work.
   const [found, rootConversationId] = await Promise.all([
     findTurnRequester({ app, executor: ctx.executor }, turn).catch(
       () => undefined,
@@ -86,15 +71,12 @@ async function runEndedTurnTasks(
   turn: TurnRecord,
   send: SendPluginTask | undefined,
 ): Promise<void> {
-  // Main starts the title once a Turn's messages are stored, before its
-  // session tasks run, so a reply notice can show it.
   await writeThreadTitle(app, turn.conversationId);
   const source = await findTurnRequesterSource(ctx, turn);
   const { behavior } = await readTurnThread(ctx, turn, { source });
   await runTurnEndTasks({
     app,
     behavior,
-    // As main, a Turn whose reply Slack refused did not complete.
     completed:
       turn.state === "completed" && !(await findReplyFailure(ctx, turn)),
     conversationId: turn.conversationId,
@@ -103,10 +85,6 @@ async function runEndedTurnTasks(
   });
 }
 
-/**
- * Starts the Conversation's title from its stored Messages, as main does
- * once it stores them, and waits for it. Main writes a title only once.
- */
 export async function writeThreadTitle(
   app: Parameters<typeof scheduleThreadTitle>[0],
   conversationId: string,

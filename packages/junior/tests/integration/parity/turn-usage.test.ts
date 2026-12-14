@@ -1,5 +1,3 @@
-// The model usage that a Turn stores with its metrics on each engine: the
-// sum of its model calls, with the calls that a retry dropped.
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { juniorThreadMetrics } from "@/db/schema";
@@ -14,13 +12,10 @@ import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000100";
-// Longer than the steps of a Turn with instant model replies take.
 const SIGN_IN_WAIT_MS = 1_500;
 
 const testApp = useAppContext();
 
-// The emulator reports one token per four characters of the request, about
-// as this counts them, and of the reply.
 function requestTokens(prompt: AgentPrompt): number {
   const chars =
     prompt.system.length +
@@ -28,7 +23,6 @@ function requestTokens(prompt: AgentPrompt): number {
   return Math.ceil(chars / 4);
 }
 
-/** The metrics of the Conversation's only Run, by metric. */
 async function runMetrics(conversationId: string) {
   const rows = await testApp()
     .sql.db()
@@ -43,13 +37,11 @@ async function runMetrics(conversationId: string) {
   return Object.fromEntries(rows.map(({ metric, value }) => [metric, value]));
 }
 
-/** Whether `tokens` is the emulator's count of the requests' input. */
 function expectInputOf(tokens: number | undefined, prompts: AgentPrompt[]) {
   const sum = prompts.reduce(
     (total, prompt) => total + requestTokens(prompt),
     0,
   );
-  // JSON escapes count a little more here than in the emulator.
   expect(tokens).toBeGreaterThan(sum * 0.97);
   expect(tokens).toBeLessThanOrEqual(sum);
 }
@@ -70,7 +62,6 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
       expect(prompts).toHaveLength(2);
       const metrics = await runMetrics(fixture.conversationId(THREAD_TS));
       expectInputOf(metrics["input_tokens"], prompts);
-      // "Done." is two tokens, and the tool call is more.
       expect(metrics["output_tokens"]).toBeGreaterThan(2);
       expect(metrics["total_tokens"]).toBe(
         metrics["input_tokens"]! + metrics["output_tokens"]!,
@@ -122,7 +113,6 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
       await fixture.drain();
       const [link] = slackApiOutbox.authorizationLinks(TEST_USER_ID);
-      // The Turn waits for the sign-in while this time passes.
       await new Promise((resolve) => setTimeout(resolve, SIGN_IN_WAIT_MS));
       await fixture.approve(link!);
       await fixture.drain();
@@ -138,7 +128,6 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
     it("counts the refused reply that the fallback model's retry dropped", async () => {
       vi.stubEnv("AI_REFUSAL_FALLBACK_MODEL", REFUSAL_FALLBACK_MODEL);
       const fixture = await createEngineFixture({ engine });
-      // Six tokens, and two.
       fixture.model.reply(
         { text: "I can't help with that.", refusal: true },
         "Answer.",

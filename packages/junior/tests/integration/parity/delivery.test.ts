@@ -36,7 +36,6 @@ const records = useLogRecords();
 const THREAD_TS = "1712345.000300";
 const MENTION_TS = "1712345.000400";
 const LATER_TS = "1712345.000500";
-// Past main's work lease, and past core's lease and the sweep's stall time.
 const WORKER_LEASE_GONE_SECONDS = 601;
 const CHANNEL_TS = "1712345.000600";
 
@@ -100,7 +99,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
 
-      // The rate-limited try, then the post that worked.
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         "The deploy finished.",
         "The deploy finished.",
@@ -197,7 +195,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         threadTs: THREAD_TS,
       });
       await first.requested;
-      // As main, the title comes while the first Turn runs, before its reply.
       await vi.waitFor(() => expect(titles()).toHaveLength(1));
       expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
       first.release();
@@ -244,7 +241,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       });
       try {
         await asked;
-        // Main does not wait for it (chat/providers/slack/turn.ts:1036).
         await vi.waitFor(() =>
           expect(fixture.slackPosts(THREAD_TS)).toEqual(["First."]),
         );
@@ -256,8 +252,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     it("posts the reply once when the title cannot be set", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("First.");
-      // Injected faults: core's queue refuses every title send, and Slack
-      // refuses main's title.
       mswServer.use(
         http.post(
           new RegExp(`/api/v3/topic/${ASSISTANT_THREAD_TITLE_TOPIC}$`),
@@ -407,8 +401,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         expect.stringMatching(/^I ran into an internal error.*Reference/s),
       ]);
-      // Each retry runs at once, as on main, so the notice does not wait
-      // for a visibility timeout per try.
       expect(fixture.wakesRetriedByQueue()).toBe(0);
     });
   });
@@ -490,8 +482,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("delivery:failure-notice-empty-reply", () => {
-    // The emulator sends no reply without an event, so a space stands for
-    // an empty reply.
     it("names the provider in the failure notice of a model reply with no text", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(" ");
@@ -527,10 +517,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("turn-lifecycle:new-input-supersedes-open-turn", () => {
-    // Main's next Turn reads the failed Turn's message from the thread, as
-    // not answered. Core's Turn failed before it saved a model request, so
-    // only the thread's Messages hold the input. Neither shows the failure
-    // notice: main's Slack fallback post does not store it.
     describe("model-prompt:failed-turn-input-kept", () => {
       it("answers a new message in its own Turn after a run that failed before the model, and shows it the failed message", async () => {
         const tools = { failures: Infinity };
@@ -585,7 +571,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
       const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(assistantMessages(events)).toEqual([]);
-      // Only the rejected reply.
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
       expect(
         records.filter(
@@ -605,7 +590,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:reply-lost-end-message-swept", () => {
     it("posts a reply whose send was lost once, after the heartbeat", async () => {
       const fixture = await createEngineFixture({ engine });
-      // Main runs the Turn again from its last save.
       fixture.model.reply("DEPLOY-DONE", "DEPLOY-DONE");
       fixture.loseNextReplySend("DEPLOY-DONE");
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
@@ -639,8 +623,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       expect(limit.tries()).toBeGreaterThan(1);
-      // Slack took no post of the first reply. The failure notice and the
-      // next reply post in order.
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         expect.stringMatching(/^I ran into an internal error/),
         "SECOND-ANSWER",
@@ -670,7 +652,6 @@ const threadStatuses = (threadTs: string) =>
     .calls("assistant.threads.setStatus")
     .filter((call) => call.params["thread_ts"] === threadTs);
 
-// The index of the last call of `method`, among all Slack calls in order.
 function lastCallIndex(method: SlackApiMethod): number {
   const calls = slackApiOutbox.calls();
   for (let index = calls.length - 1; index >= 0; index -= 1) {
@@ -679,8 +660,6 @@ function lastCallIndex(method: SlackApiMethod): number {
   return -1;
 }
 
-// A plugin whose tools hook throws `failures` times, so each of those runs
-// fails before the model.
 function brokenToolsPlugin(state = { failures: Infinity }) {
   return defineJuniorPlugin({
     manifest: {

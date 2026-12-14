@@ -15,10 +15,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/**
- * Change the stored assistant calls of a Conversation by hand. Events are
- * append-only, so only a read that sums these calls again shows the change.
- */
 async function changeStoredCallInput(conversationId: string): Promise<void> {
   await testApp()
     .sql.db()
@@ -114,7 +110,6 @@ describe("dashboard model usage reporting", () => {
       ],
     );
 
-    // A later read adds the calls after the first read to its totals.
     await testApp().stores.events.append(conversationId, [
       {
         data: historyItemFromPiMessage(
@@ -250,10 +245,6 @@ describe("dashboard model usage reporting", () => {
       },
     ]);
 
-    // The root read cached the sums of each Conversation in its tree, each
-    // with its own watermark. A read sums only events after the watermark,
-    // and events are append-only. A changed stored call shows that the child
-    // read reuses the child's entry.
     await changeStoredCallInput(childConversationId);
     const childDetail = await requireDetail(testApp(), childConversationId);
     expect(childDetail.cumulativeDurationMs).toBe(700);
@@ -268,11 +259,6 @@ describe("dashboard model usage reporting", () => {
       },
     ]);
 
-    // A purge of the child restarts its seq and changes its first event, so
-    // its watermark no longer matches, even after the reopened child reaches
-    // its old seq. A read rebuilds only the child's entry. The root's
-    // watermark still matches, so the root read does not read the root's
-    // calls again.
     await changeStoredCallInput(rootConversationId);
     const [childBeforePurge] = await testApp()
       .sql.db()
@@ -317,8 +303,6 @@ describe("dashboard model usage reporting", () => {
     ]);
   });
 
-  // A fork child commits the parent's history before its first
-  // `turn_started`. Children forked earlier committed it after.
   it.each([
     { name: "before its first Turn", beforeTurnStart: true },
     { name: "in its first Turn", beforeTurnStart: false },
@@ -351,7 +335,6 @@ describe("dashboard model usage reporting", () => {
           timestamp,
           usage: { totalTokens, cost: { total: 0 } },
         }) as PiMessage;
-      // The inherited history keeps the parent's timestamps.
       const turnStarted = {
         data: {
           type: "turn_started" as const,
@@ -418,7 +401,6 @@ describe("dashboard model usage reporting", () => {
         },
       ]);
 
-      // Later reads add new calls of the root, the child, and a new child.
       const laterChildConversationId = "agent:reporting-fork-child-later";
       await testApp()
         .sql.db()

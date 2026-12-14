@@ -27,7 +27,6 @@ useDatabase();
 
 const testApp = useAppContext();
 
-/** The user prompt of each metadata model request, oldest first. */
 async function metadataRequests(): Promise<
   Array<{ model: string; prompt: string }>
 > {
@@ -152,7 +151,6 @@ describe("Conversation metadata task", () => {
 
   beforeEach(async () => {
     await installGateway();
-    // Each metadata request gets the next numbered summary.
     await setModelRules(
       Array.from({ length: 10 }, (_, index) => ({
         times: 1,
@@ -226,7 +224,6 @@ describe("Conversation metadata task", () => {
     expect((await metadataRequests()).map((call) => call.model)).toEqual([
       testApp().config.bot.fastModelId,
     ]);
-    // The embedded document is the title and the summary.
     expect(embeddings).toEqual([["Metadata task\nMetadata summary 1."]]);
     await expect(readEmbeddings()).resolves.toEqual([
       {
@@ -235,7 +232,6 @@ describe("Conversation metadata task", () => {
         throughSeq: firstTurn.throughSeq,
       },
     ]);
-    // Each model cost goes to the Conversation as a `junior` cost event.
     const costEvents = await testApp()
       .sql.db()
       .select({ payload: juniorThreadEvents.payload })
@@ -252,7 +248,6 @@ describe("Conversation metadata task", () => {
       ),
     );
 
-    // A retry of a finished Turn calls no model.
     await processPluginTask(task("turn-1"), { app: testApp() });
     expect(await metadataRequests()).toHaveLength(1);
     expect(embeddings).toHaveLength(1);
@@ -263,9 +258,6 @@ describe("Conversation metadata task", () => {
       previousPiMessages: firstTurn.piMessages,
       turnId: "turn-2",
     });
-    // An embedding failure fails the task but keeps the metadata. The retry
-    // embeds the stored metadata without generating it again.
-    // Injected fault: the model service rejects the embedding request.
     rejectNextEmbedding();
     await expect(
       processPluginTask(task("turn-2"), { app: testApp() }),
@@ -284,11 +276,8 @@ describe("Conversation metadata task", () => {
       { throughSeq: secondTurn.throughSeq },
     ]);
     expect(requests[1]?.prompt).toContain('"summary":"Metadata summary 1."');
-    // The cost events of the first update took seqs before this Turn. The
-    // prompt has no seq, time, or Turn id, so it does not change with them.
     expect(requests[1]?.prompt).not.toMatch(/"(index|createdAtMs|turnId)"/);
 
-    // An older Turn that runs late never replaces newer metadata.
     const thirdTurn = await recordCompletedTurn({
       conversationId,
       instruction: "Take a third step.",
@@ -364,7 +353,6 @@ describe("Conversation metadata task", () => {
       summary: null,
     });
 
-    // A Thread's Turns come from its parent agent, and it gets a summary.
     const threadConversationId = `agent:metadata-thread:${idSuffix}`;
     await testApp().stores.conversations.createChild({
       kind: "thread",
@@ -403,8 +391,6 @@ describe("Conversation metadata task", () => {
       instruction: "Summarize this work.",
       turnId: "turn_first",
     });
-    // Main's cursor of an ended Turn expires after an hour, but its
-    // `turn_completed` event stays.
     await recordCompletedTurn({
       conversationId,
       cursorTtlMs: 1,
@@ -434,8 +420,6 @@ describe("Conversation metadata task", () => {
   it("fits the escaped transcript in the input budget, oldest messages first", async () => {
     const CLOSE = "</conversation-metadata-input>";
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    // Summarize one Conversation whose transcript starts with `texts`, then
-    // read the serialized input that the model got.
     const summarize = async (texts: string[]) => {
       const conversationId = `local:metadata-budget:${randomUUID()}`;
       await testApp().stores.conversations.recordActivity({
@@ -484,8 +468,6 @@ describe("Conversation metadata task", () => {
       return { input, length: text.length };
     };
 
-    // A long Conversation keeps only its newest messages, in order. Text
-    // that tries to close the input tag stays escaped.
     const long = Array.from(
       { length: 6_000 },
       (_, index) => `step ${index} ${CLOSE} ${"w".repeat(1_000)}`,
@@ -496,14 +478,11 @@ describe("Conversation metadata task", () => {
       .filter((entry) => entry.text.startsWith("step "))
       .map((entry) => entry.text);
     expect(kept).toEqual(long.slice(-kept.length));
-    // The 6,000 history messages and the Turn's two messages.
     expect(longRun.input.omitted).toEqual({
       messages: 6_002 - (longRun.input.entries.length - 1),
       toolResults: 0,
     });
 
-    // Boundary-sized input. Tag-closing text is longer once escaped, so the
-    // budget counts the escaped text.
     const fillers = Array.from({ length: 14 }, () => CLOSE.repeat(100));
     const calibration = await summarize(["x".repeat(1_000), ...fillers]);
     expect(calibration.input.omitted).toEqual({ messages: 0, toolResults: 0 });
@@ -513,17 +492,13 @@ describe("Conversation metadata task", () => {
     const toolLength = tagJson(toolEntry).length + 1;
     const allFit = 1_000 + 60_000 - calibration.length;
 
-    // At exactly 60,000 characters every entry stays.
     const exact = await summarize(["x".repeat(allFit), ...fillers]);
     expect(exact).toMatchObject({
       input: { omitted: { messages: 0, toolResults: 0 } },
       length: 60_000,
     });
-    // One more character leaves out the tool result first.
     const noTool = await summarize(["x".repeat(allFit + 1), ...fillers]);
     expect(noTool.input.omitted).toEqual({ messages: 0, toolResults: 1 });
-    // When the messages alone are one character over, the oldest message
-    // goes, and the tool result fits again.
     const overMessages = await summarize([
       "x".repeat(allFit + toolLength + 1),
       ...fillers,

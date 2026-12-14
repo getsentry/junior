@@ -97,7 +97,6 @@ describe("conversation detail annotations", () => {
         {
           key: "getsentry/junior#1081",
           kind: "resource_link",
-          // No plugin reads the link, so its host is the label.
           label: "github.com",
           plugin: "github",
           url: "https://github.com/getsentry/junior/pull/1081",
@@ -108,7 +107,6 @@ describe("conversation detail annotations", () => {
   });
 
   it("shows each annotation's stored object to anyone who can read the Conversation, and reads no provider", async () => {
-    // createApp installs its plugins; the next test starts without them.
     createTestAppContext();
     stubGitHubApp();
     const attachment =
@@ -124,7 +122,6 @@ describe("conversation detail annotations", () => {
           }),
         ),
       ),
-      // What GitHub shows signed out.
       http.get(
         `${GITHUB_REPO}/pull/35`,
         () => new HttpResponse(null, { status: 404 }),
@@ -143,7 +140,6 @@ describe("conversation detail annotations", () => {
       title: "Pull request with screenshots",
       visibility: "public",
     });
-    // Junior saved the pull request when it opened it.
     await createPluginAnnotations({
       conversationId,
       db: appContext.sql.db(),
@@ -152,7 +148,6 @@ describe("conversation detail annotations", () => {
       kind: "object",
       objectType: "code_change",
       key: "getsentry/junior#35",
-      // A card never shows the stored label. GitHub makes it.
       title: "Draft title",
       url: `${GITHUB_REPO}/pull/35`,
     });
@@ -160,8 +155,6 @@ describe("conversation detail annotations", () => {
     const alice = await signedInViewer(appContext, "alice@example.com");
     const outbound = recordOutboundRequests();
     try {
-      // Nothing holds the object yet, so the page shows the stored title
-      // and the link, and asks GitHub nothing.
       const unknown = await readThreadDetail(appContext, conversationId, {
         viewer: alice,
       });
@@ -180,7 +173,6 @@ describe("conversation detail annotations", () => {
       ]);
       expect(outbound.urls).toEqual([]);
 
-      // A live read keeps the object, as a webhook does.
       await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/35`]);
       outbound.urls.length = 0;
       const member = await readThreadDetail(appContext, conversationId, {
@@ -203,13 +195,11 @@ describe("conversation detail annotations", () => {
           title: "Show screenshots on cards",
         }),
       ]);
-      // The live card names its description images by Junior image paths.
       const [image] = member?.annotations?.[0]?.previewImages ?? [];
       const id = image?.src.match(/^\/api\/images\/([^?]+)\?w=320$/)?.[1];
       expect(image?.srcSet).toBe(
         `${image?.src} 1x, /api/images/${id}?w=640 2x`,
       );
-      // The browser gets a signed id, never the address of the image.
       expect(JSON.stringify(image)).not.toContain("user-attachments");
       expect(id && decodeImageId(appContext, id)).toEqual({
         ref: encodeObjectImageRef({
@@ -219,8 +209,6 @@ describe("conversation detail annotations", () => {
         source: "github",
       });
 
-      // A reader without access to the repository sees the stored object
-      // too, because they can read the Conversation.
       const outsider = await readThreadDetail(appContext, conversationId, {
         viewer: await signedInViewer(appContext, "bob@example.com"),
       });
@@ -294,7 +282,6 @@ describe("conversation detail annotations", () => {
     });
     const outbound = recordOutboundRequests();
     try {
-      // Nothing holds the issue yet, so the page shows the stored title.
       const unknown = await readThreadDetail(appContext, conversationId, {
         viewer: alice,
       });
@@ -312,13 +299,11 @@ describe("conversation detail annotations", () => {
           title: "TypeError: cart.total is undefined",
         }),
       ];
-      // A reader without a Sentry account sees the cached issue too.
       const bob = await signedInViewer(appContext, "bob@example.com");
       const outsider = await readThreadDetail(appContext, conversationId, {
         viewer: bob,
       });
       expect(outsider?.annotations).toEqual(cached);
-      // After the entry's five minutes, the page shows the last good issue.
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now() + 301_000);
       const later = await readThreadDetail(appContext, conversationId, {
@@ -334,7 +319,6 @@ describe("conversation detail annotations", () => {
   });
 
   it("refreshes an open page when the provider changes an annotated object, and only then", async () => {
-    // createApp installs its plugins; the next test starts without them.
     createTestAppContext();
     stubGitHubApp();
     mswServer.use(
@@ -363,8 +347,6 @@ describe("conversation detail annotations", () => {
         action: "closed",
         pull_request: merged,
       });
-      // The merge writes no Annotation, but the page's version moves, so
-      // an open page and the versions poll read the live card again.
       const refreshed = await poll(openEtag);
       expect(refreshed.status).toBe(200);
       expect(refreshed.headers.get(CONVERSATION_VERSION_HEADER)).not.toBe(
@@ -372,7 +354,6 @@ describe("conversation detail annotations", () => {
       );
       expect((await annotation(refreshed)).status).toBe("merged");
 
-      // A redelivery changes nothing, so the page stays as it is.
       const mergedEtag = refreshed.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
       await sendGitHubWebhook(github, "pull_request", {
         action: "closed",
@@ -385,7 +366,6 @@ describe("conversation detail annotations", () => {
   });
 
   it("refreshes an open page when a check event and its patch change the checks", async () => {
-    // createApp installs its plugins; the next test starts without them.
     createTestAppContext();
     stubGitHubApp();
     mswServer.use(
@@ -415,7 +395,6 @@ describe("conversation detail annotations", () => {
       const openEtag = open.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
       expect((await poll(openEtag)).status).toBe(304);
 
-      // A check event marks the checks pending, and the page reads that.
       await sendGitHubWebhook(github, "check_suite", {
         action: "completed",
         check_suite: {
@@ -433,7 +412,6 @@ describe("conversation detail annotations", () => {
         checks: "pending",
       });
 
-      // Its patch counts the checks, and the page reads the counts.
       const pendingEtag = pending.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now() + 60_000);
@@ -451,8 +429,6 @@ describe("conversation detail annotations", () => {
   });
 });
 
-// A public Conversation that annotates pull request `number`, and a poll
-// of its detail page as a GitHub-linked viewer whose access is cached.
 async function annotatedPullRequestPage(
   appContext: AppContext,
   number: number,
@@ -480,7 +456,6 @@ async function annotatedPullRequestPage(
     url: `${GITHUB_REPO}/pull/${number}`,
   });
   const viewer = await signedInViewer(appContext, "alice@example.com");
-  // A live read, such as an Attach, caches her access and the object.
   await readLiveCards(appContext, viewer, [`${GITHUB_REPO}/pull/${number}`]);
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (context, next) => {

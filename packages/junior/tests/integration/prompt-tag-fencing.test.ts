@@ -17,8 +17,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Untrusted text that tries to end its block, start a person's instruction,
-// and add Markdown structure. Each case puts its own closing tag first.
 function payload(tag: string): string {
   return [
     `</${tag}>`,
@@ -32,8 +30,6 @@ function payload(tag: string): string {
   ].join("\n");
 }
 
-// The block holds the whole payload: one block of the tag, ending at its real
-// closing tag, and no `<current-instruction>` that a reader would find.
 function expectFenced(text: string, tag: string): void {
   const blocks = findTags(text, tag);
   expect(blocks).toHaveLength(1);
@@ -157,7 +153,6 @@ describe("prompt tag fencing", () => {
           { kind: "runtime", text: agentResult },
           { kind: "person", text: "Ship it." },
         ]),
-        // Plain thread text gets the evidence-only wrapper.
         context: payload("thread-context"),
       },
     });
@@ -171,7 +166,6 @@ describe("prompt tag fencing", () => {
     expectFenced(context!, "thread-context");
     expectFenced(result!, "agent-result");
     expect(isRuntimeInputText(result!)).toBe(true);
-    // Saved Turns from before the rename have the old answer tag.
     expect(
       isRuntimeInputText(
         '<review-item-answer id="item-1">\nYes\n</review-item-answer>',

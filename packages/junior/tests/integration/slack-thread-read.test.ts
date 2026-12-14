@@ -116,7 +116,6 @@ describe("slackThreadRead", () => {
     });
     expect(result.messages[1].text).toBe("reply message");
 
-    // Live channel metadata may be fetched even when persisted public visibility exists.
     expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(1);
   });
 
@@ -287,7 +286,6 @@ describe("slackThreadRead", () => {
       count: 1,
     });
 
-    // No extra API call for same-channel private reads
     expect(getCapturedSlackApiCalls("conversations.info")).toHaveLength(0);
     expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(1);
   });

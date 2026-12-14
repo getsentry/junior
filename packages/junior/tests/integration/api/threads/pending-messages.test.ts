@@ -35,8 +35,6 @@ describe("conversation pending messages API", () => {
       },
       { conversationStore, queue, state },
     );
-    // The row names its author, so the client can read the author photo from
-    // the Conversation authors before the Message reaches history.
     const [author] = await testApp()
       .sql.db()
       .select({ id: juniorIdentities.id })
@@ -77,7 +75,6 @@ describe("conversation pending messages API", () => {
       },
     ]);
 
-    // A first load reads the same mailbox with the detail in one request.
     const detailResponse = await app.request(
       `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}?mailbox=true`,
     );
@@ -154,7 +151,6 @@ describe("conversation pending messages API", () => {
                 dateSent: new Date(3_000).toISOString(),
                 edited: false,
               },
-              // The SDK text drops the `<@U…>` token that Slack sent.
               raw: { text: "<@U0MENTIONED> slack interrupt :smile:" },
               text: "@U0MENTIONED slack interrupt :smile:",
               threadId: "1712345.0001",

@@ -144,7 +144,6 @@ describe("buildConversationContext", () => {
     for (const text of ["old aside", "tagged ask", "a reply", "watch event"]) {
       expect(context).not.toContain(text);
     }
-    // A Conversation from before cursors still shows only untagged messages.
     expect(
       buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
@@ -244,7 +243,6 @@ describe("buildConversationContext", () => {
 
   it("caps a Message by its compact text", () => {
     const conversation = coerceThreadState({});
-    // 9,000 raw characters that collapse to 6,000.
     const text = "ab\n\n\n".repeat(1_800);
     conversation.messages = [
       { id: "msg-1", role: "assistant", text, createdAtMs: 1000 },

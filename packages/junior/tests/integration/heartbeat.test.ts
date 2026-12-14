@@ -453,8 +453,6 @@ describe("plugin heartbeat", () => {
       metadata: { runId: "run-1" },
       source: { kind: "plugin_dispatch" },
     });
-    // The dispatch Conversation starts with the passed title, so title
-    // generation skips it.
     await expect(
       appContext.stores.conversations.get({
         conversationId: getDispatchThreadId({ id: result.id }),

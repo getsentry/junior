@@ -171,8 +171,6 @@ describe("Conversation mailbox Turn work", () => {
       }),
     );
 
-    // The worker gives title work to `waitUntil`, so the title is stored
-    // when that work settles.
     await Promise.all(background);
     await expect(
       conversationStore.get({ conversationId: accepted.threadId }),
@@ -262,8 +260,6 @@ describe("Conversation mailbox Turn work", () => {
       visibility: "private",
     });
 
-    // A root whose visibility nobody knows runs private. No current web
-    // writer leaves one, so the test clears the root and its Destination.
     const unknown = await createAndEnqueueThread(
       testApp(),
       {
@@ -403,8 +399,6 @@ describe("Conversation mailbox Turn work", () => {
       resourceMessage.inboundMessageId,
     );
     const agentRuns: AgentRun[] = [];
-    // The tool call puts the history over the compaction threshold. The yield
-    // check runs first, so the resumed slice compacts it.
     const summary = "<summary>## Goal\n- Check the current state.</summary>";
     const compactions = async () =>
       (await testApp().stores.events.loadHistory(accepted.threadId)).filter(
@@ -501,7 +495,6 @@ describe("Conversation mailbox Turn work", () => {
       nowMs: 1,
       title: "Events",
     });
-    // The Watch creator's subject must survive the yield.
     const credentialSubject = bindTimerWatchCredentialSubject(testApp(), {
       conversationId,
       userId: "U123",
@@ -519,7 +512,6 @@ describe("Conversation mailbox Turn work", () => {
       receivedAtMs: 2,
       subscription: {
         conversationId,
-        // The Watch, like its subject, must survive the yield.
         creator: { plugin: "github" },
         credentialSubject,
         id: "resource-subscription-1",
@@ -561,7 +553,6 @@ describe("Conversation mailbox Turn work", () => {
             name: "noReply",
             arguments: { note: "Handled the event." },
           },
-          // A yield after noReply would resume the Turn and post this.
           { type: "text", text: "Nothing was posted." },
         ]);
       }),
@@ -586,7 +577,6 @@ describe("Conversation mailbox Turn work", () => {
       state: "paused",
     });
 
-    // The step that calls noReply ends the Turn, so it does not yield.
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
@@ -626,7 +616,6 @@ describe("Conversation mailbox Turn work", () => {
       state: "completed",
     });
     const root = await conversationStore.get({ conversationId });
-    // The event Turn keeps the web root Actor.
     expect(root?.actor).toMatchObject({ email: actor.email });
     const transcript = (
       await testApp().stores.events.loadHistory(conversationId)
@@ -653,7 +642,6 @@ describe("Conversation mailbox Turn work", () => {
         quiet: undefined,
         text: "Code change checks failed",
       },
-      // The noReply note stays in agent history only. It is not a Message.
     ]);
   }, 10_000);
 

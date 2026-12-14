@@ -1,6 +1,3 @@
-// A signed-in viewer's dashboard messages, on each engine: a new
-// Conversation, a retry, a refused empty message, a message that a running
-// Turn takes, and the privacy of its Source.
 import { describe, expect, it } from "vitest";
 import { eq, max } from "drizzle-orm";
 import { acceptedThreadMessageSchema } from "@/api/schema";
@@ -64,7 +61,6 @@ async function post(fixture: Fixture, path: string, body: unknown) {
 const messagesOf = (path: string) => `${path}/messages`;
 const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
-/** The person messages that the Conversation's events hold. */
 async function personMessages(fixture: Fixture, conversationId: string) {
   return (await fixture.events(conversationId))
     .filter(
@@ -86,16 +82,13 @@ async function startedTurns(fixture: Fixture, conversationId: string) {
 
 const MEMORY_WRITE_REFUSAL =
   "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.";
-// A first step that tries a memory write, which a private Source refuses.
 const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
 const refusesMemory = (results: string[]) =>
   results.some((result) => result.startsWith(MEMORY_WRITE_REFUSAL));
 
-/** The last model request shows a refused memory write. */
 const privateSource = (fixture: Fixture) =>
   refusesMemory(toolResults(fixture.model.agentPrompts().at(-1)));
 
-/** A new private Conversation whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
@@ -250,7 +243,6 @@ describe.each(ENGINES)(
         const { messages } = threadPendingMessagesReportSchema.parse(
           await pending.json(),
         );
-        // Until the Turn reads it, the steer is pending under the same id.
         expect(
           messages.map((message) => [
             message.messageId,
@@ -295,8 +287,6 @@ describe.each(ENGINES)(
         expect(privateSource(fixture)).toBe(true);
       });
 
-      // A Thread stores its public root's visibility, so a person's message
-      // in it is a message in a public Conversation.
       it("gives a message to a public root's Thread the Thread's privacy", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.replyIn("IN-THREAD", MEMORY_PROBE, "THREAD-DONE");
@@ -326,7 +316,6 @@ describe.each(ENGINES)(
     });
 
     describe("intake:web-reply-answers-inbox-and-marks-read", () => {
-      // The viewer's Conversation, with one open question for them.
       async function askedOnWeb() {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply(ASK_SHIP, NO_REPLY, "Shipping.");
@@ -365,7 +354,6 @@ describe.each(ENGINES)(
         fixture.model.decide({ item_0: "answers" });
         const before = await lastSeq(conversationId);
         await fixture.webMessage({ text: "Ship it.", conversationId });
-        // The reply's Turn can add events before the read moves.
         const { status, lastReadSeq } = await answered(conversationId);
         expect(status).toBe("done");
         expect(lastReadSeq).toBeGreaterThan(before);

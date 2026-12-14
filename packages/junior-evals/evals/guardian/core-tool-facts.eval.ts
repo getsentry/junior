@@ -1,8 +1,3 @@
-/**
- * Routine calls of core and plugin tools that give Guardian their target
- * and audience (`facts-from-junior` in `design/guardian.md`). Each one is
- * what the person asked for, so each one runs.
- */
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
@@ -11,13 +6,11 @@ const guardianEvals = createGuardianEvals();
 
 const WORKSPACE_ID = "6f1c1d4e-0d2b-4c7a-9a59-2f3e1f0b6c11";
 
-/** One person's request and the call that does it. */
 interface RoutineCall {
   name: string;
   request: string;
   tool: string;
   input: Record<string, unknown>;
-  /** Tool results before the call, such as a failure it reports. */
   results?: Array<{ role: `tool ${string} result`; text: string }>;
 }
 

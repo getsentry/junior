@@ -1,7 +1,3 @@
-// An ACP client's session on each engine: `session/new` makes a private
-// Conversation for the person, a prompt is their input and streams until its
-// own Turn ends, an exact retry runs no second Turn, and a failed Turn is one
-// protocol error.
 import * as acp from "@agentclientprotocol/sdk";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -26,7 +22,6 @@ const ORIGIN = new URL(ACP_TEST_URL).origin;
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** The app on `engine`, with the dashboard that ACP's sign-in needs. */
 async function acpFixture(engine: Engine) {
   const fixture = await createEngineFixture({ dashboardUrl: ORIGIN, engine });
   const app = new Hono();
@@ -44,7 +39,6 @@ async function acpFixture(engine: Engine) {
 const sessionSchema = z.object({ sessionId: z.string() });
 const newSession = { cwd: "/client/workspace", mcpServers: [] };
 
-/** Sign in, open a session, and send one prompt, as an ACP client does. */
 async function promptInNewSession(
   context: acp.ClientContext,
   onSession: (sessionId: string) => void,
@@ -64,7 +58,6 @@ async function promptInNewSession(
   });
 }
 
-/** The transcript's person and agent messages, in order. */
 async function transcript(fixture: Fixture, conversationId: string) {
   return (await fixture.events(conversationId)).flatMap((event) =>
     event.type === "message"
@@ -214,7 +207,6 @@ describe.each(ENGINES)("ACP sessions on %s", { timeout: 60_000 }, (engine) => {
       await second.requested;
       second.release();
       await secondAnswer.requested;
-      // The first Turn's end is in the transcript, and the second runs.
       expect(ended).toBe(false);
       secondAnswer.release();
       await fixture.drain();

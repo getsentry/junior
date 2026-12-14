@@ -1,5 +1,3 @@
-// An ACP session runs one prompt at a time: a prompt while the Conversation
-// has open work is refused, and a retry of the open prompt is not.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAcpThreads } from "@/api/acp/threads";
 import {
@@ -16,7 +14,6 @@ import { signedInViewer } from "../../fixtures/user";
 const testApp = useAppContext();
 
 describe.each(ENGINES)("ACP prompts on %s", (engine) => {
-  // No consumer runs, so the first prompt's work stays open.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {
@@ -55,7 +52,6 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
       await expect(prompt("second", "Do not overlap.")).resolves.toEqual({
         status: "active",
       });
-      // An exact retry of the open prompt is its duplicate, not a refusal.
       await expect(prompt("first", "Check the deploy.")).resolves.toEqual(
         expect.objectContaining({ status: "accepted", afterCursor: 0 }),
       );

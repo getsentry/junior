@@ -20,7 +20,6 @@ const getThreadOutputSchema = z.object({
     ),
 });
 
-/** The thread ID in a Hex thread link, or the input when it is not a link. */
 function threadId(thread: string): string {
   if (!URL.canParse(thread)) return thread;
   const link = threadLink(thread);
@@ -33,7 +32,6 @@ function threadId(thread: string): string {
   return link.id;
 }
 
-/** Read an existing Hex thread without asking its agent anything. */
 export const hexGetThreadTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -43,7 +41,6 @@ export const hexGetThreadTool = definePluginTool({
   },
   description:
     "Read the messages and status of an existing Hex thread, such as one that someone shares. Does not ask Hex's agent anything.",
-  // Hex threads are readable only by members of the Hex workspace.
   guardian: async (input) => ({
     target: `Hex thread ${input.thread}`,
     audience: "internal",
@@ -58,7 +55,6 @@ export const hexGetThreadTool = definePluginTool({
     .strict(),
   outputSchema: getThreadOutputSchema,
   async execute(input, _options, ctx) {
-    // Every Turn has an MCP manager, and the manifest declares wrapped tools.
     return await readThread(ctx.mcp!, threadId(input.thread));
   },
 });

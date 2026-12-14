@@ -1,7 +1,3 @@
-/**
- * Who can read a Google file, for Guardian (`audience` in
- * `design/guardian.md`).
- */
 import type {
   Audience,
   GuardianContext,
@@ -12,7 +8,6 @@ import { emailDomain, readGoogleConfig } from "../config";
 import { googleApiRequest } from "../google-api";
 import { parseFileReference, resourceKeyHeaders } from "./files";
 
-// Stop after this many permission pages; a file rarely has more.
 const MAX_PERMISSION_PAGES = 10;
 
 const permissionsSchema = z.object({
@@ -28,13 +23,10 @@ const permissionsSchema = z.object({
     .default([]),
 });
 
-/** Whether one Drive share lets someone outside the company read the file. */
 function sharedOutside(
   permission: z.infer<typeof permissionsSchema>["permissions"][number],
   allowedDomains: readonly string[],
 ): boolean {
-  // Junior's account can't see who is in a Google Group, and a group in the
-  // company's domain can have outside members, so a group share is outside.
   if (permission.type === "anyone" || permission.type === "group") return true;
   const domain =
     permission.type === "domain"
@@ -43,11 +35,6 @@ function sharedOutside(
   return !domain || !allowedDomains.includes(domain);
 }
 
-/**
- * `internal` when every share of the file stays in the company's Workspace
- * domains, else `world`. A read that fails is not an answer, so it counts
- * as `world`.
- */
 async function fileAudience(
   ctx: GuardianContext,
   value: string,
@@ -84,7 +71,6 @@ async function fileAudience(
   return "world";
 }
 
-/** The `guardian` of a tool that changes an existing Google file. */
 export async function fileGuardian(
   noun: string,
   value: string,
@@ -94,7 +80,6 @@ export async function fileGuardian(
   try {
     fileId = parseFileReference(value).fileId;
   } catch {
-    // The tool reports the bad reference. Guardian gets an unknown file.
     return { target: `${noun} ${value}`, audience: "world" };
   }
   return {

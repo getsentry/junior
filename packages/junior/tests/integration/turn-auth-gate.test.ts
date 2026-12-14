@@ -33,12 +33,8 @@ import {
 } from "../fixtures/turn-sign-in";
 import type { AppContext } from "@/app/context";
 
-// The app with the eval OAuth provider, which resetSignInTest builds.
 let app: AppContext;
 const testApp = () => app;
-
-// The core sign-in gate: the link, the request, the wait, and what a
-// Turn's end leaves.
 
 let harness: TurnHarness;
 const {
@@ -57,10 +53,6 @@ async function startHarness(
   harness = await createSignInHarness(testApp(), tool, afterGate);
 }
 
-/**
- * A mention from another app's bot through core's Slack ingress. The stored
- * message is the Chat SDK's serialized form, which sets `author.isBot`.
- */
 async function sendFromSlackBot() {
   const userId = "U_OTHER_BOT";
   const { teamId, channelId, threadTs } = harness.location;
@@ -126,7 +118,6 @@ describe("the sign-in gate of a core Turn", () => {
     const turn = await harness.turn(turnId);
     expect(turn).toMatchObject({ state: "waiting", waitReasons: [REASON] });
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
-    // As main, the thread gets a notice that names the request.
     expect(
       slackApiOutbox.calls("chat.postMessage").map((call) => ({
         thread: call.params["thread_ts"],
@@ -147,7 +138,6 @@ describe("the sign-in gate of a core Turn", () => {
         authorizationId: `${turnId}:plugin:${PROVIDER}`,
         delivery: "private_link_sent",
         turnId,
-        // The plugin manifest's OAuth scope, which egress names.
         scope: "read",
         expiresAtMs: expect.any(Number),
       },
@@ -176,7 +166,6 @@ describe("the sign-in gate of a core Turn", () => {
     const { turnId } = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
 
-    // A follow-up of the same person joins the waiting Turn and runs it.
     await harness.send({ text: "Any news?" });
     await harness.runUntilIdle();
 
@@ -258,7 +247,6 @@ describe("the sign-in gate of a core Turn", () => {
     ]);
     await expect(conversationStatus()).resolves.toBe("needs_input");
 
-    // As main's paused Turn, the wait outlives the link.
     await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
     await harness.runUntilIdle();
 
@@ -276,7 +264,6 @@ describe("the sign-in gate of a core Turn", () => {
     const { turnId } = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
 
-    // A person's stop runs core's stop only on a core deployment.
     const coreApp = patchConfig(testApp(), { turnEngine: "core" });
     await stopThreadTree(
       harness.withAppQueue(coreApp),
@@ -298,13 +285,11 @@ describe("the sign-in gate of a core Turn", () => {
   it("keeps a newer Turn's web prompt when an ended Turn's end arrives again before the newer Turn parks", async () => {
     let redeliverOlderEnd: (() => Promise<void>) | undefined;
     await startHarness(undefined, async () => {
-      // Runs after the newer Turn's gate wrote its prompt, before it parks.
       await redeliverOlderEnd?.();
     });
     await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
     const older = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
-    // A wait from before sign-in waits lost their end expires at its wake.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurns)
@@ -392,7 +377,6 @@ describe("the sign-in gate of a core Turn", () => {
           ? await sendFromSlackBot()
           : await harness.send({
               text: "List the issues.",
-              // A child agent takes only its stored parent's messages.
               source:
                 source.kind === "parent_message"
                   ? {

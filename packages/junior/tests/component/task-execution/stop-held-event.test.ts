@@ -24,9 +24,6 @@ afterEach(() => {
 });
 
 describe("a stop of an attempt that took an Event", () => {
-  // Intended difference: main's attempt still runs its Turn on the claimed
-  // Event and saves no held message. Core drops the Event with the cancelled
-  // Turn (`stopThreadTree` in threads/session-stop.ts).
   it("runs its Turn on the Event and saves no held message", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     const { actor } = await createThreadFixture(testApp());
@@ -81,8 +78,6 @@ describe("a stop of an attempt that took an Event", () => {
     clock.mockReturnValue(clock() + 120_000);
 
     let stops = 0;
-    // Injected fault: a person's stop lands after the worker claimed the
-    // Event and before its run reads it.
     await processThreadWork(testApp(), queue.takeMessage(), {
       conversationStore,
       queue,

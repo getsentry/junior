@@ -42,7 +42,6 @@ describe("next action item", () => {
       draft: false,
       mergeableStates: ["blocked"],
       merged: false,
-      // The required check has not reported, so no one asks the requester.
       requiredChecks: ["test"],
       reviews: [],
       state: "open",
@@ -53,12 +52,10 @@ describe("next action item", () => {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls, errors, failures);
 
-      // The repo requires a review, and no one approved it yet.
       await webhook.handler(checkSuiteCompleted());
       expect(calls).toEqual([]);
       expect(requests).toEqual(["pull", "rules"]);
 
-      // The change request is on the older page of reviews.
       github.reviews = [
         { state: "CHANGES_REQUESTED", user: { login: "reviewer" } },
         ...Array.from({ length: 100 }, () => ({
@@ -73,35 +70,26 @@ describe("next action item", () => {
         conversationId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: {
-          // The approval gives the requester the merge ask, so it pushes.
           askedIdentityIds: ["identity-requester"],
           assigneeIdentityIds: ["identity-requester"],
           body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
           subject: SUBJECT,
-          // The Inbox reads the title of the pull request from GitHub.
           ask: "Ready to merge",
-          // The merge is the requester's step, so the item waits on them.
           waitsOnAssignees: true,
         },
       };
       expect(calls).toEqual([notice]);
 
-      // Repeat events while it stays ready add nothing.
       await webhook.handler(checkSuiteCompleted());
       await webhook.handler(reviewSubmitted("approved"));
       expect(calls).toEqual([notice]);
 
-      // GitHub has not computed the merge state after a push. Two reads
-      // stay unknown, so nothing changes, and a later event decides. The
-      // older page of reviews still loads, for a change request by the
-      // requester.
       requests.length = 0;
       github.mergeableStates = [null, "unknown"];
       await webhook.handler(pullRequestAction("synchronize"));
       expect(requests).toEqual(["pull", "pull", "reviews"]);
       expect(calls).toEqual([notice]);
 
-      // The second read has the merge state: the new checks still run.
       github.mergeableStates = ["unknown", "blocked"];
       await webhook.handler(checkSuiteCompleted());
       expect(calls.at(-1)).toEqual({
@@ -114,9 +102,6 @@ describe("next action item", () => {
         kind: "close",
       });
 
-      // Two webhooks run at the same time. The first reads "clean", but its
-      // read is slow. The second reads "blocked". The second waits for the
-      // first, so the notice ends closed, as GitHub's latest state says.
       let release!: () => void;
       github.holdNextPullRead = new Promise((resolve) => {
         release = resolve;
@@ -136,8 +121,6 @@ describe("next action item", () => {
       await webhook.handler(checkSuiteCompleted());
       expect(calls.at(-1)).toEqual(notice);
 
-      // With auto-merge on, GitHub merges it, so the notice closes. Turning
-      // auto-merge off brings the notice back.
       github.autoMerge = true;
       await webhook.handler(pullRequestAction("auto_merge_enabled"));
       expect(calls.at(-1)).toEqual({
@@ -155,10 +138,6 @@ describe("next action item", () => {
 
       github.merged = true;
       github.state = "closed";
-      // Each merge delivery closes the notice before its check, and both
-      // closes fail. The check's close fails too. A webhook that arrives
-      // during the failed check is not lost: the check runs again and
-      // closes the notice.
       failures.close = 3;
       let releaseMerge!: () => void;
       github.holdNextPullRead = new Promise((resolve) => {
@@ -215,10 +194,6 @@ describe("next action item", () => {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls);
 
-      // The repo requires no review, so GitHub says that it can merge. A
-      // pending review request still comes first. A request for a team
-      // waits on the team, but asks nothing of the requester, so Junior asks
-      // for the requester's review too.
       github.requestedTeams = ["reviewers"];
       await webhook.handler(pullRequestAction("review_requested"));
       expect(requests).toContain("request Requester");
@@ -227,7 +202,6 @@ describe("next action item", () => {
       ]);
       github.requestedTeams = [];
 
-      // With no request left, the same item asks to review and merge.
       github.requestedReviewers = [];
       await webhook.handler(pullRequestAction("review_request_removed"));
       expect(calls.slice(1)).toMatchObject([
@@ -242,9 +216,6 @@ describe("next action item", () => {
         },
       ]);
 
-      // The approval keeps the same action. The item shows each check's
-      // read, so its text now says that the pull request is approved, and
-      // it asks nobody again.
       github.reviews = [{ state: "APPROVED", user: { login: "requester" } }];
       await webhook.handler(
         reviewSubmitted("approved", { login: "requester" }),
@@ -260,7 +231,6 @@ describe("next action item", () => {
         },
       ]);
 
-      // A change request by any reviewer ends the merge.
       github.reviews.push({
         state: "CHANGES_REQUESTED",
         user: { login: "someone-else" },
@@ -341,9 +311,7 @@ describe("next action item", () => {
       draft: false,
       mergeableStates: ["blocked"],
       merged: false,
-      // Requests for other people or for a team do not wait on the requester.
       requestedReviewers: ["someone-else"],
-      // The required check has not reported, so no one asks the requester.
       requiredChecks: ["test"],
       reviews: [],
       state: "open",
@@ -355,13 +323,8 @@ describe("next action item", () => {
       const webhook = route(fixture, calls, [], { close: 0 }, otherCloses);
       await webhook.handler(pullRequestAction("review_requested"));
       expect(calls).toEqual([]);
-      // Each check closes the merge conflict notice of a pull request with
-      // no conflict.
       expect(otherCloses).toEqual(["merge_conflict:1001"]);
 
-      // The GitHub login matches the requester's linked account in any case.
-      // A new pull request often has no merge state yet, and the review ask
-      // does not wait for it.
       github.requestedReviewers = ["requester"];
       github.mergeableStates = [null];
       await webhook.handler(pullRequestAction("review_requested"));
@@ -392,21 +355,15 @@ describe("next action item", () => {
         kind: "close",
       });
 
-      // GitHub does not send a new request on reopen. The reopen reads the
-      // reviewers that are still requested.
       github.requestedReviewers = ["Requester"];
       await webhook.handler(pullRequestAction("reopened"));
       expect(calls.at(-1)).toEqual(review);
 
-      // Someone else approves, and GitHub can merge it. GitHub still asks
-      // the requester, so the item still asks for the review.
       github.mergeableStates = ["clean"];
       github.reviews = [{ state: "APPROVED", user: { login: "someone-else" } }];
       await webhook.handler(reviewSubmitted("approved"));
       expect(calls).toHaveLength(3);
 
-      // The requester's review ends the request. The requester merges or
-      // reviews, not both, so the same item now asks for the merge.
       github.requestedReviewers = [];
       github.reviews.push({ state: "COMMENTED", user: { login: "requester" } });
       await webhook.handler(
@@ -434,8 +391,6 @@ describe("next action item", () => {
       mergeableStates: ["blocked"],
       merged: false,
       requestedReviewers: ["Alice"],
-      // The required check has not passed, so Junior does not ask the
-      // requester yet (`inLimbo`).
       requiredChecks: ["test"],
       reviews: [],
       state: "open",
@@ -462,7 +417,6 @@ describe("next action item", () => {
       );
       expect(calls).toEqual([upsert(["identity-alice"], ["identity-alice"])]);
 
-      // A second request adds Bob to the same item and pushes only to him.
       github.requestedReviewers = ["Alice", "bob"];
       await webhook.handler(
         pullRequestAction("review_requested", false, "bob"),
@@ -471,18 +425,14 @@ describe("next action item", () => {
         upsert(["identity-bob"], ["identity-alice", "identity-bob"]),
       );
 
-      // Other events change nothing and push nobody.
       await webhook.handler(checkSuiteCompleted());
       expect(calls).toHaveLength(2);
 
-      // Alice reviews, so GitHub no longer requests her review. She leaves
-      // the item, and Bob stays on it with no new push.
       github.requestedReviewers = ["bob"];
       github.reviews = [{ state: "COMMENTED", user: { login: "Alice" } }];
       await webhook.handler(reviewSubmitted("commented", { login: "Alice" }));
       expect(calls.at(-1)).toEqual(upsert([], ["identity-bob"]));
 
-      // Bob reviews too. Nobody has an ask, so the item closes.
       github.requestedReviewers = [];
       await webhook.handler(reviewSubmitted("approved", { login: "bob" }));
       expect(calls.at(-1)).toEqual({
@@ -507,8 +457,6 @@ describe("next action item", () => {
       mergeableStates: ["blocked"],
       merged: false,
       requestedReviewers: ["Alice", "bob"],
-      // The required check has not passed, so Junior does not ask the
-      // requester yet (`inLimbo`).
       requiredChecks: ["test"],
       reviews: [],
       state: "open",
@@ -520,8 +468,6 @@ describe("next action item", () => {
         alice: "identity-alice",
         bob: "identity-bob",
       });
-      // GitHub sends one webhook per reviewer. Bob's arrives while Alice's
-      // checks, so Alice's check asks him in its next read.
       let release!: () => void;
       github.holdNextPullRead = new Promise((resolve) => {
         release = resolve;
@@ -558,12 +504,10 @@ describe("next action item", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const github: GitHubState = {
-      // The repo leaves drafts for a person to mark ready.
       agentsMd: "A person marks drafts ready.",
       draft: true,
       mergeableStates: ["draft"],
       merged: false,
-      // Junior kept the draft for the requester and asked only them.
       requestedReviewers: ["requester"],
       reviews: [],
       state: "open",
@@ -589,8 +533,6 @@ describe("next action item", () => {
         upsert("#946 is a draft. Review it, then mark it ready for review."),
       ]);
 
-      // The requester approves it, but AGENTS.md keeps it a draft. The same
-      // item now gives the one step left.
       github.requestedReviewers = [];
       github.reviews = [{ state: "APPROVED", user: { login: "requester" } }];
       await webhook.handler(
@@ -600,7 +542,6 @@ describe("next action item", () => {
         upsert("You approved #946. Mark it ready for review."),
       );
 
-      // A comment after the approval does not undo it: the item stays.
       const count = calls.length;
       github.reviews.push({ state: "COMMENTED", user: { login: "requester" } });
       await webhook.handler(
@@ -608,8 +549,6 @@ describe("next action item", () => {
       );
       expect(calls).toHaveLength(count);
 
-      // GitHub asks them again before they mark it ready. Once it is
-      // ready, the same item says only that GitHub asks for the review.
       github.requestedReviewers = ["requester"];
       github.reviews = [];
       github.draft = false;
@@ -629,7 +568,6 @@ describe("next action item", () => {
       draft: false,
       mergeableStates: ["blocked"],
       merged: false,
-      // The requester commented, so no one asks them for a review.
       comments: [{ at: "2026-07-02T11:00:00Z", login: "Requester" }],
       reviews: [],
       state: "open",
@@ -650,7 +588,6 @@ describe("next action item", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      // Review requests sync in the webhook, so its token is the one reused.
       const webhook = route(fixture, []);
       await webhook.handler(
         reviewRequested(github, "Ana", "2026-07-02T12:00:00.000Z"),
@@ -679,7 +616,6 @@ describe("next action item", () => {
       },
       [],
     );
-    // GitHub reports GraphQL errors with HTTP 200 and no data.
     mswServer.use(
       http.post("https://api.github.com/graphql", () =>
         HttpResponse.json({
@@ -694,7 +630,6 @@ describe("next action item", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      // A close syncs in the webhook, which logs the failure.
       await route(fixture, calls, errors).handler(pullRequestAction("closed"));
       expect(errors).toEqual([
         "GitHub pull request action failed: GitHubGraphqlError",
@@ -744,7 +679,6 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
-      // No Watch wants conflicts, so only the sync starts a task.
       h.watches.conflicts = false;
 
       await h.deliver(
@@ -799,14 +733,12 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
-      // No Watch wants the suites, so only the next-action sync reads GitHub.
       h.watches.comments = false;
       h.watches.conflicts = false;
 
       await h.deliver(checkSuiteCompleted());
       vi.setSystemTime(Date.parse("2026-07-02T12:00:02.000Z"));
       await h.deliver(reviewSubmitted("commented"));
-      // A comment by someone other than the requester changes nothing.
       await h.deliver(
         commented(github, "issue_comment", {
           at: "2026-07-02T12:00:02Z",
@@ -821,7 +753,6 @@ describe("next action item", () => {
       const syncs = h.startedTasks.filter(
         (task) => task.name === GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
       );
-      // Each suite of the window waits at least 5 s for the sync.
       expect(syncs).toEqual([
         {
           delaySeconds: 10,
@@ -840,10 +771,8 @@ describe("next action item", () => {
         expect.objectContaining({ delaySeconds: 6, key: syncs[0]?.key }),
       ]);
 
-      // The queue keeps one task per key.
       h.startedTasks.splice(0, h.startedTasks.length, ...syncs.slice(0, 1));
       await h.runStartedTasks();
-      // The task reads the pull request once for the whole burst.
       expect(requests).toEqual(["pull", "permission Requester"]);
       expect(h.notices).toEqual([
         {
@@ -852,7 +781,6 @@ describe("next action item", () => {
         },
       ]);
 
-      // A suite after the window has its own task.
       vi.setSystemTime(Date.parse("2026-07-02T12:00:05.000Z"));
       await h.deliver(checkSuiteCompleted());
       const later = h.startedTasks.filter(
@@ -861,7 +789,6 @@ describe("next action item", () => {
       expect(later).toHaveLength(1);
       expect(later[0]?.key).not.toBe(syncs[0]?.key);
 
-      // A close syncs in the webhook, so its item ends at once.
       h.startedTasks.length = 0;
       requests.length = 0;
       github.state = "closed";
@@ -914,13 +841,11 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
-      // No Watch wants conflicts, so only the sync starts a task.
       h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),
       );
-      // A task message expires 60 minutes after it starts.
       expect(h.startedTasks.map((task) => task.delaySeconds)).toEqual([
         55 * 60,
       ]);

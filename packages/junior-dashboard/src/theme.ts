@@ -1,23 +1,14 @@
-/** Theme the dashboard shows: the saved choice, or the system color scheme. */
 export type DashboardThemeChoice = "dark" | "light" | "system";
 
-/** Browser storage key for the theme choice. No value means `system`. */
 export const DASHBOARD_THEME_STORAGE_KEY = "junior-dashboard-theme";
 
-/** Window event that tells the theme script to apply a new saved choice. */
 export const DASHBOARD_THEME_CHANGE_EVENT = "junior:dashboard-theme";
 
-/** Browser chrome color for each theme. Dark is the default. */
 export const DASHBOARD_THEME_COLORS = {
   dark: "#000000",
   light: "#ffffff",
 } as const;
 
-/**
- * Inline head script that sets `data-theme` on `<html>` before first paint.
- * It also follows system color scheme changes, choices from other tabs, and
- * the change event, so it owns every theme update after page load.
- */
 export const DASHBOARD_THEME_SCRIPT = `(function () {
   var media = window.matchMedia("(prefers-color-scheme: light)");
   function apply() {

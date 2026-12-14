@@ -20,8 +20,6 @@ function utcDate(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
-// TODO: accept hour keys when junior_stats can store them for 24h workspace usage.
-/** Increment one daily named counter. */
 export async function incrementStat(
   app: Pick<AppContext, "sql">,
   key: StatKey,
@@ -30,10 +28,6 @@ export async function incrementStat(
   await addStats(app, [{ ...key, count: 1 }], options);
 }
 
-/**
- * Add amounts to daily named counters in one statement. An amount without a
- * `date` adds to the day of `nowMs`. Zero amounts add no row.
- */
 export async function addStats(
   app: Pick<AppContext, "sql">,
   amounts: Array<StatKey & { count: number; date?: string }>,
@@ -61,7 +55,6 @@ export async function addStats(
     });
 }
 
-/** Read daily counters inside an inclusive UTC date range. */
 export async function readStats(
   app: Pick<AppContext, "sql">,
   start: string,

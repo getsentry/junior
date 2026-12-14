@@ -1,5 +1,3 @@
-// The tools that a root Slack Turn lists on each engine, and the tools that
-// each kind of Turn disables. Core lists main's tools from main's registry.
 import { describe, expect, it } from "vitest";
 import {
   callEach,
@@ -37,9 +35,6 @@ const NO_INBOX =
 const MEMORY =
   "Only a person's message in a public Conversation can write memory.";
 
-// Each tool that a child cannot use, with the reason that its call returns.
-// The calls have no arguments, so each refusal comes before the argument
-// check.
 const NO_REPLY = "An agent's Turn reports to its parent with its final text.";
 const CHILD_DIRECT = {
   slackPublicSearch: SLACK_SEARCH,
@@ -67,7 +62,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
     it("disables each tool that the Turn's sender and kind cannot use, with its reason", async () => {
       const { fixture, run } = await delegate(
         engine,
-        // An answer tool must be the only call of its step.
         callEach(["reportBlocked"]),
         callEach(["reply"]),
         callEach(["slackPublicSearch"]),
@@ -93,7 +87,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
-      // The tools that the requests of one Conversation refused.
       const refused = (text: string, not?: string) =>
         Object.assign(
           {},
@@ -115,7 +108,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
           reportBlocked: REPORT_BLOCKED,
           slackPublicSearch: SLACK_SEARCH,
         },
-        // Every Turn lists the same tools, so a fork reads its source's cache.
         child: {
           ...CHILD_DIRECT,
           ...CHILD_DEFERRED,

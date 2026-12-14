@@ -41,21 +41,12 @@ interface ThreadWorkOptions {
   queue: ThreadWorkQueue;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  /** Keeps background work started by turns, such as titles, alive. */
   waitUntil?: (task: Promise<unknown>) => void;
-  /**
-   * Optional wrapper around the composed Slack runtime.
-   * Eval harnesses use this so worker Delivery lands on TestThreads.
-   */
   wrapRuntime?: (runtime: SlackRuntime) => SlackRuntime;
 }
 
 export type ThreadWorkCallbackOptions = VercelThreadWorkCallbackOptions;
 
-/**
- * Build conversation work once for production and integration tests.
- * The app chooses the queue, state, Slack, and agent values here.
- */
 export function createThreadWork(
   options: ThreadWorkOptions,
 ): ThreadWorkCallbackOptions & {
@@ -122,8 +113,6 @@ export function createThreadWork(
   const runWithStopCascade = async (
     context: ThreadWorkerContext,
   ): Promise<ThreadWorkerResult> => {
-    // A run can see its stop late. Then it stops the child agents that it
-    // spawned or gave new work to after the stop.
     const readStopSignal = context.stopSignal;
     let stopSignal: AbortSignal | undefined;
     const stopLateChildAgents = async () => {
@@ -153,11 +142,6 @@ export function createThreadWork(
         },
       );
     } catch (error) {
-      // After a seen stop, the run throws only when saving the cancelled Turn
-      // fails. With retries left, `recordThreadRetry` keeps the `runId`,
-      // so the retried run sees the stop and cascades. On the final attempt,
-      // only this cascade stops the late child agents. The run's own error
-      // wins over a failed cascade.
       await stopLateChildAgents().catch((cascadeError: unknown) => {
         logException(cascadeError, "conversation.stop.cascade.failed");
       });
@@ -169,7 +153,6 @@ export function createThreadWork(
   const run = async (
     context: ThreadWorkerContext,
   ): Promise<ThreadWorkerResult> => {
-    // New work ends a stop or a limit hold, on a root or a child.
     await resumeForPersonInput(
       options.app,
       context.conversationId,
@@ -179,7 +162,6 @@ export function createThreadWork(
       conversationId: context.conversationId,
     });
     const topLevel = !conversation || isTopLevel(conversation);
-    // Bind the tree root once, so spans of child agents count by root.
     return await withLogContext(
       {
         rootConversationId:

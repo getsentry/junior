@@ -111,7 +111,6 @@ describe("conversation Location URL", () => {
         displayTitle: "Direct Message",
       });
 
-      // Instances share found domains, so a new instance skips team.info.
       await expect(testApp().state.get("slack-team-domain:T123")).resolves.toBe(
         "example",
       );

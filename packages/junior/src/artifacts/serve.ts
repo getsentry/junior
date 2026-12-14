@@ -8,7 +8,6 @@ import { readArtifactSession } from "./sign-in";
 import type { ArtifactManifest } from "./types";
 import { artifactFileKey } from "./upload";
 
-// Path prefix of an artifact's built files: the Vite `base` of its build.
 function artifactAssetsPath(slug: string): string {
   return `/_a/${slug}/`;
 }
@@ -23,7 +22,6 @@ function notFound(): Response {
   });
 }
 
-/** Read the manifest of an artifact's published version. */
 async function readPublishedManifest(
   db: JuniorSqlDatabase,
   slug: string,
@@ -41,11 +39,6 @@ async function readPublishedManifest(
   return row?.manifest;
 }
 
-/**
- * Read the manifest of the saved version whose commit starts with
- * `commitPrefix`, for a viewer who can read the Thread of the artifact's dev
- * preview. An unpublished artifact stays hidden from everyone else.
- */
 async function readVersionManifest(
   app: Pick<AppContext, "config" | "sql">,
   args: { commitPrefix: string; request: Request; slug: string },
@@ -70,14 +63,9 @@ async function readVersionManifest(
       ),
     )
     .limit(2);
-  // Two commits with the same prefix name no one version.
   return rows.length === 1 ? rows[0]!.manifest : undefined;
 }
 
-/**
- * Read the manifest that an artifact host serves: a saved version on its
- * version host, else the published version.
- */
 export async function readHostManifest(
   app: Pick<AppContext, "config" | "sql">,
   host: { request: Request; slug: string; version?: string },
@@ -91,18 +79,8 @@ export async function readHostManifest(
     : await readPublishedManifest(app.sql, host.slug);
 }
 
-/**
- * Serve one version of an artifact to a signed-in person. `/` is its
- * `index.html`, and its other files serve under `artifactAssetsPath`. With
- * no manifest, it serves nothing.
- */
 export async function serveArtifact(args: {
-  /**
-   * Let the CDN keep the hashed files. Only the published host may: the edge
-   * check in front of the CDN does not cover who may see a saved version.
-   */
   cdnCache: boolean;
-  /** Origin of the dashboard, the only page that may frame the artifact. */
   dashboardOrigin: string;
   readManifest(): Promise<ArtifactManifest | undefined>;
   request: Request;
@@ -128,9 +106,6 @@ export async function serveArtifact(args: {
   if (!file) return notFound();
   const etag = `"${file.sha256}"`;
   const headers = new Headers({
-    // Vite names the files in `assets/` by content hash, so they never
-    // change. Every other file, `index.html` too, is checked on each use, so
-    // a publish or unpublish takes effect at once.
     "cache-control": filePath.startsWith("assets/")
       ? "private, max-age=31536000, immutable"
       : "private, no-cache",

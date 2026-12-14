@@ -91,17 +91,10 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
   outputSchema: z.object({ runs: z.array(runResultSchema) }),
 });
 
-/**
- * Create the read-only tool that lists the runs of one Automation: by
- * default the Automation that the Conversation's root is a run of. It finds
- * runs with the Conversation search, so it follows its access rule, and it
- * never lists the requester's own run.
- */
 export function createListAutomationRunsTool(context: {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
   conversationId: string;
   db: JuniorDatabase;
-  /** Embeds a query to also match summaries by meaning. */
   embedder?: PluginEmbedder;
 }) {
   return zodTool({
@@ -123,7 +116,6 @@ export function createListAutomationRunsTool(context: {
         search: {
           ...(input.after ? { afterMs: Date.parse(input.after) } : undefined),
           automationId,
-          // Run history does not depend on who archived a run.
           includeArchived: true,
           limit: input.limit ?? DEFAULT_LIMIT,
           ...(input.query ? { query: input.query } : undefined),

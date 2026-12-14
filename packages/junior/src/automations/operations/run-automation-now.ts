@@ -17,7 +17,6 @@ import {
 } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Queue one scheduled Automation to run now. */
 export const runAutomationNowOperation = defineOperation({
   name: "runAutomationNow",
   description:
@@ -52,8 +51,6 @@ export const runAutomationNowOperation = defineOperation({
         automation: { id, title, status },
       }),
     },
-    // A run delivers where the stored Automation says. One that the caller
-    // cannot reach gets no facts, and the call itself fails.
     guardian: async ({ automation_id }, context) => {
       const current = await requireToolCaller(automationToolContext(context))
         .then((caller) =>

@@ -1,10 +1,7 @@
-// A tool call whose arguments fail the tool's schema gets the same error on
-// each engine: main's own parse of the model's arguments, before any coercion.
 import { describe, expect, it } from "vitest";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
-/** The tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt) {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return [];

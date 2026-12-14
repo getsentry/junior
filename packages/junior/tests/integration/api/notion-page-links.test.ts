@@ -36,7 +36,6 @@ const RETRO_URL = `https://app.notion.com/p/${RETRO_ID}`;
 const PUBLIC_URL =
   "https://acme.notion.site/Public-roadmap-0b1c2d3e4f5a46b7c8d9e0f1a2b3c4d5";
 
-/** `notion-fetch` results, in the shape that Notion's MCP server returns. */
 const PAGES: Record<string, Record<string, unknown>> = {
   [LAUNCH_ID]: {
     metadata: { type: "page" },
@@ -51,7 +50,6 @@ const PAGES: Record<string, Record<string, unknown>> = {
       "<p />",
       "## Goals",
       "",
-      // A quoted bullet is prose too: its markers drop.
       '> - Ship the **new onboarding** flow <span color="blue">to</span> [all teams](https://example.com) by June.',
       "</content>",
       "</page>",
@@ -71,11 +69,6 @@ const PAGES: Record<string, Record<string, unknown>> = {
   },
 };
 
-/**
- * Fake Notion's hosted MCP server and its OAuth server. Each access token
- * reads only the pages of its person in `access`. Like Notion, a refresh
- * rotates the refresh token, and a retired refresh token revokes the grant.
- */
 function fakeNotionMcp(app: AppContext, access: Record<string, string[]>) {
   const calls: string[] = [];
   const refreshes: string[] = [];
@@ -123,7 +116,6 @@ function fakeNotionMcp(app: AppContext, access: Record<string, string[]>) {
       const person = refreshTokens.get(sent);
       if (!person) {
         if (retired.has(sent)) {
-          // A retired refresh token revokes every token of the grant.
           for (const [token, owner] of [...tokens, ...refreshTokens]) {
             if (sent.startsWith(owner)) {
               tokens.delete(token);
@@ -156,8 +148,6 @@ function fakeNotionMcp(app: AppContext, access: Record<string, string[]>) {
       const person = tokens.get(token);
       if (!person) {
         if (token.includes("-expired")) {
-          // Injected fault: two reads find the expired access token at the
-          // same time, so both try to refresh it.
           expiredReads += 1;
           if (expiredReads === 2) releaseExpiredReads();
           await Promise.race([
@@ -228,8 +218,6 @@ function fakeNotionMcp(app: AppContext, access: Record<string, string[]>) {
         headers: { "content-type": "image/png" },
       }),
     ),
-    // What Notion shows signed out: nothing for a private page, and Open
-    // Graph tags for a published one.
     http.get(LAUNCH_URL, () => new HttpResponse(null, { status: 404 })),
     http.get(
       PUBLIC_URL,
@@ -241,7 +229,6 @@ function fakeNotionMcp(app: AppContext, access: Record<string, string[]>) {
     ),
   );
 
-  /** Store a login for one person, as a finished Notion sign-in does. */
   async function connect(viewer: User, person: string, expired = false) {
     issued += 1;
     const accessToken = `${person}-${expired ? "expired" : "access"}-${issued}`;
@@ -333,8 +320,6 @@ describe("Notion page link cards", () => {
         },
       },
     ]);
-    // The access check and the card share one `notion-fetch` call, and a
-    // link with a trailing slash reads the same page from the cache.
     const { objects: slashed } = await readCards(app, alice, [
       `${LAUNCH_URL}/`,
     ]);
@@ -343,7 +328,6 @@ describe("Notion page link cards", () => {
     ]);
     expect(notion.calls).toEqual([`alice notion-fetch ${LAUNCH_ID}`]);
 
-    // The cover goes through the image proxy, which checks each viewer.
     const cover = await signedInApi(app, alice).request(
       `http://localhost${thumbnailUrl}`,
     );
@@ -364,7 +348,6 @@ describe("Notion page link cards", () => {
 
     const { body, objects } = await readCards(app, bob, [LAUNCH_URL]);
 
-    // Notion shows a private page to nobody signed out, so no card shows.
     expect(objects).toEqual([]);
     for (const text of ["Launch plan", "onboarding", "launch-cover"]) {
       expect(body).not.toContain(text);
@@ -374,7 +357,6 @@ describe("Notion page link cards", () => {
 
   it("shows the public web page card to a viewer who has not connected Notion", async () => {
     const notion = fakeNotionMcp(app, { alice: [LAUNCH_ID] });
-    // Alice is connected. Her login must not stand in for Carol.
     await notion.connect(testViewer("alice@example.com"), "alice");
     const carol = testViewer("carol@example.com");
 
@@ -419,8 +401,6 @@ describe("Notion page link cards", () => {
       "🚀 Launch plan",
     ]);
     expect(turnResult.isError).toBeFalsy();
-    // One refresh went to Notion. The other caller waited and used its
-    // tokens, so the retired refresh token never came back.
     expect(notion.refreshes).toEqual(["alice-refresh-1"]);
     expect(
       (await getMcpStoredOAuthCredentials(app, alice.id, "notion"))?.tokens,

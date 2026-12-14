@@ -81,7 +81,6 @@ async function pluginEvents(
 }
 
 describe("Quiet Events", () => {
-  // tests/integration/quiet-watch-events.test.ts covers delivery.
   it("lists only the events that start a Turn in the subscribe result", async () => {
     const events = await pluginEvents(createThreadWorkQueueTestAdapter());
 

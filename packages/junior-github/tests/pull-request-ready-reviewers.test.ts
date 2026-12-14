@@ -58,7 +58,6 @@ const pullRequest = {
   user: { login: "sentry-junior[bot]" },
 };
 
-/** Plugin state that the tool and the webhook share. */
 function memoryState(): PluginState {
   const values = new Map<string, unknown>();
   return {
@@ -86,7 +85,6 @@ function route(
   fixture: GitHubFixture,
   options: { state?: PluginState; warnings?: string[] } = {},
 ): PluginRoute {
-  // The next-action item has its own tests.
   const inboxItems: PluginThreadInboxItems = {
     forThread() {
       return {
@@ -99,7 +97,6 @@ function route(
   };
   const [webhook] = githubPlugin().hooks!.routes!({
     httpCache: passThroughHttpCache,
-    // The ready webhook refreshes its cached pull request.
     cache: {
       async getOrLoad(_key, load) {
         return (await load()).value;
@@ -128,9 +125,7 @@ function route(
     plugin: { name: "github" },
     inboxItems,
     state: options.state ?? memoryState(),
-    // The ready webhook starts the next-action sync, which has its own tests.
     tasks: { async start() {} },
-    // The requester linked the GitHub account `Requester`.
     users: {
       readIdentity: async (identityId: string) =>
         identityId === "identity-requester"
@@ -180,7 +175,6 @@ describe("review request when a draft is ready", () => {
     vi.unstubAllEnvs();
   });
 
-  /** Open a draft through the tool, as the requester asked in Slack. */
   async function createDraft(
     fixture: GitHubFixture,
     state: PluginState,
@@ -251,10 +245,6 @@ describe("review request when a draft is ready", () => {
     );
   }
 
-  /**
-   * Serve the ready webhook's GitHub calls and record each review request.
-   * `reviews` are the reviews that people submitted on the draft.
-   */
   function serveReviewRequests(
     status = 201,
     reviews: { login: string; state: string }[] = [],
@@ -272,7 +262,6 @@ describe("review request when a draft is ready", () => {
       http.get("https://api.github.com/repos/getsentry/junior/pulls/946", () =>
         HttpResponse.json({ draft: false, html_url: PULL_URL, number: 946 }),
       ),
-      // The next-action check and the review request read the same state.
       http.post("https://api.github.com/graphql", () =>
         HttpResponse.json({
           data: {
@@ -308,7 +297,6 @@ describe("review request when a draft is ready", () => {
           },
         }),
       ),
-      // The base branch requires no checks.
       http.get(
         "https://api.github.com/repos/getsentry/junior/rules/branches/main",
         () => HttpResponse.json([]),
@@ -392,7 +380,6 @@ describe("review request when a draft is ready", () => {
     const fixture = await createGitHubFixture();
     const requests = serveReviewRequests();
     try {
-      // The first call stops before it saves the named reviewers.
       const state = memoryState();
       const set = state.set.bind(state);
       let dropped = false;

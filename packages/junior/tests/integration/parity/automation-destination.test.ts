@@ -1,5 +1,3 @@
-// Where a new Automation delivers, and the Annotation that its tool saves,
-// on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";

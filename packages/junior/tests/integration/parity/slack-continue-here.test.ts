@@ -1,5 +1,3 @@
-// "Continue here" on a link preview moves a public dashboard Conversation
-// into the link's thread. While a Turn runs, the move waits for it to end.
 import { describe, expect, it } from "vitest";
 import { acceptedThreadMessageSchema } from "@/api/schema";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -79,7 +77,6 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(moved()).toEqual([fixture.slackTs(SHARED_TS)]);
-        // The preview drops the button and links the thread.
         expect(
           JSON.stringify(slackApiOutbox.calls("chat.unfurl").at(-1)?.params),
         ).toContain("Continues in");
@@ -107,7 +104,6 @@ describe.each(ENGINES)(
           ).json(),
         );
         await fixture.drain();
-        // The timer's Event waits out its batching window.
         await fixture.timerFires({ conversationId, intent: "TIMER-CHECK" });
         await fixture.linkSlackUser();
         const url = `${DASHBOARD}/conversations/${encodeURIComponent(conversationId)}`;
@@ -130,7 +126,6 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.model.agentRequests()).toBe(2);
-        // The move notice, then the Event Turn's reply.
         const posts = fixture.slackPosts(SHARED_TS);
         expect(posts).toHaveLength(2);
         expect(posts[1]).toBe("TIMER-DONE");

@@ -1,18 +1,7 @@
-/**
- * Cost model for prompt cache warming.
- *
- * Ported from Lore's cache warmer (BYK/loreai,
- * `packages/gateway/src/cache-warmer.ts`). The model estimates the chance that
- * a person returns to an idle conversation before the cache expires. It then
- * compares that chance with the cost of one more warmup.
- */
-
 import { isProviderRetryError } from "@/chat/services/provider-error";
 
-/** One minute in milliseconds. */
 export const MINUTE_MS = 60_000;
 
-/** Upper edges (ms) of the gap histogram bins. */
 const GAP_BIN_EDGES_MS: readonly number[] = [
   10_000,
   20_000,
@@ -38,98 +27,40 @@ const GAP_BIN_EDGES_MS: readonly number[] = [
 ];
 const GAP_BIN_COUNT = GAP_BIN_EDGES_MS.length;
 
-/**
- * Gaps that a segment needs before its gaps replace its parent segment's
- * gaps (`parentGapSegment`, or the segment of a `waitingGapSegment`). A new
- * or rare segment starts with its parent's return chances, so it can warm
- * before it has gaps of its own.
- */
 const BLEND_PSEUDOCOUNT = 20;
 
-/**
- * Gaps that a Conversation needs before its gaps replace its segment's gaps.
- * One Conversation has few gaps, and a few unusual replies say little about
- * its next one. A backtest of time-ordered decisions showed that a weight
- * this slow predicts returns better than both a faster weight and no
- * Conversation weight at all.
- */
 const THREAD_BLEND_PSEUDOCOUNT = 100;
 
-/**
- * Gaps that a decision needs in total, from the Conversation, its segment,
- * and the parents of a thin segment. With fewer, one gap sets the return
- * chance for each Conversation of the segment, such as at launch or after the
- * gap lists expire.
- */
 const MIN_GAP_SAMPLES = 20;
 
-/** Below this prefix size, one cache miss costs too little to warm for. */
 export const MIN_WARMUP_PREFIX_TOKENS = 50_000;
 
-/**
- * Cost of a warmup per prefix token, as a multiple of the cache read price.
- * A warmup also pays for its output token and the request overhead
- * (`design/cache-warming.md`).
- */
 const WARMUP_COST_PER_READ = 1.1;
 
-/** Price of one warmup per prefix token, in the unit of the read price. */
 export function warmupPrice(cacheReadPrice: number): number {
   return cacheReadPrice * WARMUP_COST_PER_READ;
 }
 
-/**
- * Junior watches an idle period for this long, unless it waits on a child
- * agent. A later reply counts as no reply, so Junior warms less, never more.
- * A queue signature is valid for 60 minutes (`QUEUE_SIGNATURE_MAX_AGE_MS`),
- * so the other 5 minutes let a late horizon still record its no-reply gap.
- * A longer idle horizon sends its horizon in steps of this length.
- */
 export const IDLE_HORIZON_MS = 55 * MINUTE_MS;
 
-/**
- * Idle horizon of an idle period that waits on a child agent. Its result
- * starts a Turn, so a return stays likely past the default horizon. Two
- * horizons limit the cost of a child agent that never returns. An Inbox item
- * wait keeps `IDLE_HORIZON_MS` (`design/cache-warming.md`).
- */
 export const CHILD_WAIT_IDLE_HORIZON_MS = 2 * IDLE_HORIZON_MS;
 
-/** Idle horizon of an idle period that also waits on `waitingOn`. */
 export function idleHorizonMs(waitingOn: WaitingOn | undefined): number {
   return waitingOn === "child" ? CHILD_WAIT_IDLE_HORIZON_MS : IDLE_HORIZON_MS;
 }
 
-/**
- * Whether a failed warmup request counts as a miss for the provider breaker.
- * A request that the provider rejects fails the same way for each
- * Conversation, so it counts. A retryable failure, such as an overload or a
- * timeout, says nothing about the cache, so it must not stop warming for
- * every Conversation.
- */
 export function warmupFailureCountsAsMiss(error: unknown): boolean {
   return !isProviderRetryError(error);
 }
 
-/**
- * Time from a timer's due time to the request of its Turn: the heartbeat
- * fires due timers once a minute, and the Turn then starts.
- */
 export const TIMER_START_DELAY_MS = 2 * MINUTE_MS;
 
-/**
- * Latest timer due time, as idle time, that the timer floor warms for. A
- * warmup costs a bit more than one read and a miss costs one write minus one
- * read, so the floor sends fewer warmups than one miss costs. The cache of
- * the last warmup must last until the timer's Turn starts.
- */
 export function timerFloorMaxDueIdleMs(prices: {
   cacheReadPrice: number;
   cacheWritePrice: number;
   cacheTtlMs: number;
 }): number {
   const savedPerReturn = prices.cacheWritePrice - prices.cacheReadPrice;
-  // Without a read price or a saving, the floor cannot pay.
   if (prices.cacheReadPrice <= 0 || savedPerReturn <= 0) return 0;
   const maxWarmups =
     Math.ceil(savedPerReturn / warmupPrice(prices.cacheReadPrice)) - 1;
@@ -140,7 +71,6 @@ export function timerFloorMaxDueIdleMs(prices: {
   );
 }
 
-/** Gap that Junior records for an idle period with no reply in the horizon. */
 export const NO_REPLY_GAP_MS = 24 * 60 * MINUTE_MS;
 
 interface GapHistogram {
@@ -160,10 +90,6 @@ function histogramOf(gapsMs: readonly number[]): GapHistogram {
   return { counts, total: gapsMs.length };
 }
 
-// A list with few gaps leans on a larger prior list: a Conversation on its
-// segment, or a thin segment on its parent. Each own gap moves the weight by
-// 1/pseudocount. The two histograms are mixed as shares, so a much larger
-// prior list does not hide the own gaps.
 function blendHistograms(
   own: GapHistogram,
   prior: GapHistogram,
@@ -183,8 +109,6 @@ function blendHistograms(
   };
 }
 
-// S(t) = P(gap > t). The bin that holds t counts in proportion to the part of
-// the bin that is after t.
 function survival(histogram: GapHistogram, tMs: number): number {
   if (histogram.total === 0) return 1;
   const index = binIndex(tMs);
@@ -193,7 +117,6 @@ function survival(histogram: GapHistogram, tMs: number): number {
     surviving += histogram.counts[i]!;
   }
   const binStart = index > 0 ? GAP_BIN_EDGES_MS[index - 1]! : 0;
-  // The last bin has no end, so all of its gaps are after t.
   const fractionPast = Math.min(
     1,
     Math.max(0, (tMs - binStart) / (GAP_BIN_EDGES_MS[index]! - binStart)),
@@ -202,7 +125,6 @@ function survival(histogram: GapHistogram, tMs: number): number {
   return surviving / histogram.total;
 }
 
-// P(return in [idle, idle + window] | still idle at idle).
 function returnProbability(
   histogram: GapHistogram,
   idleMs: number,
@@ -213,39 +135,17 @@ function returnProbability(
   return Math.max(0, (now - survival(histogram, idleMs + windowMs)) / now);
 }
 
-/**
- * How long before cache expiry Junior sends a warmup. A warmup reads each
- * cache block of the prefix in one request, so the provider refreshes all
- * blocks together. A margin that grows with the prefix size gains nothing.
- * The margin covers only the queue delay and the time of the warmup request.
- */
 export const WARMUP_MARGIN_MS = 20_000;
 
-/**
- * Plugin work of a Conversation when its idle period starts. `open`: a plugin
- * reports unfinished work, so an event, such as a CI result, can still come.
- * `done`: all reported work finished and no person wrote after it finished.
- * `none`: no reported work, a person wrote after it finished, or a plugin
- * hook failed.
- */
 export type WorkState = "open" | "done" | "none";
 
-/** What Junior knows about a Conversation when its idle period starts. */
 export interface GapSegmentInput {
-  /** A person started the Turn that ended. */
   userActor: boolean;
-  /** Turns of the Conversation that ended before this one. */
   endedTurns: number;
   workState: WorkState;
   archived: boolean;
 }
 
-/**
- * Pick the gap histogram for an idle period. Return chances differ most by
- * who started the Turn and how many Turns came before it. The work state
- * learns how often anything returns after work is done. Most returns to an
- * archived Conversation are events, so its segment has only the work state.
- */
 export function gapSegment(input: GapSegmentInput): string {
   if (input.archived) return `archived:${input.workState}`;
   const depth =
@@ -253,86 +153,41 @@ export function gapSegment(input: GapSegmentInput): string {
   return `${input.userActor ? "user" : "system"}:${depth}:${input.workState}`;
 }
 
-/**
- * Segment whose gaps a thin segment leans on: the `none` segment with the
- * same Actor and Turn depth. The backfill and most traffic keep the `none`
- * segments full. A `none` segment that is not archived has no parent.
- */
 export function parentGapSegment(input: GapSegmentInput): string | undefined {
   if (!input.archived && input.workState === "none") return undefined;
   return gapSegment({ ...input, workState: "none", archived: false });
 }
 
-/**
- * What else an idle period waits for when it starts. `child`: a child agent
- * still runs, and its result starts a Turn. `review`: the Turn asked a
- * Inbox item. `watch`: an Automation run has an active Watch, such as a
- * timer or a pull request Watch, and no child agent.
- */
 export type WaitingOn = "child" | "review" | "watch";
 
-// Only an Automation run waits on a Watch, so its child is named for it.
 const WAITING_SEGMENT_SUFFIXES: Record<WaitingOn, string> = {
   child: "child",
   review: "review",
   watch: "automation",
 };
 
-/**
- * Child of a segment for an idle period that waits on a child agent, a
- * Inbox item, or a Watch (`:automation`). Its parent is the segment, so a
- * thin child leans on the segment, and a thin segment on its own parent.
- */
 export function waitingGapSegment(segment: string, waitingOn: WaitingOn) {
   return `${segment}:${WAITING_SEGMENT_SUFFIXES[waitingOn]}`;
 }
 
-/** Whether a segment has too few gaps to stand without its parent. */
 export function segmentNeedsParent(segmentGaps: number): boolean {
   return segmentGaps < BLEND_PSEUDOCOUNT;
 }
 
-/** Inputs for one warmup decision. Prices use one unit, such as $/MTok. */
 export interface WarmupDecisionInput {
-  /**
-   * Reply gaps (ms) of the idle periods of this conversation. An idle period
-   * with no reply counts as `NO_REPLY_GAP_MS`.
-   */
   conversationGapsMs: readonly number[];
-  /**
-   * Recent reply gaps (ms) of the same segment across all conversations,
-   * recorded the same way.
-   */
   globalGapsMs: readonly number[];
-  /**
-   * Gaps of the segments that a thin segment leans on, nearest parent first.
-   * Each list counts only while the list before it is thin
-   * (`segmentNeedsParent`).
-   */
   priorGapsMs?: readonly (readonly number[])[];
-  /** Time since the cached request started. */
   idleMs: number;
-  /** Idle time after which returns do not count (`idleHorizonMs`). */
   idleHorizonMs: number;
-  /**
-   * Idle time at which the current cache expires. Returns before it read the
-   * cache without a warmup, so no plan gets credit for them.
-   */
   cacheExpiryIdleMs: number;
-  /** How long the cache lives after a read (`cacheTtlMs` in `warmup.ts`). */
   cacheTtlMs: number;
   prefixTokens: number;
   cacheReadPrice: number;
   cacheWritePrice: number;
-  /**
-   * Idle time at which a timer of the Conversation is due, when it is due
-   * within `timerFloorMaxDueIdleMs`.
-   */
   timerDueIdleMs?: number;
 }
 
-// The return chances of an idle period: its Conversation's gaps blended
-// with its segment's, and a thin segment's with its parents'.
 function returnCurve(
   input: Pick<
     WarmupDecisionInput,
@@ -346,7 +201,6 @@ function returnCurve(
     segments.push(histogramOf(gapsMs));
   }
   const segmentGaps = segments.reduce((sum, list) => sum + list.total, 0);
-  // Each thin list leans on the blend of the lists after it.
   const histogram = blendHistograms(
     conversation,
     segments.reduceRight((prior, own) =>
@@ -362,7 +216,6 @@ function returnCurve(
   };
 }
 
-/** Result of one warmup decision. */
 export interface WarmupDecision {
   warm: boolean;
   reason:
@@ -373,22 +226,12 @@ export interface WarmupDecision {
     | "horizon"
     | "few_gaps"
     | "unlikely_return";
-  /** Chance of a return in the next TTL. */
   returnProbability: number;
-  /** Best returns per warmup over the plans that `decideWarmup` compares. */
   returnsPerWarmup: number;
   threshold: number;
-  /** A parent segment's gaps filled in for a thin segment. */
   parentPrior: boolean;
 }
 
-/**
- * Decide whether to send the next warmup: warm when the best plan of 1, 2,
- * ... warmups up to the horizon has expected returns per warmup above
- * warmup/(write − read) (`design/cache-warming.md`). One warmup alone misses
- * returns just after the next TTL. The timer floor also warms while the cache
- * would expire before a timer's Turn starts, even past the horizon.
- */
 export function decideWarmup(input: WarmupDecisionInput): WarmupDecision {
   const savedPerReturn = input.cacheWritePrice - input.cacheReadPrice;
   const threshold =
@@ -435,8 +278,6 @@ export function decideWarmup(input: WarmupDecisionInput): WarmupDecision {
   return decision(reason !== "warm" && timerFloor ? "timer" : reason);
 }
 
-// A timer is due before the cache that this warmup buys expires, plus the
-// time its Turn takes to start, so the timer's Turn reads the warm cache.
 function timerFloorApplies(
   input: Pick<WarmupDecisionInput, "cacheExpiryIdleMs" | "timerDueIdleMs">,
 ): boolean {
@@ -446,11 +287,6 @@ function timerFloorApplies(
   );
 }
 
-// Best expected returns per warmup over plans of 1, 2, ... warmups that end
-// at the horizon. Each warmup runs one margin before the cache from the
-// previous warmup expires, so warmups come every TTL minus the margin. A
-// warmup runs only if nobody returned before it. A plan gets credit only for
-// returns after the current cache expires.
 function returnsPerWarmup(
   histogram: GapHistogram,
   idleMs: number,
@@ -477,36 +313,19 @@ function returnsPerWarmup(
   return best;
 }
 
-/** Inputs for one compaction on idle choice. Prices use one unit. */
 export interface IdleCompactionChoiceInput extends WarmupDecisionInput {
-  /** Estimated prefix after the ready summary replaces history. */
   compactedTokens: number;
-  /** False when this slot cannot send a warmup, such as a late one. */
   canWarm: boolean;
-  /**
-   * True when the system prompt or the tools changed. The next request then
-   * writes a new prefix, so no return reads the cached P.
-   */
   prefixChanged: boolean;
 }
 
-/** What a warmup slot does with a ready summary. */
 export type IdleCompactionChoice = "compact" | "warm" | "stop";
 
-/** Result of one compaction on idle choice, with the expected costs. */
 export interface IdleCompactionChoiceResult {
   choice: IdleCompactionChoice;
-  /** Expected cost of each option for this idle period, in price units. */
   costs: Record<IdleCompactionChoice, number>;
 }
 
-/**
- * Choose what a warmup slot does when a ready summary could replace the full
- * prefix P with a compacted prefix C, with the return chances of
- * `decideWarmup`. The options, the tie rule, and the timer floor and thin-gap
- * cases follow `design/context-compaction.md`. After a prompt change
- * (`prefixChanged`), `stop` writes P on each return.
- */
 export function chooseIdleCompaction(
   input: IdleCompactionChoiceInput,
 ): IdleCompactionChoiceResult {
@@ -520,9 +339,6 @@ export function chooseIdleCompaction(
   const writeCompacted = input.cacheWritePrice * input.compactedTokens;
   const intervalMs = input.cacheTtlMs - WARMUP_MARGIN_MS;
   const end = S(input.idleHorizonMs);
-  // Slot k starts at `startMs`, and its cache expires at `expiryMs`. Costs
-  // are not yet divided by `now`, so each slot weighs its own still-idle
-  // share.
   const options = (
     startMs: number,
     expiryMs: number,
@@ -547,7 +363,6 @@ export function chooseIdleCompaction(
     };
   };
   const costs = options(input.idleMs, input.cacheExpiryIdleMs, input.canWarm);
-  // With no return left, each option that can run costs nothing.
   const perIdle = (cost: number) => (now > 0 ? cost / now : cost);
   return {
     choice:

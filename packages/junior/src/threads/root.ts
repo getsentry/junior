@@ -3,11 +3,6 @@ import { eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { juniorThreads } from "@/db/schema";
 
-/**
- * Read the root Conversation of a Conversation tree and its root Actor
- * Identity id. A root is its own root. A child stores no root Actor of its
- * own that counts, so this reads the root row.
- */
 export async function readThreadRoot(
   app: Pick<AppContext, "sql">,
   conversationId: string,

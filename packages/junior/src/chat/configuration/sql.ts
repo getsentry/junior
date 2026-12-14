@@ -14,7 +14,6 @@ import type {
   LocationConfigurationService,
 } from "@/chat/configuration/types";
 
-/** Resolve or create the canonical Location for a Slack Destination. */
 async function resolveLocationId(
   db: JuniorDatabase,
   destination: SlackDestination,
@@ -56,7 +55,6 @@ async function resolveLocationId(
   return location.id;
 }
 
-/** Persist configuration rows for the Location addressed by a Slack Destination. */
 function createSqlLocationConfigurationStorage(
   db: JuniorDatabase,
   destination: SlackDestination,
@@ -170,10 +168,6 @@ function createSqlLocationConfigurationStorage(
   };
 }
 
-/**
- * Read SQL Location configuration values by key. This read does not create
- * the Location or copy legacy entries, so callers must treat it as best effort.
- */
 export async function readLocationConfigurationValues(args: {
   db: JuniorDatabase;
   destination: SlackDestination;
@@ -185,7 +179,6 @@ export async function readLocationConfigurationValues(args: {
   return Object.fromEntries(entries.map((entry) => [entry.key, entry.value]));
 }
 
-/** Resolve SQL-owned Location configuration and copy live legacy entries once. */
 export function createDurableLocationConfigurationService(args: {
   destination: SlackDestination;
   db: JuniorDatabase;
@@ -201,8 +194,6 @@ export function createDurableLocationConfigurationService(args: {
       if ((await storage.list()).length > 0) {
         return;
       }
-      // TODO(dcramer): Remove this import after no supported deployment can
-      // retain Redis Location configuration from before the SQL cutover.
       const legacy = coerceLegacyLocationConfig(await args.loadLegacy());
       await storage.insertLegacy(legacy);
     })());

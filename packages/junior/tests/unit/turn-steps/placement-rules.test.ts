@@ -114,7 +114,6 @@ describe("decidePlacement", () => {
   });
 
   it("starts the batching window when an Event arrives, not when it occurred", () => {
-    // The webhook landed a minute after the Event occurred.
     const late = input("late", EVENT, T0, T0 + 60_000);
 
     const decided = decidePlacement({
@@ -132,7 +131,6 @@ describe("decidePlacement", () => {
   });
 
   it("ends the batching window by the time it is given, not the host clock", () => {
-    // The host clock lags the database's, which set `receivedAt`.
     vi.useFakeTimers({ toFake: ["Date"], now: T0 });
     try {
       const decided = decidePlacement({

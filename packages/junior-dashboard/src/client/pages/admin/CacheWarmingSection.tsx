@@ -13,10 +13,6 @@ import { del, fetchDashboardJson } from "../../http";
 
 const breakersQueryKey = ["dashboard", "cache-warming", "breakers"] as const;
 
-/**
- * Show which providers have cache warming paused by the breaker, and let an
- * admin turn warming back on.
- */
 export function CacheWarmingSection() {
   const queryClient = useQueryClient();
   const breakersQuery = useQuery({

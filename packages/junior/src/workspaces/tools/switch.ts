@@ -16,7 +16,6 @@ import {
 import { getWorkspaceByName } from "../store";
 import { workspaceSchema, workspaceView } from "../tool-support";
 
-/** Return building status and any already-created snapshot subscription. */
 function buildingWorkspaceResult(input: {
   workspace: z.infer<typeof workspaceSchema>;
   subscription?: Pick<WatchResult, "id" | "events"> | null | undefined;
@@ -35,7 +34,6 @@ function buildingWorkspaceResult(input: {
   };
 }
 
-/** Static definition of `switchWorkspace`. */
 export const switchWorkspaceToolDefinition = zodToolDefinition({
   exposure: "modelOnly",
   annotations: {
@@ -62,7 +60,6 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
 export function createSwitchWorkspaceTool(
   app: Pick<
     AppContext,

@@ -15,11 +15,6 @@ import {
 } from "@/api/schema/activity-preview-text";
 import type { ThreadActivityPreview } from "./schema/thread";
 
-/**
- * The latest non-empty message with one role in the outer Conversation. It
- * walks `junior_conversation_events_message_role_idx` from the newest
- * message and stops at the first match.
- */
 function latestMessage(
   db: JuniorDatabase,
   role: ThreadActivityPreview["role"],
@@ -28,7 +23,6 @@ function latestMessage(
   return db
     .select({
       createdAt: juniorThreadEvents.createdAt,
-      // One char past the limit, so the reader knows the text was cut.
       text: sql<string>`left(${text}, ${ACTIVITY_PREVIEW_MAX_LENGTH + 1})`.as(
         `${role}_text`,
       ),
@@ -47,12 +41,6 @@ function latestMessage(
     .as(`latest_${role}`);
 }
 
-/**
- * Return a query for the seq of the newest Message with one role in one
- * outer Conversation. The feed row's preview and participants come from
- * Messages, so it moves when they can change. It walks the same index as
- * the preview read, with no text check.
- */
 export function latestMessageSeqQuery(
   db: JuniorDatabase,
   role: ThreadActivityPreview["role"],
@@ -72,7 +60,6 @@ export function latestMessageSeqQuery(
     .limit(1);
 }
 
-/** Read one recent assistant message, or the latest user message, for each conversation. */
 export async function readThreadActivityPreviews(
   db: JuniorDatabase,
   conversationIds: string[],

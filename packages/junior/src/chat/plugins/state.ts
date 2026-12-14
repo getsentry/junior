@@ -26,7 +26,6 @@ function validatePluginStateKey(key: string): void {
   }
 }
 
-/** Create a durable state namespace scoped to one plugin. */
 export function createPluginState(
   app: Pick<AppContext, "state">,
   plugin: string,

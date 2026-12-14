@@ -1,4 +1,3 @@
-/** Own the cache warming operations. */
 import * as z from "zod";
 import { closeBreaker, connectedState } from "@/chat/cache-warming/request";
 import { logInfo } from "@/chat/logging";
@@ -28,7 +27,6 @@ import {
 import { readCacheHealth, warmedBreakerStates } from "./health";
 import { readCacheWarmingSavings } from "./savings";
 
-/** Read what cache warming saved, for the System page. */
 export const getCacheWarmingSavingsOperation = defineOperation({
   name: "getCacheWarmingSavings",
   description: "Read what prompt cache warming saved in the last days.",
@@ -62,7 +60,6 @@ export const getCacheWarmingSavingsOperation = defineOperation({
   },
 });
 
-/** Read the prompt cache health of agent model calls, for the System page. */
 export const getCacheHealthOperation = defineOperation({
   name: "getCacheHealth",
   description: "Read the prompt cache health of agent model calls.",
@@ -96,7 +93,6 @@ export const getCacheHealthOperation = defineOperation({
   },
 });
 
-/** List the cache warming breakers. Only a Junior admin can read them. */
 export const listCacheWarmingBreakersOperation = defineOperation({
   name: "listCacheWarmingBreakers",
   description: "List the cache warming breakers of each provider.",
@@ -110,10 +106,6 @@ export const listCacheWarmingBreakersOperation = defineOperation({
   api: { method: "GET", path: "/api/cache-warming/breakers" },
 });
 
-/**
- * Close a cache warming breaker before it closes by itself. A breaker stops
- * warming for every Conversation, so only a Junior admin can close one.
- */
 export const closeCacheWarmingBreakerOperation = defineOperation({
   name: "closeCacheWarmingBreaker",
   description: "Close the cache warming breaker of one provider.",
@@ -137,7 +129,6 @@ export const closeCacheWarmingBreakerOperation = defineOperation({
   api: { method: "DELETE", path: "/api/cache-warming/breakers/:provider" },
 });
 
-/** Every cache warming operation. */
 export const cacheWarmingOperations: readonly SignedInOperation[] = [
   getCacheWarmingSavingsOperation,
   getCacheHealthOperation,

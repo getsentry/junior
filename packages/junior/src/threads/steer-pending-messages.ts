@@ -9,12 +9,6 @@ import type {
 import { readThreadAccessFromSql } from "./access";
 import { compat__steerPendingMessages } from "./compat__steer-pending";
 
-/**
- * Steer the viewer's own queued web messages into the conversation now.
- *
- * Only the author can steer a message. Ids that are not the viewer's queued
- * web messages, or that Junior already read, are left out of the result.
- */
 export async function steerThreadPendingMessagesForViewer(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   viewer: User,

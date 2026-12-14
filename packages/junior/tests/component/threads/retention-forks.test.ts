@@ -21,8 +21,6 @@ useDatabase();
 
 const testApp = useAppContext();
 
-// A Quick question is its own root, but it reads its source's history in
-// place, so retention keeps the source until the Quick question is purged.
 describe("retention purge of a fork's source", () => {
   let fixture: LocalJuniorSqlFixture;
   const purgeApp = () => ({ ...testApp(), sql: fixture.sql });
@@ -61,7 +59,6 @@ describe("retention purge of a fork's source", () => {
       parentConversationId: "old-source",
       lastActivityAtMs: BASE_MS,
     });
-    // The Quick question forks the source's child agent.
     await seedThread(fixture.sql, {
       conversationId: "quick-question",
       destinationId,

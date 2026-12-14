@@ -100,8 +100,6 @@ describe("guardianMessages", () => {
 
   it("makes the Watch intent the instruction and labels the Event author", () => {
     const person = { platform: "slack", teamId: "T1", userId: "U1" } as const;
-    // Delivery marks an author whose linked account is the creator's.
-    // A trusted bot is verified but has no linked person.
     const event = (byCreator: boolean, verified: boolean, person = true) => ({
       instructions: "Maintain acme/app#1. Fix review feedback and push.",
       about: "GitHub PR acme/app#1",

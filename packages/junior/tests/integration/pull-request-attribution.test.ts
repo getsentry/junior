@@ -38,7 +38,6 @@ const checksFailedSource = createEventSource({
   namespace: "github",
 });
 
-/** A Turn that a system Actor runs on one Conversation, such as a Watch Event. */
 function systemRun(conversationId: string, turnId: string): AgentRun {
   return {
     actor: EVENT_SYSTEM_ACTOR,
@@ -52,11 +51,6 @@ function systemRun(conversationId: string, turnId: string): AgentRun {
   };
 }
 
-/**
- * Start the GitHub plugin and a Slack root that a person started.
- * Integration tests do not run the agent, so the runner reads each Run and
- * stops it.
- */
 async function prepare() {
   const { context: app } = await createTestApp({
     plugins: defineJuniorPlugins([githubPlugin()]),
@@ -120,7 +114,6 @@ async function prepare() {
   };
 
   const opened: Array<{ body: string }> = [];
-  /** Open a pull request from one Run through the GitHub plugin. */
   const createPullRequest = async (run: AgentRun) =>
     await getPluginTools({
       app,
@@ -164,8 +157,6 @@ async function prepare() {
 }
 
 describe("pull request attribution", () => {
-  // Credentials stay with the Turn Actor. A pull request from a system Turn
-  // names the person who started the root Conversation.
   it("names the root Actor when a system Turn gives a child agent work", async () => {
     const { createPullRequest, fixture, message, opened, spawn } =
       await prepare();
@@ -188,7 +179,6 @@ describe("pull request attribution", () => {
       const systemParent = systemRun(slackParentThreadId, "system-turn");
       const messaged = await message(systemParent, "builder", "call-fix");
       const spawned = await spawn(systemParent, "call-spawn-system");
-      // A child that a system Turn starts runs as that Turn's Actor.
       expect(spawned.actor).toEqual(EVENT_SYSTEM_ACTOR);
 
       await createPullRequest(messaged);
@@ -197,8 +187,6 @@ describe("pull request attribution", () => {
         Array(2).fill(expect.stringContaining("via **Pat Requester**.")),
       );
 
-      // A person who runs the Turn is never replaced by the root Actor, also
-      // when Junior cannot name them.
       const unnamed = {
         platform: "slack",
         teamId: "T123",
@@ -218,8 +206,6 @@ describe("pull request attribution", () => {
     }
   });
 
-  // Every Turn of an Automation run, and every child agent below it at any
-  // depth, does the run's work, so its pull requests name the run.
   it("names the Automation run of the root", async () => {
     const {
       createPullRequest,
@@ -246,8 +232,6 @@ describe("pull request attribution", () => {
         nowMs: 1_000,
         source: "scheduler",
       });
-      // The run writer links the run to its Conversation before the run's
-      // agent acts.
       const creator = await upsertIdentity(appContext, appContext.sql, {
         kind: "user",
         provider: "slack",
@@ -296,8 +280,6 @@ describe("pull request attribution", () => {
     }
   });
 
-  // A root that the system started with no Automation run, such as a plugin
-  // dispatch, has nobody to name.
   it("rejects a pull request when nobody asked for the work", async () => {
     const {
       createPullRequest,

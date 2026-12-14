@@ -1,15 +1,8 @@
-// AI Gateway model metadata. Config validates model ids with it, so it must
-// stay free of the model client and its logging and telemetry imports.
 import { getModels, type Api, type Model } from "@earendil-works/pi-ai/compat";
 
-/** Pi provider name for AI Gateway models. */
 export const GATEWAY_PROVIDER = "vercel-ai-gateway" as const;
 const GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh";
-// Pi's bundled catalog can lag behind the gateway. Keep missing models and
-// metadata corrections here until the catalog includes them. Remove these
-// overrides when Pi supplies the same metadata or Junior uses a live catalog.
 const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
-  // Metadata from https://ai-gateway.vercel.sh/v1/models.
   "anthropic/claude-opus-5.5": {
     id: "anthropic/claude-opus-5.5",
     name: "Claude Opus 5.5",
@@ -53,7 +46,6 @@ const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
     contextWindow: 500_000,
     maxTokens: 500_000,
   },
-  // Metadata from https://ai-gateway.vercel.sh/v1/models.
   "openai/gpt-6-luna": {
     id: "openai/gpt-6-luna",
     name: "GPT-6 Luna",
@@ -121,7 +113,6 @@ const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
     },
   },
 };
-/** Find a gateway model through local overrides, then Pi's bundled catalog. */
 export function findGatewayModel(modelId: string): Model<Api> | undefined {
   return (
     GATEWAY_MODEL_OVERRIDES[modelId] ??
@@ -131,14 +122,11 @@ export function findGatewayModel(modelId: string): Model<Api> | undefined {
   );
 }
 
-/** Resolve gateway models through local overrides, then Pi's bundled catalog. */
 export function resolveGatewayModel(modelId: string): Model<Api> {
   const matched = findGatewayModel(modelId);
   if (!matched) {
     throw new Error(`Unknown AI Gateway model id: ${modelId}`);
   }
-  // AI Gateway groups requests into a session by `x-session-affinity`. Pi
-  // sends it only for calls that pass a `sessionId`.
   return {
     ...matched,
     compat: { ...matched.compat, sendSessionAffinityHeaders: true },

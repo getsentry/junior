@@ -10,14 +10,10 @@ import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 
-// Main's image and file tools on both engines. Each case writes a real PNG
-// into the fixture's Sandbox, a temp directory on this host.
-
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000100";
 const DOT = "/vercel/sandbox/dot.png";
-// A 1x1 PNG.
 const DOT_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const WRITE_DOT: AgentStep = call("bash", {
@@ -37,7 +33,6 @@ interface ToolResult {
   isError: boolean;
 }
 
-/** The tool results that the model read, after the step that wrote the PNG. */
 function toolResults(prompts: readonly AgentPrompt[]): ToolResult[] {
   return prompts.slice(2).flatMap((prompt) => {
     const content = prompt.messages.at(-1)?.content;
@@ -50,7 +45,6 @@ function toolResults(prompts: readonly AgentPrompt[]): ToolResult[] {
   });
 }
 
-/** The tools that Guardian reviewed in the Conversation, in order. */
 async function reviewedTools(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ): Promise<unknown[]> {
@@ -143,7 +137,6 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
           },
         ],
       );
-      // The upload posts no empty message of its own.
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done."]);
       const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(
@@ -259,7 +252,6 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:web-send-files", () => {
-    /** Each file that the web Conversation stored as delivered. */
     async function delivered(
       fixture: Awaited<ReturnType<typeof createEngineFixture>>,
       conversationId: string,
@@ -307,13 +299,11 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       expect(Buffer.from(await download.arrayBuffer()).toString("base64")).toBe(
         DOT_PNG,
       );
-      // The file is not public: a request without a viewer cannot read it.
       expect((await fixture.request(path)).status).toBe(404);
     });
 
     it("reports no delivery when storage fails, and sends the same file on a retry", async () => {
       const fixture = await createEngineFixture({ engine });
-      // Storage fails until the model sends the same file again.
       const put = vi
         .spyOn(fixture.attachmentStorage, "put")
         .mockRejectedValue(new Error("Storage unavailable"));
@@ -335,8 +325,6 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       const [failed, retried] = toolResults(fixture.model.agentPrompts());
       expect(failed?.isError).toBe(true);
       expect(deliveredBeforeRetry).toEqual([]);
-      // A failed send saves no operation result, on either engine, so the
-      // retry stores the file instead of reusing an empty result.
       const refs = JSON.parse(String(retried?.content))["attachment_refs"];
       expect(refs).toEqual([{ id: expect.any(String), filename: "dot.png" }]);
       expect(await delivered(fixture, conversationId)).toEqual([
@@ -356,7 +344,6 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
     it("publishes a sandbox image, unpublishes only this Conversation's, and reviews both", async () => {
       vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
       const fixture = await createEngineFixture({ engine });
-      // A script, so the unpublish call can pass the URL that publish gave.
       fixture.model.reply(
         WRITE_DOT,
         call("codemode", {

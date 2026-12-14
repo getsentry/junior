@@ -1,9 +1,3 @@
-/**
- * OAuth callbacks exchange and store credentials. Public signed callbacks
- * relay to the owning CLI, which controls local continuation. Slack callbacks
- * save readiness and wake the conversation worker. They do not run the agent
- * or change its history.
- */
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
@@ -68,13 +62,9 @@ import { resumeSignInTurn } from "@/turn-steps/auth-callback";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
-  /** The bot name, which brands the callback page. */
   botName: string;
-  /** Plugin catalog that owns the provider's OAuth config. */
   catalog: AppContext["catalog"];
-  /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ThreadWorkQueue;
-  /** Continues the core Turn that waits on the sign-in, if any. */
   engineCtx?: HostEngineContext;
 }
 
@@ -104,12 +94,10 @@ function oauthTokenErrorAttributes(
   };
 }
 
-/** Return the Junior user of the person who started the OAuth connection. */
 async function resolveOAuthActorUserId(
   app: Pick<AppContext, "config" | "sql" | "state">,
   actor: SlackActor | WebActor,
 ): Promise<string | undefined> {
-  // Dashboard sign-in verified the web actor email.
   const identityActor =
     actor.platform === "web" ? actor : await slackProfileActor(app, actor);
   const identityId = await resolveActorIdentityId(app, app.sql, identityActor);
@@ -118,7 +106,6 @@ async function resolveOAuthActorUserId(
     : undefined;
 }
 
-/** Refresh a Slack actor with the profile Slack returns for that user. */
 async function slackProfileActor(
   app: Pick<AppContext, "config">,
   actor: SlackActor,
@@ -140,13 +127,6 @@ async function slackProfileActor(
   };
 }
 
-/**
- * Link a connected provider account to the person who connected it.
- *
- * The actor's user wins. A provider-verified email that matches exactly one
- * user links the account when the actor has no user, and is saved on the
- * identity when it matches the actor's user.
- */
 async function linkOAuthAccountIdentity(
   app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
@@ -177,7 +157,6 @@ async function linkOAuthAccountIdentity(
   });
 }
 
-/** Queue the pending Turn, including a newer Turn that reused this auth link. */
 async function wakeAuthorizedPluginTurn(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   stored: OAuthStatePayload,
@@ -220,7 +199,6 @@ async function wakeAuthorizedPluginTurn(
   );
 }
 
-/** Complete provider authorization and queue any paused Slack Turn. */
 export async function GET(
   app: Pick<
     AppContext,
@@ -428,7 +406,6 @@ export async function GET(
       tokens: parsedTokenResponse,
     });
     if (resolved) {
-      // Verified emails only link the account. They are not stored with tokens.
       const { verifiedEmails: emails, ...rest } = resolved;
       account = rest;
       verifiedEmails = emails ?? [];
@@ -445,8 +422,6 @@ export async function GET(
     ...parsedTokenResponse,
     ...(account ? { account } : undefined),
   });
-  // Junior now holds this person's token. The provider account id and scope
-  // let a reviewer match the grant to the provider's own audit log.
   logAudit("oauth.callback.completed", {
     "user.id": stored.userId,
     "app.actor.type": "user",
@@ -503,8 +478,6 @@ export async function GET(
     );
   }
 
-  // A core Turn that waits on this sign-in continues, and its reply is the
-  // answer, so no "connected" notice posts.
   const { coreTurn } = stored;
   let resumesCoreTurn = false;
   if (coreTurn) {
@@ -520,15 +493,12 @@ export async function GET(
     });
   }
   if (coreTurn) {
-    // From any Source, and also when the Turn ended: a Turn of this person
-    // on the web can hold a prompt for this sign-in.
     await deleteWebAuthorization(app, {
       actorId: stored.userId,
       conversationId: coreTurn.conversationId,
     });
   }
 
-  // Dashboard-started connections belong to a web actor with no App Home.
   const webActor = stored.actor.platform === "web";
   if (
     stored.destination?.platform !== "local" &&
@@ -543,9 +513,7 @@ export async function GET(
           stored.userId,
           userTokenStore,
         );
-      } catch {
-        // best effort
-      }
+      } catch {}
     });
   }
 
@@ -567,8 +535,6 @@ export async function GET(
         stored.resumeConversationId!,
         stored.resumeSessionId!,
       );
-      // Always clear the dashboard prompt. A superseded/abandoned turn must
-      // not leave a stale connect banner after OAuth completes late.
       await deleteWebAuthorization(app, {
         actorId: stored.userId,
         conversationId: stored.resumeConversationId!,
@@ -617,7 +583,6 @@ export async function GET(
   const { botName } = options;
   const continuesOnWeb =
     resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
-  // Web Turns also have a local Destination.
   const nextStep = continuesOnWeb
     ? `Your request is continuing in ${botName}.`
     : stored.destination?.platform === "local" && stored.source?.kind !== "web"

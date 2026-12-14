@@ -33,7 +33,6 @@ function threadMessage(
   };
 }
 
-/** Save Messages as Slack ingress does, then reload them with their seqs. */
 async function saveMessages(
   conversation: ThreadState,
   messages: ThreadMessage[],
@@ -49,7 +48,6 @@ async function saveMessages(
   });
 }
 
-/** Start a Turn the way the runtime does and build its thread context. */
 async function startTurn(
   conversation: ThreadState,
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
@@ -119,7 +117,6 @@ describe("Turn thread context", () => {
     expect(second).not.toContain("first reply");
     expect(second).not.toContain("request");
 
-    // A retried Turn reads the cursor of the previous Turn, not its own.
     await expect(
       buildTurnThreadContext(testApp(), {
         assistantName: testApp().config.bot.name,
@@ -131,8 +128,6 @@ describe("Turn thread context", () => {
       }),
     ).resolves.toBe(second);
 
-    // A failed Turn may not have its prompt in agent history, so the next
-    // Turn still shows the Messages that the failed Turn covered.
     await createTurnLifecycle(testApp()).fail({
       conversationId: THREAD_ID,
       createdAtMs: Date.now(),
@@ -150,7 +145,6 @@ describe("Turn thread context", () => {
     expect(third).toContain("chatter between mentions");
     expect(third).not.toContain("chatter before the first mention");
 
-    // Trimming keeps the Messages that the next Turn may still show.
     const between = conversation.messages.find(
       (message) => message.id === "m-between",
     );

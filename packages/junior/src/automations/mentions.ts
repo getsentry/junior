@@ -4,7 +4,6 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions } from "../api/mentions";
 import type { AutomationListItem } from "./schema";
 
-/** Attach the people that each Automation instruction or context mentions, resolved at read time. */
 export async function attachAutomationMentions<
   Automation extends AutomationListItem,
 >(

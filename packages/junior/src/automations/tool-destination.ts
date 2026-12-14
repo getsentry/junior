@@ -1,4 +1,3 @@
-/** Where a new or moved Automation delivers, for the Automation tools. */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
@@ -24,23 +23,15 @@ import {
   type AutomationToolContext,
 } from "./tool-access";
 
-/** Model-facing Destination of a new or moved Automation. */
 export const automationDestinationParam = slackChannelRefParam.describe(
   'Slack channel: "current_conversation" (this conversation\'s channel or DM) or a public channel you are in, by id, mention, or known name, only one the user named. Never a web conversation.',
 );
 
-/** A resolved Destination and the visibility that the Automation stores. */
 interface ToolDestination {
   destination: AutomationDestination;
   visibility: "public" | "private" | undefined;
 }
 
-/**
- * Return the Slack workspace of a new Destination. A Conversation with no
- * Slack Location, such as a web Conversation, binds no workspace token, so
- * Slack calls use the single bot token. It can reach only that token's
- * workspace, and only for a caller with a linked Slack account there.
- */
 async function requireDestinationTeamId(
   app: Pick<AppContext, "config" | "slackBotTeamIds">,
   context: Pick<AutomationToolContext, "destination">,
@@ -73,17 +64,8 @@ async function requireDestinationTeamId(
   return teamId;
 }
 
-/**
- * Resolve where a new or moved Automation delivers. "current_conversation"
- * is the channel or DM of this Conversation. A channel reference must name a
- * public Slack channel that Junior is already in. Junior does not join a
- * channel to deliver an Automation there.
- * A private channel or DM can be a Destination only from there, so a web
- * Conversation can name only a public channel.
- */
 export async function resolveToolDestination(
   app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
-  /** The requesting Conversation. An API request has none. */
   context: Pick<AutomationToolContext, "destination" | "visibility">,
   caller: Pick<AutomationToolCaller, "viewer">,
   value: z.output<typeof automationDestinationParam>,
@@ -127,7 +109,6 @@ export async function resolveToolDestination(
     teamId,
     channelId,
   };
-  // Automation access reads visibility from the Destination directory.
   await app.stores.conversations.recordDestinationVisibility({
     destination,
     ...(name ? { channelName: name } : undefined),
@@ -136,12 +117,6 @@ export async function resolveToolDestination(
   return { destination, visibility: "public" };
 }
 
-/**
- * Where an Automation delivers and who can read it, for Guardian
- * (`audience`). A Slack channel or DM, also this Conversation's own, is
- * `world` when it is shared with another organization or Slack cannot
- * answer. A channel can be shared after the Automation is created.
- */
 export async function automationDeliveryTarget(
   app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
   context: AutomationToolContext,
@@ -162,11 +137,6 @@ export async function automationDeliveryTarget(
   return { ...target, ref: `this Conversation's ${target.ref}` };
 }
 
-/**
- * Where a stored Automation delivers when it runs, for Guardian
- * (`audience`): its destination and the channel of each outcome. One
- * `world` channel makes the run `world`.
- */
 export async function storedAutomationDeliveryTarget(
   app: Pick<AppContext, "config">,
   automation: Pick<ScheduledAutomation, "id" | "destination" | "outcomes">,

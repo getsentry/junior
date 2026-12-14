@@ -3,14 +3,8 @@ import type { AuthorizationPauseKind } from "@/chat/services/auth-pause";
 import type { ThreadPendingAuthState, ThreadState } from "@/chat/state/thread";
 import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
 
-// A fresh private auth link is worth reissuing after ~10 minutes: long enough
-// to cover normal back-and-forth (read the prompt, check a password manager),
-// short enough that a link the user has clearly abandoned doesn't keep
-// re-advertising itself. Most provider `state` TTLs sit above this window,
-// so the old link is usually still honorable when we reuse it.
 const AUTH_LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
 
-/** Decide whether the same agent-run session can reuse its fresh auth link. */
 export function canReusePendingAuthLink(args: {
   kind: AuthorizationPauseKind;
   nowMs?: number;
@@ -36,7 +30,6 @@ export function canReusePendingAuthLink(args: {
   );
 }
 
-/** Return the exact pending authorization target for one actor and provider. */
 export function getThreadPendingAuth(args: {
   conversation: ThreadState;
   kind: "mcp";
@@ -89,7 +82,6 @@ export function clearPendingAuth(
   conversation.processing.pendingAuth = undefined;
 }
 
-/** Mark the prior blocked turn abandoned after a new auth attempt replaces it. */
 export async function abandonReplacedPendingAuth(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {

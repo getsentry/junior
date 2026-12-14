@@ -1,9 +1,3 @@
-/**
- * One-time heartbeat migration: delete each OAuth token whose person has no
- * linked identity for its provider, such as tokens saved before the callback
- * linked accounts (#1359, #2201). The person connects again, and the callback
- * links the account. TODO(dcramer): Delete after it completes everywhere.
- */
 import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
@@ -19,7 +13,6 @@ const DONE_KEY = `${KEY_PREFIX}:done`;
 const CLAIM_KEY = `${KEY_PREFIX}:claim`;
 const CURSOR_KEY = `${KEY_PREFIX}:cursor`;
 const BUDGET_MS = 10_000;
-// Longer than the budget plus one page, so a live run keeps it.
 const CLAIM_TTL_MS = 60_000;
 const CURSOR_TTL_MS = 24 * 60 * 60 * 1_000;
 const DONE_TTL_MS = 365 * 24 * 60 * 60 * 1_000;
@@ -63,7 +56,6 @@ async function listUserPage(
   }));
 }
 
-/** Return `userId:provider` for each linked provider identity. */
 async function listLinkedProviders(
   app: Pick<AppContext, "sql">,
   userIds: string[],
@@ -85,7 +77,6 @@ async function listLinkedProviders(
   return new Set(rows.map((row) => `${row.userId}:${row.provider}`));
 }
 
-/** Delete the person's tokens for each provider they have no identity for. */
 async function expireUserTokens(
   tokenStore: StateAdapterTokenStore,
   user: UserPageRow,
@@ -107,7 +98,6 @@ async function expireUserTokens(
   return expired.filter(Boolean).length;
 }
 
-/** Expire OAuth tokens that reached no linked identity. */
 export async function runLegacyUnlinkedOAuthTokenExpiry(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
 ): Promise<void> {

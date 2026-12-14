@@ -14,7 +14,6 @@ function normalizeReferenceInput(input: string): string {
   return value.split("|", 1)[0]?.trim() ?? "";
 }
 
-/** Resolve a Slack Canvas/file ID from a bare ID or Slack docs/canvas/files URL. */
 export function extractCanvasId(input: string): string | undefined {
   const trimmed = normalizeReferenceInput(input);
   if (!trimmed) return undefined;

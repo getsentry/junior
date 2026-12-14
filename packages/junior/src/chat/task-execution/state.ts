@@ -1,12 +1,3 @@
-/**
- * Expiring conversation mailbox and execution index store.
- *
- * The conversation record owns pending inbound work, execution status, and the
- * lease. `conversation:active` feeds heartbeat recovery and contains every
- * conversation with runnable work. `writeThread` keeps it in step.
- * `conversation:by-activity` supports legacy SQL import only; SQL owns durable
- * conversation metadata in configured runtime.
- */
 import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/threads/kind-behavior";
 import { randomUUID } from "node:crypto";
@@ -46,7 +37,6 @@ class InvalidThreadRecordError extends Error {
   }
 }
 
-/** Return whether an error means a stored conversation record failed validation. */
 export function isInvalidThreadRecordError(
   error: unknown,
 ): error is InvalidThreadRecordError {
@@ -92,14 +82,11 @@ export type ExecutionStatus =
 
 const agentInputSchema = z
   .object({
-    /** Comments on selections in an artifact's dev preview, from the web. */
     artifactComments: artifactCommentsSchema.optional(),
     attachments: z.array(z.unknown()).optional(),
     authorId: z.string().min(1).optional(),
-    /** Identity of the input author, resolved at ingress. */
     authorIdentityId: z.string().min(1).optional(),
     metadata: z.record(z.string(), z.unknown()).optional(),
-    /** Inbox item change that this input reports, on any Source. */
     reviewItemChange: inboxItemChangeRecordSchema.optional(),
     text: z.string(),
   })
@@ -112,14 +99,12 @@ const agentInputSchema = z
 
 export type AgentInput = z.output<typeof agentInputSchema>;
 
-/** Durable delivery modes for pending inbound mailbox work. */
 export const inboundMessageDeliverySchema = z.enum(["defer", "interrupt"]);
 
 export type InboundMessageDelivery = z.output<
   typeof inboundMessageDeliverySchema
 >;
 
-/** Sentry trace propagation headers. A malformed value is dropped, not rejected. */
 export const traceContextSchema = z
   .object({
     baggage: z.string().optional(),
@@ -128,7 +113,6 @@ export const traceContextSchema = z
   .optional()
   .catch(undefined);
 
-/** Canonical durable mailbox entry owned by task execution. */
 export const inboundMessageSchema = z
   .object({
     attemptCount: z.number().finite().optional(),
@@ -148,7 +132,6 @@ export type InboundMessage = z.output<typeof inboundMessageSchema>;
 
 export type TraceContext = NonNullable<z.output<typeof traceContextSchema>>;
 
-/** Redis mailbox shape kept for deployed workers that still require this field. */
 const storedInboundMessageSchema = inboundMessageSchema.extend({
   publishExternally: z.boolean(),
 });
@@ -157,14 +140,12 @@ type StoredInboundMessage = z.output<typeof storedInboundMessageSchema>;
 
 export interface Lease {
   acquiredAtMs: number;
-  /** Input of the attempt that the lease holder runs. A stop leaves it. */
   attemptInboundMessageIds?: string[] | undefined;
   expiresAtMs: number;
   lastCheckInAtMs: number;
   token: string;
 }
 
-/** Durable request to stop one Conversation run. */
 export interface ThreadStop {
   inboundMessageIds: string[];
   runId: string;
@@ -172,17 +153,12 @@ export interface ThreadStop {
 
 export interface ThreadExecution {
   inboundMessageIds: string[];
-  /** Sender fields of the ids in `inboundMessageIds` that have them. */
   messageSenders?: InboundMessageSenders | undefined;
   lastCheckpointAtMs?: number | undefined;
   lastEnqueuedAtMs?: number | undefined;
   lastProgressAtMs?: number | undefined;
   retryCount?: number | undefined;
   lease?: Lease | undefined;
-  /**
-   * Input of a running attempt that a stop held. Its Turn saves it, or the
-   * next claim holds it when the attempt ended without saving it.
-   */
   heldInboundMessageIds?: string[] | undefined;
   pendingCount: number;
   pendingMessages: InboundMessage[];
@@ -191,7 +167,6 @@ export interface ThreadExecution {
   updatedAtMs?: number | undefined;
 }
 
-/** Redis execution state. SQL owns the durable Conversation. */
 export interface ThreadExecutionState {
   channelName?: string | undefined;
   conversationId: string;
@@ -218,10 +193,6 @@ export interface ThreadWorkState extends ThreadExecutionState {
   lease?: ThreadWorkLease;
   messages: InboundMessage[];
   needsRun: boolean;
-  /**
-   * Ids in `messages` that the active attempt took. They stay in the
-   * mailbox until its Turn acks them.
-   */
   runningInboundMessageIds: string[];
 }
 
@@ -240,7 +211,6 @@ export interface StartThreadWorkNoWork {
   status: "no_work";
 }
 
-/** The other Turn engine runs a Turn on the Conversation, so main waits. */
 export interface StartThreadWorkDeferred {
   status: "deferred";
 }
@@ -251,11 +221,6 @@ export type StartThreadWorkResult =
   | StartThreadWorkNoWork
   | StartThreadWorkDeferred;
 
-/**
- * Write the lease only while the other Turn engine runs no Turn on the
- * Conversation, under the lock that both engines start work under. False
- * when it skipped the write. `waiting` is the input that waits for the Run.
- */
 export type WriteWhileOtherEngineIdle = (
   write: () => Promise<void>,
   waiting: readonly InboundMessage[],
@@ -263,7 +228,6 @@ export type WriteWhileOtherEngineIdle = (
 
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
-  /** Core ingress answered the message itself, and started no Turn. */
   answered: boolean;
 }
 
@@ -271,28 +235,23 @@ export interface AppendAndEnqueueInboundMessageResult extends AppendInboundMessa
   queueMessageId?: string | undefined;
 }
 
-/** Result of requesting that the current Conversation run stop. */
 export type StopThreadWorkResult =
   | { status: "no_work" }
   | { runId: string; status: "requested"; pendingMessages: InboundMessage[] };
 
-/** Result of recording an inbound message id outside the mailbox. */
 export interface ClaimInboundMessageResult {
   status: "claimed" | "duplicate";
 }
 
-/** Result of clearing one stop observed by the matching leased run. */
 export interface CompleteThreadStopResult {
   status: "cleared" | "lost_lease" | "none";
   removedInboundMessageIds: string[];
 }
 
-/** Result of an append that rejects new work while a Conversation is runnable. */
 export type AppendExclusiveInboundMessageResult =
   | AppendInboundMessageResult
   | { status: "active" };
 
-/** Exclusive append result with an optional queue delivery id. */
 export type AppendAndEnqueueExclusiveInboundMessageResult =
   | AppendAndEnqueueInboundMessageResult
   | { status: "active" };
@@ -330,9 +289,6 @@ function threadKey(conversationId: string): string {
   return `${CONVERSATION_PREFIX}:${conversationId}`;
 }
 
-// Compat: the inbound message ids that core saved as inputs, so a Slack
-// retry that reaches main after a flip is saved once. Delete it with main's
-// mailbox.
 function compat__coreSavedKey(conversationId: string): string {
   return `${CONVERSATION_PREFIX}:core-saved:${conversationId}`;
 }
@@ -369,11 +325,6 @@ function inputHasAttachments(input: AgentInput): boolean {
   return Array.isArray(input.attachments) && input.attachments.length > 0;
 }
 
-/**
- * Upgrade a still-pending payload when a duplicate source event carries file
- * attachments the stored copy lacks (Slack `app_mention`/`message` twins),
- * keeping the stored ordering timestamps and delivery attempts.
- */
 function upgradedPendingMessage(
   stored: InboundMessage,
   duplicate: InboundMessage,
@@ -452,7 +403,6 @@ function normalizeMessage(value: unknown): InboundMessage | undefined {
     traceContext,
     ...message
   } = parsed.data;
-  // A dropped trace context must not leave a key that old strict readers reject.
   return traceContext ? { ...message, traceContext } : message;
 }
 
@@ -463,7 +413,6 @@ function storeMessage(
   return { ...message, publishExternally };
 }
 
-/** Whether this is the final attempt before an unacked message is dead-lettered. */
 export function isFinalAttempt(
   message: Pick<InboundMessage, "attemptCount">,
 ): boolean {
@@ -477,7 +426,6 @@ function normalizeActor(value: unknown): StoredSlackActor | undefined {
 const storedNonEmptyStringSchema = z
   .string()
   .refine((value) => value.trim().length > 0);
-// Optional stored fields drop an invalid value instead of failing the record.
 const storedOptionalStringSchema = storedNonEmptyStringSchema
   .optional()
   .catch(undefined);
@@ -532,7 +480,6 @@ const storedExecutionSchema = z.object({
   updatedAtMs: storedOptionalNumberSchema,
 });
 
-/** Decode stored execution state. */
 function normalizeExecution(
   conversationId: string,
   value: unknown,
@@ -564,7 +511,6 @@ function normalizeExecution(
     normalizeMessageSenders(stored.messageSenders),
     pendingMessages,
   );
-  // Held input that is no longer pending was saved by its Turn.
   const heldInboundMessageIds = stored.heldInboundMessageIds?.filter((id) =>
     pendingMessages.some((message) => message.inboundMessageId === id),
   );
@@ -603,7 +549,6 @@ const storedThreadSchema = z.object({
   source: z.unknown().optional(),
 });
 
-/** Decode current conversation records. */
 function normalizeThread(
   conversationId: string,
   value: unknown,
@@ -625,8 +570,6 @@ function normalizeThread(
   ) {
     return undefined;
   }
-  // Pending messages without destination use the conversation destination.
-  // Only a conflicting explicit message destination is invalid.
   if (
     execution.pendingMessages.length > 0 &&
     execution.pendingMessages.some((message) => {
@@ -689,10 +632,6 @@ function pendingMessages(conversation: ThreadExecutionState): InboundMessage[] {
   return [...conversation.execution.pendingMessages].sort(compareMessages);
 }
 
-/**
- * The one runnable check: a worker must start or resume this Conversation.
- * A `failed` execution is runnable only while new input waits.
- */
 function hasRunnableWork(conversation: ThreadExecutionState): boolean {
   const { status } = conversation.execution;
   return (
@@ -701,10 +640,6 @@ function hasRunnableWork(conversation: ThreadExecutionState): boolean {
   );
 }
 
-/**
- * Reject an execution that no transition may write. Only a Run holds the
- * lease, and an `idle` Conversation has no input that waits.
- */
 function assertLegalExecution(
   conversationId: string,
   execution: ThreadExecution,
@@ -1108,14 +1043,6 @@ function threadFromValue(
   return conversation;
 }
 
-/**
- * Persist a conversation and refresh its reporting and active-recovery indexes.
- *
- * Conversation writes are lock-serialized blind whole-record writes, so the
- * mutation lock is re-validated (and extended) immediately before the write:
- * a stalled mutator that lost its lock must fail loudly instead of clobbering
- * a newer record with a stale copy.
- */
 async function writeThread(
   state: StateAdapter,
   lock: Lock,
@@ -1131,9 +1058,6 @@ async function writeThread(
     execution,
   };
   await fenceThreadMutation(state, lock, next.conversationId);
-  // TODO(dcramer): Remove the stored publishExternally field after no deployed
-  // mailbox reader requires it. Destination is used only to write this old
-  // Redis shape. Current workers ignore the field.
   const hasSlackDestination = next.destination?.platform === "slack";
   const stored = {
     ...next,
@@ -1196,8 +1120,6 @@ function assertSameOptionalThreadDestination(args: {
   current: Destination | undefined;
   next: Destination | undefined;
 }): void {
-  // Next without destination keeps the conversation destination. First set is
-  // allowed when current is empty. Only a conflicting next is an error.
   if (!args.next || !args.current) {
     return;
   }
@@ -1232,7 +1154,6 @@ function threadWorkState(conversation: ThreadExecutionState): ThreadWorkState {
   };
 }
 
-/** Return a persisted conversation record, if one exists. */
 export async function getThread(args: {
   conversationId: string;
   state: StateAdapter;
@@ -1241,10 +1162,6 @@ export async function getThread(args: {
   return await readThread(state, args.conversationId);
 }
 
-/**
- * Run `callback` under a Conversation's mailbox lock with the inbound
- * message ids that its mailbox saved. Every append writes them under it.
- */
 export async function withSavedInboundMessageIds<T>(
   args: { conversationId: string; state: StateAdapter },
   callback: (
@@ -1280,7 +1197,6 @@ async function readCoreSavedIds(
     .filter((id): id is string => typeof id === "string");
 }
 
-/** Return a persisted conversation work record, if one exists. */
 export async function getThreadWorkState(args: {
   conversationId: string;
   state: StateAdapter;
@@ -1289,10 +1205,6 @@ export async function getThreadWorkState(args: {
   return conversation ? threadWorkState(conversation) : undefined;
 }
 
-/**
- * Return the persisted work records of several Conversations in one state
- * read. A Conversation with no record has no entry.
- */
 export async function getThreadWorkStates(
   app: Pick<AppContext, "config" | "state">,
   conversationIds: readonly string[],
@@ -1309,27 +1221,23 @@ export async function getThreadWorkStates(
   return workStates;
 }
 
-/** Count mailbox messages that have not yet reached the conversation event log. */
 export function countPendingThreadMessages(
   conversation: ThreadExecutionState,
 ): number {
   return pendingMessages(conversation).length;
 }
 
-/** Return whether a conversation has pending or resumable execution work. */
 export function hasRunnableThreadWork(
   conversation: ThreadExecutionState,
 ): boolean {
   return hasRunnableWork(conversation);
 }
 
-/** The fields that claim an inbound message id for its Conversation. */
 export type InboundMessageClaim = Pick<
   InboundMessage,
   "conversationId" | "destination" | "inboundMessageId" | "source"
 >;
 
-/** Read the Conversation of an inbound message, or a new one for it. */
 async function readInboundThread(
   state: StateAdapter,
   message: InboundMessageClaim,
@@ -1401,8 +1309,6 @@ async function appendInboundMessageWithAdmission(args: {
       if (args.exclusive && hasRunnableWork(current)) {
         return { status: "active" };
       }
-      // A Slack retry can reach core's deployment after a flip. Core records
-      // the ids it saves under this lock (`withSavedInboundMessageIds`).
       const coreSaved = await readCoreSavedIds(
         state,
         args.message.conversationId,
@@ -1432,8 +1338,6 @@ async function appendNewInboundMessage(
       )
     : args.message.input.text;
   if (text === undefined) {
-    // Record the id, so a repeat append of the dropped message is a
-    // duplicate too.
     await writeThread(
       state,
       lock,
@@ -1464,7 +1368,6 @@ async function appendNewInboundMessage(
     status = current.execution.status === "running" ? "running" : "paused";
   } else if (
     current.execution.status === "paused" &&
-    // Input that cannot start its own attempt waits for the yielded Turn.
     !isAttemptInterrupt(args.message, current)
   ) {
     status = "paused";
@@ -1499,28 +1402,16 @@ async function appendNewInboundMessage(
   return { status: "appended", answered: false };
 }
 
-/**
- * Ends what a conversation owns before its work stops for good. It runs
- * under the conversation lock, before the stop is written.
- */
 export type BeforeWorkStops = (
   conversationId: string,
   inboundMessageIds: readonly string[],
 ) => Promise<void>;
 
-/**
- * Render the text of one inbound message from the ids that already reached
- * its mailbox and their sender fields. It runs under the mailbox lock, so two
- * appends that depend on each other see each other. Undefined drops the
- * message for good: its id is recorded and nothing is appended, as for a
- * duplicate.
- */
 export type RenderInboundText = (
   inboundMessageIds: readonly string[],
   messageSenders: Readonly<InboundMessageSenders>,
 ) => Promise<string | undefined>;
 
-/** Persist one inbound message idempotently in its conversation mailbox. */
 export async function appendInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
@@ -1537,23 +1428,12 @@ export async function appendInboundMessage(args: {
   return result;
 }
 
-/**
- * Record an inbound message id without adding the message to the mailbox.
- * Ingress uses it for input that it handles itself, such as a Slack `stop`.
- * The id is a duplicate after that, for this claim and for the mailbox, so
- * one message is handled once. A claim that fails after its duplicate check
- * is released, so a redelivery can claim again. A claim that fails before
- * it keeps an id that an earlier delivery saved.
- */
 export async function claimInboundMessage(args: {
   message: InboundMessageClaim;
   nowMs?: number;
   state: StateAdapter;
 }): Promise<ClaimInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
-  // Set once the duplicate check passes. From then on a throw may come after
-  // the claim landed, such as from an index write or the lock release, so
-  // only then is the claim this call's to release.
   let claimWritten = false;
   try {
     return await withThreadMutation(
@@ -1599,12 +1479,6 @@ export async function claimInboundMessage(args: {
   }
 }
 
-/**
- * Release a claim from `claimInboundMessage`, so a redelivery of the message
- * is new again. A message that waits in the mailbox keeps its id. It runs
- * after a failure, so a failed release is logged and not thrown, and the
- * error that caused it wins.
- */
 export async function releaseInboundMessage(args: {
   message: InboundMessageClaim;
   nowMs?: number;
@@ -1646,7 +1520,6 @@ export async function releaseInboundMessage(args: {
   }
 }
 
-/** Append only when the Conversation has no other runnable work. */
 export async function appendExclusiveInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
@@ -1658,7 +1531,6 @@ export async function appendExclusiveInboundMessage(args: {
   });
 }
 
-/** Mark a conversation runnable when there is no new mailbox message. */
 export async function requestThreadWork(args: {
   conversationId: string;
   destination?: Destination | undefined;
@@ -1702,7 +1574,6 @@ export async function requestThreadWork(args: {
   });
 }
 
-/** Record visible conversation activity without making the conversation runnable. */
 export async function recordThreadActivity(args: {
   activityAtMs?: number;
   channelName?: string | undefined;
@@ -1760,15 +1631,6 @@ export async function recordThreadActivity(args: {
   });
 }
 
-/**
- * Move a Conversation that has no active Run to a new Destination.
- *
- * `move` commits the durable change while this holds the mutation lock, so
- * no inbound Message can join with the old Destination in between. Pending
- * Messages get the new Destination too. A Run that holds the lease or waits
- * to resume keeps its own copy, so this returns `busy` without calling
- * `move`.
- */
 export async function moveIdleThreadDestination(args: {
   conversationId: string;
   destination: Destination;
@@ -1797,14 +1659,6 @@ export async function moveIdleThreadDestination(args: {
   });
 }
 
-/**
- * Run `work` while no Run holds the Conversation and no work waits for one.
- * A Run takes its lease under the same mutation lock, so none can start until
- * `work` ends. Returns `busy` without calling `work` when a Run holds the
- * Conversation or work waits, such as a pending mailbox message: that Run
- * reads the history next, so `work` must not change it first. `work` calls
- * `fence` right before its durable write; it throws when the lock expired.
- */
 export async function withIdleThread<T>(
   args: { conversationId: string; state: StateAdapter },
   work: (fence: () => Promise<void>) => Promise<T>,
@@ -1820,7 +1674,6 @@ export async function withIdleThread<T>(
   });
 }
 
-/** True while a Run holds the Conversation: a lease, or running or paused. */
 export function isHeldByRun(conversation: ThreadExecutionState): boolean {
   return (
     conversation.execution.lease !== undefined ||
@@ -1829,17 +1682,9 @@ export function isHeldByRun(conversation: ThreadExecutionState): boolean {
   );
 }
 
-/**
- * Store one Destination move until the Run that holds the Conversation ends,
- * or the other Turn engine's Turn.
- *
- * The first stored move wins: a later call gets it back. With no Run, this
- * stores nothing and returns `idle`, so the caller moves now.
- */
 export async function deferThreadMove(args: {
   conversationId: string;
   move: unknown;
-  /** True while the other Turn engine runs a Turn on the Conversation. */
   otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<{ status: "idle" } | { move: unknown; status: "deferred" }> {
@@ -1860,19 +1705,12 @@ export async function deferThreadMove(args: {
   });
 }
 
-/**
- * Remove and return the deferred move once no Run of either Turn engine holds
- * the Conversation.
- * The caller runs it, and defers it again when a new Run started first.
- */
 export async function takeDeferredThreadMove(args: {
   conversationId: string;
-  /** True while the other Turn engine runs a Turn on the Conversation. */
   otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<unknown> {
   const key = deferredMoveKey(args.conversationId);
-  // Almost every Run ends with no deferred move. Skip the lock for those.
   if ((await (await getConnectedState(args.state)).get(key)) === null) {
     return undefined;
   }
@@ -1888,7 +1726,6 @@ export async function takeDeferredThreadMove(args: {
   });
 }
 
-/** Record that a wake-up nudge was accepted for the conversation. */
 export async function markThreadWorkEnqueued(args: {
   conversationId: string;
   nowMs?: number;
@@ -1915,7 +1752,6 @@ export async function markThreadWorkEnqueued(args: {
   });
 }
 
-/** Clear a wake marker after its queue delivery finds no runnable work. */
 export async function clearConsumedThreadWake(args: {
   conversationId: string;
   nowMs?: number;
@@ -1947,7 +1783,6 @@ export async function clearConsumedThreadWake(args: {
   });
 }
 
-/** Try to acquire the durable execution lease for one conversation. */
 export async function startThreadWork(args: {
   conversationId: string;
   nowMs?: number;
@@ -1977,8 +1812,6 @@ export async function startThreadWork(args: {
       expiresAtMs: nowMs + THREAD_WORK_LEASE_TTL_MS,
     };
     const startsNewRun = current.execution.runId === undefined;
-    // This is the only write that takes a Conversation that no Run holds.
-    // Every later write of a Run needs its lease token.
     const written = await args.whileOtherEngineIdle(
       () =>
         writeThread(
@@ -2011,7 +1844,6 @@ export async function startThreadWork(args: {
   });
 }
 
-/** Extend the durable execution lease when the worker checks in. */
 export async function checkInThreadWork(args: {
   conversationId: string;
   leaseToken: string;
@@ -2044,12 +1876,6 @@ export async function checkInThreadWork(args: {
   });
 }
 
-/**
- * Resolve pending mailbox entries after the caller accepts responsibility.
- *
- * Returning ids acknowledges only that subset; returning nothing acknowledges
- * every pending entry passed to the handler.
- */
 export async function drainThreadMailbox(args: {
   conversationId: string;
   handle: (messages: InboundMessage[]) => Promise<readonly string[] | void>;
@@ -2127,7 +1953,6 @@ export async function drainThreadMailbox(args: {
   };
 }
 
-/** Acknowledge leased mailbox entries after the handler accepts responsibility. */
 export async function ackMessages(args: {
   conversationId: string;
   inboundMessageIds: string[];
@@ -2188,7 +2013,6 @@ async function fenceThreadMutation(
   }
 }
 
-/** Return whether one Conversation run has a durable stop request. */
 export async function hasThreadStop(args: {
   conversationId: string;
   runId: string;
@@ -2200,11 +2024,9 @@ export async function hasThreadStop(args: {
   );
 }
 
-/** Persist a stop request for the current run without process affinity. */
 export async function stopThreadWork(args: {
   conversationId: string;
   nowMs?: number;
-  /** Stop only person input sent at or before this time. */
   sentAtOrBeforeMs?: number | undefined;
   state: StateAdapter;
 }): Promise<StopThreadWorkResult> {
@@ -2222,8 +2044,6 @@ export async function stopThreadWork(args: {
         (args.sentAtOrBeforeMs === undefined ||
           message.createdAtMs <= args.sentAtOrBeforeMs),
     );
-    // Only person input sent after the stop waits, and no run took it yet.
-    // A stop request would cancel the run that takes it, so it runs.
     const waiting = current.execution.pendingMessages;
     if (
       current.execution.runId === undefined &&
@@ -2253,7 +2073,6 @@ export async function stopThreadWork(args: {
   });
 }
 
-/** Clear one observed stop request and discard older human-facing mailbox work. */
 export async function completeThreadStop(args: {
   conversationId: string;
   leaseToken: string;
@@ -2307,7 +2126,6 @@ export async function completeThreadStop(args: {
   });
 }
 
-/** Cancel human-facing pending mailbox rows without requiring a worker lease. */
 export async function cancelHumanFacingPendingMessages(args: {
   conversationId: string;
   inboundMessageIds?: readonly string[];
@@ -2339,10 +2157,6 @@ export async function cancelHumanFacingPendingMessages(args: {
   };
 }
 
-/**
- * Drop pending mailbox rows by id without a worker lease, such as unread
- * input that a stop skips. Returns the ids that were dropped.
- */
 export async function dropPendingMessages(args: {
   conversationId: string;
   inboundMessageIds: readonly string[];
@@ -2356,18 +2170,11 @@ export async function dropPendingMessages(args: {
   return dropped.map((message) => message.inboundMessageId);
 }
 
-/** Outcome of claiming the input of the attempt that a lease holder starts. */
 export type ClaimThreadAttemptResult =
   | { status: "claimed" }
   | { status: "reselect" }
   | { status: "held"; messages: InboundMessage[]; pendingCount: number };
 
-/**
- * Record the input of the attempt that the lease holder starts. Returns
- * `reselect` when the lease is lost or a stop already took some of the input.
- * Returns `held` with the input that a stop held from an attempt that ended
- * without saving it, so the worker saves it as held before it selects again.
- */
 export async function claimThreadAttempt(args: {
   conversationId: string;
   inboundMessageIds: readonly string[];
@@ -2436,12 +2243,6 @@ export async function claimThreadAttempt(args: {
   });
 }
 
-/**
- * Remove the pending Event input of a Conversation and return it, so a stop
- * can hold input that reached the mailbox before it. The input of a running
- * attempt stays and is marked held: that Turn saves it, or the next claim
- * holds it.
- */
 export async function takePendingEventMessages(args: {
   conversationId: string;
   nowMs?: number;
@@ -2548,13 +2349,6 @@ async function removePendingMessages(
   });
 }
 
-/**
- * Mark one author's queued web messages as interrupts without a worker lease.
- * `authorIds` lists every id that names the author.
- *
- * The active Turn drains them at its next model boundary when it belongs to the
- * same author. Otherwise they start the next Turn ahead of deferred input.
- */
 export async function steerWebPendingMessages(args: {
   authorIds: readonly string[];
   conversationId: string;
@@ -2601,7 +2395,6 @@ export async function steerWebPendingMessages(args: {
   });
 }
 
-/** Mark the leased conversation as needing another queue-delivered slice. */
 export async function requestAnotherSlice(args: {
   conversationId: string;
   destination?: Destination | undefined;
@@ -2636,7 +2429,6 @@ export async function requestAnotherSlice(args: {
   });
 }
 
-/** Begin a requested turn resume under the worker's existing lease. */
 export async function beginThreadResume(args: {
   conversationId: string;
   leaseToken: string;
@@ -2669,7 +2461,6 @@ export async function beginThreadResume(args: {
   });
 }
 
-/** Release the durable execution lease without changing completion state. */
 export async function releaseThreadWork(args: {
   conversationId: string;
   leaseToken: string;
@@ -2702,7 +2493,6 @@ export async function releaseThreadWork(args: {
   });
 }
 
-/** Count one failed execution attempt and stop the conversation when retries are exhausted. */
 export async function recordThreadRetry(args: {
   beforeWorkStops?: BeforeWorkStops | undefined;
   conversationId: string;
@@ -2719,9 +2509,6 @@ export async function recordThreadRetry(args: {
     const count = (current.execution.retryCount ?? 0) + 1;
     const stopped = count >= THREAD_WORK_MAX_RETRIES;
     if (stopped) {
-      // Runs under the lock, as in `clearExpiredThreadLease`. When it
-      // throws, the work keeps its lease, so a later attempt or the
-      // heartbeat stops it.
       await args.beforeWorkStops?.(
         args.conversationId,
         current.execution.inboundMessageIds,
@@ -2748,13 +2535,11 @@ export async function recordThreadRetry(args: {
   });
 }
 
-/** Finish a leased conversation and report whether runnable work remains. */
 export async function completeThreadWork(args: {
   conversationId: string;
   leaseToken: string;
   madeProgress?: boolean;
   nowMs?: number;
-  /** Keep a raced stop runnable after a stop-aware adapter returns. */
   resumeIfStopped?: boolean;
   state: StateAdapter;
 }): Promise<"completed" | "lost_lease" | "pending"> {
@@ -2797,7 +2582,6 @@ export async function completeThreadWork(args: {
   });
 }
 
-/** Failure outcome: `lost_lease` (another owner took over), `recorded` (retry counted), or `skipped` (durable progress was made). */
 export interface AttemptFailure {
   pendingCount: number;
   deadLetteredMessages: InboundMessage[];
@@ -2805,16 +2589,6 @@ export interface AttemptFailure {
   status: "lost_lease" | "recorded" | "skipped";
 }
 
-/**
- * Record one failed execution attempt for pending messages, dead-lettering
- * the conversation when its retry budget or the legacy message delivery limit
- * is exhausted.
- *
- * Retries are counted only when the run made no durable progress: if any
- * attempted message left the mailbox, the remaining pending entries may be
- * deliberate deferrals and are left untouched. Consumed message ids stay in
- * `inboundMessageIds` so source retries remain duplicates.
- */
 export async function recordAttemptFailure(args: {
   conversationId: string;
   inboundMessageIds: string[];
@@ -2899,7 +2673,6 @@ export async function recordAttemptFailure(args: {
   });
 }
 
-/** Record a terminal failure completion for a leased conversation. */
 export async function deadLetterAttempt(args: {
   conversationId: string;
   leaseToken: string;
@@ -2931,7 +2704,6 @@ export async function deadLetterAttempt(args: {
   });
 }
 
-/** Recover an expired lease, consuming the retry budget under the mutation lock. */
 export async function clearExpiredThreadLease(args: {
   beforeWorkStops?: BeforeWorkStops | undefined;
   conversationId: string;
@@ -2950,10 +2722,6 @@ export async function clearExpiredThreadLease(args: {
     const retryCount = (current.execution.retryCount ?? 0) + 1;
     const stopped = retryCount >= THREAD_WORK_MAX_RETRIES;
     if (stopped) {
-      // A lost worker runs no failure path. This runs under the lock, so the
-      // worker cannot renew the lease and no message can reach the mailbox
-      // after it. When it throws, the lease stays expired and the next
-      // heartbeat runs it again.
       await args.beforeWorkStops?.(
         args.conversationId,
         current.execution.inboundMessageIds,
@@ -2980,7 +2748,6 @@ export async function clearExpiredThreadLease(args: {
   });
 }
 
-/** Delete one conversation mailbox and all of its index entries. */
 export async function deleteThreadState(args: {
   conversationId: string;
   state: StateAdapter;
@@ -3001,12 +2768,6 @@ export async function deleteThreadState(args: {
   });
 }
 
-/**
- * Remove a stale active index entry. This holds the mutation lock and reads
- * the record again, so it cannot remove the entry of work that a writer just
- * made runnable. A missing or invalid record can never run again: the entry
- * stays until `beforeLostPrune` ends that work.
- */
 export async function pruneActiveThread(args: {
   beforeLostPrune: () => Promise<void>;
   conversationId: string;
@@ -3026,7 +2787,6 @@ export async function pruneActiveThread(args: {
     }
     if (!current) {
       await args.beforeLostPrune();
-      // The SQL write can outlast the lock. Keep the entry if it did.
       await fenceThreadMutation(state, lock, args.conversationId);
     }
     await removeIndexEntry({
@@ -3037,7 +2797,6 @@ export async function pruneActiveThread(args: {
   });
 }
 
-/** List active conversation ids by oldest execution update first. */
 export async function listActiveThreadIds(args: {
   limit?: number;
   staleBeforeMs?: number;
@@ -3054,7 +2813,6 @@ export async function listActiveThreadIds(args: {
   return entries.map((entry) => entry.conversationId);
 }
 
-/** List retained conversations by newest visible activity first. */
 export async function listThreadsByActivity(args: {
   limit?: number;
   offset?: number;

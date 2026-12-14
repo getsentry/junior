@@ -29,7 +29,6 @@ describe("OpenAPI document", () => {
       });
       if (!route) continue;
       const path = route.path.replace(/:(\w+)/g, "{$1}");
-      // A signed-out request reaches the operation's route, not a 404.
       const served = await api.request(
         `http://localhost${route.path.replace(/:\w+/g, "x")}`,
         { method: route.method },

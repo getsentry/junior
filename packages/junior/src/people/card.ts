@@ -24,18 +24,11 @@ import {
 } from "./schema/person";
 import { normalizeEmail, verifiedActorWhere } from "./person-report";
 
-// The card finds the last Turn and the recent Conversations in the last
-// month. It reads a bounded range of the (actor Identity, time) index of the
-// metric rows.
 const RECENT_DAYS = 30;
-// Some recent Conversations can be private to the viewer, so read a few
-// more than the card lists.
 const RECENT_CANDIDATES = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CARD_TTL_MS = 60_000;
 
-// One row per Turn of a verified person since `since`, with its root
-// Conversation. Every Run has one `duration_ms` row.
 function personCardTurns(db: JuniorDatabase, email: string, since: Date) {
   return db
     .select({
@@ -113,8 +106,6 @@ async function readPersonActivity(
     )
     .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.conversationId))
     .limit(RECENT_CANDIDATES);
-  // The card names only Conversations that the viewer may read: public
-  // ones, and private ones that they take part in.
   const access = await readThreadAccessFromSql(
     db,
     recentRows.map((row) => row.conversationId),
@@ -144,7 +135,6 @@ async function readPersonActivity(
       ];
     })
     .slice(0, PERSON_CARD_RECENT_LIMIT);
-  // The newest root holds the last Turn, readable or not.
   const lastActiveAt = recentRows[0]?.lastTurnAt;
   return {
     ...(lastActiveAt
@@ -154,12 +144,6 @@ async function readPersonActivity(
   };
 }
 
-/**
- * Read the card of one person for a viewer: their object card, the code
- * changes they merged most recently, and their recent Junior activity. Each
- * viewer and person pair is cached briefly, so a reader who hovers the same
- * person again reads nothing.
- */
 export async function readPersonCard(
   app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
@@ -180,7 +164,6 @@ export async function readPersonCard(
     const [card, activity, mergedChanges] = await Promise.all([
       link ? resolvePersonLink(app, db, new URL(link)) : undefined,
       readPersonActivity(db, normalizedEmail, viewer, Date.now()),
-      // The People profile lists the same code changes to every viewer.
       readPersonMergedChanges(app, db, {
         email: normalizedEmail,
         limit: PERSON_CARD_RECENT_LIMIT,

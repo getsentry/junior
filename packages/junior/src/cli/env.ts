@@ -18,7 +18,6 @@ function hasValue(value: string | undefined): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
 
-/** Apply global development defaults after env files have been loaded. */
 export function applyJuniorDevelopmentDefaults(
   env: NodeJS.ProcessEnv,
   options: { baseUrl?: string; vercelDeployment?: boolean } = {},
@@ -31,8 +30,6 @@ export function applyJuniorDevelopmentDefaults(
   if (!hasValue(env["JUNIOR_SECRET"])) {
     env["JUNIOR_SECRET"] = JUNIOR_LOCAL_DEV_INTERNAL_SECRET;
   }
-  // Vercel builds leave NODE_ENV unset, but `junior snapshot create` runs
-  // there and must use the deployment's Redis.
   if (!hasValue(env["JUNIOR_STATE_ADAPTER"]) && !options.vercelDeployment) {
     env["JUNIOR_STATE_ADAPTER"] = "memory";
   }
@@ -86,15 +83,8 @@ function resolveCliEnvRoots(cwd: string): string[] {
   return roots;
 }
 
-/**
- * Load CLI env files from the nearest package root and workspace root so
- * `pnpm exec junior ...` sees the same credentials as local repo scripts.
- */
 export function loadCliEnvFiles(cwd: string = process.cwd()): void {
   const nodeEnv = process.env["NODE_ENV"] ?? "development";
-  // Read VERCEL_ENV and REDIS_URL before loading env files: `vercel env pull`
-  // can write both to .env.local, and local runs keep memory state. A Vercel
-  // build without REDIS_URL keeps memory state so it can still succeed.
   const vercelDeployment =
     (process.env["VERCEL_ENV"] === "production" ||
       process.env["VERCEL_ENV"] === "preview") &&

@@ -51,9 +51,6 @@ async function upsertUser(
   },
   existing: UserByEmail,
 ): Promise<string> {
-  // The upsert locks the User row until the caller's transaction commits. A
-  // long transaction, such as a fork copy, would then block every other write
-  // for this User, such as GitHub webhooks. Skip it when it changes nothing.
   if (existing && (existing.displayName !== null || !args.displayName)) {
     return existing.id;
   }
@@ -115,8 +112,6 @@ async function upsertIdentityRecord(
   const email = emailNormalized
     ? identity.email?.trim() || emailNormalized
     : undefined;
-  // The User of a verified email is most often the one to link, so read it
-  // beside the Identity. The Identity's own verified email wins below.
   const guessedEmail =
     identity.kind === "user" && identity.emailVerified
       ? emailNormalized
@@ -204,7 +199,6 @@ async function upsertIdentityRecord(
         email: sql`case when ${juniorIdentities.emailVerified} then coalesce(${juniorIdentities.email}, excluded.email) when excluded.email_verified then excluded.email else coalesce(${juniorIdentities.email}, excluded.email) end`,
         emailNormalized: sql`case when ${juniorIdentities.emailVerified} then coalesce(${juniorIdentities.emailNormalized}, excluded.email_normalized) when excluded.email_verified then excluded.email_normalized else coalesce(${juniorIdentities.emailNormalized}, excluded.email_normalized) end`,
         emailVerified: sql`${juniorIdentities.emailVerified} OR excluded.email_verified`,
-        // The provider's latest photo wins. Without one, keep the saved photo.
         avatarUrl:
           identity.avatarUrl === undefined
             ? sql`${juniorIdentities.avatarUrl}`
@@ -232,8 +226,6 @@ async function upsertIdentityRecord(
     throw new Error("Identity upsert returned no row");
   }
   const previousUserId = existing?.userId;
-  // Person lookups match these columns. Most writes, such as the actor of
-  // each message, change none of them, so they keep the linked handles.
   const lookupChanged =
     !existing ||
     existing.userId !== row.userId ||
@@ -246,9 +238,6 @@ async function upsertIdentityRecord(
       : undefined,
     lookupChanged ? clearCachedLinkedHandles(app) : undefined,
   ]);
-  // Check every write that may have set the User, not only a known existing
-  // row: a concurrent first write can create the Identity and its roots
-  // between the read above and this upsert.
   if (!existing?.userId && row.userId && identity.kind === "user") {
     await Promise.all([
       clearCachedIdentityUser(app, row.id),
@@ -264,7 +253,6 @@ async function upsertIdentityRecord(
   };
 }
 
-/** Read the saved timezone for one user. */
 export async function readUserTimezone(
   db: JuniorDatabase,
   userId: string,
@@ -277,7 +265,6 @@ export async function readUserTimezone(
   return rows[0]?.timezone ?? undefined;
 }
 
-/** Save the IANA timezone for one user. */
 export async function saveUserTimezone(
   db: JuniorDatabase,
   userId: string,
@@ -295,7 +282,6 @@ export async function saveUserTimezone(
     );
 }
 
-/** Return the Slack user most recently linked to a Junior user. */
 export async function linkedSlackUser(
   db: JuniorDatabase,
   userId: string,
@@ -321,7 +307,6 @@ export async function linkedSlackUser(
     : undefined;
 }
 
-/** Persist one provider identity observation and link verified emails to users. */
 export async function upsertIdentity(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
@@ -331,11 +316,6 @@ export async function upsertIdentity(
   return await upsertIdentityRecord(app, executor, identity, undefined, nowMs);
 }
 
-/**
- * Persist one provider identity after a trusted account-linking flow.
- * Callers must use provider-verified account data, such as GitHub's authenticated
- * user response, never identity claims inferred from content such as Git commits.
- */
 export async function upsertLinkedIdentity(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
@@ -346,10 +326,6 @@ export async function upsertLinkedIdentity(
   return await upsertIdentityRecord(app, executor, identity, userId, nowMs);
 }
 
-/**
- * Find the one user whose primary email is in a provider-verified email list.
- * Return undefined when no user or more than one user matches.
- */
 export async function findUserByVerifiedEmails(
   executor: JuniorSqlDatabase,
   emails: readonly string[],
@@ -373,7 +349,6 @@ export async function findUserByVerifiedEmails(
 
 const linkedSlackIdentity = alias(juniorIdentities, "linked_slack_identity");
 
-/** One Slack user in the bot workspace and the User behind it. */
 export interface LinkedSlackUser {
   slackUserId: string;
   user: { displayName?: string; email: string; id: string };
@@ -406,14 +381,6 @@ function singleLinkedSlackUser(
   };
 }
 
-/**
- * Find the one Slack user in a workspace who is linked to an exact provider
- * Identity, and the User behind both.
- *
- * Only the provider account id from an account-linking flow matches. Handles,
- * emails, and display names never match. Return undefined when no Slack user
- * or more than one Slack user matches.
- */
 export async function findLinkedSlackUser(
   executor: JuniorSqlDatabase,
   args: { provider: string; providerSubjectId: string; slackTeamId: string },
@@ -422,7 +389,6 @@ export async function findLinkedSlackUser(
     .db()
     .select(linkedSlackUserColumns)
     .from(juniorIdentities)
-    // The join needs a user on both sides, so unlinked identities drop out.
     .innerJoin(
       linkedSlackIdentity,
       and(
@@ -445,12 +411,6 @@ export async function findLinkedSlackUser(
   return singleLinkedSlackUser(rows);
 }
 
-/**
- * Find the one Slack user in a workspace whose User has this primary email.
- *
- * The caller must have verified that the person sent from this address.
- * Return undefined when no Slack user or more than one Slack user matches.
- */
 export async function findSlackUserByPrimaryEmail(
   executor: JuniorSqlDatabase,
   args: { normalizedEmail: string; slackTeamId: string },
@@ -475,7 +435,6 @@ export async function findSlackUserByPrimaryEmail(
   return singleLinkedSlackUser(rows);
 }
 
-/** Remove one exact provider identity owned by a workspace Slack user. */
 export async function deleteProviderIdentityForSlackUser(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
@@ -508,7 +467,6 @@ export async function deleteProviderIdentityForSlackUser(
   );
 }
 
-/** Remove one exact provider identity owned by a user. */
 export async function deleteProviderIdentityForUser(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
@@ -533,11 +491,6 @@ export async function deleteProviderIdentityForUser(
   ]);
 }
 
-/**
- * Save one Google sign-in. Link the Google identity to the user of its
- * verified email, and set its sign-in time. Return the previous sign-in
- * time, if any.
- */
 export async function recordGoogleSignIn(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
@@ -559,7 +512,6 @@ export async function recordGoogleSignIn(
       email: account.email,
       emailVerified: true,
       displayName: account.displayName,
-      // Each sign-in has the current photo, so a missing photo clears it.
       avatarUrl: account.avatarUrl ?? null,
     },
     nowMs,

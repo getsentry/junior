@@ -48,7 +48,6 @@ function apiWithViewer(
   return app;
 }
 
-/** Record a Slack conversation with one large file that is not stored yet. */
 async function recordPendingSlackFile(
   slackFileId: string,
   visibility: "private" | "public" = "public",
@@ -159,15 +158,12 @@ describe("conversation attachment API", () => {
     expect(whole.headers.get("content-disposition")).toMatch(/^inline;/);
     expect(await whole.text()).toBe("0123456789");
 
-    // A same-window download link needs `attachment`, or some browsers
-    // replace the page with the video.
     const saved = await app.request(
       `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`,
     );
     expect(saved.status).toBe(200);
     expect(saved.headers.get("content-disposition")).toMatch(/^attachment;/);
 
-    // Safari probes with `bytes=0-1` before it plays a video.
     for (const [range, body, contentRange] of [
       ["bytes=0-1", "01", "bytes 0-1/10"],
       ["bytes=4-", "456789", "bytes 4-9/10"],
@@ -203,7 +199,6 @@ describe("conversation attachment API", () => {
     expect(emptySuffix.status).toBe(416);
     expect(emptySuffix.headers.get("content-range")).toBe("bytes */0");
 
-    // HTTP lets a server ignore a range header it does not support.
     for (const range of ["bytes=0-1,4-5", "bytes=5-2", "items=0-1"]) {
       const ignored = await read(range);
       expect(ignored.status).toBe(200);
@@ -400,8 +395,6 @@ describe("conversation attachment API", () => {
     ]);
     expect(getCapturedSlackApiCalls("files.info")).toEqual([]);
 
-    // A tool stores the file. A poll from the earlier read gets the latest
-    // page again, now without the pending flag.
     const attachment = await readLiveAttachment({
       attachmentId: stored.id,
       conversationId,
@@ -452,8 +445,6 @@ describe("conversation attachment API", () => {
     const api = apiWithViewer("viewer@example.com", storage);
     const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`;
 
-    // HEAD asks Slack about the file but downloads nothing. The dashboard
-    // uses it to learn why a download failed.
     const check = await api.request(path, { method: "HEAD" });
     expect(check.status).toBe(200);
     expect(getCapturedSlackFileDownloadCalls()).toEqual([]);
@@ -547,8 +538,6 @@ describe("conversation attachment API", () => {
     const api = apiWithViewer("viewer@example.com", here.storage);
     const base = `http://localhost/api/threads/${encodeURIComponent(here.conversationId)}/attachments`;
 
-    // A row id from another conversation, a raw Slack file id, and an
-    // unknown id all miss the conversation-scoped lookup.
     for (const attachmentId of [
       elsewhere.stored.id,
       "FELSEWHERE",

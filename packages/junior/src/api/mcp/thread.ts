@@ -1,4 +1,3 @@
-/** Own the MCP view of one Thread, shared by the Thread tools. */
 import * as z from "zod";
 import { threadReportStatusSchema } from "@/threads/schema/status";
 import {
@@ -23,7 +22,6 @@ import { readThreadPendingMessages } from "@/threads/pending-messages";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 
-/** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpThreadSchema = z
   .object({
     threadId: z.string(),
@@ -73,7 +71,6 @@ export const mcpThreadSchema = z
 
 type McpThread = z.output<typeof mcpThreadSchema>;
 
-/** Map a Conversation summary to its MCP view. */
 export function mcpThread(
   app: Pick<AppContext, "config">,
   summary: ThreadSummaryReport,
@@ -98,7 +95,6 @@ export function mcpThread(
   };
 }
 
-/** The outside work that one Conversation links to, such as pull requests. */
 export const mcpLinkedWorkSchema = z
   .array(
     z
@@ -122,11 +118,6 @@ export const mcpLinkedWorkSchema = z
   )
   .describe("Outside work that the thread created or changed, newest first.");
 
-/**
- * Map the Annotations of a Conversation detail to its linked work. An
- * Annotation without a link is left out. A link saved without an object type
- * takes the type of its sidebar Annotation, as the dashboard does.
- */
 export function mcpLinkedWork(
   detail: Pick<ThreadDetailReport, "annotations" | "sidebarAnnotations">,
 ): z.output<typeof mcpLinkedWorkSchema> {
@@ -157,7 +148,6 @@ export function mcpLinkedWork(
   });
 }
 
-/** Thread id param shared by the Thread tools. */
 export const mcpThreadIdSchema = z
   .string()
   .min(1)
@@ -187,13 +177,8 @@ function mcpAttachments(
     : undefined;
 }
 
-/** The people who wrote in one Conversation, by Identity id. */
 export type McpAuthors = Readonly<Record<string, ActorIdentity>>;
 
-// The name and photo of the person who wrote one Message. As in the
-// dashboard transcript, the participant behind the Identity comes first,
-// then the author that the Message stored. The photo path moves to the MCP
-// edge, which accepts the MCP bearer token.
 function mcpAuthor(
   message: { actorIdentity?: ActorIdentity; actorIdentityId?: string },
   authors: McpAuthors,
@@ -222,7 +207,6 @@ const mcpAuthorAvatarUrlSchema = z
     "Path of the author's profile photo on this server. GET it with the same bearer token.",
   );
 
-/** MCP view of one user or assistant Message. */
 export const mcpMessageSchema = z
   .object({
     seq: z
@@ -257,13 +241,8 @@ export const mcpMessageSchema = z
   })
   .strict();
 
-/** One user or assistant Message in an MCP result. */
 export type McpMessage = z.output<typeof mcpMessageSchema>;
 
-/**
- * Keep the user and assistant Messages of a report event page, in order.
- * System Messages and Messages with no text, attachment, or card are left out.
- */
 export function mcpMessages(
   events: readonly ThreadReportEvent[],
   authors: McpAuthors,
@@ -294,14 +273,12 @@ export function mcpMessages(
   });
 }
 
-/** Message text param shared by the tools that send a message. */
 export const mcpMessageTextSchema = z
   .string()
   .trim()
   .max(32_000)
   .describe("Message text. It can be empty when the message attaches files.");
 
-/** Upload ids param shared by the tools that send a message. */
 export const mcpUploadIdsSchema = z
   .array(z.string().min(1).max(64))
   .max(MAX_INPUT_ATTACHMENTS)
@@ -309,7 +286,6 @@ export const mcpUploadIdsSchema = z
     "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
   );
 
-/** Return why a send cannot form one Message, or nothing when it can. */
 export function mcpSendInputError(input: {
   idempotencyKey?: string;
   message: string;
@@ -318,16 +294,11 @@ export function mcpSendInputError(input: {
   if (!input.uploadIds?.length) {
     return input.message ? undefined : "Add a message or a file.";
   }
-  // Uploads belong to one Message key, so a new random key cannot use them.
   return input.idempotencyKey
     ? undefined
     : "Pass the `idempotencyKey` that reserved the uploads.";
 }
 
-/**
- * Idempotency key param shared by the tools that send a message. A retry
- * with the same key sends nothing new.
- */
 export const mcpIdempotencyKeySchema = z
   .string()
   .trim()
@@ -338,10 +309,6 @@ export const mcpIdempotencyKeySchema = z
     "Reuse the same key to retry without sending the message twice. Omit it to send a new message.",
   );
 
-/**
- * MCP view of one accepted user Message that no Turn has read yet. It is not
- * in the transcript, so it has no `seq`.
- */
 const mcpPendingMessageSchema = z
   .object({
     messageId: z.string(),
@@ -356,14 +323,12 @@ const mcpPendingMessageSchema = z
   })
   .strict();
 
-/** Pending Messages field shared by `getThread` and the send tools. */
 export const mcpPendingMessagesSchema = z
   .array(mcpPendingMessageSchema)
   .describe(
     "Accepted messages that no turn has read yet, oldest first. A message leaves this list when a turn reads it.",
   );
 
-/** Authorization that a parked Turn waits for. */
 export const mcpAuthorizationSchema = z
   .object({
     label: z.string(),
@@ -379,10 +344,6 @@ type McpPendingWork = {
   authorization?: z.output<typeof mcpAuthorizationSchema>;
 };
 
-/**
- * Read the Messages that wait for a Turn and the authorization that a parked
- * Turn waits for. The caller must check that `user` is a participant.
- */
 export async function readMcpPendingWork(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
@@ -423,11 +384,6 @@ export async function readMcpPendingWork(
   };
 }
 
-/**
- * Read pending work for a send result. The message already landed, so a
- * failed read drops these optional fields instead of turning the accepted
- * send into a tool error that a client may retry.
- */
 export async function readMcpPendingWorkAfterSend(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
@@ -443,14 +399,12 @@ export async function readMcpPendingWorkAfterSend(
   }
 }
 
-/** `cursor` result field shared by getConversation and the send tools. */
 export const mcpCursorSchema = z
   .string()
   .describe(
     "Pass as `after` to getThread to read the messages that come after this point.",
   );
 
-/** Result of a tool that sends a message. */
 export const mcpAcceptedMessageSchema = {
   threadId: z.string(),
   messageId: z

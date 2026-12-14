@@ -25,8 +25,6 @@ const cleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
   await harness.close();
-  // Each install restores the skills that it replaced, so undo the last
-  // install first.
   for (const cleanup of cleanups.splice(0).reverse()) {
     await cleanup();
   }
@@ -44,7 +42,6 @@ const DEPLOY_CHECKLIST = {
   disableModelInvocation: true,
 };
 
-/** Install `skills` and return the test app that reads them. */
 async function useSkills(skills: Parameters<typeof installTestSkills>[1]) {
   const installed = await installTestSkills(testApp(), skills);
   cleanups.push(installed.remove);
@@ -62,7 +59,6 @@ function reply(text: string): AssistantMessage {
   return createAssistantMessage({ type: "text", text });
 }
 
-/** Runs one Turn whose model loads `skillName`, then answers. */
 async function runLoadSkillTurn(text: string, skillName: string, id: string) {
   await setModelReplies([loadSkillCall(skillName, id), reply("Done.")]);
   const { turnId } = await harness.send({ text });
@@ -76,7 +72,6 @@ async function runLoadSkillTurn(text: string, skillName: string, id: string) {
   );
 }
 
-/** The capability sections of each stored system message, oldest first. */
 async function storedSections() {
   return (await harness.history()).flatMap((message) =>
     message.role === "system" ? [message.sections ?? {}] : [],
@@ -121,8 +116,6 @@ describe("the skills of a core Turn", () => {
     const app = await useSkills([
       {
         ...RELEASE_NOTES,
-        // `systemTime` is direct. `addReaction` is disabled: this Turn has
-        // no Slack message to react to. `notATool` is no tool of this Turn.
         tools: [
           "listAutomationRuns",
           "systemTime",
@@ -142,7 +135,6 @@ describe("the skills of a core Turn", () => {
       "call-1",
     );
 
-    // An array in `toMatchObject` matches only at the same length.
     expect(result).toMatchObject({
       toolName: "loadSkill",
       isError: false,
@@ -258,14 +250,11 @@ describe("the skills of a core Turn", () => {
     expect(unchanged).toHaveLength(1);
     expect(unchanged[0]?.["available-skills"]).toContain("- release-notes: ");
 
-    // A deploy adds a skill.
     await writeTestSkill(app.config.skills.dirs[0]!, {
       name: "triage",
-      // A YAML block scalar: the description has line breaks.
       description: "|\n  Triage an issue.\n  Use it for new bugs.",
       body: "Triage it.",
     });
-    // A deploy starts a new instance, which has discovered no skills yet.
     delete app.skillDiscovery.entry;
     const triage = await runLoadSkillTurn(
       "Triage this issue.",

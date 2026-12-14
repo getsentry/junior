@@ -1,8 +1,3 @@
-// When a sandbox call of a core Turn returns main's `auth_required` signal,
-// the host decides from the Turn requester what the Turn does. A person in a
-// Conversation that waits for sign-in gets main's private link, and the Turn
-// waits on `auth:<kind>:<provider>` with no end, as main's does. Any other
-// requester, such as a dispatch or a child agent, gets main's failed result.
 import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
@@ -47,11 +42,6 @@ import {
   type TurnContextDeps,
 } from "./turn-context";
 
-/**
- * The wait reason of a sign-in by one credential user. It names no Turn, so
- * that person's newer Turn on the same provider waits on the same reason, and
- * another person's sign-in waits on its own.
- */
 export function signInWaitReason(
   kind: AuthorizationKind,
   provider: string,
@@ -60,23 +50,17 @@ export function signInWaitReason(
   return `${AUTH_WAIT_REASON_PREFIX}${kind}:${provider}:${userId}`;
 }
 
-/** Who a sign-in link goes to, when the Turn can wait for it. */
 export type SignInWaiter = {
   userId: string;
   actor: UserActor;
   source: Extract<Source, { kind: "slack" | "web" }>;
 };
 
-/**
- * Main's rule for a Turn that can wait for a sign-in: a person's Turn, with
- * their credentials, where `waitsForSignIn` allows it.
- */
 export async function signInWaiter(
   { requester, credentialContext }: TurnRequester,
   waitsForSignIn: () => Promise<boolean>,
 ): Promise<SignInWaiter | undefined> {
   const { actor } = requester.payload;
-  // The link goes to the user whose credentials the Turn acts with.
   const userId = credentialUserSubjectId(credentialContext);
   if (
     userId === undefined ||
@@ -89,12 +73,6 @@ export async function signInWaiter(
   return { userId, actor, source: requester.source };
 }
 
-/**
- * Posts main's thread notice and gives the result of a call that waits for
- * the person's sign-in: it waits on `reason` with no end. A
- * message that wakes the Turn joins it, so the result tells the model to keep
- * the request open until the sign-in, as main's supersede does.
- */
 export async function signInWaitResult(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
@@ -121,12 +99,10 @@ export async function signInWaitResult(
   };
 }
 
-/** The kind and provider of a sign-in wait reason, else undefined. */
 export function parseAuthWaitReason(
   reason: string,
 ): { kind: AuthorizationKind; provider: string } | undefined {
   if (!reason.startsWith(AUTH_WAIT_REASON_PREFIX)) return undefined;
-  // Provider names have no `:`; the user id after them may.
   const [kind, provider, ...userId] = reason
     .slice(AUTH_WAIT_REASON_PREFIX.length)
     .split(":");
@@ -136,10 +112,6 @@ export function parseAuthWaitReason(
     : undefined;
 }
 
-/**
- * Wraps `tool`: when its result has an `auth_required` signal, the gate
- * gives the result instead.
- */
 export function withAuthGate(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
@@ -162,9 +134,6 @@ export function withAuthGate(
       const waiter = await signInWaiter(turnRequester, () =>
         waitsForSignIn(deps, turn.conversationId),
       );
-      // Main turns interactive auth off for a Turn that cannot wait and for a
-      // bot author, so the sign-in fails with main's text. With no credential
-      // user, main names the signal's provider before its OAuth app check.
       if (
         !waiter &&
         !credentialUserSubjectId(turnRequester.credentialContext)
@@ -204,9 +173,6 @@ export function withAuthGate(
   };
 }
 
-// Main's thread notice of a Turn that waits for sign-in. As main's, it goes
-// only to the Turn's Slack thread through the reply sender, it is not stored,
-// and a failed post leaves the wait as it is.
 async function postAuthPauseNotice(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
@@ -243,8 +209,6 @@ function failed(result: ToolResult, text: string): ToolResult {
   };
 }
 
-// Main's rule: a Turn waits for a sign-in only when its Conversation kind
-// lets a person's Turn wait. A child agent's Turn never does.
 async function waitsForSignIn(
   { executor }: TurnContextDeps,
   conversationId: string,
@@ -266,11 +230,6 @@ async function waitsForSignIn(
 
 type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
-/**
- * Sends the person a private sign-in link, or keeps the one that this Turn
- * sent within main's reuse window, and records the request. Gives whether
- * it kept the link, or the text of why no private link could go out.
- */
 async function sendLink(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
@@ -332,8 +291,6 @@ async function sendLink(
   return { reused };
 }
 
-// The expiry of the newest link of this request, when main's reuse window
-// still covers it.
 async function reusableLinkExpiry(
   { app, executor }: TurnContextDeps,
   turn: ClaimedTurn,
@@ -354,7 +311,6 @@ async function reusableLinkExpiry(
         : [],
     )
     .at(-1);
-  // The link of a completed request was used, and its state is gone.
   const used = completions.some(
     ({ data, createdAtMs }) =>
       data.type === "authorization_completed" &&

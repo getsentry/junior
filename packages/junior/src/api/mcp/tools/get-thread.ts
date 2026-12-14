@@ -27,20 +27,11 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-// The newest report events to search for the last Reply. A long tool run
-// can push the Reply out of this window. Then `listConversationMessages`
-// still finds it.
 const RECENT_EVENT_LIMIT = 100;
 
-// Report events read after `after`. Tool calls share this budget.
 const AFTER_EVENT_SCAN_LIMIT = 200;
-// Messages returned after `after`. Long replies can be large.
 const AFTER_MESSAGE_LIMIT = 20;
 
-/**
- * Read the Messages after a transcript position and the position to continue
- * from. The cursor stops at the last returned Message when more are left.
- */
 async function readMessagesAfter(
   app: Pick<
     AppContext,
@@ -50,7 +41,6 @@ async function readMessagesAfter(
   afterSeq: number,
   authors: McpAuthors,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {
-  // Participants can see private content.
   const page = await readThreadEventPageAfter(app, {
     afterSeq,
     canExposePayload: true,
@@ -67,11 +57,6 @@ async function readMessagesAfter(
   };
 }
 
-/**
- * Pick the latest reasoning of the running Turn, as the dashboard's live
- * step does. It stops at the newest Message or Turn start, so a reasoning
- * step that a Message or an earlier Turn closed does not show.
- */
 function latestTurnReasoning(
   events: readonly ThreadReportEvent[],
 ): string | undefined {
@@ -96,10 +81,6 @@ function latestTurnReasoning(
   return undefined;
 }
 
-/**
- * Register `getThread`. It returns metadata, the summary, and the last
- * Reply or the Messages after a cursor, not the whole transcript.
- */
 export function registerGetThreadTool(
   server: McpServer,
   { app, user }: McpToolContext,
@@ -179,8 +160,6 @@ export function registerGetThreadTool(
           })
         : undefined;
       if (!detail) return mcpToolError("Thread not found.");
-      // Read the Messages after the status. A client that sees a finished
-      // status then also gets every Message that the Turn wrote.
       const newer =
         afterSeq === undefined
           ? undefined

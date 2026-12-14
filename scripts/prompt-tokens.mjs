@@ -5,22 +5,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-/**
- * Report the always-on prompt: the system prompt and tool definitions that
- * the first model request of every Turn sends. Tokens are estimates from
- * characters, with the rule in `packages/junior/src/chat/services/token-estimate.ts`.
- *
- * It runs one local Turn of the example app with a fake AI Gateway, so it
- * needs the local Postgres (`docker compose up -d postgres`):
- *
- *   pnpm prompt-tokens                         # print the report
- *   pnpm prompt-tokens --out stats.json        # also keep the stats
- *   pnpm prompt-tokens --base main-stats.json  # compare with other stats
- *
- * CI publishes the total as the `prompt tokens` commit status, which links
- * to the report. See `scripts/prompt-tokens-check.mjs`.
- */
-
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -28,9 +12,7 @@ const REPO_ROOT = path.resolve(
 const EXAMPLE_ROOT = path.join(REPO_ROOT, "apps", "example");
 const JUNIOR_ROOT = path.join(REPO_ROOT, "packages", "junior");
 const STATS_VERSION = 1;
-// The compose Postgres. CI sets DATABASE_URL to its service.
 const LOCAL_DATABASE_URL = "postgresql://junior:junior@127.0.0.1:54322/junior";
-// The Turn reads no secret, but config needs a key and a secret.
 const MEASURE_ENCRYPTION_KEYS =
   "measure:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
 
@@ -57,7 +39,6 @@ function signed(value) {
   return value > 0 ? `+${number.format(value)}` : number.format(value);
 }
 
-// A table cell for a change. An unchanged row leaves it empty.
 function change(value) {
   return value === 0 ? "" : signed(value);
 }
@@ -66,7 +47,6 @@ function percent(part, whole) {
   return whole === 0 ? "0%" : `${((part / whole) * 100).toFixed(1)}%`;
 }
 
-/** Throw unless the value has the shape that `measure-prompt-tokens.ts` writes. */
 export function assertPromptTokenStats(stats) {
   const lists = ["sections", "tools", "skills"];
   if (
@@ -86,8 +66,6 @@ export function assertPromptTokenStats(stats) {
   return stats;
 }
 
-// The top-level parts, in prompt order: one per system prompt group, then
-// the tool definitions.
 function parts(stats) {
   const groups = new Map();
   for (const section of stats.sections) {
@@ -102,7 +80,6 @@ function parts(stats) {
   ];
 }
 
-/** The always-on token total of the stats. */
 export function promptTokenTotal(stats) {
   return sum(stats.sections) + sum(stats.tools);
 }
@@ -111,7 +88,6 @@ function byName(items) {
   return new Map(items.map((item) => [item.name, item.tokens]));
 }
 
-// Rows of items whose tokens differ from the base, largest change first.
 function changedItems(kind, items, baseItems) {
   const current = byName(items);
   const base = byName(baseItems);
@@ -154,7 +130,6 @@ function details(summary, body) {
   return `<details>\n<summary>${summary}</summary>\n\n${body}\n\n</details>`;
 }
 
-/** One-line result, such as `27,950 tokens (+120 vs 1a2b3c4)`. */
 export function promptTokensTitle(stats, base, baseLabel = "base") {
   const total = promptTokenTotal(stats);
   const title = `${number.format(total)} tokens`;
@@ -162,10 +137,6 @@ export function promptTokensTitle(stats, base, baseLabel = "base") {
   return `${title} (${signed(total - promptTokenTotal(base))} vs ${baseLabel})`;
 }
 
-/**
- * Render the Markdown report of the stats. With base stats, it adds the
- * change of each part and the items that changed.
- */
 export function renderPromptTokensReport(stats, base, baseLabel = "base") {
   const total = promptTokenTotal(stats);
   const lines = [`## Always-on prompt: ${number.format(total)} tokens`, ""];
@@ -254,8 +225,6 @@ function readStats(file) {
   return assertPromptTokenStats(JSON.parse(fs.readFileSync(file, "utf8")));
 }
 
-// Run the measurement Turn in the example app with a fixed env, so local
-// runs and CI measure the same prompt.
 function measure(outputPath) {
   const result = spawnSync(
     process.execPath,
@@ -277,13 +246,9 @@ function measure(outputPath) {
         JUNIOR_STATE_ADAPTER: "memory",
         NODE_ENV: "development",
         TSX_TSCONFIG_PATH: path.join(JUNIOR_ROOT, "tsconfig.json"),
-        // Load the app's plugins through tsx, so they share Junior's source
-        // modules instead of loading the built package beside them.
         JITI_TRY_NATIVE: "true",
       },
       encoding: "utf8",
-      // The Turn logs errors for the side model calls that the fake fails.
-      // Show its output only when the measurement fails.
       stdio: ["ignore", "pipe", "pipe"],
     },
   );

@@ -1,5 +1,3 @@
-// Parity cases for dashboard messages sent while a Turn runs, run on both
-// Turn engines.
 import { describe, expect, it } from "vitest";
 import { acceptedThreadMessageSchema } from "@/api/schema";
 import { cancelThreadPendingMessagesResponseSchema } from "@/threads/schema/pending-messages";
@@ -28,7 +26,6 @@ async function post(
   return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-// The viewer joins the public root, as the dashboard's Join does.
 async function joinAs(
   fixture: Fixture,
   conversationId: string,
@@ -41,7 +38,6 @@ async function joinAs(
   );
 }
 
-/** The text parts of one prompt message. */
 const inputParts = ({ content }: AgentPrompt["messages"][number]) =>
   typeof content === "string"
     ? [content]
@@ -49,7 +45,6 @@ const inputParts = ({ content }: AgentPrompt["messages"][number]) =>
         typeof part["text"] === "string" ? [part["text"]] : [],
       );
 
-/** The Conversation's visible messages and Turn rows, in order. */
 async function transcript(fixture: Fixture, conversationId: string) {
   return (await fixture.events(conversationId)).flatMap((event) => {
     if (event.type === "message") {
@@ -184,12 +179,8 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(3);
-        // The first Turn never reads Bob's message, and his Turn sees its
-        // answer.
         expect(JSON.stringify(prompts.slice(0, 2))).not.toContain("WEB-BOB");
         expect(JSON.stringify(prompts[2])).toContain("FIRST-DONE");
-        // Bob's Turn starts after the first Turn's reply and end, so his
-        // message comes after them.
         expect(await transcript(fixture, conversationId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
@@ -224,7 +215,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(3);
-        // As main's web batch, one user message has a part for each.
         expect(inputParts(prompts[2]!.messages.at(-1)!)).toEqual([
           expect.stringContaining("WEB-BOB-1"),
           expect.stringContaining("WEB-BOB-2"),

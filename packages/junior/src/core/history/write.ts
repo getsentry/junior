@@ -1,7 +1,3 @@
-// Core's writes to the Conversation history: agent history items and History
-// replacements, stored with no host side effect. The host's ingress creates
-// the Conversation row before it schedules an input, and every event row
-// references that row.
 import {
   historyReplacementSchema,
   type AgentHistoryItem,
@@ -18,10 +14,6 @@ import {
 import { markSearchableEvents } from "@/thread-events/search-watermark";
 import type { JuniorSqlDatabase } from "@/db/db";
 
-/**
- * An event that is not agent history, which core stores in the commit of a
- * step's messages, such as a host event of the prompt or a step fact.
- */
 export type HostEvent = {
   type: string;
   schemaVersion: number;
@@ -30,18 +22,12 @@ export type HostEvent = {
   createdAtMs: number;
 };
 
-/** One agent history item to store, with its idempotency key and time. */
 export type NewAgentHistoryItem = {
   item: AgentHistoryItem;
   idempotencyKey: string;
   createdAtMs: number;
 };
 
-/**
- * Appends the agent history items that one Turn writes, in order, at the
- * current History version. Skips an item whose idempotency key is already
- * stored. Call it under `withThreadEventLock`.
- */
 export async function appendAgentHistory(
   executor: JuniorSqlDatabase,
   conversationId: string,
@@ -69,11 +55,6 @@ export async function appendAgentHistory(
   });
 }
 
-/**
- * Appends the host events that one Turn stores with its prompt, in order, at
- * the current History version. Skips an event whose idempotency key is
- * already stored. Call it under `withThreadEventLock`.
- */
 export async function appendHostEvents(
   executor: JuniorSqlDatabase,
   conversationId: string,
@@ -90,11 +71,6 @@ export async function appendHostEvents(
   );
 }
 
-/**
- * Appends a Turn's agent history items, then the host events of its prompt,
- * as one write. Every commit that stores a prompt uses it, so the events go
- * wherever the prompt goes. Call it under `withThreadEventLock`.
- */
 export async function appendTurnHistory(
   executor: JuniorSqlDatabase,
   conversationId: string,
@@ -106,11 +82,6 @@ export async function appendTurnHistory(
   await appendHostEvents(executor, conversationId, turnId, events);
 }
 
-/**
- * Stores a History replacement that one Turn writes, as the first event of
- * the version after `cursor`'s. Call it under `withThreadEventLock`,
- * with the cursor read under the same lock.
- */
 export async function replaceAgentHistory(
   executor: JuniorSqlDatabase,
   conversationId: string,

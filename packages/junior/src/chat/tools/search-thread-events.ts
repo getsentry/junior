@@ -175,11 +175,9 @@ export const searchThreadEventsToolDefinition = zodToolDefinition({
   outputSchema: searchThreadEventsOutputSchema,
 });
 
-/** Create a deferred tool that searches one conversation's durable event log. */
 export function createSearchThreadEventsTool(
   context: ToolRuntimeContext,
   options: {
-    /** Embeds a query to also match events by meaning. */
     embedder?: PluginEmbedder;
   } = {},
 ) {
@@ -251,14 +249,10 @@ export function createSearchThreadEventsTool(
   });
 }
 
-// Stored agent messages carry thinking signatures, usage, and provider fields
-// that cost tokens and tell the model nothing. Events with text show it, their
-// tool calls, and the fields that link them, and nothing else.
 function projectEvent(
   event: ThreadEvent,
   options: {
     omitPayload?: boolean;
-    /** Set when the event is not in the current conversation. */
     otherConversationId?: string | undefined;
   },
 ) {
@@ -293,8 +287,6 @@ function projectEvent(
 
   const text = threadEventText(data, { writtenOnly: true }) ?? "";
   const toolCalls = threadEventToolCalls(data);
-  // An offset is valid only when this text is the text that
-  // readConversationEvent reads.
   const readText = (offset: number) =>
     readThreadEventCall(event.seq, options.otherConversationId, {
       ...(text === fullText ? { offset } : undefined),
@@ -323,7 +315,6 @@ function identityField(key: "tool_call_id" | "tool_name", value: unknown) {
     : undefined;
 }
 
-/** The readConversationEvent call that reads the rest of a cut event. */
 function readThreadEventCall(
   seq: number,
   conversationId: string | undefined,
@@ -336,7 +327,6 @@ function readThreadEventCall(
   })})`;
 }
 
-/** Cut text at `max` chars and end it with how much is left and where. */
 function cutText(
   text: string,
   max: number,
@@ -346,7 +336,6 @@ function cutText(
   return `${text.slice(0, max)}…[+${(text.length - max).toLocaleString("en-US")} chars: ${readRest(max)}]`;
 }
 
-/** Cut every long string in JSON arguments, keeping their shape. */
 function cutArguments(
   args: Record<string, unknown>,
   readCall: () => string,

@@ -10,8 +10,6 @@ import { readThreadAccessFromSql } from "./access";
 import { readThreadEventPage } from "./event-page";
 
 const EVENT_PAGE_SIZE = 250;
-// The model keeps only the newest rows that fit its input, so rows older
-// than this would be read and then dropped.
 const MAX_EVENTS = 1_000;
 
 async function readUnreadEvents(
@@ -45,11 +43,6 @@ async function readUnreadEvents(
   return { events: pages.flat(), omittedEarlierRows: false };
 }
 
-/**
- * Summarize what happened in one Conversation after the viewer's read
- * position. It runs only on request, because each reader stops at a different
- * place and nothing is stored to share.
- */
 export async function catchUpOnThread(
   app: Pick<
     AppContext,
@@ -90,7 +83,6 @@ export async function catchUpOnThread(
   return await generateCatchUp(app, {
     completeText,
     conversationId,
-    // The Conversation pays for its catch-up.
     cost: { conversationId },
     entries,
     modelId,

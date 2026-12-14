@@ -29,7 +29,6 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Set the stored status of Conversations, as the events that set it do. */
 async function setStatus(
   conversationIds: string[],
   status: StoredThreadStatus,
@@ -60,7 +59,6 @@ describe("conversation tree roll-up", () => {
       treeState: "done",
       watching: false,
     });
-    // A child's stop is not the tree's: only the top shows `stopped`.
     await setStatus([a], "stopped");
     await expect(fixture.tree(rootId)).resolves.toMatchObject({
       treeState: "done",
@@ -82,7 +80,6 @@ describe("conversation tree roll-up", () => {
         treeState: expected,
       });
     }
-    // The root's own status covers only its own work.
     await expect(fixture.status(rootId)).resolves.toBe("done");
   });
 
@@ -129,7 +126,6 @@ describe("conversation tree roll-up", () => {
       treeState: "needs_input",
       watching: false,
     });
-    // The sibling's own spawned Turn still waits in the queue.
     await expect(fixture.tree(sibling.childConversationId)).resolves.toEqual({
       treeState: "working",
       watching: false,
@@ -197,7 +193,6 @@ describe("conversation tree roll-up", () => {
     });
     await expect(fixture.tree(conversationId)).resolves.toEqual(IDLE);
 
-    // A stopped Conversation starts no Turn for its Watches.
     await watchDeployment(testApp(), conversationId);
     await expect(fixture.tree(conversationId)).resolves.toEqual(watching);
     const stopped = await fixture.request(
@@ -253,7 +248,6 @@ describe("conversation tree roll-up", () => {
     const done = { treeState: "done", watching: false };
     await expect(fixture.tree(conversationId)).resolves.toEqual(done);
     await expect(fixture.feedTree(conversationId)).resolves.toEqual(done);
-    // An archived Conversation still counts for itself.
     await expect(fixture.tree(childConversationId)).resolves.toEqual({
       treeState: "done",
       watching: true,
@@ -276,7 +270,6 @@ describe("conversation tree roll-up", () => {
         });
       }
     };
-    // The feed and the detail keep one budget however big the tree grows.
     const expectBudget = async (tree: {
       treeState: string;
       watching: boolean;
@@ -362,8 +355,6 @@ describe("conversation tree roll-up", () => {
       conversationId,
       lastSeenAt: row!.lastActivityAt.toISOString(),
     });
-    // An archived Conversation counts for nothing, and the one-off, which
-    // failed too, counts for no Space.
     await expect(spaceTreeState()).resolves.not.toBe("failed");
   });
 });

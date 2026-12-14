@@ -1,4 +1,3 @@
-/** Records AGENTS.md bootstrap transitions as host transcript metadata. */
 import type { AppContext } from "@/app/context-types";
 import {
   agentsInstructionsUpdatedContentSchema,
@@ -54,7 +53,6 @@ function agentsInstructionsIdempotencyKey(args: {
   );
 }
 
-/** Record one AGENTS.md bootstrap transition as host transcript metadata. */
 export async function recordAgentsInstructionsUpdated(
   app: Pick<AppContext, "stores">,
   args: AgentsInstructionsTransitionArgs,

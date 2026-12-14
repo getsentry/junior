@@ -105,7 +105,6 @@ describe("conversation message search", () => {
         limit: 10,
       });
 
-      // Public is public: another Slack workspace matches too.
       expect(results).toHaveLength(3);
       expect(results).toEqual(
         expect.arrayContaining([

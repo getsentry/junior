@@ -138,11 +138,6 @@ function outputTodoWithAssignee(todo: Todo) {
   return outputTodo(todo, renderTodoAssignee(todo.assignee));
 }
 
-/**
- * Resolve the assignee text of the model: the list's own agent, one of its
- * child agents, or a person. Only a child of this conversation can take a
- * To-do, as with `stopAgent`.
- */
 async function resolveTodoAssignee(
   app: Pick<AppContext, "sql" | "state">,
   context: Pick<ToolRuntimeContext, "conversationId">,
@@ -161,8 +156,6 @@ async function resolveTodoAssignee(
     target: text,
   });
   if (childConversationId) return { conversationId: childConversationId };
-  // An email or a mention. Its errors say how to fix a person who has no
-  // Junior User.
   if (text.includes("@")) {
     const db = app.sql.db();
     const tenant = (
@@ -201,11 +194,6 @@ function closedStatus(update: TodoUpdateInput): ClosedTodoStatus {
   return status;
 }
 
-/**
- * Split updates into the parent's To-dos assigned to this child agent and
- * the conversation's own. The parent's go to `closeTodosForChild`, which
- * checks the assignee again under the parent's lock.
- */
 async function splitParentUpdates(
   app: Pick<AppContext, "sql">,
   conversationId: string,
@@ -223,7 +211,6 @@ async function splitParentUpdates(
   return { own, parent };
 }
 
-// Change the To-dos of one conversation and return the changed ones.
 async function updateTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   context: Pick<ToolRuntimeContext, "conversationId">,
@@ -235,8 +222,6 @@ async function updateTodos(
   const add = input.add ?? [];
   const remove = (input.remove ?? []).map(parseTodoRef);
   const executor = app.sql;
-  // Split before any write, so a bad change to a parent's To-do fails
-  // the whole call.
   const split = await splitParentUpdates(
     app,
     context.conversationId,
@@ -295,7 +280,6 @@ async function updateTodos(
   return {
     todos: [
       ...own.todos.map(outputTodoWithAssignee),
-      // The parent assigned these to this child, so they show assignee self.
       ...closedForParent.map((todo) => outputTodo(todo, SELF_TODO_ASSIGNEE)),
     ],
     ...(remove.length > 0 ? { removed_ids: remove.map(todoRef) } : undefined),
@@ -311,11 +295,6 @@ async function updateTodos(
   };
 }
 
-/**
- * Create the tool that changes the durable To-dos of one conversation: the
- * Turn's conversation, or `context` when it is not undefined. A Slack
- * mention names a person through `findMentionedUserId`.
- */
 export function createUpdateTodosTool(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   context: Pick<ToolRuntimeContext, "conversationId"> | undefined,
@@ -332,11 +311,8 @@ export function createUpdateTodosTool(
       "Change your To-dos: the durable list of work that outlives this Turn, such as work queued for a later Turn, work for a child agent, or work for a person. They survive compaction and sandbox resets, so keep no backlog in a file. Do not add steps that you finish in this Turn, repeat To-dos in chat, or write their ids to people. Give work for a child agent that child as assignee, with the brief in notes if you send it later. Returns the To-dos that changed, or every open To-do when the call changes nothing.",
     exposure: "direct",
     inputSchema: updateTodosInputSchema,
-    // To-dos are the agent's own upkeep, and their effects stay in this
-    // Conversation, so no person confirms a change (`review-by-default`).
     approvalMode: "approve",
     outputSchema: updateTodosOutputSchema,
-    // A caller that binds `context` passes no Turn context.
     execute: async (
       input,
       _options,

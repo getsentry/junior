@@ -1,5 +1,3 @@
-// Main's history reader throws on an event type it does not know, so each
-// host event type that core writes must be in the list that it skips.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,8 +13,6 @@ const CONSTANTS: Record<string, string> = {
   STEP_FACT_EVENT_TYPE,
 };
 
-// The `type` of each object literal that a core file builds as a HostEvent:
-// a `type` with a `schemaVersion` after it, in a file that names HostEvent.
 const HOST_EVENT_TYPE =
   /\btype:\s*([A-Z][A-Z0-9_]*|"[^"]*")\s*,\s*schemaVersion:/g;
 

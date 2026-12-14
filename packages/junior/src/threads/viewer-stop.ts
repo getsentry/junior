@@ -10,14 +10,6 @@ import { throwApiError } from "@/api/http";
 import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Stop one Conversation for a participant: its active Turn, its session, and
- * every child agent below it.
- *
- * The stop also removes the human messages queued before it. The viewer's own
- * web text comes back in the response so the dashboard can restore it to the
- * composer instead of losing it.
- */
 export async function stopThreadTurnForViewer(
   app: Pick<
     AppContext,
@@ -48,7 +40,6 @@ export async function stopThreadTurnForViewer(
     [conversationId],
     viewer,
   );
-  // A non-participant learns nothing, not even that the Conversation exists.
   if (!access.get(conversationId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }

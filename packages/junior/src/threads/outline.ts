@@ -15,16 +15,6 @@ import { reportParentAgentInput } from "./events";
 
 const payload = juniorThreadEvents.payload;
 
-/**
- * List the person messages of a whole Conversation, each with its author and
- * the start of Junior's reply, for the dashboard outline. The dashboard transcript loads
- * only the latest pages, so the outline cannot build its items from the
- * loaded rows alone.
- *
- * It uses the same rules as the transcript: Event messages are not person
- * messages, and a message that does not mention Junior is thread context.
- * The cost grows with the messages, not all events.
- */
 export async function readThreadOutline(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   conversationId: string,
@@ -55,17 +45,13 @@ export async function readThreadOutline(
         createdAt: row.createdAt.toISOString(),
         seq: row.seq,
         text,
-        // The same author rule as the transcript events.
         ...(row.authorIdentityId && row.authorIdentityId !== SYSTEM_IDENTITY_ID
           ? { actorIdentityId: row.authorIdentityId }
           : undefined),
-        // The same parent agent rule as the transcript events.
         ...reportParentAgentInput(row),
       },
     ];
   });
-  // Like the transcript, an item's reply is the last Junior text before
-  // the next item.
   let itemIndex = -1;
   for (const reply of replies) {
     while (items[itemIndex + 1] && items[itemIndex + 1]!.seq < reply.seq) {
@@ -92,10 +78,6 @@ export async function readThreadOutline(
   };
 }
 
-/**
- * Read the cut text of one role's messages in seq order. The
- * `message_role_seq_idx` index reads only these messages, in that order.
- */
 function readMessages(
   db: JuniorDatabase,
   conversationId: string,
@@ -120,8 +102,6 @@ function readMessages(
     .where(
       and(
         eq(juniorThreadEvents.conversationId, conversationId),
-        // A literal, not a parameter: a generic plan can use the partial
-        // index only when the query states its predicate.
         sql`${juniorThreadEvents.type} = 'message'`,
         sql`${payload}->>'role' = ${role}`,
         ...filters,
@@ -130,11 +110,6 @@ function readMessages(
     .orderBy(asc(juniorThreadEvents.seq));
 }
 
-/**
- * Repair a Slack token that the length cut split. A cut mention, such as
- * `<@U12`, cannot resolve, so it is dropped. A cut link keeps its URL text,
- * so a message that is only a long link still has a title.
- */
 function withoutCutToken(text: string): string {
   return text.length < THREAD_OUTLINE_TEXT_LENGTH
     ? text

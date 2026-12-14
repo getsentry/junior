@@ -58,7 +58,6 @@ export const listWatchesToolDefinition = zodToolDefinition({
   outputSchema,
 });
 
-/** Report Quiet Events apart only when the Watch's Conversation gets them. */
 function reportedEvents(watch: Watch, quiet: boolean) {
   if (!quiet) return { events: watch.events };
   return {
@@ -67,10 +66,6 @@ function reportedEvents(watch: Watch, quiet: boolean) {
   };
 }
 
-/**
- * Create the tool that lists the active watches this conversation owns: its
- * own and those of every child agent below it.
- */
 export function createListWatchesTool(context: ToolRuntimeContext) {
   return zodTool({
     ...listWatchesToolDefinition,
@@ -86,7 +81,6 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
           identifier: subscription.identifier,
           namespace: subscription.namespace,
           resource_type: subscription.resourceType,
-          // A child agent has a parent, so it gets no Quiet Events.
           ...reportedEvents(subscription, !childAgent && ownQuiet),
           ...(subscription.match
             ? { match: agentEventKeys(subscription.match) }

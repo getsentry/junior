@@ -1,10 +1,3 @@
-/**
- * Prompt cache warming while a tool runs longer than the cache TTL. The
- * request is still in memory, so a timer in the running agent sends the
- * warmup, and losing the timer only loses the warmup. A run that ends during
- * a wait stores it for the next run's first request, and an idle period
- * starts only at a Turn's end, so the two never count the same requests.
- */
 import type { AppContext } from "@/app/context-types";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
@@ -42,14 +35,7 @@ import {
 const TOOL_WAIT_GAPS_KEY = `${KEY_PREFIX}:gaps:tool_wait`;
 const TOOL_WAIT_GAPS_MAX = 2_000;
 const TOOL_WAIT_GAPS_TTL_MS = 30 * 24 * 60 * MINUTE_MS;
-// The first warmup runs at least 280 seconds after the request (5-minute TTL
-// minus the margin), and the return chance at t uses only gaps past the start
-// of t's histogram bin, 4 minutes for 280 seconds. So waits under 2 minutes
-// never change a decision, and skipping them keeps short tool calls free of
-// state writes.
 const MIN_RECORDED_TOOL_WAIT_MS = 2 * MINUTE_MS;
-// Warming never pays for a wait much longer than this, so a stored wait that
-// no run ended by then does not count.
 const STORED_WAIT_TTL_MS = 60 * MINUTE_MS;
 
 const storedWaitSchema = z
@@ -58,9 +44,7 @@ const storedWaitSchema = z
     startedAtMs: z.number(),
     prefixTokens: z.number(),
     warmed: z.boolean(),
-    /** Unset in waits stored before it was. */
     warmups: z.number().int().nonnegative().optional(),
-    /** Unset in waits stored before it was. */
     engine: compat__turnEngineSchema.optional(),
   })
   .strict();
@@ -70,45 +54,26 @@ type StoredWait = z.output<typeof storedWaitSchema>;
 const storedWaitKey = (conversationId: string) =>
   `${KEY_PREFIX}:tool_wait:open:${conversationId}`;
 
-/** Warm the prompt cache of one agent run while its tools run. */
 export interface ToolWaitWarmer {
-  /**
-   * Record a finished model request. Record the tool wait that it ended, and
-   * start warmups when it ended with tool calls.
-   */
   record(request: ModelRequest, message: AssistantMessage): Promise<void>;
-  /** Stop warmups, because the next request starts. */
   stop(): void;
-  /** Stop warmups, because the tools returned. */
   toolsReturned(): void;
-  /**
-   * Stop warmups, because the run ended. Record a wait whose tools returned
-   * without a next request, and a still-running tool's wait as
-   * `NO_REPLY_GAP_MS`, so the return chance does not count only returned
-   * tools. Store an open wait for the next run's savings, unless an answer
-   * tool ended the Turn: then the idle period counts them.
-   */
   end(turnEnded?: boolean): Promise<void>;
 }
 
-// The cache that tool wait warmups keep warm.
 interface WarmCache {
   request: ModelRequest;
   prefixTokens: number;
   ttlMs: number;
 }
 
-// A request that ended with tool calls and waits for its tools.
 interface Waiting {
   request: ModelRequest;
   prefixTokens: number;
-  /** A warmup was scheduled for the wait. */
   warmed: boolean;
-  /** Warmups that refreshed the cache of the wait. */
   warmups: number;
 }
 
-/** Create the tool wait warmer of one agent run. */
 export function createToolWaitWarmer(
   app: Pick<
     AppContext,
@@ -119,11 +84,8 @@ export function createToolWaitWarmer(
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waiting: Waiting | undefined;
-  // The first request of the run ends a wait that the last run stored.
   let firstRequest = true;
-  // When the tools of `waiting` returned, before the next request starts.
   let returnedAtMs: number | undefined;
-  // A warmup that is in flight when warmups stop must not schedule another.
   let generation = 0;
 
   const schedule = (cache: WarmCache, refreshedAtMs: number, cycle: number) => {
@@ -139,7 +101,6 @@ export function createToolWaitWarmer(
       },
       Math.max(0, delayMs),
     );
-    // The tool keeps the run alive. The timer must not.
     timer.unref?.();
   };
 
@@ -177,7 +138,6 @@ export function createToolWaitWarmer(
           });
           setOutcome("skipped", skipReason);
         };
-        // A long request can leave no time before the cache expires.
         if (warmupTooLate(cacheExpiresAtMs)) {
           skip("cache_expired");
           return;
@@ -204,7 +164,6 @@ export function createToolWaitWarmer(
           attributes["app.cache_warming.returns_per_warmup"] =
             decision.returnsPerWarmup;
           attributes["app.cache_warming.threshold"] = decision.threshold;
-          // The tool returned while the gaps were read.
           if (current !== generation) {
             setOutcome("skipped", {
               "app.cache_warming.skip_reason": "stopped",
@@ -237,11 +196,8 @@ export function createToolWaitWarmer(
             logWarn("cache_warming.warmup.failed", attributes);
             setOutcome("missed");
           }
-          // A missed warmup costs as much as one that refreshed the cache.
-          // Schedule first, so the write does not delay the next warmup.
           await recordWarmupCost(app, request.model.id, warmup.costUsd);
         } catch (error) {
-          // Nothing awaits this timer, so the failure ends here.
           logWarn("cache_warming.warmup.failed", {
             ...attributes,
             "exception.message":
@@ -272,7 +228,6 @@ export function createToolWaitWarmer(
     });
   };
 
-  // Take the wait that the last run of the Conversation ended in.
   const takeStoredWait = async (): Promise<StoredWait | undefined> => {
     const state = await connectedState(app);
     const key = storedWaitKey(conversationId);
@@ -282,7 +237,6 @@ export function createToolWaitWarmer(
     return storedWaitSchema.parse(stored);
   };
 
-  // Count the savings of the tool wait that this request ends.
   const recordSavings = async (
     previous: StoredWait,
     request: ModelRequest,
@@ -342,7 +296,6 @@ export function createToolWaitWarmer(
         await recordWait(request.startedAtMs - previous.request.startedAtMs);
         await recordSavings(storedWait(previous), request, message);
       } else if (stored) {
-        // The last run recorded this wait's gap when it ended.
         await recordSavings(stored, request, message);
       }
     },
@@ -370,8 +323,6 @@ export function createToolWaitWarmer(
         await recordWait(returned - open.request.startedAtMs);
         return;
       }
-      // Shorter waits are not recorded, so an open wait counts only when it
-      // already ran as long as a recorded one.
       if (Date.now() - open.request.startedAtMs >= MIN_RECORDED_TOOL_WAIT_MS) {
         await recordWait(NO_REPLY_GAP_MS);
       }

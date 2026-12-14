@@ -14,7 +14,6 @@ import {
   repoPath,
 } from "../tool-support/github-api.js";
 
-// GitHub's REST reaction contents.
 const REACTION_CONTENTS = [
   "+1",
   "-1",
@@ -53,11 +52,9 @@ interface Result extends PluginToolOutput {
   reaction_id: number;
 }
 
-/** Add the App bot's reaction to an issue or pull request itself. */
 export const gitHubReactToIssueTool = definePluginTool({
   annotations: {
     destructiveHint: false,
-    // GitHub returns the existing reaction when the bot already added it.
     idempotentHint: true,
     openWorldHint: true,
     readOnlyHint: false,

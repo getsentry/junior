@@ -70,8 +70,6 @@ describe("conversation list API media", () => {
         storage,
       });
 
-      // The current dashboard does not ask, so it gets none and pays no
-      // query for them.
       const plain = threadFeedSchema.parse(
         await (
           await createJuniorApi({ app: testApp() }).request(

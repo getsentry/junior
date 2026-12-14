@@ -38,13 +38,6 @@ import {
 import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
 import type { InboundMessage } from "@/chat/task-execution/store";
 
-/**
- * Return the Turn inputs of web Messages, one per non-empty Message, in
- * order. Each one becomes its own prompt content part. A Message that
- * records an answer becomes its Inbox item tag. Artifact comments follow
- * their Message's text as their own part. A batch with only
- * attachments keeps one empty input, so the prompt still has an instruction.
- */
 export async function webTurnInputs(
   app: Pick<AppContext, "plugins" | "sql">,
   messages: readonly {
@@ -71,11 +64,6 @@ export async function webTurnInputs(
   return flat.length ? flat : [{ kind: "person", text: "" }];
 }
 
-/**
- * Build the transcript Message for one web mailbox Message. Each web Message
- * keeps its own transcript Message and Inbox item change record, so the
- * dashboard shows what each Message did even when several share a Turn.
- */
 export function webThreadMessage(
   message: InboundMessage,
   author: ThreadAuthor,
@@ -99,16 +87,11 @@ export function webThreadMessage(
         ? { reviewItemChanges: [reviewItemChange] }
         : undefined),
       source: "web",
-      // Web input comes from a signed-in person.
       trustedAuthor: true,
     },
   };
 }
 
-/**
- * Build the transcript Messages of a new web Turn, in input order. The Turn
- * saves its first input unreplied. `message_handled` records the reply.
- */
 export function webTurnInputMessages(
   batch: readonly Pick<MailboxTurnInput, "author" | "message">[],
 ): ThreadMessage[] {
@@ -120,11 +103,6 @@ export function webTurnInputMessages(
   });
 }
 
-/**
- * Return the saved input Messages of a resumed Turn in input order. A web
- * batch saves each Message apart. An older Turn saved one joined Message, so
- * its other input ids have no saved Message.
- */
 export function savedTurnInputMessages(
   conversation: ThreadState,
   turnMessage: ThreadMessage,
@@ -141,12 +119,6 @@ export function savedTurnInputMessages(
     : [turnMessage];
 }
 
-/**
- * Render the Turn inputs of one new mailbox batch. A parent batch is the
- * parent's task. An Event batch also returns the
- * meta of its one saved Message. A web batch returns one transcript Message
- * per input.
- */
 export async function mailboxTurnInputs(
   app: Pick<AppContext, "plugins" | "sql"> & PendingSwitchApp,
   batch: readonly MailboxTurnInput[],
@@ -194,9 +166,6 @@ type SwitchPendingWorkspaces = (
   signal?: AbortSignal,
 ) => Promise<AgentInstructionInput[]>;
 
-// Main's pending switches (`workspaces/pending-switch.ts`): once the run has
-// its sandbox, switch it for the batch's snapshot ready Events, and render
-// the batch again with each outcome.
 function pendingSwitchInputs(
   app: PendingSwitchApp,
   messages: readonly InboundMessage[],
@@ -255,10 +224,6 @@ function withTaskFacts(
   };
 }
 
-/**
- * Save the switch outcomes in the Turn's saved Event Message, as the prompt
- * shows them, so a resumed Turn and the thread history read them.
- */
 export async function saveSwitchedEventText(
   app: Pick<AppContext, "stores">,
   args: {

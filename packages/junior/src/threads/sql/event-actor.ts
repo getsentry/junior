@@ -13,7 +13,6 @@ import {
 } from "@/db/schema";
 import type { ThreadEventData } from "../history";
 
-// Legacy author metadata: drop fields with the wrong type instead of failing.
 const authorMetaSchema = z.object({
   author: z.object({
     email: z.string().optional().catch(undefined),
@@ -30,7 +29,6 @@ function readAuthor(
   return authorMetaSchema.safeParse(meta).data?.author ?? {};
 }
 
-/** Read the Slack workspace that owns a conversation, when it has one. */
 async function loadThreadSlackTenantId(
   executor: JuniorSqlDatabase,
   conversationId: string,
@@ -40,7 +38,6 @@ async function loadThreadSlackTenantId(
   );
 }
 
-/** Read the Slack workspace that owns each conversation, with one query. */
 export async function loadThreadSlackTenantIds(
   executor: JuniorSqlDatabase,
   conversationIds: readonly string[],
@@ -68,12 +65,6 @@ export async function loadThreadSlackTenantIds(
   return tenants;
 }
 
-/**
- * Return the Slack workspace that owns a conversation, from its Slack
- * Destination tenant or its stored Slack session source. A dashboard
- * Destination also has a tenant, such as `web`, which is not a Slack
- * workspace.
- */
 export function threadSlackTenantId(row: {
   provider: string | null | undefined;
   providerTenantId: string | null | undefined;
@@ -138,14 +129,6 @@ async function findJuniorIdentityIdByEmail(
   return rows[0]?.id;
 }
 
-/**
- * Resolve a legacy dashboard:<hash> author against junior identities keyed by
- * email. Web Actors stored dashboard:${sha256(email).slice(0,24)} before they
- * used the User id. This read-only fallback serves only those old events.
- *
- * TODO(dcramer): Delete with the guess in resolveEventActorIdentityId, after
- * every stored user Message event has its author Identity.
- */
 async function findJuniorIdentityIdByDashboardAuthorId(
   executor: JuniorSqlDatabase,
   dashboardAuthorId: string,
@@ -163,7 +146,6 @@ async function findJuniorIdentityIdByDashboardAuthorId(
         eq(juniorIdentities.kind, "user"),
         eq(juniorIdentities.emailVerified, true),
         sql`${juniorIdentities.emailNormalized} is not null`,
-        // Match legacyWebActorUserId(): dashboard:${sha256(email).slice(0,24)}
         sql`concat(
           'dashboard:',
           left(encode(digest(${juniorIdentities.emailNormalized}, 'sha256'), 'hex'), 24)
@@ -174,11 +156,6 @@ async function findJuniorIdentityIdByDashboardAuthorId(
   return rows[0]?.id;
 }
 
-/**
- * Resolve the durable actor identity for one event payload.
- * Ingress sets `authorIdentityId` on new user Messages. Legacy writes without
- * it still guess the author from its data, and a new Message logs the guess.
- */
 export async function resolveEventActorIdentityId(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
@@ -199,7 +176,6 @@ export async function resolveEventActorIdentityId(
     return undefined;
   }
   if (data.type === "message") {
-    // TODO(dcramer): Remove the guess after every ingress sets the author.
     logWarn("conversation.message.author_identity.missing", {
       "app.message.id": data.messageId,
     });
@@ -219,8 +195,6 @@ export async function resolveEventActorIdentityId(
       executor,
       args.conversationId,
     );
-    // Prefer an exact tenant match when known; otherwise only find an existing
-    // identity, so a multi-workspace Slack subject does not get a tenant.
     if (!tenantId) {
       return await findIdentityIdByProviderSubject(executor, {
         provider: "slack",
@@ -262,8 +236,6 @@ export async function resolveEventActorIdentityId(
     );
   }
 
-  // Legacy dashboard authors store dashboard:<hash> without email in meta.
-  // Junior identities stay keyed by verified email, so match its hash.
   if (userId.startsWith("dashboard:")) {
     return findJuniorIdentityIdByDashboardAuthorId(executor, userId);
   }
@@ -271,7 +243,6 @@ export async function resolveEventActorIdentityId(
   return findJuniorIdentityIdByEmail(executor, userId);
 }
 
-/** Drop payload-only authorIdentityId after lifting it onto the event column. */
 export function stripPayloadAuthorIdentityId(
   data: ThreadEventData,
 ): ThreadEventData {

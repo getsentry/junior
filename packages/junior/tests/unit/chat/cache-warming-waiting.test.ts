@@ -31,7 +31,6 @@ useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-// Each test's app sends its cache warming messages to its own queue.
 const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
 
 describe("cache warming of idle periods that wait on other work", () => {
@@ -55,21 +54,17 @@ describe("cache warming of idle periods that wait on other work", () => {
     });
     try {
       const sinceMs = Date.now();
-      // The segment has no gaps, so without the timer nothing warms.
       await endTurn(testApp(), true, timerThreadId);
       const warmups = await runIdleWarmups(testApp(), sinceMs);
 
       expect(warmups.at(-1)).toBeGreaterThan(IDLE_HORIZON_MS);
-      // The last warmup keeps the cache until the timer's Turn starts.
       expect(warmups.at(-1)! + 5 * MINUTE).toBeGreaterThan(82 * MINUTE);
       expect(warmups.at(-1)).toBeLessThan(82 * MINUTE);
-      // The next warmup stops the idle period.
       expect(
         await state.get(
           `junior:cache_warming:snapshot:${timerThreadId}:${scheduledWarmup(testApp()).generation}`,
         ),
       ).toBeNull();
-      // The horizon still records the no-reply gap.
       expect(await segmentGaps(testApp(), "user:1:none")).toEqual([
         NO_REPLY_GAP_MS,
       ]);
@@ -90,7 +85,6 @@ describe("cache warming of idle periods that wait on other work", () => {
     const warmupsAfterTurn = async () => {
       await state.delete(`junior:cache_warming:conversation:${timerThreadId}`);
       await state.delete("junior:cache_warming:gaps:user:1:none");
-      // People in this segment reply after 8 minutes.
       for (let i = 0; i < 20; i++) {
         await state.appendToList(
           "junior:cache_warming:gaps:user:1:none",
@@ -124,8 +118,6 @@ describe("cache warming of idle periods that wait on other work", () => {
   it("records the gap of an idle period that waits on a child agent or an Inbox item in the segment's child", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const state = testApp().state;
-    // People reply after 8 minutes in the segment. Its children have no gaps
-    // yet.
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -138,16 +130,13 @@ describe("cache warming of idle periods that wait on other work", () => {
       onRequest: (request) => warmupRequests.push(request),
     });
     try {
-      // The Turn started a child agent, which still runs.
       await startChildAgent(testApp());
       await endTurn(testApp(), true, parentThreadId);
-      // The thin child segment warms with the gaps of its segment.
       await runCacheWarmup(testApp(), scheduledWarmup(testApp()));
       expect(warmupRequests).toHaveLength(1);
       vi.setSystemTime(Date.now() + 2 * MINUTE);
       await endTurn(testApp(), true, parentThreadId);
 
-      // Another Turn asked an Inbox item.
       await endTurn(testApp(), true, threadId, {
         ...context,
         messages: [...context.messages, toolCall("askUserQuestion")],
@@ -161,12 +150,10 @@ describe("cache warming of idle periods that wait on other work", () => {
       expect(await segmentGaps(testApp(), "user:1:none:review")).toEqual([
         3 * MINUTE,
       ]);
-      // The segment keeps every gap, so its children can lean on it.
       expect((await segmentGaps(testApp(), "user:1:none")).slice(20)).toEqual([
         2 * MINUTE,
         3 * MINUTE,
       ]);
-      // The Conversation keeps the child's return apart from a person's.
       const conversationGaps = (segment: string) =>
         state.getList<number>(
           `junior:cache_warming:gaps:conversation:${parentThreadId}:${segment}`,
@@ -193,7 +180,6 @@ describe("cache warming of idle periods that wait on other work", () => {
   it("keeps warming a child agent wait past the default horizon while its returns pay", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const state = testApp().state;
-    // Child agents in this segment return after 70 minutes.
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none:child",
@@ -209,8 +195,6 @@ describe("cache warming of idle periods that wait on other work", () => {
 
       expect(warmups.at(-1)).toBeGreaterThan(70 * MINUTE);
       expect(warmups.at(-1)).toBeLessThan(CHILD_WAIT_IDLE_HORIZON_MS);
-      // The first horizon sent the second step, which ends at the child
-      // wait's horizon. Each step arrives within the signature age.
       const horizon = scheduledHorizon(testApp());
       expect(horizon).toMatchObject({ step: 2 });
       const { delayMs } = sentCacheWarmups(testApp()).find(
@@ -221,8 +205,6 @@ describe("cache warming of idle periods that wait on other work", () => {
       )!;
       expect(delayMs).toBeLessThanOrEqual(IDLE_HORIZON_MS);
 
-      // The child's result returns after warming stopped. The segment
-      // records it as no reply, as its other idle periods would.
       vi.setSystemTime(sinceMs + 100 * MINUTE);
       await endTurn(testApp(), true, parentThreadId);
       await runCacheWarmup(testApp(), horizon);

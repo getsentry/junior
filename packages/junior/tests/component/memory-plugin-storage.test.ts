@@ -46,7 +46,6 @@ const rootTurnTools = turnBehavior({
   personInput: true,
 }).tools;
 
-// A packaged plugin with SQL migrations. Its migrations need the core schema.
 function githubMigrationsDir(): string {
   return path.resolve(process.cwd(), "../junior-github/migrations");
 }
@@ -142,8 +141,6 @@ function memoryToolsFor(args: {
   });
 }
 
-// Each test migrates an empty database through every core migration. That
-// takes about 2 s on a CI runner and more than 5 s when the runner is busy.
 describe("packaged plugin migrations", { timeout: 15_000 }, () => {
   it("adopts exact legacy migration hashes without replaying them", async () => {
     const fixture = await createEmptyJuniorSqlFixture();
@@ -271,7 +268,6 @@ WHERE table_name = 'junior_github_pull_requests'
   });
 
   it("reports core and nonempty plugin migration journals", async () => {
-    // Upgrade opens its own connection to `DATABASE_URL`.
     const fixture = await createEmptyJuniorPostgresFixture();
     const env = { ...process.env, DATABASE_URL: fixture.connectionString };
 
@@ -284,7 +280,6 @@ WHERE table_name = 'junior_github_pull_requests'
       }).length;
       const totalMigrationCount = coreMigrationCount + githubMigrationCount;
       const lines: string[] = [];
-      // Migration notices are indented. This test reads only the summary.
       const io = {
         info: (line: string) => {
           if (!line.startsWith("    ")) lines.push(line);
@@ -317,7 +312,6 @@ WHERE setdatabase = 0
   AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
 `);
       expect(roleSetting?.setconfig).toContain("jit_above_cost=10000000");
-      // Upgrade builds the Inbox item heads from the plugins' kinds.
       const [heads] = await fixture.sql.query<{ definition: string }>(
         "SELECT pg_get_viewdef('junior_inbox_item_heads') AS definition",
       );
@@ -332,7 +326,6 @@ WHERE setdatabase = 0
         `Database is up to date (${totalMigrationCount} migrations).`,
       ]);
 
-      // A higher role default comes back down to the constant.
       await fixture.sql.query(
         "ALTER ROLE CURRENT_USER SET jit_above_cost = 20000000",
       );
@@ -374,8 +367,6 @@ describe("memory host wiring", () => {
       idempotencyKey: "component-public-memory",
       kind: "knowledge",
     });
-    // Memory wrote private rows before it became public only. Reads skip
-    // them, also for the User who owns them.
     const privateMemoryId = "legacy-private-memory";
     await sql.query(
       `INSERT INTO junior_memory_memories (
@@ -413,7 +404,6 @@ describe("memory host wiring", () => {
       target: "listMemories",
     });
 
-    // The same User on the dashboard resolves through the web identity.
     const webActor = webActorFromUser({
       email: "memory-viewer@example.com",
       id: viewer.user.id,
@@ -462,7 +452,6 @@ describe("memory host wiring", () => {
   }, 15_000);
 
   it("registers memory tools with runtime-provided plugin DB access", async () => {
-    // At $0.02 per million tokens, one query embedding costs $0.0001.
     mockEmbeddings(() => [1], { tokensPerText: 5_000 });
     const sql = testApp().sql;
     const conversationId = "slack:C123:1718800000.000000";
@@ -554,7 +543,6 @@ describe("memory host wiring", () => {
         }),
       ],
     });
-    // Junior records the query embedding cost. Memory does not report it.
     await expect(
       readThreadAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
         conversationId,
@@ -589,9 +577,6 @@ describe("memory host wiring", () => {
       ),
     ).rejects.toThrow(PluginToolInputError);
 
-    // An event Turn in the same Conversation has no Source visibility. It
-    // gets the same tool list, so the cached prompt stays valid, but it
-    // cannot write memory.
     const eventTools = getPluginTools({
       app: testApp(),
       ...turnContext,

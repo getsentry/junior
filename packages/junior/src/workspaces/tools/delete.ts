@@ -6,13 +6,11 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { deleteWorkspace } from "../store";
 import { workspaceWrite, WORKSPACES_TOOL_SOURCE } from "../tool-support";
 
-/** Static definition of `deleteWorkspace`. */
 export const deleteWorkspaceToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: WORKSPACES_TOOL_SOURCE,
   approvalMode: "review",
   describeProposal: ({ id }) => `Delete Workspace ${id}.`,
-  // Workspace recipes are read only by Junior in this organization.
   guardian: ({ id }) => ({
     target: { ref: `Workspace ${id}`, audience: "internal" },
   }),
@@ -34,7 +32,6 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Build `deleteWorkspace`. */
 export function createDeleteWorkspaceTool(
   app: Pick<
     AppContext,

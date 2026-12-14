@@ -28,9 +28,6 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 describe("Conversation mailbox Turn after a stopped Turn", () => {
-  // JUNIOR-9M: conversation work stopped after repeated failed attempts and
-  // left the yielded Turn cursor open. The next Turn could start, but its
-  // resume failed with "multiple active mailbox Turns".
   it("supersedes the open Turn cursor when new input starts a Turn", async () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(testApp());
@@ -112,9 +109,6 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     ).resolves.toBeUndefined();
   });
 
-  // JUNIOR-9M root cause: the last failed attempt marked the Turn failed in
-  // the Conversation but left its Turn record running, so the next wake with
-  // no new input ran the failed Turn again.
   it("fails the Turn record when the last attempt fails", async () => {
     const { conversationStore, queue, state } =
       await createThreadFixture(testApp());
@@ -154,7 +148,6 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     });
     const turnId = threadTurnIdForMessage(message.inboundMessageId);
     const agentRuns: AgentRun[] = [];
-    // The Turn saves a step, then Slack rejects the reply.
     const worker = createThreadTurnWorker(
       testApp(),
       createModelAgentRunnerForRun(testApp(), (run) => {
@@ -279,7 +272,6 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       invalid.turnId,
     ]);
 
-    // A transient failure still goes back to the queue for another attempt.
     const transient = await startTurn("transient-failure-1");
     const failsOnce = createThreadTurnWorker(testApp(), {
       run: async () => {

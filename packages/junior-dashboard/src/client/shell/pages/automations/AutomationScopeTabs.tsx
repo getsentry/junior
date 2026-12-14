@@ -2,13 +2,10 @@ import { User, Users } from "lucide-react";
 
 import { ScopeTabs } from "../../../components/filters/ScopeTabs";
 
-/** The Automations the list shows: the viewer's own, or every visible one. */
 export type AutomationScope = "all" | "mine";
 
-/** The search param that holds the scope. Mine is the default. */
 const AUTOMATION_SCOPE_PARAM = "scope";
 
-/** Read the list scope from the URL. Other values show Mine. */
 export function automationScopeOf(search: URLSearchParams): AutomationScope {
   return search.get(AUTOMATION_SCOPE_PARAM) === "all" ? "all" : "mine";
 }
@@ -18,7 +15,6 @@ const SCOPES = [
   { icon: Users, key: "all", label: "All" },
 ] as const;
 
-/** Switch the list between Mine and All. The scope stays in the URL. */
 export function AutomationScopeTabs(props: {
   scope: AutomationScope;
   search: string;

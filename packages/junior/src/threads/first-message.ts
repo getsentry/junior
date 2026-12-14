@@ -2,10 +2,6 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 
-/**
- * Read the text of the first human message for each untitled conversation.
- * Read-time titles use it while the generated title is still unset.
- */
 export async function readFirstHumanMessageTexts(
   db: JuniorDatabase,
   conversations: ReadonlyArray<{

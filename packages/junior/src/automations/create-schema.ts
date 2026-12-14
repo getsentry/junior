@@ -4,13 +4,6 @@ import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { automationTitleSchema, eventTriggerInputSchema } from "./edit-schema";
 import { automationTaskSchema } from "./task";
 
-// The dashboard bundle imports edit-schema.ts, so the create input, which
-// only the server reads, lives here.
-/**
- * A new Automation. It delivers to a public Slack channel that the request
- * names, because an API request has no Conversation to deliver to.
- * `idempotencyKey` stands in for the tool-call identity of the agent tool.
- */
 export const automationCreateSchema = z
   .object({
     idempotencyKey: z

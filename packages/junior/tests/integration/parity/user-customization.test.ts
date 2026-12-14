@@ -1,5 +1,3 @@
-// User customization on both engines: each person's Turn carries only their
-// own saved text, and stores it as a Turn context that the dashboard shows.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -42,8 +40,6 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        // The last text of a prompt that names a customization is its own
-        // Turn context; earlier Turns' contexts come before it.
         const customizationOf = (index: number) =>
           messageTexts(fixture.model.agentPrompts()[index]!)
             .filter((text) => text.includes(OWN) || text.includes(OTHERS))

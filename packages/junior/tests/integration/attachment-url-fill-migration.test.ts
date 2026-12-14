@@ -19,14 +19,10 @@ const backfill = readMigrationFiles({
     statement.includes('INSERT INTO "junior_message_attachments"'),
   );
 
-// A link too long for a btree index entry. Hex digests do not compress, so
-// the index cannot fit it by compression.
 const longUrl = `https://long.example/${Array.from({ length: 50 }, (_, index) =>
   createHash("sha256").update(String(index)).digest("hex"),
 ).join("")}`;
 
-// Text that tests each rule of the URL pattern: Slack and Markdown wrappers,
-// quotes, every whitespace that JavaScript `\s` matches, and non-ASCII paths.
 const texts = [
   "See https://a.example/x?y=1, then <https://b.example/p|label> and (https://c.example/q).",
   "No-break\u00a0https://d.example/a\u00a0tail, em\u2003https://e.example/b\u2028x, wide\u3000https://f.example/c\ufeffz",
@@ -84,8 +80,6 @@ describe("attachment url fill migration", () => {
           },
         ]);
       }
-      // An edit replaces the links of its message, at the seq of the first
-      // save. Updates carry the message's meta, as `messages.ts` writes them.
       const edit = (index: number, text: string) => {
         const explicitMention = mentions[index % mentions.length];
         return {
@@ -143,8 +137,6 @@ ORDER BY m.conversation_id, m.seq, m.position
       const recentWritten = written.filter(
         (row) => row.conversationId === recentId,
       );
-      // The "false" mention rule drops 4 of the 10 messages, and message 5
-      // lost its links in an edit.
       expect(new Set(recentWritten.map((row) => row.seq)).size).toBe(5);
       const urlsOf = (seq: number | undefined) =>
         recentWritten.filter((row) => row.seq === seq).map((row) => row.url);
@@ -158,8 +150,6 @@ ORDER BY m.conversation_id, m.seq, m.position
         expect.objectContaining({ url: "https://m.example/путь/😀?q=é" }),
       );
       expect(recentWritten.map((row) => row.url)).not.toContain(longUrl);
-      // A repeat in one message keeps its first position, and trailing
-      // punctuation is not part of a link.
       expect(urlsOf(seqs[4])).toEqual([
         "https://v.example/",
         "https://w.example/a",
@@ -176,7 +166,6 @@ ORDER BY m.conversation_id, m.seq, m.position
       );
       await fixture.sql.execute(backfill);
       expect(await readRows()).toEqual(recentWritten);
-      // A second run inserts nothing new.
       await fixture.sql.execute(backfill);
       expect(await readRows()).toEqual(recentWritten);
     } finally {

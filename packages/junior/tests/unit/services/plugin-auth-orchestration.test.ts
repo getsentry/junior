@@ -23,7 +23,6 @@ import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 useDatabase();
 
-// An OAuth provider plugin, as an app installs it from its manifest.
 function oauthPlugin(name: string, domain: string) {
   return {
     manifest: {
@@ -42,7 +41,6 @@ function oauthPlugin(name: string, domain: string) {
   };
 }
 
-// A credential plugin with a static token and no OAuth flow.
 function credentialPlugin(name: string, domain: string) {
   return {
     manifest: {
@@ -112,7 +110,6 @@ describe("createPluginAuthOrchestration", () => {
       ],
     },
   });
-  /** Authorization links that Junior sent by direct message, oldest first. */
   function directAuthorizationLinks(): URL[] {
     return slackApiOutbox.messages().flatMap((call) => {
       const blocks = (call.params["blocks"] ?? []) as Array<{
@@ -125,7 +122,6 @@ describe("createPluginAuthOrchestration", () => {
     });
   }
 
-  /** The OAuth state that a sent authorization link carries. */
   async function sentOAuthState(link: URL) {
     return parseOAuthStatePayload(
       await testApp().state.get(
@@ -179,8 +175,6 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("starts oauth when exit code is 0 (pipe-masked failure)", async () => {
-    // Regression: `sentry org list | head` exits 0 even though sentry exited 30.
-    // Auth must still trigger based on the structured egress signal alone.
     const tokens = tokenStore();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
@@ -247,10 +241,6 @@ describe("createPluginAuthOrchestration", () => {
       orchestration.maybeHandleAuthSignal({ auth_required: sentryAuthSignal }),
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
-    // OAuth starts but the stored token is NOT deleted: a 401 from the upstream
-    // may be caused by scope/org mismatch rather than an invalid credential.
-    // The new OAuth flow overwrites the token on completion; proactive deletion
-    // destroys a working connection and causes the re-auth loop.
     expect(directAuthorizationLinks()).toHaveLength(1);
     expect(tokens.delete).not.toHaveBeenCalled();
     expect(abortAgent).toHaveBeenCalledTimes(1);
@@ -403,7 +393,6 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("throws PluginCredentialFailureError for signals without oauth authorization", async () => {
-    // Installation-read grant has no authorization field — not user-OAuth-able.
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
@@ -417,7 +406,6 @@ describe("createPluginAuthOrchestration", () => {
           provider: "github",
           grant: { name: "installation-read", access: "read" as const },
           createdAtMs: Date.now(),
-          // no authorization field
         },
       }),
       {
@@ -455,7 +443,6 @@ describe("createPluginAuthOrchestration", () => {
       },
     );
 
-    // Without an actor, the missing actor wins over the missing OAuth config.
     await expectPluginCredentialFailure(
       createPluginAuthOrchestration(testApp(), {
         abortAgent: vi.fn(),
@@ -566,7 +553,6 @@ describe("createPluginAuthOrchestration", () => {
       userTokenStore: tokenStore(),
     });
 
-    // exit_code non-zero, auth-like text — but no structured signal
     await expect(
       orchestration.maybeHandleAuthSignal({
         exit_code: 1,
@@ -590,13 +576,12 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("no-ops when auth_required signal fails schema validation", async () => {
-    // provider ≠ authorization.provider → schema superRefine rejects it
     for (const input of [
       {
         auth_required: {
           provider: "github",
           grant: { name: "user-write", access: "write" },
-          authorization: { type: "oauth", provider: "sentry" }, // mismatch
+          authorization: { type: "oauth", provider: "sentry" },
           createdAtMs: Date.now(),
         },
       },
@@ -604,7 +589,7 @@ describe("createPluginAuthOrchestration", () => {
         auth_required: {
           provider: "linear",
           grant: { name: "user-write", access: "write" },
-          authorization: { type: "oauth", provider: "github" }, // mismatch
+          authorization: { type: "oauth", provider: "github" },
           createdAtMs: Date.now(),
         },
       },

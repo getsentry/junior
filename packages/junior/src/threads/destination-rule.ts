@@ -1,14 +1,8 @@
-// Which Destination a Conversation write may name. The SQL store applies
-// it on each write, and core's Slack ingress before it stores an input.
 import type { Destination } from "@sentry/junior-plugin-api";
 import { sameDestination } from "@/chat/destination";
 import { isTopLevel } from "./kind-behavior";
 import type { Thread } from "./store";
 
-/**
- * Return whether `destination` agrees with the stored Conversation's, or
- * the Conversation keeps its own, as a write would.
- */
 export function threadTakesDestination(
   existing: Thread | undefined,
   destination: Destination,
@@ -21,11 +15,6 @@ export function threadTakesDestination(
   );
 }
 
-/**
- * Return whether a write keeps the stored Destination, whatever Destination
- * it names. A child stores its parent's. A local one is final: Slack input
- * in a thread that moved into a Space, or left one, does not reconnect it.
- */
 export function keepsStoredDestination(existing: Thread | undefined): boolean {
   return (
     existing !== undefined &&
@@ -33,10 +22,6 @@ export function keepsStoredDestination(existing: Thread | undefined): boolean {
   );
 }
 
-/**
- * Throws when `destination` conflicts with the stored Conversation's, unless
- * the Conversation keeps its own, as a write would.
- */
 export function assertThreadTakesDestination(
   existing: Thread | undefined,
   destination: Destination,

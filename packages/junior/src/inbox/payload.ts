@@ -43,11 +43,6 @@ import {
 } from "./resolve-subjects";
 import { inboxItemQuestion } from "@/inbox/request";
 
-// The plugin that owns a link type recognizes the subject, such as a pull
-// request from the GitHub plugin, so core keeps no provider URL rules. The
-// title and state come from the subject's card, and the ask from the item.
-// A question has no subject link or card. A snooze of it can still wait on
-// what its first related link names, such as a pull request.
 function subjectPayload(
   app: Pick<AppContext, "config" | "plugins">,
   item: Pick<InboxItem, "ask" | "request" | "subject">,
@@ -94,8 +89,6 @@ function subjectPayload(
   };
 }
 
-// The Event's source says how it reads after the resource's name, such as
-// "is merged" from the GitHub plugin.
 function eventPhrase(
   app: Pick<AppContext, "config" | "plugins">,
   namespace: string,
@@ -118,12 +111,10 @@ function wakePayload(
   };
 }
 
-// A snooze's wake time is a timer trigger.
 function isSnoozeTimer(trigger: ViewerInboxSnooze["triggers"][number]) {
   return trigger.eventType === SNOOZE_TIMER_EVENT_TYPE;
 }
 
-/** What ends the viewer's snooze of an item, as its row says it. */
 function viewerSnoozePayload(
   app: Pick<AppContext, "config" | "plugins">,
   snooze: ViewerInboxSnooze,
@@ -155,7 +146,6 @@ function viewerSnoozePayload(
   };
 }
 
-/** Build the API payload of one Inbox item for its viewer. */
 function inboxItemPayload(
   app: Pick<AppContext, "config" | "plugins">,
   item: InboxItem,
@@ -168,8 +158,6 @@ function inboxItemPayload(
   hidden: ReadonlySet<string>,
 ): InboxItemPayload {
   const owner = ownerThreadId(item);
-  // The viewer sees the item but not its Conversation, so the payload names
-  // no Conversation, Turn, or tree.
   const conversationHidden = owner !== undefined && hidden.has(owner);
   const conversationId = conversationHidden ? undefined : owner;
   const root = conversationId ? roots.get(conversationId) : undefined;
@@ -220,7 +208,6 @@ function inboxItemPayload(
     ...(related && (related.items.length > 0 || related.threadIds.length > 0)
       ? { related }
       : undefined),
-    // A notice's request holds only related links. Its card shows them.
     ...(item.request && (question || item.request.related?.length)
       ? { request: question ?? item.request }
       : undefined),
@@ -229,12 +216,6 @@ function inboxItemPayload(
   };
 }
 
-/**
- * Build the payloads of a page of items, with the root of each one, the
- * people they mention, the card of each subject, and the related work and
- * wake reason of the open ones. Each read covers the page, and the reads
- * run at once.
- */
 export async function inboxItemPayloads(
   app: Pick<
     AppContext,

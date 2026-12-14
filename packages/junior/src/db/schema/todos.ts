@@ -15,37 +15,16 @@ import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
-/**
- * Gives each To-do its id and each change its version. One sequence serves
- * every Conversation, so history that a fork copies from its parent never
- * shows a version that the fork's own To-dos reuse.
- */
 export const juniorTodoVersionSeq = pgSequence("junior_todo_version_seq");
 
-/**
- * The words of a To-do title for search. The `simple` config keeps each
- * word as typed, so a prefix of it matches.
- */
 export function todoSearchDocument(table: { title: AnyPgColumn }): SQL {
   return sql`to_tsvector('simple', ${table.title})`;
 }
 
-/** The lowercase title of a To-do, for typo-tolerant search. */
 export function todoFuzzyTitle(table: { title: AnyPgColumn }): SQL {
   return sql`lower(${table.title})`;
 }
 
-/**
- * One To-do: work that a Conversation has not finished. At most one
- * assignee: a Conversation (the list's own agent or one of its child agents)
- * or a User. A To-do without one belongs to the list's own agent.
- * `changed_by_user_id` is set when a person made the latest change.
- * `changed_by_conversation_id` is set when the assignee child agent closed
- * it, or core closed it on that child's result. Both are null when the
- * list's own agent made the latest change. Both User keys block deleting the User, as
- * Conversation participants do: setting them null would turn a person's
- * To-do into the agent's and hide an unseen change from the To-do delta.
- */
 export const juniorTodos = pgTable(
   "junior_todos",
   {

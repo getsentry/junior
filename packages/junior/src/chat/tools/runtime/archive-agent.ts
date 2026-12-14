@@ -44,7 +44,6 @@ export const archiveAgentToolDefinition = zodToolDefinition({
   outputSchema: archiveAgentOutputSchema,
 });
 
-/** Create the tool that archives one child agent of one conversation. */
 export function createArchiveAgentTool(
   app: Pick<
     AppContext,
@@ -78,15 +77,10 @@ export function createArchiveAgentTool(
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
         conversationId: childConversationId,
-        // New activity after this read, such as a person's message, refuses
-        // the archive. An archived child keeps its time.
         lastSeenAt: new Date(child.lastActivityAtMs).toISOString(),
       });
       switch (result.status) {
         case "archived":
-          // Archived work is done, so nothing in the archived tree runs. A
-          // retry after a failed stop stops what still runs. A person's
-          // message sent after the archive keeps running.
           await stopChildAgent(app, {
             childConversationId,
             parentConversationId: conversationId,

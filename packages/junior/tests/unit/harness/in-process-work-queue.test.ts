@@ -40,7 +40,6 @@ describe("createInProcessWorkQueue", () => {
     queue.connect(async () => {
       deliveries += 1;
       if (deliveries === 1) {
-        // A progress handler posts the input while the turn runs.
         await queue.asInput(() => queue.send(message("c1")));
       }
     });
@@ -86,14 +85,12 @@ describe("createInProcessWorkQueue", () => {
     let deliveries = 0;
     queue.connect(async () => {
       deliveries += 1;
-      // The product asks for more time.
       if (deliveries === 1)
         await queue.send(message("c1"), { delayMs: 30_000 });
     });
 
     await queue.send(message("c1"), { delayMs: 60_000 });
     expect(queue.waitingDueAtMs()).toBeUndefined();
-    // The delivery re-sends before `startDelayedDelivery` returns.
     const beforeResendMs = Date.now();
     expect(queue.startDelayedDelivery()).toBe(true);
     while (queue.running().length > 0) await Promise.race(queue.running());
@@ -122,7 +119,6 @@ describe("createInProcessWorkQueue", () => {
     await queue.send(message("c1"));
     await drain(queue);
 
-    // A redeployed app binds the same queue to its own worker.
     queue.connect(async ({ conversationId }) => {
       delivered.push(`new ${conversationId}`);
     });

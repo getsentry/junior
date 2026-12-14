@@ -4,20 +4,14 @@ import { juniorThreads } from "@/db/schema";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 
-/**
- * The word-search vector of a Conversation's title and summary. It matches
- * the expression of `junior_conversations_search_idx`, so searches use it.
- */
 export const threadSearchVector = sql`to_tsvector('english', coalesce(${juniorThreads.title}, '') || ' ' || coalesce(${juniorThreads.summary}, ''))`;
 
-/** The stored Conversation metadata that a Turn may update. */
 export type ThreadMetadata = {
   summary?: string;
   throughSeq?: number;
   title?: string;
 };
 
-/** Read the Conversation metadata of one Conversation. */
 export async function readThreadMetadata(
   db: JuniorDatabase,
   conversationId: string,
@@ -39,11 +33,6 @@ export async function readThreadMetadata(
   };
 }
 
-/**
- * Store the summary that covers events through `throughSeq`. Returns false
- * when stored metadata already covers that event, so a retry or an older
- * Turn never replaces newer metadata.
- */
 export async function writeThreadMetadata(
   db: JuniorDatabase,
   input: {
@@ -61,8 +50,6 @@ export async function writeThreadMetadata(
     if (!conversation) {
       throw new Error(`Conversation ${input.conversationId} is unavailable`);
     }
-    // Purge cleared the metadata of a private Conversation. A summary written
-    // now would bring purged content back.
     if (conversation.transcriptPurgedAt) {
       const root = await resolveRootVisibility(
         { db: () => tx },

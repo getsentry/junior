@@ -61,7 +61,6 @@ describe("Space roots API", () => {
       "local:space-root-thread",
     );
 
-    // Only a participant changes it, and only a root becomes a Space.
     expect((await setSpaceRoot(bo, root, { spaceRoot: true })).status).toBe(
       404,
     );
@@ -69,7 +68,6 @@ describe("Space roots API", () => {
       409,
     );
 
-    // The Space takes the root's title, visibility, and Participants.
     const space = await spaceOf(
       await setSpaceRoot(ana, root, { spaceRoot: true }),
     );
@@ -88,8 +86,6 @@ describe("Space roots API", () => {
       await spaceOf(await setSpaceRoot(ana, root, { spaceRoot: true })),
     ).toEqual(space);
 
-    // It works as any Space: other work moves in, and members set its
-    // instructions.
     const other = await startRootThread(ana, "moved-into-new-space");
     expect(
       (
@@ -106,7 +102,6 @@ describe("Space roots API", () => {
       ).status,
     ).toBe(200);
 
-    // Only the root turns back, and a name is only for a new Space.
     expect((await setSpaceRoot(ana, thread, { spaceRoot: false })).status).toBe(
       409,
     );
@@ -114,7 +109,6 @@ describe("Space roots API", () => {
       (await setSpaceRoot(ana, root, { spaceRoot: false, name: "No" })).status,
     ).toBe(400);
 
-    // Turning it back deletes the Space and keeps the tree.
     expect(
       await spaceOf(await setSpaceRoot(ana, root, { spaceRoot: false })),
     ).toBeNull();
@@ -144,7 +138,6 @@ describe("Space roots API", () => {
       spaceSchema.parse(await (await send(ana, "GET", `/${space!.id}`)).json()),
     ).toMatchObject({ name: "Payroll", visibility: "private" });
 
-    // An older writer can leave a root's kind null, and it reads as a thread.
     const legacy = await startRootThread(ana, "legacy-root");
     await testApp()
       .sql.db()

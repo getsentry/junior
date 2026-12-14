@@ -1,7 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. The dashboard reads a person's visible `message`
-// meta, such as its author, Source and mention. Ingress builds it with
-// main's builders, because only intake has the Slack message or web input.
 import type { Message } from "chat";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import {
@@ -26,13 +22,11 @@ import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import type { ThreadMessage } from "@/chat/state/thread";
 
-/** Compat: main's meta and author Identity of an input's visible message. */
 export type CompatVisibleMessage = Pick<
   NewThreadMessage,
   "authorIdentityId" | "meta"
 >;
 
-/** Compat: the meta and author Identity that main stores for a Message. */
 export function compat__visibleMessage(
   message: ThreadMessage,
 ): CompatVisibleMessage {
@@ -43,11 +37,6 @@ export function compat__visibleMessage(
   };
 }
 
-/**
- * Whether main's Slack Turn saves the message as an explicit mention: its
- * mention route, which takes DMs, passes one; its other route passes Slack's
- * `isMention`.
- */
 export function compat__isExplicitSlackMention(
   route: SlackMessageRoute,
   message: Message,
@@ -55,11 +44,6 @@ export function compat__isExplicitSlackMention(
   return route === "mention" || Boolean(message.isMention);
 }
 
-/**
- * Compat: main's visible message for a Slack message, as its Turn saves it
- * once its worker binds the author's looked-up Actor and Identity and the
- * message's Inbox item change to the message.
- */
 export function compat__slackMessage(
   message: Message,
   args: {
@@ -86,7 +70,6 @@ export function compat__slackMessage(
   );
 }
 
-/** Compat: main's visible message id and message for a web message. */
 export function compat__webMessage(
   message: InboundMessage,
   actor: WebActor,
@@ -95,11 +78,6 @@ export function compat__webMessage(
   return { id: visible.id, message: compat__visibleMessage(visible) };
 }
 
-/**
- * Compat: main's visible message for an Automation run's request, as its
- * Slack dispatch Turn saves its synthetic mention. The thread id is not
- * part of what main stores.
- */
 export function compat__dispatchMessage(
   dispatch: DispatchRecord,
 ): CompatVisibleMessage {
@@ -113,11 +91,6 @@ export function compat__dispatchMessage(
   );
 }
 
-/**
- * Compat: main's parent batch Message names main's parent agent author and
- * the system Identity, and is a mention with the parent's own words as its
- * request text. The Turn that reads it first saves it unreplied.
- */
 export function compat__parentMessage(
   parentConversationId: string,
   text: string,

@@ -82,7 +82,6 @@ describe("conversation delivery API", () => {
         })),
       );
 
-    // Only participants see and change it, and only with a Slack thread.
     expect((await setDelivery(reader.app, conversationId, true)).status).toBe(
       404,
     );
@@ -121,7 +120,6 @@ describe("conversation delivery API", () => {
         viewer: owner.viewer,
       }),
     ).resolves.toMatchObject({ deliveryPaused: true });
-    // The feed row has it too, so a row menu opens with every row.
     const feed = (await (
       await owner.app.request("http://localhost/api/threads")
     ).json()) as { threads: { threadId: string }[] };
@@ -129,7 +127,6 @@ describe("conversation delivery API", () => {
       feed.threads.find((row) => row.threadId === conversationId),
     ).toMatchObject({ deliveryPaused: true });
 
-    // The thread hears about the detach once, not on a repeat request.
     expect((await setDelivery(owner.app, conversationId, true)).status).toBe(
       200,
     );
@@ -176,7 +173,6 @@ describe("conversation delivery API", () => {
         .set({ deliveryPausedAt: at })
         .where(eq(juniorThreads.conversationId, conversationId));
 
-    // A Lead's children are plain children, so its pause covers them.
     await pause(lead, new Date(1_000));
     await expect(isThreadDeliveryPaused(testApp(), thread)).resolves.toBe(true);
     await expect(isThreadDeliveryPaused(testApp(), task)).resolves.toBe(true);

@@ -36,7 +36,6 @@ const turnOutcomes = (events: ThreadEvent[]) =>
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);
 
-/** Start a Turn whose model reply waits until the Turn stops. */
 async function startRunningTurn(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const reply = heldReply(REPLY);
@@ -211,14 +210,11 @@ describe.each(ENGINES)(
       });
 
       it("keeps a timer that waits in a Turn of its own at the stop, as a note for the next person Turn", async () => {
-        // With no Event wait, the timer takes a Turn of its own at once.
         const fixture = await createEngineFixture({
           engine,
           limits: { eventWaitMs: 0 },
         });
         fixture.model.reply(REPLY, "Back.");
-        // The first reply's post waits, so on core the next Turn waits for
-        // the first Turn's end work and does not start.
         let posted!: () => void;
         const postRequested = new Promise<void>((resolve) => {
           posted = resolve;
@@ -233,7 +229,6 @@ describe.each(ENGINES)(
             async () => {
               posted();
               await released;
-              // Falls through to the Slack handler, which records the post.
               return undefined;
             },
             { once: true },
@@ -245,9 +240,6 @@ describe.each(ENGINES)(
         await fixture.settleNewWork(() =>
           fixture.timerFires({ conversationId, intent: "TIMER-QUEUED" }),
         );
-        // On core, a timer that still waits for placement would pass without
-        // the fix in src/core/turn/schedule.ts:stopTurnsInTransaction. Main
-        // has no core inputs.
         const [, timer] = await fixture.turnInputs(conversationId);
         expect(Boolean(timer?.turnId)).toBe(engine === "core");
         await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
@@ -320,7 +312,6 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        // The person's Turn ran without waiting for the timer's delay.
         expect(fixture.model.agentPrompts()).toHaveLength(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "PERSON-DONE"]);
 
@@ -349,7 +340,6 @@ describe.each(ENGINES)(
           await fixture.timerFires({ conversationId, intent });
         }
         await fixture.drain();
-        // Three Events wait 30 s plus 5 s for each of the two extra ones.
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000 + 1);
         await fixture.drain();
         expect(fixture.model.agentPrompts()).toHaveLength(1);
@@ -359,7 +349,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(2);
-        // Main writes the burst as one `<task>` with a group per Watch.
         const tasks = messageTexts(prompts[1]!).filter((text) =>
           text.startsWith("<task"),
         );
@@ -370,7 +359,6 @@ describe.each(ENGINES)(
         }
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "BURST-DONE"]);
 
-        // The next Turn's history keeps the batch as one message.
         fixture.model.reply("NEXT-DONE");
         await fixture.mention({
           text: "anything new?",
@@ -458,7 +446,6 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
 
-      // A 503 asks Slack to retry, and the redelivery runs the mention once.
       describe("intake:slack-message-persisted-before-ack", () => {
         it("sends a new wake for a redelivery whose first wake was lost", async () => {
           const fixture = await createEngineFixture({ engine });
@@ -471,7 +458,6 @@ describe.each(ENGINES)(
             ts: fixture.slackTs(THREAD_TS),
             event_ts: fixture.slackTs(THREAD_TS),
           };
-          // The input is saved, but its wake fails, so Slack is asked to retry.
           fixture.failNextWake();
           await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
           await fixture.drain();
@@ -489,11 +475,7 @@ describe.each(ENGINES)(
       });
     });
 
-    // Intended difference: a Slack stop applies by sent time on core, in
-    // whole milliseconds, so core drops a mention in the stop's millisecond,
-    // as it drops one sent before the stop. Main runs it.
     describe("turn-lifecycle:stop-sent-before-received-after", () => {
-      /** Stop a Turn, then mention Junior; `gap` is the Slack ts step. */
       async function mentionAfterStop(gap: "1µs" | "1ms") {
         const fixture = await createEngineFixture({ engine });
         const steerTs = "1712345.000150";
@@ -591,8 +573,6 @@ describe.each(ENGINES)(
       it("runs a first mention whose bare `stop` comes before its Turn starts", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("ready");
-        // Junior joins the thread when the Turn starts, so it does not see a
-        // bare `stop` sent before that.
         await fixture.together(async () => {
           await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
           await fixture.threadMessage({
@@ -729,7 +709,6 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        // The running Turn's second model request has no trace of it.
         const second = messageTexts(fixture.model.agentPrompts()[1]!).join();
         expect(second).not.toContain("also look at the logs");
         expect(fixture.slackPosts(THREAD_TS)[0]).toBe(REPLY);

@@ -1,22 +1,12 @@
-/**
- * The History replacement that a compaction chose, before it is written.
- * Main writes it to the Conversation's events. A caller that commits it
- * itself passes its own `CompactionWrite`.
- */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { PiThreadEventProjection } from "@/chat/pi/thread-events";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { CompactionEventData } from "./compaction-event";
 
-/** Outcome of one compaction attempt. */
 export interface CompactContextResult {
   compacted: boolean;
   piMessages?: PiMessage[];
-  /**
-   * Event seq of each replacement message: its source seq when it kept one,
-   * otherwise the seq of the compaction event.
-   */
   piMessageSeqs?: number[];
   reason?:
     | "below_threshold"
@@ -28,13 +18,8 @@ export interface CompactContextResult {
     | "summary_failed";
 }
 
-/** Each committed message of the current History version, with its source. */
 export type CommittedHistory = Omit<PiThreadEventProjection, "replacementSeq">;
 
-/**
- * Why main compacted a history, and the sizes it measured. Core stores it as
- * opaque compaction details; main parses it when it reads them.
- */
 export const compactionDetailsSchema = z
   .object({
     reason: z.literal("capacity"),
@@ -48,31 +33,22 @@ export const compactionDetailsSchema = z
   })
   .strict();
 
-/** Main's details of one compaction. */
 export type CompactionDetails = z.output<typeof compactionDetailsSchema>;
 
-/** A History replacement that a compaction chose, before it is written. */
 export interface CompactionPlan {
   replacement: {
     createdAtMs: number;
     data: Omit<CompactionEventData, "details"> & { details: CompactionDetails };
   };
-  /** Each replacement message, with its source event seq when it kept one. */
   entries: ReadonlyArray<{
     message: PiMessage;
     sourceEventSeq?: number | undefined;
   }>;
-  /** Write only while this History version is current. */
   expectedHistoryVersion?: number;
 }
 
-/** Which compaction made a plan: a new summary or a prepared one. */
 export type CompactionSource = "summary" | "swap";
 
-/**
- * Writes a compaction plan, or keeps it for a caller that commits it itself.
- * A conflict returns `history_conflict`.
- */
 export type CompactionWrite = (
   app: Pick<AppContext, "stores">,
   conversationId: string,

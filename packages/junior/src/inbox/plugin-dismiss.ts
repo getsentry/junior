@@ -6,11 +6,6 @@ import { inboxItemPlugin } from "./access";
 import { leaveInboxItem } from "./deliveries";
 import { ownerThreadId, type InboxItem } from "./store";
 
-/**
- * Return whether the item's assignees hold roles on its object: its plugin
- * registered the subject kind with `assigneeRoles`. A role puts a person on
- * the item outside the owner Conversation, and a dismiss removes only them.
- */
 export function hasAssigneeRoles(
   app: Pick<AppContext, "plugins">,
   item: Pick<InboxItem, "subject">,
@@ -25,13 +20,6 @@ export function hasAssigneeRoles(
   );
 }
 
-/**
- * Take one User off an open item that others stay on. Junior cancels their
- * snooze and clears their push, as when an upsert drops them. Return `last`
- * and change nothing when nobody else is on the item, so the caller closes
- * it, and `closed` when it is closed. The row lock orders two dismisses at
- * once, so the second one sees that it is the last.
- */
 export async function leavePluginInboxItem(
   app: Pick<AppContext, "sql">,
   args: {

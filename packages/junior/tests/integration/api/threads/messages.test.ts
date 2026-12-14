@@ -47,7 +47,6 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
   return app;
 }
 
-/** Join a public root, as the dashboard does. */
 async function join(email: string, conversationId: string) {
   return await apiFor(email).request(
     `http://localhost/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
@@ -88,7 +87,6 @@ describe("conversation messages API", () => {
         )
       ).json(),
     );
-    // A dashboard message steers the running Turn, like a Slack mention.
     expect(pending.messages).toContainEqual(
       expect.objectContaining({
         delivery: "interrupt",
@@ -112,8 +110,6 @@ describe("conversation messages API", () => {
 
   it("does not link a Slack root Actor to a person who posts from the dashboard", async () => {
     const { conversationStore } = await createThreadFixture(testApp());
-    // Slack returned no email for the person who started these threads, so
-    // their Slack Identity has no User.
     const starter = {
       platform: "slack" as const,
       slackUserId: "U0STARTER",
@@ -190,8 +186,6 @@ describe("conversation messages API", () => {
       ).json(),
     );
 
-    // A dashboard conversation is in no Slack workspace, so the mention
-    // resolves from Junior's people.
     const pending = threadPendingMessagesReportSchema.parse(
       await (
         await api.request(
@@ -212,8 +206,6 @@ describe("conversation messages API", () => {
 });
 
 describe("conversation messages on the core Turn engine", () => {
-  // Core publishes each Turn message to Vercel Queues. The server keeps them
-  // with no consumer, so a test reads only the stored input.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {

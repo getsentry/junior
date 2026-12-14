@@ -1,6 +1,3 @@
-// A Slack channel or a Space sets `turn.engine` to the engine that the
-// install does not run. Each input runs on the engine of its Conversation's
-// root, read again for each input, and both engines' queues run.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
@@ -36,7 +33,6 @@ const OTHER_TS = "1712345.010300";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// An MCP provider whose first use waits for the person's sign-in.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -59,7 +55,6 @@ const searchBudget = {
   ],
 };
 
-/** The web viewer creates a Space, and starts a Conversation in it. */
 async function startInSpace(fixture: Fixture, message: string) {
   const space = spaceSchema.parse(
     await (
@@ -86,7 +81,6 @@ async function startInSpace(fixture: Fixture, message: string) {
   return { conversationId, spaceId: space.id };
 }
 
-/** A catalog tool's call, through executeTool. */
 const setConfiguration = (value: string | null) => ({
   text: "",
   toolCalls: [
@@ -176,7 +170,6 @@ describe.each(ENGINES)(
 
         await fixture.mention({ text: "Run fast.", ts: THREAD_TS });
         await fixture.drain();
-        // A value stored before the check, or by hand.
         await setChannelEngine(testApp(), TEST_CHANNEL_ID, other);
         await testApp()
           .sql.db()

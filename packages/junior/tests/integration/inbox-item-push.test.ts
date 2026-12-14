@@ -70,7 +70,6 @@ import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
-// web-push encrypts with http_ece. The test reads the payload with it.
 const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
   "http_ece",
 ) as {
@@ -99,12 +98,10 @@ const heartbeat = (context: AppContext) =>
     showInboxItem: services(context).show,
   });
 
-// Parse the input first, as the agent runtime does.
 async function execute(tool: any, input: unknown): Promise<any> {
   return await tool.execute(tool.prepareArguments(input), {} as any);
 }
 
-/** One phone of the user, with real P-256 keys, so the test can decrypt. */
 const phone = (() => {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
@@ -117,14 +114,12 @@ async function person(app: AppContext, email: string): Promise<User> {
   return user;
 }
 
-/** Ana has the phone, and pushes at any time. */
 async function anaWithPhone(app: AppContext): Promise<User> {
   const ana = await person(app, "ana@example.com");
   await addPhone(app, ana);
   return ana;
 }
 
-/** Give this User the phone, with pushes at any time. */
 async function addPhone(app: AppContext, ana: User): Promise<void> {
   await savePushSubscription(
     app.sql.db(),
@@ -152,7 +147,6 @@ async function addPhone(app: AppContext, ana: User): Promise<void> {
   );
 }
 
-/** Tools of a Turn that Ana started, in the dashboard or a Slack thread. */
 async function turnTools(
   ctx: AppContext,
   ana: User,
@@ -197,7 +191,6 @@ async function turnTools(
   };
 }
 
-/** Detach a Conversation from its Slack thread, or attach it again, as Ana. */
 async function setDelivery(
   ctx: AppContext,
   ana: User,
@@ -304,13 +297,11 @@ describe("inbox item push", () => {
       },
     ]);
 
-    // A change of the same ask does not push again.
     await execute(tools.update, {
       id: added.item.id,
       questions: ask("Approve the deploy now?"),
     });
     expect(pushes).toHaveLength(1);
-    // An ask of one question shows it once, as the title.
     const single = await execute(tools.add, {
       questions: ask("Roll back the deploy?"),
     });
@@ -319,7 +310,6 @@ describe("inbox item push", () => {
       tag: single.item.id,
       title: "Roll back the deploy?",
     });
-    // A question too long for the title shows only its cut title.
     const long = `Roll back the deploy? ${"It failed its canary checks. ".repeat(10)}`;
     const longAsk = await execute(tools.add, {
       questions: ask(long.trim()),
@@ -330,16 +320,12 @@ describe("inbox item push", () => {
       title: expect.stringMatching(/…$/),
     });
 
-    // Web Push cannot close a notification by itself. The next push tells
-    // the phone to close the push of the ask that closed.
     await execute(tools.update, {
       id: added.item.id,
       status: "dismissed",
       reason: "Deploy rolled back",
     });
     expect(pushes).toHaveLength(3);
-    // The close clears its deliveries in its own statement. If that failed,
-    // the retry of the close shows the item again, and that clears them.
     await appContext.sql
       .db()
       .update(juniorInboxItemDeliveries)
@@ -373,8 +359,6 @@ describe("inbox item push", () => {
         }),
       ]),
     });
-    // The app loads config again, without the web push keys or the dashboard
-    // link, so install them again.
     const patched = useConfig(configured, {
       webPush: webPushConfig,
       dashboard: { baseURL: "https://junior.example.com" },
@@ -405,16 +389,12 @@ describe("inbox item push", () => {
       .select({ id: juniorInboxItems.id })
       .from(juniorInboxItems);
     expect(pushes).toEqual([expect.objectContaining({ tag: item!.id })]);
-    // New content of the same ask does not push again.
     await items.upsert({
       ...review,
       askedIdentityIds: [],
       body: "The review still waits.",
     });
     expect(pushes).toHaveLength(1);
-    // The subject names the item, so the merge ask changes the same item,
-    // and its snooze and pin stay. The event that gives the new ask pushes
-    // again.
     await items.upsert({
       ...review,
       body: "#946 is approved. Merge it.",
@@ -434,7 +414,6 @@ describe("inbox item push", () => {
         .from(juniorInboxItems),
     ).toEqual([item]);
 
-    // A wake of Ana's snooze pushed the item to her too.
     await patched.sql.db().insert(juniorInboxItemDeliveries).values({
       channel: "web_push",
       createdAt: new Date(),
@@ -445,8 +424,6 @@ describe("inbox item push", () => {
       userId: ana.id,
     });
 
-    // Ana leaves while Ben's ask keeps the item open. A new ask brings her
-    // back, and it pushes to her again.
     const ben = await person(patched, "ben@example.com");
     await patched.sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
@@ -474,8 +451,6 @@ describe("inbox item push", () => {
         title: "Review requested · Change",
       }),
     );
-    // Her rejoin forgets every push of the item that her leave cleared, so
-    // no later push closes it on her phone.
     expect(pushes.at(-1)).not.toHaveProperty("close");
   });
 
@@ -498,7 +473,6 @@ describe("inbox item push", () => {
       ],
     });
     expect(pushes).toEqual([]);
-    // The item moves to Ana, so she gets its push.
     await updateTodos({
       update: [
         {
@@ -517,14 +491,11 @@ describe("inbox item push", () => {
         url: `https://junior.example.com/inbox?item=${itemId}`,
       },
     ]);
-    // A change of the same To-do does not push again.
     await updateTodos({
       update: [{ id: todo.id, title: "Confirm the rollback week" }],
     });
     expect(pushes).toHaveLength(1);
 
-    // Ana can no longer see the item once it moves to Bob, so her next push
-    // closes its push.
     await updateTodos({
       update: [{ id: todo.id, assignee: "bob@example.com" }],
     });
@@ -532,8 +503,6 @@ describe("inbox item push", () => {
     const next = await execute((await turnTools(appContext, ana)).add, ASK);
     expect(pushes[1]).toMatchObject({ close: [itemId], tag: next.item.id });
 
-    // When it comes back to Ana, it pushes to her again, and her later
-    // pushes do not close it.
     await updateTodos({
       update: [{ id: todo.id, assignee: "ana@example.com" }],
     });
@@ -577,14 +546,12 @@ describe("inbox item push", () => {
           ),
         );
 
-    // The card posts at once. The push waits, so Ana can answer in Slack.
     const away = await execute(tools.add, ASK);
     expect(getCapturedSlackApiCalls("chat.postMessage")).toHaveLength(1);
     await later(4 * 60_000);
     expect(pushes).toEqual([]);
     expect(getCapturedSlackApiCalls("users.getPresence")).toEqual([]);
 
-    // She is away in Slack, so the card did not reach her.
     await later(60_000);
     expect(getCapturedSlackApiCalls("users.getPresence")).toEqual([
       expect.objectContaining({ params: { user: "U0ANA" } }),
@@ -598,7 +565,6 @@ describe("inbox item push", () => {
     await later(5 * 60_000);
     expect(pushes).toHaveLength(1);
 
-    // She is active in Slack, so Slack's own notification reached her.
     const active = await execute(tools.add, {
       ...ASK,
     });
@@ -611,7 +577,6 @@ describe("inbox item push", () => {
       { skipReason: "slack_active", status: "skipped" },
     ]);
 
-    // She dismisses the card before the wait ends, so nothing pushes.
     const dismissed = await execute(tools.add, {
       ...ASK,
     });
@@ -632,7 +597,6 @@ describe("inbox item push", () => {
     const first = await turnTools(appContext, ana, "slack");
     const second = await turnTools(appContext, ana, "slack", "2.000001");
 
-    // The detach ends the wait of the card in its thread.
     const detached = await execute(first.add, ASK);
     expect(pushes).toEqual([]);
     expect(await setDelivery(appContext, ana, first.conversationId, true)).toBe(
@@ -642,8 +606,6 @@ describe("inbox item push", () => {
       expect.objectContaining({ tag: detached.item.id }),
     ]);
 
-    // The detached thread gets no card, so this item waits on the card in
-    // the other thread, until the detached Conversation attaches again.
     const attached = await execute(second.add, ASK);
     await execute(second.update, {
       id: attached.item.id,
@@ -667,7 +629,6 @@ describe("inbox item push", () => {
       expect.objectContaining({ tag: attached.item.id }),
     ]);
 
-    // The waits end without a presence check or a second push.
     vi.setSystemTime(Date.now() + 5 * 60_000);
     await heartbeat(appContext);
     expect(pushes).toHaveLength(2);
@@ -675,9 +636,7 @@ describe("inbox item push", () => {
   });
 
   it("pushes each wake of a snooze from a time or an Event, once", async () => {
-    // The app that GitHub Events need sets its own dashboard links.
     const configured = await useGitHubEvents();
-    // The app loads config again, without the web push keys.
     const patched = useConfig(configured, { webPush: webPushConfig });
     const appContext2 = patchConfig(patched, {
       dashboard: {
@@ -685,7 +644,6 @@ describe("inbox item push", () => {
       },
     });
     const fixture = await createThreadFixture(appContext2);
-    // A User of the Slack workspace, so she can see the items of its thread.
     const ana = await user(appContext2, "ana@example.com");
     await addPhone(appContext2, ana);
     await thread(appContext2, ROOT, "public");
@@ -712,7 +670,6 @@ describe("inbox item push", () => {
       occurredAtMs: Date.now(),
       trustedSummary: "Pull request merged.",
     };
-    // The title says it all, so the push repeats no body.
     const wakePush = (id: string) => ({
       body: "",
       tag: id,
@@ -736,7 +693,6 @@ describe("inbox item push", () => {
           )
       )[0];
 
-    // The timer wakes it once. A later heartbeat finds nothing to wake.
     const acme = await addPullRequestItem(
       appContext2,
       ROOT,
@@ -754,7 +710,6 @@ describe("inbox item push", () => {
       status: "sent",
     });
 
-    // The Event wakes it again, and its repeat wakes nothing.
     expect(
       (
         await asAna.snoozeOn(row, [
@@ -766,9 +721,7 @@ describe("inbox item push", () => {
     await publisher.publish(merged);
     expect(pushes).toEqual([wakePush(acme), wakePush(acme)]);
 
-    // The reply notice of her dashboard Conversation pushes to her too.
     const tools = await turnTools(appContext2, ana);
-    // The notice is named by its Conversation.
     await appContext2.sql
       .db()
       .update(juniorThreads)
@@ -797,13 +750,9 @@ describe("inbox item push", () => {
       url: `https://junior.example.com/conversations/${encodeURIComponent(tools.conversationId)}`,
     });
 
-    // A Wake that she picks pushes nothing, and its timer then finds the
-    // snooze woken.
     expect((await asAna.snooze(row, wakeAtMs + 60_000)).status).toBe(201);
     expect((await asAna.unsnooze(row)).status).toBe(204);
     await heartbeat(wakeAtMs + 60_000);
-    // A trigger that resolves the item closes it and pushes nothing.
-    // A subject names one open item, so it is about another pull request.
     const globex = await addPullRequestItem(
       appContext2,
       ROOT,
@@ -826,7 +775,6 @@ describe("inbox item push", () => {
     expect((await getInboxItem(appContext2.sql.db(), globex))?.status).toBe(
       "dismissed",
     );
-    // An Everyone item does not push when its snooze wakes.
     const everyone = await addEveryoneItem(
       appContext2,
       ROOT,
@@ -843,7 +791,6 @@ describe("inbox item push", () => {
     await heartbeat(wakeAtMs + 120_000);
     expect(pushes).toHaveLength(3);
 
-    // Outside her notification hours, the wake is recorded as skipped.
     const hooli = await addPullRequestItem(
       appContext2,
       ROOT,
@@ -878,14 +825,12 @@ describe("inbox item push", () => {
       status: "skipped",
     });
 
-    // The close of a woken item clears its push on every device.
     expect((await asAna.act(acme, { action: "dismiss" })).status).toBe(200);
     expect(await wakeDelivery(acme)).toMatchObject({ status: "cleared" });
     await addPhone(appContext2, ana);
     const next = await execute(tools.add, ASK);
     expect(pushes[3]).toMatchObject({ close: [acme], tag: next.item.id });
 
-    // An item with both a created and a wake push closes once.
     const nextRow = {
       conversationId: tools.conversationId,
       inboxItemId: next.item.id,
@@ -897,7 +842,6 @@ describe("inbox item push", () => {
       200,
     );
     await execute(tools.add, ASK);
-    // Her dismiss in the Conversation also closes its reply notice.
     expect((await getInboxItem(appContext2.sql.db(), notice))?.status).toBe(
       "done",
     );

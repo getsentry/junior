@@ -191,7 +191,6 @@ ORDER BY conversation_id
       for (const statement of ownershipMigration.sql) {
         await fixture.sql.execute(statement);
       }
-      // Bring the fixture to the current schema before using typed Drizzle APIs.
       await applyCoreMigrations(fixture, ownershipMigrationIndex + 1);
 
       const history = await createSqlThreadEventStore(
@@ -228,7 +227,6 @@ ORDER BY conversation_id
       await applyCoreMigrations(fixture, 0, nativeHistoryMigrationIndex);
 
       const conversationId = "internal:native-history-migration";
-      // Keep the partial pre-source_json fixture valid against earlier migrations.
       const conversation = buildJuniorSqlThread({ conversationId });
       await insertLegacyThread(fixture, conversation);
       for (const event of [
@@ -311,12 +309,10 @@ ORDER BY conversation_id
       for (const statement of nativeHistoryMigration.sql) {
         await fixture.sql.execute(statement);
       }
-      // The transformation is safe if an operator reruns its SQL manually.
       for (const statement of nativeHistoryMigration.sql) {
         await fixture.sql.execute(statement);
       }
 
-      // Bring the fixture to the current schema before using typed Drizzle APIs.
       await applyCoreMigrations(fixture, nativeHistoryMigrationIndex + 1);
 
       const rows = await fixture.sql
@@ -493,8 +489,6 @@ ORDER BY c.table_name ASC, c.ordinal_position ASC
       );
 
       for (const columns of actual.values()) columns.sort();
-      // The schema drops these, and 0173 keeps them for one release.
-      // Remove this when the follow-up migration drops them.
       actual.delete("junior_conversation_briefs");
       actual.set(
         "junior_conversation_embeddings",
@@ -837,8 +831,6 @@ CREATE TABLE junior_conversations (
   );
 
   it("mirrors completed scheduler turns into SQL conversation record", async () => {
-    // Turn summaries resolve the Turn Actor's Identity in the runtime
-    // database, so the store must use it too.
     const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
@@ -902,7 +894,6 @@ CREATE TABLE junior_conversations (
         },
         lastActivityAtMs: Date.now(),
         metrics: null,
-        // A human Turn on a system root does not replace the root Identity.
         actor: { email: "person@example.com", fullName: "Person" },
         source: "scheduler",
         updatedAtMs: Date.now(),
@@ -968,7 +959,6 @@ WHERE conversation_id = 'agent-dispatch:dispatch_scheduler_run'
           totalTokens: 205,
         },
       });
-      // Each Turn's metric rows record that Turn's Actor, not the root's.
       const turnActors = await fixture.sql.query<{
         runId: string;
         subject: string | null;

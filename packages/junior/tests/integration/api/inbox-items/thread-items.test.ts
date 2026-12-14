@@ -57,15 +57,12 @@ async function pendingMessages(conversationId: string) {
   return conversation?.execution.pendingMessages ?? [];
 }
 
-// Who sees and answers the items of one Conversation on the dashboard.
 describe("inbox items of a Conversation", () => {
   it("shows a Conversation's items to the people in it", async () => {
     const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
     const cal = await user(testApp(), "cal@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    // A public dashboard Conversation that Ben started. Ana joined and then
-    // left, so she is an inactive Participant.
     await testApp().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
       conversationId: "local:web:shared",
@@ -83,8 +80,6 @@ describe("inbox items of a Conversation", () => {
         leftAt: new Date(2),
         userId: ana.id,
       });
-    // An event Turn asks without naming anyone, so the item goes to the
-    // active Participants: only Ben.
     const tool = createAskUserQuestionTool(
       {
         app: testApp(),
@@ -114,16 +109,11 @@ describe("inbox items of a Conversation", () => {
         (listed: any) => listed.id,
       );
 
-    // Ana is not assigned, so the item is not in her Inbox. She is
-    // still a Participant, so the Conversation view shows it.
     expect(await ids(ana, "")).toEqual([]);
     expect(await ids(ana, "?threadId=local:web:shared")).toEqual(
       expect.arrayContaining([item.id, other.id]),
     );
     expect((await api(fixture, ana).get(`/${item.id}`)).status).toBe(200);
-    // Cal can view the public Conversation but does not take part in it.
-    // He sees its public questions and can answer or dismiss them, like an
-    // assignee. They still do not wait on him, and only an assignee takes.
     const calView = await (
       await api(fixture, cal).get("?threadId=local:web:shared")
     ).json();
@@ -142,8 +132,6 @@ describe("inbox items of a Conversation", () => {
     expect(
       (await api(fixture, cal).act(item.id, { action: "take" })).status,
     ).toBe(403);
-    // A waiting question carries the viewer's rights on its item, so the
-    // transcript card knows whether a reply from them answers it.
     const rights = async (viewer: User) =>
       threadQuestionsReportSchema
         .parse(
@@ -181,8 +169,6 @@ describe("inbox items of a Conversation", () => {
       closedBy: { email: "cal@example.com" },
       status: "done",
     });
-    // The transcript reads the asked questions and their answers from the
-    // Conversation alone, newest first. It sends no SQL to the Inbox.
     await testApp()
       .sql.db()
       .update(juniorQuestions)
@@ -199,7 +185,6 @@ describe("inbox items of a Conversation", () => {
     expect(
       threadQuestionsReportSchema.parse(await read.result.json()).questions,
     ).toEqual([
-      // A dismissed question closes with no answer.
       {
         body: "Delete the release branch?",
         closedAt: expect.any(String),
@@ -212,7 +197,6 @@ describe("inbox items of a Conversation", () => {
       expect.objectContaining({
         answer: expect.objectContaining({ values: { q1: ["Yes"] } }),
         answeredAt: expect.any(String),
-        // Cal has no display name, and the read still names him.
         answeredBy: { email: "cal@example.com", userId: cal.id },
         closedAt: expect.any(String),
         id: item.subject.id,
@@ -224,7 +208,6 @@ describe("inbox items of a Conversation", () => {
     );
     expect(tables).toContain('"junior_questions"');
     expect(tables.filter((table) => table.includes("inbox"))).toEqual([]);
-    // It reads only the ids that the client asks for.
     const one = await api(fixture, ana).questions("local:web:shared", [
       item.subject.id,
     ]);
@@ -240,8 +223,6 @@ describe("inbox items of a Conversation", () => {
         ])
       ).status,
     ).toBe(404);
-    // The answer reaches the Conversation as Cal's own message, so his
-    // Turn runs as him.
     const [message] = await pendingMessages("local:web:shared");
     expect(message?.input.text).toContain("cal@example.com answered");
     expect(message?.input.authorId).toBe(cal.id);
@@ -285,8 +266,6 @@ describe("inbox items of a Conversation", () => {
         .parse(await own.json())
         .questions.map((question) => question.id),
     ).toEqual([item.subject.id]);
-    // Ana does not take part, so the read looks like a missing
-    // Conversation.
     expect((await read(ana)).status).toBe(404);
   });
 });

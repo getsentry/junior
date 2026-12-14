@@ -49,7 +49,6 @@ describe("inbox item actions API", () => {
       assignees: ["ana@example.com"],
       request: REQUEST,
     });
-    // Created later, so it is the newest item.
     await new Promise((resolve) => setTimeout(resolve, 2));
     await addItem(testApp(), {
       kind: "action",
@@ -59,8 +58,6 @@ describe("inbox item actions API", () => {
       request: REQUEST,
     });
 
-    // A child agent links its items to its own conversation. The root waits
-    // on Ana.
     await slackConversation(testApp(), "slack:CPUB:1.000004");
     await testApp().stores.conversations.createChild({
       childConversationId: "agent:child-of-4",
@@ -106,7 +103,6 @@ describe("inbox item actions API", () => {
             { title: "Review globex entry" },
             { title: "Review acme entry" },
           ],
-          // The wait began with the oldest item.
           waitingSince: (await getInboxItem(
             testApp().sql.db(),
             acmeId,
@@ -157,7 +153,6 @@ describe("inbox item actions API", () => {
       request: { ...REQUEST, question: "Did <@UBEA1> approve it?" },
     });
 
-    // The names and photos come with the items, in one more statement.
     await seedDashboardScale(testApp());
     const { items } = await (
       await expectSqlBudget(
@@ -199,7 +194,6 @@ describe("inbox item actions API", () => {
       conversation_ids: ["slack:CPUB:1.000002"],
       request: REQUEST,
     });
-    // A notice does not need Ana, so it does not count.
     const noticeId = await addItem(testApp(), {
       kind: "notice",
       title: "Weekly report is ready",
@@ -225,7 +219,6 @@ describe("inbox item actions API", () => {
       snoozed: 0,
       todos: 0,
     });
-    // The Conversations of the action item wait on Ana, but not on Cal.
     expect(
       await (
         await inboxItemsApi(testApp(), fixture, ana).get("/waiting-threads")
@@ -256,11 +249,9 @@ describe("inbox item actions API", () => {
     expect(calList.items).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "notice" }),
-        // Cal can see the public question, so he can answer it.
         expect.objectContaining({ id, canAct: false, canAnswer: true }),
       ]),
     );
-    // The inbox list drops the items that are assigned only to others.
     expect(
       (
         await (
@@ -275,14 +266,11 @@ describe("inbox item actions API", () => {
         ).json()
       ).items,
     ).toHaveLength(2);
-    // A person outside the Slack workspace does not see the public item.
     const outsider = { ...cal, identities: [] };
     expect(
       (await (await inboxItemsApi(testApp(), fixture, outsider).get("")).json())
         .items,
     ).toEqual([]);
-    // Only a public question opens to its readers. Cal cannot dismiss a
-    // notice for Ana.
     expect(
       (
         await inboxItemsApi(testApp(), fixture, cal).act(noticeId, {
@@ -304,11 +292,9 @@ describe("inbox item actions API", () => {
       closedBy: { email: "ana@example.com" },
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
     });
-    // The close returns the item without a read, the same as a read of it.
     expect(submittedItem).toEqual(
       await (await inboxItemsApi(testApp(), fixture, ana).get(`/${id}`)).json(),
     );
-    // The question holds the answer, who gave it, and when.
     const answered = (await getInboxItem(testApp().sql.db(), id))!;
     expect(
       await testApp()
@@ -322,7 +308,6 @@ describe("inbox item actions API", () => {
         .where(eq(juniorQuestions.id, answered.subject.id)),
     ).toEqual([{ answer: answered.answer, at: answered.closedAt, by: ana.id }]);
 
-    // Both linked Conversations hear from Ana, once, even after a retry.
     const retry = await inboxItemsApi(testApp(), fixture, ana).act(id, {
       action: "submit",
       answer: { values: { decision: ["Reject"] } },
@@ -336,14 +321,12 @@ describe("inbox item actions API", () => {
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("ana@example.com answered inbox item");
       expect(texts[0]).toContain("Not fair source");
-      // The message records the answer, so the dashboard shows it as one.
       expect(
         (await pendingMessages(testApp(), conversationId))[0]?.input
           .reviewItemChange,
       ).toEqual({ kind: "submitted", reviewItemId: id });
     }
 
-    // Ben is too late, and the item leaves the open views.
     expect(
       (
         await inboxItemsApi(testApp(), fixture, ben).act(id, {
@@ -365,17 +348,14 @@ describe("inbox item actions API", () => {
         await inboxItemsApi(testApp(), fixture, ben).get("/waiting-threads")
       ).json(),
     ).toEqual({ threads: [] });
-    // The list still shows every open item that Ben can see.
     expect(
       (await (await inboxItemsApi(testApp(), fixture, ben).get("")).json())
         .items,
     ).toMatchObject([{ kind: "notice" }]);
-    // A search still finds the closed item.
     const found = await (
       await inboxItemsApi(testApp(), fixture, ben).get("?q=acme")
     ).json();
     expect(found.items).toMatchObject([{ id, status: "done" }]);
-    // The inbox asks for archived items without a search.
     const all = await (
       await inboxItemsApi(testApp(), fixture, ben).get("?include=archived")
     ).json();
@@ -384,8 +364,6 @@ describe("inbox item actions API", () => {
       { id, status: "done" },
     ]);
 
-    // The Done list pages the closed items, newest closed first, with the
-    // same visibility as open items.
     await new Promise((resolve) => setTimeout(resolve, 2));
     const notice = calList.items.find((item: any) => item.kind === "notice");
     const dismissed = await inboxItemsApi(testApp(), fixture, ana).act(
@@ -414,7 +392,6 @@ describe("inbox item actions API", () => {
     ).json();
     expect(nextClosed.items).toMatchObject([{ id, status: "done" }]);
     expect(nextClosed.nextCursor).toBeUndefined();
-    // A cursor pages only its own list.
     expect(
       (
         await inboxItemsApi(testApp(), fixture, ana).get(
@@ -442,7 +419,6 @@ describe("inbox item actions API", () => {
       (await inboxItemsApi(testApp(), fixture, ana).get("?status=open,done"))
         .status,
     ).toBe(400);
-    // Outside Slack, only Ben's assignment shows him the closed item.
     const benOutside = { ...ben, identities: [] };
     expect(
       (
@@ -460,7 +436,6 @@ describe("inbox item actions API", () => {
         ).json()
       ).items,
     ).toMatchObject([{ id, status: "done" }]);
-    // Closed items never count.
     expect(
       await (await inboxItemsApi(testApp(), fixture, ana).get("/count")).json(),
     ).toEqual({
@@ -505,7 +480,6 @@ describe("inbox item actions API", () => {
         await inboxItemsApi(testApp(), fixture, winner).get(`/${id}`)
       ).json(),
     );
-    // The question holds the answer only when the answer won.
     expect(
       await testApp()
         .sql.db()
@@ -554,10 +528,6 @@ describe("inbox item actions API", () => {
     });
 
     await seedDashboardScale(app);
-    // One read of the item before the close. The card and the push reuse
-    // the closed item while the message saves. They run beside the message,
-    // so the rounds hold the order where all three of their rounds start
-    // after the message is saved. The message reads its Turn engine too.
     const submitted = await expectSqlBudget(
       () =>
         inboxItemsApi(app, fixture, viewer).act(item!.id, {
@@ -578,7 +548,6 @@ describe("inbox item actions API", () => {
     const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
-    // A public root with a Thread, and a Task under the Thread.
     await slackConversation(testApp(), "slack:CPUB:1.000005");
     await testApp().stores.conversations.createChild({
       childConversationId: "agent:thread-of-5",
@@ -594,7 +563,6 @@ describe("inbox item actions API", () => {
       parentConversationId: "agent:thread-of-5",
       title: "Read the canary logs",
     });
-    // A private root where Ana takes no part, with a Thread.
     await testApp().stores.conversations.recordActivity({
       conversationId: "slack:CPRIV:1.000006",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
@@ -627,7 +595,6 @@ describe("inbox item actions API", () => {
     const rootItem = await add("slack:CPUB:1.000005", "Root notice");
     const threadItem = await add("agent:thread-of-5", "Thread notice");
     const taskItem = await add("agent:task-of-thread-of-5", "Task notice");
-    // Ana sees this item as its assignee, but not the tree that added it.
     const hiddenItem = await add("agent:thread-of-6", "Private notice");
 
     const list = await (
@@ -646,7 +613,6 @@ describe("inbox item actions API", () => {
       addedByLabel: byId.get(id)?.["addedByLabel"],
       rootThreadId: byId.get(id)?.["rootThreadId"],
     });
-    // Every item names its root, a root item its own Conversation.
     expect(root(rootItem)).toEqual({
       addedByLabel: undefined,
       rootThreadId: "slack:CPUB:1.000005",
@@ -655,17 +621,14 @@ describe("inbox item actions API", () => {
       addedByLabel: "Check the release notes",
       rootThreadId: "slack:CPUB:1.000005",
     });
-    // A child at any depth rolls up to its root.
     expect(root(taskItem)).toEqual({
       addedByLabel: "Read the canary logs",
       rootThreadId: "slack:CPUB:1.000005",
     });
-    // Ana cannot see that root, so the item's own Conversation stands in.
     expect(root(hiddenItem)).toEqual({
       addedByLabel: undefined,
       rootThreadId: "agent:thread-of-6",
     });
-    // One item's own read names its root too, as does an action's result.
     expect(
       (
         await (
@@ -723,8 +686,6 @@ describe("inbox item actions API", () => {
       if (!created) throw new Error(`item ${index} was not added`);
       return created.id;
     };
-    // 30 old notices, two at each time so the id breaks the tie, then one
-    // new ask. Oldest first, the ask would be on the second page.
     const notices: string[] = [];
     for (let index = 0; index < 30; index += 1) {
       notices.push(
@@ -751,7 +712,6 @@ describe("inbox item actions API", () => {
       )
     ).json();
     expect(second.nextCursor).toBeUndefined();
-    // The rest page newest first, with no item twice and none skipped.
     const rest = [...first.items, ...second.items].slice(1) as {
       createdAt: string;
       id: string;
@@ -759,7 +719,6 @@ describe("inbox item actions API", () => {
     expect(rest.map((notice) => notice.id).sort()).toEqual([...notices].sort());
     const times = rest.map((notice) => Date.parse(notice.createdAt));
     expect(times).toEqual([...times].sort((x, y) => y - x));
-    // A cursor pages only the order it came from.
     expect(
       (
         await inboxItemsApi(testApp(), fixture, ana).get(
@@ -770,9 +729,7 @@ describe("inbox item actions API", () => {
   });
 
   it("counts each Inbox bundle across every page", async () => {
-    // createApp installs its plugins; the next test starts without them.
     createTestAppContext();
-    // The GitHub plugin's link types recognize pull request subjects.
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -801,7 +758,6 @@ describe("inbox item actions API", () => {
           title: `Change ${index}`,
           updatedAt: new Date(base),
         });
-        // The opener's row names the Conversation that owns the item.
         await appContext.sql
           .db()
           .execute(
@@ -817,7 +773,6 @@ describe("inbox item actions API", () => {
         ...(input.kind === "decision"
           ? {
               kind: "action",
-              // askUserQuestion stores no shared question, only fields.
               request: index % 2 ? { fields: REQUEST.fields } : REQUEST,
               subject: { id: `bundles:${index}`, kind: "question" },
             }
@@ -825,7 +780,6 @@ describe("inbox item actions API", () => {
             ? { kind: "action", subject: pr }
             : input.kind === "prQuestion"
               ? {
-                  // A question about a pull request links it.
                   kind: "action",
                   request: {
                     ...REQUEST,
@@ -840,13 +794,11 @@ describe("inbox item actions API", () => {
       if (!created) throw new Error(`item ${index} was not added`);
       return created.id;
     };
-    // 27 decisions and 2 pull requests wait on Ana: more than one page.
     for (let index = 0; index < 27; index += 1) {
       await item(index, { kind: "decision" });
     }
     await item(27, { kind: "pr" });
     await item(28, { kind: "prQuestion" });
-    // A notice and Ben's pull request do not wait on Ana.
     await item(29, { kind: "notice" });
     await item(30, { assignee: ben, kind: "pr" });
     const closed = await item(31, { kind: "decision" });
@@ -862,8 +814,6 @@ describe("inbox item actions API", () => {
     ).json();
     expect(first.items).toHaveLength(25);
     expect(first.nextCursor).toBeDefined();
-    // Newest first. The question that cites a pull request has no card of
-    // it: its related links do not decide its card.
     expect(
       first.items
         .slice(0, 3)
@@ -873,9 +823,6 @@ describe("inbox item actions API", () => {
         ),
     ).toEqual([undefined, "code_change", undefined]);
 
-    // The counts cover every page.
-    // The question that cites a pull request counts as a decision only:
-    // pull requests count a code change's own asks.
     expect(
       await (
         await inboxItemsApi(appContext, fixture, ana).get("/count")

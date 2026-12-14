@@ -1,4 +1,3 @@
-/** List the Space operations, as REST and MCP see them. */
 import type { SignedInOperation } from "@/api/operation";
 import { archiveSpaceOperation } from "./operations/archive-space";
 import { createSpaceOperation } from "./operations/create-space";
@@ -7,7 +6,6 @@ import { getSpaceConfigurationOperation } from "./operations/get-space-configura
 import { listSpacesOperation } from "./operations/list-spaces";
 import { updateSpaceOperation } from "./operations/update-space";
 
-/** Every Space operation. */
 export const spaceOperations: readonly SignedInOperation[] = [
   listSpacesOperation,
   createSpaceOperation,

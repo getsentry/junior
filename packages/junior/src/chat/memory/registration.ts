@@ -29,18 +29,12 @@ import { createMemoryUserPage } from "./user-pages";
 import type { AppContext } from "@/app/context-types";
 
 const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
-// The host stops waiting for a plugin heartbeat after 25s. Leave time for the
-// batch that is in progress when this budget ends.
 const HEARTBEAT_REEMBED_BUDGET_MS = 15_000;
 const HEARTBEAT_EXPIRED_ARCHIVE_LIMIT = 100;
 
-/** App settings for Memory. */
 export interface MemoryOptions {
-  /** Disable automatic prompt recall while keeping explicit memory tools available. */
   disableRecall?: boolean;
-  /** Disable passive memory extraction from completed sessions. */
   disableExtraction?: boolean;
-  /** Model for extraction and supersession. Defaults to `AI_MEMORY_MODEL`, then the app structured model. */
   modelId?: string;
 }
 
@@ -66,10 +60,8 @@ function memoryToolContext(
   };
 }
 
-/** The registration name of this core feature. */
 export const MEMORY_REGISTRATION_NAME = "memory";
 
-/** Build the Memory registration for these settings. */
 export function createMemoryRegistration(
   options: MemoryOptions = {},
 ): PluginRegistration {
@@ -106,15 +98,11 @@ export function createMemoryRegistration(
       async heartbeat(ctx) {
         const deadlineMs = Date.now() + HEARTBEAT_REEMBED_BUDGET_MS;
         const db = memoryDb(ctx.db);
-        // Archive before the re-embed. It is one bounded DB batch, so it
-        // cannot starve the re-embed, and an embedder failure cannot stop it.
-        // The re-embed deadline includes the time of this batch.
         await archiveExpiredMemoriesInAllScopes({
           db,
           limit: HEARTBEAT_EXPIRED_ARCHIVE_LIMIT,
           nowMs: ctx.nowMs,
         });
-        // Embedding spans show progress. The host logs failures.
         await reembedMemories({
           batchSize: HEARTBEAT_REEMBED_BATCH_SIZE,
           db,
@@ -154,9 +142,6 @@ export function createMemoryRegistration(
         );
       },
       disabledTools(ctx): Record<string, string> {
-        // Only a person's message in a public Conversation may write memory.
-        // Disable the write tools instead of omitting them, so the tool list
-        // and the prompt cache stay the same in every Turn.
         if ("visibility" in ctx.source && ctx.source.visibility === "public") {
           return {};
         }
@@ -197,7 +182,6 @@ export function createMemoryRegistration(
   });
 }
 
-/** Return the Memory registration for the current app settings. */
 export function memoryRegistration(
   app: Pick<AppContext, "config">,
 ): PluginRegistration {

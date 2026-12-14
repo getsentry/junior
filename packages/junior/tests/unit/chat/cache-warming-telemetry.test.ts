@@ -68,7 +68,6 @@ describe("cache warming telemetry", () => {
       message,
     );
 
-    // No tool waits are recorded, so the first warmup skips.
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     warmer.stop();
 
@@ -100,7 +99,6 @@ describe("cache warming telemetry", () => {
     void recorder.wrap((() => undefined) as never)(model, context, {});
     await recorder.record(finalReply);
 
-    // No reply gaps are recorded, so the first warmup skips.
     vi.advanceTimersByTime(4 * MINUTE);
     await runCacheWarmup(testApp(), scheduledWarmup(testApp()));
 

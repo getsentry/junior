@@ -27,7 +27,6 @@ useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-// Cache warming sends to the test's queue; the Turn harness has its own.
 const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
 
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
@@ -37,8 +36,6 @@ const markTokens = () =>
     model.id,
     testApp().config.bot.contextWindowTokens,
   );
-// The summary replaces this tool result, which is over the compaction
-// threshold on its own.
 const OVERSIZED_TEXT = "x".repeat(1_600_000);
 const SUMMARY = "The person asked for the deploy checksum of build 7421.";
 
@@ -85,17 +82,12 @@ async function startHarness(tools: ToolDefinition[] = []) {
   return harness.conversationId;
 }
 
-// An idle Conversation at the mark: a ready background summary, an ended
-// model call, and people who come back after 30 minutes, so the first
-// warmup picks the swap. A core Turn whose step runs after this compacts
-// the History itself, so the open Turns get here first.
 async function endIdleTurn(conversationId: string) {
   const app = testApp();
   for (let i = 0; i < 20; i++) {
     await app.state.appendToList(GAPS_KEY, 30 * 60_000);
   }
   onTestFinished(() => app.state.delete(GAPS_KEY));
-  // Main commits the History that it read, plus its new messages.
   const { messages } = await loadThreadProjection(app, {
     conversationId,
   });
@@ -150,9 +142,6 @@ async function endIdleTurn(conversationId: string) {
   await recorder.record(reply);
 }
 
-// Run the first warmup of the idle period, when the cache is about to
-// expire. Return the History version before and after, and the warmup
-// requests that it sent.
 async function runWarmup(conversationId: string) {
   const app = testApp();
   const requests: unknown[] = [];
@@ -175,9 +164,6 @@ async function runWarmup(conversationId: string) {
   return { before, after, requests };
 }
 
-// Backends that wait on the advisory lock `withThreadEventLock` takes,
-// `pg_advisory_xact_lock(hashtext(name))`: one bigint key, low 32 bits in
-// `objid`.
 async function lockWaiters(lockName: string): Promise<number> {
   const [row] = await baseApp().sql.query<{ waiters: number }>(
     `SELECT count(*)::int AS waiters FROM pg_locks
@@ -188,9 +174,6 @@ async function lockWaiters(lockName: string): Promise<number> {
   return row?.waiters ?? 0;
 }
 
-// Wait until one backend waits on `lockName`. Fails if `settled` turns true
-// first, or after 5 seconds. The warmup fakes `Date`, so this reads
-// `performance`.
 async function waitForLockWaiter(lockName: string, settled: () => boolean) {
   const deadline = performance.now() + 5_000;
   while ((await lockWaiters(lockName)) !== 1) {
@@ -209,8 +192,6 @@ const historyText = async (conversationId: string) =>
     (await loadThreadProjection(testApp(), { conversationId })).messages,
   );
 
-// Main's idle check sees only main's Runs. A swap under a core Turn would
-// rewrite the History that the Turn reads and commits against.
 describe.skipIf(!hasJuniorPostgresTestDatabase())(
   "idle compaction beside core Turns",
   () => {
@@ -301,8 +282,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       expect(requests).toHaveLength(1);
     });
 
-    // Core places Turns under the Conversation lock that the swap writes
-    // under, so a placement that starts at the write waits for it.
     it("opens no core Turn between the open-Turn check and the write", async () => {
       const conversationId = await startHarness();
       await endIdleTurn(conversationId);

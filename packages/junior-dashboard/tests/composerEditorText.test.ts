@@ -18,8 +18,6 @@ const lookup: ComposerLookup = {
   reference: () => undefined,
 };
 
-// Write the text into a headless editor and read it back, with the types of
-// the nodes that it became.
 function roundTrip(text: string) {
   const editor = createEditor({
     nodes: [ComposerMarkerNode, ComposerMentionNode, ComposerReferenceNode],
@@ -49,8 +47,6 @@ function roundTrip(text: string) {
   });
 }
 
-// No describe block: CI parses the JUnit report, and each " > " in a test
-// name adds an XML entity toward the parser's limit.
 it("reads text without references back exactly", () => {
   const text =
     "Plain text\n\twith a tab, # heading, a#b, C#, <https://example.com|a page> and <#C1>";

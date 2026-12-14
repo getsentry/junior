@@ -18,7 +18,6 @@ const testApp = useAppContext();
 
 const TEAM_ID = "T123";
 
-/** A mention as the mailbox gives it to the Slack turn. */
 function queuedMention(args: {
   conversationId: string;
   id: string;
@@ -39,7 +38,6 @@ function queuedMention(args: {
   };
 }
 
-/** The agent input that the Slack turn saves for one mention. */
 function steering(queued: QueuedTurnMessage) {
   const provenance = inboundMessageProvenance(queued, TEAM_ID);
   return {
@@ -53,7 +51,6 @@ function steering(queued: QueuedTurnMessage) {
   };
 }
 
-/** Saved agent input with the provenance of each message. */
 async function savedInput(conversationId: string) {
   const projection = await loadThreadProjection(testApp(), {
     conversationId,
@@ -86,7 +83,6 @@ describe("saveSteeringMessages", () => {
         messages: [first],
       }),
     ).resolves.toBe(true);
-    // A repeated mailbox delivery has the saved message and a new one.
     await expect(
       saveSteeringMessages(testApp(), {
         conversationId,

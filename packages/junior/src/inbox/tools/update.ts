@@ -30,8 +30,6 @@ import {
   type InboxItemToolServices,
 } from "@/inbox/tool-support";
 
-// A close of an item that was already closed changes nothing. The flag
-// tells the model that this call did not close it.
 function alreadyClosedResult(app: Pick<AppContext, "config">, item: InboxItem) {
   return { already_closed: true, item: itemResult(app, item) };
 }
@@ -80,10 +78,6 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/**
- * Create the tool that changes or closes an Inbox item. A close tells the
- * other linked Conversations.
- */
 export function createUpdateInboxItemTool(
   context: InboxItemToolContext,
   services: InboxItemToolServices,
@@ -95,8 +89,6 @@ export function createUpdateInboxItemTool(
       const scope = await readInboxItemAgentScope(context.app, context);
       const item = await readableItem(context.app, input.id, scope);
       const changesContent = input.questions || input.conversation_ids;
-      // A retry of the same agent close finds the item closed. It still sends
-      // the close: the message has a key, so only missing messages go.
       const retriesClose =
         item.status !== "open" &&
         !changesContent &&
@@ -114,7 +106,6 @@ export function createUpdateInboxItemTool(
           "A plugin added this item. Only the plugin or a person can change it.",
         );
       }
-      // An agent changes only the items that a Conversation owns.
       if (!ownerThreadId(item)) {
         throw new ToolInputError(
           "No Conversation owns this item. It is an Automation alert, which closes when its Automation recovers. Only a person can dismiss it.",
@@ -125,8 +116,6 @@ export function createUpdateInboxItemTool(
           "This Conversation cannot change this item. A public item changes only from a public Conversation. A private item changes only from the Conversation or Automation that added it.",
         );
       }
-      // The first close wins, even with another status: a person's answer
-      // or dismiss stays on record.
       if (item.status !== "open" && !retriesClose) {
         return alreadyClosedResult(context.app, item);
       }
@@ -146,19 +135,16 @@ export function createUpdateInboxItemTool(
         const asked = input.questions
           ? questionContent(input.questions)
           : undefined;
-        // New questions keep the item's related links.
         const related = item.request?.related;
         const request = asked
           ? { ...asked.request, ...(related ? { related } : undefined) }
           : item.request;
-        // The Conversation that added the item always stays linked.
         const conversationIds = [
           ...new Set([
             ...ownerLinks(item),
             ...(input.conversation_ids ?? item.conversationIds),
           ]),
         ];
-        // The item's owner sets its visibility.
         const visibility = item.visibility;
         await requireInboxItemLinks(context.app, {
           allowedIds: new Set([

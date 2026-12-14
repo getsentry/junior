@@ -1,8 +1,3 @@
-/**
- * The background work after a Turn ends: plugin session tasks and
- * Conversation metadata. A failure is logged, so this work never changes
- * the Turn's outcome.
- */
 import type { AppContext } from "@/app/context-types";
 import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
 import type { TurnBehavior } from "@/threads/kind-behavior";
@@ -32,12 +27,6 @@ async function runTask(
   }
 }
 
-/**
- * Run the work after one ended Turn. A completed Turn with session tasks
- * runs every session task, which includes metadata. Any other completed Turn
- * updates its metadata when its behavior asks for it, as a Thread's does.
- * With `send`, the tasks go to the plugin task queue instead of running here.
- */
 export async function runTurnEndTasks(args: {
   app: AppContext;
   behavior: Pick<TurnBehavior, "conversationMetadata" | "sessionTasks">;

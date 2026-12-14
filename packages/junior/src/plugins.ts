@@ -8,17 +8,12 @@ import type {
 export type JuniorPluginInput = PluginRegistration | string;
 
 export interface JuniorPluginSetOptions {
-  /** Install-level manifest overrides applied before validation. */
   manifests?: Record<string, PluginManifestConfig>;
 }
 
-/** Reusable plugin registrations and manifest overrides. */
 export interface JuniorPluginSet {
-  /** Install-level manifest overrides applied before validation. */
   manifests?: Record<string, PluginManifestConfig>;
-  /** Manifest-only plugin packages included by package name. */
   packageNames: string[];
-  /** JavaScript plugin definitions included by package factories. */
   registrations: PluginRegistration[];
 }
 
@@ -93,7 +88,6 @@ function normalizePluginInput(input: JuniorPluginInput): {
   return { registration: input };
 }
 
-/** Define package-name plugins and JS plugin definitions for one app. */
 export function defineJuniorPlugins(
   inputs: JuniorPluginInput[],
   options: JuniorPluginSetOptions = {},
@@ -115,7 +109,6 @@ export function defineJuniorPlugins(
   };
 }
 
-/** Build the manifest catalog config implied by one plugin set. */
 export function pluginCatalogConfigFromPluginSet(
   pluginSet: JuniorPluginSet | undefined,
 ): PluginCatalogConfig | undefined {
@@ -177,7 +170,6 @@ function readEnvPluginPackages(
   return parsed;
 }
 
-/** Build the manifest catalog config implied by plugin package env. */
 export function pluginCatalogConfigFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): PluginCatalogConfig | undefined {
@@ -185,7 +177,6 @@ export function pluginCatalogConfigFromEnv(
   return packages ? { packages } : undefined;
 }
 
-/** Return registrations that expose in-process runtime code. */
 export function pluginRuntimeRegistrationsFromPluginSet(
   pluginSet: JuniorPluginSet | undefined,
 ): PluginRegistration[] {
@@ -203,7 +194,6 @@ export function pluginRuntimeRegistrationsFromPluginSet(
   );
 }
 
-/** Return registrations that expose host CLI commands. */
 export function pluginCliRegistrationsFromPluginSet(
   pluginSet: JuniorPluginSet | undefined,
 ): PluginRegistration[] {

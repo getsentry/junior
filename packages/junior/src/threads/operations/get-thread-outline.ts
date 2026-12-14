@@ -4,7 +4,6 @@ import { throwApiError } from "@/api/http";
 import { readThreadOutline } from "../outline";
 import { threadIdOnly } from "./inputs";
 
-/** Read the outline of one Conversation. */
 export const getThreadOutlineOperation = defineOperation({
   name: "getThreadOutline",
   description: "Read the outline of a conversation that you can read.",

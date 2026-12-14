@@ -58,7 +58,6 @@ function buildSentryOrgPath(
   return `${buildSentryWebBaseUrl(dsn)}/organizations/${orgSlug}/${path}`;
 }
 
-/** Build a Sentry conversation URL only when the runtime has enough Sentry config. */
 export function buildSentryThreadUrl(
   app: Pick<AppContext, "config">,
   conversationId: string,
@@ -68,19 +67,16 @@ export function buildSentryThreadUrl(
   });
 }
 
-/** Build a Sentry event URL only when the runtime has enough Sentry config. */
 export function buildSentryEventUrl(
   app: Pick<AppContext, "config">,
   eventId: string,
 ): string | undefined {
-  // Direct /events/{id}/ is not a stable product route; issues search by id is.
   return buildSentryOrgPath(app, {
     path: "issues/",
     query: { query: eventId },
   });
 }
 
-/** Format a failure reference, linked to the Sentry event when the runtime can build the URL. */
 export function formatSentryEventReference(
   app: Pick<AppContext, "config">,
   eventId: string,

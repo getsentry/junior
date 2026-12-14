@@ -25,7 +25,6 @@ function parseTime(value: string | undefined): number | null {
   return Number.isFinite(time) ? time : null;
 }
 
-/** Format a serialized payload size for compact transcript metadata. */
 export function formatPayloadSize(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   const serialized = typeof value === "string" ? value : JSON.stringify(value);
@@ -81,7 +80,6 @@ function transcriptSource(conversation: ThreadTranscript) {
   return threadTranscriptMessages(conversation);
 }
 
-/** Normalized role category for transcript messages. */
 export type TranscriptRoleKind =
   | "assistant"
   | "other"
@@ -89,7 +87,6 @@ export type TranscriptRoleKind =
   | "tool"
   | "user";
 
-/** Normalize a raw transcript role string to a canonical kind. */
 export function transcriptRoleKind(role: string): TranscriptRoleKind {
   const normalized = role.toLowerCase();
   if (normalized === "assistant") return "assistant";
@@ -118,7 +115,6 @@ function isThreadMessage(
   return message.parts.length > 0;
 }
 
-/** Count visible or redacted message records for a conversation. */
 export function threadMessageCount(conversation: ThreadTranscript): number {
   return transcriptSource(conversation).filter(isThreadMessage).length;
 }
@@ -133,7 +129,6 @@ export type ToolCallSummary = {
   total: number;
 };
 
-/** Summarize normalized tool calls by stable call id. */
 export function summarizeToolCalls(
   conversation: ThreadTranscript,
   limit = 5,
@@ -177,10 +172,6 @@ export type MessageSummary = {
   total: number;
 };
 
-/**
- * Return the person who wrote one transcript user message. Child agent input
- * has no person. Other messages fall back to the conversation actor.
- */
 export function transcriptMessageActor(
   conversation: ThreadTranscript,
   message: TranscriptViewMessage,
@@ -196,10 +187,6 @@ export function transcriptMessageActor(
   return undefined;
 }
 
-/**
- * Return the person who wrote one transcript user message, named as its
- * transcript row names them. Agent and child agent messages have none.
- */
 export function transcriptMessagePerson(
   conversation: ThreadTranscript,
   message: TranscriptViewMessage,
@@ -210,7 +197,6 @@ export function transcriptMessagePerson(
     : undefined;
 }
 
-/** Return the best available actor label for one transcript message. */
 export function transcriptMessageActorLabel(
   conversation: ThreadTranscript,
   message: TranscriptViewMessage,
@@ -218,12 +204,7 @@ export function transcriptMessageActorLabel(
   const kind = transcriptRoleKind(message.role);
   if (kind === "assistant") return getDashboardAgentName();
   if (kind === "user") {
-    // The parent agent wrote this input, and the Turn it starts reports back
-    // to the parent. The conversation actor started the child but did not
-    // write it, so do not fall back to that actor here.
     if (message.fromParentAgent) return "Parent agent";
-    // Show the person's name, not their email. A web send carries both, and
-    // its durable Message carries only the name.
     const actor = transcriptMessageActor(conversation, message);
     return actor?.fullName?.trim() || (actorLabel(actor) ?? "User");
   }
@@ -238,7 +219,6 @@ function transcriptPartBytes(part: TranscriptViewPart): number {
     : 0;
 }
 
-/** Summarize conversational messages by author and serialized size. */
 export function summarizeMessages(
   conversation: ThreadTranscript,
 ): MessageSummary {
@@ -258,7 +238,6 @@ export function summarizeMessages(
   return { items, total: items.length };
 }
 
-/** Count actor-initiated exchanges rather than individual transcript messages. */
 export function summarizeTurns(
   conversation: ThreadTranscript,
 ): MessageSummary | undefined {
@@ -283,15 +262,10 @@ export function summarizeTurns(
   return undefined;
 }
 
-/** Format raw counts with the dashboard's compact number rules. */
 export function formatCompactNumber(value: number | undefined): string {
   return formatNumber(value);
 }
 
-/**
- * Format a chart-bucket average for the dashed average guide.
- * Keeps one decimal below 10 so fractional daily means do not collapse to "0".
- */
 export function formatActivityChartAverage(value: number | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     return "0";
@@ -320,7 +294,6 @@ export type CostUsageSummary = {
   total: number;
 };
 
-/** Summarize token usage without double-counting provider total fields. */
 export function summarizeUsage(
   usage: ThreadUsage | undefined,
 ): TokenUsageSummary | undefined {
@@ -348,7 +321,6 @@ export function summarizeUsage(
   return summary.totalTokens > 0 ? summary : undefined;
 }
 
-/** Sum model token components for a conversation detail. */
 export function summarizeModelUsage(
   modelUsage: ThreadModelUsage[] | undefined,
 ): TokenUsageSummary | undefined {
@@ -372,14 +344,12 @@ export function summarizeModelUsage(
   return summary.totalTokens > 0 ? summary : undefined;
 }
 
-/** Format total token usage for compact metadata. */
 export function formatTokenSummary(
   summary: TokenUsageSummary | undefined,
 ): string {
   return summary ? `${formatNumber(summary.totalTokens)} tokens` : "";
 }
 
-/** Format the persisted cumulative token count for a conversation. */
 export function formatUsageTotal(usage: ThreadUsage | undefined): string {
   return formatTokenSummary(summarizeUsage(usage));
 }
@@ -394,7 +364,6 @@ function addCost(left: number, right: number): number {
   return Math.round((left + right) * 1e12) / 1e12;
 }
 
-/** Summarize persisted cumulative Pi model cost for a conversation. */
 export function summarizeCost(
   usage: ThreadUsage | undefined,
 ): CostUsageSummary | undefined {
@@ -420,7 +389,6 @@ export function summarizeCost(
   return total !== undefined || componentTotal > 0 ? summary : undefined;
 }
 
-/** Sum the model costs shown in a Conversation's breakdown. */
 export function summarizeModelCost(
   modelUsage: ThreadModelUsage[] | undefined,
 ): CostUsageSummary | undefined {
@@ -432,7 +400,6 @@ export function summarizeModelCost(
   return total === undefined ? undefined : { total };
 }
 
-/** Format estimated model cost in USD for consistent dashboard display. */
 export function formatCostSummary(
   summary: CostUsageSummary | undefined,
 ): string {
@@ -447,7 +414,6 @@ export function formatCostSummary(
   }).format(summary.total);
 }
 
-/** Format tooltip cost detail without hiding sub-cent contributions. */
 export function formatCostBreakdown(
   summary: CostUsageSummary | undefined,
 ): string {
@@ -460,12 +426,10 @@ export function formatCostBreakdown(
   }).format(summary.total);
 }
 
-/** Format persisted cumulative estimated model cost for a conversation. */
 export function formatCostTotal(usage: ThreadUsage | undefined): string {
   return formatCostSummary(summarizeCost(usage));
 }
 
-/** Combine agent model cost with additive auxiliary operation cost. */
 export function totalThreadCost(
   summary: CostUsageSummary | undefined,
   auxiliaryCosts: ThreadAuxiliaryCosts | undefined,
@@ -477,7 +441,6 @@ export function totalThreadCost(
   };
 }
 
-/** Format the inclusive cost of agent and auxiliary conversation work. */
 export function formatThreadCostTotal(
   usage: ThreadUsage | undefined,
   auxiliaryCosts: ThreadAuxiliaryCosts | undefined,
@@ -487,7 +450,6 @@ export function formatThreadCostTotal(
   );
 }
 
-/** Format the execution time accumulated across a conversation's runs. */
 export function formatThreadDuration(
   conversation: Pick<Thread, "cumulativeDurationMs">,
 ): string {
@@ -498,10 +460,6 @@ function compareTimeDesc(a: string | undefined, b: string | undefined): number {
   return (parseTime(b) ?? 0) - (parseTime(a) ?? 0);
 }
 
-/**
- * Return the title of a loaded Conversation. A Thread has its own title. A
- * Task uses its agent label from the agent tree, because it has no title.
- */
 export function threadDetailTitle(
   detail:
     | Pick<ThreadTranscript, "agentTree" | "displayTitle" | "kind">
@@ -512,12 +470,10 @@ export function threadDetailTitle(
   return detail?.kind === "thread" ? (title ?? label) : (label ?? title);
 }
 
-/** Return the display title prepared by the reporting API. */
 export function threadDisplayTitle(conversation: Thread | undefined): string {
   return conversation?.displayTitle ?? "Thread";
 }
 
-/** Prefer stable actor identifiers while keeping Slack ids as a last resort. */
 export function actorLabel(
   actor: ActorIdentity | undefined,
 ): string | undefined {
@@ -527,14 +483,12 @@ export function actorLabel(
   return email ?? fullName ?? slackUserName ?? actor?.slackUserId;
 }
 
-/** Derive the label of the root Actor, the person who started the conversation. */
 export function threadActorLabel(
   conversation: Thread | undefined,
 ): string | undefined {
   return actorLabel(conversation?.actorIdentity);
 }
 
-/** Format the root Actor and permalink id line shared by conversation rows and headers. */
 export function threadIdentityMeta(
   conversation: Thread | undefined,
   threadId: string | undefined,
@@ -545,7 +499,6 @@ export function threadIdentityMeta(
   return actor ? `${actor} · ${id}` : id;
 }
 
-/** Convert Slack channel ids and names into user-facing location labels. */
 export function slackLocationLabel(
   input: Pick<
     ThreadSummaryReport,
@@ -578,7 +531,6 @@ export function slackLocationLabel(
   return name ? `${name}${idSuffix}` : channelId;
 }
 
-/** Explain why a transcript body is absent without exposing private content. */
 export function unavailableTranscriptLabel(
   conversation: ThreadTranscript,
 ): string {
@@ -594,30 +546,24 @@ export function unavailableTranscriptLabel(
   return "Transcript unavailable for this thread.";
 }
 
-/** Build the canonical actor profile route for a trusted email address. */
 export function peoplePath(email: string): string {
   return `/people/${encodeURIComponent(email)}`;
 }
 
-/** Build the dashboard route for one memory's details. */
 export function memoryPath(memoryId: string): string {
   return `/memories/${encodeURIComponent(memoryId)}`;
 }
 
-/** Build the canonical detail route for a persisted public location. */
 export function locationPath(locationId: string): string {
   return `/system/locations/${encodeURIComponent(locationId)}`;
 }
 
-/** Build the Workspace list route that opens one Workspace's details. */
 export function workspacePath(workspaceId: string): string {
   return `/system/workspaces/${encodeURIComponent(workspaceId)}`;
 }
 
-/** Automation page tabs. Overview is the bare Automation path. */
 export type AutomationTab = "overview" | "runs" | "versions" | "edit";
 
-/** Build the route for one Automation page tab, or its edit mode. */
 export function automationPath(
   automationId: string,
   tab: AutomationTab = "overview",
@@ -652,30 +598,21 @@ function prettyJsonl(text: string): string | undefined {
   return formatted.join("\n");
 }
 
-/** Pretty-print JSON or JSONL text, or return undefined for other text. */
 export function prettyJsonData(text: string): string | undefined {
   return prettyJson(text) ?? prettyJsonl(text);
 }
 
-/**
- * Detect the language for LLM text output prose: json if the text is valid
- * JSON or JSONL, markdown otherwise. Never auto-detects XML, HTML, TypeScript,
- * or shell — those heuristics are unreliable for rendered assistant output.
- */
 export function detectOutputLanguage(text: string): BundledLanguage {
   const trimmed = text.trim();
   if (!trimmed) return "markdown";
   try {
     JSON.parse(trimmed);
     return "json";
-  } catch {
-    // continue
-  }
+  } catch {}
   if (prettyJsonl(trimmed)) return "json";
   return "markdown";
 }
 
-/** Convert SQL conversation summaries into dashboard rows. */
 export function buildThreads(summaries: ThreadFeedItem[]): Thread[] {
   return summaries
     .map((summary) => ({
@@ -727,7 +664,6 @@ export function buildThreads(summaries: ThreadFeedItem[]): Thread[] {
     .sort((a, b) => compareTimeDesc(a.lastSeenAt, b.lastSeenAt));
 }
 
-/** Build a conversation row from a detail report so permalinks do not depend on the feed. */
 export function threadFromDetail(
   detail: ThreadTranscript | undefined,
 ): Thread | undefined {
@@ -738,7 +674,6 @@ export function threadFromDetail(
     : undefined;
 }
 
-/** Serialize transcript part payloads for raw view and syntax highlighting. */
 export function stringifyPartValue(value: unknown): string {
   if (value == null || value === "") return "";
   if (typeof value === "string") return prettyJsonData(value) ?? value;

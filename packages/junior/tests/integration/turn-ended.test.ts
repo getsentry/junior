@@ -52,9 +52,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// The end of a Turn through advanceTurn: what a failed Turn drops or hands
-// on, and how a new Turn closes an earlier Turn's tool calls.
-
 let harness: TurnHarness;
 let engine: TurnEngine;
 let fixture: LocalJuniorSqlFixture;
@@ -80,7 +77,6 @@ async function readInputs(
     .orderBy(juniorTurnInbox.createdAt);
 }
 
-/** The Turn of the Conversation that took the inputs of a Turn. */
 async function readOtherTurn(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
@@ -94,7 +90,6 @@ async function readOtherTurn(
   return turns.find((turn) => turn.id !== ofTurnId);
 }
 
-/** The error result that closes a tool call of an earlier Turn. */
 function danglingResult(toolCallId: string, text: string) {
   return expect.objectContaining({
     role: "toolResult",
@@ -104,10 +99,7 @@ function danglingResult(toolCallId: string, text: string) {
   });
 }
 
-// The real path: an input goes through appendInput, and the host's wake
-// consumer runs the steps from the queue.
 describe("advanceTurn at the end of a Turn", () => {
-  /** Starts this test's harness, whose steps give the model `tools`. */
   async function startHarness(tools: ToolDefinition[] = [], leaseMs?: number) {
     harness = await createTurnHarness(testApp(), { tools, leaseMs });
     onTestFinished(() => harness.close());
@@ -115,8 +107,6 @@ describe("advanceTurn at the end of a Turn", () => {
 
   it("closes an earlier Turn's pending tool calls without running them, and the model sees the results", async () => {
     const executed: string[] = [];
-    // One step per wake, so the Turn can fail between the model step and its
-    // tool step.
     await startHarness(
       [
         sendTool(executed),
@@ -135,12 +125,10 @@ describe("advanceTurn at the end of a Turn", () => {
     const checked = createAssistantMessage({ type: "text", text: "Checked." });
     await setModelReplies([
       reply,
-      // Answers only a request that carries the closed calls' results.
       { ...replyRule(checked), match: { hasToolResult: true } },
     ]);
     const first = await harness.send({ text: "How many Turns?" });
     await harness.runWake();
-    // The Turn fails with its tool calls pending, and a new Turn starts.
     await engineCtx.executor
       .db()
       .update(juniorTurns)
@@ -218,8 +206,6 @@ describe("advanceTurn when host code fails the Turn", () => {
   });
 });
 
-// These cases need a fault or a timing that no edge can give: an input that
-// arrives while the model request runs, or a prompt loader that fails.
 describe("advanceTurn at the end of a Turn, with a test step", () => {
   beforeEach(async () => {
     engine = await startTurnEngine(testApp());
@@ -232,7 +218,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
 
   it("keeps the inputs a failed attempt read in history, and returns an input that came after it only once", async () => {
     const claimedId = await engine.addTestInput("How many Turns?");
-    // Injected fault: the model provider rejects the request.
     const step = stepWith(testApp(), [modelRejected()]);
     let lateId: string | undefined;
 
@@ -260,13 +245,9 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       claimed,
       { ...late, turnId: null },
     ]);
-    // One pass sends no wake: its loop places the input at the next pass.
     expect(engine.sentWakes()).toBe(0);
 
-    // Once the failed Turn's end work is done, the next pass places the late
-    // input in a new Turn, whose request has the failed Turn's input first.
     await markEndWorkDone(engine.engineCtx, turnId);
-    // Injected fault: the model provider rejects the request.
     await engine.advance(stepWith(testApp(), [modelRejected()]));
 
     const next = await readOtherTurn(engine.engineCtx, THREAD_ID, turnId);
@@ -295,8 +276,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     const reply = sendCallReply();
 
     await engine.wake(
-      // Injected fault: the model provider rejects the request after the
-      // tool step.
       stepWith(testApp(), [reply, modelRejected()], [sendTool(executed)]),
     );
 
@@ -311,7 +290,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
 
   it("keeps a failed Turn's late input waiting when the process dies before it publishes", async () => {
     await engine.addTestInput("How many Turns?");
-    // Injected fault: the model provider rejects the request.
     const step = stepWith(testApp(), [modelRejected()]);
     let lateId: string | undefined;
 
@@ -321,8 +299,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
         client: {
           complete: async (request, signal) => {
             lateId = await engine.addTestInput("And how many failed?");
-            // Injected fault: the process dies after the fail commit, before
-            // reconcileTurn publishes anything.
             vi.spyOn(engine.engineCtx.queue, "send").mockRejectedValue(
               new Error("The process died"),
             );
@@ -333,7 +309,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     ).rejects.toThrow("The process died");
 
     await expect(engine.readTurn()).resolves.toMatchObject({ state: "failed" });
-    // The input waits in the fail commit, so the sweep finds it.
     await expect(
       readInputs(engine.engineCtx, THREAD_ID),
     ).resolves.toContainEqual(
@@ -344,7 +319,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
 
   it("ends the Turn as failed on the first try when a required loader throws TurnFailedError", async () => {
     await engine.addTestInput("How many Turns?");
-    // Core names the loader in a new error, with this one as its cause.
     const memory = loader(
       "memory",
       () =>
@@ -380,7 +354,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
 
     await engine.advance({
       client: { complete },
-      // A stop lands after the prompt is built, before the save.
       modelSettings: async () => {
         await stopTurns(engine.engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
         return MODEL;
@@ -392,7 +365,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       state: "cancelled",
     });
     await expect(engine.loadHistory()).resolves.toEqual([]);
-    // The input stays unread on the stopped Turn, so no Turn reads it.
     await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
       expect.objectContaining({ inputId }),
     ]);
@@ -400,7 +372,6 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
 
   it("drops the inputs when every try of a step throws, and moves none", async () => {
     const inputId = await engine.addTestInput("How many Turns?");
-    // Injected fault: a loader of the prompt fails each time.
     const memory = loader(
       "memory",
       () => Promise.reject(new Error("The memory store is down")),

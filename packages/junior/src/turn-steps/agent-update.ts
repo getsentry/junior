@@ -1,8 +1,3 @@
-// The agent update of an ended core Turn: its final text, its answer, or its
-// failure. The commit that ends the Turn writes it, with an outbox row bound
-// for a child agent's parent and one for each Watch on the Conversation, and
-// delivery sends each one. Like main's `publishTerminal`, a cancelled Turn
-// reports nothing: new input or a stop replaced it.
 import * as z from "zod";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
@@ -38,21 +33,15 @@ const agentUpdateContentSchema = z
   .object({
     actor: actorSchema,
     status: z.enum(["done", "blocked", "failed"]),
-    // A `done` Turn whose own child agents still worked when it ended: its
-    // text is a message, not its result. Main decides this before its stop.
     stillWorks: z.boolean(),
     text: z.string(),
   })
   .strict();
 
-/** The stored content of one `agent_update` event. */
 export type AgentUpdateContent = z.output<typeof agentUpdateContentSchema>;
 
-// A Junior-native event that no transcript shows. Its `actor` is the Actor
-// that the parent's Turn for the update runs as.
 const AGENT_UPDATE_EVENT = { name: "agent_update", version: 1 } as const;
 
-/** Reads the content of a stored `agent_update` event, if it is one. */
 export function readAgentUpdate(
   data: Record<string, unknown>,
 ): AgentUpdateContent | undefined {
@@ -63,17 +52,10 @@ export function readAgentUpdate(
     : undefined;
 }
 
-/** The idempotency key of a Turn's `agent_update` event. */
 function agentUpdateKey(turnId: string): string {
   return `native:${JUNIOR_NATIVE_EVENT_NAMESPACE}:${AGENT_UPDATE_EVENT.name}:${turnId}`;
 }
 
-/**
- * Writes the agent update of a Turn that completed or failed, with an outbox
- * row bound for a child agent's parent and one for each Watch that gets it.
- * Call it in the transaction that ends the Turn, as the host's
- * `recordTurnEnd` does. A repeat writes none of them again.
- */
 export async function recordAgentUpdate(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
@@ -154,11 +136,6 @@ export async function recordAgentUpdate(
   ]);
 }
 
-// The Watches that get the Turn's update, as main's `publishAgentUpdate`
-// matches them. As on main, a completed Turn that only Watch Events started
-// reaches no Watch, so a watcher is not woken for each Event that the
-// Conversation itself watches. Main reads that from `turn_started`, whose ids
-// on core are not the inputs' own.
 async function findTurnWatchIds(
   app: Pick<AppContext, "config" | "state">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
@@ -187,10 +164,6 @@ async function findTurnWatchIds(
   return watches.map(({ watch }) => watch.id);
 }
 
-// As main: a failed Turn reports its failure as main words it, and one whose
-// worker died on its last try says so, as main's worker give-up does. Any
-// other Turn reports its answer, else its last reply, which is the child's
-// final text.
 async function turnUpdate(
   app: Pick<AppContext, "stores">,
   engineCtx: Pick<HostEngineContext, "executor">,

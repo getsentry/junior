@@ -1,5 +1,3 @@
-// The To-do, Watch, and Inbox tools of a parent and its child agents, on
-// each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -46,11 +44,6 @@ async function todosOf(fixture: Fixture, conversationId: string) {
   return body.todos;
 }
 
-/**
- * A web root that starts the child `worker` and gives it a To-do, then
- * tries two To-do changes that fail. The child waits until the To-do exists,
- * lists its agents, closes the To-do, then tries to rename it.
- */
 async function workerWithTodo(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const held = heldReply(calls(listAgents));
@@ -224,7 +217,6 @@ describe.each(ENGINES)(
         await fixture.webMessage({ conversationId: rootId, text: "ADD-AFTER" });
         await fixture.drain();
 
-        // Newest first.
         expect(await todosOf(fixture, rootId)).toEqual([
           expect.objectContaining({
             title: "After the archive",
@@ -341,7 +333,6 @@ describe.each(ENGINES)(
   },
 );
 
-/** A web root whose child `timer` sets a timer that is due a moment later. */
 async function childWithTimer(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.replyIn(

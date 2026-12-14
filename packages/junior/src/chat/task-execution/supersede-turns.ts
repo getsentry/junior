@@ -19,13 +19,6 @@ import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import { getPausedTurnRequest } from "@/chat/task-execution/turn-wake";
 import type { InboundMessage } from "@/chat/task-execution/store";
 
-/**
- * End every open mailbox Turn other than `keepTurnId`, so new input runs in
- * the only open Turn. New input starts only when no yielded Turn waits, so an
- * open Turn here waits for OAuth or was left open by a failed or stopped Run.
- * The caller persists `conversation`. Returns false when `isStopped` turns
- * true first.
- */
 export async function supersedeOpenMailboxTurns(
   app: Pick<
     AppContext,
@@ -46,11 +39,6 @@ export async function supersedeOpenMailboxTurns(
   });
 }
 
-/**
- * End open Turns that new input replaces. A late resume or OAuth callback
- * for an ended Turn is a no-op. The caller persists `conversation`. Returns
- * false when `isStopped` turns true first.
- */
 export async function supersedeTurns(
   app: Pick<
     AppContext,
@@ -75,8 +63,6 @@ export async function supersedeTurns(
       turnId: stale.turnId,
       errorMessage: "Turn superseded by new input",
     });
-    // The Turn ends without a reply, like a stopped Turn, so the
-    // Conversation report does not show it as running.
     // oxlint-disable-next-line no-await-in-loop -- Check for a stop before each Turn ends.
     await createTurnLifecycle(app).complete({
       conversationId: args.conversationId,
@@ -84,9 +70,6 @@ export async function supersedeTurns(
       outcome: "cancelled",
       turnId: stale.turnId,
     });
-    // Keep pendingAuth: MCP OAuth still needs it to accept an in-flight
-    // connect and store credentials. The abandoned turn record makes a
-    // late callback a resume no-op, matching Slack supersede behavior.
     markTurnClosed({
       conversation: args.conversation,
       nowMs: Date.now(),
@@ -97,8 +80,6 @@ export async function supersedeTurns(
     (record) => record.state === "paused" && record.resumeReason === "auth",
   );
   if (authParked && pendingAuthorizationActorId) {
-    // Drop the dashboard connect prompt so a superseded OAuth flow
-    // cannot leave a stale banner after the user moves on.
     await deleteWebAuthorization(app, {
       actorId: pendingAuthorizationActorId,
       conversationId: args.conversationId,
@@ -107,11 +88,6 @@ export async function supersedeTurns(
   return true;
 }
 
-/**
- * End the Turn that waits for its next Run when `message` cannot join it, so
- * the message starts its own Turn instead of running with that Turn's Actor.
- * A stored legacy Turn without an Actor keeps taking the input.
- */
 export async function supersedeTurnForInput(
   app: Pick<
     AppContext,

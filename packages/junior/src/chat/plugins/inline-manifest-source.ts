@@ -90,7 +90,6 @@ function inlineCredentialsSource(
   return result;
 }
 
-/** Convert a camelCase `mcp.auth` block to its plugin.yaml source keys. */
 export function mcpAuthSource(
   auth: NonNullable<PluginMcpConfig["auth"]>,
 ): ManifestSource {
@@ -101,7 +100,6 @@ export function mcpAuthSource(
   };
 }
 
-/** Convert a camelCase `mcp.oauthClient` block to its plugin.yaml source keys. */
 export function mcpOauthClientSource(
   oauthClient: NonNullable<PluginMcpConfig["oauthClient"]>,
 ): ManifestSource {
@@ -114,7 +112,6 @@ export function mcpOauthClientSource(
   return result;
 }
 
-/** Convert a camelCase `accounts` block to its plugin.yaml source keys. */
 export function accountsSource(
   accounts: Partial<Record<keyof PluginAccountsConfig, unknown>>,
 ): ManifestSource {
@@ -187,7 +184,6 @@ function inlineTargetSource(
   return result;
 }
 
-/** Convert inline JavaScript plugin manifests to the canonical source shape. */
 export function inlineManifestSource(manifest: PluginManifest): ManifestSource {
   const result: ManifestSource = {};
 

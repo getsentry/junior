@@ -46,12 +46,10 @@ export const webFetchToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the fetch tool with delivery guidance scoped to active file-send capability. */
 export function createWebFetchTool(
   hooks: ToolHooks,
   options: {
     canSendFilesToActiveConversation?: boolean;
-    /** Resolves each hostname before the fetch checks and pins it. */
     lookup: HostnameLookup;
   },
 ) {
@@ -74,7 +72,6 @@ export function createWebFetchTool(
       ).toLowerCase();
 
       if (response.ok && contentType.startsWith("image/")) {
-        // A cut image is not usable, so an image over the limit fails.
         const { bytes, truncated } = await readResponseBytes(
           response,
           MAX_FETCH_BYTES,

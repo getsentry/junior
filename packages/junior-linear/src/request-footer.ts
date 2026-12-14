@@ -5,7 +5,6 @@ import type {
 
 const SLACK_USER_ID = /^[UW][A-Z0-9]{5,}$/;
 
-/** Name the work owner for the footer. Never publish a raw actor id. */
 function ownerLabel(owner: PluginWorkOwner | undefined): string | undefined {
   if (!owner) return undefined;
   if (owner.kind === "system") {
@@ -32,17 +31,13 @@ function ownerLabel(owner: PluginWorkOwner | undefined): string | undefined {
   return name ? `**${name.replaceAll("*", "\\*")}**` : undefined;
 }
 
-/** The markdown field that a new issue or comment keeps its text in. */
 function bodyField(
   tool: string,
   args: Record<string, unknown>,
 ): "description" | "body" | undefined {
-  // Edits keep the text that the issue or comment already has.
   if (args["id"] !== undefined) return undefined;
   if (tool === "save_comment") return "body";
   if (tool !== "save_issue") return undefined;
-  // An empty description keeps a template's body, and a footer would
-  // replace it.
   const description = args["description"];
   const hasDescription =
     typeof description === "string" && !!description.trim();
@@ -51,10 +46,6 @@ function bodyField(
     : undefined;
 }
 
-/**
- * Add a footer that names the agent, the requester, and a link to the
- * session to each issue and comment that the agent creates in Linear.
- */
 export async function addRequestFooter(
   ctx: BeforeMcpToolHookContext,
 ): Promise<Record<string, unknown> | void> {

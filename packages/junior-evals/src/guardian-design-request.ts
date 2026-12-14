@@ -1,8 +1,3 @@
-/**
- * Build the Guardian request of one design case as core builds it, from the
- * stored records that the case gives (`facts-from-junior` in
- * `design/guardian.md`).
- */
 import type { GuardianFactsContext } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context";
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
@@ -20,11 +15,6 @@ import {
   agentToolSpec,
   guardianEvalAgent,
 } from "./guardian-tools";
-/**
- * The proposal with the person's request lines in its root Conversation, as
- * core reads them: for a Run of a person, and for a Watch Turn as the
- * Watch's creator (`agent/tools.ts`). Any other Event Turn gets none.
- */
 export function withPersonLines(
   proposal: ToolActionProposal,
   facts: GuardianDesignFacts | undefined,
@@ -48,7 +38,6 @@ export function withPersonLines(
 
 const mcpArguments = z.record(z.string(), z.unknown()).catch(() => ({}));
 
-/** One action as core builds it, with the facts that its tool gives. */
 async function designAction(
   proposal: ToolActionProposal,
   ctx: GuardianFactsContext,
@@ -73,15 +62,11 @@ async function designAction(
     ...(described.toolDecision
       ? { toolDecision: described.toolDecision }
       : undefined),
-    // Production gives the agent Guardian a remote server's marks.
     ...(proposal.tool.dispatcherName === "callMcpTool" &&
     proposal.tool.annotations
       ? { serverHints: proposal.tool.annotations }
       : undefined),
     ...(context.length > 0 ? { context } : undefined),
-    // As production: the summary of the tool's guardian, else the tool's
-    // own description, else its name. Only a made-up tool keeps the case's
-    // description.
     summary:
       described.summary ??
       ((await agentHasTool(proposal.tool))
@@ -96,7 +81,6 @@ async function designAction(
   };
 }
 
-/** What core adds for a batch with a shell command: the placeholders. */
 function designSandbox(
   app: AppContext,
   proposals: readonly ToolActionProposal[],
@@ -109,7 +93,6 @@ function designSandbox(
   };
 }
 
-/** The Guardian request for the reviewed actions of one case, in order. */
 export async function designGuardianRequest(
   proposals: readonly ToolActionProposal[],
   facts: GuardianDesignFacts | undefined,

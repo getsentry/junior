@@ -73,7 +73,6 @@ function skillsLoaded(count: number, createdAtMs: number) {
   }));
 }
 
-/** One Turn: its input message, start, `replies` messages, and end. */
 function turn(index: number, createdAtMs: number, replies = 1) {
   return [
     message(`input-${index}`, createdAtMs),
@@ -100,7 +99,6 @@ function turn(index: number, createdAtMs: number, replies = 1) {
   ];
 }
 
-/** Read the default detail, then every earlier page through its cursors. */
 async function readDefaultDetailAndHistory(conversationId: string) {
   const app = createJuniorApi({ app: testApp() });
   const response = await app.request(
@@ -129,8 +127,6 @@ describe("conversation event list API", () => {
       message("message-1", 1),
       assistantMessage(2),
       message("message-2", 3),
-      // Runs of rows that the transcript does not show, each longer than
-      // one scan.
       ...skillsLoaded(70, 4),
       message("message-3", 4),
       {
@@ -207,8 +203,6 @@ describe("conversation event list API", () => {
 
     const { detail, history } =
       await readDefaultDetailAndHistory(conversationId);
-    // Each Turn has 4 events. The page starts with the input message of the
-    // third-latest Turn, which comes before its start.
     expect(detail.events.map((event) => event.seq)).toEqual(
       Array.from({ length: 12 }, (_, index) => 8 + index),
     );
@@ -245,7 +239,6 @@ describe("conversation event list API", () => {
       ...turn(3, 30, 300),
     ]);
 
-    // The latest three Turns hold 610 events, so the latest 150 are shown.
     const { detail, history } =
       await readDefaultDetailAndHistory(conversationId);
     const seqs = (start: number, length: number) =>
@@ -253,7 +246,6 @@ describe("conversation event list API", () => {
     expect(detail.events.map((event) => event.seq)).toEqual(seqs(464, 150));
     expect(history).toEqual(seqs(0, 614));
 
-    // Event pages without a `limit` hold the same number of events.
     const app = createJuniorApi({ app: testApp() });
     const readPage = async (query: string) =>
       threadEventPageSchema.parse(
@@ -267,7 +259,6 @@ describe("conversation event list API", () => {
       `before=${encodeURIComponent(detail.previousCursor!)}`,
     );
     expect(earlier.events.map((event) => event.seq)).toEqual(seqs(314, 150));
-    // Half of the page ends with the linked event, and the rest follows it.
     const around = await readPage("event=300");
     expect(around.events.map((event) => event.seq)).toEqual(seqs(226, 150));
   });
@@ -301,15 +292,12 @@ describe("conversation event list API", () => {
       expect(response.status).toBe(200);
       return threadEventPageSchema.parse(await response.json());
     };
-    // Half of the page ends with the linked event, and the rest follows it.
     const eventPage = await readPage("event=4");
     expect(eventPage.events.map((event) => event.seq)).toEqual([3, 4, 5, 6]);
     expect(eventPage.previousCursor).toBeDefined();
     expect(eventPage.nextCursor).toBeDefined();
-    // A Turn link opens at the event that started the Turn.
     const turnPage = await readPage("turn=turn-linked");
     expect(turnPage.events.map((event) => event.seq)).toEqual([9, 10, 11, 12]);
-    // A Message link opens at the event that stored the Message.
     const messagePage = await readPage("message=later-2");
     expect(messagePage.events.map((event) => event.seq)).toEqual([
       12, 13, 14, 15,
@@ -365,7 +353,6 @@ describe("conversation event list API", () => {
           model: nextModel.modelId,
         },
       },
-      // More than one scan batch: the latest page must resolve context from SQL.
       ...Array.from({ length: 70 }, (_, index) => ({
         createdAtMs: 4 + index,
         data: {
@@ -489,8 +476,6 @@ describe("conversation event list API", () => {
   it("keeps a history page self-contained when a subagent start is older", async () => {
     const conversationId = "local:test:paged-subagent";
     await recordThread(conversationId);
-    // The child kind comes from its row, so a Thread reads as one even when
-    // its start is on an older page.
     await testApp().stores.conversations.createChild({
       childConversationId: "child-before-page",
       kind: "thread",
@@ -561,8 +546,6 @@ describe("conversation event list API", () => {
         },
         createdAtMs: 1,
       },
-      // Rows that project to no reporting event, so the scan reads past
-      // its first chunk before it finds the start.
       ...Array.from({ length: 70 }, (_, index) => ({
         data: {
           type: "structured_event" as const,

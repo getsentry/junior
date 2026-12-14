@@ -56,7 +56,6 @@ export const searchInboxItemsToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the tool that searches Inbox items. */
 export function createSearchInboxItemsTool(
   context: InboxItemToolContext,
   services: Pick<InboxItemToolServices, "findMentionedUserId">,

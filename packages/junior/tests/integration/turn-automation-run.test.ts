@@ -1,5 +1,3 @@
-// An Automation run's Turn on the core Turn engine, from its dispatch to the
-// end of its Turn. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
@@ -61,8 +59,6 @@ function call(name: string, args: JsonObject = {}) {
   });
 }
 
-// Starts a dispatch whose Turn answers with `answers`, `reply` by default,
-// and returns its Conversation. The test delivers its queue messages.
 async function startDispatch(
   harness: TurnHarness,
   outcomes: TaskOutcome[] | undefined,
@@ -88,7 +84,6 @@ async function startDispatch(
   return getDispatchThreadId(dispatch);
 }
 
-// Runs a dispatch to its end, as `startDispatch` starts it.
 async function runDispatch(
   harness: TurnHarness,
   ...args: Parameters<typeof startDispatch> extends [unknown, ...infer Rest]
@@ -100,7 +95,6 @@ async function runDispatch(
   return conversationId;
 }
 
-// The run's one Turn and whether main's end event of it is written.
 async function runTurnEnd(conversationId: string) {
   const [turn] = await testApp()
     .sql.db()
@@ -201,7 +195,6 @@ describe("an Automation run's dispatch Turn on core", () => {
       { text: "The digest.", destination: DIGEST_THREAD },
       { text: "The digest.", destination: DIGEST_CHANNEL },
     ]);
-    // Compat: as main, one message, with the last outcome's post.
     await expect(replyMessages(conversationId)).resolves.toEqual([
       expect.objectContaining({
         text: "The digest.",
@@ -223,7 +216,6 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
   });
 
-  // The posts keep the run's outcome order, and each row is sent once.
   async function expectEachRowSentOnce(run: TurnHarness, id: string) {
     await run.runUntilIdle();
     expect(run.sends().map((send) => send.destination)).toEqual([
@@ -296,7 +288,6 @@ describe("an Automation run's dispatch Turn on core", () => {
     const [turn] = await testApp()
       .sql.db()
       .update(juniorTurns)
-      // The next try of the Turn-ended work is its last.
       .set({ endHandleAttempts: 100 })
       .where(eq(juniorTurns.conversationId, id))
       .returning({ turnId: juniorTurns.id });
@@ -310,7 +301,6 @@ describe("an Automation run's dispatch Turn on core", () => {
       );
     await run.queue.deliverNext(TURN_ENDED_TOPIC);
     refuseSettled.mockRestore();
-    // Then the queue gives up on the Turn-ended message.
     run.queue.drop(TURN_ENDED_TOPIC);
     await expect(runTurnEnd(id)).resolves.toEqual({
       handled: false,
@@ -363,7 +353,6 @@ describe("an Automation run's dispatch Turn on core", () => {
       })
       .from(juniorTurnOutbox)
       .where(eq(juniorTurnOutbox.conversationId, id));
-    // Both take the commit's `now()`.
     expect(rows).toEqual([
       { state: "pending", createdAt: turn!.endedAt },
       { state: "pending", createdAt: turn!.endedAt },
@@ -441,12 +430,10 @@ describe("an Automation run's dispatch Turn on core", () => {
       { destinationKey: "slack:T123:C111:1700000000.000100", state: "pending" },
       { destinationKey: "slack:T123:C222:", state: "sent" },
     ]);
-    // Its dispatch settles after the post that waits.
     await expect(dispatchOf(conversationId)).resolves.not.toMatchObject({
       status: "completed",
     });
     await run.advanceTime(60);
-    // The harness moves only its own Conversation's retry times.
     await testApp()
       .sql.db()
       .update(juniorTurnOutbox)
@@ -464,7 +451,6 @@ describe("an Automation run's dispatch Turn on core", () => {
       { destinationKey: "slack:T123:C111:1700000000.000100", state: "sent" },
       { destinationKey: "slack:T123:C222:", state: "sent" },
     ]);
-    // Compat: one message, once its last post settles.
     await expect(replyMessages(conversationId)).resolves.toHaveLength(1);
     await expect(dispatchOf(conversationId)).resolves.toMatchObject({
       status: "completed",
@@ -539,17 +525,12 @@ describe("an Automation run's dispatch outcome on core", () => {
       status: "blocked",
       errorMessage: "A GitHub account is not connected.",
     });
-    // The host's end work checks back for the run's end, which the run's
-    // answer consumer wrote after the host's first try.
     await run.advanceTime(10);
     await run.runUntilIdle();
-    // A Turn-ended message that comes again leaves the outcome as it is.
     const [ended] = run.queue.delivered(TURN_ENDED_TOPIC);
     await run.queue.send(TURN_ENDED_TOPIC, ended!.payload);
     await run.runUntilIdle();
     await expect(dispatchOf(conversationId)).resolves.toEqual(blocked);
-    // Compat: both consumer groups got it again, and main's end is written
-    // once.
     await expect(turnEnds(conversationId)).resolves.toEqual([
       expect.objectContaining({ type: "turn_completed" }),
     ]);

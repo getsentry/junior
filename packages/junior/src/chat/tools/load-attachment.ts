@@ -18,26 +18,16 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-/** Turn a read failure that the model can relay into a tool error. */
 function toolError(error: unknown): unknown {
   return error instanceof AttachmentDownloadError
     ? new ToolInputError(error.message, { cause: error })
     : error;
 }
 
-/**
- * Create a tool that restores one attachment to the sandbox: one of this
- * Conversation's, or one of a Conversation that it can read.
- *
- * The first load of a large Slack file streams it from Slack into storage
- * through the host. The sandbox never gets a Slack URL or token.
- *
- * @runBuilt loadAttachment
- */
+/** @runBuilt loadAttachment */
 export function createLoadAttachmentTool(args: {
   conversationId: string;
   db: JuniorSqlDatabase;
-  /** Downloads a file that Junior recorded without storing it yet. */
   readAttachmentSource?: ReadAttachmentSource;
   storage: AttachmentStorage;
   workspace: SandboxWorkspace;
@@ -47,7 +37,6 @@ export function createLoadAttachmentTool(args: {
     annotations: {
       destructiveHint: false,
       idempotentHint: true,
-      // A large Slack file downloads from Slack on its first load.
       openWorldHint: true,
       readOnlyHint: false,
     },

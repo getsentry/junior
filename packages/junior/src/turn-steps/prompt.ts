@@ -1,8 +1,3 @@
-// What the host gives core to build each step of a Turn: the prompt layout
-// of the Turn's platform and Prompt mode, which puts the Turn context before
-// the inputs and turns each unread input into a user message with authority
-// for its Actor, and the Turn's model settings. The host gives the database
-// and the bot settings, so this file reads no globals.
 import { artifactCommentsInput } from "@/artifacts/comments";
 import type { BotNames } from "@/chat/bot-name";
 import type { Platform, Source } from "@sentry/junior-plugin-api";
@@ -55,10 +50,6 @@ import { turnContextFragment, type TurnContextDeps } from "./turn-context";
 import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
-// Main's rendering of each Source's input: a person's text goes in
-// `<current-instruction>` with its author, and other input, such as an
-// Event's or an Automation's, stays as ingress rendered it. Main's local CLI
-// names no author, and main's Slack steering names no author name.
 function inputText(
   payload: TurnInputPayload,
   source: Source,
@@ -89,10 +80,6 @@ function inputText(
   return renderCurrentInstruction(text, author);
 }
 
-// An input's prompt text parts. A web message's artifact comments are their
-// own part after its text, as main renders them, and a message with only
-// comments has no `<current-instruction>`. An Event that the step switched
-// the sandbox for shows the outcome.
 function promptTexts(
   input: UnreadInput,
   { steered, switchedEvents }: Pick<StepInputs, "steered" | "switchedEvents">,
@@ -123,8 +110,6 @@ function promptProvenance(input: UnreadInput) {
   });
 }
 
-// The text parts of an input, then the `<invoked-skill>` of each skill that
-// it invokes. Main's prompt parts of its files follow them.
 function inputParts(input: UnreadInput, step: StepInputs) {
   return [
     ...promptTexts(input, step),
@@ -148,7 +133,6 @@ function formatInput(input: UnreadInput, value: StepInputs): InputPrompt {
 const isEventTask = (input: UnreadInput) =>
   Boolean(turnInputPayloadSchema.parse(input.payload).eventTask);
 
-// Main's one `<task>` for two or more Watch Events of a Turn.
 function eventTaskText(
   events: readonly UnreadInput[],
   switchedEvents: StepInputs["switchedEvents"],
@@ -170,11 +154,6 @@ function eventTaskText(
   );
 }
 
-// Main's batch that starts a Turn, such as a parent's messages, a child's
-// message and result, or one person's web messages, is one user message:
-// each input's parts, then their files. Two or more Watch Events are
-// one `<task>` part first. Main steers each Slack message and each input of
-// a running Turn in as its own message, and a batch has one Actor.
 const inputBatch: InputBatch<StepInputs> = {
   group: (all, { steered }) => {
     const groups = new Map<string, UnreadInput[]>();
@@ -219,8 +198,6 @@ const inputBatch: InputBatch<StepInputs> = {
   },
 };
 
-// A cleared sign-in gets main's note that the authorization completed. Any
-// other reason gets a neutral note.
 function resumeNoteText(reason: string): string {
   const signIn = parseAuthWaitReason(reason);
   return signIn
@@ -228,8 +205,6 @@ function resumeNoteText(reason: string): string {
     : `The wait on ${reason} cleared. Continue the work that waited for it.`;
 }
 
-// The step after a Turn's wait cleared can follow other Turns' replies, so
-// the model gets a note to answer. It is committed like other fragments.
 const resumeNote = fragment("resume-note", {
   enabled: ({ turn }) => turn.resumedFrom.length > 0,
   format: (_, { turn }) => ({
@@ -243,7 +218,6 @@ const resumeNote = fragment("resume-note", {
   }),
 });
 
-/** The prompt layout of each platform and Prompt mode of core Turns. */
 type TurnPromptLayouts = Readonly<
   Record<Platform, Readonly<Record<PromptMode, PromptLayout>>>
 >;
@@ -269,13 +243,11 @@ async function platformPromptLayout(
       },
     ],
     messages: [
-      // Main's reminder follows the reply that it answers.
       answerReminderFragment(deps),
       capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),
       agentsInstructionsFragment(deps.app),
-      // Main shows thread context only in a Slack thread.
       ...(platform === "slack" ? [threadContextFragment(deps, bot.name)] : []),
       inputs({
         loader: stepInputsLoader(deps),
@@ -303,17 +275,10 @@ async function platformPromptLayouts(
   };
 }
 
-/**
- * Builds the host's prompt layouts once, one for each platform and Prompt
- * mode: main's deployment system prompt, then after the history the changed
- * capability sections, the Turn context and the unread inputs. Every Turn of
- * a Conversation gets the same system prompt, as on main.
- */
 export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
   bot: BotNames,
 ): Promise<TurnPromptLayouts> {
-  // With no build, every layout reads the same files, so they are read once.
   const files = deps.app.builtSystemPrompts
     ? undefined
     : readSystemPromptFiles(deps.app.paths.home);
@@ -324,11 +289,6 @@ export async function buildTurnPromptLayouts(
   return { slack, local };
 }
 
-/**
- * Gives the prompt layout of a claimed Turn: the layout of the Prompt mode
- * that main gives the Turn, on the platform that main's rule picks. It only
- * picks one of `layouts`.
- */
 export function turnPromptLayout(
   { executor }: Pick<EngineContext, "executor">,
   layouts: TurnPromptLayouts,
@@ -350,20 +310,12 @@ export function turnPromptLayout(
   };
 }
 
-/**
- * Gives the model settings of a claimed Turn: `bot`'s model, the child
- * agent's own reasoning level when it has one, recording
- * content only for a public Conversation. It reads `bot` at each step, so a
- * later change applies.
- */
 export function turnModelSettings({
   executor,
   bot,
 }: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
-    // As main (child-agents/parent-message.ts childAgentTurnOptions), each
-    // Turn of a child agent keeps the reasoning level it started with.
     reasoning:
       (await readAgentConfig({ sql: executor }, turn.conversationId))
         ?.reasoningLevel ?? bot.reasoningLevel,
@@ -373,7 +325,6 @@ export function turnModelSettings({
   });
 }
 
-/** Gives a Conversation's privacy from its root's stored visibility. */
 export async function threadPrivacy(
   executor: EngineContext["executor"],
   conversationId: string,

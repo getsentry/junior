@@ -16,7 +16,6 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // A Space is in this organization, so the move shows only to its people.
   guardian: ({ conversation_id }) => ({
     target: {
       ref: `Space of ${conversation_id ?? "this Conversation"}`,
@@ -56,8 +55,6 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
   }),
 });
 
-// Space names are not unique, so the tool takes only an ID, or the ID at
-// the end of a dashboard Space link.
 function parseSpaceId(space: string): string {
   const id = space.match(/\/spaces\/([^/?#]+)\/?(?:[?#].*)?$/)?.[1] ?? space;
   const parsed = z.uuid().safeParse(id);
@@ -69,9 +66,6 @@ function parseSpaceId(space: string): string {
   return parsed.data;
 }
 
-// null takes the Conversation out of its Space. With no Space named, a
-// Conversation in a Space moves it into its own Space, so that ID comes from
-// the runtime, not from one that the model copies.
 function targetSpaceId(
   space: string | null | undefined,
   ownSpaceId: string | undefined,
@@ -86,13 +80,6 @@ function targetSpaceId(
   return ownSpaceId;
 }
 
-/**
- * Build the tool that moves a top-level Conversation into, out of, or
- * between Spaces for the person who started the Turn. The registry offers
- * it only to a person's Turn, so a move always comes from a person's
- * request. The actor comes from the runtime, and the move uses the same
- * checks as the dashboard's Move to Space: `threads/space.ts`.
- */
 export function createMoveThreadToSpaceTool(
   context: Pick<
     ToolRuntimeContext,
@@ -119,8 +106,6 @@ export function createMoveThreadToSpaceTool(
         );
         return { conversation_id: conversationId, space: result.space };
       } catch (error) {
-        // The move's checks speak to the person: a 404, a missing
-        // membership, or a conversation that cannot move.
         if (error instanceof HTTPException && error.status < 500) {
           throw new ToolInputError(error.message);
         }

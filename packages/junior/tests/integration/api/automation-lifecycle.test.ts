@@ -43,7 +43,6 @@ describe("Automation lifecycle API", () => {
           (await lifecycle("pause", initial.revision, "foreign@example.com"))
             .status,
         ).toBe(404);
-        // Anyone who can read a public Automation can pause it.
         expect(
           (await lifecycle("pause", initial.revision, "reader@example.com"))
             .status,
@@ -76,7 +75,6 @@ describe("Automation lifecycle API", () => {
         ).toMatchObject({
           executions: [{ executionId: "past-failure", status: "failed" }],
         });
-        // Only the creator can restart work that uses their credentials.
         const readerResume = await lifecycle(
           "resume",
           paused.revision,
@@ -94,11 +92,9 @@ describe("Automation lifecycle API", () => {
           outcomes: initial.outcomes,
           id,
         });
-        // Lifecycle changes are not definition changes.
         expect(
           await (await app.request(`${url}/versions`)).json(),
         ).toMatchObject({ versions: [{ version: 1 }] });
-        // A run of the Automation asked a person something.
         const runConversationId = "slack:T123:U123:edit";
         await recordAutomationExecution(testApp(), id, {
           conversationId: runConversationId,
@@ -119,7 +115,6 @@ describe("Automation lifecycle API", () => {
           },
           title: "Post an empty digest?",
         });
-        // A public reader can also delete it.
         expect(
           (
             await app.request(url, {
@@ -129,7 +124,6 @@ describe("Automation lifecycle API", () => {
           ).status,
         ).toBe(200);
         expect((await app.request(`${url}/edit`)).status).toBe(404);
-        // No run can act on the question now, so it closes. The row stays.
         expect(await getInboxItem(testApp().sql.db(), item!.id)).toMatchObject({
           closeReason: "Automation deleted",
           status: "dismissed",
@@ -153,7 +147,6 @@ describe("Automation lifecycle API", () => {
         statusReason: undefined,
         nextRunAtMs: Date.now() - 1000,
       });
-      // Use a real claim to cover work that started before pause.
       const run = (await claimDueScheduledRun(testApp(), testApp().sql.db(), {
         nowMs: Date.now(),
       }))!;

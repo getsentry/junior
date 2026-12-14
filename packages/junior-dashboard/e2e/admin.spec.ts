@@ -5,7 +5,6 @@ import { screenshot } from "./screenshot";
 
 async function openAsAdmin(page: Page) {
   await mockDashboardApis(page);
-  // The page shell embeds the viewer, so make that viewer an admin too.
   await page.addInitScript(() => {
     let bootstrap: { me?: { user?: { isAdmin?: boolean } } } | undefined;
     Object.defineProperty(window, "__JUNIOR_DASHBOARD_BOOTSTRAP__", {
@@ -96,7 +95,6 @@ test("lets an admin keep agent model calls on chosen providers", async ({
   });
 
   await page.goto(`${dashboard.baseURL}/admin`);
-  // The page section contains the card section, so take the innermost.
   const section = page
     .locator("section", {
       has: page.getByRole("heading", { name: "Enabled providers" }),
@@ -108,7 +106,6 @@ test("lets an admin keep agent model calls on chosen providers", async ({
     await section.getByRole("checkbox", { name: provider }).click();
   }
   await expect(routes.first()).toHaveText("anthropic");
-  // No checked provider serves this model, so it stays unfiltered.
   await expect(routes.nth(1)).toHaveText("Any provider");
   await screenshot(page, "admin-enabled-providers", { target: section });
 

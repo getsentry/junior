@@ -34,12 +34,9 @@ const LAST_ASK = "and with build 7422";
 const SUMMARY = "The person asked for the deploy checksum of build 7420.";
 const SUMMARY_ASK = "Write a summary of the conversation so far.";
 const ANSWER = "Build 7421 has the same checksum.";
-// No line breaks: the repeated filler stays one Markdown paragraph, which
-// replies parse fast.
 const LOG_LINE = "deploy-log-line|";
 const TODO_TITLE = "Rotate the deploy key";
 
-/** The compaction limits of a context window, as main derives them. */
 function limits(contextWindow: number) {
   const trigger = calculateContextCompactionTriggerTokens({ contextWindow });
   return {
@@ -57,8 +54,6 @@ function limits(contextWindow: number) {
 const LIMITS = limits(40_000);
 const between = (low: number, high: number) => Math.floor((low + high) / 2);
 
-// The emulator reports one token per four characters of the request and of
-// the reply.
 const EMULATOR_CHARS_PER_TOKEN = 4;
 
 function inputTokens(prompt: AgentPrompt): number {
@@ -68,12 +63,6 @@ function inputTokens(prompt: AgentPrompt): number {
   return Math.ceil(chars / EMULATOR_CHARS_PER_TOKEN);
 }
 
-/**
- * A reply that brings its model call's reported usage to `tokens`. Main's
- * estimate of the next history starts from that usage, so the next Turn
- * starts at about `tokens` on both engines, whatever each one's system
- * prompt and tools cost.
- */
 function historyAt(tokens: number) {
   return (prompt: AgentPrompt) => {
     const replyTokens = tokens - inputTokens(prompt);
@@ -85,7 +74,6 @@ function historyAt(tokens: number) {
   };
 }
 
-/** A message that main's estimator counts at `tokens` or more. */
 function messageOf(tokens: number): string {
   const estimate = (text: string) =>
     estimateMessagesTokens(
@@ -101,7 +89,6 @@ function messageOf(tokens: number): string {
 const isSummaryRequest = (prompt: AgentPrompt) =>
   messageTexts(prompt).at(-1)?.includes(SUMMARY_ASK) ?? false;
 const textsOf = (prompt: AgentPrompt) => messageTexts(prompt).join("\n");
-/** The Turn context parts of each user message that has any. */
 const turnContextParts = (prompt: AgentPrompt) =>
   prompt.messages.flatMap((message) => {
     const parts = messageTexts({ ...prompt, messages: [message] }).filter(
@@ -109,7 +96,6 @@ const turnContextParts = (prompt: AgentPrompt) =>
     );
     return parts.length > 0 ? [parts] : [];
   });
-/** Answers the agent request or the background summary request, by kind. */
 const summaryOrAnswer = (prompt: AgentPrompt) =>
   isSummaryRequest(prompt) ? `<summary>${SUMMARY}</summary>` : ANSWER;
 
@@ -127,7 +113,6 @@ async function startRootThread(engine: Engine, contextWindow: number) {
   return { fixture, mention, compactions };
 }
 
-/** Two Turns, where the second starts with history at `tokens`. */
 async function secondTurnAt(
   engine: Engine,
   tokens: number,
@@ -163,7 +148,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(at(FIRST_ASK)).toBeGreaterThanOrEqual(0);
       expect(at(FIRST_ASK)).toBeLessThan(at(SUMMARY));
       expect(at(SUMMARY)).toBeLessThan(at(NEXT_ASK));
-      // The current ask stays whole, once.
       expect(textsOf(prompts[2]!).split(NEXT_ASK)).toHaveLength(2);
       expect(at(LOG_LINE)).toBe(-1);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
@@ -179,15 +163,12 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       );
 
       const [first, summary, answer] = prompts.map(turnContextParts);
-      // The summary request's history ends with the new Turn's context.
       expect(summary).toEqual([first![0], [expect.any(String)]]);
       expect(messageTexts(prompts[1]!).at(-2)).toBe(summary![1]![0]);
-      // After the summary, one message holds the kept and the new context.
       expect(answer).toEqual([[expect.any(String), summary![1]![0]]]);
     });
 
     it("shows that it compacts the context", async () => {
-      // The status shows a new text only after 1.2 s, so the summary waits.
       const summary = heldReply(`<summary>${SUMMARY}</summary>`);
       void summary.requested.then(() => setTimeout(summary.release, 1_500));
       const { fixture } = await secondTurnAt(
@@ -282,8 +263,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         engine,
         LIMITS.trigger - 1_000,
         ANSWER,
-        // The answer's request is above the background mark, so a background
-        // summary follows it.
         `<summary>${SUMMARY}</summary>`,
       );
 
@@ -313,7 +292,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         between(LIMITS.trigger, LIMITS.inputLimit),
         { text: "", error: { status: 400, message: "summary failed" } },
         ANSWER,
-        // A background summary also follows the answer.
         `<summary>${SUMMARY}</summary>`,
       );
 
@@ -337,8 +315,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:empty-output-continuation", () => {
-    // The emulator sends no reply without an event, so a space stands for
-    // an empty reply.
     it("tries once more after an empty reply in a compacted history", async () => {
       const { fixture, prompts } = await secondTurnAt(
         engine,
@@ -388,7 +364,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(prompts).toHaveLength(3);
       expect(isSummaryRequest(prompts[1]!)).toBe(true);
       const after = textsOf(prompts[2]!);
-      // The instruction stays whole, once, after the summary.
       expect(after.split(FIRST_ASK)).toHaveLength(2);
       expect(after).toContain(SUMMARY);
       expect(after).not.toContain(LOG_LINE);
@@ -396,10 +371,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(await compactions()).toHaveLength(1);
     });
 
-    // JSON escapes each backslash as two characters, so the provider counts
-    // more of the request than the size estimate does. Only the measured
-    // usage of the reply that the steering came during shows that the step
-    // is over the threshold. A 100k window keeps the slow-to-parse blob short.
     it("summarizes after a reply that steering came during, from that request's measured size", async () => {
       const { contextWindow, trigger, inputLimit } = limits(100_000);
       const { fixture, mention, compactions } = await startRootThread(
@@ -411,7 +382,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       await mention(FIRST_ASK, THREAD_TS);
       await fixture.drain();
       const base = inputTokens(fixture.model.agentPrompts()[0]!);
-      // About 0.5 measured tokens per backslash.
       const blob = "\\".repeat(2 * (between(trigger, inputLimit) - base));
 
       await mention(`export:\n${blob}`, "1712345.000200");
@@ -441,9 +411,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       const answer = heldReply(ANSWER);
       fixture.model.reply(
         { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
-        // The second Turn's request is above the background mark, so a
-        // background summary follows it. Its reply puts the History above
-        // the input limit, where the next Turn cannot wait for that summary.
         { text: historyAt(LIMITS.inputLimit + 1_000) },
         late,
         `<summary>${SUMMARY}</summary>`,
@@ -453,11 +420,8 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
       await mention(NEXT_ASK, "1712345.000200");
       await late.requested;
-      // The summary runs longer than a Turn waits for a running summary
-      // (RUNNING_SUMMARY_WAIT_MS in chat/services/context-compaction-swap.ts).
       installTestClock().set(Date.now() + 46_000);
 
-      // So the third Turn replaces the History before its first request.
       await mention(LAST_ASK, "1712345.000300");
       await answer.requested;
       expect(await compactions()).toHaveLength(1);
@@ -546,7 +510,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:background-summary-request", () => {
-    /** The background compaction events of the Conversation, in order. */
     const backgroundFacts = async (
       fixture: Awaited<ReturnType<typeof startRootThread>>["fixture"],
     ) =>
@@ -566,7 +529,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
 
       const [, turn, summary] = fixture.model.agentPrompts();
       expect(isSummaryRequest(summary!)).toBe(true);
-      // The provider can read the Turn's cached prefix.
       expect(summary!.system).toBe(turn!.system);
       expect(summary!.tools).toEqual(turn!.tools);
       expect(textsOf(summary!)).toContain(ANSWER);
@@ -592,8 +554,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       );
       await mention(FIRST_ASK, THREAD_TS);
       await fixture.drain();
-      // Between the Turns, a History replacement keeps the agent history as
-      // it is, and nothing comes after it.
       const conversationId = fixture.conversationId(THREAD_TS);
       const replacementHistory = (await fixture.events(conversationId))
         .filter((event) => isAgentHistoryType(event.type))
@@ -651,10 +611,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
           text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)),
           toolCalls: [addTodo("Find the checksum")],
         },
-        // This model call's request is above the mark.
         { text: "", toolCalls: [addTodo(TODO_TITLE)] },
-        // The next model call and the job's summary request can come in
-        // either order.
         { text: summaryOrAnswer },
         { text: summaryOrAnswer },
       );
@@ -662,7 +619,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       const summary = fixture.model.agentPrompts().find(isSummaryRequest);
-      // The mark comes after the second tool result and before the answer.
       expect(JSON.stringify(summary?.messages)).toContain(TODO_TITLE);
       expect(JSON.stringify(summary?.messages)).not.toContain(ANSWER);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
@@ -681,7 +637,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         LIMITS.contextWindow,
       );
       fixture.model.reply(
-        // The next request is above the background mark, below the trigger.
         { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
         { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
         `<summary>${SUMMARY}</summary>`,
@@ -723,7 +678,6 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       await Promise.race([summary.requested, fixture.drain()]);
       const before = fixture.model.agentRequests();
       await mention(LAST_ASK, "1712345.000300");
-      // Main waits for the running summary only once the Turn has started.
       await vi.waitFor(async () =>
         expect(
           (await fixture.events(fixture.conversationId(THREAD_TS))).filter(

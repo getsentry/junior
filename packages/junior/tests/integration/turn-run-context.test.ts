@@ -5,19 +5,13 @@ import { createEngineFixture, ENGINES } from "../fixtures/engine";
 import { useLogRecords } from "../fixtures/logging";
 import { useSentryCapture } from "../fixtures/sentry";
 
-// Instrumentation: each engine gives a Turn's spans, and the work after it,
-// main's run context (TELEMETRY.md). The step spans' context of a core Turn
-// is in turn-failure-capture.test.ts.
-
 const testApp = useAppContext();
 const { spans } = useSentryCapture();
 const records = useLogRecords();
 const THREAD_TS = "1712345.000100";
 
-// The Turn's agent, Turn and model spans, which name what started it.
 const TRIGGER_OPS = ["gen_ai.invoke_agent", "chat.turn", "gen_ai.chat"];
 
-/** Each trigger span op of a Conversation, with its trigger attributes. */
 const triggerSpans = (conversationId: string) =>
   new Set(
     spans
@@ -25,7 +19,6 @@ const triggerSpans = (conversationId: string) =>
         (span) =>
           span.attributes?.["gen_ai.conversation.id"] === conversationId &&
           TRIGGER_OPS.includes(String(span.attributes?.["sentry.op"])) &&
-          // Side calls, such as the title, run after the Turn.
           span.attributes?.["gen_ai.prompt.name"] === undefined,
       )
       .map((span) =>
@@ -74,7 +67,6 @@ describe.each(ENGINES)(
       for (const span of runSpans) {
         expect(span.attributes).toMatchObject(context);
       }
-      // The title's model call runs after the Turn.
       expect(spans).toContainEqual(
         expect.objectContaining({
           attributes: expect.objectContaining({
@@ -102,7 +94,6 @@ describe.each(ENGINES)(
       spans.length = 0;
       fixture.model.reply("Checked.");
       await fixture.timerFires({ conversationId, intent: "Check again." });
-      // Events wait for more Events before their Turn starts.
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
@@ -121,7 +112,6 @@ describe.each(ENGINES)(
       await fixture.scheduledRunDue("Post the standup reminder.");
       await fixture.drain();
 
-      // A run's Conversation id is `agent-dispatch:<dispatch_id>`.
       const runSpans = spans.filter(
         (span) =>
           String(span.attributes?.["gen_ai.conversation.id"]).startsWith(

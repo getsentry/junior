@@ -3,7 +3,6 @@ import { spaceReport } from "../access";
 import { createSpaceBodySchema, spaceSchema } from "../schema/space";
 import { createSpace } from "../store";
 
-/** Create a Space with the viewer as its first member. */
 export const createSpaceOperation = defineOperation({
   name: "createSpace",
   description: "Create a space, with you as its first member.",

@@ -61,7 +61,6 @@ describe("listAutomationRuns", () => {
     const app = patchConfig(testApp(), {
       dashboard: { baseURL: "https://junior.example.com" },
     });
-    // The Automation moved from COLD to CNEW.
     const oldRun = await recordRun({
       automationId: "sched_digest",
       channelId: "COLD",
@@ -89,7 +88,6 @@ describe("listAutomationRuns", () => {
       channelId: "CNEW",
       minutesAgo: 0,
     });
-    // A child agent of the current run lists its root's Automation.
     const child = "agent:digest-child";
     await app.stores.conversations.createChild({
       childConversationId: child,
@@ -132,7 +130,6 @@ describe("listAutomationRuns", () => {
         },
       ),
     ).resolves.toSatisfy((page) => ids(page).join() === currentRun);
-    // Outside a run, an id names the Automation.
     const outside = createListAutomationRunsTool({
       app,
       conversationId: "slack:CNEW:no-run",

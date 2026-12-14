@@ -11,19 +11,9 @@ import {
 } from "@/db/schema/identities";
 import type { MentionablePerson } from "./schema/person";
 
-// One menu of names. More rows do not help a person who is still typing.
 const PEOPLE_SEARCH_LIMIT = 8;
-// More words only narrow the match further.
 const PEOPLE_SEARCH_TERMS = 4;
 
-/**
- * Find Slack people whose name or handle has a word that starts with each
- * word of the query, for the composer `@` menu. It reads one index
- * (`junior_identities_slack_person_search_idx`) and the photos of the
- * matches. With `slackTeamId`, it finds only people in that Slack
- * workspace. Without it, a person with Slack accounts in two workspaces
- * shows once.
- */
 export async function readPeopleSearchFromSql(
   db: JuniorDatabase,
   query: string,
@@ -34,7 +24,6 @@ export async function readPeopleSearchFromSql(
     PEOPLE_SEARCH_TERMS,
   );
   if (terms.length === 0) return [];
-  // The terms hold only letters and digits, so they cannot add tsquery syntax.
   const tsquery = terms.map((term) => `${term}:*`).join(" & ");
   const rows = await db
     .select({
@@ -77,7 +66,6 @@ export async function readPeopleSearchFromSql(
       seenUsers.add(row.userId);
     }
     const fullName = row.userDisplayName?.trim() || row.displayName?.trim();
-    // A verified email is the People profile route, as in `resolveMentions`.
     const email = row.emailVerified ? row.userEmail?.trim() : undefined;
     const avatarUrl = identityAvatarUrl(row, avatars);
     return [

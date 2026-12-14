@@ -10,7 +10,6 @@ import { getThread } from "@/chat/task-execution/store";
 import type { ThreadFixture } from "../../../fixtures/thread";
 import { user } from "../../../fixtures/slack-viewer";
 
-/** A question with a choice and a text field. */
 export const REQUEST: UserInputRequest = {
   question: "Approve or reject this entry?",
   fields: [
@@ -24,7 +23,6 @@ export const REQUEST: UserInputRequest = {
   ],
 };
 
-/** Record a public Slack Conversation in `CPUB`. */
 export async function slackConversation(
   appContext: AppContext,
   conversationId: string,
@@ -38,9 +36,6 @@ export async function slackConversation(
   });
 }
 
-// Store an item of a Conversation's agent, as these API cases read it: a
-// question with any stored request, or a notice from before
-// `askUserQuestion`. The tool cases are in `inbox-item-tools.test.ts`.
 export async function addItem(
   appContext: AppContext,
   input: {
@@ -74,7 +69,6 @@ export async function addItem(
   return item!.id;
 }
 
-/** Call the Inbox item API as `viewer`. */
 export function inboxItemsApi(
   appContext: AppContext,
   fixture: ThreadFixture,
@@ -104,7 +98,6 @@ export function inboxItemsApi(
   };
 }
 
-/** Read the messages that wait for a Conversation's next Turn. */
 export async function pendingMessages(
   appContext: AppContext,
   conversationId: string,
@@ -116,7 +109,6 @@ export async function pendingMessages(
   return conversation?.execution.pendingMessages ?? [];
 }
 
-/** Read the saved messages that record an item change of `kind`. */
 export async function savedChanges(
   appContext: AppContext,
   conversationId: string,

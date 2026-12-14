@@ -109,7 +109,6 @@ describe("context compaction projection reset", () => {
         timestamp: 1,
       } as PiMessage,
       assistant("The blocker is missing migration approval.", 2),
-      // A Turn's context is its own message, paired with the instruction.
       user("<thread-context>Earlier thread.</thread-context>", 3),
       user(
         "<current-instruction>Also track the rollback plan.</current-instruction>",
@@ -136,7 +135,6 @@ describe("context compaction projection reset", () => {
       "<current-instruction>What is still open?</current-instruction>",
       6,
     );
-    // The Turn commits its context and instruction before the agent compacts.
     await commitMessages(testApp(), {
       conversationId,
       messages: [...history, context, prompt],
@@ -174,7 +172,6 @@ describe("context compaction projection reset", () => {
       "<current-instruction>Also track the rollback plan.</current-instruction>",
     ]);
     expect(texts[2]).toContain("Open: migration approval and rollback plan.");
-    // The latest system state follows the summary.
     expect(result.piMessages![3]).toEqual({
       role: "system",
       content: "Track blockers.",
@@ -221,8 +218,6 @@ describe("context compaction projection reset", () => {
                 content: [
                   {
                     type: "text",
-                    // Below the 380k input limit alone, over it with the
-                    // summary.
                     text: `<runtime-turn-context>\n${"y".repeat(1_400_000)}\n</runtime-turn-context>`,
                   },
                   {
@@ -276,10 +271,6 @@ describe("context compaction projection reset", () => {
         toolGuidance: [],
         workspaces: [],
       });
-    // An earlier Turn sent session context. A Turn from before capability
-    // sections moved to system messages also put a copy in it. A later Turn
-    // that no person started got request context and a new skill. Neither
-    // request context applies now.
     const sessionContext = buildTurnContextPrompt({
       runtime: { conversationId },
     })!.replace(
@@ -397,7 +388,6 @@ describe("context compaction projection reset", () => {
       expect.stringContaining("<current-instruction>"),
       expect.stringContaining("Short summary."),
     ]);
-    // The section state of both Turns follows the summary.
     expect(result.piMessages?.slice(3)).toEqual([
       {
         role: "system",

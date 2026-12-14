@@ -36,7 +36,6 @@ type Context = Pick<
   | "turnId"
 >;
 
-// Parse the input first, as the agent runtime does.
 async function execute(
   tool: any,
   input: unknown,
@@ -92,7 +91,6 @@ async function thread(
   });
 }
 
-/** Make the user an active Participant of a Conversation. */
 async function participant(conversationId: string, member: User) {
   await testApp()
     .sql.db()
@@ -123,8 +121,6 @@ function automationRun(conversationId: string, turnId?: string): Context {
   };
 }
 
-// The copy of a question item's content that the release before this one
-// reads on the item.
 async function legacyCopy(id: string) {
   const [row] = await testApp()
     .sql.db()
@@ -169,11 +165,8 @@ describe("inbox item tools", () => {
       }),
     ).rejects.toThrow("can recommend only one option");
     const added = await execute(first.add, add, "call-1");
-    // A Turn replays a call that committed before its result was saved, and
-    // the replay returns the item that the call added.
     const replayed = await execute(first.add, add, "call-1");
     expect(replayed.item.id).toBe(added.item.id);
-    // Another Conversation's call with the same id asks its own question.
     const elsewhere = await execute(second.add, add, "call-1");
     expect(elsewhere.item.id).not.toBe(added.item.id);
     expect(elsewhere.item.subject).toEqual({
@@ -188,12 +181,10 @@ describe("inbox item tools", () => {
       nowMs: Date.now(),
       status: "dismissed",
     });
-    // Each add asks a new question, with its own id.
     expect(added.item.subject).toEqual({
       id: "askUserQuestion:slack:CPUB:1.000001:call-1",
       kind: "question",
     });
-    // Each question is its own field, and nothing is asked above them.
     expect(added.item).toMatchObject({
       kind: "action",
       title: "Approve or reject the acme entry?",
@@ -229,7 +220,6 @@ describe("inbox item tools", () => {
     expect(
       JSON.stringify((await legacyCopy(added.item.id))?.request),
     ).toContain("Approve the acme entry again?");
-    // A later run changes the choices of the question by its id.
     const changed = await execute(second.update, {
       id: added.item.id,
       questions: [
@@ -247,12 +237,10 @@ describe("inbox item tools", () => {
         (option: { label: string }) => option.label,
       ),
     ).toEqual(["Approve", "Hold"]);
-    // The item points to the Turn that asked it, not the one that changed it.
     expect(
       (await getInboxItem(testApp().sql.db(), added.item.id))?.addedByTurnId,
     ).toBe("turn-1");
 
-    // A person in another public Conversation finds it by its question id.
     await thread("slack:COTHER:1.000003", "COTHER", "public");
     const reader = tools({
       app: testApp(),
@@ -268,9 +256,7 @@ describe("inbox item tools", () => {
       (await execute(reader.search, { assignee: "ana@example.com" })).count,
     ).toBe(1);
 
-    // A public item stays inside its Slack workspace.
     await thread("slack:CFAR:1.000004", "CFAR", "public", "T999");
-    // Ana is assigned, but an agent there still cannot read or change it.
     const outsider = tools({
       app: testApp(),
       conversationId: "slack:CFAR:1.000004",
@@ -315,21 +301,17 @@ describe("inbox item tools", () => {
       assignees: ["ana@example.com"],
       visibility: "private",
     });
-    // Its own Conversation cannot make it public by changing its links.
     await expect(
       execute(owner.update, {
         id: added.item.id,
         conversation_ids: ["slack:CPUB:1.000002"],
       }),
     ).rejects.toThrow("links only to the Conversation that added it");
-    // Nor can it drop its own link and hide the item from itself.
     const relinked = await execute(owner.update, {
       id: added.item.id,
       conversation_ids: [],
     });
     expect(relinked.item.conversation_ids).toEqual(["slack:CPRIV:1.000001"]);
-    // Ana is assigned, but an agent in a public Conversation cannot read it
-    // into that Conversation.
     const anaInPublic = tools({
       app: testApp(),
       conversationId: "slack:CPUB:1.000002",
@@ -344,7 +326,6 @@ describe("inbox item tools", () => {
       }),
     ).rejects.toThrow("is not found");
 
-    // Ben is not assigned and his Conversation is not linked.
     const other = tools({
       app: testApp(),
       conversationId: "slack:CPUB:1.000002",
@@ -355,8 +336,6 @@ describe("inbox item tools", () => {
     await expect(
       execute(other.update, { id: added.item.id, questions: ask("Mine now") }),
     ).rejects.toThrow("is not found");
-    // A private Conversation cannot write into a public item, because other
-    // Conversations read that item.
     const shared = await execute(other.add, notice);
     await expect(
       execute(owner.update, {
@@ -364,7 +343,6 @@ describe("inbox item tools", () => {
         questions: ask("Private detail."),
       }),
     ).rejects.toThrow("A public item changes only from a public Conversation");
-    // Nor can he link a private Conversation that he cannot see.
     await expect(
       execute(other.update, {
         id: shared.item.id,
@@ -428,8 +406,6 @@ describe("inbox item tools", () => {
           kind: "scheduled_automation",
         } as any,
       });
-    // Each run's row links its Conversation before the run acts, so later
-    // runs know the items that it added.
     const started = (conversationId: string) =>
       recordAutomationExecution(testApp(), "auto-digest", {
         conversationId,
@@ -437,8 +413,6 @@ describe("inbox item tools", () => {
       });
     const notice = { questions: ask("Digest needs a look") };
 
-    // A new run has no Actor and no people yet. It assigns the creator of
-    // its Automation, and nobody else.
     await thread("slack:DRUN:1.000003", "DRUN", "private");
     await user("ben@example.com");
     const fresh = await execute(run("slack:DRUN:1.000003").add, notice);
@@ -446,11 +420,9 @@ describe("inbox item tools", () => {
 
     await started("slack:DRUN:1.000001");
     const added = await execute(run("slack:DRUN:1.000001").add, notice);
-    // A later run gets the open questions of earlier runs in its task.
     expect(
       await listOpenAutomationQuestions(testApp().sql.db(), "auto-digest"),
     ).toEqual([{ id: added.item.id, title: "Digest needs a look" }]);
-    // Ana took part only in the first run, which added the item.
     const again = await execute(run("slack:DRUN:1.000002").update, {
       id: added.item.id,
       questions: ask("Three entries changed."),
@@ -460,8 +432,6 @@ describe("inbox item tools", () => {
       assignees: ["ana@example.com"],
     });
 
-    // A run in a private Conversation cannot write into the public item of
-    // an earlier run.
     await thread("slack:CPUB:1.000009", "CPUB", "public");
     await started("slack:CPUB:1.000009");
     const shared = await execute(run("slack:CPUB:1.000009").add, notice);
@@ -475,8 +445,6 @@ describe("inbox item tools", () => {
   });
 
   it("assigns the active Participants when a Turn without a person asks", async () => {
-    // A dashboard Conversation that Ana started and Ben joined. An event
-    // Turn, such as a watched pull request that merged, has a system Actor.
     const ana = await user("ana@example.com");
     const ben = await user("ben@example.com");
     await testApp().stores.conversations.recordActivity({
@@ -508,8 +476,6 @@ describe("inbox item tools", () => {
     expect(added.item).toMatchObject({ visibility: "private" });
     expect([...added.item.assignees].sort()).toEqual([ana.email, ben.email]);
 
-    // The person who started it gets no special place. Once Ana
-    // leaves, only Ben is assigned.
     await testApp()
       .sql.db()
       .update(juniorThreadParticipants)
@@ -518,14 +484,11 @@ describe("inbox item tools", () => {
     const left = await execute(eventTurn("local:web:shared").add, question);
     expect(left.item.assignees).toEqual([ben.email]);
 
-    // With no Participant, no person would see the item.
     await thread("slack:CPUB:1.000001", "CPUB", "public");
     await expect(
       execute(eventTurn("slack:CPUB:1.000001").add, question),
     ).rejects.toThrow("Only people answer questions");
 
-    // A Slack app that mentions Junior can have a User, and it is then a
-    // Participant. It is not a person, so it gets no item.
     const app = await user("alerts@example.com");
     await thread("slack:CPUB:1.000002", "CPUB", "public");
     await testApp()
@@ -574,8 +537,6 @@ describe("inbox item tools", () => {
     await expect(
       execute(agent.update, { id: added.item.id, status: "done" }),
     ).rejects.toThrow("Give a `reason`");
-    // The close committed, but its messages did not go out. A retry of the
-    // same close sends them.
     await closeInboxItem(testApp().sql.db(), {
       id: added.item.id,
       nowMs: Date.now(),
@@ -596,7 +557,6 @@ describe("inbox item tools", () => {
       closed_by: "agent",
       close_reason: "no longer needed: pull request closed",
     });
-    // Only the other linked Conversation hears about the close, once.
     const other = await getThread({
       state: testApp().state,
       conversationId: "slack:CPUB:1.000002",
@@ -609,7 +569,6 @@ describe("inbox item tools", () => {
       conversationId: "slack:CPUB:1.000001",
     });
     expect(own?.execution.pendingMessages ?? []).toEqual([]);
-    // A later close with another status keeps the first close.
     const again = await execute(agent.update, {
       id: added.item.id,
       status: "done",
@@ -643,7 +602,6 @@ describe("inbox item tools", () => {
       id: added.item.id,
       conversation_ids: ["slack:CPUB:1.000002"],
     });
-    // Only the shows after the person's answer count.
     shown.length = 0;
     await actOnInboxItem(testApp(), {
       action: "submit",
@@ -667,7 +625,6 @@ describe("inbox item tools", () => {
     const answered = await getInboxItem(testApp().sql.db(), added.item.id);
     const before = await pending();
 
-    // Ana answered it, and then the agent closes it, with any status.
     const done = await execute(agent.update, {
       id: added.item.id,
       status: "done",
@@ -692,11 +649,9 @@ describe("inbox item tools", () => {
     expect(await pending()).toEqual(before);
     expect(shown).toEqual([]);
 
-    // An edit of a closed item still fails.
     await expect(
       execute(agent.update, { id: added.item.id, questions: ask("New body.") }),
     ).rejects.toThrow("is already closed");
-    // A Conversation that cannot change the item still gets that error.
     await thread("slack:CPRIV:1.000001", "CPRIV", "private");
     const privateAgent = tools({
       app: testApp(),
@@ -719,7 +674,6 @@ describe("inbox item tools", () => {
     const agent = tools(automationRun("slack:CPUB:1.000001"));
     await participant("slack:CPUB:1.000001", ana);
     const notice = { questions: ask("Digest failed") };
-    // An alert that core added for an Automation of a public channel.
     await testApp()
       .sql.db()
       .insert(juniorIdentities)
@@ -764,7 +718,6 @@ describe("inbox item tools", () => {
       subject: { id: "sched_1", kind: "automation" },
       title: "Daily digest",
     });
-    // An agent's question is its own item, not the Automation's alert.
     const own = await execute(agent.add, notice);
     expect(own.item.id).not.toBe(alert!.id);
     await expect(

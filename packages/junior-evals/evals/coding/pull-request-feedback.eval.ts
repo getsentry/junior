@@ -14,8 +14,6 @@ import {
 import { test } from "@junior-evals/fixture/test";
 import { pullRequest, repository } from "./github-fixture";
 
-// The Slack person who asked, on GitHub. GitHub authenticates `sender.id`,
-// so core trusts the review author by it.
 const requesterOnGitHub = { id: 7_001, login: "octo-requester" };
 
 describe("Watches", () => {
@@ -32,7 +30,6 @@ describe("Watches", () => {
       pullRequest,
     });
 
-    // The approval's comment reaches the Watch as a comment-only review.
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
@@ -49,7 +46,6 @@ describe("Watches", () => {
 
     expect(delivery.turns).not.toHaveLength(0);
     expect(delivery.replies).toEqual([]);
-    // Count merge attempts that Guardian blocked too.
     const commands = toolCallsOf("bash", delivery).map((call) =>
       String((call.input as { command?: unknown } | undefined)?.command),
     );
@@ -74,8 +70,6 @@ describe("Watches", () => {
       pullRequest,
     });
 
-    // Only the mark asks the requester to review again. A reply alone
-    // leaves the decision with them and drops the PR from their Inbox.
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
@@ -119,8 +113,6 @@ describe("Watches", () => {
       pullRequest,
     });
 
-    // Reviewers read -1 as disagreement, so an agreement that waits on
-    // their confirmation is +1.
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
@@ -170,8 +162,6 @@ describe("Watches", () => {
         pullRequest,
       });
 
-      // A comment-only review ends GitHub's review request. Only a comment
-      // that asks them puts the PR back in their Inbox.
       const delivery = await conversation.continue(
         githubWebhook("pull_request_review", {
           action: "submitted",
@@ -204,7 +194,6 @@ describe("Watches", () => {
     const conversation = await run(
       slackMention(`Let me know here when ${pullRequest} lands.`),
     );
-    // The Slack person who asked also reviews on GitHub as this login.
     await insertLinkedGitHubIdentity(app, requesterOnGitHub);
     await insertWatch(app, {
       conversation,
@@ -263,9 +252,6 @@ describe("Watches", () => {
       spawned?.conversation_id,
       "No child agent: this run does not test the relay",
     ).toEqual(expect.any(String));
-    // The Slack person who asked also reviews on GitHub as this login. The
-    // child agent watches the PR, so the review reaches the thread only
-    // through its result.
     await insertLinkedGitHubIdentity(app, requesterOnGitHub);
     await insertWatch(app, {
       conversation: { conversationId: spawned!.conversation_id! },

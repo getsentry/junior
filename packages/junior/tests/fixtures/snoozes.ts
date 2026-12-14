@@ -16,7 +16,6 @@ export const ROOT = "slack:CSNOOZE:1.000001";
 export const PRIVATE_ROOT = "slack:CSNOOZE:2.000001";
 export const NOW_MS = Date.parse("2026-10-01T12:00:00.000Z");
 
-/** A dashboard User with one linked Slack identity. */
 export async function user(app: AppContext, email: string): Promise<User> {
   const created = await resolveViewerUserFromSql(app, app.sql.db(), email);
   if (!created) throw new Error(`no user for ${email}`);
@@ -29,7 +28,6 @@ export async function user(app: AppContext, email: string): Promise<User> {
   return (await resolveViewerUserFromSql(app, app.sql.db(), email))!;
 }
 
-/** Record a Slack root Conversation. */
 export async function thread(
   app: AppContext,
   conversationId: string,
@@ -44,11 +42,6 @@ export async function thread(
   });
 }
 
-/**
- * Add an open action item for these assignees, linked to `conversationId`
- * and to `linkedConversationIds`. Another Conversation can add it, so it
- * gets a row of its own.
- */
 export async function addItem(
   app: AppContext,
   conversationId: string,
@@ -82,23 +75,19 @@ export async function addItem(
   return item!.id;
 }
 
-/** The pull request that `addPullRequestItem` names, and its Event id. */
 export const PULL_REQUEST = {
   identifier: "getsentry/junior#1",
   url: "https://github.com/getsentry/junior/pull/1",
 };
 
-/** Another pull request in the repository of `PULL_REQUEST`. */
 export const OTHER_PULL_REQUEST = {
   identifier: "getsentry/junior#2",
   url: "https://github.com/getsentry/junior/pull/2",
 };
 
-/** A pull request of getsentry/junior that does not exist. */
 const MISSING_PULL_REQUEST_NUMBER = "999";
 export const MISSING_PULL_REQUEST_URL = `https://github.com/getsentry/junior/pull/${MISSING_PULL_REQUEST_NUMBER}`;
 
-/** Link a GitHub login to a User, as account linking does. */
 export async function linkGitHub(
   app: AppContext,
   viewer: User,
@@ -113,11 +102,6 @@ export async function linkGitHub(
   return (await resolveViewerUserFromSql(app, app.sql.db(), viewer.email))!;
 }
 
-/**
- * Let the GitHub App read pull requests of getsentry/junior, except
- * `MISSING_PULL_REQUEST_URL`, and let only these GitHub logins see the
- * repository.
- */
 export function useGitHubRepository(readers: string[]): void {
   vi.stubEnv("GITHUB_APP_ID", "123");
   vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
@@ -148,10 +132,6 @@ export function useGitHubRepository(readers: string[]): void {
   );
 }
 
-/**
- * Add an open action item for these Users about `PULL_REQUEST`. It is
- * public in the Slack workspace, so every User there can see it.
- */
 export async function addPullRequestItem(
   app: AppContext,
   conversationId: string,
@@ -177,7 +157,6 @@ export async function addPullRequestItem(
         },
       ],
       question: title,
-      // A question about a pull request links it.
       related: [{ label: "Pull request", url }],
     },
     subject: { id: `review:${url}:${title}`, kind: "question" },
@@ -186,7 +165,6 @@ export async function addPullRequestItem(
   return item!.id;
 }
 
-/** Add an open action item for Everyone. Anyone in the workspace can act. */
 export async function addEveryoneItem(
   app: AppContext,
   conversationId: string,
@@ -217,7 +195,6 @@ export async function addEveryoneItem(
   return item!.id;
 }
 
-/** Add an open notice for these Users. A notice waits on nobody. */
 export async function addNotice(
   app: AppContext,
   conversationId: string,
@@ -238,7 +215,6 @@ export async function addNotice(
   return item!.id;
 }
 
-/** Call the dashboard API as one viewer. */
 export function api(
   appContext: AppContext,
   fixture: ThreadFixture,
@@ -265,22 +241,16 @@ export function api(
       method,
     });
   return {
-    /** Read one API path as JSON. */
     json,
-    /** Read one API path, with these request headers. */
     request: (path: string, headers?: Record<string, string>) =>
       app.request(`http://localhost/api${path}`, { headers }),
-    /** Snooze a row until this time. */
     snooze: (subject: InboxSnoozeSubjectBody, wakeAtMs: number) =>
       snoozes("POST", { ...subject, wakeAt: new Date(wakeAtMs).toISOString() }),
-    /** Post this snooze body as it is, such as `untilClosed`. */
     postSnooze: (body: unknown) => snoozes("POST", body),
-    /** The Events of a page that the viewer names for a snooze. */
     resource: (url: string) =>
       app.request(
         `http://localhost/api/inbox/snoozes/resource?${new URLSearchParams({ url })}`,
       ),
-    /** Snooze a row until an Event on each item's subject or a named page. */
     snoozeOn: (
       subject: InboxSnoozeSubjectBody,
       triggers: {
@@ -293,10 +263,8 @@ export function api(
       snoozes("POST", {
         ...subject,
         triggers,
-        // JSON leaves out an unset time.
         wakeAt: wakeAtMs ? new Date(wakeAtMs).toISOString() : undefined,
       }),
-    /** The subject of each item in the viewer's Inbox. */
     subjects: async () =>
       (
         (await json("/inbox-items?for=viewer")) as {
@@ -304,7 +272,6 @@ export function api(
         }
       ).items.map((item) => item.subject),
     unsnooze: (subject: InboxSnoozeSubjectBody) => snoozes("DELETE", subject),
-    /** Why each item in the viewer's Inbox woke, by title. */
     wakes: async () =>
       Object.fromEntries(
         (
@@ -313,21 +280,18 @@ export function api(
           }
         ).items.map((item) => [item.title, item.wake]),
       ),
-    /** Open these items, so they no longer say why they woke. */
     openWoken: (inboxItemIds: string[]) =>
       app.request("http://localhost/api/inbox/snoozes/wakes", {
         body: JSON.stringify({ inboxItemIds }),
         headers: { "content-type": "application/json" },
         method: "DELETE",
       }),
-    /** Take, answer, or dismiss an item. */
     act: (inboxItemId: string, body: unknown) =>
       app.request(`http://localhost/api/inbox-items/${inboxItemId}/actions`, {
         body: JSON.stringify(body),
         headers: { "content-type": "application/json" },
         method: "POST",
       }),
-    /** What Snoozed shows: its count and its item titles. */
     snoozed: async () => ({
       count: (
         (await json("/inbox-items/count?include=snoozed")) as {
@@ -340,7 +304,6 @@ export function api(
         }
       ).items.map((item) => item.title),
     }),
-    /** What ends each snooze in Snoozed, by item title. */
     snoozes: async () =>
       Object.fromEntries(
         (
@@ -349,7 +312,6 @@ export function api(
           }
         ).items.map((item) => [item.title, item.snoozedByViewer]),
       ),
-    /** Every Inbox number: the badge, the waiting list and the Inbox list. */
     inbox: async () => ({
       count: ((await json("/inbox-items/count")) as { needsViewer: number })
         .needsViewer,
@@ -369,5 +331,4 @@ export function api(
   };
 }
 
-/** What Snoozed shows when nothing is snoozed. */
 export const NOTHING_SNOOZED = { count: 0, items: [] };

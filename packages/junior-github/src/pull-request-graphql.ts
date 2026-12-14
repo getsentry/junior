@@ -1,29 +1,15 @@
-/**
- * Read pull requests by repository and number in aliased GraphQL queries,
- * and read the answers into the cached REST fields, so a card reads the
- * same entry whether one REST read or one query for many pull requests
- * filled it.
- */
 import * as z from "zod";
 import type { GitHubPullRequestFields } from "./object-cache.js";
 import { githubErrorMessage } from "./tool-support/github-api.js";
 
-// Each pull request reads its head commit's check counts, and a card also
-// its review requests, so a query stays small enough for GitHub's time
-// limit. Craft reads pull requests in its changelog the same way.
 const PULL_REQUESTS_PER_QUERY = 25;
 
-/** One pull request that an aliased query reads. */
 export interface PullRequestRef {
   name: string;
   number: number;
   owner: string;
 }
 
-/**
- * The pull request of a `pulls:owner/repo#N` cache key, or undefined for
- * any other key.
- */
 export function pullRequestRefFromCacheKey(
   key: string,
 ): PullRequestRef | undefined {
@@ -32,7 +18,6 @@ export function pullRequestRefFromCacheKey(
   return { name: match[2], number: Number(match[3]), owner: match[1] };
 }
 
-/** Split pull requests into the chunks that one query reads each. */
 export function pullRequestChunks<T>(items: T[]): T[][] {
   const chunks: T[][] = [];
   for (let start = 0; start < items.length; start += PULL_REQUESTS_PER_QUERY) {
@@ -41,7 +26,6 @@ export function pullRequestChunks<T>(items: T[]): T[][] {
   return chunks;
 }
 
-/** The variables of an aliased query for `refs`, in their order. */
 export function pullRequestVariables(
   refs: PullRequestRef[],
 ): Record<string, number | string> {
@@ -54,19 +38,12 @@ export function pullRequestVariables(
   return variables;
 }
 
-// A pull request that GitHub cannot read is null, with an error, and the
-// others still come. No data at all means that the query failed.
 const aliasedResponseSchema = z.object({
   data: z
     .record(z.string(), z.object({ pullRequest: z.unknown() }).nullable())
     .nullable(),
 });
 
-/**
- * Read the answer of an aliased query for `count` pull requests. Item `i`
- * is the pull request of alias `p<i>` that parses, or undefined. Throw when
- * the query failed.
- */
 export function aliasedPullRequests<T>(
   body: unknown,
   count: number,
@@ -109,11 +86,8 @@ const reviewDecisionSchema = z
   .enum(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"])
   .nullish();
 
-/** One pull request of `pullRequestHeadFacts`. */
 export const pullRequestHeadFactsNodeSchema = z.object({
   commits: commitsSchema,
-  // GitHub's id names the pull request in Annotations. GitHub's schema
-  // lets it be null.
   databaseId: z.number().int().positive().nullish(),
   headRefOid: z.string(),
   latestOpinionatedReviews: z
@@ -150,7 +124,6 @@ export const pullRequestHeadFactsNodeSchema = z.object({
 
 type HeadFactsNode = z.output<typeof pullRequestHeadFactsNodeSchema>;
 
-/** One pull request of `pullRequestCards`. */
 export const pullRequestCardNodeSchema = pullRequestHeadFactsNodeSchema.extend({
   additions: z.number().int().nonnegative(),
   assignees: z.object({
@@ -171,7 +144,6 @@ export const pullRequestCardNodeSchema = pullRequestHeadFactsNodeSchema.extend({
   url: z.string(),
 });
 
-/** GitHub's review decision as the cache entry keeps it, or undefined. */
 export function githubReviewDecision(
   decision: z.output<typeof reviewDecisionSchema>,
 ): Exclude<GitHubPullRequestFields["review"], null> {
@@ -180,13 +152,6 @@ export function githubReviewDecision(
   return decision === "REVIEW_REQUIRED" ? "required" : undefined;
 }
 
-/**
- * Return GitHub's review decision. A repository that requires no review has
- * none, so the latest review of each writer decides: approved when one
- * approves and none asks for changes. `null` when there is none, so a read
- * replaces a decision that GitHub dropped, such as a dismissed review, and
- * marks the review read.
- */
 export function githubPullRequestReview(
   node: HeadFactsNode,
 ): GitHubPullRequestFields["review"] {
@@ -199,7 +164,6 @@ export function githubPullRequestReview(
   return states.includes("APPROVED") ? "approved" : null;
 }
 
-/** The logins of the reviewers whose review GitHub requests. */
 export function githubRequestedReviewers(
   node: HeadFactsNode,
 ): Array<{ login: string }> {
@@ -209,7 +173,6 @@ export function githubRequestedReviewers(
   });
 }
 
-/** The logins of the writers whose latest review approves. */
 export function githubApprovers(node: HeadFactsNode): Array<{ login: string }> {
   return (node.latestOpinionatedReviews?.nodes ?? []).flatMap((review) => {
     const login = review?.author?.login;
@@ -226,7 +189,6 @@ const PENDING_CHECK_RUNS = new Set([
   "WAITING",
 ]);
 
-/** Count the check runs of a head commit as a card shows them. */
 export function githubCheckCounts(
   commits: z.output<typeof commitsSchema>,
 ): NonNullable<Exclude<GitHubPullRequestFields["checks"], "pending">> {
@@ -240,14 +202,12 @@ export function githubCheckCounts(
   return counts;
 }
 
-/** `null` while GitHub computes the merge state. */
 export function githubMergeable(
   value: z.output<typeof pullRequestHeadFactsNodeSchema>["mergeable"],
 ): boolean | null {
   return value === "UNKNOWN" ? null : value === "MERGEABLE";
 }
 
-/** Read one `pullRequestCards` pull request into the cached REST fields. */
 export function githubPullRequestFieldsFromNode(
   node: z.output<typeof pullRequestCardNodeSchema>,
 ): GitHubPullRequestFields {

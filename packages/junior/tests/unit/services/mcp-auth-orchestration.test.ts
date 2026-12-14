@@ -41,7 +41,6 @@ function plugin(): PluginDefinition {
   return definition;
 }
 
-/** Store the authorization URL, as the MCP SDK does before it reports 401. */
 async function redirect(
   provider: OAuthClientProvider | undefined,
 ): Promise<StateBackedMcpOAuthClientProvider> {
@@ -179,7 +178,6 @@ describe("createMcpAuthOrchestration", () => {
   it("sends a fresh link when the pending auth belongs to a previous session", async () => {
     await seedAuthPausedTurn("run_old");
     const abortAgent = vi.fn();
-    // Links that Slack had when each pending auth was recorded.
     const linksWhenRecorded: string[][] = [];
     const recordPendingAuth = vi.fn(() => {
       linksWhenRecorded.push(slackApiOutbox.authorizationLinks("U123"));

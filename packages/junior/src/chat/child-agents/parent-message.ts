@@ -22,21 +22,12 @@ import { renderParentAgentTask } from "@/chat/input-tags";
 import { agentTypeInstructions, type AgentType } from "./agent-types";
 import { readParentMessage, type ParentMessage } from "./parent-message-input";
 
-/**
- * Return the author id of every parent message from one parent. It matches
- * no other input, so a parent message never shares a Turn with another
- * sender's input.
- */
 function parentMessageAuthorId(parentConversationId: string): string {
   return `${PARENT_MESSAGE_AUTHOR_PREFIX}${parentConversationId}`;
 }
 
 const PARENT_MESSAGE_AUTHOR_PREFIX = "parent-agent:";
 
-/**
- * Build the parent message that gives one task or message to a child. Its
- * mailbox id comes from the idempotency key, so a replay is a duplicate.
- */
 export function buildParentMessage(args: {
   actor: Actor;
   childConversationId: string;
@@ -59,7 +50,6 @@ export function buildParentMessage(args: {
     inboundMessageId,
     input: {
       authorId: parentMessageAuthorId(args.parentConversationId),
-      // A parent agent wrote the text, not a person.
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata: {
         actor: args.actor,
@@ -78,27 +68,8 @@ export function buildParentMessage(args: {
   };
 }
 
-/**
- * How a parent message reaches its child. `new_child` is the task of a
- * spawn that created the child in the same SQL transaction. `message` is
- * new work for a child that exists.
- */
 export type ParentMessageDelivery = "message" | "new_child";
 
-/**
- * Append one parent message to its child's mailbox without a wake.
- *
- * A new child gets its task even when the mailbox already saw its id: a
- * spawn that rolled back after its mailbox write left that id, and the child
- * dropped the task because no stored parent sent it. SQL decides: the child
- * exists only when this transaction commits.
- *
- * New work for a child that exists ends the stop of the child and of the
- * child agents below it. The stop already
- * dropped the parent messages that waited then. A message that already
- * reached the mailbox changes nothing, so a replay does not end a later
- * stop.
- */
 export async function appendParentMessage(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
@@ -114,8 +85,6 @@ export async function appendParentMessage(
     conversationId,
     state,
   });
-  // A task that a rolled-back spawn left still waits, so this append
-  // replaces it.
   const waiting = work?.messages.some(
     (pending) => pending.inboundMessageId === message.inboundMessageId,
   );
@@ -124,8 +93,6 @@ export async function appendParentMessage(
       await releaseInboundMessage({ message, state });
     }
   } else {
-    // A replay is not new work, even after a stop dropped it: a drop keeps
-    // the id, so check it before the stop ends.
     if (work?.execution.inboundMessageIds.includes(message.inboundMessageId)) {
       return;
     }
@@ -141,7 +108,6 @@ export async function appendParentMessage(
   });
   if (delivery === "new_child") {
     if (status === "duplicate" && !waiting) {
-      // A worker took the stale id between the release and this append.
       throw new Error(
         `Task of new child ${conversationId} was taken before it was appended`,
       );
@@ -159,12 +125,6 @@ async function endStopForParentMessage(
   }
 }
 
-/**
- * Drop every parent message that waits in a Conversation's mailbox. A stop
- * calls this before it saves its stop request: no task from before the stop
- * runs, and an idle Conversation gets no stop request that could cancel its
- * next Turn after the stop ends.
- */
 export async function dropWaitingParentMessages(
   app: Pick<AppContext, "config" | "stores">,
   conversationId: string,
@@ -188,11 +148,6 @@ export async function dropWaitingParentMessages(
   }
 }
 
-/**
- * Return whether a parent message has the author id of the parent that it
- * names. The child must also have that parent as its stored parent before
- * the message gets any authority.
- */
 export function hasParentMessageAuthor(
   message: InboundMessage,
   parentMessage: ParentMessage,
@@ -203,10 +158,6 @@ export function hasParentMessageAuthor(
   );
 }
 
-/**
- * Log a parent message that a child dropped: its sender check failed, or a
- * stop skipped it. Call it once, where the child drops the message.
- */
 export function logDroppedParentMessage(
   message: InboundMessage,
   parentMessage: ParentMessage,
@@ -218,10 +169,6 @@ export function logDroppedParentMessage(
   });
 }
 
-/**
- * Render a parent task or message as the child model reads it: one
- * `<parent-agent-task>`, after the fork and Agent type instructions.
- */
 export function parentTaskText(args: {
   agentType?: AgentType | undefined;
   fork?: true | undefined;
@@ -237,7 +184,6 @@ export function parentTaskText(args: {
   ]);
 }
 
-/** Render a parent message as the child model reads it. */
 export async function parentMessageText(
   app: Pick<AppContext, "sql">,
   message: InboundMessage,
@@ -251,7 +197,6 @@ export async function parentMessageText(
   });
 }
 
-/** Saved transcript author of every parent message from one parent. */
 export function parentMessageAuthor(parentConversationId: string) {
   return {
     fullName: "Parent agent",
@@ -260,10 +205,6 @@ export function parentMessageAuthor(parentConversationId: string) {
   } as const;
 }
 
-/**
- * Return whether a saved transcript Message is a parent message, by its
- * author. Only the root Turn code saves one, after its sender check.
- */
 export function isParentMessageAuthor(
   author: { userId?: unknown } | undefined,
 ): boolean {
@@ -273,14 +214,6 @@ export function isParentMessageAuthor(
   );
 }
 
-/**
- * Apply the agent config of a child agent to one of its Turns on the root
- * Turn code. Every Turn keeps the reasoning level. A parent message is the
- * child's instruction, also when its Turn resumes (`fromParent`). A reply or
- * message from the Conversation's own child agent is context with the Turn's
- * Actor (`fromChildAgent`): it is data, not that person's instruction, and
- * the person's earlier messages keep their authority.
- */
 export async function childAgentTurnOptions(
   app: Pick<AppContext, "sql">,
   args: {

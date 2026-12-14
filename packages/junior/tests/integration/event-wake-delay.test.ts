@@ -95,7 +95,6 @@ describe("event wake delay", () => {
       namespace: "github",
       resourceType: "pull_request",
     });
-    // A second Watch on the same PR keeps its own instructions.
     const releaseWatch = await watch({
       events: ["pull_request.merged"],
       identifier: "getsentry/junior#2245",
@@ -165,7 +164,6 @@ describe("event wake delay", () => {
         run,
       });
 
-    // A person's message runs now. The Event keeps waiting.
     nowSpy.mockReturnValue(baseMs + 100);
     await appendAndEnqueueWebMessage(
       testApp(),
@@ -182,7 +180,6 @@ describe("event wake delay", () => {
     });
     expect(agentRuns).toHaveLength(1);
 
-    // Events from other Watches and providers join the same wait window.
     nowSpy.mockReturnValue(baseMs + 200);
     await notify(
       deployWatch,
@@ -204,7 +201,6 @@ describe("event wake delay", () => {
       "pull_request.merged",
       "Merged by dcramer.",
     );
-    // A repeated delivery of the same Event for the same Watch is dropped.
     await expect(
       notify(
         prWatch,
@@ -214,7 +210,6 @@ describe("event wake delay", () => {
       ),
     ).resolves.toMatchObject({ status: "duplicate" });
 
-    // Each extra Event adds 5s to the 30s wait.
     nowSpy.mockReturnValue(baseMs + 30_000);
     await expect(processNext()).resolves.toEqual({
       status: "pending_requeued",
@@ -237,7 +232,6 @@ describe("event wake delay", () => {
       "Please check now",
     );
     expect(userMessages).toHaveLength(2);
-    // Ingress sets each Message author. The event Turn stays system-acted.
     expect(userMessages.map((message) => message.authorIdentityId)).toEqual([
       await findActorIdentityId(testApp().sql.db(), actor),
       await findActorIdentityId(testApp().sql.db(), EVENT_SYSTEM_ACTOR),
@@ -246,7 +240,6 @@ describe("event wake delay", () => {
       true,
     );
     expect(agentRuns[1]?.actor).toMatchObject({ platform: "system" });
-    // Each Turn keeps the Identity of its Actor, not of the event author.
     const turns = await Promise.all(
       agentRuns.map((agentRun) =>
         getTurnRecord(testApp(), conversationId, agentRun.turnId),
@@ -255,7 +248,6 @@ describe("event wake delay", () => {
     expect(turns.map((turn) => turn?.actorIdentityId)).toEqual(
       userMessages.map((message) => message.authorIdentityId),
     );
-    // The one message lists every Event, not only the first.
     expect(userMessages[1]!.meta?.["events"]).toEqual([
       expect.objectContaining({
         eventType: "pull_request.review.approved",
@@ -275,7 +267,6 @@ describe("event wake delay", () => {
         label: releaseWatch.label,
       }),
     ]);
-    // Each Watch states its instructions once and keeps its Events together.
     const text = userMessages[1]!.text;
     expect(text).toContain("You received 4 events.");
     expect(text.match(/<instructions>/g)).toHaveLength(3);

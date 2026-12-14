@@ -19,7 +19,6 @@ import { errorResponse } from "./errors";
 import { readMockThreadDetail } from "./fixtures";
 import { addMockLeadParticipant, withMockSpace } from "./spaces";
 
-// The API returns at most this many people per search.
 const MOCK_PEOPLE_SEARCH_LIMIT = 8;
 
 const MOCK_MENTIONABLE_PEOPLE: MentionablePerson[] = [
@@ -39,7 +38,6 @@ const MOCK_MENTIONABLE_PEOPLE: MentionablePerson[] = [
     slackUserId: "U123",
     slackUserName: "morgan",
   },
-  // The same person as the mock People directory, so the card is full.
   {
     avatarUrl: "/api/people/avatars/mock-avery",
     email: "avery@sentry.io",
@@ -48,14 +46,12 @@ const MOCK_MENTIONABLE_PEOPLE: MentionablePerson[] = [
     slackUserId: "U789",
     slackUserName: "avery",
   },
-  // No verified email: no People page, but still a card.
   {
     fullName: "Sam Ortiz",
     hasUser: true,
     slackUserId: "U234",
     slackUserName: "sam",
   },
-  // In Slack but not a User: no feed, so the people picker skips them.
   {
     fullName: "Riley Park",
     slackUserId: "U345",
@@ -63,7 +59,6 @@ const MOCK_MENTIONABLE_PEOPLE: MentionablePerson[] = [
   },
 ];
 
-/** The mock people who are Users: the ones the people picker can add. */
 const MOCK_USERS: UserSearchResult[] = MOCK_MENTIONABLE_PEOPLE.flatMap(
   (person) =>
     person.hasUser && person.email
@@ -81,12 +76,10 @@ const MOCK_USERS: UserSearchResult[] = MOCK_MENTIONABLE_PEOPLE.flatMap(
       : [],
 );
 
-/** The mock User id of a mock person. */
 function mockUserId(slackUserId: string): string {
   return `mock-user-${slackUserId}`;
 }
 
-/** Mount the mock `@` people search, people picker, and Invite routes. */
 export function registerMockPeopleSearchRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
@@ -127,10 +120,6 @@ export function registerMockPeopleSearchRoutes(
   });
 }
 
-/**
- * Find mock people like the API: each word of the query starts a word of
- * the name or the Slack handle.
- */
 function searchMockPeople(query: string): PeopleSearchReport {
   const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const people = MOCK_MENTIONABLE_PEOPLE.filter((person) => {
@@ -145,10 +134,6 @@ function searchMockPeople(query: string): PeopleSearchReport {
   return { people };
 }
 
-/**
- * Invite a mock person to a public mock Conversation. Like the API, a
- * private Conversation looks missing.
- */
 function inviteMockPerson(
   threadId: string,
   body: ThreadInviteBody,
@@ -173,16 +158,11 @@ function inviteMockPerson(
   return { added };
 }
 
-/** A mock detail with its Space, as the detail route answers it. */
 function readMockDetail(threadId: string) {
   const detail = readMockThreadDetail(threadId);
   return detail ? withMockSpace(detail) : undefined;
 }
 
-/**
- * The emails of the people who already belong to the searched Conversation,
- * or nothing when the viewer cannot read it.
- */
 function readMockMemberEmails(query: UserSearchQuery): Set<string> | undefined {
   const detail = readMockDetail(query.threadId);
   if (!detail) return undefined;
@@ -193,16 +173,11 @@ function readMockMemberEmails(query: UserSearchQuery): Set<string> | undefined {
   );
 }
 
-/**
- * Rank mock Users like the API: an exact field, then a field or name word
- * that starts with the query, then any match, then by name.
- */
 function searchMockUsers(
   query: UserSearchQuery,
   members: ReadonlySet<string>,
 ): UserSearchResult[] {
   const whole = query.q.toLowerCase().replace(/^@+/, "");
-  // Like the API, a bare "@" matches nobody.
   if (!whole) return [];
   const rank = (user: UserSearchResult) => {
     const name = (user.fullName ?? "").toLowerCase();

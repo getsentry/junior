@@ -15,8 +15,6 @@ describe("Schedule Creation", () => {
 
     const creates = completedToolCalls("createAutomation", conversation);
     expect(creates).toHaveLength(1);
-    // Each run reads "the Automation creator" as its creator. "Me" has no
-    // meaning to a run that does not see this request.
     const { instruction } = creates[0]!.input as { instruction?: string };
     expect(instruction).toMatch(/\bAutomation creator\b/i);
     expect(instruction).not.toMatch(/\b(?:me|my)\b/i);

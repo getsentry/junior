@@ -34,10 +34,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/**
- * Consume the pending input of `conversationId`, then leave the wake that a
- * run which saw its stop late leaves: no input and no open Turn.
- */
 async function leaveEmptyWake(
   conversationId: string,
   queue: ThreadWorkQueueTestAdapter,
@@ -171,7 +167,6 @@ describe("Conversation resume wake routing", () => {
       neverRunAgentRunner(),
     );
     const conversationId = "agent-dispatch:no_destination";
-    // Work with no Conversation record, so no Destination.
     const input = inboundMessage("no-destination-input", {
       conversationId,
       destination: undefined,
@@ -179,7 +174,6 @@ describe("Conversation resume wake routing", () => {
     await appendInboundMessage(testApp(), { message: input, state });
     await leaveEmptyWake(conversationId, queue, state);
 
-    // The wake has no input, no open Turn, and no Destination to run.
     await expect(
       process(queue.takeMessageFor(conversationId)),
     ).resolves.toMatchObject({ status: "completed" });
@@ -201,7 +195,6 @@ describe("Conversation resume wake routing", () => {
       visibility: "public",
     });
     const lead = await getSpaceRoot(testApp(), space.id);
-    // The work of a web root stores its local Destination.
     const [root, child] = await Promise.all(
       ["empty-wake-root", "empty-wake-child"].map(
         async (idempotencyKey) =>
@@ -219,8 +212,6 @@ describe("Conversation resume wake routing", () => {
           ).threadId,
       ),
     );
-    // In a Space it is a child of the Lead, and its work keeps that
-    // Destination.
     await setThreadSpace(
       testApp(),
       child!,

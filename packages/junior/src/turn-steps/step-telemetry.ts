@@ -1,7 +1,3 @@
-// The telemetry context, spans and failure reports of a core Turn's steps,
-// as main binds them for an agent run: the Conversation and its privacy, the
-// platform, the people, the bot and the Turn. Each step runs in main's agent
-// span, so core's spans and the step's logs and captures nest under it.
 import type { Source } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
@@ -54,12 +50,10 @@ import { runMessageAttributes } from "./run-diagnostics";
 import { withStepModelCalls } from "./step-agent-span";
 import { logTurnStarted } from "./turn-logs";
 
-/** Main's span for each part of a step that core names. */
 const SECTION_SPANS: Record<StepSection, string> = {
   prompt_assembly: "agent.step.prepare",
 };
 
-/** Main's `app.worker.outcome` for each wake outcome, plus `waiting`. */
 const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
   idle: "no_work",
   ended: "completed",
@@ -69,18 +63,11 @@ const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
   lease_lost: "lost_lease",
 };
 
-/**
- * Sets main's `app.worker.outcome` for a wake on its `queue.process`.
- * `turnId` is the wake's last claimed Turn. A stop ends the lease of a
- * running step, so a lost lease of a stopped Turn is `stopped`, and
- * `lost_lease` counts the other losses, such as a takeover.
- */
 export async function recordWakeOutcome(
   deps: Pick<EngineContext, "executor">,
   outcome: WakeOutcome,
   turnId: string | undefined,
 ): Promise<void> {
-  // Telemetry must not fail the wake, so a failed lookup keeps `lost_lease`.
   const stopped =
     outcome === "lease_lost" &&
     turnId !== undefined &&
@@ -90,10 +77,6 @@ export async function recordWakeOutcome(
   });
 }
 
-/**
- * Wraps a queue handler so that core's logs outside a step carry the
- * Conversation and the engine, as main's do.
- */
 export function inThreadLogContext<
   M extends { conversationId: string },
   A extends unknown[],
@@ -107,10 +90,6 @@ export function inThreadLogContext<
     );
 }
 
-/**
- * Main's run context of a Turn's requester: the platform, the Slack thread
- * and channel, and the people.
- */
 export function requesterLogContext(
   found: TurnRequester | undefined,
 ): LogContext {
@@ -126,7 +105,6 @@ export function requesterLogContext(
   };
 }
 
-// Main's `messaging.message.conversation_id` is the Slack thread's id.
 function slackThreadLogContext(source: Source | undefined): LogContext {
   if (source?.kind !== "slack") {
     return {};
@@ -140,10 +118,6 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
   };
 }
 
-/**
- * Main's `app.conversation.root_id`: the Conversation's tree root, itself
- * for a top-level Conversation with no row (chat/app/thread-work.ts).
- */
 export async function findRootThreadId(
   executor: EngineContext["executor"],
   conversationId: string,
@@ -165,7 +139,6 @@ export async function findRootThreadId(
   );
 }
 
-/** The types of a core Turn's Event inputs, for its trigger telemetry. */
 export async function findTurnEventTypes(
   executor: EngineContext["executor"],
   turnId: string,
@@ -181,7 +154,6 @@ export async function findTurnEventTypes(
   });
 }
 
-/** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
@@ -195,8 +167,6 @@ export function stepTelemetry(
 > {
   return {
     withStepContext: async (turn, run) => {
-      // Telemetry must not change the step's outcome. A failed lookup fails
-      // the step's own lookup too, which core retries and then fails.
       const [found, root, visibility, eventTypes] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
         findRootThreadId(deps.executor, turn.conversationId).catch(
@@ -208,9 +178,6 @@ export function stepTelemetry(
         ),
         findTurnEventTypes(deps.executor, turn.turnId).catch(() => []),
       ]);
-      // The step saves a Slack Conversation's visibility once it reads its
-      // inputs, so its first step reads the channel's from the requester,
-      // as main has it before its run.
       const privacy = resolveThreadPrivacy({
         visibility:
           visibility ?? found?.requester.payload.slackChannel?.visibility,
@@ -253,12 +220,6 @@ export function stepTelemetry(
   };
 }
 
-/**
- * Gives a step's facts main's names: a tool batch's counts on the step's
- * `gen_ai.invoke_agent`, and the `agent.turn.timed_out` and
- * `agent.turn.provider.retrying` warnings. Main totals the counts over a
- * run, and a core step has at most one batch.
- */
 export function reportStepFacts(
   facts: StepFacts,
   bot: Pick<BotConfig, "modelId" | "reasoningLevel">,
@@ -302,30 +263,21 @@ export function reportStepFacts(
   }
 }
 
-/**
- * Reports a failure of a core Turn's step under main's event names and
- * attributes, and gives the Sentry event id of the report that the Turn
- * stores. Without one, the Turn stores no reference.
- */
 export function reportStepFailure(
   report: FailureReport,
   bot: Pick<BotConfig, "reasoningLevel">,
 ): string | undefined {
   switch (report.kind) {
     case "step_error":
-      // Model requests do not throw, so no provider retry reaches here, and
-      // none is skipped as main's worker skips them.
       return logException(report.error, "conversation.work.failed", {
         "app.worker.elapsed_ms": report.elapsedMs,
       });
     case "attempts_exhausted": {
-      // Sentry drops a second capture of the same error, so each has its own.
       const message = "The Turn's step failed on each try";
       logException(new Error(message), "conversation.work.retry.exhausted", {
         "app.run.id": report.turnId,
         "app.worker.retry_count": report.attempts,
       });
-      // Main's keys. The Turn is the Run.
       return logException(
         new Error(message),
         "conversation.turn.agent_run_failed",
@@ -346,8 +298,6 @@ export function reportStepFailure(
       });
     }
     case "tool_failed": {
-      // As main's tool error handler: the active span is the call's
-      // `execute_tool` span, and an expected failure is not reported.
       const errorAttributes = toolErrorSpanAttributes(report.error);
       setSpanAttributes(errorAttributes);
       if (
@@ -365,8 +315,6 @@ export function reportStepFailure(
       });
     }
     case "model_failed":
-      // Main reports its run's diagnostics with a provider error
-      // (chat/services/turn-failure-response.ts).
       return logException(report.error, "agent.turn.provider_error", {
         ...modelFailureAttributes(report.failure),
         "app.ai.failure_reason": report.failure.kind,
@@ -381,11 +329,6 @@ export function reportStepFailure(
   }
 }
 
-/**
- * Adds main's payload attributes to each tool call's `gen_ai.execute_tool`
- * span: the arguments, and the result of a tool that returned, with the
- * size of the text that the model reads.
- */
 export function withToolPayloadAttributes(
   hooks: ToolExecutionHooks | undefined,
 ): ToolExecutionHooks {
@@ -398,7 +341,6 @@ export function withToolPayloadAttributes(
         result: end.result,
         spanAttributes: {
           ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
-          // As main: an executed tool's details, or its content without them.
           ...(returned
             ? {
                 ...payloadAttributes(
@@ -416,11 +358,6 @@ export function withToolPayloadAttributes(
   };
 }
 
-/**
- * A payload in a public Conversation, only its metadata in a private one, and
- * the flattened `type`, `size` and `keys` in both. `withStepContext` binds the
- * privacy, and unbound means private.
- */
 function payloadAttributes(
   prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
   payload: unknown,

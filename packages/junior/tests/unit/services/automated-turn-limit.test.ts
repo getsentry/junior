@@ -45,7 +45,6 @@ describe("automated turn limit", () => {
           nowMs: 1_000 + i,
         }),
       ).resolves.toEqual({
-        // It keeps only the latest Turns that the limit needs.
         automatedTurns: Math.min(i + 1, 3),
         reached: i + 1 >= 3,
       });
@@ -61,15 +60,12 @@ describe("automated turn limit", () => {
         nowMs,
       });
 
-    // Steady work, two Turns an hour, never reaches the limit: the Turn at
-    // 0 leaves the window as the Turn at one hour ends.
     await count(0);
     await count(HOUR_MS / 2);
     await expect(count(HOUR_MS)).resolves.toEqual({
       automatedTurns: 2,
       reached: false,
     });
-    // Three Turns within one hour reach it, also across the hour mark.
     await expect(count(HOUR_MS + 1)).resolves.toEqual({
       automatedTurns: 3,
       reached: true,

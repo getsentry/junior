@@ -32,7 +32,6 @@ function testSlackSource(threadTs: string) {
 function makeDiagnostics() {
   return {
     assistantMessageCount: 0,
-    // A real agent run reports its failure and sets the event ID.
     eventId: "0123456789abcdef0123456789abcdef",
     modelId: "fake-agent-model",
     outcome: "execution_failure" as const,
@@ -201,7 +200,6 @@ describe("Slack resume result handling", () => {
     expect(JSON.stringify(posts[0]?.params["blocks"])).toContain(
       conversationId,
     );
-    // A later message in the thread reaches the Conversation of the dispatch.
     await expect(
       testApp().stores.conversations.getConversationIdByProviderConversation({
         provider: "slack",

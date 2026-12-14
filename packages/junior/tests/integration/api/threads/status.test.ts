@@ -87,18 +87,15 @@ describe("conversation status", () => {
   it("is failed when the heartbeat finds its work record gone", async () => {
     const fixture = await createStatusFixture(testApp());
     const conversationId = await fixture.start("stored-lost-record");
-    // The record expired. Its active index entry outlives it.
     await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
     const recover = async () =>
       await recoverThreadWork(
         { ...testApp(), state: fixture.state },
         {
-          // The first heartbeat that sees the entry as stale.
           nowMs: Date.now() + THREAD_WORK_STALE_ENQUEUE_MS + 1,
           queue: fixture.queue,
         },
       );
-    // A failed write keeps the entry, so the next heartbeat tries again.
     vi.spyOn(
       fixture.conversationStore,
       "failLostExecution",
@@ -140,7 +137,6 @@ describe("conversation status", () => {
       "1700000000.000200",
     );
     await recordTurnStart(testApp(), conversationId, "stored-paused");
-    // A timeout pause of the first slice has no resume metadata.
     await upsertTurnRecord(testApp(), {
       source: createWebSource(conversationId),
       conversationId,
@@ -168,7 +164,6 @@ describe("conversation status", () => {
     );
     expect(stopped.status).toBe(200);
     await expect(fixture.status(conversationId)).resolves.toBe("stopped");
-    // New work ends the stop. The next Turn, not the resume, sets working.
     await resumeThreadTree(testApp(), conversationId, Date.now() + 1000);
     await expect(fixture.status(conversationId)).resolves.toBe("idle");
   });
@@ -193,7 +188,6 @@ describe("conversation status", () => {
     });
     await expect(fixture.status(conversationId)).resolves.toBe("idle");
 
-    // Input that replaces a Turn cancels it, and its queued work stays.
     await recordTurnStart(testApp(), conversationId, "stored-cancelled");
     await createTurnLifecycle(testApp()).complete({
       conversationId,
@@ -238,7 +232,6 @@ describe("conversation status", () => {
       turnId: "stored-asked",
     });
     await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
-    // A Slack thread message that does not mention Junior is only stored.
     await testApp().stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
@@ -252,7 +245,6 @@ describe("conversation status", () => {
       },
     ]);
     await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
-    // The record of a dismiss is a person's message, so the wait ends.
     const dismissed = await fixture.request(
       `/api/inbox-items/${question}/actions`,
       {
@@ -292,7 +284,6 @@ describe("conversation status", () => {
     await recordTurnStart(testApp(), running, "stale-running");
     await recordTurnStart(testApp(), waiting, "stale-waiting");
     await recordTurnCompletion(testApp(), waiting, "stale-waiting");
-    // Core input that placement still holds, as while main runs.
     await testApp().sql.db().insert(juniorIdentities).values({
       id: "identity:status-waiting",
       kind: "user",
@@ -322,8 +313,6 @@ describe("conversation status", () => {
         delivery: "defer",
         sentAt: new Date(),
       });
-    // A status write that some path missed, such as a late lease check-in
-    // before getsentry/junior#4782.
     await testApp()
       .sql.db()
       .update(juniorThreads)

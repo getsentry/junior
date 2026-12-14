@@ -25,7 +25,6 @@ type FixedModelOutput =
   | {
       type: "text";
       text: string;
-      /** A stop before the model finished its message. */
       stopReason?: "length" | "aborted";
       onRequest?: (context: Context) => void;
       waitFor?: Promise<unknown> | "abort";
@@ -40,7 +39,6 @@ type FixedModelOutput =
   | {
       type: "toolCalls";
       calls: ModelToolCall[];
-      /** `length`: the reply hit the output token limit. */
       stopReason?: "length";
       onRequest?: (context: Context) => void;
       waitFor?: Promise<unknown>;
@@ -48,7 +46,6 @@ type FixedModelOutput =
   | {
       type: "error";
       errorMessage: string;
-      /** `aborted`: the request ended because its signal aborted. */
       stopReason?: "aborted";
       onRequest?: (context: Context) => void;
       waitFor?: Promise<unknown>;
@@ -60,7 +57,6 @@ type FixedModelOutput =
       waitFor?: Promise<unknown>;
     };
 
-/** Build the reply that a model output stands for, such as a stored reply in history. */
 export function createAssistantMessage(
   output: FixedModelOutput,
 ): AssistantMessage {
@@ -90,7 +86,6 @@ export function createAssistantMessage(
   return output.message;
 }
 
-/** Wait the way the output asks for, then give its reply. */
 async function respond(
   output: FixedModelOutput,
   message: AssistantMessage,
@@ -122,7 +117,6 @@ function createResponseStep(output: FixedModelOutput): FauxResponseStep {
     respond(output, message, context, options?.signal);
 }
 
-/** Call a provider stream the way pi-ai's `streamSimple` calls one. */
 export function fauxRequestStream(
   stream: StreamFunction<string, SimpleStreamOptions>,
 ): AgentRequestStreamFn {
@@ -130,7 +124,6 @@ export function fauxRequestStream(
     stream(model, normalizeContext(context), options);
 }
 
-/** Set the model output returned for each model request. */
 export function createModelStream(
   outputs: FixedModelOutput[],
 ): AgentRequestStreamFn {
@@ -139,10 +132,6 @@ export function createModelStream(
   return fauxRequestStream(faux.stream);
 }
 
-/**
- * A model client that returns the model output for each request in order.
- * Core steps take it in place of the real client.
- */
 export function fakeModelClient(outputs: FixedModelOutput[]): ModelClient {
   const responses = outputs.map((output) => ({
     output,

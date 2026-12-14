@@ -1,5 +1,3 @@
-// Quiet Events: a Watch can take some Events as Conversation notes that
-// start no Turn, and the next Turn reads them.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
@@ -23,7 +21,6 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const eventBodySchema = z.object({ eventType: z.string(), key: z.string() });
 
-// A provider plugin whose route publishes a deploy Event, as a webhook does.
 const deployPlugin = defineJuniorPlugin({
   manifest: {
     name: "parity-deploys",
@@ -60,7 +57,6 @@ const deployPlugin = defineJuniorPlugin({
   },
 });
 
-/** A Conversation where the person asked Junior to watch the deploy. */
 async function watchingDeploy(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -72,7 +68,6 @@ async function watchingDeploy(engine: Engine) {
   return { fixture, ...watchesOf(fixture) };
 }
 
-/** Watches of the thread's deploy, the deploy's end, and a later question. */
 function watchesOf(fixture: Fixture) {
   const watch = (input: { events: string[]; quietEvents?: string[] }) =>
     fixture.watch({

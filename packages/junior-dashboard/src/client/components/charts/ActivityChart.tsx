@@ -19,23 +19,16 @@ import {
 import { cn } from "../../styles";
 import { formatTime } from "../../time";
 
-/** True when the bucket key is a UTC hour (`YYYY-MM-DDTHH`). */
 export function isActivityHourBucket(date: string): boolean {
   return /^\d{4}-\d{2}-\d{2}T\d{2}$/.test(date);
 }
 
-/** UTC start of a day (`YYYY-MM-DD`) or hour (`YYYY-MM-DDTHH`) bucket key. */
 export function activityBucketStartMs(date: string): number {
   return Date.parse(
     isActivityHourBucket(date) ? `${date}:00:00.000Z` : `${date}T00:00:00.000Z`,
   );
 }
 
-/**
- * Format an activity day or hour bucket for chart axes.
- * Hour buckets use the dashboard display timezone. Day buckets keep the UTC
- * calendar key so a day series does not shift across local midnight.
- */
 export function formatActivityDate(date: string): string {
   if (isActivityHourBucket(date)) {
     return formatTime(`${date}:00:00.000Z`, { hour: "numeric" });
@@ -47,10 +40,6 @@ export function formatActivityDate(date: string): string {
   });
 }
 
-/**
- * Format an activity day or hour bucket for chart tooltips and aria labels.
- * Hour buckets always include the local calendar date so 24h views are unambiguous.
- */
 export function formatActivityTooltipDate(date: string): string {
   if (isActivityHourBucket(date)) {
     return formatTime(`${date}:00:00.000Z`, {
@@ -62,7 +51,6 @@ export function formatActivityTooltipDate(date: string): string {
   return formatActivityDate(date);
 }
 
-/** Axis label for a day/hour bucket key, or the raw label for other categories. */
 export function formatActivityCategoryLabel(label: string): string {
   if (isActivityHourBucket(label) || /^\d{4}-\d{2}-\d{2}$/.test(label)) {
     return formatActivityDate(label);
@@ -70,7 +58,6 @@ export function formatActivityCategoryLabel(label: string): string {
   return label;
 }
 
-/** Tooltip/aria label for a day/hour bucket key, or the raw label otherwise. */
 export function formatActivityCategoryTooltipLabel(label: string): string {
   if (isActivityHourBucket(label) || /^\d{4}-\d{2}-\d{2}$/.test(label)) {
     return formatActivityTooltipDate(label);
@@ -78,7 +65,6 @@ export function formatActivityCategoryTooltipLabel(label: string): string {
   return label;
 }
 
-/** Choose the first, middle, and last available chart labels. */
 function activityLabelIndexes(count: number): number[] {
   if (count === 0) {
     return [];
@@ -86,7 +72,6 @@ function activityLabelIndexes(count: number): number[] {
   return [...new Set([0, Math.floor((count - 1) / 2), count - 1])];
 }
 
-/** Shared HTML axis label for non-SVG chart axes. */
 export function ChartAxisHtmlLabel(props: {
   children: ReactNode;
   className?: string;
@@ -105,12 +90,9 @@ export function ChartAxisHtmlLabel(props: {
   );
 }
 
-/** Plot margins shared by dashboard Recharts charts. */
 export const activityChartMargin = { bottom: 0, left: 4, right: 12, top: 12 };
 
-/** Render the first, middle, and last bucket labels under a Recharts chart. */
 export function ActivityChartXAxis(props: {
-  /** Center every label, for categories that are not a time series. */
   centered?: boolean;
   dataKey?: string;
   formatLabel?(label: string): string;
@@ -155,10 +137,6 @@ export function ActivityChartXAxis(props: {
   );
 }
 
-/**
- * Render minimum, middle, and maximum guide values on a Recharts chart. When
- * the range crosses zero, the middle value is zero.
- */
 export function ActivityChartYAxis(props: {
   format?(value: number): string;
   maximum: number;
@@ -184,16 +162,11 @@ export function ActivityChartYAxis(props: {
   );
 }
 
-/** Mean of chart bucket values; empty input is 0. */
 export function activityChartAverage(values: readonly number[]): number {
   if (values.length === 0) return 0;
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-/**
- * Label for an average line, such as `3.2 / day`.
- * Returns nothing for a zero mean or when the formatter floors it to zero.
- */
 export function activityChartAverageLabel(
   average: number,
   format: (value: number) => string,
@@ -205,23 +178,15 @@ export function activityChartAverageLabel(
   return `${formatted} / ${unit}`;
 }
 
-/** The `text-2xs` label size at the default root font size. */
 const DEFAULT_LABEL_FONT_PX = 12;
-/** Narrowest chip, in label font sizes: 52px at the default size. */
 const MIN_CHIP_WIDTH_EM = 52 / 12;
 
-/**
- * Draw the average label on a solid chip at the right end of the line, so
- * series colors stay off the text. The chip flips below the line near the top.
- */
 function ActivityChartAverageChip(props: {
   text: string;
   viewBox?: { width?: number; x?: number; y?: number };
 }) {
   const plotArea = usePlotArea();
   const textRef = useRef<SVGTextElement>(null);
-  // The label inherits the chart's rem-based `text-2xs`, which grows with the
-  // browser font size, so size the chip from the label's real font size.
   const [fontPx, setFontPx] = useState(DEFAULT_LABEL_FONT_PX);
   useLayoutEffect(() => {
     if (!textRef.current) return;
@@ -231,7 +196,6 @@ function ActivityChartAverageChip(props: {
   const lineY = props.viewBox?.y ?? 0;
   const right = (props.viewBox?.x ?? 0) + (props.viewBox?.width ?? 0);
   const chipHeight = fontPx + 6;
-  // Width estimate for tabular digits at the label size.
   const chipWidth =
     Math.max(MIN_CHIP_WIDTH_EM, props.text.length * 0.62) * fontPx + 10;
   const above = lineY - (plotArea?.y ?? 0) > chipHeight + 4;
@@ -261,10 +225,6 @@ function ActivityChartAverageChip(props: {
   );
 }
 
-/**
- * Opt-in horizontal average across the plotted buckets.
- * Renders a dashed guide plus a compact "value / day" label on the right.
- */
 export function ActivityChartAverageLine(props: {
   average: number;
   format(value: number): string;
@@ -293,12 +253,6 @@ export function ActivityChartAverageLine(props: {
 
 type TooltipRows = ReadonlyArray<readonly [label: ReactNode, value: ReactNode]>;
 
-/**
- * Recharts tooltip body for one activity bucket. It titles the bucket with
- * `formatLabel`, or by default `formatActivityCategoryTooltipLabel`, and lists
- * `rows` for the hovered datum.
- * Pass it as `content` of `ChartTooltip`; Recharts injects the other props.
- */
 export function ActivityChartTooltipContent<Datum>(props: {
   active?: boolean;
   formatLabel?(label: string): string;
@@ -317,7 +271,6 @@ export function ActivityChartTooltipContent<Datum>(props: {
   );
 }
 
-/** Render label and value rows inside an activity-chart tooltip. */
 export function ActivityTooltipRows(props: { rows: TooltipRows }) {
   return (
     <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5">
@@ -333,12 +286,6 @@ export function ActivityTooltipRows(props: { rows: TooltipRows }) {
   );
 }
 
-/**
- * Activity-chart tooltip that owns bucket date formatting.
- * Pass the UTC day/hour key as `date` so axes stay compact and tooltips always
- * include the local date for hour buckets. Optional `summary` prefixes the
- * trigger aria-label as `"{date}: {summary}"`.
- */
 export function ActivityChartTooltip(props: {
   children: ReactElement;
   content: ReactNode;

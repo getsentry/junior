@@ -46,8 +46,6 @@ describe("juniorVercelConfig", () => {
       ),
     );
 
-    // Install does not build workspace packages, so the example runs its
-    // `prebuild` before the scaffold command runs the `junior` CLI.
     expect(config).toEqual(
       juniorVercelConfig({
         buildCommand: `pnpm run prebuild && ${juniorVercelConfig()["buildCommand"]}`,

@@ -21,7 +21,6 @@ import { TranscriptTurnContextView } from "./TranscriptTurnContextView";
 import { TranscriptSummaryTrigger } from "./TranscriptSummary";
 import { formatMessageTimestamp } from "../time";
 
-/** Render ambient conversation context that is not a primary chat bubble. */
 export function TranscriptMessageContextView(props: {
   conversation: ThreadTranscript;
   message: TranscriptViewMessage;
@@ -45,8 +44,6 @@ export function TranscriptMessageContextView(props: {
       <Collapsible
         className="min-w-0 rounded-lg border border-dashboard-border-subtle bg-dashboard-surface-panel px-3 py-2.5 md:hidden"
         data-transcript-message-context
-        // Search holds the text open, so the heading button is off until
-        // search ends.
         disabled={searchActive}
         onOpenChange={setOpen}
         open={searchActive || open}
@@ -57,12 +54,7 @@ export function TranscriptMessageContextView(props: {
         >
           <span className="min-w-0 truncate">
             Context from{" "}
-            {person ? (
-              // The heading is a disclosure button, which cannot hold a link.
-              <PersonReference card={false} person={person} />
-            ) : (
-              actor
-            )}
+            {person ? <PersonReference card={false} person={person} /> : actor}
           </span>
           <ChevronRight
             aria-hidden="true"

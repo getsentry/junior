@@ -18,8 +18,6 @@ useDatabase();
 const testApp = useAppContext();
 
 async function prepare(slackThread: TestSlackThread, message: Message) {
-  // Compaction, image summaries, and Slack profile lookups have their own
-  // tests. These cases need only the thread and the stored transcript.
   const prepareTurnState = createPrepareTurnState(testApp(), {
     hydrateConversationVisionContext: async () => {},
     resolveBackfillMessageActors: async () => {},
@@ -155,7 +153,6 @@ describe("turn state preparation", () => {
       text: "hello",
       dateSent: new Date(1_700_000_000_200),
     });
-    // The Chat SDK lists thread messages from newest to oldest.
     Object.defineProperty(slackThread, "messages", {
       configurable: true,
       get() {

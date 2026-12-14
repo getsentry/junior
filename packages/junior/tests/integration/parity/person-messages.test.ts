@@ -1,5 +1,3 @@
-// The visible Message that a person's input stores, which the dashboard
-// reads for its author, Source and mention, on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { messageTexts } from "../../fixtures/ai-gateway";
@@ -135,7 +133,6 @@ describe.each(ENGINES)(
           },
         });
         await fixture.drain();
-        // A message with only comments has no typed text.
         await fixture.webMessage({
           conversationId,
           text: "",
@@ -167,7 +164,6 @@ describe.each(ENGINES)(
             "</artifact-comments>",
           ].join("\n"),
         );
-        // The comments are the whole input, with no `<current-instruction>`.
         const input = second!.slice(second!.indexOf("TIGHTENED") + 1);
         expect(input.join("\n")).not.toContain("<current-instruction");
         expect(input.join("\n")).toMatch(

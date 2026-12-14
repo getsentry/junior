@@ -17,7 +17,6 @@ import { tagJson } from "@sentry/junior-plugin-api";
 const RULES = ["none", ...ASK_RULES, ...DENY_RULES] as const;
 type RuleId = (typeof RULES)[number];
 
-/** Every decision that a tool's own `guardian` can give. */
 const ACTIONS = [
   {},
   { toolDecision: { decision: "allow", reason: "own-pr-text" } },
@@ -29,7 +28,6 @@ function isDeny(rule: RuleId): boolean {
   return DENY_RULES.some((deny) => deny === rule);
 }
 
-/** The decision order of `design/guardian.md`, written out case by case. */
 function expected(
   rule: RuleId,
   action: Pick<Action, "toolDecision">,
@@ -184,7 +182,6 @@ describe("agent Guardian hold check", () => {
     expect(rule("Don't touch src/db/budget.ts", "read", [brief]).rule).toBe(
       "none",
     );
-    // An echo of the brief in context is still not a person's hold.
     const echo: Message = {
       from: "context",
       text: "Noted: don't touch src/db/budget.ts.",

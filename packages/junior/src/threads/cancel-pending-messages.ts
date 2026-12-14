@@ -9,7 +9,6 @@ import type {
 } from "./schema/pending-messages";
 import { readThreadAccessFromSql } from "./access";
 
-/** Cancel accepted human-facing mailbox rows for one conversation participant. */
 export async function cancelThreadPendingMessagesForViewer(
   app: Pick<
     AppContext,
@@ -29,7 +28,6 @@ export async function cancelThreadPendingMessagesForViewer(
     [conversationId],
     viewer,
   );
-  // A non-participant learns nothing, not even that the Conversation exists.
   if (!access.get(conversationId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }

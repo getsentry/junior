@@ -1,9 +1,3 @@
-/**
- * Canonical actor identity.
- *
- * Runtime actors are platform-scoped actors. Stored Slack actor parsing
- * remains explicit so durable conversation metadata is not repaired on read.
- */
 import * as z from "zod";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 
@@ -62,7 +56,6 @@ export interface SlackActorProfile {
 
 export type StoredSlackActor = z.output<typeof storedSlackActorSchema>;
 
-/** Return whether an actor is a platform-scoped user actor. */
 export function isUserActor(actor: Actor | undefined): actor is UserActor {
   return Boolean(actor && "userId" in actor);
 }
@@ -85,7 +78,6 @@ function isSyntheticActorUserId(value: string): boolean {
   return value.toLowerCase() === "unknown";
 }
 
-/** Return whether a value has the shape of a Slack user id. */
 export function isSlackUserId(value: string): boolean {
   return SLACK_USER_ID_DISPLAY_PATTERN.test(value);
 }
@@ -112,7 +104,6 @@ function cleanActorEmail(value: string | undefined): string | undefined {
   return email && EMAIL_PATTERN.test(email) ? email : undefined;
 }
 
-/** Keep actor ids exact at platform boundaries before they enter owned state. */
 export function parseActorUserId(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length === 0) {
     return undefined;
@@ -123,12 +114,10 @@ export function parseActorUserId(value: unknown): string | undefined {
   return value;
 }
 
-/** Assert persisted actor ids without read-side repair. */
 export function isActorUserId(value: string | undefined): value is string {
   return parseActorUserId(value) === value;
 }
 
-/** Build Junior's canonical platform actor from exact actor ids and profile data. */
 export function createActor(
   input: ActorInput | undefined,
   context: {
@@ -198,7 +187,6 @@ export function createActor(
   return { ...actor, platform };
 }
 
-/** Build Junior's canonical actor from Slack profile data. */
 export function createSlackActor(
   teamId: string,
   userId: string,
@@ -226,7 +214,6 @@ export function createSlackActor(
   return actor;
 }
 
-/** Parse a serialized Slack actor that crossed a runtime boundary. */
 export function parseStoredSlackActor(
   value: unknown,
 ): StoredSlackActor | undefined {
@@ -255,7 +242,6 @@ export function parseStoredSlackActor(
   return parsed.data;
 }
 
-/** Convert a runtime Slack actor into its durable session shape. */
 export function toStoredSlackActor(actor: SlackActor): StoredSlackActor {
   return {
     ...(actor.email ? { email: actor.email } : undefined),
@@ -267,12 +253,6 @@ export function toStoredSlackActor(actor: SlackActor): StoredSlackActor {
   };
 }
 
-/**
- * Resolve a Slack resume actor from stored profile data and the active actor.
- *
- * TODO(dcramer): Require Actor and remove ID-only construction after no
- * deployed Turn cursor can omit Actor.
- */
 export function createSlackResumeActor(args: {
   actor?: Actor;
   teamId: string;

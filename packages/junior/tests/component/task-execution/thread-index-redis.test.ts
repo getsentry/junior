@@ -25,8 +25,6 @@ describe("conversation index Redis storage", () => {
   let keyPrefix: string;
   let state: AppState;
 
-  // Each case runs on real Redis under its own key prefix. CI runs Redis at
-  // REDIS_URL. Locally, compose.yaml runs it on port 6382.
   const openRedisState = () => {
     const config = testApp().config;
     keyPrefix = `junior_test_${randomUUID()}`;

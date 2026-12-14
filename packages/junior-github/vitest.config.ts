@@ -16,9 +16,6 @@ export default defineConfig({
     globalSetup: ["@sentry/junior-testing/postgres/global-setup"],
     setupFiles: ["@sentry/junior-testing/postgres/setup", "tests/setup.ts"],
     provide: {
-      // These backfills read or write core tables, which these tests do not
-      // create. Core depends on this package, so it cannot run core
-      // migrations here.
       postgresSkipMigrations: [
         "20260824190830_native_code_backfill",
         "20261123224011_pull_request_lifecycle_backfill",

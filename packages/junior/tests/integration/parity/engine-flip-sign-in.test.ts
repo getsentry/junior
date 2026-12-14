@@ -1,6 +1,3 @@
-// A Turn that waits for a sign-in when a deploy flips `JUNIOR_TURN_ENGINE`.
-// A person's new input on the new engine ends it, as each engine's own new
-// input ends its waiting Turn, and a takeover that fails leaves it as it was.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
@@ -22,7 +19,6 @@ const testApp = useAppContext();
 
 type EngineFixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// An MCP provider whose first use waits for the person's sign-in.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -45,7 +41,6 @@ const searchBudget = {
   ],
 };
 
-/** Each Turn that started, and the engine that ran it: core's have a row. */
 async function startedTurns() {
   const db = testApp().sql.db();
   const started = (
@@ -65,14 +60,12 @@ async function startedTurns() {
   }));
 }
 
-/** Each Turn end of the Conversation, as `[turnId, outcome]`. */
 async function turnEnds(fixture: EngineFixture, conversationId: string) {
   return (await fixture.events(conversationId))
     .filter((event) => event.type === "turn_completed")
     .map((event) => [event.payload["turnId"], event.payload["outcome"]]);
 }
 
-/** The dashboard's connect prompt of the Conversation. */
 async function authorization(fixture: EngineFixture, conversationId: string) {
   const response = await fixture.webRequest(
     `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
@@ -82,7 +75,6 @@ async function authorization(fixture: EngineFixture, conversationId: string) {
     .authorization;
 }
 
-/** How many core wakes failed, once one has. */
 async function failedWakes(fixture: EngineFixture) {
   await vi.waitFor(() => {
     if (fixture.wakesRetriedByQueue() === 0) throw new Error("No failed wake");
@@ -90,7 +82,6 @@ async function failedWakes(fixture: EngineFixture) {
   return fixture.wakesRetriedByQueue();
 }
 
-/** A dashboard Conversation whose first Turn waits for a sign-in. */
 async function waitForSignIn(fixture: EngineFixture) {
   fixture.model.reply(searchBudget, "IT-IS-42");
   const id = await fixture.webMessage({
@@ -117,8 +108,6 @@ describe.each(ENGINES)(
         fixture.flipEngine();
         const [waiting] = await startedTurns();
 
-        // The takeover fails after the new engine ends the wait: core's Turn
-        // for the input, or main's end of core's waiting Turn.
         const fault =
           engine === "main"
             ? await failTurnWrites(testApp().sql, "insert", "true")
@@ -131,8 +120,6 @@ describe.each(ENGINES)(
           text: "Never mind. What is 17 + 25?",
           conversationId: id,
         });
-        // Core's failed wake waits for the queue to deliver it again, and
-        // main's failed delivery fails the drain.
         const failures =
           engine === "main"
             ? await failedWakes(fixture)
@@ -142,7 +129,6 @@ describe.each(ENGINES)(
               );
         expect(failures).toBeGreaterThan(0);
 
-        // The old engine's Turn still waits, with its connect prompt.
         expect(fixture.model.agentRequests()).toBe(1);
         expect(await turnEnds(fixture, id)).toEqual([]);
         expect(await authorization(fixture, id)).toBeTruthy();
@@ -155,8 +141,6 @@ describe.each(ENGINES)(
           engine === "core" ? ["waiting"] : [],
         );
 
-        // The heartbeat finds main's work that waits, and core's queue
-        // delivers its failed wake again.
         await fault.release();
         await fixture.advanceTime(THREAD_WORK_STALE_ENQUEUE_MS / 1000);
         await fixture.heartbeat();
@@ -174,7 +158,6 @@ describe.each(ENGINES)(
         expect(await authorization(fixture, id)).toBeFalsy();
       });
 
-      // Only main's takeover sends core's Turn ends from main's lease write.
       it.runIf(engine === "core")(
         "answers on the new engine when the end of the old engine's wait fails to send, and sends it later",
         async () => {
@@ -188,7 +171,6 @@ describe.each(ENGINES)(
           fixture.flipEngine();
           const [waiting] = await startedTurns();
 
-          // Injected fault: core's queue refuses the next Turn-ended send.
           mswServer.use(
             http.post(
               new RegExp(`/api/v3/topic/${TURN_ENDED_TOPIC}$`),
@@ -211,7 +193,6 @@ describe.each(ENGINES)(
             [answered!.turnId, "success"],
           ]);
 
-          // The next Turn on core sends the ends that no call sent.
           fixture.flipEngine();
           fixture.model.reply("IT-IS-43");
           await fixture.webMessage({

@@ -29,10 +29,6 @@ export const GITHUB_ISSUE_SUGGESTED_EVENTS = [
   "issue.updated",
 ];
 
-/**
- * The `issues` webhook actions that `issue.updated` publishes. The webhook
- * schema and the `change` match field both use this list.
- */
 export const GITHUB_ISSUE_UPDATE_CHANGES = [
   "edited",
   "labeled",
@@ -43,12 +39,6 @@ export const GITHUB_ISSUE_UPDATE_CHANGES = [
   "demilestoned",
 ] as const;
 
-/**
- * Exact values GitHub sets on issue event data. Every issue event sets the
- * repository and issue number. Comments and updates set who acted. Only
- * updates set `change` and `label`, so an automation can run on one label
- * that one person adds without the model deciding from untrusted text.
- */
 export const GITHUB_ISSUE_MATCH_FIELDS = mergeEventMatchFields(
   gitHubCommentMatchFields(["issue.comment.created"]),
   gitHubSenderMatchFields(["issue.updated"]),
@@ -75,13 +65,11 @@ export const GITHUB_ISSUE_MATCH_FIELDS = mergeEventMatchFields(
   }),
 );
 
-/** The identifier shape that `gitHubIssueResource` builds. */
 export const GITHUB_ISSUE_IDENTIFIER = {
   format: "owner/repo#number",
   pattern: String.raw`^[^\s/:#]+\/[^\s/:#]+#\d+$`,
 };
 
-/** Build the stable issue identity shared by tools and webhooks. */
 export function gitHubIssueResource(input: {
   number: number;
   repo: string;
@@ -93,16 +81,10 @@ export function gitHubIssueResource(input: {
   };
 }
 
-/**
- * Describe an issue as a resource that a conversation can watch.
- * Return undefined when the host cannot create Watches.
- */
 export function gitHubIssueSubscribable(input: {
-  /** `ctx.events.canSubscribe` from the tool context. */
   canSubscribe: boolean;
   number: number;
   repo: string;
-  /** Events already covered by a forced subscription; omit them from suggestions. */
   omitSuggestedEvents?: readonly string[];
 }): SubscribableResource | undefined {
   if (!input.canSubscribe) return undefined;
@@ -124,25 +106,12 @@ export function gitHubIssueSubscribable(input: {
   };
 }
 
-/**
- * Junior files issues for people, but the issue is not its work to fix. So
- * the Watch wakes only on comments, where a person may ask something that
- * the requester must answer. GitHub already tells people about closes,
- * reopens, and label changes. Junior's own close or reopen would also wake
- * the Watch, because those webhooks do not skip the bot.
- */
 const GITHUB_ISSUE_WATCH = {
   events: ["issue.comment.created"],
   intent:
     "Follow GitHub issues that you create or update. When a comment asks a question or for a decision that only the person who asked for the issue can give, post in the originating thread: name what they must answer or decide, and link the comment. Do not reply on GitHub, change the issue, or start work because of a comment, unless a person in the thread asks you to. Otherwise stay silent: GitHub already shows comments, so do not post status updates.",
 };
 
-/**
- * Watch an issue that a tool created or updated, for the current
- * Conversation. The Watch id depends on the Conversation, resource, and
- * events, so a repeat call replaces the same Watch. A failed subscribe still
- * returns the issue: the write already happened.
- */
 export async function watchGitHubIssue(
   ctx: {
     actor?: Actor | undefined;
@@ -160,8 +129,6 @@ export async function watchGitHubIssue(
     ...input,
   });
   if (!subscribable) return {};
-  // A run that acts for no person, such as one that triages many issues,
-  // would get a Watch for each issue.
   if (!startedByPerson(ctx)) {
     return { subscribable };
   }

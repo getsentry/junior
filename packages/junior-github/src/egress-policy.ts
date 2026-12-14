@@ -1,12 +1,3 @@
-/**
- * GitHub egress policy and grant selection.
- *
- * Owns which GitHub requests Junior may make and which credential grant
- * each request needs. Junior-owned issue, pull request, review, and push
- * writes never fall back to user OAuth. Merge, fork, branch deletion, REST ref
- * writes, and administration stay unsupported; unknown REST writes and
- * GraphQL mutations are denied. Git pushes never touch the default branch.
- */
 import {
   EgressPolicyDenied,
   enforceEgressPolicy,
@@ -58,7 +49,6 @@ function githubSmartHttpAccess(
   return undefined;
 }
 
-/** Whether a URL is GitHub's GraphQL endpoint. */
 export function isGitHubGraphqlUrl(upstreamUrl: URL): boolean {
   return (
     upstreamUrl.hostname.toLowerCase() === "api.github.com" &&
@@ -90,10 +80,6 @@ function githubUserReadReason(
     : undefined;
 }
 
-/**
- * Return the one operation of a GitHub GraphQL POST. GitHub runs no batches,
- * so a batch, like an unreadable body, has no operation.
- */
 function githubGraphqlOperation(
   graphql: PluginGraphqlRequest | undefined,
 ): PluginGraphqlOperation | undefined {
@@ -111,8 +97,6 @@ function githubGraphqlAccess(
   if (HTTP_READ_METHODS.has(method)) {
     return "read";
   }
-  // A POST without one readable query is a write, which the caller denies
-  // rather than issue an installation or user credential.
   return githubGraphqlOperation(graphql)?.type === "query" ? "read" : "write";
 }
 
@@ -178,13 +162,8 @@ function shouldInspectGitHubGraphqlResponse(
 
 const GITHUB_ERROR_BODY_LIMIT_BYTES = 4 * 1024;
 
-// GitHub also returns 403 for requests it refuses for other reasons, such as
-// a run that cannot be retried or a secondary rate limit. Only this message
-// means that the App or user token lacks access.
 const GITHUB_ACCESS_DENIED_MESSAGE = "Resource not accessible by integration";
 
-// GitHub sends this header on most responses. It lists the permissions that
-// the endpoint accepts. It does not say which permission is missing.
 const GITHUB_ACCEPTED_PERMISSIONS_PATTERN =
   /^[a-z_]+=[a-z]+(?:\s*[,;]\s*[a-z_]+=[a-z]+)*$/;
 
@@ -205,7 +184,6 @@ async function githubForbiddenPermissionDeniedMessage(
 ): Promise<string | undefined> {
   const sso = ctx.response.headers.get("x-github-sso");
   if (sso?.startsWith("required")) {
-    // The header looks like `required; url=https://github.com/orgs/...`.
     const url = sso
       .split(";")
       .map((part) => part.trim())
@@ -233,13 +211,6 @@ async function githubForbiddenPermissionDeniedMessage(
   ].join(" ");
 }
 
-/**
- * Classify a GitHub response as a permission denial.
- *
- * Returns a message only when GitHub says that the credential lacks access.
- * Other GitHub refusals return undefined, so the runtime does not call them
- * permission problems.
- */
 export async function githubPermissionDeniedMessage(
   ctx: EgressResponseHookContext,
 ): Promise<string | undefined> {
@@ -255,7 +226,6 @@ export async function githubPermissionDeniedMessage(
   return bodyText ? githubGraphqlPermissionDeniedMessage(bodyText) : undefined;
 }
 
-/** GitHub body writes that must go through a typed tool. */
 type GitHubBodyWrite = {
   denialMessage: string;
   graphqlField:
@@ -279,14 +249,12 @@ type GitHubBodyWrite = {
 const ISSUE_PATH = /^\/repos\/[^/]+\/[^/]+\/issues\/\d+$/;
 const ISSUE_READ_DENIAL = `Use github_getIssue to read a GitHub issue, not gh issue view or gh api. Read comments with gh api repos/OWNER/REPO/issues/NUMBER/comments. ${CREATE_TOOL_ROUTING_GUIDANCE}`;
 
-/** Match one-issue reads: the REST issue path or a GraphQL issue field. */
 function isGitHubIssueRead(input: {
   graphql?: PluginGraphqlRequest;
   method: string;
   upstreamUrl: URL;
 }): boolean {
   if (isGitHubGraphqlUrl(input.upstreamUrl)) {
-    // `gh issue view` selects `issue(number:)` or `issueOrPullRequest(number:)`.
     const operation =
       input.method === "POST"
         ? githubGraphqlOperation(input.graphql)
@@ -309,11 +277,6 @@ function isGitHubIssueRead(input: {
 const PULL_REQUEST_COMMENT_REACTIONS_PATH =
   /^\/repos\/[^/]+\/[^/]+\/(issues|pulls)\/comments\/[^/]+\/reactions(?:\/[^/]+)?$/;
 
-/**
- * REST writes that only the tool that owns them may send. Sandbox requests
- * carry no egress operation, so they stay denied. The comment edit tool also
- * checks that the bot posted the comment, which the endpoint does not.
- */
 const TOOL_ONLY_REST_WRITES = [
   {
     denialMessage:
@@ -407,7 +370,6 @@ function githubApiWriteGrantName(
     ) ||
       /^\/repos\/[^/]+\/[^/]+\/actions\/jobs\/[^/]+\/rerun$/.test(pathname))
   ) {
-    // Actions run control uses run-level cancel/rerun and job-level rerun endpoints.
     return "installation-write";
   }
   if (
@@ -441,8 +403,6 @@ function githubApiWriteGrantName(
     method === "POST" &&
     /^\/repos\/[^/]+\/[^/]+\/stacks(?:\/[^/]+\/(add|unstack))?$/.test(pathname)
   ) {
-    // Stack create/add/unstack writes carry only PR numbers. PR creation and
-    // base or draft changes stay with the typed pull request tools.
     return "installation-write";
   }
   if (
@@ -451,14 +411,12 @@ function githubApiWriteGrantName(
       pathname,
     )
   ) {
-    // Inline review comments and thread replies post as the App bot.
     return "installation-write";
   }
   if (
     (method === "PATCH" || method === "DELETE") &&
     /^\/repos\/[^/]+\/[^/]+\/pulls\/comments\/[^/]+$/.test(pathname)
   ) {
-    // Update/delete of inline review comments also stay bot-owned.
     return "installation-write";
   }
   if (
@@ -467,15 +425,12 @@ function githubApiWriteGrantName(
     ) &&
     !HTTP_READ_METHODS.has(method)
   ) {
-    // Bot-authored reviews use the App installation identity so headless and
-    // interactive review feedback both post as Junior, not the requesting user.
     return "installation-write";
   }
   if (
     (method === "POST" || method === "DELETE") &&
     PULL_REQUEST_COMMENT_REACTIONS_PATH.test(pathname)
   ) {
-    // Feedback-status reactions on conversation and inline review comments.
     return "installation-write";
   }
   if (toolOnlyRestWrite(method, upstreamUrl)) {
@@ -484,11 +439,6 @@ function githubApiWriteGrantName(
   return undefined;
 }
 
-/**
- * GraphQL writes that host tools may send. A request matches only when its
- * egress operation starts with the prefix and its operation name and mutation
- * field match. Sandbox requests have no egress operation, so they stay denied.
- */
 const HOST_GRAPHQL_MUTATIONS = [
   {
     field: "resolveReviewThread",
@@ -505,7 +455,6 @@ const HOST_GRAPHQL_MUTATIONS = [
     operationName: "ConvertPullRequestToDraft",
     operationPrefix: "github.pull.draft.update:",
   },
-  // Feedback-status reactions on review bodies, which have no REST endpoint.
   {
     field: "addReaction",
     operationName: "AddReviewReaction",
@@ -596,8 +545,6 @@ function applyGitHubEgressPolicy(input: {
 
   if (isGitHubIssueRead(input)) {
     enforceEgressPolicy({
-      // The object cards of a page, such as an Inbox page, read many issues
-      // and pull requests in one query.
       allowed:
         input.operation === "github.issue.get" ||
         input.operation === "github.objects.cards.get",
@@ -659,18 +606,12 @@ function requireRepositoryTarget(upstreamUrl: URL): GitHubRepository {
   );
 }
 
-/**
- * Select the GitHub grant for one egress request, and name its repository
- * for the write audit event.
- */
 export async function githubGrantForEgress(
   ctx: EgressHookContext,
   env: GitHubInstallationEnv,
 ): Promise<GitHubGrant> {
   const upstreamUrl = new URL(ctx.request.url);
   const grant = await selectGitHubGrant(ctx, env, upstreamUrl);
-  // Last, after every other denial, because the check takes an in-flight
-  // slot that only the response frees.
   if (isGitHubGraphqlUrl(upstreamUrl)) {
     await assertGitHubSandboxGraphqlBudgetLeft(ctx);
   }
@@ -771,7 +712,6 @@ async function selectGitHubGrant(
         "github.installation-write",
         "installation-write",
       ),
-      // GraphQL URLs name no repository; the host operation does.
       auditAttributes: { "app.github.repository": hostMutationRepository },
     };
   }

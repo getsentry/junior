@@ -1,9 +1,3 @@
-/**
- * Publish an artifact's checkout: merge in the latest default branch and
- * commits pushed by others, run the publish checks, push the artifact's
- * branch, build it, and serve that build at the artifact's URL. The
- * publishArtifact tool and the dev preview's Publish button share it.
- */
 import path from "node:path";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SandboxCommandInput } from "@/chat/sandbox/workspace";
@@ -32,7 +26,6 @@ import {
 } from "./tool-support";
 import { uploadArtifactFiles, type BuiltFile } from "./upload";
 
-/** The artifact tools' args, with the storage that keeps built files. */
 export type ArtifactPublishArgs = ArtifactToolArgs & {
   storage: Pick<AttachmentStorage, "put">;
 };
@@ -44,12 +37,6 @@ function stalePublish(branch: string) {
   );
 }
 
-/**
- * Publish the artifact from the checkout at `cwd`, which must be a checkout
- * of the artifacts repository. `message` names the uncommitted changes.
- * With `applyDraft`, the unpublished draft on origin is applied first.
- * Throws a ToolInputError when a step fails.
- */
 export async function publishArtifactCheckout(
   args: ArtifactPublishArgs,
   input: { applyDraft?: boolean; cwd: string; message: string; slug: string },
@@ -85,7 +72,6 @@ export async function publishArtifactCheckout(
     );
   }
   await installDependencies(args, cwd);
-  // An applied draft is uncommitted. Its commit hook needs the dependencies.
   await commitChanges(args, cwd, message);
   const checked = await runArtifactStep(runScript, "check", {
     args: ["check:publish"],
@@ -102,7 +88,6 @@ export async function publishArtifactCheckout(
   await pushArtifactBranch(args, cwd, slug);
   const head = await run(cwd, "git", ["rev-parse", "HEAD"], GIT_TIMEOUT_MS);
   const commitSha = head.stdout.trim();
-  // The published version must match a commit that git keeps.
   const remote = await run(
     cwd,
     "git",
@@ -115,7 +100,6 @@ export async function publishArtifactCheckout(
       { reason: "artifact_not_pushed" },
     );
   }
-  // The newest change names the version, not a merge of the framework.
   const subject = await run(
     cwd,
     "git",
@@ -135,7 +119,6 @@ export async function publishArtifactCheckout(
       { reason: "artifact_build_failed" },
     );
   }
-  // Files are read by path, so a link could point outside the build.
   const links = await run(cwd, "find", ["dist", "-type", "l"], GIT_TIMEOUT_MS);
   if (links.exitCode !== 0 || links.stdout.trim()) {
     throw new ToolInputError(
@@ -169,8 +152,6 @@ export async function publishArtifactCheckout(
       return { body, path: filePath };
     },
   );
-  // The published version only moves forward through the branch's
-  // history, so a slow publish cannot undo a newer one.
   const published = await readPublishedCommit(args.app.sql, slug);
   if (published && published !== commitSha) {
     const ancestor = await run(
@@ -200,7 +181,6 @@ export async function publishArtifactCheckout(
   const objectCards = await annotateArtifact(args, {
     action: published ? "changed" : "created",
     slug,
-    // The page title names the artifact on its card, else the slug does.
     title: pageTitle(index?.body) ?? slug,
   });
   return { commitSha, files: files.length, objectCards, published };

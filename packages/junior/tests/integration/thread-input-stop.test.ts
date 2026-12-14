@@ -30,7 +30,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Stop the Thread from its parent with the stopAgent tool. */
 async function stopThread(threadId: string) {
   await expect(
     createStopAgentTool(testApp(), slackParentThreadId).execute!(
@@ -56,7 +55,6 @@ describe("Thread input stop", () => {
           withoutMessage,
         });
         const paused = await getTurnRecord(testApp(), threadId, personTurnId);
-        // The stop wake takes queued input before the paused Turn.
         if (queued)
           await sendPersonMessage(
             testApp(),
@@ -72,7 +70,6 @@ describe("Thread input stop", () => {
         await expect(
           getAuthPausedThreadTurnId(testApp(), threadId),
         ).resolves.toBeUndefined();
-        // The stop cancels the paused Turn like a stopped resume does.
         await expect(
           loadTurnEvents(testApp(), threadId),
         ).resolves.toContainEqual(
@@ -104,7 +101,6 @@ describe("Thread input stop", () => {
           }),
         ).resolves.toBeUndefined();
 
-        // A sign-in that completes later does not resume the stopped Thread.
         await wakePausedTurn(
           testApp(),
           {
@@ -136,9 +132,7 @@ describe("Thread input stop", () => {
         "thread-step-stop",
       );
       harness.onRun(async (run) => {
-        // Only the stored stop is set. No stop request reaches the worker.
         await storeThreadStop(testApp(), run.conversationId);
-        // The agent loop checks for a stop at each step boundary.
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
@@ -172,7 +166,6 @@ describe("Thread input stop", () => {
       const threadId = await startThread(testApp(), harness, "thread-spawn");
       const turnId = await savePersonTurn(testApp(), threadId);
       const paused = (await getTurnRecord(testApp(), threadId, turnId))!;
-      // The worker's first safe boundary lands after the stop read the pause.
       await saveTurnCheckpoint(testApp(), {
         ...paused,
         messages: personPausedPrompt,
@@ -203,8 +196,6 @@ describe("Thread input stop", () => {
       await harness.processUntilRun(threadId);
       expect(harness.runs).toHaveLength(0);
 
-      // As on a root, a person's input runs and ends the stop, so later
-      // watch Events and results run again.
       await sendPersonMessage(testApp(), harness, threadId, "person-1");
       await harness.processUntilRun(threadId);
       expect(harness.runs).toMatchObject([{ actor: webTestActor }]);

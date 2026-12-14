@@ -52,9 +52,6 @@ describe("Event Turn delivery to a Location", () => {
     );
     await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
-      // Production sends a child to its own worker before this one. Here the
-      // Turn worker gets a child with a Destination, to check that it still
-      // never posts.
       message: {
         ...createEventInboundMessage({
           event: {

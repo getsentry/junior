@@ -1,8 +1,5 @@
 import * as z from "zod";
 
-// TODO(dcramer): Delete this legacy schema after every deployed mailbox record
-// stores complete web Source and Actor values.
-/** Parse web mailbox metadata written before Source and Actor were complete. */
 export const legacyWebMailboxMetadataSchema = z
   .object({
     authorEmail: z.string().email(),
@@ -14,7 +11,6 @@ export const legacyWebMailboxMetadataSchema = z
   })
   .strict();
 
-/** Stored metadata used while web mailbox input has no complete Source. */
 export type LegacyWebMailboxMetadata = z.output<
   typeof legacyWebMailboxMetadataSchema
 >;

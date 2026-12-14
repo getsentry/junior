@@ -6,11 +6,6 @@ import {
 } from "@/spaces/schema/space";
 import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "./title";
 
-/**
- * The fields of one Conversation that a participant changes. Each field is
- * optional, and the request sets at least one. `spaceId` and `spaceRoot`
- * both change the Space, so a request sets only one of them.
- */
 export const updateThreadBodySchema = z
   .object({
     title: threadTitleSchema
@@ -45,7 +40,6 @@ export const updateThreadBodySchema = z
       ),
   })
   .strict()
-  // Refuse a body that changes nothing, or changes the Space two ways.
   .superRefine((body, ctx) => {
     if (
       body.title === undefined &&
@@ -83,7 +77,6 @@ export const updateThreadBodySchema = z
     }
   });
 
-/** The changed fields after the update. A field that was not set is absent. */
 export const updateThreadResponseSchema = z
   .object({
     title: z.string().min(1).optional(),

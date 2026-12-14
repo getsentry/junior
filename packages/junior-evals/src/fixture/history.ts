@@ -1,13 +1,3 @@
-/**
- * Load earlier turns as stored data before a call.
- *
- * Loading never runs the agent or calls the model. It writes rows with the
- * product functions that turns use: the Conversation store, the turn
- * lifecycle service, agent history commits, and `commitAcceptedReply`. For
- * Slack it also adds the messages to the Slack mock and subscribes the thread
- * when Junior replied in it. A message from another app is in the Slack mock
- * only.
- */
 import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { SlackFormatConverter } from "@chat-adapter/slack";
@@ -79,13 +69,10 @@ import {
   type SlackMock,
 } from "./slack";
 
-/** The web person whose dashboard messages the fixture sends. */
 export const WEB_VIEWER_EMAIL = "alice@example.com";
 
-/** Another dashboard person, who owns work that the web person is not in. */
 export const OTHER_WEB_VIEWER_EMAIL = "bea@example.com";
 
-/** Build the web Actor of one dashboard person, as the dashboard API does. */
 export async function webViewerActor(
   app: AppContext,
   email: string,
@@ -110,7 +97,6 @@ interface HistoryTurn {
   replies: HistoryReply[];
 }
 
-/** The highest saved Message seq, which a real Turn records as its cursor. */
 async function savedMessageSeq(
   app: AppContext,
   conversationId: string,
@@ -129,7 +115,6 @@ function groupTurns(items: HistoryItem[]): {
   const turns: HistoryTurn[] = [];
   for (const item of items) {
     if (item.kind === "app_message") {
-      // Junior stores a message that arrives after it joined the thread.
       if (turns.length > 0) {
         throw new Error("slackAppMessage() comes before the first input");
       }
@@ -142,11 +127,9 @@ function groupTurns(items: HistoryItem[]): {
       turn.replies.push(item);
       continue;
     }
-    // A real turn stores what it read from a file. History has no such data.
     if (item.files?.length) {
       throw new Error("history takes no files; send the file in a call");
     }
-    // A real turn stores the text that it read from a forwarded message.
     if (item.kind !== "web_message" && item.forwarded) {
       throw new Error(
         "history takes no forwarded message; send the input in a call",
@@ -157,10 +140,6 @@ function groupTurns(items: HistoryItem[]): {
   return { appMessages, turns };
 }
 
-/**
- * The visibility a real Slack turn learns from its input event. An
- * `app_mention` has no channel type, so the turn learns nothing.
- */
 function slackInputVisibility(
   conversation: Extract<LoadedThread, { surface: "slack" }>,
   input: MessageInput,
@@ -223,7 +202,6 @@ function assistantPiMessage(
     stopReason: content.some((part) => part.type === "toolCall")
       ? "toolUse"
       : "stop",
-    // Pi stamps the requested level on every agent-loop response.
     thinkingLevel: toPiReasoningLevel(app.config.bot.reasoningLevel),
     timestamp,
     usage: {
@@ -237,7 +215,6 @@ function assistantPiMessage(
   };
 }
 
-/** The model request and the tool output of one completed tool call. */
 function toolCallPiMessages(
   app: AppContext,
   call: HistoryToolCall,
@@ -270,7 +247,6 @@ function toolCallPiMessages(
   ];
 }
 
-/** Return whether a call loads any history. */
 export function hasHistory(
   history: HistoryItem[] | RecordedThread | undefined,
 ): history is HistoryItem[] | RecordedThread {
@@ -279,7 +255,6 @@ export function hasHistory(
     : Boolean(history?.length);
 }
 
-/** Insert a recording as a fork copies rows, then mirror it into Slack. */
 async function loadRecording(
   app: AppContext,
   args: {
@@ -324,13 +299,11 @@ async function loadRecording(
   );
 }
 
-/** One user input as a turn stores it: visible message, agent input, actor. */
 async function historyUserMessage(
   app: AppContext,
   args: {
     conversation: LoadedThread;
     createdAtMs: number;
-    /** The first Slack message is the thread root. */
     first: boolean;
     input: MessageInput;
     slack: SlackMock;
@@ -346,7 +319,6 @@ async function historyUserMessage(
       throw new Error("Web history needs webMessage() inputs");
     }
     const actor = await webViewerActor(app, WEB_VIEWER_EMAIL);
-    // Web ingress builds the mailbox Message, and the Turn saves it.
     const message = buildWebInboundMessage({
       actor,
       authorIdentityId: await resolveActorIdentityId(app, app.sql, actor),
@@ -383,8 +355,6 @@ async function historyUserMessage(
     input.author ?? DEFAULT_SLACK_AUTHOR,
   );
   const text = slackInputText(input.text);
-  // Junior routes every direct message like a mention. Only an app_mention
-  // carries the @Junior token in its text.
   const explicitMention =
     input.kind === "mention" || conversation.channelType === "im";
   const ts = args.slack.addThreadMessage(conversation.channelId, {
@@ -434,7 +404,6 @@ async function historyUserMessage(
         slackFileIds: [],
         slackTs: ts,
         source: "slack",
-        // Fixture authors are on the allowed domains, so ingress trusts them.
         trustedAuthor: true,
       },
       role: "user",
@@ -445,7 +414,6 @@ async function historyUserMessage(
 
 const slackFormat = new SlackFormatConverter();
 
-/** The text of a Slack message as Slack ingress stores it for the agent. */
 function slackInputText(text: string): string {
   return parseContent({
     attachments: [],
@@ -455,11 +423,6 @@ function slackInputText(text: string): string {
   }).text;
 }
 
-/**
- * Write `items` as earlier turns. Return the last event sequence. In a
- * Conversation that already started, the turns follow its current agent
- * history, as later real turns would.
- */
 export async function loadHistory(
   appContext: AppContext,
   args: {
@@ -495,14 +458,10 @@ export async function loadHistory(
       });
     }
   }
-  // Junior has no rows for a thread that only apps posted in.
   if (turns.length === 0) return BEFORE_FIRST_EVENT;
-  // Agent history commits take the full history, not only new messages.
   const current = args.started
     ? await loadThreadProjection(appContext, { conversationId })
     : undefined;
-  // Earlier turns happened before the call, one millisecond apart, and after
-  // the turns that the Conversation already has.
   let clockMs = Math.max(
     Date.now() - args.items.length - 1,
     current?.messages.at(-1)?.timestamp ?? 0,
@@ -527,7 +486,6 @@ export async function loadHistory(
       slack: args.slack,
     });
     const turnId = buildDeterministicTurnId(message.conversationMessage.id);
-    // Like a real turn, a later input can reveal the channel's visibility.
     const visibility =
       conversation.surface === "slack" && index > 0
         ? slackInputVisibility(conversation, turn.input)
@@ -539,8 +497,6 @@ export async function loadHistory(
         visibility,
       });
     }
-    // A turn stores its input, then starts. Like a real turn, a Slack turn
-    // records the cursor after it reloads its input, and a web turn before.
     const webCursor = await savedMessageSeq(appContext, conversationId);
     state.messages.push(message.conversationMessage);
     await appendThreadMessages(appContext.stores.events, {
@@ -634,7 +590,6 @@ export async function loadHistory(
       args.replyMessages.set(historyReply, replyId);
     }
     if (turn.replies.length === 0) {
-      // Junior answered an input that addressed it with `noReply`.
       if (message.conversationMessage.meta?.explicitMention) {
         const [request, output] = toolCallPiMessages(
           appContext,
@@ -650,8 +605,6 @@ export async function loadHistory(
             provenance: agentProvenance,
           });
         };
-        // Main records the tool start before it saves the call. Core saves
-        // the model's reply with the call as one step, then runs the call.
         const core = evalTurnEngine() === "core";
         if (core) await save(request);
         await recordToolExecutionStarted(appContext, {
@@ -681,7 +634,6 @@ export async function loadHistory(
     conversation.surface === "slack" &&
     turns.some((turn) => turn.replies.length > 0)
   ) {
-    // A thread Junior replied in stays subscribed for follow-ups.
     await appContext.state.subscribe(conversationId);
   }
   return lastEventSeq(

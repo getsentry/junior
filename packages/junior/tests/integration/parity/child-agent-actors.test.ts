@@ -1,6 +1,3 @@
-// Who child agents work for and what they reach: parent messages from two
-// people, the Actor of a parent's Turn for a child's result, and the
-// top-level agents that a root and its child find, on each engine.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -39,7 +36,6 @@ const findBacklog = {
   arguments: { tool_name: "listAgents", arguments: { query: "backlog" } },
 };
 
-// The Conversations that the listAgents result in a request names.
 const found = (prompt: Parameters<typeof toolResults>[0]) =>
   (
     JSON.parse(toolResults(prompt)[0]!) as {
@@ -47,8 +43,6 @@ const found = (prompt: Parameters<typeof toolResults>[0]) =>
     }
   ).agents.map((agent) => agent.conversation_id);
 
-// Its `who` tool returns the email of the person whose Identity the Turn's
-// tools use, as a credential lookup resolves it, or null for a system Actor.
 const whoPlugin = defineJuniorPlugin({
   manifest: { name: "who", displayName: "Who", description: "Who" },
   hooks: {
@@ -120,8 +114,6 @@ describe.each(ENGINES)(
           text: "Start a worker.",
           conversationId: leadId,
         });
-        // Both messages wait while the child works, so they could share a
-        // Turn.
         const ran = held.requested.then(async () => {
           await fixture.webMessage({
             text: "ASK-BOB",
@@ -138,7 +130,6 @@ describe.each(ENGINES)(
         await ran;
         await settle(fixture);
 
-        // Each message starts its own child Turn.
         const workTurns = fixture.model
           .agentPrompts()
           .map((prompt) => messageTexts(prompt).at(-1) ?? "")
@@ -186,15 +177,11 @@ describe.each(ENGINES)(
         );
         const childId = JSON.parse(toolResults(finder[1])[1]!)
           .conversation_id as string;
-        // Other tests' public roots share the database, so count only the
-        // Conversations that this test creates.
         const finderId = fixture.conversationId("finder");
         const own = new Set([target, finderId, childId]);
         const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
           found(prompt).filter((id) => own.has(id));
         expect(foundOwn(finder[1])).toEqual([target]);
-        // The child also finds its parent, its team, once the search indexes
-        // the parent's listAgents result, which names the target.
         expect(foundOwn(child[1]).filter((id) => id !== finderId)).toEqual([
           target,
         ]);
@@ -207,7 +194,6 @@ describe.each(ENGINES)(
           engine,
           plugins: [whoPlugin],
         });
-        // Each request routes by the first marker that it contains.
         fixture.model.replyIn("PERSON-IN-THREAD", "THREAD-PERSON-DONE");
         fixture.model.replyIn(
           "THREAD-PERSON-DONE",
@@ -239,8 +225,6 @@ describe.each(ENGINES)(
         });
         await settle(fixture);
 
-        // The parent's Turn for its own task's result runs as the person who
-        // gave the task; the one for the person's Thread Turn runs as no one.
         const whoResults = fixture.model
           .agentPrompts()
           .flatMap((prompt) => toolResults(prompt))

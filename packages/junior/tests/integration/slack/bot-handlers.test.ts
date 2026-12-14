@@ -103,8 +103,6 @@ function turnPiMessages(text: string) {
   ];
 }
 
-// ── Tests ────────────────────────────────────────────────────────────
-
 describe("bot handlers (integration)", () => {
   beforeEach(async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-gateway-key";

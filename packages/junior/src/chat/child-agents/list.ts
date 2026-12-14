@@ -29,19 +29,8 @@ import type { ChildAgent } from "./types";
 
 const childThreadKindSchema = z.enum(["thread", "task"]);
 
-/** Bound the child agents that one listing reads. */
 const CHILD_AGENT_LIST_LIMIT = 200;
 
-/**
- * List the direct child agents of one parent Conversation, with the newest
- * activity first. The state comes from each child's Turns and mailbox, not
- * from model output. Each child agent stores its agent config, so older
- * children of a parent, such as ones that a removed feature created, are not
- * listed. A child is `running` while it is not stopped and a Turn or input
- * that answers its parent is open. `status` is its stored status.
- * `lastResult` is how its newest finished Turn that was not stopped ended:
- * the status that `readTurnUpdate` gives it, or `failed`.
- */
 export async function listChildAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   parentConversationId: string,
@@ -52,8 +41,6 @@ export async function listChildAgents(
       agentName: juniorAgentBindings.name,
       archivedAt: juniorThreads.archivedAt,
       conversationId: juniorThreads.conversationId,
-      // A child's work is on one Turn engine, so it has open work when either
-      // engine has some.
       coreWork: hasOpenWorkSql(juniorThreads.conversationId),
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       kind: juniorThreads.kind,
@@ -74,8 +61,6 @@ export async function listChildAgents(
         isNotNull(juniorThreads.agentConfig),
       ),
     )
-    // The limit keeps the newest activity, so a child with open work stays
-    // in the listing.
     .orderBy(
       desc(
         sql`coalesce(${juniorThreads.executionUpdatedAt}, ${juniorThreads.updatedAt})`,
@@ -96,7 +81,6 @@ export async function listChildAgents(
     ),
   );
   const children = rows.map((row): ChildAgent => {
-    // Every child agent stores its kind.
     const kind = childThreadKindSchema.parse(row.kind);
     const running =
       !row.stoppedAt &&
@@ -123,8 +107,6 @@ export async function listChildAgents(
       ...(lastResult ? { lastResult } : undefined),
       running,
       status: row.status,
-      // The task text stays in the child's transcript. The spawn title
-      // names it.
       ...(row.title ? { title: row.title } : undefined),
       updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
     };
@@ -132,7 +114,6 @@ export async function listChildAgents(
   return children.sort((left, right) => right.updatedAtMs - left.updatedAtMs);
 }
 
-/** List the ids of the child agents of one parent that have open work. */
 export async function listOpenChildAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   parentConversationId: string,
@@ -142,12 +123,6 @@ export async function listOpenChildAgents(
     .map((child) => child.childConversationId);
 }
 
-/**
- * Return whether a child has work that will answer its parent: `pending`
- * input that waits in the mailbox until its Turn commits it, such as a Watch
- * Event in its debounce window, or an open mailbox Turn. Every Turn of a
- * child answers its parent, whoever started it.
- */
 function runsOnThreadLoop(
   pending: readonly InboundMessage[],
   mailboxTurnIds: readonly string[],
@@ -159,9 +134,6 @@ function runsOnThreadLoop(
   );
 }
 
-// The children whose open Conversation loop Turn has a reply in the parent's
-// mailbox. Before its first checkpoint, a Turn's id comes from its input, and
-// any pending input may start it, so each one gives a candidate id.
 async function listAnsweredLoopChildren(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   children: readonly ChildAgent[],
@@ -189,12 +161,6 @@ async function listAnsweredLoopChildren(
   });
 }
 
-/**
- * List the other child agents of one parent that still run and have not
- * answered. A running child whose open Turn's result is already among
- * `parentMessages`, the child replies and results that reached the parent's
- * mailbox, has answered, so it does not count.
- */
 export async function listUnreportedSiblingAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   parentConversationId: string,
@@ -211,13 +177,6 @@ export async function listUnreportedSiblingAgents(
   return running.filter((child) => !answered.has(child.childConversationId));
 }
 
-/**
- * List the other child agents of one core parent that have not reported
- * yet: they still run, or their update waits in the outbox. An update in the
- * parent's inbox has reported, and a stopped child's waiting update drops in
- * `starterUpdateInput`. Call it under the parent's child agent lock, so of
- * two siblings that report at once only the first names the other.
- */
 export async function listUnreportedCoreSiblingAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   parentConversationId: string,
@@ -242,18 +201,11 @@ export async function listUnreportedCoreSiblingAgents(
   return children.filter((_, index) => unreported[index]);
 }
 
-/** One child agent below a Conversation, at any depth. */
 export type DescendantAgent = {
   conversationId: string;
-  /** The agent binding name. An unnamed child agent has none. */
   name?: string;
 };
 
-/**
- * List every child agent below one Conversation, at any depth. A parent owns
- * the work of its child agents and of their child agents. The list never has
- * the Conversation itself, its parent, or a sibling.
- */
 export async function listDescendantAgents(
   app: Pick<AppContext, "sql">,
   conversationId: string,
@@ -281,18 +233,12 @@ export async function listDescendantAgents(
   }));
 }
 
-/** The parent of a child agent, with its status and latest activity. */
 export type ParentAgent = {
   conversationId: string;
   status: StoredThreadStatus;
   updatedAtMs: number;
 };
 
-/**
- * List the agents that one Conversation can see. A root Conversation sees
- * only its child agents. A child agent also sees itself, its parent, and the
- * other child agents of its parent.
- */
 export async function listAgentRelatives(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   input: {

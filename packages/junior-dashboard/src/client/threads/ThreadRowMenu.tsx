@@ -11,7 +11,6 @@ import { useThreadMenuItems, type ThreadMenu } from "./threadMenuItems";
 import { threadDetailQueryOptions, readThreadEvents } from "./queries";
 import { loadCompleteThreadTranscript } from "./transcript";
 
-/** What a row menu acts on. The menu reads the detail from the cache. */
 export type ThreadRowMenuProps = Omit<
   ThreadMenu,
   "conversation" | "detail" | "getMarkdown"
@@ -19,10 +18,6 @@ export type ThreadRowMenuProps = Omit<
   conversation: NonNullable<ThreadMenu["conversation"]>;
 };
 
-/**
- * List the row menu groups. Mount it only while a menu is open: it reads the
- * detail from the cache that the row prefetch fills.
- */
 function useThreadRowMenuGroups(props: ThreadRowMenuProps) {
   const detail = useQuery({
     ...threadDetailQueryOptions(props.threadId),
@@ -45,7 +40,6 @@ function useThreadRowMenuGroups(props: ThreadRowMenuProps) {
   });
 }
 
-/** Render the row context menu with the rows of the conversation `⋯` menu. */
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const groups = useThreadRowMenuGroups(props);
   return groups.map((items, index) => (
@@ -65,8 +59,6 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
         ) : (
           <Fragment key={item.key}>
             <ContextMenuItem
-              // The row shows the result of a toggle, so a toggle closes
-              // this menu, unlike the `⋯` menu.
               closeOnClick={!item.stayOpen}
               disabled={item.disabled}
               onClick={item.onClick}

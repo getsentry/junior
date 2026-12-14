@@ -10,13 +10,11 @@ import { basePluginContext } from "@/chat/plugins/hook-context";
 
 const searchResultSchema = z.array(pluginProviderAccountSchema);
 
-/** Accounts that one provider's search returned. */
 export interface ProviderAccounts {
   provider: string;
   accounts: PluginProviderAccount[];
 }
 
-/** Return providers whose plugin can search its accounts for a person. */
 export function getUserSearchProviders(
   app: Pick<AppContext, "plugins">,
 ): string[] {
@@ -25,10 +23,6 @@ export function getUserSearchProviders(
     .map((plugin) => plugin.manifest.name);
 }
 
-/**
- * Ask each listed provider's plugin for the accounts that match a query. A
- * search that fails or returns invalid accounts is logged and left out.
- */
 export async function searchPluginUsers(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: {
@@ -53,7 +47,6 @@ export async function searchPluginUsers(
       if (result.success) return { provider, accounts: result.data };
       context.log.warn("plugin.search_users.invalid_result", { provider });
     } catch (error) {
-      // One provider's search must not fail the whole lookup.
       context.log.warn("plugin.search_users.failed", {
         provider,
         "exception.message":

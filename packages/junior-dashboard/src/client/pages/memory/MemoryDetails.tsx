@@ -25,15 +25,12 @@ import type {
 } from "../user/pluginUserPageData";
 import { getDashboardAgentName } from "../../agentName";
 
-// The heading and origin rows already show these values.
 const SUMMARIZED_METADATA = new Set(["Learned", "Memory ID", "Source", "Type"]);
 
-/** Show one memory beside the library, or in a bottom sheet on small screens. */
 export function MemoryDetails(props: {
   actionPending: boolean;
   onAction(action: PluginUserPageRecordAction): void;
   onClose(): void;
-  /** Set for an archived memory, which offers Restore instead of Forget. */
   onRestore?: (() => void) | undefined;
   record: PluginUserPageRecord | undefined;
 }) {
@@ -65,8 +62,6 @@ export function MemoryDetails(props: {
           {record ? (
             <>
               <div className="grid gap-3 text-sm leading-relaxed">
-                {/* The memory plugin API does not resolve mentions yet, so
-                    memory text shows Slack ids instead of names. */}
                 <DisplayText text={record.title} />
                 {record.description ? (
                   <DisplayText text={record.description} />
@@ -94,7 +89,6 @@ export function MemoryDetails(props: {
             </Button>
           </footer>
         ) : record && forgetAction ? (
-          // Keep the destructive action away from the title and close control.
           <footer
             aria-label="Memory actions"
             className="flex items-center gap-2 border-t border-dashboard-border bg-dashboard-bg-elevated p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
@@ -159,7 +153,6 @@ function MemoryFacts(props: { record: PluginUserPageRecord }) {
           ? "Before origin tracking"
           : undefined;
   const remembered = metadataValue(record, "Remembered");
-  // Most memories are saved when Junior sees them. Show one date in that case.
   const dates = (record.metadata ?? []).filter(
     (item) =>
       !SUMMARIZED_METADATA.has(item.label) &&
@@ -188,7 +181,6 @@ function MemoryFact(props: { children: ReactNode; label: string }) {
   );
 }
 
-/** Name a memory by type, such as "Preference". */
 function memoryHeading(record: PluginUserPageRecord): string {
   return metadataValue(record, "Type") ?? "Memory";
 }

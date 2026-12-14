@@ -60,7 +60,6 @@ export interface SkillSandboxReadFileResult {
   truncated: boolean;
 }
 
-/** Sandboxed file access scoped to the active skill's directory — prevents path traversal. */
 export class SkillSandbox {
   private readonly availableSkills: SkillMetadata[];
   private readonly availableByName = new Map<string, SkillMetadata>();
