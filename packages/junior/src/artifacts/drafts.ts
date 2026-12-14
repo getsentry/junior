@@ -2,7 +2,8 @@
  * Unpublished drafts of artifacts. When a Turn ends, each artifact checkout
  * that it previewed in its sandbox saves its uncommitted changes as a commit
  * on `refs/drafts/<slug>` on origin, so they outlive the sandbox.
- * `updateArtifactBranch` applies a draft, and a publish deletes it.
+ * `updateArtifactBranch` applies a draft, and a publish deletes it. The
+ * database keeps the newest draft, so the dashboard can offer to publish it.
  */
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -10,6 +11,7 @@ import type { AgentSandbox } from "@/chat/agent/sandbox";
 import { logException } from "@/chat/logging";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { saveArtifactDraft } from "./checkout";
+import { recordArtifactDraft } from "./publish-store";
 import { artifactToolConfig } from "./tool-support";
 
 /**
@@ -42,7 +44,9 @@ export async function saveArtifactDrafts(
     try {
       // Each push waits for the one before it.
       // oxlint-disable-next-line no-await-in-loop
-      await saveArtifactDraft(sandbox, checkoutPath, slug);
+      const draft = await saveArtifactDraft(sandbox, checkoutPath, slug);
+      // oxlint-disable-next-line no-await-in-loop
+      if (draft) await recordArtifactDraft(app.sql, slug, draft);
     } catch (error) {
       logException(error, "artifact.draft_save_failed", {
         "app.artifact.slug": slug,

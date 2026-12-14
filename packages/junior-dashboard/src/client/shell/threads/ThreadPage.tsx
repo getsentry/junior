@@ -626,6 +626,7 @@ export function ThreadPage(props: {
         editing={editing}
         onClose={() => setPreview(undefined)}
         onEditingChange={setEditing}
+        working={conversation?.status === "working"}
       />
     </ArtifactCommentsContext>
   ) : (

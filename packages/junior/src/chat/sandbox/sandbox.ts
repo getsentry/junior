@@ -123,6 +123,8 @@ export interface SandboxOptions {
   /** Conversation that sandbox egress records for its credentialed requests. */
   conversationId?: string | undefined;
   credentialEgress?: CredentialContext | undefined;
+  /** Only these hosts get credentials. Without it, every provider's do. */
+  credentialHosts?: readonly string[] | undefined;
   /** Run Source that sandbox egress records for its credentialed writes. */
   credentialAuditSource?: CredentialAuditSource | undefined;
   egressSignals?: SandboxEgressSignalTransport | undefined;
@@ -330,6 +332,7 @@ export function createSandbox(
             buildSandboxEgressNetworkPolicy(app, {
               ...(credentialEgress
                 ? {
+                    credentialHosts: options.credentialHosts,
                     credentialToken: sandboxEgressCredentialTokenFor(sessionId),
                   }
                 : undefined),
