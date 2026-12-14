@@ -199,6 +199,17 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           });
           sessions.push(session);
           await session.writeFiles([{ path: "notes/a.txt", content: "kept" }]);
+          const streamed = Buffer.alloc(3 * 1024 * 1024, 7);
+          await session.writeFileStream({
+            bytes: streamed.byteLength,
+            content: new Response(streamed).body!,
+            path: "notes/streamed/b.bin",
+          });
+          expect(
+            (
+              await session.readFileToBuffer({ path: "notes/streamed/b.bin" })
+            )?.equals(streamed),
+          ).toBe(true);
           const resumed = await createDockerSandboxProvider(
             appContext,
           ).getSession({

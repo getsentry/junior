@@ -19,7 +19,10 @@ export interface GoogleToolContext {
   publicImages?: PluginPublicImages;
   egress: PluginEgress;
   /** Holds full meeting records and slide thumbnails. */
-  sandbox: Pick<PluginSandbox, "readFile" | "root" | "run" | "writeFile">;
+  sandbox: Pick<
+    PluginSandbox,
+    "readFile" | "root" | "run" | "writeFile" | "writeFileStream"
+  >;
   users: {
     resolveActor(): Promise<{ user?: User } | undefined>;
     resolveTimezone(): Promise<string>;
@@ -117,6 +120,8 @@ export async function googleApiRequest(
     path: string;
     /** A list value repeats the parameter, as Sheets `ranges` needs. */
     query?: Record<string, string | string[]>;
+    /** `stream` returns the body of a 200 response as a `ReadableStream`. */
+    responseBody?: "stream";
   },
 ): Promise<{ body: unknown; status: number }> {
   const rule = GOOGLE_OPERATIONS[input.operation];
@@ -155,6 +160,9 @@ export async function googleApiRequest(
       body: input.body === undefined ? null : JSON.stringify(input.body),
     }),
   });
+  if (input.responseBody === "stream" && response.status === 200) {
+    return { body: response.body, status: response.status };
+  }
   const body: unknown = response.headers.get("content-type")?.includes("json")
     ? await response.json().catch(() => undefined)
     : (await response.text()) || undefined;

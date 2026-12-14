@@ -194,6 +194,7 @@ function fakeSandbox(
         })),
       );
     },
+    async writeFileStream() {},
   };
 }
 

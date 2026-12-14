@@ -48,6 +48,7 @@ function fakeSandbox(diff: string): SandboxWorkspace {
       return { exitCode: 0, stdout: diff, stderr: "" };
     },
     async writeFiles() {},
+    async writeFileStream() {},
   };
 }
 
