@@ -26,7 +26,7 @@ export const versionsSchema = z
   .object({
     /**
      * Tree token of each requested Conversation by id, the same value as
-     * its detail report's `CONVERSATION_VERSION_HEADER`. A Conversation
+     * its detail report's `THREAD_VERSION_HEADER`. A Conversation
      * that does not exist has no entry.
      */
     threadDetails: z.record(z.string(), z.string().min(1)),

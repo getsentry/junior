@@ -855,7 +855,7 @@ export const THREAD_DETAIL_VERSION_HEADER = "x-junior-detail-version";
  * built from. The dashboard compares it with the token of `GET /api/versions`
  * and asks for the report only when they differ.
  */
-export const CONVERSATION_VERSION_HEADER = "x-junior-conversation-version";
+export const THREAD_VERSION_HEADER = "x-junior-conversation-version";
 
 export const threadDetailReportSchema = threadSummaryReportSchema
   .extend({

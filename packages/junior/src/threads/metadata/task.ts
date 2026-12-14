@@ -59,10 +59,10 @@ function hasUserInstruction(record: CompletedTurn): boolean {
   );
 }
 
-function logSkip(conversationId: string, reason: string): void {
+function logSkip(threadId: string, reason: string): void {
   logInfo("conversation_metadata.update.skipped", {
     "app.conversation_metadata.skip_reason": reason,
-    "gen_ai.conversation.id": conversationId,
+    "gen_ai.conversation.id": threadId,
   });
 }
 
@@ -72,14 +72,14 @@ async function turnSkipReason(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   record: CompletedTurn,
 ): Promise<string | undefined> {
   // TODO(dcramer): Remove the routing Source fallback after every deployed
   // Turn cursor stores Source.
   const source =
     record.source ??
-    (await resolveThreadRouting(app, { conversationId }))?.source;
+    (await resolveThreadRouting(app, { conversationId: threadId }))?.source;
   if (!source) {
     throw new Error(`Completed Turn ${record.turnId} is missing Source`);
   }
@@ -110,7 +110,7 @@ async function readNewerTurnNeedingMetadata(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   afterSeq: number,
 ): Promise<{ terminalSeq: number; turnId: string } | undefined> {
   const rows = await db
@@ -121,7 +121,7 @@ async function readNewerTurnNeedingMetadata(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         gt(juniorThreadEvents.seq, afterSeq),
       ),
@@ -130,9 +130,9 @@ async function readNewerTurnNeedingMetadata(
     .limit(CATCH_UP_TURN_LIMIT);
   /* oxlint-disable no-await-in-loop -- Newest first: stop at the first Turn that needs metadata. CATCH_UP_TURN_LIMIT caps the loop. */
   for (const row of rows) {
-    const record = await readCompletedTurn(app, conversationId, row.turnId);
+    const record = await readCompletedTurn(app, threadId, row.turnId);
     if (!record) continue;
-    if ((await turnSkipReason(app, conversationId, record)) === undefined) {
+    if ((await turnSkipReason(app, threadId, record)) === undefined) {
       return { terminalSeq: row.seq, turnId: row.turnId };
     }
   }
@@ -142,7 +142,7 @@ async function readNewerTurnNeedingMetadata(
 
 async function readTurnCompletedSeq(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<number> {
   const rows = await db
@@ -150,7 +150,7 @@ async function readTurnCompletedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),
@@ -160,7 +160,7 @@ async function readTurnCompletedSeq(
   const seq = rows[0]?.seq;
   if (seq === undefined) {
     throw new Error(
-      `Completed Turn ${turnId} has no terminal event in Conversation ${conversationId}`,
+      `Completed Turn ${turnId} has no terminal event in Conversation ${threadId}`,
     );
   }
   return seq;
@@ -273,14 +273,14 @@ export async function updateThreadMetadata(
     return;
   }
   const executor = app.sql;
-  const conversation = await createSqlStore(executor, app.state).get({
+  const thread = await createSqlStore(executor, app.state).get({
     conversationId,
   });
-  if (conversation && !hasThreadMetadata(conversation.kind)) {
+  if (thread && !hasThreadMetadata(thread.kind)) {
     logSkip(conversationId, "task_conversation");
     return;
   }
-  if (conversation?.transcriptPurgedAtMs !== undefined) {
+  if (thread?.transcriptPurgedAtMs !== undefined) {
     const root = await resolveRootVisibility(executor, conversationId);
     if (root.visibility !== "public") {
       logSkip(conversationId, "purged_private");

@@ -30,7 +30,7 @@ export async function createAttachmentUploadForViewer(
   body: CreateAttachmentUploadBody,
   storage: AttachmentStorage,
 ): Promise<AttachmentUpload> {
-  const conversationId = await requireWebMessageThread(
+  const threadId = await requireWebMessageThread(
     app,
     viewer,
     body.threadId,
@@ -44,7 +44,7 @@ export async function createAttachmentUploadForViewer(
       filename: body.filename,
     },
     scope: {
-      conversationId,
+      conversationId: threadId,
       idempotencyKey: body.idempotencyKey,
       userId: viewer.id,
     },

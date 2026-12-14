@@ -40,7 +40,7 @@ export async function readThreadEvents(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   boundary: ThreadEventsBoundary,
   options: {
     limit?: number;
@@ -49,21 +49,21 @@ export async function readThreadEvents(
 ): Promise<ThreadEventPage | undefined> {
   const executor = app.sql;
   const db = executor.db();
-  const record = await readThreadRecordFromSql(db, conversationId);
+  const record = await readThreadRecordFromSql(db, threadId);
   if (!record) return undefined;
 
-  const position = await boundaryPosition(app, db, conversationId, boundary);
-  const accessByConversation = await readThreadAccessFromSql(
+  const position = await boundaryPosition(app, db, threadId, boundary);
+  const accessByThread = await readThreadAccessFromSql(
     db,
-    [conversationId],
+    [threadId],
     options.viewer,
   );
-  const access = accessByConversation.get(conversationId);
+  const access = accessByThread.get(threadId);
   const canExposePayload = access?.canViewPrivateContent ?? false;
   const transcriptPurgedAtMs = record.conversation.transcriptPurgedAtMs;
   const pageArgs = {
     canExposePayload,
-    conversationId,
+    conversationId: threadId,
     limit: options.limit ?? THREAD_EVENT_PAGE_LIMIT,
   };
   const page: Awaited<ReturnType<typeof readThreadEventPageAround>> =
@@ -84,7 +84,7 @@ export async function readThreadEvents(
               beforeSeq: position.seq,
             });
   return await threadEventPageReport(app, executor, {
-    conversationId,
+    conversationId: threadId,
     eventHistory: threadEventHistory({
       canExposePayload,
       ...(transcriptPurgedAtMs === undefined
@@ -99,17 +99,17 @@ export async function readThreadEvents(
 async function boundaryPosition(
   app: Pick<AppContext, "config">,
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   boundary: ThreadEventsBoundary,
 ): Promise<{ direction: "after" | "around" | "before"; seq: number }> {
   if ("event" in boundary) return { direction: "around", seq: boundary.event };
   if ("turn" in boundary) {
-    const seq = await readTurnStartedSeq(db, conversationId, boundary.turn);
+    const seq = await readTurnStartedSeq(db, threadId, boundary.turn);
     if (seq === undefined) throwApiError(404, "Turn not found.");
     return { direction: "around", seq };
   }
   if ("message" in boundary) {
-    const seq = await readMessageSeq(db, conversationId, boundary.message);
+    const seq = await readMessageSeq(db, threadId, boundary.message);
     if (seq === undefined) throwApiError(404, "Message not found.");
     return { direction: "around", seq };
   }
@@ -120,7 +120,7 @@ async function boundaryPosition(
         ? (["around", boundary.around] as const)
         : (["before", boundary.before] as const);
   const cursor = decodeThreadCursor(app, {
-    conversationId,
+    conversationId: threadId,
     cursor: value,
   });
   if (!cursor) throwApiError(400, "Invalid conversation cursor.");
@@ -133,7 +133,7 @@ async function boundaryPosition(
  */
 async function readTurnStartedSeq(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<number | undefined> {
   const [row] = await db
@@ -141,7 +141,7 @@ async function readTurnStartedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "turn_started"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),
@@ -156,7 +156,7 @@ async function readTurnStartedSeq(
  */
 async function readMessageSeq(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   messageId: string,
 ): Promise<number | undefined> {
   const [row] = await db
@@ -164,7 +164,7 @@ async function readMessageSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),

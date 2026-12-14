@@ -33,19 +33,17 @@ function readAuthor(
 /** Read the Slack workspace that owns a conversation, when it has one. */
 async function loadThreadSlackTenantId(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
-  return (await loadThreadSlackTenantIds(executor, [conversationId])).get(
-    conversationId,
-  );
+  return (await loadThreadSlackTenantIds(executor, [threadId])).get(threadId);
 }
 
 /** Read the Slack workspace that owns each conversation, with one query. */
 export async function loadThreadSlackTenantIds(
   executor: JuniorSqlDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, string>> {
-  if (conversationIds.length === 0) return new Map();
+  if (threadIds.length === 0) return new Map();
   const rows = await executor
     .db()
     .select({
@@ -59,7 +57,7 @@ export async function loadThreadSlackTenantIds(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(inArray(juniorThreads.conversationId, [...conversationIds]));
+    .where(inArray(juniorThreads.conversationId, [...threadIds]));
   const tenants = new Map<string, string>();
   for (const row of rows) {
     const tenantId = threadSlackTenantId(row);

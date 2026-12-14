@@ -53,8 +53,8 @@ export function apiToolError(error: unknown): CallToolResult {
 export async function isThreadParticipant(
   db: JuniorDatabase,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const access = await readThreadAccessFromSql(db, [conversationId], user);
-  return access.get(conversationId)?.isParticipant ?? false;
+  const access = await readThreadAccessFromSql(db, [threadId], user);
+  return access.get(threadId)?.isParticipant ?? false;
 }

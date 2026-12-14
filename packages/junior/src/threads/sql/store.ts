@@ -86,19 +86,19 @@ interface ThreadReadRow {
 /** The Space of the row's tree, for `threadFromRow`. */
 const treeSpaceIdColumn = rootSpaceIdSql(juniorThreads);
 
-const CONVERSATION_MUTATION_LOCK_PREFIX = "junior_conversation";
+const THREAD_MUTATION_LOCK_PREFIX = "junior_conversation";
 
 /** Serialize one conversation's durable mutations inside a SQL transaction. */
 export async function withThreadMutationLock<T>(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   callback: () => Promise<T>,
 ): Promise<T> {
   // The lock joins the transaction, so the callback needs no savepoint.
   return await executor.transaction(
     async () =>
       await executor.withLock(
-        `${CONVERSATION_MUTATION_LOCK_PREFIX}:${conversationId}`,
+        `${THREAD_MUTATION_LOCK_PREFIX}:${threadId}`,
         callback,
       ),
   );
@@ -512,21 +512,21 @@ export class SqlStore implements ThreadStore {
     });
   }
   async failLostExecution(args: { conversationId: string }): Promise<void> {
-    const conversation = juniorThreads;
+    const thread = juniorThreads;
     // One transaction, so a failed status write also leaves the execution
     // active for the next heartbeat to retry.
     await this.executor.transaction(async () => {
       const db = this.executor.db();
       const failed = await db
-        .update(conversation)
+        .update(thread)
         .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
         .where(
           and(
-            eq(conversation.conversationId, args.conversationId),
-            mainExecutionIsActiveSql(conversation),
+            eq(thread.conversationId, args.conversationId),
+            mainExecutionIsActiveSql(thread),
           ),
         )
-        .returning({ conversationId: conversation.conversationId });
+        .returning({ conversationId: thread.conversationId });
       await setThreadStatus(
         db,
         failed.map((row) => row.conversationId),
@@ -568,11 +568,11 @@ export class SqlStore implements ThreadStore {
       )
       .limit(Math.max(0, args.limit ?? 10_000))
       .offset(Math.max(0, args.offset ?? 0));
-    const conversations: Thread[] = [];
+    const threads: Thread[] = [];
     for (const row of rows) {
-      conversations.push(threadFromRow(row));
+      threads.push(threadFromRow(row));
     }
-    return conversations;
+    return threads;
   }
 
   async getDestinationVisibility(args: {
@@ -664,18 +664,14 @@ export class SqlStore implements ThreadStore {
 
   /** Serialize all durable mutations for one conversation inside a SQL transaction. */
   private async withConversationMutation<T>(
-    conversationId: string,
+    threadId: string,
     callback: () => Promise<T>,
   ): Promise<T> {
-    return await withThreadMutationLock(
-      this.executor,
-      conversationId,
-      callback,
-    );
+    return await withThreadMutationLock(this.executor, threadId, callback);
   }
 
   private async readConversationRow(
-    conversationId: string,
+    threadId: string,
   ): Promise<ThreadReadRow | undefined> {
     const rows = await this.executor
       .db()
@@ -696,7 +692,7 @@ export class SqlStore implements ThreadStore {
         eq(juniorIdentities.id, juniorThreads.actorIdentityId),
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.conversationId, threadId));
     return rows[0];
   }
 
@@ -766,7 +762,7 @@ export class SqlStore implements ThreadStore {
       conversation,
       stored?.conversation,
     );
-    const rootConversationId = conversation.parentConversationId
+    const rootThreadId = conversation.parentConversationId
       ? sql<string | null>`(
           select parent.root_conversation_id
           from junior_conversations parent
@@ -834,7 +830,7 @@ export class SqlStore implements ThreadStore {
         parentConversationId: conversation.parentConversationId ?? null,
         kind: conversation.kind,
         agentConfig,
-        rootConversationId,
+        rootConversationId: rootThreadId,
         spaceId,
         visibility,
       })

@@ -386,14 +386,14 @@ type McpPendingWork = {
 export async function readMcpPendingWork(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<McpPendingWork> {
-  const report = await readThreadPendingMessages(app, conversationId, {
+  const report = await readThreadPendingMessages(app, threadId, {
     viewer: user,
   });
   const messages = report?.messages ?? [];
   const authors = messages.some((message) => message.actorIdentityId)
-    ? (await readThreadAuthors(app.sql.db(), conversationId)).authors
+    ? (await readThreadAuthors(app.sql.db(), threadId)).authors
     : {};
   const pendingMessages = messages.flatMap((message) => {
     if (message.text === undefined) return [];
@@ -431,13 +431,13 @@ export async function readMcpPendingWork(
 export async function readMcpPendingWorkAfterSend(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<Partial<McpPendingWork>> {
   try {
-    return await readMcpPendingWork(app, user, conversationId);
+    return await readMcpPendingWork(app, user, threadId);
   } catch (error) {
     logException(error, "mcp.pending_work.read.failed", {
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
     return {};
   }

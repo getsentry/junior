@@ -65,9 +65,9 @@ function isUserMessage(message: PiMessage): boolean {
 
 /** A checkpoint tried to replace already committed agent history. */
 export class AgentHistoryBranchError extends Error {
-  constructor(conversationId: string) {
+  constructor(threadId: string) {
     super(
-      `Agent history for ${conversationId} changed before its committed boundary`,
+      `Agent history for ${threadId} changed before its committed boundary`,
     );
     this.name = "AgentHistoryBranchError";
   }
@@ -439,14 +439,11 @@ export async function commitAcceptedReply(
  */
 async function loadCurrentProjection(
   eventStore: ThreadEventStore,
-  conversationId: string,
+  threadId: string,
   base: StoredProjection | undefined,
 ): Promise<StoredProjection> {
   if (base) {
-    const later = await eventStore.loadEventsAfter(
-      conversationId,
-      base.throughSeq,
-    );
+    const later = await eventStore.loadEventsAfter(threadId, base.throughSeq);
     // Only a full read puts in the source rows of a History base.
     if (
       later.every(
@@ -466,7 +463,7 @@ async function loadCurrentProjection(
       };
     }
   }
-  return storedProjection(await eventStore.loadCurrentHistory(conversationId));
+  return storedProjection(await eventStore.loadCurrentHistory(threadId));
 }
 
 async function commitMessagesLocked(
@@ -631,10 +628,10 @@ export async function recordSkillLoaded(
 /** Load the manual-only skills that `loadSkill` loaded in this Conversation. */
 export async function loadThreadSkillNames(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const events = await app.stores.events.loadEventsOfType(
-    conversationId,
+    threadId,
     "skill_loaded",
   );
   return [

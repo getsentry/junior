@@ -36,10 +36,10 @@ export type StoredThreadStatus =
   | "done";
 
 /** SQL: the stored status of a row, or an alias's. A null reads `idle`. */
-export function threadStatusColumn(conversation: {
+export function threadStatusColumn(thread: {
   status: AnyPgColumn;
 }): SQL<StoredThreadStatus> {
-  return sql<StoredThreadStatus>`coalesce(${conversation.status}, 'idle')`;
+  return sql<StoredThreadStatus>`coalesce(${thread.status}, 'idle')`;
 }
 
 /** The status that one event sets, and when it may set it. */
@@ -115,43 +115,43 @@ export function eventStatus(
  */
 export async function setThreadStatus(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   write: ThreadStatusWrite,
 ): Promise<void> {
-  if (conversationIds.length === 0) return;
-  const conversation = juniorThreads;
+  if (threadIds.length === 0) return;
+  const thread = juniorThreads;
   // `working` and `stopped` outrank `needs_input`. While a Conversation
   // waits for a person, any other write is `needs_input`, whatever its
   // guards.
   const blocked =
     write.status === "working" || write.status === "stopped"
       ? []
-      : await waitingForPerson(db, conversationIds);
+      : await waitingForPerson(db, threadIds);
   if (blocked.length > 0) {
     await db
-      .update(conversation)
+      .update(thread)
       .set({ status: "needs_input", detailVersion: nextDetailVersion })
       .where(
         and(
-          inArray(conversation.conversationId, blocked),
-          sql`${conversation.status} is distinct from 'needs_input'`,
-          sql`${conversation.stoppedAt} is null`,
+          inArray(thread.conversationId, blocked),
+          sql`${thread.status} is distinct from 'needs_input'`,
+          sql`${thread.stoppedAt} is null`,
         ),
       );
   }
-  const rest = conversationIds.filter((id) => !blocked.includes(id));
+  const rest = threadIds.filter((id) => !blocked.includes(id));
   if (rest.length === 0) return;
   await db
-    .update(conversation)
+    .update(thread)
     .set({ status: write.status, detailVersion: nextDetailVersion })
     .where(
       and(
-        inArray(conversation.conversationId, rest),
-        sql`${conversation.status} is distinct from ${write.status}`,
+        inArray(thread.conversationId, rest),
+        sql`${thread.status} is distinct from ${write.status}`,
         write.status === "stopped"
           ? undefined
-          : sql`${conversation.stoppedAt} is null`,
-        write.replaces ? eq(conversation.status, write.replaces) : undefined,
+          : sql`${thread.stoppedAt} is null`,
+        write.replaces ? eq(thread.status, write.replaces) : undefined,
         write.endedTurnId
           ? sql`not exists (${laterTurnStart(write.endedTurnId)})`
           : undefined,
@@ -166,26 +166,26 @@ export async function setThreadStatus(
  */
 async function waitingForPerson(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<string[]> {
-  const conversation = juniorThreads;
+  const thread = juniorThreads;
   const signInWait = db
     .select({ one: sql`1` })
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversation.conversationId),
+        eq(juniorTurns.conversationId, thread.conversationId),
         eq(juniorTurns.state, "waiting"),
         sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
       ),
     );
   const rows = await db
-    .select({ conversationId: conversation.conversationId })
-    .from(conversation)
+    .select({ conversationId: thread.conversationId })
+    .from(thread)
     .where(
       and(
-        inArray(conversation.conversationId, [...conversationIds]),
-        or(isNotNull(conversation.automatedTurnLimitAt), exists(signInWait)),
+        inArray(thread.conversationId, [...threadIds]),
+        or(isNotNull(thread.automatedTurnLimitAt), exists(signInWait)),
       ),
     );
   return rows.map((row) => row.conversationId);
@@ -195,15 +195,12 @@ async function waitingForPerson(
 // With no start of `turnId`, the comparison is null, so nothing is later.
 function laterTurnStart(turnId: string) {
   const events = juniorThreadEvents;
-  const onConversation = eq(
-    events.conversationId,
-    juniorThreads.conversationId,
-  );
+  const onThread = eq(events.conversationId, juniorThreads.conversationId);
   return sql`select 1 from ${events}
-    where ${and(onConversation, eq(events.type, "turn_started"))}
+    where ${and(onThread, eq(events.type, "turn_started"))}
     and ${events.seq} > (
       select ${events.seq} from ${events}
-      where ${and(onConversation, eq(events.idempotencyKey, turnStartedKey(turnId)))}
+      where ${and(onThread, eq(events.idempotencyKey, turnStartedKey(turnId)))}
     )`;
 }
 
@@ -218,7 +215,7 @@ export async function settleStaleWorkingThreads(
   db: JuniorDatabase,
   limit: number,
 ): Promise<number> {
-  const conversation = juniorThreads;
+  const thread = juniorThreads;
   const events = juniorThreadEvents;
   // The fragments name `junior_conversations` by table, not alias, so they
   // bind to the candidate select inside and to the updated row outside.
@@ -226,25 +223,25 @@ export async function settleStaleWorkingThreads(
     string | null
   >`(select ${events.type} from ${events}
     where ${and(
-      eq(events.conversationId, conversation.conversationId),
+      eq(events.conversationId, thread.conversationId),
       inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
     )}
     order by ${events.seq} desc limit 1)`;
   const stale = and(
-    eq(conversation.status, "working"),
-    sql`${conversation.stoppedAt} is null`,
-    sql`not ${mainExecutionIsActiveSql(conversation)}`,
+    eq(thread.status, "working"),
+    sql`${thread.stoppedAt} is null`,
+    sql`not ${mainExecutionIsActiveSql(thread)}`,
     // Core input that waits for placement is work, as `compat__coreWorkOpen`
     // counts it.
-    sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(conversation.conversationId)})`,
+    sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.conversationId)})`,
     sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
     sql`not exists (select 1 from ${juniorTurns} where ${and(
-      eq(juniorTurns.conversationId, conversation.conversationId),
+      eq(juniorTurns.conversationId, thread.conversationId),
       inArray(juniorTurns.state, ["queued", "running", "waiting"]),
     )})`,
   );
   const settled = await db
-    .update(conversation)
+    .update(thread)
     .set({
       status: sql<StoredThreadStatus>`case when ${latestTurnEvent} = 'turn_failed' then 'failed' else 'idle' end`,
       detailVersion: nextDetailVersion,
@@ -252,16 +249,16 @@ export async function settleStaleWorkingThreads(
     .where(
       and(
         inArray(
-          conversation.conversationId,
+          thread.conversationId,
           db
-            .select({ conversationId: conversation.conversationId })
-            .from(conversation)
+            .select({ conversationId: thread.conversationId })
+            .from(thread)
             .where(stale)
             .limit(limit),
         ),
         stale,
       ),
     )
-    .returning({ conversationId: conversation.conversationId });
+    .returning({ conversationId: thread.conversationId });
   return settled.length;
 }

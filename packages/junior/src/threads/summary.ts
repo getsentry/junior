@@ -28,7 +28,7 @@ import type { SpaceRef } from "@/spaces/threads";
 import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
 import { leaveEndsAccess, type ThreadAccess } from "./access";
 import { canPauseThreadDelivery } from "./delivery-pause";
-const PRIVATE_CONVERSATION_LABEL = "Private Thread";
+const PRIVATE_THREAD_LABEL = "Private Thread";
 
 type ThreadProjectionSource = Pick<
   StoredConversation,
@@ -54,25 +54,24 @@ function privateThreadLabel(
   slackChannel: ReturnType<typeof resolveSlackChannelContextFromThreadId>,
 ): string {
   if (!slackChannel) {
-    return PRIVATE_CONVERSATION_LABEL;
+    return PRIVATE_THREAD_LABEL;
   }
   return slackChannel.visibility === "private"
-    ? (formatSlackChannelRedactedLabel(slackChannel) ??
-        PRIVATE_CONVERSATION_LABEL)
-    : PRIVATE_CONVERSATION_LABEL;
+    ? (formatSlackChannelRedactedLabel(slackChannel) ?? PRIVATE_THREAD_LABEL)
+    : PRIVATE_THREAD_LABEL;
 }
 
-function surfaceFromThreadId(conversationId: string): ThreadSurface {
+function surfaceFromThreadId(threadId: string): ThreadSurface {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  if (parseSlackThreadId(conversationId)) return "slack";
-  if (conversationId.startsWith("scheduler:")) return "scheduler";
-  if (conversationId.startsWith("api:")) return "api";
+  if (parseSlackThreadId(threadId)) return "slack";
+  if (threadId.startsWith("scheduler:")) return "scheduler";
+  if (threadId.startsWith("api:")) return "api";
   return "internal";
 }
 
 function surfaceFromSource(
   source: ThreadSource | undefined,
-  conversationId: string,
+  threadId: string,
 ): ThreadSurface {
   if (
     source === "slack" ||
@@ -83,7 +82,7 @@ function surfaceFromSource(
     // Dashboard Conversations share the product api surface label.
     return source === "web" ? "api" : source;
   }
-  return surfaceFromThreadId(conversationId);
+  return surfaceFromThreadId(threadId);
 }
 
 function locationUrlFromThread(args: {
@@ -167,18 +166,18 @@ function titleFromThread(args: {
 }
 
 function channelNameFromThread(
-  conversation: ThreadProjectionSource,
+  thread: ThreadProjectionSource,
   canViewPrivateContent: boolean,
   visibility?: SlackChannelVisibility,
 ): string | undefined {
-  const effectiveChannelName = conversation.channelName;
+  const effectiveChannelName = thread.channelName;
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(conversation.conversationId);
+  const slackThread = parseSlackThreadId(thread.conversationId);
   if (!effectiveChannelName && !slackThread) {
     return undefined;
   }
   const slackChannel = resolveSlackChannelContextFromThreadId({
-    slackThreadId: conversation.conversationId,
+    slackThreadId: thread.conversationId,
     channelName: effectiveChannelName,
     ...(visibility ? { visibility } : undefined),
   });
@@ -189,12 +188,12 @@ function channelNameFromThread(
 }
 
 function channelNameRedactedFromThread(
-  conversation: ThreadProjectionSource,
+  thread: ThreadProjectionSource,
   canViewPrivateContent: boolean,
 ): boolean {
-  const effectiveChannelName = conversation.channelName;
+  const effectiveChannelName = thread.channelName;
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(conversation.conversationId);
+  const slackThread = parseSlackThreadId(thread.conversationId);
   if (!effectiveChannelName && !slackThread) {
     return false;
   }

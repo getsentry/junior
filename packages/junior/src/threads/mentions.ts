@@ -51,15 +51,15 @@ function withMentions<T extends object>(
 export async function attachThreadMentions(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   content: { events: ThreadReportEvent[]; summary?: string },
 ): Promise<{
   events: ThreadReportEvent[];
   summaryMentions: ActorIdentity[];
 }> {
-  const tenantId = (
-    await loadThreadSlackTenantIds(executor, [conversationId])
-  ).get(conversationId);
+  const tenantId = (await loadThreadSlackTenantIds(executor, [threadId])).get(
+    threadId,
+  );
   const sources: MentionSource[] = content.events.map((event) => ({
     tenantId,
     texts: eventMentionTexts(event.data),

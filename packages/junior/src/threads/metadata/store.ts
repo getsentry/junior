@@ -20,7 +20,7 @@ export type ThreadMetadata = {
 /** Read the Conversation metadata of one Conversation. */
 export async function readThreadMetadata(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadMetadata | undefined> {
   const [row] = await db
     .select({
@@ -29,7 +29,7 @@ export async function readThreadMetadata(
       title: juniorThreads.title,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   if (!row) return undefined;
   return {

@@ -12,18 +12,18 @@ import { readThreadAccessFromSql } from "./access";
 export async function renameThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: { title: string },
 ): Promise<{ title: string }> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  if (!access.get(conversationId)?.isParticipant) {
+  if (!access.get(threadId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  const title = await setThreadTitle(app.sql, conversationId, body.title);
+  const title = await setThreadTitle(app.sql, threadId, body.title);
   if (!title) throwApiError(404, "Conversation not found.");
   return { title };
 }

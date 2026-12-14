@@ -75,14 +75,14 @@ export function threadAggregateColumns(sources?: {
 }) {
   const metrics = sources?.metrics ?? juniorThreads;
   const roots = sources?.roots ?? juniorThreads;
-  const conversationCount = sources
+  const threadCount = sources
     ? sql`COUNT(DISTINCT ${roots.conversationId})`
     : sql`COUNT(*)`;
   return {
-    active: sql<number>`${conversationCount} FILTER (
+    active: sql<number>`${threadCount} FILTER (
       WHERE ${threadIsActiveSql(roots)}
     )::integer`,
-    conversations: sql<number>`${conversationCount}::integer`,
+    conversations: sql<number>`${threadCount}::integer`,
     cachedInputTokens: sql<
       number | null
     >`SUM(${usageTokenValue(metrics, "cachedInputTokens")})::double precision`,
@@ -91,7 +91,7 @@ export function threadAggregateColumns(sources?: {
     >`SUM(${usageTokenValue(metrics, "cacheCreationTokens")})::double precision`,
     costUsd: sql<number | null>`SUM(${costValue(metrics)})::double precision`,
     durationMs: sql<number>`COALESCE(SUM(${metrics.durationMs}), 0)::double precision`,
-    failed: sql<number>`${conversationCount} FILTER (
+    failed: sql<number>`${threadCount} FILTER (
       WHERE ${roots.status} = 'failed'
     )::integer`,
     inputTokens: sql<

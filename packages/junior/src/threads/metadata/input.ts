@@ -38,7 +38,7 @@ async function readReportEventsThrough(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   throughSeq: number,
 ): Promise<ThreadReportEvent[]> {
   const pages: ThreadReportEvent[][] = [];
@@ -48,7 +48,7 @@ async function readReportEventsThrough(
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId,
+      conversationId: threadId,
       limit: EVENT_PAGE_SIZE,
     });
     pages.unshift(page.events);
@@ -71,19 +71,19 @@ export async function threadMetadataInputFromSql(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   throughSeq: number,
 ): Promise<ThreadMetadataInput> {
   const db = app.sql.db();
-  const conversation = await createSqlStore(app.sql, app.state).get({
-    conversationId,
+  const thread = await createSqlStore(app.sql, app.state).get({
+    conversationId: threadId,
   });
-  if (!conversation) {
-    throw new Error(`Conversation ${conversationId} is unavailable`);
+  if (!thread) {
+    throw new Error(`Conversation ${threadId} is unavailable`);
   }
   const [events, annotations, codeChanges] = await Promise.all([
-    readReportEventsThrough(app, conversationId, throughSeq),
-    listThreadAnnotations(db, conversationId),
+    readReportEventsThrough(app, threadId, throughSeq),
+    listThreadAnnotations(db, threadId),
     db
       .select({
         closedAt: juniorCodeChanges.closedAt,
@@ -99,20 +99,18 @@ export async function threadMetadataInputFromSql(
         juniorCodeRepositories,
         eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
       )
-      .where(
-        arrayContains(juniorCodeChanges.conversationIds, [conversationId]),
-      ),
+      .where(arrayContains(juniorCodeChanges.conversationIds, [threadId])),
   ]);
-  const location = conversation.location;
+  const location = thread.location;
   return {
-    ...(conversation.title ? { title: conversation.title } : undefined),
-    visibility: conversation.visibility ?? "private",
+    ...(thread.title ? { title: thread.title } : undefined),
+    visibility: thread.visibility ?? "private",
     ...(location
       ? {
           location: {
             provider: location.provider,
-            ...(conversation.channelName
-              ? { channelName: conversation.channelName }
+            ...(thread.channelName
+              ? { channelName: thread.channelName }
               : undefined),
           },
         }

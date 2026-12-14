@@ -18,12 +18,9 @@ export function notSpaceRoot(): SQL {
 }
 
 /** Match Conversations of a kind that lists show. See `UNLISTED_KINDS`. */
-export function listedKind(conversation: { kind: AnyPgColumn }): SQL {
+export function listedKind(thread: { kind: AnyPgColumn }): SQL {
   // A writer of an older deploy can leave kind null, which `not in` drops.
-  return or(
-    isNull(conversation.kind),
-    notInArray(conversation.kind, [...UNLISTED_KINDS]),
-  )!;
+  return or(isNull(thread.kind), notInArray(thread.kind, [...UNLISTED_KINDS]))!;
 }
 
 /**

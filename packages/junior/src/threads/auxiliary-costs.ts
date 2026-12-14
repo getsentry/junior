@@ -79,8 +79,8 @@ const AUXILIARY_COST_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Change the version when the set of counted events changes. An entry that an
 // older reader wrote can cover events that it did not count.
-function auxiliaryCostCacheKey(conversationId: string): string {
-  return `conversation-auxiliary-costs:v2:${conversationId}`;
+function auxiliaryCostCacheKey(threadId: string): string {
+  return `conversation-auxiliary-costs:v2:${threadId}`;
 }
 
 function operationKey(operation: OperationSums): string {
@@ -235,11 +235,7 @@ export async function readThreadAuxiliaryCostsFromSql(
   if (isEmptySubtreeScope(scope)) return new Map();
 
   const watermarks = await readSubtreeEventWatermarks(db, scope);
-  const operationsByConversation = await readOperationsByThread(
-    app,
-    db,
-    watermarks,
-  );
+  const operationsByThread = await readOperationsByThread(app, db, watermarks);
   const membersByScope = new Map<string, string[]>();
   for (const { scopeConversationId, conversationId } of watermarks) {
     const members = membersByScope.get(scopeConversationId) ?? [];
@@ -252,13 +248,13 @@ export async function readThreadAuxiliaryCostsFromSql(
     let childAgentCostUsd = 0;
     for (const member of members) {
       if (member === scopeConversationId) continue;
-      for (const operation of operationsByConversation.get(member) ?? []) {
+      for (const operation of operationsByThread.get(member) ?? []) {
         childAgentCostUsd = addCostUsd(childAgentCostUsd, operation.costUsd);
       }
     }
     const operations = [
       ...mergeOperations(
-        members.flatMap((member) => operationsByConversation.get(member) ?? []),
+        members.flatMap((member) => operationsByThread.get(member) ?? []),
       ).values(),
     ].sort(
       (left, right) =>

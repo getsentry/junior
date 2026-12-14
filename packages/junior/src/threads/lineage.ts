@@ -21,7 +21,7 @@ export interface ThreadLineageEntry {
  */
 export async function readThreadLineage(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadLineageEntry[]> {
   // The path stops the walk at the first repeated id, so a bad parent link
   // cannot loop forever.
@@ -29,7 +29,7 @@ export async function readThreadLineage(
     with recursive lineage(conversation_id, parent_conversation_id, depth, path) as (
       select selected.conversation_id, selected.parent_conversation_id, 0, array[selected.conversation_id]
       from junior_conversations selected
-      where selected.conversation_id = ${conversationId}
+      where selected.conversation_id = ${threadId}
       union all
       select parent.conversation_id, parent.parent_conversation_id, lineage.depth + 1, lineage.path || parent.conversation_id
       from junior_conversations parent

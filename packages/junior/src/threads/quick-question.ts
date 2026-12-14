@@ -23,26 +23,26 @@ function quickQuestionInstructions(quote: string): string {
 export async function startQuickQuestion(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
-  sourceConversationId: string,
+  sourceThreadId: string,
   body: StartQuickQuestionBody,
 ): Promise<{ threadId: string }> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [sourceConversationId],
+    [sourceThreadId],
     viewer,
   );
-  if (!access.get(sourceConversationId)?.canViewPrivateContent) {
+  if (!access.get(sourceThreadId)?.canViewPrivateContent) {
     throwApiError(403, "You do not have access to this conversation.");
   }
   try {
     const { conversationId } = await forkThreadAtReply(app, {
-      sourceConversationId,
+      sourceConversationId: sourceThreadId,
       messageId: body.messageId,
       conversationId: createThreadId({
         actorEmail: viewer.email,
         idempotencyKey: JSON.stringify([
           "fork",
-          sourceConversationId,
+          sourceThreadId,
           body.idempotencyKey,
         ]),
       }),

@@ -73,12 +73,12 @@ export function lastMessageAtSql(db: JuniorDatabase): SQL<Date | null> {
  */
 export async function refreshLastMessageAt(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   const db = executor.db();
   // oxlint-disable-next-line junior/touch-conversation-detail -- the caller bumps in the same transaction.
   await db
     .update(juniorThreads)
     .set({ lastMessageAt: lastMessageAtSql(db) })
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
 }

@@ -65,13 +65,13 @@ export async function deliverAgentUpdate(
     watches: readonly MatchedWatch[];
   },
 ): Promise<void> {
-  const conversation = await app.stores.conversations.get({
+  const thread = await app.stores.conversations.get({
     conversationId: args.conversationId,
   });
   const agentResult = renderAgentResult({
     conversationId: args.conversationId,
     source: "watch",
-    title: conversation?.title ?? undefined,
+    title: thread?.title ?? undefined,
     update: args.update,
   });
   const event: EventNotification = {
@@ -94,7 +94,7 @@ export async function deliverAgentUpdate(
       Number(isQuietEvent(left.watch, left.eventType)) -
       Number(isQuietEvent(right.watch, right.eventType)),
   );
-  const turnConversations = new Set<string>();
+  const turnThreads = new Set<string>();
   const errors: unknown[] = [];
   /* oxlint-disable no-await-in-loop -- Deliver to Watches in order; each takes its own lock. */
   for (const { eventType, watch } of ordered) {
@@ -118,7 +118,7 @@ export async function deliverAgentUpdate(
             return false;
           }
           if (isQuietEvent(current, eventType)) {
-            if (!turnConversations.has(current.conversationId)) {
+            if (!turnThreads.has(current.conversationId)) {
               await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
@@ -144,7 +144,7 @@ export async function deliverAgentUpdate(
             state: args.state ?? app.state,
           });
           if (result.status === "held") return false;
-          turnConversations.add(current.conversationId);
+          turnThreads.add(current.conversationId);
           return result.status === "appended";
         },
       });

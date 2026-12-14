@@ -1,4 +1,4 @@
-import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
+import { THREAD_VERSION_HEADER } from "@sentry/junior/api/schema";
 import {
   openThreadInApp,
   requestedThreadIds,
@@ -83,7 +83,7 @@ test("refreshes idle reads only when their version moves", async ({
         });
       }
       await route.fulfill({
-        headers: { [CONVERSATION_VERSION_HEADER]: versions.conversation },
+        headers: { [THREAD_VERSION_HEADER]: versions.conversation },
         json: report,
       });
     },
@@ -232,7 +232,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
           }
         }
         await route.fulfill({
-          headers: { [CONVERSATION_VERSION_HEADER]: token },
+          headers: { [THREAD_VERSION_HEADER]: token },
           json: report,
         });
       },
@@ -325,7 +325,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
       (url) => url.pathname === detailPath,
       async (route) => {
         await route.fulfill({
-          headers: { [CONVERSATION_VERSION_HEADER]: token },
+          headers: { [THREAD_VERSION_HEADER]: token },
           json: withRequestedMailbox(route, await mockThreadDetail(route)),
         });
       },

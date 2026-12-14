@@ -12,8 +12,8 @@ export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   turnId?: string;
 }
 
-function authorizationKey(conversationId: string, actorId: string): string {
-  return `${WEB_AUTHORIZATION_PREFIX}:${conversationId}:${actorId}`;
+function authorizationKey(threadId: string, actorId: string): string {
+  return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}`;
 }
 
 /** Build authorization delivery for one web turn. */

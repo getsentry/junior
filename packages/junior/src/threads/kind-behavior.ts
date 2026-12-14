@@ -311,10 +311,10 @@ export type ListedThreadKind = Exclude<
  * Return whether a Conversation can be forked at one of its replies, such as
  * for a Quick question: only a root. A child agent's replies go to its parent.
  */
-export function isForkable(conversation: {
+export function isForkable(thread: {
   parentConversationId?: string | null;
 }): boolean {
-  return !conversation.parentConversationId;
+  return !thread.parentConversationId;
 }
 
 /**
@@ -332,17 +332,17 @@ export function hasThreadMetadata(kind: ThreadKind): boolean {
  * Task never moves.
  */
 export function canMoveToSpace(
-  conversation: Pick<
+  thread: Pick<
     Thread,
     "kind" | "parentConversationId" | "rootConversationId" | "spaceId"
   >,
 ): boolean {
-  if (conversation.kind !== "thread") return false;
-  if (isTopLevel(conversation)) return conversation.spaceId === undefined;
+  if (thread.kind !== "thread") return false;
+  if (isTopLevel(thread)) return thread.spaceId === undefined;
   // A Space root's child is a direct child of a root that has a Space.
   return (
-    conversation.spaceId !== undefined &&
-    conversation.parentConversationId === conversation.rootConversationId
+    thread.spaceId !== undefined &&
+    thread.parentConversationId === thread.rootConversationId
   );
 }
 
@@ -352,12 +352,12 @@ export function canMoveToSpace(
  * Quick question stays as it is, and a child is in the Space of its tree.
  */
 export function canBecomeSpaceRoot(
-  conversation: Pick<Thread, "kind" | "parentConversationId" | "spaceId">,
+  thread: Pick<Thread, "kind" | "parentConversationId" | "spaceId">,
 ): boolean {
   return (
-    conversation.kind === "thread" &&
-    isTopLevel(conversation) &&
-    conversation.spaceId === undefined
+    thread.kind === "thread" &&
+    isTopLevel(thread) &&
+    thread.spaceId === undefined
   );
 }
 
@@ -366,9 +366,9 @@ export function canBecomeSpaceRoot(
  * parent. A root takes the visibility of its Destination or Space.
  */
 export function copiesRootVisibility(
-  conversation: Pick<Thread, "parentConversationId">,
+  thread: Pick<Thread, "parentConversationId">,
 ): boolean {
-  return !isTopLevel(conversation);
+  return !isTopLevel(thread);
 }
 
 /**
@@ -377,9 +377,9 @@ export function copiesRootVisibility(
  * Conversations are in its tree.
  */
 export function isSpaceRootThread(
-  conversation: Pick<Thread, "parentConversationId" | "spaceId">,
+  thread: Pick<Thread, "parentConversationId" | "spaceId">,
 ): boolean {
-  return isTopLevel(conversation) && conversation.spaceId !== undefined;
+  return isTopLevel(thread) && thread.spaceId !== undefined;
 }
 
 /**
@@ -400,19 +400,19 @@ export function keepsStoredParent(
  */
 export function deliversToLocation(
   behavior: Pick<TurnBehavior, "delivery" | "gated">,
-  conversation: Pick<Thread, "parentConversationId"> | undefined,
+  thread: Pick<Thread, "parentConversationId"> | undefined,
 ): boolean {
   return (
     behavior.delivery === "location" ||
-    (!behavior.gated && conversation !== undefined && isTopLevel(conversation))
+    (!behavior.gated && thread !== undefined && isTopLevel(thread))
   );
 }
 
 /** Return whether a Conversation has no parent. */
 export function isTopLevel(
-  conversation: Pick<Thread, "parentConversationId">,
+  thread: Pick<Thread, "parentConversationId">,
 ): boolean {
-  return !conversation.parentConversationId;
+  return !thread.parentConversationId;
 }
 
 /**
@@ -438,9 +438,9 @@ export function kindAllowsParent(
 
 /** Return whether a Conversation is a child Thread: a `thread` with a parent. */
 export function isThread(
-  conversation: Pick<Thread, "kind" | "parentConversationId">,
+  thread: Pick<Thread, "kind" | "parentConversationId">,
 ): boolean {
-  return conversation.kind === "thread" && !isTopLevel(conversation);
+  return thread.kind === "thread" && !isTopLevel(thread);
 }
 
 /**
@@ -449,9 +449,9 @@ export function isThread(
  */
 export function watcherStartedThread(
   target: { parentConversationId?: string },
-  watcherConversationId: string,
+  watcherThreadId: string,
 ): boolean {
-  return target.parentConversationId === watcherConversationId;
+  return target.parentConversationId === watcherThreadId;
 }
 
 /** Return whether a person sent input from this Source. */

@@ -40,7 +40,7 @@ function toMatch(match: ThreadSearchResult): PluginThreadMatch {
  */
 export function createPluginThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   plugin: string,
   related: {
     embedder: PluginEmbedder;
@@ -55,7 +55,7 @@ export function createPluginThreads(
           ...related,
           query: input.query,
           ...(input.repository ? { repository: input.repository } : undefined),
-          requesterConversationId: conversationId,
+          requesterConversationId: threadId,
         });
         return conversations;
       } catch (error) {
@@ -92,7 +92,7 @@ export function createPluginThreads(
       };
       const find = async (filters: Partial<ThreadSearch>) =>
         await searchThreads(app, app.sql.db(), {
-          requesterConversationId: conversationId,
+          requesterConversationId: threadId,
           search: { ...search, ...filters },
         });
       // Working Conversations first, so newer idle ones cannot push them
