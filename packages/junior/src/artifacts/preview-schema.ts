@@ -2,17 +2,18 @@
 import * as z from "zod";
 
 /**
- * The state of an artifact's dev preview. `starting`: its dev server runs
- * but does not answer yet. `stopped`: its dev server or sandbox stopped.
+ * The state of an artifact's dev preview. `starting`: its dev server or a
+ * reopen in a new sandbox starts. `stopped`: its dev server or sandbox
+ * stopped. `unavailable`: the reopen failed, so only the agent can open it.
  */
 export const artifactPreviewStatusSchema = z.object({
-  status: z.enum(["running", "starting", "stopped"]),
+  status: z.enum(["running", "starting", "stopped", "unavailable"]),
 });
 
 /**
  * The result of a start. `starting`: poll the status until it runs.
- * `unavailable`: only the agent can open it again, such as when its
- * sandbox is gone.
+ * `unavailable`: only the agent can open it, as on an install without
+ * artifact tools.
  */
 export const artifactPreviewStartSchema = z.object({
   status: z.enum(["running", "starting", "unavailable"]),

@@ -11,6 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import {
+  ARTIFACT_PREVIEW_REOPEN_STATUSES,
   ARTIFACT_PUBLISH_STATUSES,
   type ArtifactManifest,
 } from "@/artifacts/types";
@@ -103,6 +104,15 @@ export const juniorArtifactPreviews = pgTable(
     /** The checkout of the dev server, so a viewer can start it again. */
     checkoutPath: text("checkout_path"),
     updatedAt: timestamptz("updated_at").notNull(),
+    /**
+     * A viewer's reopen of the preview in a new sandbox, after its own is
+     * gone. A new id for each one, so a late job of an old one does nothing.
+     */
+    reopenId: text("reopen_id"),
+    reopenStatus: text("reopen_status", {
+      enum: ARTIFACT_PREVIEW_REOPEN_STATUSES,
+    }),
+    reopenUpdatedAt: timestamptz("reopen_updated_at"),
   },
   (table) => [
     foreignKey({
@@ -122,6 +132,10 @@ export const juniorArtifactPreviews = pgTable(
     check(
       "junior_artifact_previews_upstream_url_check",
       sql`${table.upstreamUrl} ~ '^https://'`,
+    ),
+    check(
+      "junior_artifact_previews_reopen_status_check",
+      sql`${table.reopenStatus} in ('queued', 'running', 'failed') and (${table.reopenId} is null) = (${table.reopenStatus} is null) and (${table.reopenUpdatedAt} is null) = (${table.reopenStatus} is null)`,
     ),
   ],
 );

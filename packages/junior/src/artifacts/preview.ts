@@ -57,14 +57,17 @@ type PreviewApp = Pick<
   "config" | "sandboxProvider" | "sql" | "state"
 >;
 
-type VisiblePreview = {
-  checkoutPath: string | null;
-  conversationId: string;
-  sandboxId: string;
-  slug: string;
-  updatedAt: Date;
-  upstreamUrl: string;
-};
+type VisiblePreview = Pick<
+  typeof juniorArtifactPreviews.$inferSelect,
+  | "checkoutPath"
+  | "conversationId"
+  | "reopenStatus"
+  | "reopenUpdatedAt"
+  | "sandboxId"
+  | "slug"
+  | "updatedAt"
+  | "upstreamUrl"
+>;
 
 // A viewer keeps the sandbox running this long after their last request.
 const KEEP_RUNNING_MS = 10 * 60_000;
@@ -99,6 +102,8 @@ export async function readVisibleArtifactPreview(
     .select({
       checkoutPath: juniorArtifactPreviews.checkoutPath,
       conversationId: juniorArtifactPreviews.conversationId,
+      reopenStatus: juniorArtifactPreviews.reopenStatus,
+      reopenUpdatedAt: juniorArtifactPreviews.reopenUpdatedAt,
       sandboxId: juniorArtifactPreviews.sandboxId,
       slug: juniorArtifactPreviews.slug,
       updatedAt: juniorArtifactPreviews.updatedAt,

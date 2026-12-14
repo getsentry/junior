@@ -1,0 +1,131 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ba7bb15f-2cd4-4c0f-8de3-281a34500edd",
+  "prevIds": ["990a7a57-b92d-4ee2-aaad-23b4ffbf9423"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_artifact_previews",
+        "reopen_id"
+      ],
+      "writes": [
+        "s|col|public.junior_artifact_previews.reopen_id",
+        "n|col|public.junior_artifact_previews.reopen_id",
+        "e|col|public.junior_artifact_previews.reopen_id"
+      ],
+      "reads": ["n|tbl|public.junior_artifact_previews", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_artifact_previews",
+        "reopen_status"
+      ],
+      "writes": [
+        "s|col|public.junior_artifact_previews.reopen_status",
+        "n|col|public.junior_artifact_previews.reopen_status",
+        "e|col|public.junior_artifact_previews.reopen_status"
+      ],
+      "reads": ["n|tbl|public.junior_artifact_previews", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_artifact_previews",
+        "reopen_updated_at"
+      ],
+      "writes": [
+        "s|col|public.junior_artifact_previews.reopen_updated_at",
+        "n|col|public.junior_artifact_previews.reopen_updated_at",
+        "e|col|public.junior_artifact_previews.reopen_updated_at"
+      ],
+      "reads": ["n|tbl|public.junior_artifact_previews", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_artifact_previews"],
+      "writes": [
+        "s|ck|public.junior_artifact_previews.junior_artifact_previews_reopen_status_check",
+        "n|ck|public.junior_artifact_previews.junior_artifact_previews_reopen_status_check",
+        "e|ck|public.junior_artifact_previews.junior_artifact_previews_reopen_status_check",
+        "n|con|public.junior_artifact_previews.junior_artifact_previews_reopen_status_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_artifact_previews",
+        "n|sch|public",
+        "n|col|public.junior_artifact_previews.reopen_status",
+        "n|col|public.junior_artifact_previews.reopen_id",
+        "n|col|public.junior_artifact_previews.reopen_updated_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "reopen_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "reopen_status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "reopen_updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "junior_artifact_previews_reopen_status_check",
+        "value": "\"reopen_status\" in ('queued', 'running', 'failed') and (\"reopen_id\" is null) = (\"reopen_status\" is null) and (\"reopen_updated_at\" is null) = (\"reopen_status\" is null)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

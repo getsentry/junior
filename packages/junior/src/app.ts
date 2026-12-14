@@ -57,7 +57,6 @@ import {
   JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
-  JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
 } from "@/deployment";
 import {
   consumeThreadQueueMessage,
@@ -88,7 +87,6 @@ import {
 } from "@/chat/plugins/task-runner";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
-import { createVercelArtifactPublishJobCallback } from "@/artifacts/publish-job";
 import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
@@ -109,14 +107,10 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ThreadWorkCallbackOptions } from "@/chat/app/thread-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import {
-  createArtifactOpenRoute,
-  handleArtifactSignIn,
-} from "@/artifacts/sign-in";
+import { createArtifactOpenRoute } from "@/artifacts/sign-in";
+import { artifactHostRoute, mountArtifactJobRoutes } from "@/artifacts/routes";
 import { parseArtifactHost } from "@/artifacts/session";
-import { serveArtifactPreview } from "@/artifacts/preview";
 import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
-import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -758,29 +752,13 @@ async function mountApp({
   // Artifact hosts are whole hostnames, so they are answered here, ahead of
   // every other route, and never reach the API or the dashboard.
   if (artifactsDomain && artifactsBaseUrl) {
-    const dashboardOrigin = new URL(artifactsBaseUrl).origin;
-    app.use("*", async function artifactHost(c, next) {
-      const host = parseArtifactHost(new URL(c.req.url).host, artifactsDomain);
-      if (!host) return await next();
-      const signIn = await handleArtifactSignIn(context, c.req.raw);
-      if (signIn) return signIn;
-      return host.dev
-        ? await serveArtifactPreview({
-            app: context,
-            dashboardOrigin,
-            request: c.req.raw,
-            slug: host.slug,
-          })
-        : await serveArtifact({
-            cdnCache: !host.version,
-            dashboardOrigin,
-            readManifest: () =>
-              readHostManifest(context, { ...host, request: c.req.raw }),
-            request: c.req.raw,
-            slug: host.slug,
-            storage: context.attachmentStorage,
-          });
-    });
+    app.use(
+      "*",
+      artifactHostRoute(context, {
+        artifactsDomain,
+        dashboardOrigin: new URL(artifactsBaseUrl).origin,
+      }),
+    );
   }
 
   app.use("*", async function sandboxEgress(c, next) {
@@ -912,9 +890,7 @@ async function mountApp({
     });
     return pluginTaskPOST(c.req.raw);
   });
-  app.post(JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE, (c) =>
-    createVercelArtifactPublishJobCallback(context)(c.req.raw),
-  );
+  mountArtifactJobRoutes(app, context);
   let workspaceSnapshotJobPOST:
     | ReturnType<typeof createVercelWorkspaceSnapshotJobCallback>
     | undefined;

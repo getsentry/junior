@@ -15,6 +15,8 @@ export const JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE =
   "/api/internal/workspace/snapshots";
 export const JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE =
   "/api/internal/artifacts/publishes";
+export const JUNIOR_ARTIFACT_PREVIEW_REOPEN_CALLBACK_ROUTE =
+  "/api/internal/artifacts/preview-reopens";
 export const JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE = "/api/internal/cache/warmups";
 export const JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE =
   "/api/internal/context/compactions";

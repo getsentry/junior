@@ -3,6 +3,8 @@
  * for openArtifactPreview and createArtifact.
  */
 import { eq } from "drizzle-orm";
+import type { AppContext } from "@/app/context-types";
+import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import {
@@ -20,6 +22,8 @@ import {
   type ArtifactToolArgs,
 } from "./tool-support";
 
+type ServerApp = Pick<AppContext, "config">;
+
 const START_TIMEOUT_MS = 90_000;
 const POLL_INTERVAL_MS = 1_000;
 
@@ -27,6 +31,41 @@ const POLL_INTERVAL_MS = 1_000;
 export interface PreviewToolArgs extends ArtifactToolArgs {
   activeSandboxId(): Promise<string>;
   createPreview(port: number): Promise<string>;
+}
+
+/**
+ * Start the dev server in `cwd` and wait until it answers. Returns the
+ * sandbox's public URL of its port. Throws the server's output when it does
+ * not start.
+ */
+export async function serveDevServer(
+  app: ServerApp,
+  sandbox: {
+    createPreview(port: number): Promise<string>;
+    workspace: SandboxWorkspace;
+  },
+  server: { cwd: string; domain: string; sandboxId: string; slug: string },
+): Promise<string> {
+  const { workspace } = sandbox;
+  await startPreviewServer(app, workspace, server);
+  const deadline = Date.now() + START_TIMEOUT_MS;
+  let poll: PreviewServerPoll = "starting";
+  while (poll === "starting" && Date.now() < deadline) {
+    // Each poll waits for the one before it.
+    // oxlint-disable-next-line no-await-in-loop
+    poll = await pollPreviewServer(app, workspace, server);
+    if (poll === "starting") {
+      // oxlint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
+  }
+  if (poll !== "answers") {
+    throw new ToolInputError(
+      `The dev server did not start. Fix the error in its output, then call openArtifactPreview.\n${await previewServerLog(workspace)}`,
+      { reason: "artifact_preview_not_started" },
+    );
+  }
+  return await sandbox.createPreview(DEV_SERVER_PORT);
 }
 
 /**
@@ -39,30 +78,20 @@ export async function openPreview(
 ) {
   const { workspace } = args;
   const sandboxId = await args.activeSandboxId();
-  const server = { cwd, domain: args.domain, sandboxId, slug };
-  await startPreviewServer(args.app, workspace, server);
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  let poll: PreviewServerPoll = "starting";
-  while (poll === "starting" && Date.now() < deadline) {
-    // Each poll waits for the one before it.
-    // oxlint-disable-next-line no-await-in-loop
-    poll = await pollPreviewServer(args.app, workspace, server);
-    if (poll === "starting") {
-      // oxlint-disable-next-line no-await-in-loop
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-    }
-  }
-  if (poll !== "answers") {
-    throw new ToolInputError(
-      `The dev server did not start. Fix the error in its output, then call openArtifactPreview.\n${await previewServerLog(workspace)}`,
-      { reason: "artifact_preview_not_started" },
-    );
-  }
-
-  const upstreamUrl = await args.createPreview(DEV_SERVER_PORT);
+  const upstreamUrl = await serveDevServer(args.app, args, {
+    cwd,
+    domain: args.domain,
+    sandboxId,
+    slug,
+  });
   const preview = {
     checkoutPath: cwd,
     conversationId: args.conversationId,
+    // This preview replaces a viewer's reopen, so a late job of it does
+    // nothing.
+    reopenId: null,
+    reopenStatus: null,
+    reopenUpdatedAt: null,
     sandboxId,
     updatedAt: new Date(),
     upstreamUrl,

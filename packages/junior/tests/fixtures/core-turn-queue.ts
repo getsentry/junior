@@ -11,6 +11,7 @@ import {
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import {
+  ARTIFACT_PREVIEW_REOPEN_QUEUE_TOPIC,
   ARTIFACT_PUBLISH_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
@@ -21,6 +22,7 @@ import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import {
+  JUNIOR_ARTIFACT_PREVIEW_REOPEN_CALLBACK_ROUTE,
   JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
   JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
@@ -119,6 +121,12 @@ export async function startCoreTurnQueue(
         consumerGroup: "local",
         topic: ARTIFACT_PUBLISH_QUEUE_TOPIC,
         url: new URL(JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "local",
+        topic: ARTIFACT_PREVIEW_REOPEN_QUEUE_TOPIC,
+        url: new URL(JUNIOR_ARTIFACT_PREVIEW_REOPEN_CALLBACK_ROUTE, APP_URL)
+          .href,
       },
       ...(args.cacheWarmups
         ? [

@@ -1,198 +1,48 @@
 import { execFileSync } from "node:child_process";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { artifactFileKey } from "@/artifacts/upload";
-import { readThreadDetail } from "@/threads/detail";
 import {
   juniorArtifactPreviews,
   juniorArtifacts,
   juniorArtifactVersions,
 } from "@/db/schema/artifacts";
 import { juniorUsers } from "@/db/schema/users";
-import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
+import { readThreadDetail } from "@/threads/detail";
+import type { AgentPrompt } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
-import { createEngineFixture } from "../fixtures/engine";
+import {
+  call,
+  catalogCall,
+  CHECKOUT,
+  checkoutScript,
+  createArtifactFixture,
+  createCall,
+  editPage,
+  hostOrigin,
+  identity,
+  lastResult,
+  ORIGIN,
+  REPOSITORY,
+  stopDevServer,
+  THREAD_TS,
+  toolResults,
+  VIEWER,
+} from "../fixtures/artifact-tools";
 import { testViewer } from "../fixtures/user";
 
-// The artifact tools in a real Turn. The Sandbox is a temp directory, its
-// checkout pushes to a bare repository there through `insteadOf`, and
-// `pnpm build:publish` is a package script that writes two files.
+// The artifact tools in a real Turn: create, publish, drafts, and the dev
+// preview, which a viewer starts, reopens, and publishes from.
 
 const testApp = useAppContext();
-
-const THREAD_TS = "1712345.000200";
-const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
-const REPOSITORY = "https://git.example.com/acme/artifacts";
-// The scp form of REPOSITORY, in other case, which still matches it.
-const ORIGIN = "git@git.example.com:Acme/Artifacts.git";
-/** The engine fixture's web viewer. */
-const VIEWER = "alice@example.com";
-
-type Args = Record<string, unknown>;
-
-/** A step that calls a tool, with arguments that can read the request. */
-function call(name: string, args: Args | ((prompt: AgentPrompt) => Args)) {
-  return {
-    text: "",
-    toolCalls: [{ name, arguments: args }],
-  } satisfies AgentStep;
-}
-
-/** A step that calls a catalog tool through `executeTool`. */
-function catalogCall(name: string, args: () => Args): AgentStep {
-  return call("executeTool", () => ({ tool_name: name, arguments: args() }));
-}
-
-/** The value that the newest tool result returned, as JSON. */
-function lastResult(prompt: AgentPrompt): Record<string, unknown> {
-  const content = prompt.messages.at(-1)?.content;
-  const block = Array.isArray(content)
-    ? content.find((part) => part["type"] === "tool_result")
-    : undefined;
-  return JSON.parse(String(block?.["content"]));
-}
-
-/** Tool results that the model read after the first step, in order. */
-function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
-  return prompts.slice(1).flatMap((prompt) => {
-    const content = prompt.messages.at(-1)?.content;
-    if (!Array.isArray(content)) return [];
-    return content.flatMap((block) =>
-      block["type"] === "tool_result" ? [block["content"]] : [],
-    );
-  });
-}
-
-// A dev server that answers only with the preview's secret, like
-// junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
-// It also needs the dashboard origin that its comment script talks to.
-const DEV_SERVER = [
-  "const http = require('node:http');",
-  "http.createServer((req, res) => {",
-  "  const ok = req.headers['x-junior-preview-secret'] === process.env.JUNIOR_PREVIEW_SECRET",
-  "    && process.env.JUNIOR_DASHBOARD_ORIGIN === 'https://junior.example.com';",
-  "  res.statusCode = ok ? 200 : 403;",
-  "  res.end(process.env.JUNIOR_PREVIEW_HOST);",
-  "}).listen(5173, '127.0.0.1');",
-  "setTimeout(() => process.exit(0), 30000).unref();",
-].join("\n");
-
-// `pnpm new <slug> --title ... --owner ...`, like junior-artifacts'.
-const NEW_SCRIPT = [
-  "const fs = require('node:fs');",
-  "const [slug, ...rest] = process.argv.slice(2);",
-  "const flag = (name) => rest[rest.indexOf(`--${name}`) + 1];",
-  "fs.mkdirSync(`artifacts/${slug}`, { recursive: true });",
-  "fs.writeFileSync(`artifacts/${slug}/index.html`, `<title>${flag('title')}</title>`);",
-  "fs.writeFileSync(`artifacts/${slug}/owner.txt`, flag('owner'));",
-].join("\n");
-
-/**
- * A clone of the artifacts repository on main. Origin is a bare repository
- * in the Sandbox, and the package scripts stand in for junior-artifacts'.
- * `pnpm check:publish` fails while the checkout has a FAIL file.
- */
-function checkoutScript(
-  origin = ORIGIN,
-  bare = "/vercel/sandbox/origin.git",
-): string {
-  const build =
-    "mkdir -p dist/assets && cp artifacts/*/index.html dist/ && echo 'run()' > dist/assets/index-1a2b.js";
-  return [
-    "set -e",
-    `git init -q --bare -b main ${bare}`,
-    `git init -q -b main ${CHECKOUT}`,
-    `cd ${CHECKOUT}`,
-    "git config user.email ada@example.com && git config user.name Ada",
-    "cat > package.json <<'JSON'",
-    JSON.stringify({
-      private: true,
-      scripts: {
-        "build:publish": build,
-        "check:publish": "echo checking && test ! -e FAIL",
-        "dev:preview": "node dev-server.cjs",
-        new: "node new.cjs",
-      },
-    }),
-    "JSON",
-    "cat > dev-server.cjs <<'JS'",
-    DEV_SERVER,
-    "JS",
-    "cat > new.cjs <<'JS'",
-    NEW_SCRIPT,
-    "JS",
-    "printf 'dist\\nnode_modules\\n' > .gitignore",
-    "pnpm install --silent",
-    "git add -A && git commit -qm framework",
-    `git remote add origin ${origin}`,
-    // A variable, so the sandbox path in the config key maps too.
-    `bare=${bare}`,
-    `git config "url.$bare.insteadOf" ${origin}`,
-    "git push -q origin main",
-    "git remote set-head origin main",
-  ].join("\n");
-}
-
-/** A bash step that changes the artifact's page without committing. */
-function editPage(slug: () => string, title: string) {
-  return call("bash", () => ({
-    command: `cd ${CHECKOUT} && echo '<title>${title}</title>' > artifacts/${slug()}/index.html`,
-  }));
-}
-
-/** A bash step that stops the dev server that a tool started. */
-const stopDevServer = call("bash", () => ({
-  command: 'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
-}));
-
-// Like the GitHub plugin, a plugin gives the git identity to commands run
-// for the Actor. A fresh clone has none of its own.
-const identity = defineJuniorPlugin({
-  manifest: {
-    name: "identity",
-    displayName: "Identity",
-    description: "Git identity for commands",
-  },
-  hooks: {
-    commandEnv({ env }) {
-      for (const role of ["AUTHOR", "COMMITTER"]) {
-        env.set(`GIT_${role}_NAME`, "Hook Bot");
-        env.set(`GIT_${role}_EMAIL`, "hook@example.com");
-      }
-    },
-  },
-});
-
-const createCall = catalogCall("createArtifact", () => ({
-  name: "Ingest latency!",
-  title: "Ingest latency",
-  description: "How long ingest takes.",
-  path: CHECKOUT,
-}));
 
 describe("artifact tools", { timeout: 60_000 }, () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  async function createFixture(
-    plugins?: Parameters<typeof createEngineFixture>[0]["plugins"],
-  ) {
-    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
-    vi.stubEnv("JUNIOR_ARTIFACTS_REPOSITORY", REPOSITORY);
-    return await createEngineFixture({
-      engine: "core",
-      ...(plugins ? { plugins } : undefined),
-    });
-  }
-
   it("creates, publishes, and unpublishes an artifact", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     let created = "";
     const slug = () => created;
     // Another person changes the framework on main between the publishes.
@@ -328,7 +178,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("lets a person in the Thread pick the published version, and only the owner unpublish", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     let created = "";
     fixture.model.reply(
       call("bash", () => ({ command: checkoutScript() })),
@@ -424,7 +274,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("starts a dev preview of the checkout, and a viewer starts it again", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     let created = "";
     fixture.model.reply(
       call("bash", () => ({ command: checkoutScript() })),
@@ -510,8 +360,117 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     await fixture.drain();
   });
 
+  it("reopens a dev preview whose sandbox is gone in a sandbox of its own, as the viewer", async () => {
+    const { bare, remove } = await hostOrigin();
+    try {
+      const fixture = await createArtifactFixture([identity]);
+      let created = "";
+      fixture.model.reply(
+        call("bash", () => ({ command: checkoutScript(REPOSITORY, bare) })),
+        createCall,
+        call("bash", (prompt) => {
+          created = String(lastResult(prompt)["slug"]);
+          return { command: "true" };
+        }),
+        editPage(() => created, "Draft one"),
+        catalogCall("openArtifactPreview", () => ({
+          slug: created,
+          path: CHECKOUT,
+        })),
+        stopDevServer,
+        "Done.",
+      );
+      await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
+      await fixture.drain();
+
+      // The Thread's sandbox is gone, as after its retention ends.
+      await testApp()
+        .sql.db()
+        .update(juniorArtifactPreviews)
+        .set({ sandboxId: "gone-sandbox" })
+        .where(eq(juniorArtifactPreviews.slug, created));
+      await fixture.webJoin(fixture.conversationId(THREAD_TS));
+      const base = `/api/artifacts/${created}/preview`;
+      const status = async () =>
+        await (await fixture.dashboardRequest(VIEWER, base)).json();
+      const start = async () =>
+        await (
+          await fixture.dashboardRequest(VIEWER, `${base}/start`, {
+            method: "POST",
+          })
+        ).json();
+      expect(await status()).toEqual({ status: "stopped" });
+      const sandboxes = fixture.sandbox.created();
+      expect(await start()).toEqual({ status: "starting" });
+      // A second click while the reopen is queued queues no other one.
+      expect(await start()).toEqual({ status: "starting" });
+      expect(await status()).toEqual({ status: "starting" });
+      await fixture.drain();
+      await expect
+        .poll(status, { timeout: 15_000 })
+        .toEqual({ status: "running" });
+
+      expect(fixture.sandbox.created()).toBe(sandboxes + 1);
+      const [preview] = await testApp()
+        .sql.db()
+        .select()
+        .from(juniorArtifactPreviews)
+        .where(eq(juniorArtifactPreviews.slug, created));
+      // The reopen's own clone, where its job checks the artifact out.
+      const reopened = "/vercel/sandbox/junior-artifacts";
+      expect(preview).toEqual(
+        expect.objectContaining({
+          checkoutPath: reopened,
+          reopenId: null,
+          reopenStatus: null,
+          reopenUpdatedAt: null,
+          sandboxId: expect.not.stringMatching(/^gone-sandbox$/),
+        }),
+      );
+      // The new sandbox serves the Turn's draft.
+      expect(
+        String(
+          await fixture.sandbox.readFile(
+            `${reopened}/artifacts/${created}/index.html`,
+          ),
+        ).trim(),
+      ).toBe("<title>Draft one</title>");
+      // Stop it, so the next test can start its own on the same port.
+      const pid = Number(
+        String(await fixture.sandbox.readFile("/tmp/jr/artifact-preview.pid")),
+      );
+      process.kill(-pid);
+    } finally {
+      await remove();
+    }
+  });
+
+  it("shows the dev server's output when it does not start", async () => {
+    const fixture = await createArtifactFixture();
+    let created = "";
+    fixture.model.reply(
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: `rm ${CHECKOUT}/dev-server.cjs` };
+      }),
+      catalogCall("openArtifactPreview", () => ({
+        slug: created,
+        path: CHECKOUT,
+      })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[3])).toContain("The dev server did not start.");
+    expect(String(results[3])).toContain("dev-server.cjs");
+  });
+
   it("works in a shallow clone of main, and commits as the plugin's git identity", async () => {
-    const fixture = await createFixture([identity]);
+    const fixture = await createArtifactFixture([identity]);
     const fresh = "/vercel/sandbox/fresh";
     let created = "";
     // Push the page, then change main, so the preview must merge main.
@@ -578,7 +537,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("saves a Turn's unpublished changes as a draft, which another checkout opens until a publish", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     let created = "";
     const slug = () => created;
     const origin = "/vercel/sandbox/origin.git";
@@ -709,20 +668,9 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("publishes the draft from the dev preview in a sandbox of its own, as the person who clicks", async () => {
-    // Each sandbox is its own directory, so origin is on the host, where
-    // the publish's fresh clone finds it through the global git config.
-    const hostDir = await fs.mkdtemp(
-      path.join(os.tmpdir(), "artifacts-origin-"),
-    );
-    const bare = path.join(hostDir, "origin.git");
-    const gitConfig = path.join(hostDir, "gitconfig");
-    await fs.writeFile(
-      gitConfig,
-      `[url "${bare}"]\n\tinsteadOf = ${REPOSITORY}\n`,
-    );
-    vi.stubEnv("GIT_CONFIG_GLOBAL", gitConfig);
+    const { bare, remove } = await hostOrigin();
     try {
-      const fixture = await createFixture([identity]);
+      const fixture = await createArtifactFixture([identity]);
       let created = "";
       fixture.model.reply(
         call("bash", () => ({ command: checkoutScript(REPOSITORY, bare) })),
@@ -824,36 +772,12 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       ).toBe("<title>Draft two</title>");
       expect(git("for-each-ref", "refs/drafts")).toBe("");
     } finally {
-      await fs.rm(hostDir, { force: true, recursive: true });
+      await remove();
     }
   });
 
-  it("shows the dev server's output when it does not start", async () => {
-    const fixture = await createFixture();
-    let created = "";
-    fixture.model.reply(
-      call("bash", () => ({ command: checkoutScript() })),
-      createCall,
-      call("bash", (prompt) => {
-        created = String(lastResult(prompt)["slug"]);
-        return { command: `rm ${CHECKOUT}/dev-server.cjs` };
-      }),
-      catalogCall("openArtifactPreview", () => ({
-        slug: created,
-        path: CHECKOUT,
-      })),
-      "Done.",
-    );
-    await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
-    await fixture.drain();
-
-    const results = toolResults(fixture.model.agentPrompts());
-    expect(String(results[3])).toContain("The dev server did not start.");
-    expect(String(results[3])).toContain("dev-server.cjs");
-  });
-
   it("stops a publish whose checks fail, before it pushes", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     let created = "";
     fixture.model.reply(
       call("bash", () => ({ command: checkoutScript() })),
@@ -889,7 +813,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("refuses a checkout of another repository", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     fixture.model.reply(
       call("bash", () => ({
         command: checkoutScript(
@@ -911,7 +835,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("refuses a commit older than the published one", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     let created = "";
     // Publish a second commit, then move the branch back to the first.
     const rollBack = () =>
@@ -972,7 +896,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   });
 
   it("lets only the owner unpublish", async () => {
-    const fixture = await createFixture();
+    const fixture = await createArtifactFixture();
     // An imported artifact, whose owner nobody verified.
     await testApp()
       .sql.db()

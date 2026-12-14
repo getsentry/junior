@@ -4,6 +4,7 @@
  */
 import { eq } from "drizzle-orm";
 import * as z from "zod";
+import type { AppContext } from "@/app/context-types";
 import { throwApiError } from "@/api/http";
 import {
   defineOperation,
@@ -14,6 +15,10 @@ import {
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { previewSandboxRuns, readVisibleArtifactPreview } from "./preview";
+import {
+  artifactPreviewReopenState,
+  requestArtifactPreviewReopen,
+} from "./preview-reopen";
 import {
   artifactPreviewStartSchema,
   artifactPreviewStatusSchema,
@@ -54,7 +59,17 @@ export const getArtifactPreviewOperation = defineOperation({
   ): Promise<z.output<typeof artifactPreviewStatusSchema>> => {
     const preview = await requirePreview(app.sql, slug, viewer.id);
     // Check before the session, which would start a stopped sandbox.
-    if (!(await previewSandboxRuns(app, preview))) return { status: "stopped" };
+    if (!(await previewSandboxRuns(app, preview))) {
+      const reopen = artifactPreviewReopenState(preview);
+      return {
+        status:
+          reopen === "in_progress"
+            ? "starting"
+            : reopen === "failed"
+              ? "unavailable"
+              : "stopped",
+      };
+    }
     const session = await app.sandboxProvider.getSession({
       name: preview.sandboxId,
     });
@@ -67,13 +82,27 @@ export const getArtifactPreviewOperation = defineOperation({
   api: { method: "GET", path: "/api/artifacts/:slug/preview" },
 });
 
+// Resume a preview's sandbox, or return undefined when it is gone.
+async function resumeSandbox(
+  app: Pick<AppContext, "sandboxProvider">,
+  name: string,
+) {
+  try {
+    return await app.sandboxProvider.getSession({ name });
+  } catch (error) {
+    if (app.sandboxProvider.errors.isMissing(error)) return undefined;
+    throw error;
+  }
+}
+
 /**
- * Start an artifact's dev preview again in its Thread's sandbox, with no
- * Turn. It returns before the dev server answers.
+ * Start an artifact's dev preview again with no Turn: in its sandbox, or in
+ * a new one when that is gone. It returns before the dev server answers.
  */
 export const startArtifactPreviewOperation = defineOperation({
   name: "startArtifactPreview",
-  description: "Start an artifact's dev preview again in its Thread's sandbox.",
+  description:
+    "Start an artifact's dev preview again, in a new sandbox when its own is gone.",
   input: paramsSchema,
   output: artifactPreviewStartSchema,
   annotations: writeAnnotations,
@@ -84,18 +113,19 @@ export const startArtifactPreviewOperation = defineOperation({
   ): Promise<z.output<typeof artifactPreviewStartSchema>> => {
     const preview = await requirePreview(app.sql, slug, viewer.id);
     const config = artifactToolConfig(app);
-    // A preview from before the checkout was stored cannot start here.
-    if (!config || !preview.checkoutPath) return { status: "unavailable" };
-    let session;
-    try {
-      session = await app.sandboxProvider.getSession({
-        name: preview.sandboxId,
-      });
-    } catch (error) {
-      if (app.sandboxProvider.errors.isMissing(error)) {
-        return { status: "unavailable" };
-      }
-      throw error;
+    if (!config) return { status: "unavailable" };
+    const session = preview.checkoutPath
+      ? await resumeSandbox(app, preview.sandboxId)
+      : undefined;
+    // The sandbox or its checkout is gone, so a job opens the preview again
+    // in a new sandbox.
+    if (
+      !session ||
+      !preview.checkoutPath ||
+      !(await checkoutExists(session, preview.checkoutPath))
+    ) {
+      await requestArtifactPreviewReopen(app, { slug, userId: viewer.id });
+      return { status: "starting" };
     }
     const server = {
       cwd: preview.checkoutPath,
@@ -103,9 +133,6 @@ export const startArtifactPreviewOperation = defineOperation({
       sandboxId: preview.sandboxId,
       slug,
     };
-    if (!(await checkoutExists(session, server.cwd))) {
-      return { status: "unavailable" };
-    }
     // Another viewer may have started it already.
     const running =
       (await pollPreviewServer(app, session, server)) === "answers";

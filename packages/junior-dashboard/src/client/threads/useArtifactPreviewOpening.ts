@@ -11,7 +11,8 @@ import { useAppendThreadMessage } from "./queries";
 export type ArtifactPreviewOpening = "opening" | "running" | "failed";
 
 const POLL_INTERVAL_MS = 2_000;
-// A dev server that runs answers within a minute or so.
+// A dev server answers within a minute or so, and a reopen in a new
+// sandbox takes about 15 s.
 const START_TIMEOUT_MS = 90_000;
 // Junior clones the artifact again, installs it, and starts it in a Turn.
 const REOPEN_TIMEOUT_MS = 5 * 60_000;
@@ -27,8 +28,9 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Bring a dev preview up: start its dev server again when it stopped, and
- * ask Junior in the Thread when only a Turn can open it.
+ * Bring a dev preview up: start its dev server again when it stopped, or
+ * reopen it in a new sandbox when its own is gone. Ask Junior in the Thread
+ * only when the reopen failed.
  */
 async function openPreview(args: {
   askJunior(): Promise<void>;
@@ -39,18 +41,21 @@ async function openPreview(args: {
   const read = async () =>
     (await fetchDashboardJson(artifactPreviewStatusSchema, path, args.signal))
       .status;
-  const first = await read();
-  if (first === "running") return "running";
   let deadline = Date.now() + START_TIMEOUT_MS;
   let askedJunior = false;
-  if (first === "stopped") {
+  const askJunior = async () => {
+    if (askedJunior) return;
+    askedJunior = true;
+    await args.askJunior();
+    deadline = Date.now() + REOPEN_TIMEOUT_MS;
+  };
+  const first = await read();
+  if (first === "running") return "running";
+  // A reopen that failed before gets one more try.
+  if (first === "stopped" || first === "unavailable") {
     const started = await post(artifactPreviewStartSchema, `${path}/start`, {});
     if (started.status === "running") return "running";
-    if (started.status === "unavailable") {
-      await args.askJunior();
-      askedJunior = true;
-      deadline = Date.now() + REOPEN_TIMEOUT_MS;
-    }
+    if (started.status === "unavailable") await askJunior();
   }
   while (Date.now() < deadline) {
     // Each read waits for the one before it.
@@ -59,6 +64,8 @@ async function openPreview(args: {
     // oxlint-disable-next-line no-await-in-loop
     const status = await read();
     if (status === "running") return "running";
+    // oxlint-disable-next-line no-await-in-loop
+    if (status === "unavailable") await askJunior();
     // A started server that stopped exited. Junior's preview is not up yet.
     if (status === "stopped" && !askedJunior) return "failed";
   }

@@ -182,20 +182,17 @@ test("Details lists the artifacts, and a row opens the dev preview", async ({
 });
 
 /**
- * Serve a stopped preview's status, and start it as `start` says.
+ * Serve a stopped preview's status, and answer each start with `starting`.
  * Returns the routes' state, which a spec moves between steps.
  */
-async function routePreviewStatus(
-  page: Page,
-  start: "starting" | "unavailable",
-) {
+async function routePreviewStatus(page: Page) {
   const state = { status: "stopped", starts: 0 };
   await page.route("**/api/artifacts/*/preview", async (route) => {
     await route.fulfill({ json: { status: state.status } });
   });
   await page.route("**/api/artifacts/*/preview/start", async (route) => {
     state.starts += 1;
-    await route.fulfill({ json: { status: start } });
+    await route.fulfill({ json: { status: "starting" } });
   });
   return state;
 }
@@ -217,7 +214,7 @@ test("a stopped dev preview starts again when it opens", async ({
   page,
   dashboard,
 }) => {
-  const state = await routePreviewStatus(page, "starting");
+  const state = await routePreviewStatus(page);
   const panel = await openStoppedPreview(page, dashboard.baseURL);
   await expect.poll(() => state.starts).toBe(1);
   state.status = "running";
@@ -232,7 +229,7 @@ test("a dev preview that exits while it starts offers Try again", async ({
   page,
   dashboard,
 }) => {
-  const state = await routePreviewStatus(page, "starting");
+  const state = await routePreviewStatus(page);
   const panel = await openStoppedPreview(page, dashboard.baseURL);
   await expect.poll(() => state.starts).toBe(1);
   // Still stopped after the start: its dev server exited.
@@ -243,24 +240,36 @@ test("a dev preview that exits while it starts offers Try again", async ({
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
 });
 
-test("a dev preview that only Junior can open asks Junior", async ({
+test("a dev preview whose reopen fails asks Junior", async ({
   page,
   dashboard,
 }) => {
-  const state = await routePreviewStatus(page, "unavailable");
-  const send = page.waitForRequest(
-    (request) =>
+  const state = await routePreviewStatus(page);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (
       request.method() === "POST" &&
-      request.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
-  );
+      request.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`)
+    ) {
+      sent.push(String(request.postDataJSON()?.message));
+    }
+  });
   const panel = await openStoppedPreview(page, dashboard.baseURL);
-  const body: { message?: string } = (await send).postDataJSON();
-  expect(body.message).toBe(
-    "Open the dev preview of artifact ingest-latency-a1b2 again.",
-  );
+  await expect.poll(() => state.starts).toBe(1);
+  // The reopen in a new sandbox runs, so nobody asks Junior yet.
+  state.status = "starting";
+  await page.clock.runFor(2_000);
+  await expect(panel.getByText("Getting it ready to edit")).toBeVisible();
+  expect(sent).toEqual([]);
+  state.status = "unavailable";
+  await page.clock.runFor(2_000);
+  await expect
+    .poll(() => sent)
+    .toEqual(["Open the dev preview of artifact ingest-latency-a1b2 again."]);
   // Junior's Turn has not opened it yet, so the panel keeps waiting.
   await page.clock.runFor(2_000);
   await expect(panel.getByText("Getting it ready to edit")).toBeVisible();
+  expect(sent).toHaveLength(1);
   state.status = "running";
   await page.clock.runFor(2_000);
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
