@@ -5,7 +5,7 @@
  */
 import { githubGuardianContext } from "./guardian-context.js";
 import { githubAccountLinks } from "./account-links.js";
-import { GITHUB_BRANCH_PREFIX_ENV, branchPrefix } from "./branch-prefix.js";
+import { GITHUB_BRANCH_SUFFIX_ENV, branchSuffix } from "./branch-names.js";
 import {
   GITHUB_CONFLICT_RESUME,
   GITHUB_INBOX_SUBJECTS,
@@ -694,7 +694,7 @@ export function githubPlugin(
         ctx.env.set("GIT_COMMITTER_EMAIL", botEmail);
         setGitHooksPathEnv(ctx.env, gitHooksPath(ctx.juniorRoot));
         if (ctx.threadId) {
-          ctx.env.set(GITHUB_BRANCH_PREFIX_ENV, branchPrefix(ctx.threadId));
+          ctx.env.set(GITHUB_BRANCH_SUFFIX_ENV, branchSuffix(ctx.threadId));
         }
         let currentUser;
         if (ctx.actor) {

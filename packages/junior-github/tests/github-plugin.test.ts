@@ -20,7 +20,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { branchPrefix } from "../src/branch-prefix";
+import { branchSuffix } from "../src/branch-names";
 import { githubPlugin } from "../src/index";
 import {
   gitHooksPath,
@@ -4801,7 +4801,7 @@ via **Pat Requester**.
     );
   });
 
-  it("sets the branch prefix of the Thread that runs the command", async () => {
+  it("sets the branch suffix of the Thread that runs the command", async () => {
     process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
     process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
     const before = beforeToolContext({ userId: "U039RR91S" });
@@ -4811,10 +4811,10 @@ via **Pat Requester**.
       threadId: "slack:C1:1.0",
     } as never);
 
-    expect(before.env["GITHUB_BRANCH_PREFIX"]).toBe(
-      branchPrefix("slack:C1:1.0"),
+    expect(before.env["GITHUB_BRANCH_SUFFIX"]).toBe(
+      branchSuffix("slack:C1:1.0"),
     );
-    expect(before.env["GITHUB_BRANCH_PREFIX"]).toMatch(/^jr\/[0-9a-f]{10}\/$/);
+    expect(before.env["GITHUB_BRANCH_SUFFIX"]).toMatch(/^-[0-9a-f]{6}$/);
   });
 
   it.each([

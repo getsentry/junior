@@ -1,6 +1,6 @@
 /**
  * What the GitHub plugin tells Guardian about a call: for a shell command,
- * the branch prefixes of this work, the agent's open pull requests in this
+ * the branch ids of this work, the agent's open pull requests in this
  * work with their work branches, and the audience of each repository in the
  * Workspace or in them. A GitHub call on one of those pull requests gets its
  * own-work line, and any other call gets the open pull requests of this work.
@@ -11,12 +11,12 @@ import type {
 } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
 import * as z from "zod";
-import { GITHUB_BRANCH_PREFIX_ENV, branchPrefix } from "./branch-prefix.js";
+import { GITHUB_BRANCH_SUFFIX_ENV, branchSuffix } from "./branch-names.js";
 import { repositoryAudience } from "./repository-audience.js";
 import { githubApi, parseRepo, repoPath } from "./tool-support/github-api.js";
 
 const MAX_PULL_REQUESTS = 10;
-const MAX_BRANCH_PREFIXES = 10;
+const MAX_BRANCH_IDS = 10;
 const MAX_REPOSITORIES = 10;
 const READ_CONCURRENCY = 4;
 // A branch of an open pull request rarely changes.
@@ -66,16 +66,16 @@ function repository(name: string) {
 }
 
 /**
- * The line that names this work's branch prefixes. The first Thread is the
- * one that makes the call, so its prefix is the one in the Sandbox env.
+ * The line that names this work's branches. The first Thread is the one that
+ * makes the call, so its suffix is the one in the Sandbox env.
  */
-function branchPrefixLine(conversationIds: string[]): string | undefined {
+function branchLine(conversationIds: string[]): string | undefined {
   const [current] = conversationIds;
   if (!current) return undefined;
-  const prefixes = conversationIds
-    .slice(0, MAX_BRANCH_PREFIXES)
-    .map(branchPrefix);
-  return `Every branch under ${prefixes.join(", ")} is a work branch of this work. $${GITHUB_BRANCH_PREFIX_ENV} holds ${branchPrefix(current)}. The runtime refuses a push under these prefixes from any other work.`;
+  const names = conversationIds
+    .slice(0, MAX_BRANCH_IDS)
+    .map((id) => `jr/<topic>${branchSuffix(id)}`);
+  return `Every branch named ${names.join(" or ")} is a work branch of this work. $${GITHUB_BRANCH_SUFFIX_ENV} holds ${branchSuffix(current)}. The runtime refuses a push to such a branch from any other work.`;
 }
 
 /** The own-work line of one open pull request of this work. */
@@ -167,6 +167,6 @@ export async function githubGuardianContext(
         `Repository ${repo.ref} has audience ${await repositoryAudience(ctx, repo)}.`,
     ),
   ]);
-  const prefixLine = branchPrefixLine(conversationIds);
-  return [...(prefixLine ? [prefixLine] : []), ...pullLines, ...repoLines];
+  const ownBranches = branchLine(conversationIds);
+  return [...(ownBranches ? [ownBranches] : []), ...pullLines, ...repoLines];
 }

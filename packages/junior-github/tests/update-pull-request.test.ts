@@ -1,6 +1,6 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { branchPrefix } from "../src/branch-prefix";
+import { branchSuffix } from "../src/branch-names";
 import { githubGuardianContext } from "../src/guardian-context";
 import { createGitHubUpdatePullRequestTool } from "../src/tools/update-pull-request";
 import { readGitHubDraftChoice } from "../src/pull-request-requesters/draft-choices";
@@ -642,7 +642,7 @@ describe("GitHub call context", () => {
     );
   });
 
-  it("names this work's branch prefixes for a shell command", async () => {
+  it("names this work's branches for a shell command", async () => {
     const context = await githubGuardianContext(
       { tool: "bash", input: { command: "git push -u origin HEAD" } },
       {
@@ -652,7 +652,7 @@ describe("GitHub call context", () => {
       },
     );
     expect(context).toEqual([
-      `Every branch under ${branchPrefix("conversation-1")}, ${branchPrefix("conversation-2")} is a work branch of this work. $GITHUB_BRANCH_PREFIX holds ${branchPrefix("conversation-1")}. The runtime refuses a push under these prefixes from any other work.`,
+      `Every branch named jr/<topic>${branchSuffix("conversation-1")} or jr/<topic>${branchSuffix("conversation-2")} is a work branch of this work. $GITHUB_BRANCH_SUFFIX holds ${branchSuffix("conversation-1")}. The runtime refuses a push to such a branch from any other work.`,
     ]);
   });
 

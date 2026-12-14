@@ -1,10 +1,10 @@
 /**
  * Git push policy for GitHub smart HTTP.
  *
- * Junior pushes as the App, no matter who asked. It never changes the
- * default branch or a ref outside `refs/heads/`, and a branch under one
- * Conversation's prefix takes pushes only from that Conversation's work.
- * Other protected branches rely on GitHub rulesets.
+ * Junior pushes as the App. It never changes the default branch or a ref
+ * outside `refs/heads/`, and a `jr/` branch that ends in a Conversation's id
+ * takes pushes only from that Conversation's work. GitHub rulesets guard
+ * other protected branches.
  */
 import {
   EgressPolicyDenied,
@@ -13,7 +13,7 @@ import {
   type PluginGitPush,
   type PluginGitPushUnreadableReason,
 } from "@sentry/junior-plugin-api";
-import { branchPrefixId, refBranchPrefixId } from "./branch-prefix.js";
+import { branchId, refBranchId } from "./branch-names.js";
 import type { GitHubRepository } from "./credential-support.js";
 import { loadDefaultBranch } from "./default-branch.js";
 import type { GitHubInstallationEnv } from "./webhooks/installation-requests.js";
@@ -38,8 +38,8 @@ function deny(
 
 /**
  * Refuse a Git push that changes the default branch, a ref outside
- * `refs/heads/`, or a branch under the prefix of a Conversation outside the
- * work. Returns the audit attributes for an allowed push.
+ * `refs/heads/`, or a `jr/` branch that ends in the id of a Conversation
+ * outside the work. Returns the audit attributes for an allowed push.
  */
 export async function assertGitHubPushAllowed(input: {
   cache: PluginCache;
@@ -64,17 +64,15 @@ export async function assertGitHubPushAllowed(input: {
       { auditAttributes: { "app.github.refs": refs } },
     );
   }
-  const prefixed = refs.filter((ref) => refBranchPrefixId(ref) !== undefined);
-  if (prefixed.length > 0) {
-    const own = new Set(
-      (input.threadIds ? await input.threadIds() : []).map(branchPrefixId),
+  const owned = refs.filter((ref) => refBranchId(ref) !== undefined);
+  if (owned.length > 0) {
+    const ids = new Set(
+      (input.threadIds ? await input.threadIds() : []).map(branchId),
     );
-    const foreign = prefixed.filter(
-      (ref) => !own.has(refBranchPrefixId(ref) ?? ""),
-    );
+    const foreign = owned.filter((ref) => !ids.has(refBranchId(ref) ?? ""));
     if (foreign.length > 0) {
       deny(
-        `The runtime refused ${foreign.join(", ")}: each is under the branch prefix of another Conversation's work. Push to a branch under $GITHUB_BRANCH_PREFIX.`,
+        `The runtime refused ${foreign.join(", ")}: each ends in the id of another Conversation's work. Name the branch jr/<topic>$GITHUB_BRANCH_SUFFIX.`,
         { auditAttributes: { "app.github.refs": refs } },
       );
     }

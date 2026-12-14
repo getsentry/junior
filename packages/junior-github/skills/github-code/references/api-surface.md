@@ -30,7 +30,7 @@ If the user omits `owner/repo`, use `github.repo` from `<configuration>`. Then p
 | Branch / status         | `git -C DIR branch --show-current` / `git -C DIR status --short --branch`                       |
 | Log / diff vs base      | `git -C DIR log origin/BASE..HEAD --oneline` / `git -C DIR diff origin/BASE...HEAD`             |
 | Default branch          | `gh repo view owner/repo --json defaultBranchRef --jq .defaultBranchRef.name`                   |
-| Create branch           | `git -C DIR checkout -b "${GITHUB_BRANCH_PREFIX}TOPIC"`                                         |
+| Create branch           | `git -C DIR checkout -b "jr/TOPIC${GITHUB_BRANCH_SUFFIX}"`                                      |
 | Commit                  | `git -C DIR add -A && git -C DIR commit -m "message"`                                           |
 | Push                    | `git -C DIR push -u origin BRANCH`                                                              |
 | Workflow dispatch       | `gh workflow run WORKFLOW --repo owner/repo --ref REF [-f key=value]`                           |
