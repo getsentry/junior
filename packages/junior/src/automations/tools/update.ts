@@ -23,6 +23,7 @@ import {
   automationDeliveryTarget,
   automationDestinationParam,
   resolveToolDestination,
+  storedAutomationDeliveryTarget,
 } from "@/automations/tool-destination";
 import {
   automationSkillToolSchema,
@@ -358,17 +359,30 @@ export function createUpdateAutomationTool(
     source: AUTOMATIONS_TOOL_SOURCE,
     approvalMode: "review",
     // A move gets the same delivery target as a new Automation. Other
-    // updates keep the facts of a tool with no `guardian`.
-    guardian: async (input) =>
-      input.destination
-        ? {
-            target: await automationDeliveryTarget(
-              app,
-              context,
-              input.destination,
-            ),
-          }
-        : undefined,
+    // updates deliver where the stored Automation does. One that the caller
+    // cannot reach gets no facts, and the call itself fails.
+    guardian: async (input) => {
+      if (input.destination) {
+        return {
+          target: await automationDeliveryTarget(
+            app,
+            context,
+            input.destination,
+          ),
+        };
+      }
+      const current = await requireToolCaller(context)
+        .then((caller) =>
+          requireToolAutomation(app, caller, input.automation_id),
+        )
+        .catch((error: unknown) => {
+          if (error instanceof ToolInputError) return undefined;
+          throw error;
+        });
+      return current
+        ? { target: await storedAutomationDeliveryTarget(app, current.task) }
+        : undefined;
+    },
     annotations: {
       destructiveHint: true,
       idempotentHint: true,

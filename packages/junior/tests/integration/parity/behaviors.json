@@ -11033,7 +11033,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2396,
+        "line": 2418,
         "name": "manages automations from dashboard Conversations",
         "path": "main-only"
       },
@@ -11425,7 +11425,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1956,
+        "line": 1978,
         "name": "claims due runs idempotently",
         "path": "engine-neutral",
         "note": "Claim is a SQL write before any dispatch."
@@ -11511,7 +11511,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1995,
+        "line": 2017,
         "name": "searches the requester's tasks and the active conversation",
         "path": "main-only"
       },
@@ -11575,7 +11575,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1938,
+        "line": 1960,
         "name": "removes deleted tasks from scheduler listings",
         "path": "main-only"
       },
@@ -11625,14 +11625,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2082,
+        "line": 2104,
         "name": "moves a creator-owned task to the current conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2234,
+        "line": 2256,
         "name": "rejects unauthorized and cross-workspace moves, and moves during a run",
         "path": "main-only"
       },
@@ -12313,7 +12313,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2585,
+        "line": 2607,
         "name": "rejects automation writes from a Turn that no person started",
         "path": "main-only"
       }
