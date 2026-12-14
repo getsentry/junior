@@ -69,6 +69,20 @@ function simpleCommands(command: string): string[] {
       index++;
       continue;
     }
+    // A comment is model text, not commands.
+    if (char === "#" && (current === "" || /\s$/.test(current))) {
+      const end = command.indexOf("\n", index);
+      if (end === -1) break;
+      index = end - 1;
+      continue;
+    }
+    // `${VAR/a/b}` and `${VAR:-x}` hold data, not commands.
+    if (char === "$" && command[index + 1] === "{") {
+      const end = command.indexOf("}", index);
+      current += "$";
+      index = end === -1 ? command.length : end;
+      continue;
+    }
     if (char === "$" && command[index + 1] === "(") {
       commands.push(current);
       current = "";
@@ -77,12 +91,12 @@ function simpleCommands(command: string): string[] {
     }
     // A heredoc body is data, such as a file with secrets, not commands.
     // Stop at the end of the line that opens it.
-    if (
-      char === "<" &&
-      command[index + 1] === "<" &&
-      command[index + 2] !== "<"
-    ) {
-      heredoc = true;
+    if (char === "<" && command[index + 1] === "<") {
+      const hereString = command[index + 2] === "<";
+      heredoc ||= !hereString;
+      current += hereString ? "<<<" : "<<";
+      index += hereString ? 2 : 1;
+      continue;
     }
     if (char === "\n" && heredoc) {
       break;

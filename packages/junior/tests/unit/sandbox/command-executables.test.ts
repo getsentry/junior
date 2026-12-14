@@ -13,7 +13,9 @@ describe("commandExecutables", () => {
     ["for f in *.ts; do wc -l $f; done", ["wc"]],
     ["git status; git diff", ["git"]],
     ["cat <<EOF | python3\nabc123token\nEOF\nls", ["cat", "python3"]],
-    ["grep x <<< abc123token", ["grep"]],
+    ["grep x <<< abc123token\nls", ["grep", "ls"]],
+    ["ls # then; abc123token\npwd", ["ls", "pwd"]],
+    ["echo ${X/abc/abc123token} | wc", ["echo", "wc"]],
     ["", []],
   ])("names the programs in %j", (command, expected) => {
     expect(commandExecutables(command)).toEqual(expected);
