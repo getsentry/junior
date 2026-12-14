@@ -203,13 +203,13 @@ function formatReply(reply: LocalAgentReply): string {
 
 /** Create a fresh local conversation id for one CLI process invocation. */
 function newRunThreadId(): string {
-  const conversationId = normalizeLocalThreadId({
+  const threadId = normalizeLocalThreadId({
     alias: `run-${randomUUID()}`,
   });
-  if (!conversationId) {
+  if (!threadId) {
     throw new Error("Invalid local conversation name");
   }
-  return conversationId;
+  return threadId;
 }
 
 function localDevServerUrl(): string {
@@ -233,16 +233,16 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   const { createLocalThreadWork } = await import("@/chat/local/thread-work");
   const { processThreadWork } = await import("@/chat/task-execution/worker");
   let agentRunner: ReturnType<typeof createAgentRunner> | undefined;
-  const localConversationWork = createLocalThreadWork(async (message) => {
+  const localThreadWork = createLocalThreadWork(async (message) => {
     if (!agentRunner) {
       throw new Error("Local agent runner is not ready");
     }
     const runTurn = createThreadTurnWorker(app, agentRunner, undefined, {
-      queue: localConversationWork.queue,
+      queue: localThreadWork.queue,
     });
     await processThreadWork(app, message, {
       state: app.state,
-      queue: localConversationWork.queue,
+      queue: localThreadWork.queue,
       // The local queue carries only child Conversation work.
       run: async (context) => {
         await resumeForPersonInput(
@@ -263,12 +263,12 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
       agents === "children_and_parent"
         ? undefined
         : bindMessageAgent(app, request, {
-            queue: localConversationWork.queue,
+            queue: localThreadWork.queue,
           }),
     bindSpawnAgent: (request) =>
       bindSpawnAgent(app, request, {
         maxAgentDepth: app.config.bot.maxAgentDepth,
-        queue: localConversationWork.queue,
+        queue: localThreadWork.queue,
       }),
   });
   const oauthCallback = await startLocalOAuthCallbackServer(app);
@@ -303,7 +303,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   return {
     close: async () => {
       try {
-        await localConversationWork.drain();
+        await localThreadWork.drain();
       } finally {
         await oauthCallback.close();
       }

@@ -346,7 +346,7 @@ async function turnEnded(
  */
 export async function runNextStep(
   ctx: EndContext & Pick<EngineContext, "owner">,
-  conversationId: string,
+  threadId: string,
   bounds: WakeBounds,
   options: AdvanceTurnOptions,
 ): Promise<Pass> {
@@ -355,10 +355,10 @@ export async function runNextStep(
   const { deadlineAtMs } = bounds;
   await placeInputs(
     { executor, queue, queueSecret, tracer, reportTurnEnded },
-    conversationId,
+    threadId,
     options.placement,
   );
-  const open = await findOpenTurn({ executor }, conversationId);
+  const open = await findOpenTurn({ executor }, threadId);
   if (!open) {
     return "idle";
   }
@@ -468,7 +468,7 @@ export async function runNextStep(
       // The step reported the error. A new wake retries the queued Turn now,
       // and not when the visibility timeout of this wake ends.
       if (released === "queued") {
-        await publishWake(ctx, conversationId, {
+        await publishWake(ctx, threadId, {
           idempotencyKey: `retry:${claim.turnId}:${claim.leaseEpoch}`,
         });
         return "yielded";
@@ -478,7 +478,7 @@ export async function runNextStep(
       if (released === "cancelled") {
         await publishEndedTurns(
           { executor, queue, queueSecret, tracer, reportTurnEnded },
-          conversationId,
+          threadId,
         );
       }
     } catch (releaseError) {

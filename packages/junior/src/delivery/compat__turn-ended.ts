@@ -505,7 +505,7 @@ function compatEndStatus(
 // The `reply` answer events among a Turn's skipped outbox rows.
 async function findAnswerEvents(
   { executor }: Executor,
-  conversationId: string,
+  threadId: string,
   seqs: number[],
 ) {
   if (seqs.length === 0) {
@@ -517,7 +517,7 @@ async function findAnswerEvents(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         inArray(juniorThreadEvents.seq, seqs),
       ),
     );
@@ -532,7 +532,7 @@ async function findAnswerEvents(
  */
 async function compatReplyEvents(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
   replies: CompatReply[],
   botName: string,
@@ -552,7 +552,7 @@ async function compatReplyEvents(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         inArray(
           juniorThreadEvents.idempotencyKey,
           inputMessageIds.map((id) => `message:${id}`),
@@ -567,7 +567,7 @@ async function compatReplyEvents(
   const cards = await mapBounded(replies, (reply) =>
     selectMessageCardRefs(
       { events, executor, state },
-      conversationId,
+      threadId,
       reply.eventSeq,
     ),
   );
@@ -720,7 +720,7 @@ function compat__replyMessageId(turnId: string, eventSeq: number): string {
  */
 export async function compat__loadReplyAgentMessage(
   app: Pick<AppContext, "sql" | "stores">,
-  conversationId: string,
+  threadId: string,
   messageId: string,
 ): Promise<ThreadEvent | undefined> {
   // Nine digits keep the seq within the integer column.
@@ -733,13 +733,13 @@ export async function compat__loadReplyAgentMessage(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.seq, Number(seq)),
         eq(juniorThreadEvents.type, "assistant_message"),
       ),
     );
   const key = row?.idempotencyKey;
   return key?.startsWith(turnEventKeyPrefix(turnId!))
-    ? await app.stores.events.loadByIdempotencyKey(conversationId, key)
+    ? await app.stores.events.loadByIdempotencyKey(threadId, key)
     : undefined;
 }

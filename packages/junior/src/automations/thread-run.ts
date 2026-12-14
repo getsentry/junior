@@ -16,10 +16,10 @@ export interface ThreadAutomationRun {
  */
 export async function readThreadAutomationRun(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadAutomationRun | undefined> {
   const run = await readAutomationExecutionByThreadId(app, {
-    conversationId,
+    conversationId: threadId,
   });
   return run
     ? {
@@ -36,11 +36,8 @@ export async function readThreadAutomationRun(
  */
 export async function readRootAutomationRun(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadAutomationRun | undefined> {
-  const root = await readThreadRoot(app, conversationId);
-  return await readThreadAutomationRun(
-    app,
-    root?.conversationId ?? conversationId,
-  );
+  const root = await readThreadRoot(app, threadId);
+  return await readThreadAutomationRun(app, root?.conversationId ?? threadId);
 }

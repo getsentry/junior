@@ -189,11 +189,11 @@ async function wakeAuthorizedPluginTurn(
     !stored.destination
   )
     return;
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(app, stored.resumeConversationId),
   );
   const pendingAuth = getThreadPendingAuth({
-    conversation,
+    conversation: thread,
     kind: "plugin",
     provider: stored.provider,
     actorId: stored.userId,
@@ -476,12 +476,12 @@ export async function GET(
     );
   }
 
-  const resumeConversationId = stored.resumeConversationId;
-  if (resumeConversationId) {
+  const resumeThreadId = stored.resumeConversationId;
+  if (resumeThreadId) {
     await runBestEffort(
       async () => {
         await recordAuthenticationLinked(app, {
-          conversationId: resumeConversationId,
+          conversationId: resumeThreadId,
           provider,
           actorId: stored.userId,
           providerLabel,
@@ -637,12 +637,12 @@ export async function GET(
     stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`
       : "You can close this tab and return to Slack.";
-  const webConversationId =
+  const webThreadId =
     stored.source?.kind === "web"
       ? (coreTurn?.conversationId ?? stored.resumeConversationId)
       : undefined;
-  const returnUrl = webConversationId
-    ? getDashboardThreadLink(app, webConversationId)
+  const returnUrl = webThreadId
+    ? getDashboardThreadLink(app, webThreadId)
     : webActor
       ? getDashboardSettingsLink(app)
       : undefined;

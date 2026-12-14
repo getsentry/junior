@@ -11,7 +11,7 @@ import { juniorTurns } from "@/db/schema/turns";
  */
 export async function findStoppableTurns(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Turn[]> {
   return await executor
     .db()
@@ -19,7 +19,7 @@ export async function findStoppableTurns(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )

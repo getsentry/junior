@@ -88,7 +88,7 @@ export async function saveAutomationCardResult<
   T extends { id: string; title: string | null; url: string | null },
 >(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   automation: T,
   card: { task: AutomationTask; fallbackTitle: string },
   action: AnnotatedObject["action"],
@@ -112,7 +112,7 @@ export async function saveAutomationCardResult<
     automation,
     objectCards: await saveObjectAnnotations(
       app,
-      conversationId,
+      threadId,
       CORE_ANNOTATION_PLUGIN,
       [annotation],
     ),

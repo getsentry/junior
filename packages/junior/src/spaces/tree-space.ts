@@ -8,8 +8,8 @@ import { subqueries } from "@/db/subqueries";
  * a root stores a Space (`junior_conversations_space_root_check`), so a
  * stored Space marks the root.
  */
-export function isSpaceRoot(conversation: { spaceId: AnyPgColumn }): SQL {
-  return isNotNull(conversation.spaceId);
+export function isSpaceRoot(thread: { spaceId: AnyPgColumn }): SQL {
+  return isNotNull(thread.spaceId);
 }
 
 /**
@@ -18,15 +18,15 @@ export function isSpaceRoot(conversation: { spaceId: AnyPgColumn }): SQL {
  * reads the Space of its root.
  */
 export function rootSpaceIdSql(
-  conversation: PgTable & {
+  thread: PgTable & {
     rootConversationId: AnyPgColumn;
     spaceId: AnyPgColumn;
   },
 ): SQL<string | null> {
   // A single-table select writes its fields without the table name, and an
   // unqualified root id would read the subquery's own row. Name the table.
-  const outerRoot = sql`${sql.identifier(getTableName(conversation))}.${sql.identifier(conversation.rootConversationId.name)}`;
-  return sql<string | null>`coalesce(${conversation.spaceId}, (
+  const outerRoot = sql`${sql.identifier(getTableName(thread))}.${sql.identifier(thread.rootConversationId.name)}`;
+  return sql<string | null>`coalesce(${thread.spaceId}, (
     select space_root.space_id
     from junior_conversations space_root
     where space_root.conversation_id = ${outerRoot}

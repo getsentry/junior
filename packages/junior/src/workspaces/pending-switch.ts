@@ -39,14 +39,14 @@ type PendingSwitchApp = Pick<
   | "state"
 >;
 
-const latestRequestKey = (conversationId: string) =>
-  `junior:workspace_switch_request:v1:${conversationId}`;
+const latestRequestKey = (threadId: string) =>
+  `junior:workspace_switch_request:v1:${threadId}`;
 
 async function latestRequestWatchId(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
-  const value = await app.state.get(latestRequestKey(conversationId));
+  const value = await app.state.get(latestRequestKey(threadId));
   return z.string().safeParse(value).data;
 }
 

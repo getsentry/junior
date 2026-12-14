@@ -46,7 +46,7 @@ export type PlacementDecision =
  */
 export type PlacementRules = {
   decide(
-    conversationId: string,
+    threadId: string,
     inputs: WaitingInput[],
     context: Pick<EngineContext, "executor"> & { nowMs: number },
   ): Promise<{ decisions: Map<string, PlacementDecision> }>;
@@ -56,7 +56,7 @@ export type PlacementRules = {
    * placed ones in writes that the placement's rollback must not leave.
    */
   committed(
-    conversationId: string,
+    threadId: string,
     placement: {
       dropped: Pick<TurnInput, "payload" | "source">[];
       placed: Pick<WaitingInput, "source">[];

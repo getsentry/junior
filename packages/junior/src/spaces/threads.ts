@@ -75,14 +75,14 @@ export interface SpaceMoveTarget {
  */
 export async function setThreadSpace(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   target: SpaceMoveTarget | null,
   fromSpaceId: string | null,
 ): Promise<SpaceMoveRefusal | undefined> {
   const executor = app.sql;
   // A write reads the Conversation under this lock, so no write from before
   // the move puts back its old parent or Destination.
-  return await withThreadMutationLock(executor, conversationId, async () => {
+  return await withThreadMutationLock(executor, threadId, async () => {
     const db = executor.db();
     const [moving] = await db
       .select({
@@ -92,7 +92,7 @@ export async function setThreadSpace(
       .from(juniorThreads)
       .where(
         and(
-          eq(juniorThreads.conversationId, conversationId),
+          eq(juniorThreads.conversationId, threadId),
           eq(juniorThreads.kind, "thread"),
           // A Space's root never moves.
           or(
@@ -138,8 +138,8 @@ export async function setThreadSpace(
       const own = await upsertDestination(
         db,
         destinationUpsertFromDestination({
-          conversationId,
-          destination: ownLocalDestination(conversationId),
+          conversationId: threadId,
+          destination: ownLocalDestination(threadId),
           visibility: "public",
         }),
         Date.now(),
@@ -152,7 +152,7 @@ export async function setThreadSpace(
     await db
       .update(juniorThreads)
       .set({
-        rootConversationId: target?.rootConversationId ?? conversationId,
+        rootConversationId: target?.rootConversationId ?? threadId,
         destinationId: place.destinationId,
         location: place.location,
         detailVersion: nextDetailVersion,
@@ -160,7 +160,7 @@ export async function setThreadSpace(
       .where(
         inArray(
           juniorThreads.conversationId,
-          sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([conversationId])})`,
+          sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([threadId])})`,
         ),
       );
     await db
@@ -175,7 +175,7 @@ export async function setThreadSpace(
           : undefined),
         detailVersion: nextDetailVersion,
       })
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.conversationId, threadId));
     return undefined;
   });
 }

@@ -60,7 +60,7 @@ export async function resolveAssignee(
  */
 export async function activeParticipantUserIds(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   // Participant rows belong to the root, so a child id reads its root's rows.
   const rows = await db
@@ -75,7 +75,7 @@ export async function activeParticipantUserIds(
     )
     .where(
       and(
-        eq(juniorThreads.conversationId, conversationId),
+        eq(juniorThreads.conversationId, threadId),
         isNull(juniorThreadParticipants.leftAt),
       ),
     );

@@ -96,21 +96,16 @@ export function inboxItemOwnerThreadId(): SQL<string | null> {
 
 /** SQL: the Conversation owns the item. */
 export function inboxItemOwnedByThread(
-  conversationId: SQL | AnyColumn | string,
+  threadId: SQL | AnyColumn | string,
 ): SQL {
-  return and(
-    eq(item.ownerKind, "conversation"),
-    eq(item.ownerId, conversationId),
-  )!;
+  return and(eq(item.ownerKind, "conversation"), eq(item.ownerId, threadId))!;
 }
 
 /** SQL: one of these Conversations owns the item. */
-export function inboxItemOwnedByThreads(
-  conversationIds: readonly string[],
-): SQL {
+export function inboxItemOwnedByThreads(threadIds: readonly string[]): SQL {
   return and(
     eq(item.ownerKind, "conversation"),
-    inArray(item.ownerId, [...conversationIds]),
+    inArray(item.ownerId, [...threadIds]),
   )!;
 }
 
