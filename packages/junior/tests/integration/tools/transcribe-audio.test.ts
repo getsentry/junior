@@ -174,9 +174,9 @@ function signedStorage() {
   };
 }
 
-async function recordThread(conversationId: string): Promise<void> {
+async function recordThread(threadId: string): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { channelId: "CAUDIO", platform: "slack", teamId: "TAUDIO" },
     nowMs: 1,
     source: "slack",

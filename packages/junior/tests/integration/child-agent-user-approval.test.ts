@@ -24,7 +24,7 @@ let messageCount = 0;
  * author gets one unless the message sets its own or opts out.
  */
 async function recordRootMessage(
-  conversationId: string,
+  threadId: string,
   message: {
     author?: { isBot?: boolean; userId: string };
     authorIdentityId?: string | undefined;
@@ -62,7 +62,7 @@ async function recordRootMessage(
       ? { trustedAuthor: true }
       : undefined),
   };
-  await testApp().stores.events.append(conversationId, [
+  await testApp().stores.events.append(threadId, [
     {
       idempotencyKey: `message:${messageId}`,
       data: {
@@ -135,15 +135,15 @@ describe("user approval for child agents", () => {
     const { conversationStore, fixture } =
       await prepareSlackParentThread(testApp());
     try {
-      const localConversationId = "local:test:cli-root";
+      const localThreadId = "local:test:cli-root";
       await conversationStore.recordActivity({
-        conversationId: localConversationId,
-        destination: { platform: "local", conversationId: localConversationId },
+        conversationId: localThreadId,
+        destination: { platform: "local", conversationId: localThreadId },
         nowMs: 1_000,
         source: "local",
       });
       // The local runner stores the system Identity on the CLI message.
-      await recordRootMessage(localConversationId, {
+      await recordRootMessage(localThreadId, {
         author: { userId: "local-cli" },
         authorIdentityId: SYSTEM_IDENTITY_ID,
         role: "user",
@@ -153,7 +153,7 @@ describe("user approval for child agents", () => {
       await expect(
         readRootThread(testApp(), {
           actor: localActor,
-          conversationId: localConversationId,
+          conversationId: localThreadId,
         }),
       ).resolves.toMatchObject({
         messages: [{ author: "user", text: "Delete preview-42." }],
@@ -162,7 +162,7 @@ describe("user approval for child agents", () => {
       await expect(
         readRootThread(testApp(), {
           actor: user,
-          conversationId: localConversationId,
+          conversationId: localThreadId,
         }),
       ).resolves.toMatchObject({
         messages: [{ author: "other person", text: "Delete preview-42." }],

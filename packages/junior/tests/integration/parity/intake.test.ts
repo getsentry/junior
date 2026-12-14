@@ -326,14 +326,17 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.webJoin(conversationId);
-      await fixture.webMessage({ text: "and the canary?", conversationId });
+      const threadId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(threadId);
+      await fixture.webMessage({
+        text: "and the canary?",
+        conversationId: threadId,
+      });
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       expect(
-        (await fixture.events(conversationId)).flatMap((event) =>
+        (await fixture.events(threadId)).flatMap((event) =>
           event.type === "message" && event.payload["role"] === "assistant"
             ? [event.payload["text"]]
             : [],
@@ -347,7 +350,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "",
         files: [
           { filename: "notes.txt", contentType: "text/plain", body: "ship it" },
@@ -359,9 +362,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       expect(prompt && messageTexts(prompt).join("\n")).toContain(
         "filename: notes.txt",
       );
-      expect(completedTurns(await fixture.events(conversationId))).toHaveLength(
-        1,
-      );
+      expect(completedTurns(await fixture.events(threadId))).toHaveLength(1);
     });
   });
 

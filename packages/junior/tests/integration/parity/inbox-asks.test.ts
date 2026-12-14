@@ -48,13 +48,13 @@ async function asked(fixture: Fixture, ...next: Array<AgentStep | string>) {
   fixture.model.reply(ASK, NO_REPLY, ...(next.length ? next : ["Shipping."]));
   await fixture.mention({ text: "Can we ship?", ts: "root" });
   await fixture.drain();
-  const conversationId = fixture.conversationId("root");
+  const threadId = fixture.conversationId("root");
   const items = await testApp()
     .sql.db()
     .select()
     .from(juniorInboxItems)
-    .where(eq(juniorInboxItems.ownerId, conversationId));
-  return { conversationId, items };
+    .where(eq(juniorInboxItems.ownerId, threadId));
+  return { conversationId: threadId, items };
 }
 
 describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
@@ -377,15 +377,15 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
       fixture.model.reply("Hi.");
       await fixture.mention({ text: "Can we ship?", ts: "root" });
       await fixture.drain();
-      const conversationId = fixture.conversationId("root");
+      const threadId = fixture.conversationId("root");
       // The agent tools assign no one to Everyone. Items from before that
       // still exist, so the test stores one.
       const asked = await insertInboxItem(testApp(), testApp().sql.db(), {
-        owner: { id: conversationId, kind: "conversation" },
+        owner: { id: threadId, kind: "conversation" },
         assignedToEveryone: true,
         assigneeUserIds: [],
         body: "Ship it now?",
-        conversationIds: [conversationId],
+        conversationIds: [threadId],
         subject: { id: "everyone-ask", kind: "question" },
         kind: "action",
         nowMs: Date.now(),
@@ -422,7 +422,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
         status: "open",
       });
       expect(fixture.model.agentPrompts()).toHaveLength(prompts);
-      const take = (await fixture.events(conversationId)).find(
+      const take = (await fixture.events(threadId)).find(
         (event) =>
           event.type === "message" &&
           JSON.stringify(event.payload["meta"] ?? {}).includes("taken"),
@@ -439,11 +439,14 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
       fixture.model.reply("I'll ask later.");
       await fixture.mention({ text: "Ask me later.", ts: "root" });
       await fixture.drain();
-      const conversationId = fixture.conversationId("root");
-      await pauseThreadDelivery(testApp(), conversationId);
+      const threadId = fixture.conversationId("root");
+      await pauseThreadDelivery(testApp(), threadId);
 
       fixture.model.reply(ASK, NO_REPLY);
-      await fixture.timerFires({ conversationId, intent: "Ask now." });
+      await fixture.timerFires({
+        conversationId: threadId,
+        intent: "Ask now.",
+      });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
@@ -451,7 +454,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
         .sql.db()
         .select()
         .from(juniorInboxItems)
-        .where(eq(juniorInboxItems.ownerId, conversationId));
+        .where(eq(juniorInboxItems.ownerId, threadId));
       expect(items.map((item) => item.status)).toEqual(["open"]);
       expect(fixture.slackPosts("root")).toEqual(["I'll ask later."]);
     });

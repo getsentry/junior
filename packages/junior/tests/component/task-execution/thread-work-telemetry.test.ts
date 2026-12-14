@@ -290,10 +290,10 @@ describe("conversation work telemetry", () => {
   });
 
   it("puts a resumed slice in the trace of its first slice", async () => {
-    const conversationId = "slack:C123:1712345.0001";
+    const threadId = "slack:C123:1712345.0001";
     const turnId = "turn_1712345_0001";
     const checkpoint = {
-      conversationId,
+      conversationId: threadId,
       turnId,
       sliceId: 1,
       destination: SLACK_DESTINATION,
@@ -324,7 +324,7 @@ describe("conversation work telemetry", () => {
         reason: "yield",
       }),
     );
-    await persistThreadStateById(testApp(), conversationId, {
+    await persistThreadStateById(testApp(), threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -345,7 +345,7 @@ describe("conversation work telemetry", () => {
       Sentry.startSpan(
         { name: "conversation.work.process", op: "queue.process" },
         () =>
-          runNextPausedTurn(conversationId, {
+          runNextPausedTurn(threadId, {
             app: testApp(),
             agentRunner: doneAgentRunner,
             pausedTurns: createPausedTurns(testApp()),

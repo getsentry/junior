@@ -53,12 +53,12 @@ async function listAgents() {
 }
 
 /** The child replies and results that reached a Conversation's mailbox. */
-async function mailboxTexts(conversationId: string) {
+async function mailboxTexts(threadId: string) {
   return (
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId,
+        conversationId: threadId,
       })
     )?.messages.map((message) => message.input.text) ?? []
   );
@@ -87,8 +87,8 @@ async function createHarness(
 ) {
   const fixture = createConfiguredJuniorSqlFixture(testApp());
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql, testApp().state);
-  await conversationStore.recordActivity({
+  const threadStore = createSqlStore(fixture.sql, testApp().state);
+  await threadStore.recordActivity({
     conversationId: parentThreadId,
     destination,
     nowMs: 1_000,
@@ -109,7 +109,7 @@ async function createHarness(
       return;
     }
     await processThreadQueueMessage(testApp(), message, {
-      conversationStore,
+      conversationStore: threadStore,
       queue,
       run: route,
     });
@@ -143,7 +143,7 @@ async function createHarness(
           parentToolCallId: args.idempotencyKey,
           parentTurnId: args.idempotencyKey,
         },
-        { conversationStore, queue, state },
+        { conversationStore: threadStore, queue, state },
       ),
     queue,
     state,
@@ -160,7 +160,7 @@ async function createHarness(
           parentToolCallId: overrides.idempotencyKey,
           parentTurnId: overrides.idempotencyKey,
         },
-        { conversationStore, queue, state },
+        { conversationStore: threadStore, queue, state },
       ),
   };
 }
@@ -759,9 +759,9 @@ describe("child agent identity and concurrency", () => {
         return await stream(model, context, options);
       };
     });
-    const notesOf = async (conversationId: string) =>
+    const notesOf = async (threadId: string) =>
       (
-        await testApp().stores.events.query(conversationId, {
+        await testApp().stores.events.query(threadId, {
           limit: 100,
           types: ["structured_event"],
         })
@@ -798,8 +798,8 @@ describe("child agent identity and concurrency", () => {
       clock.mockReturnValue(clock() + 120_000);
       await harness.drainQueuedWork();
 
-      const toolsFor = (conversationId: string) => {
-        const toolContext = { ...context(testApp()), conversationId };
+      const toolsFor = (threadId: string) => {
+        const toolContext = { ...context(testApp()), conversationId: threadId };
         return {
           listWatches: createListWatchesTool(toolContext),
           stopWatchingResources: createStopWatchingResourcesTool(toolContext),

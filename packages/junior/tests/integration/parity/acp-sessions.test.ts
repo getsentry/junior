@@ -65,8 +65,8 @@ async function promptInNewSession(
 }
 
 /** The transcript's person and agent messages, in order. */
-async function transcript(fixture: Fixture, conversationId: string) {
-  return (await fixture.events(conversationId)).flatMap((event) =>
+async function transcript(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId)).flatMap((event) =>
     event.type === "message"
       ? [`${String(event.payload["role"])}: ${String(event.payload["text"])}`]
       : event.type === "turn_completed" || event.type === "turn_failed"

@@ -253,10 +253,10 @@ describe("inbox item subject migration", () => {
         id: string,
         repository: string,
         number: number,
-        conversationId: string,
+        threadId: string,
       ) =>
         fixture.sql.execute(
-          `INSERT INTO junior_code_changes (id, conversation_ids, number, opened_at, provider, provider_id, repository_id, state, updated_at) VALUES (gen_random_uuid(), ARRAY['${conversationId}'], ${number}, now(), 'github', '${id}', '${repository}', 'open', now())`,
+          `INSERT INTO junior_code_changes (id, conversation_ids, number, opened_at, provider, provider_id, repository_id, state, updated_at) VALUES (gen_random_uuid(), ARRAY['${threadId}'], ${number}, now(), 'github', '${id}', '${repository}', 'open', now())`,
         );
       // The repository of #946 was renamed after Junior opened it.
       await fixture.sql.execute(

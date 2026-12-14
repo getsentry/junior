@@ -310,22 +310,19 @@ describe.each(ENGINES)(
       it("runs a Watch Event on the engine that its Conversation's channel now sets", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
         fixture.model.reply("Watching.", "CHECKED");
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         await fixture.mention({ text: "Watch the deploy.", ts: THREAD_TS });
         await fixture.drain();
 
         await setChannelEngine(testApp(), TEST_CHANNEL_ID, other);
         await fixture.timerFires({
-          conversationId,
+          conversationId: threadId,
           intent: "Check the deploy.",
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        expect(await turnEngines(testApp(), conversationId)).toEqual([
-          engine,
-          other,
-        ]);
+        expect(await turnEngines(testApp(), threadId)).toEqual([engine, other]);
       });
     });
   },

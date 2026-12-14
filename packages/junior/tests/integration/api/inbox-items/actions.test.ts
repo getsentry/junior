@@ -31,8 +31,8 @@ import {
 
 const testApp = useAppContext();
 
-async function pendingTexts(conversationId: string): Promise<string[]> {
-  return (await pendingMessages(testApp(), conversationId)).map(
+async function pendingTexts(threadId: string): Promise<string[]> {
+  return (await pendingMessages(testApp(), threadId)).map(
     (message) => message.input.text,
   );
 }
@@ -323,18 +323,14 @@ describe("inbox item actions API", () => {
       answer: { values: { decision: ["Reject"] } },
     });
     expect(retry.status).toBe(200);
-    for (const conversationId of [
-      "slack:CPUB:1.000001",
-      "slack:CPUB:1.000002",
-    ]) {
-      const texts = await pendingTexts(conversationId);
+    for (const threadId of ["slack:CPUB:1.000001", "slack:CPUB:1.000002"]) {
+      const texts = await pendingTexts(threadId);
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("ana@example.com answered inbox item");
       expect(texts[0]).toContain("Not fair source");
       // The message records the answer, so the dashboard shows it as one.
       expect(
-        (await pendingMessages(testApp(), conversationId))[0]?.input
-          .reviewItemChange,
+        (await pendingMessages(testApp(), threadId))[0]?.input.reviewItemChange,
       ).toEqual({ kind: "submitted", reviewItemId: id });
     }
 
@@ -604,14 +600,14 @@ describe("inbox item actions API", () => {
       parentConversationId: "slack:CPRIV:1.000006",
       title: "Rotate the private key",
     });
-    const add = async (conversationId: string, title: string) => {
+    const add = async (threadId: string, title: string) => {
       const created = await insertInboxItem(testApp(), testApp().sql.db(), {
-        subject: { id: `roll-up:${conversationId}`, kind: "question" },
-        owner: { id: conversationId, kind: "conversation" },
+        subject: { id: `roll-up:${threadId}`, kind: "question" },
+        owner: { id: threadId, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: `${title}.`,
-        conversationIds: [conversationId],
+        conversationIds: [threadId],
         kind: "notice",
         nowMs,
         title,

@@ -66,11 +66,11 @@ function viewerApp(fixture: ThreadFixture) {
 
 function continueInSlack(
   app: ReturnType<typeof viewerApp>,
-  conversationId: string,
+  threadId: string,
   locationId: string,
 ) {
   return app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/continue-in-slack`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/continue-in-slack`,
     {
       body: JSON.stringify({ locationId }),
       headers: { "content-type": "application/json" },
@@ -79,12 +79,9 @@ function continueInSlack(
   );
 }
 
-async function readDetail(
-  app: ReturnType<typeof viewerApp>,
-  conversationId: string,
-) {
+async function readDetail(app: ReturnType<typeof viewerApp>, threadId: string) {
   const response = await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
   );
   return threadDetailReportSchema.parse(await response.json());
 }
@@ -240,9 +237,9 @@ describe("continue a dashboard conversation in Slack", () => {
       },
       fixture,
     );
-    const childConversationId = `${conversationId}:child`;
+    const childThreadId = `${conversationId}:child`;
     await fixture.conversationStore.createChild({
-      childConversationId,
+      childConversationId: childThreadId,
       kind: "task",
       parentConversationId: conversationId,
     });
@@ -274,7 +271,7 @@ describe("continue a dashboard conversation in Slack", () => {
     expect(rows).toEqual(
       expect.arrayContaining([
         { conversationId, ...place },
-        { conversationId: childConversationId, ...place },
+        { conversationId: childThreadId, ...place },
       ]),
     );
   });
@@ -296,8 +293,8 @@ describe("continue a dashboard conversation in Slack", () => {
     // The move lands after the send reads the dashboard Destination.
     let move: Response | undefined;
     const store = fixture.conversationStore;
-    const conversationStore: ThreadStore = Object.create(store);
-    conversationStore.get = async (args) => {
+    const threadStore: ThreadStore = Object.create(store);
+    threadStore.get = async (args) => {
       const snapshot = await store.get(args);
       move ??= await continueInSlack(app, conversationId, locationId);
       return snapshot;
@@ -311,7 +308,7 @@ describe("continue a dashboard conversation in Slack", () => {
         idempotencyKey: "during-move",
         message: "Add a rollback step.",
       },
-      { ...fixture, conversationStore },
+      { ...fixture, conversationStore: threadStore },
     );
     expect(move?.status).toBe(200);
     expect(sent.status).toBe("accepted");

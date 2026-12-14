@@ -74,13 +74,13 @@ let toolCallSequence = 0;
 async function useSchedulerSqlPlugin(app: AppContext) {
   const fixture = await createJuniorSqlFixture();
   vi.spyOn(app.sql, "db").mockReturnValue(fixture.sql.db());
-  for (const conversationId of [
+  for (const threadId of [
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
     await app.stores.conversations.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       source: "local",
       nowMs: Date.now(),
     });
@@ -2415,11 +2415,11 @@ describe("Scheduled automation tool wiring via createTools", () => {
         ],
       };
       const webTurn = (
-        conversationId: string,
+        threadId: string,
         visibility: "public" | "private" = "public",
       ) => ({
-        conversationId,
-        source: createWebSource(conversationId, visibility),
+        conversationId: threadId,
+        source: createWebSource(threadId, visibility),
         actor: {
           platform: "web" as const,
           userId: "alice@example.com",
@@ -2487,15 +2487,15 @@ describe("Scheduled automation tool wiring via createTools", () => {
       });
 
       // A dashboard Conversation with no Location can find and manage it.
-      const conversationId = "test:schedule-cards";
+      const threadId = "test:schedule-cards";
       const unlocated = createTools(
         [],
         {},
         {
           app: testApp(),
           turnTools: rootTurnTools,
-          ...webTurn(conversationId, "private"),
-          destination: { platform: "local", conversationId },
+          ...webTurn(threadId, "private"),
+          destination: { platform: "local", conversationId: threadId },
         },
         { toolState: createToolState() },
       );

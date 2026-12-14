@@ -27,9 +27,9 @@ describe("listAutomationRuns", () => {
       status?: "completed" | "failed";
       visibility?: "private" | "public";
     }) => {
-      const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
+      const threadId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
       await testApp().stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -41,12 +41,12 @@ describe("listAutomationRuns", () => {
         visibility: args.visibility ?? "public",
       });
       await recordAutomationExecution(testApp(), args.automationId, {
-        conversationId,
+        conversationId: threadId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
         ...(args.status ? { status: args.status } : undefined),
       });
-      return conversationId;
+      return threadId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
       await seedMcpAutomation(testApp(), {

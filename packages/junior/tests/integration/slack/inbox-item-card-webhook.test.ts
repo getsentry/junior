@@ -518,7 +518,7 @@ describe("Slack webhook: Inbox item cards", () => {
       await show(added!.id);
     }
 
-    const conversation = `https://junior.example/conversations/${encodeURIComponent(OTHER_THREAD)}`;
+    const thread = `https://junior.example/conversations/${encodeURIComponent(OTHER_THREAD)}`;
     const lines = slackApiOutbox.messages().map((post) => {
       const markdown = blocksOf(post).find(
         (block) => block.type === "markdown",
@@ -533,7 +533,7 @@ describe("Slack webhook: Inbox item cards", () => {
     expect(lines[1]).toBe("**payments-v42 rolled out**");
     for (const line of lines) {
       expect(line).not.toContain("Related:");
-      expect(line).not.toContain(conversation);
+      expect(line).not.toContain(thread);
     }
   });
 

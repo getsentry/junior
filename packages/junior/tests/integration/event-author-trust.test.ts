@@ -360,13 +360,13 @@ describe("Event author trust", () => {
 describe("Event author Message", () => {
   it("lets a Trusted author write the Event Message without joining the Conversation", async () => {
     const { actor, conversationStore } = await createThreadFixture(testApp());
-    const conversationId = createThreadId({
+    const threadId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "event-author-1",
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId,
+      conversationId: threadId,
       conversationStore,
       nowMs: 1,
     });
@@ -380,7 +380,7 @@ describe("Event author Message", () => {
       userId: "UAUTHOR",
     });
     // The Turn saves the Event Message with its author, then starts.
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
         data: {
@@ -411,7 +411,7 @@ describe("Event author Message", () => {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, conversationId),
+          eq(juniorThreadEvents.conversationId, threadId),
           eq(juniorThreadEvents.type, "message"),
         ),
       );
@@ -420,7 +420,7 @@ describe("Event author Message", () => {
     // and no feed entry from it.
     await expect(
       rootThreadIdsForParticipant(testApp().sql, {
-        rootConversationIds: [conversationId],
+        rootConversationIds: [threadId],
         userId: authorUserId,
       }),
     ).resolves.toEqual(new Set());

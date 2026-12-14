@@ -64,11 +64,11 @@ async function readLeadId(
 
 async function postMessage(
   app: Hono<JuniorApiEnv>,
-  conversationId: string,
+  threadId: string,
   idempotencyKey: string,
 ): Promise<Response> {
   return await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
     {
       body: JSON.stringify({ idempotencyKey, message: "Check the deploy." }),
       headers: { "content-type": "application/json" },
@@ -178,7 +178,7 @@ describe("Lead API", () => {
             await api.request(`http://localhost/api/threads${query}`)
           ).json(),
         )
-        .threads.map((conversation) => conversation.threadId);
+        .threads.map((thread) => thread.threadId);
     expect(await feedIds("")).toEqual([work.threadId]);
     expect(await feedIds(`?spaceId=${spaceId}`)).toEqual([]);
     // A search finds the Space by its Lead, whose title is the Space's name.

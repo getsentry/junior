@@ -67,7 +67,7 @@ export async function setSpaceEngine(
  */
 export async function turnEngines(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Engine[]> {
   const db = app.sql.db();
   const started = await db
@@ -75,7 +75,7 @@ export async function turnEngines(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "turn_started"),
       ),
     )
@@ -85,7 +85,7 @@ export async function turnEngines(
       await db
         .select({ id: juniorTurns.id })
         .from(juniorTurns)
-        .where(eq(juniorTurns.conversationId, conversationId))
+        .where(eq(juniorTurns.conversationId, threadId))
     ).map(({ id }) => id),
   );
   return started.map(({ payload }) =>

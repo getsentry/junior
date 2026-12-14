@@ -54,13 +54,13 @@ function context(): ToolRuntimeContext {
 }
 
 /** Tool context of a Turn in a web Conversation. */
-function webContext(conversationId: string): ToolRuntimeContext {
+function webContext(threadId: string): ToolRuntimeContext {
   return {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId,
-    destination: { platform: "local", conversationId },
-    source: createWebSource(conversationId),
+    conversationId: threadId,
+    destination: { platform: "local", conversationId: threadId },
+    source: createWebSource(threadId),
     egress: context().egress,
     workspace: {} as ToolRuntimeContext["workspace"],
   };
@@ -712,16 +712,16 @@ describe("searchConversationEvents", () => {
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
     });
-    const publicConversationId = "slack:C999:1700000000.200000";
+    const publicThreadId = "slack:C999:1700000000.200000";
     await recordSlackThread({
       channelId: "C999",
-      conversationId: publicConversationId,
+      conversationId: publicThreadId,
       visibility: "public",
     });
-    const otherWorkspaceConversationId = "slack:C888:1700000000.250000";
+    const otherWorkspaceThreadId = "slack:C888:1700000000.250000";
     await recordSlackThread({
       channelId: "C888",
-      conversationId: otherWorkspaceConversationId,
+      conversationId: otherWorkspaceThreadId,
       teamId: "T999",
       visibility: "public",
     });
@@ -730,17 +730,17 @@ describe("searchConversationEvents", () => {
       email: "ana@example.com",
       id: "user-ana",
     });
-    const publicWebConversationId = "local:web:public-events";
-    const privateWebConversationId = "local:web:private-events";
+    const publicWebThreadId = "local:web:public-events";
+    const privateWebThreadId = "local:web:private-events";
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
-      conversationId: publicWebConversationId,
+      conversationId: publicWebThreadId,
       nowMs: 1,
       rootVisibility: "public",
     });
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
-      conversationId: privateWebConversationId,
+      conversationId: privateWebThreadId,
       nowMs: 1,
       rootVisibility: "private",
     });
@@ -755,25 +755,25 @@ describe("searchConversationEvents", () => {
         },
       },
     ];
-    for (const conversationId of [
+    for (const threadId of [
       CURRENT_THREAD_ID,
-      publicConversationId,
-      otherWorkspaceConversationId,
-      publicWebConversationId,
+      publicThreadId,
+      otherWorkspaceThreadId,
+      publicWebThreadId,
     ]) {
-      await testApp().stores.events.append(conversationId, turnStarted);
+      await testApp().stores.events.append(threadId, turnStarted);
     }
 
     // Public is public: a Slack requester reads public Slack Conversations
     // of any workspace and public web Conversations.
-    for (const conversationId of [
-      publicConversationId,
-      otherWorkspaceConversationId,
-      publicWebConversationId,
+    for (const threadId of [
+      publicThreadId,
+      otherWorkspaceThreadId,
+      publicWebThreadId,
     ]) {
       await expect(
         executeTool({
-          conversation_id: conversationId,
+          conversation_id: threadId,
           types: ["turn_started"],
         }),
       ).resolves.toMatchObject({
@@ -781,7 +781,7 @@ describe("searchConversationEvents", () => {
       });
     }
     // The read-back call of another Conversation's event names it.
-    await testApp().stores.events.append(publicConversationId, [
+    await testApp().stores.events.append(publicThreadId, [
       {
         createdAtMs: 2,
         data: {
@@ -794,13 +794,13 @@ describe("searchConversationEvents", () => {
     ]);
     await expect(
       executeTool({
-        conversation_id: publicConversationId,
+        conversation_id: publicThreadId,
         types: ["message"],
       }),
     ).resolves.toMatchObject({
       events: [
         {
-          text: `${"w".repeat(2_000)}…[+1 chars: readConversationEvent(${JSON.stringify({ conversation_id: publicConversationId, seq: 1, offset: 2_000 })})]`,
+          text: `${"w".repeat(2_000)}…[+1 chars: readConversationEvent(${JSON.stringify({ conversation_id: publicThreadId, seq: 1, offset: 2_000 })})]`,
         },
       ],
     });
@@ -808,36 +808,36 @@ describe("searchConversationEvents", () => {
     await expect(
       executeTool(
         { conversation_id: CURRENT_THREAD_ID, types: ["turn_started"] },
-        webContext(publicWebConversationId),
+        webContext(publicWebThreadId),
       ),
     ).resolves.toMatchObject({
       events: [{ type: "turn_started" }],
     });
 
-    const privateConversationId = "slack:D999:1700000000.300000";
+    const privateThreadId = "slack:D999:1700000000.300000";
     await recordSlackThread({
       channelId: "D999",
-      conversationId: privateConversationId,
+      conversationId: privateThreadId,
       visibility: "private",
     });
     // A private Conversation stays isolated from every other surface.
     await expect(
-      executeTool({ conversation_id: privateConversationId }),
+      executeTool({ conversation_id: privateThreadId }),
     ).rejects.toThrow(
-      `Conversation events are not accessible: ${privateConversationId}`,
+      `Conversation events are not accessible: ${privateThreadId}`,
     );
     await expect(
-      executeTool({ conversation_id: privateWebConversationId, query: "x" }),
+      executeTool({ conversation_id: privateWebThreadId, query: "x" }),
     ).rejects.toThrow(
-      `Conversation events are not accessible: ${privateWebConversationId}`,
+      `Conversation events are not accessible: ${privateWebThreadId}`,
     );
     await expect(
       executeTool(
-        { conversation_id: privateConversationId },
-        webContext(publicWebConversationId),
+        { conversation_id: privateThreadId },
+        webContext(publicWebThreadId),
       ),
     ).rejects.toThrow(
-      `Conversation events are not accessible: ${privateConversationId}`,
+      `Conversation events are not accessible: ${privateThreadId}`,
     );
     // Another Conversation in the same private channel or DM has the same
     // audience, so it reads the private Conversation.
@@ -847,21 +847,21 @@ describe("searchConversationEvents", () => {
       conversationId: privateNeighborId,
       visibility: "private",
     });
-    await testApp().stores.events.append(privateConversationId, turnStarted);
+    await testApp().stores.events.append(privateThreadId, turnStarted);
     await expect(
       executeTool(
-        { conversation_id: privateConversationId, types: ["turn_started"] },
+        { conversation_id: privateThreadId, types: ["turn_started"] },
         { ...context(), conversationId: privateNeighborId },
       ),
     ).resolves.toMatchObject({
       events: [{ type: "turn_started" }],
     });
     // A missing Conversation gets the same error as a private one.
-    const missingConversationId = "slack:C404:1700000000.400000";
+    const missingThreadId = "slack:C404:1700000000.400000";
     await expect(
-      executeTool({ conversation_id: missingConversationId }),
+      executeTool({ conversation_id: missingThreadId }),
     ).rejects.toThrow(
-      `Conversation events are not accessible: ${missingConversationId}`,
+      `Conversation events are not accessible: ${missingThreadId}`,
     );
   });
 });

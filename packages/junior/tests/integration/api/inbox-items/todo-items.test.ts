@@ -56,10 +56,10 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   /** The `updateTodos` tool of the agent in one Conversation. */
-  function agentTodos(conversationId: string) {
+  function agentTodos(threadId: string) {
     const tool = createUpdateTodosTool(
       appContext,
-      { conversationId },
+      { conversationId: threadId },
       createSlackInboxItemToolServices(appContext, () => fixture.queue)
         .findMentionedUserId,
     );
@@ -397,7 +397,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await asAna.items()).toHaveLength(1);
 
     // The stack, with a To-do of a child agent in it.
-    await conversationThread();
+    await threadThread();
     await updateTodosFor(THREAD, "Approve the copy");
     expect(await asAna.items()).toHaveLength(2);
     expect(
@@ -546,13 +546,13 @@ describe("To-dos for a person in the Inbox", () => {
     return todos.find((todo) => `TODO-${todo.id}` === ref);
   }
 
-  async function updateTodosFor(conversationId: string, title: string) {
-    await agentTodos(conversationId)({
+  async function updateTodosFor(threadId: string, title: string) {
+    await agentTodos(threadId)({
       add: [{ title, assignee: "ana@example.com" }],
     });
   }
 
-  async function conversationThread() {
+  async function threadThread() {
     await appContext.stores.conversations.createChild({
       childConversationId: THREAD,
       kind: "thread",

@@ -61,8 +61,8 @@ const settle = async (fixture: Fixture) => {
   await fixture.drain();
 };
 
-async function status(fixture: Fixture, conversationId: string) {
-  const response = await fixture.webRequest(threadPath(conversationId), {});
+async function status(fixture: Fixture, threadId: string) {
+  const response = await fixture.webRequest(threadPath(threadId), {});
   return ((await response.json()) as { status: unknown }).status;
 }
 

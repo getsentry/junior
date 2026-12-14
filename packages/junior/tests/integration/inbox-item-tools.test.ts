@@ -78,13 +78,13 @@ function asActor(actor: User | undefined): Context["resolveActorIdentity"] {
 }
 
 async function thread(
-  conversationId: string,
+  threadId: string,
   channelId: string,
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -93,13 +93,13 @@ async function thread(
 }
 
 /** Make the user an active Participant of a Conversation. */
-async function participant(conversationId: string, member: User) {
+async function participant(threadId: string, member: User) {
   await testApp()
     .sql.db()
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
-      rootConversationId: conversationId,
+      rootConversationId: threadId,
       userId: member.id,
     });
 }
@@ -113,10 +113,10 @@ const QUESTION = {
   ],
 };
 
-function automationRun(conversationId: string, turnId?: string): Context {
+function automationRun(threadId: string, turnId?: string): Context {
   return {
     app: testApp(),
-    conversationId,
+    conversationId: threadId,
     resolveActorIdentity: asActor(undefined),
     source: { kind: "scheduled_automation" },
     ...(turnId ? { turnId } : undefined),
@@ -140,12 +140,9 @@ describe("inbox item tools", () => {
     await thread("slack:CPUB:1.000002", "CPUB", "public");
     const ana = await user("ana@example.com");
     const ben = await user("ben@example.com");
-    for (const conversationId of [
-      "slack:CPUB:1.000001",
-      "slack:CPUB:1.000002",
-    ]) {
-      await participant(conversationId, ana);
-      await participant(conversationId, ben);
+    for (const threadId of ["slack:CPUB:1.000001", "slack:CPUB:1.000002"]) {
+      await participant(threadId, ana);
+      await participant(threadId, ben);
     }
     const first = tools(automationRun("slack:CPUB:1.000001", "turn-1"));
     const second = tools(automationRun("slack:CPUB:1.000002", "turn-2"));
@@ -418,10 +415,10 @@ describe("inbox item tools", () => {
         status: "active",
         teamId: "T123",
       });
-    const run = (conversationId: string) =>
+    const run = (threadId: string) =>
       tools({
         app: testApp(),
-        conversationId,
+        conversationId: threadId,
         resolveActorIdentity: asActor(undefined),
         source: {
           automationId: "auto-digest",
@@ -430,10 +427,10 @@ describe("inbox item tools", () => {
       });
     // Each run's row links its Conversation before the run acts, so later
     // runs know the items that it added.
-    const started = (conversationId: string) =>
+    const started = (threadId: string) =>
       recordAutomationExecution(testApp(), "auto-digest", {
-        conversationId,
-        executionId: `run-${conversationId}`,
+        conversationId: threadId,
+        executionId: `run-${threadId}`,
       });
     const notice = { questions: ask("Digest needs a look") };
 
@@ -495,10 +492,10 @@ describe("inbox item tools", () => {
         rootConversationId: "local:web:shared",
         userId: ben.id,
       });
-    const eventTurn = (conversationId: string) =>
+    const eventTurn = (threadId: string) =>
       tools({
         app: testApp(),
-        conversationId,
+        conversationId: threadId,
         resolveActorIdentity: asActor(undefined),
         source: { kind: "event" } as any,
       });
@@ -655,11 +652,11 @@ describe("inbox item tools", () => {
     const pending = async () =>
       await Promise.all(
         ["slack:CPUB:1.000001", "slack:CPUB:1.000002"].map(
-          async (conversationId) =>
+          async (threadId) =>
             (
               await getThread({
                 state: testApp().state,
-                conversationId,
+                conversationId: threadId,
               })
             )?.execution.pendingMessages ?? [],
         ),

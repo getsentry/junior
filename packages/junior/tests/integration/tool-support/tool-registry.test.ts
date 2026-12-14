@@ -118,17 +118,17 @@ const plugins = () => defineJuniorPlugins([githubPlugin()]);
 // Conversation loop with a Delivery, and any other Turn has none. All have
 // the same Slack Location.
 function turnRun(
-  conversationId: string,
+  threadId: string,
   personInput: boolean,
   otherSource: AgentRun["source"],
 ) {
   const spawnAgent = vi.fn(unavailable);
   const messageAgent = vi.fn(unavailable);
   const run: AgentRun = {
-    conversationId,
+    conversationId: threadId,
     turnId: `turn-${personInput}`,
     instruction: { text: "hello" },
-    source: personInput ? createWebSource(conversationId) : otherSource,
+    source: personInput ? createWebSource(threadId) : otherSource,
     destination: { platform: "slack", teamId: "T0", channelId: "C0" },
     location: {
       id: "location:T0:C0:1.0",
@@ -330,19 +330,19 @@ describe("static tool registry", () => {
   // Every switch must keep the cached tools and system prompt, but a
   // person's Turn still cannot answer for the run.
   it("sends one system prompt and one tool list on every Turn of an Automation Conversation", async () => {
-    const conversationId = "slack:T0:C0:2.0";
+    const threadId = "slack:T0:C0:2.0";
     const runSource = { kind: "scheduled_automation" } as const;
     const [person, automation] = await Promise.all(
       [true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "automation", hasParent: false, personInput }),
-          turnRun(conversationId, personInput, runSource),
+          turnRun(threadId, personInput, runSource),
         ),
       ),
     ).then((turns) => turns as [SentTurn, SentTurn]);
     // An Automation with no outcomes posts nothing.
-    const silentRun = turnRun(conversationId, false, runSource);
+    const silentRun = turnRun(threadId, false, runSource);
     const silent = await sentTurn(
       app,
       turnBehavior({
@@ -387,14 +387,14 @@ describe("static tool registry", () => {
   // A Lead reads and checks for itself, and hands the work to child agents.
   // A person's Turn and a Watch Turn send the same tools and system prompt.
   it("sends a Lead the tools of a root", async () => {
-    const conversationId = "local:web:lead";
+    const threadId = "local:web:lead";
     const [person, watch, root] = await Promise.all([
       ...[true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "lead", hasParent: false, personInput }),
           turnRun(
-            conversationId,
+            threadId,
             personInput,
             createEventSource({
               eventKey: "event-1",

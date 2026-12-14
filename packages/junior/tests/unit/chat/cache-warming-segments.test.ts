@@ -19,7 +19,7 @@ import {
   MINUTE,
   threadId,
   workThreadId,
-  childConversationId,
+  childThreadId,
   openWorkThreadId,
   timerThreadId,
   parentThreadId,
@@ -59,7 +59,7 @@ describe("cache warming gap segments", () => {
     for (const id of [
       threadId,
       workThreadId,
-      childConversationId,
+      childThreadId,
       openWorkThreadId,
       timerThreadId,
       parentThreadId,
@@ -242,14 +242,14 @@ describe("cache warming gap segments", () => {
     // Junior opened another pull request, and the Conversation was archived.
     // Its CI result starts a Turn 3 minutes after the Turn ended.
     work = { open: true, finishedAt: {} };
-    const conversation = await store.get({
+    const thread = await store.get({
       conversationId: workThreadId,
     });
     await setThreadArchive(app, {
       applyToChildren: false,
       archived: true,
       conversationId: workThreadId,
-      lastSeenAt: new Date(conversation!.lastActivityAtMs).toISOString(),
+      lastSeenAt: new Date(thread!.lastActivityAtMs).toISOString(),
     });
     await endTurn(app, false, workThreadId);
     vi.advanceTimersByTime(3 * MINUTE);
@@ -258,13 +258,13 @@ describe("cache warming gap segments", () => {
     // children of a root that auto-archive archived. It still counts as
     // archived.
     await store.createChild({
-      childConversationId,
+      childConversationId: childThreadId,
       kind: "task",
       parentConversationId: workThreadId,
     });
-    await endTurn(app, false, childConversationId);
+    await endTurn(app, false, childThreadId);
     vi.advanceTimersByTime(2 * MINUTE);
-    await endTurn(app, false, childConversationId);
+    await endTurn(app, false, childThreadId);
 
     expect(await segmentGaps(app, "system:1:done")).toEqual([NO_REPLY_GAP_MS]);
     expect(await segmentGaps(app, "archived:open")).toEqual([3 * MINUTE]);

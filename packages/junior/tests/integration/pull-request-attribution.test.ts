@@ -39,13 +39,13 @@ const checksFailedSource = createEventSource({
 });
 
 /** A Turn that a system Actor runs on one Conversation, such as a Watch Event. */
-function systemRun(conversationId: string, turnId: string): AgentRun {
+function systemRun(threadId: string, turnId: string): AgentRun {
   return {
     actor: EVENT_SYSTEM_ACTOR,
-    conversationId,
+    conversationId: threadId,
     credentialContext: credentialContextForActor(EVENT_SYSTEM_ACTOR),
     destination:
-      conversationId === slackParentThreadId ? slackDestination : destination,
+      threadId === slackParentThreadId ? slackDestination : destination,
     instruction: { text: "Checks failed." },
     source: checksFailedSource,
     turnId,
@@ -94,8 +94,8 @@ async function prepare() {
     },
   });
   const { queue, state } = harness;
-  const runOf = async (conversationId: string) => {
-    await harness.process(queue.takeMessageFor(conversationId));
+  const runOf = async (threadId: string) => {
+    await harness.process(queue.takeMessageFor(threadId));
     return runs.at(-1)!;
   };
   const spawn = async (run: AgentRun, toolCallId: string, name?: string) =>
@@ -239,9 +239,9 @@ describe("pull request attribution", () => {
           automationRunId: "run_1",
         },
       );
-      const conversationId = getDispatchThreadId(dispatch);
+      const threadId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination,
         nowMs: 1_000,
         source: "scheduler",
@@ -276,11 +276,11 @@ describe("pull request attribution", () => {
         });
       await appContext.sql.db().insert(juniorAutomationRuns).values({
         automationId: "sched_1",
-        conversationId,
+        conversationId: threadId,
         id: "run_1",
         status: "running",
       });
-      const watchTurn = systemRun(conversationId, "automation-watch-turn");
+      const watchTurn = systemRun(threadId, "automation-watch-turn");
       const child = await spawn(watchTurn, "call-spawn", "builder");
       const grandchild = await spawn(child, "call-spawn-nested");
 
@@ -313,15 +313,15 @@ describe("pull request attribution", () => {
         undefined,
         { kind: "plugin_dispatch" },
       );
-      const conversationId = getDispatchThreadId(dispatch);
+      const threadId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination,
         nowMs: 1_000,
         source: "scheduler",
       });
       const child = await spawn(
-        systemRun(conversationId, "dispatch-turn"),
+        systemRun(threadId, "dispatch-turn"),
         "call-spawn-dispatch",
       );
 

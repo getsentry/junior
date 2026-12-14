@@ -41,9 +41,9 @@ async function topLevelThread(args: {
 }): Promise<string> {
   const teamId = args.teamId ?? "T123";
   const threadTs = args.threadTs ?? "1712345.0001";
-  const conversationId = `slack:${args.channelId}:${threadTs}`;
+  const threadId = `slack:${args.channelId}:${threadTs}`;
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { channelId: args.channelId, platform: "slack", teamId },
     nowMs: 1_000,
     sessionSource: createSlackSource({
@@ -55,24 +55,28 @@ async function topLevelThread(args: {
     source: "slack",
     visibility: args.visibility,
   });
-  return conversationId;
+  return threadId;
 }
 
 /** A Run of one top-level Conversation. */
 function topLevelRun(
-  conversationId: string,
+  threadId: string,
   actor: AgentRun["actor"] = parentActor,
 ): AgentRun {
-  return slackParentRun({ actor, conversationId, turnId: "top-level-turn" });
+  return slackParentRun({
+    actor,
+    conversationId: threadId,
+    turnId: "top-level-turn",
+  });
 }
 
 /** A Run of one child agent's Turn for a parent message. */
-function childRun(conversationId: string): AgentRun {
+function childRun(threadId: string): AgentRun {
   return slackParentRun({
-    conversationId,
+    conversationId: threadId,
     instruction: { text: "Check the deploy." },
     source: { kind: "parent_message" },
-    turnId: `turn_${conversationId}`,
+    turnId: `turn_${threadId}`,
   });
 }
 
@@ -94,12 +98,10 @@ async function spawnChild(
 }
 
 /** Read the Event messages, such as agent messages, in one mailbox. */
-async function eventMessages(
-  conversationId: string,
-): Promise<InboundMessage[]> {
+async function eventMessages(threadId: string): Promise<InboundMessage[]> {
   const work = await getThreadWorkState({
     state: testApp().state,
-    conversationId,
+    conversationId: threadId,
   });
   return work?.messages.filter((message) => message.source === "event") ?? [];
 }
@@ -113,11 +115,11 @@ describe("messageAgent", () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
     const { queue, state } = harness;
-    const mailbox = async (conversationId: string) =>
+    const mailbox = async (threadId: string) =>
       (
         await getThreadWorkState({
           state: testApp().state,
-          conversationId,
+          conversationId: threadId,
         })
       )?.messages ?? [];
     try {
@@ -543,7 +545,7 @@ describe("messageAgent", () => {
         throughSeq: 1,
       });
       // Every root here shares a title word, so one query reaches them all.
-      for (const conversationId of [
+      for (const threadId of [
         slackParentThreadId,
         otherWorkspace,
         privateSender,
@@ -551,18 +553,15 @@ describe("messageAgent", () => {
         privateNeighbor,
       ]) {
         await testApp().stores.conversations.recordActivity({
-          conversationId,
+          conversationId: threadId,
           nowMs: 1_000,
           source: "slack",
           title: "Classifier work",
         });
       }
-      const searchRoots = async (
-        conversationId: string,
-        query = "classifier",
-      ) => {
+      const searchRoots = async (threadId: string, query = "classifier") => {
         const result = (await createListAgentsTool(testApp(), {
-          conversationId,
+          conversationId: threadId,
         }).execute!({ query }, {})) as {
           agents: { conversation_id: string }[];
         };
