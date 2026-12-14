@@ -15698,14 +15698,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3361,
+        "line": 3390,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3399,
+        "line": 3428,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }

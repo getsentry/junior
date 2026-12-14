@@ -56,6 +56,7 @@ import {
   resolveHostSkillPath,
 } from "@/chat/sandbox/skill-sync";
 import type { SandboxRef } from "@/chat/sandbox/ref";
+import { commandExecutables } from "@/chat/sandbox/command-executables";
 import {
   bindSandboxFileSystem,
   type SandboxCommandInput,
@@ -480,6 +481,22 @@ export function createSandbox(
           return response;
         },
       );
+      // The programs, not the command text: commands can hold secrets and
+      // user data. The session id matches `app.sandbox.egress_id` on the
+      // egress events of this command.
+      const commandAttributes: Record<string, unknown> = {
+        "app.sandbox.command.executables": commandExecutables(command),
+        "app.sandbox.command_length": command.length,
+        "process.exit.code": result.exitCode,
+        "app.sandbox.session.id": activeSessionId,
+      };
+      if (result.timedOut) {
+        commandAttributes["app.sandbox.command.timed_out"] = true;
+      }
+      if (result.aborted) {
+        commandAttributes["app.sandbox.command.aborted"] = true;
+      }
+      logInfo("sandbox.command.completed", commandAttributes);
       // Always consume egress auth/permission signals regardless of exit code.
       // The exit-code guard was incorrect: piped bash commands (e.g. `cmd | head`)
       // mask the underlying CLI's non-zero exit with the pipe tail's exit code (0),

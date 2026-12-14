@@ -194,6 +194,10 @@ attributes. Nested logs and spans inherit them.
   page cache) and `app.sandbox.memory.limit_bytes`. The counters cover the
   whole sandbox, so background processes count too. `app.sandbox.session.id`
   is the provider's session id, such as Vercel's `sandboxSessionId`.
+- `sandbox.command.completed` is each `bash` command of the agent, with
+  `app.sandbox.command.executables` (the programs that its text starts, such
+  as `["curl", "sh"]`), `process.exit.code`, and `app.sandbox.session.id`. It
+  keeps no command text.
 - A `db` span with `app.db.transport: http` ran over Neon's HTTP endpoint. One
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request
