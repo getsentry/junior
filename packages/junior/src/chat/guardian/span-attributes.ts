@@ -18,5 +18,8 @@ export function guardianSpanAttributes(
   return {
     "app.guardian.decision": decision.decision,
     ...(decision.rule ? { "app.guardian.rule": decision.rule } : undefined),
+    ...(decision.effect
+      ? { "app.guardian.effect": decision.effect }
+      : undefined),
   };
 }

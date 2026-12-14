@@ -89,6 +89,8 @@ export interface Review {
    * decided, it starts with that decision and its reason.
    */
   reason: string;
+  /** What the action changes, as the review model judged it. */
+  effect?: "read" | "sandbox" | "outside";
   /** Model cost of this review. */
   costUsd?: number;
 }
