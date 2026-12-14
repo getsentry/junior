@@ -47,6 +47,7 @@ function simpleCommands(command: string): string[] {
   const commands: string[] = [];
   let current = "";
   let quote: "'" | '"' | undefined;
+  let heredoc = false;
   for (let index = 0; index < command.length; index++) {
     const char = command[index]!;
     if (quote) {
@@ -73,6 +74,18 @@ function simpleCommands(command: string): string[] {
       current = "";
       index++;
       continue;
+    }
+    // A heredoc body is data, such as a file with secrets, not commands.
+    // Stop at the end of the line that opens it.
+    if (
+      char === "<" &&
+      command[index + 1] === "<" &&
+      command[index + 2] !== "<"
+    ) {
+      heredoc = true;
+    }
+    if (char === "\n" && heredoc) {
+      break;
     }
     // `2>&1` and `&>` redirect output; they do not end the command.
     const redirect =
