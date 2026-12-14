@@ -18,6 +18,7 @@ import type {
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
 import { createPluginLogger } from "@/chat/plugins/logging";
+import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
 
 interface SafeSchema<T> {
   safeParse(value: unknown):
@@ -129,8 +130,15 @@ export async function selectPluginGrant(
   if (!plugin || !hook) {
     return undefined;
   }
+  const { conversationId } = input;
   const result = await hook({
     ...basePluginContext(app, plugin),
+    ...(conversationId
+      ? {
+          threadIds: async () =>
+            await readAncestorAndDescendantIds(app.sql.db(), conversationId),
+        }
+      : undefined),
     request: {
       ...(input.bodyText !== undefined
         ? { bodyText: input.bodyText }

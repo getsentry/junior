@@ -339,6 +339,9 @@ export function createPluginHookRunner(
           async () =>
             await hook({
               ...basePluginContext(app, plugin),
+              ...(input.toolRun
+                ? { threadId: input.toolRun.conversationId }
+                : undefined),
               actor: input.actor,
               actors,
               juniorRoot: SANDBOX_JUNIOR_ROOT,

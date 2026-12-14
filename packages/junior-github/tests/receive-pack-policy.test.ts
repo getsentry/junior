@@ -6,6 +6,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { branchPrefix } from "../src/branch-prefix";
 import { githubPlugin } from "../src/index";
 import { mswServer } from "./msw";
 
@@ -59,12 +60,14 @@ function mockRepository(input?: { status?: number }) {
 async function grantForPush(
   gitPush: PluginGitPush | undefined,
   cache = memoryCache(),
+  threadIds?: string[],
 ) {
   return await githubPlugin().hooks?.grantForEgress?.({
     cache,
     db: undefined,
     log: { error() {}, info() {}, warn() {} },
     plugin: { name: "github" },
+    ...(threadIds ? { threadIds: async () => threadIds } : undefined),
     request: {
       ...(gitPush ? { gitPush } : undefined),
       method: "POST",
@@ -73,8 +76,11 @@ async function grantForPush(
   });
 }
 
-async function denial(gitPush: PluginGitPush | undefined) {
-  return await grantForPush(gitPush).then(
+async function denial(
+  gitPush: PluginGitPush | undefined,
+  threadIds?: string[],
+) {
+  return await grantForPush(gitPush, memoryCache(), threadIds).then(
     () => {
       throw new Error("Expected the push to be denied");
     },
@@ -148,6 +154,32 @@ describe("GitHub Git push policy", () => {
       "app.github.default_branch_targeted": true,
       "app.github.refs": ["refs/heads/feat/x", "refs/heads/main"],
     });
+  });
+
+  it("allows a push under the branch prefix of a Thread in the work", async () => {
+    mockRepository();
+    const ref = `refs/heads/${branchPrefix("agent:child")}fix-flake`;
+    const grant = await grantForPush(commands(update(ref)), memoryCache(), [
+      "slack:C1:1.0",
+      "agent:child",
+    ]);
+
+    expect(grant?.auditAttributes?.["app.github.refs"]).toEqual([ref]);
+  });
+
+  it.each<[string, string[] | undefined]>([
+    ["another Conversation's work", ["slack:C1:1.0"]],
+    ["a request with no work", undefined],
+  ])("refuses a push under a branch prefix from %s", async (_label, ids) => {
+    const lookups = mockRepository();
+    const ref = `refs/heads/${branchPrefix("slack:C2:2.0")}fix-flake`;
+    const error = await denial(commands(update(ref)), ids);
+
+    expect(error.name).toBe("EgressPolicyDenied");
+    expect(error.message).toContain(
+      `The runtime refused ${ref}: each is under the branch prefix of another Conversation's work.`,
+    );
+    expect(lookups).toEqual([]);
   });
 
   it("refuses to delete the default branch", async () => {

@@ -37,14 +37,16 @@ import type {
   GuardianResult,
   AfterToolExecuteHookContext,
   BeforeToolExecuteHookContext,
-  CommandEnvHookContext,
   PluginEgress,
   PluginToolDefinition,
-  SandboxPrepareHookContext,
   ToolRegistrationHookContext,
-  WorkspacePrepareHookContext,
-  WorkspaceFinalize,
 } from "./tools";
+import type {
+  CommandEnvHookContext,
+  SandboxPrepareHookContext,
+  WorkspaceFinalize,
+  WorkspacePrepareHookContext,
+} from "./sandbox-hooks";
 import type { InboxItemActionHookContext } from "./inbox-items";
 import type {
   PromptMessage,

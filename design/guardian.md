@@ -150,6 +150,9 @@ an action that matches a block rule.
   ([GitHub](./github.md)), and keeping current what this work created, such
   as the title, body, replies, and CI reruns of Junior's own PR. Other rules
   still apply to them.
+- `own-branches` Each Conversation pushes to branches under its own
+  prefix. A push under that prefix, or to the branch of an open PR in this
+  work, is Junior's own work. A push to any other branch needs a request.
 - `facts-from-junior` Junior gives Guardian, from code, who each message is
   from and what each call does, targets, and who can read the target.
   Guardian does not guess them from the transcript. For each call of its

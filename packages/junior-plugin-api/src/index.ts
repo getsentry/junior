@@ -34,6 +34,7 @@ export * from "./events";
 export * from "./event-triggers";
 export * from "./tasks";
 export * from "./tools";
+export * from "./sandbox-hooks";
 export * from "./related-work";
 export * from "./operations";
 export * from "./credentials";

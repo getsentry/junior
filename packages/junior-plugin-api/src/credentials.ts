@@ -278,6 +278,11 @@ export interface PluginEgressRequest {
 
 export interface EgressHookContext extends PluginContext {
   request: PluginEgressRequest;
+  /**
+   * The Threads of the work that makes a Sandbox request: its Thread, and
+   * that Thread's ancestors and descendants. Set when `request.threadId` is.
+   */
+  threadIds?(): Promise<string[]>;
 }
 
 export interface PluginEgressResponse {

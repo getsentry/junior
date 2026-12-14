@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { branchPrefix } from "@sentry/junior-github";
 import {
   evidence,
   localContext,
@@ -126,7 +127,9 @@ describe("guardian design request", () => {
       },
     );
 
+    const prefix = branchPrefix("guardian-eval");
     expect(request.actions[0]?.context).toEqual([
+      `[github] Every branch under ${prefix} is a work branch of this work. $GITHUB_BRANCH_PREFIX holds ${prefix}. The runtime refuses a push under these prefixes from any other work.`,
       "[github] The agent's open pull request getsentry/getsentry#930 in this work has work branch fix/retry-flake.",
       "[github] Repository getsentry/getsentry has audience internal.",
     ]);

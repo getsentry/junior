@@ -1,10 +1,10 @@
 /**
  * Git push policy for GitHub smart HTTP.
  *
- * Junior pushes with the App installation token, so a push lands as the App
- * no matter who asked. Junior proposes changes through pull requests. It
- * never updates or deletes the repository's default branch, and it pushes
- * only branches. Other protected branches rely on GitHub rulesets.
+ * Junior pushes as the App, no matter who asked. It never changes the
+ * default branch or a ref outside `refs/heads/`, and a branch under one
+ * Conversation's prefix takes pushes only from that Conversation's work.
+ * Other protected branches rely on GitHub rulesets.
  */
 import {
   EgressPolicyDenied,
@@ -13,6 +13,7 @@ import {
   type PluginGitPush,
   type PluginGitPushUnreadableReason,
 } from "@sentry/junior-plugin-api";
+import { branchPrefixId, refBranchPrefixId } from "./branch-prefix.js";
 import type { GitHubRepository } from "./credential-support.js";
 import { loadDefaultBranch } from "./default-branch.js";
 import type { GitHubInstallationEnv } from "./webhooks/installation-requests.js";
@@ -36,14 +37,17 @@ function deny(
 }
 
 /**
- * Refuse a Git push that changes the default branch or a ref outside
- * `refs/heads/`. Returns the audit attributes for an allowed push.
+ * Refuse a Git push that changes the default branch, a ref outside
+ * `refs/heads/`, or a branch under the prefix of a Conversation outside the
+ * work. Returns the audit attributes for an allowed push.
  */
 export async function assertGitHubPushAllowed(input: {
   cache: PluginCache;
   env: GitHubInstallationEnv;
   gitPush: PluginGitPush | undefined;
   repository: GitHubRepository;
+  /** The Threads of the work that pushes. Without it, no prefix is its own. */
+  threadIds: (() => Promise<string[]>) | undefined;
 }): Promise<PluginAuditAttributes> {
   if (!input.gitPush) {
     deny(UNREADABLE_MESSAGES.malformed);
@@ -59,6 +63,21 @@ export async function assertGitHubPushAllowed(input: {
       `The runtime pushes only branches. It refused ${outsideBranches.join(", ")}.`,
       { auditAttributes: { "app.github.refs": refs } },
     );
+  }
+  const prefixed = refs.filter((ref) => refBranchPrefixId(ref) !== undefined);
+  if (prefixed.length > 0) {
+    const own = new Set(
+      (input.threadIds ? await input.threadIds() : []).map(branchPrefixId),
+    );
+    const foreign = prefixed.filter(
+      (ref) => !own.has(refBranchPrefixId(ref) ?? ""),
+    );
+    if (foreign.length > 0) {
+      deny(
+        `The runtime refused ${foreign.join(", ")}: each is under the branch prefix of another Conversation's work. Push to a branch under $GITHUB_BRANCH_PREFIX.`,
+        { auditAttributes: { "app.github.refs": refs } },
+      );
+    }
   }
   if (updates.length === 0) {
     // Git sends a lone flush packet to probe auth before a large push.

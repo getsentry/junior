@@ -1,5 +1,6 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { branchPrefix } from "../src/branch-prefix";
 import { githubGuardianContext } from "../src/guardian-context";
 import { createGitHubUpdatePullRequestTool } from "../src/tools/update-pull-request";
 import { readGitHubDraftChoice } from "../src/pull-request-requesters/draft-choices";
@@ -639,6 +640,20 @@ describe("GitHub call context", () => {
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ state: "open" }),
     );
+  });
+
+  it("names this work's branch prefixes for a shell command", async () => {
+    const context = await githubGuardianContext(
+      { tool: "bash", input: { command: "git push -u origin HEAD" } },
+      {
+        ...guardianContext(),
+        threadIds: async () => ["conversation-1", "conversation-2"],
+        workspaceRepos: async () => [],
+      },
+    );
+    expect(context).toEqual([
+      `Every branch under ${branchPrefix("conversation-1")}, ${branchPrefix("conversation-2")} is a work branch of this work. $GITHUB_BRANCH_PREFIX holds ${branchPrefix("conversation-1")}. The runtime refuses a push under these prefixes from any other work.`,
+    ]);
   });
 
   it("says nothing about another pull request", async () => {
