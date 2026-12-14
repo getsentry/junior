@@ -13,7 +13,6 @@ import {
 } from "@tanstack/react-query";
 import {
   inboxItemQuestion,
-  threadDetailReportSchema,
   inboxItemActionSchema,
   inboxItemCountSchema,
   inboxItemListSchema,
@@ -24,11 +23,12 @@ import {
 } from "@sentry/junior/api/schema";
 import * as z from "zod";
 
-import { threadDetailQueryKey, type ThreadSnapshot } from "../threads/queries";
+import { threadDetailQueryKey } from "../threads/queries";
+import { threadUrl } from "../threads/threadRoutes";
 import { clearAnswerDraft } from "../components/answerDrafts";
 import { threadSideReadQueryKey } from "../threads/threadSideReads";
-import { threadDetailTitle } from "../format";
-import { DashboardApiError, fetchDashboardJson, post } from "../http";
+import { sameTypeCard, useListedObjects } from "../display-text/DisplayText";
+import { DashboardApiError, post } from "../http";
 import {
   revalidatedJsonQuery,
   revalidatedPageQuery,
@@ -222,45 +222,18 @@ export function useInboxItemStates(ids: readonly string[]): InboxItemState[] {
 }
 
 /**
- * Read the titles of the Conversations linked to an item. Each read asks for
- * one event only. A Conversation that the viewer cannot read has no title.
+ * Read the titles of the Conversations linked to an item from their cards,
+ * in one request for all of them. A Conversation that the viewer cannot
+ * read has no title.
  */
 export function useLinkedThreadTitles(
   threadIds: readonly string[],
 ): (string | undefined)[] {
-  const queryClient = useQueryClient();
-  return useQueries({
-    queries: threadIds.map((threadId) => ({
-      queryKey: ["dashboard", "conversation-title", threadId],
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        // An open Conversation reads its full detail. Take the title from
-        // that read, cached or in flight, and do not read it a second time.
-        const detailKey = threadDetailQueryKey(threadId);
-        const cached = queryClient.getQueryData<ThreadSnapshot>(detailKey);
-        if (cached) return threadDetailTitle(cached) ?? null;
-        if (queryClient.getQueryState(detailKey)?.fetchStatus === "fetching") {
-          return (
-            threadDetailTitle(
-              await queryClient.fetchQuery<ThreadSnapshot>({
-                queryKey: detailKey,
-              }),
-            ) ?? null
-          );
-        }
-        return (
-          threadDetailTitle(
-            await fetchDashboardJson(
-              threadDetailReportSchema,
-              `/api/threads/${encodeURIComponent(threadId)}?limit=1`,
-              signal,
-            ),
-          ) ?? null
-        );
-      },
-      retry: false,
-      staleTime: 5 * 60_000,
-    })),
-  }).map((query) => query.data ?? undefined);
+  const urls = threadIds.map(threadUrl);
+  const listed = useListedObjects(urls);
+  return urls.map(
+    (url) => sameTypeCard(listed(url).card, "conversation")?.title,
+  );
 }
 
 /** The mutation key of every `useInboxItemAction` action. */
