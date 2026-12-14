@@ -143,7 +143,7 @@ export async function deliverThread(
     HostEngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "state"
   >,
-  conversationId: string,
+  threadId: string,
   delivery: Delivery,
   botName: string,
   compat__mainWorkQueue: ThreadWorkQueue,
@@ -158,7 +158,7 @@ export async function deliverThread(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.conversationId, threadId),
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )
@@ -168,7 +168,7 @@ export async function deliverThread(
     const held = await deliverStream(
       app,
       { executor, queue, queueSecret, tracer, state },
-      { conversationId, destinationKey },
+      { conversationId: threadId, destinationKey },
       delivery,
       botName,
       compat__mainWorkQueue,
@@ -410,13 +410,13 @@ async function sendNextRow(
     return { kind: "idle" };
   }
   const toWatch = watchDestinationSchema.safeParse(row.destination);
-  const toConversation = threadDestinationSchema.safeParse(row.destination);
+  const toThread = threadDestinationSchema.safeParse(row.destination);
   // A reply goes out while its Turn runs, as main posts each tool-free
   // message (src/chat/agent/index.ts:1011-1028). A Watch or another
   // Conversation gets its rows after the Turn ends, whose message sends them.
   if (
     (row.turnState === "queued" || row.turnState === "running") &&
-    (toWatch.success || toConversation.success)
+    (toWatch.success || toThread.success)
   ) {
     return { kind: "idle" };
   }
@@ -438,7 +438,7 @@ async function sendNextRow(
       watchId: toWatch.data.watchId,
     };
   }
-  if (toConversation.success) {
+  if (toThread.success) {
     return await sendToThread(
       app,
       { executor },

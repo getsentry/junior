@@ -68,7 +68,7 @@ export function personRoots(db: JuniorDatabase, email?: string) {
     .where(verifiedActorWhere(email));
   // Group the metric rows before any join, so the joins read one row per
   // identity and Conversation.
-  const conversations = db
+  const threads = db
     .select({
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "turn_identity_id",
@@ -94,10 +94,10 @@ export function personRoots(db: JuniorDatabase, email?: string) {
     .select({
       userId: sql<string>`${juniorIdentities.userId}`.as("root_user_id"),
       rootConversationId: threadRootId.as("person_root_id"),
-      firstAt: sql<Date>`min(${conversations.firstAt})`.as("root_first_at"),
-      lastAt: sql<Date>`max(${conversations.lastAt})`.as("root_last_at"),
-      durationMs: sql`sum(${conversations.durationMs})`.as("root_duration_ms"),
-      tokens: sql`sum(${conversations.tokens})`.as("root_tokens"),
+      firstAt: sql<Date>`min(${threads.firstAt})`.as("root_first_at"),
+      lastAt: sql<Date>`max(${threads.lastAt})`.as("root_last_at"),
+      durationMs: sql`sum(${threads.durationMs})`.as("root_duration_ms"),
+      tokens: sql`sum(${threads.tokens})`.as("root_tokens"),
       // Web identities use the email as the subject. Only Slack fills these.
       slackUserId: sql<
         string | null
@@ -110,14 +110,11 @@ export function personRoots(db: JuniorDatabase, email?: string) {
         "root_slack_user_name",
       ),
     })
-    .from(conversations)
-    .innerJoin(
-      juniorIdentities,
-      eq(juniorIdentities.id, conversations.identityId),
-    )
+    .from(threads)
+    .innerJoin(juniorIdentities, eq(juniorIdentities.id, threads.identityId))
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.conversationId, conversations.conversationId),
+      eq(juniorThreads.conversationId, threads.conversationId),
     )
     .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_roots");

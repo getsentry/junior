@@ -65,14 +65,14 @@ async function requireVisibleArtifact(
 async function canPublishIn(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  return canAddThreadMessages(access.get(conversationId));
+  return canAddThreadMessages(access.get(threadId));
 }
 
 function draftPublishOutput(

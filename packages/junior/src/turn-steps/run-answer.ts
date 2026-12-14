@@ -166,13 +166,13 @@ export async function answerDestinations(
 // the Location that the Conversation has now, as the release before did.
 async function locationDestinations(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<AnswerDestination[]> {
   const [conversation] = await executor
     .db()
     .select({ location: juniorThreads.location })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   const location = conversation?.location;
   if (location?.provider !== "slack") {
     return [];

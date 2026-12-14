@@ -60,8 +60,8 @@ export function inboxItemDelivery(
 
 /** The owner Conversation of an item, as a list of Conversations to check. */
 export function ownerLinks(item: InboxItem | undefined): string[] {
-  const conversationId = item ? ownerThreadId(item) : undefined;
-  return conversationId ? [conversationId] : [];
+  const threadId = item ? ownerThreadId(item) : undefined;
+  return threadId ? [threadId] : [];
 }
 
 /** Read an Inbox item that the agent may read, or fail with a tool input error. */

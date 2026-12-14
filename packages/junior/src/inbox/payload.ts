@@ -170,9 +170,9 @@ function inboxItemPayload(
   const owner = ownerThreadId(item);
   // The viewer sees the item but not its Conversation, so the payload names
   // no Conversation, Turn, or tree.
-  const conversationHidden = owner !== undefined && hidden.has(owner);
-  const conversationId = conversationHidden ? undefined : owner;
-  const root = conversationId ? roots.get(conversationId) : undefined;
+  const threadHidden = owner !== undefined && hidden.has(owner);
+  const threadId = threadHidden ? undefined : owner;
+  const root = threadId ? roots.get(threadId) : undefined;
   const todo = subjectTodo(item.subject);
   const question = inboxItemQuestion(item.request);
   const closeAction = subjectKindActionLabel(
@@ -191,7 +191,7 @@ function inboxItemPayload(
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
       !hasAssigneeRoles(app, item),
-    threadIds: conversationHidden ? [] : item.conversationIds,
+    threadIds: threadHidden ? [] : item.conversationIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
@@ -201,12 +201,12 @@ function inboxItemPayload(
     title: inboxItemHeadline(item),
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
-    ...(conversationId
-      ? { rootThreadId: root?.rootConversationId ?? conversationId }
+    ...(threadId
+      ? { rootThreadId: root?.rootConversationId ?? threadId }
       : undefined),
     ...(item.answer ? { answer: item.answer } : undefined),
     ...(item.answeredBy ? { answeredBy: item.answeredBy } : undefined),
-    ...(item.addedByTurnId && !conversationHidden
+    ...(item.addedByTurnId && !threadHidden
       ? { addedByTurnId: item.addedByTurnId }
       : undefined),
     ...(item.addedByAutomationId

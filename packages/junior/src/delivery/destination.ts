@@ -14,14 +14,14 @@ export const threadDestinationSchema = z
 
 /** The Destination of the core inbox of `conversationId`. */
 export function threadDestination(
-  conversationId: string,
+  threadId: string,
 ): z.output<typeof threadDestinationSchema> {
-  return { platform: "conversation", conversationId };
+  return { platform: "conversation", conversationId: threadId };
 }
 
 /** The outbox key of the core inbox of `conversationId`. */
-export function threadDestinationKey(conversationId: string): string {
-  return `conversation:${conversationId}`;
+export function threadDestinationKey(threadId: string): string {
+  return `conversation:${threadId}`;
 }
 
 /** A Destination that delivery sends to one Watch as an agent update. */

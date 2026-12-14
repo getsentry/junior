@@ -84,7 +84,7 @@ export async function upsertReplyNotice(
  */
 export async function hasReadLatestReply(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   userId: string,
 ): Promise<boolean> {
   const [latest] = await db
@@ -92,7 +92,7 @@ export async function hasReadLatestReply(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'role' = 'assistant'`,
       ),
@@ -104,7 +104,7 @@ export async function hasReadLatestReply(
     .from(juniorThreadReadPositions)
     .where(
       and(
-        eq(juniorThreadReadPositions.conversationId, conversationId),
+        eq(juniorThreadReadPositions.conversationId, threadId),
         eq(juniorThreadReadPositions.userId, userId),
       ),
     )
@@ -119,7 +119,7 @@ export async function hasReadLatestReply(
     )
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "message"),
         gt(juniorThreadEvents.seq, replySeq),
         eq(juniorIdentities.userId, userId),

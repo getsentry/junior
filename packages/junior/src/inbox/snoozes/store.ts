@@ -66,12 +66,9 @@ function rowRootsOfItem(itemId: SQL | string) {
  * item links that Conversation or one of its threads, or one of them owns
  * it. A To-do's item links nothing, so its owner puts it in the row.
  */
-export function inboxItemInRow(rootConversationId: string): SQL {
+export function inboxItemInRow(rootThreadId: string): SQL {
   return or(
-    inArray(
-      sql`${rootConversationId}`,
-      rowRootsOfItem(sql`${juniorInboxItems.id}`),
-    ),
+    inArray(sql`${rootThreadId}`, rowRootsOfItem(sql`${juniorInboxItems.id}`)),
     and(
       eq(juniorInboxItems.ownerKind, "conversation"),
       inArray(
@@ -81,8 +78,8 @@ export function inboxItemInRow(rootConversationId: string): SQL {
           .from(ownerRoot)
           .where(
             or(
-              eq(ownerRoot.conversationId, rootConversationId),
-              eq(ownerRoot.rootConversationId, rootConversationId),
+              eq(ownerRoot.conversationId, rootThreadId),
+              eq(ownerRoot.rootConversationId, rootThreadId),
             ),
           ),
       ),

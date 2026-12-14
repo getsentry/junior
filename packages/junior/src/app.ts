@@ -494,8 +494,8 @@ async function mountApp({
   const { config } = context;
   const events = createEventAppPublisher(context, {
     conversationWork: () => ({
-      ...getConversationWorkOptions(),
-      queue: conversationWorkQueue,
+      ...getThreadWorkOptions(),
+      queue: threadWorkQueue,
     }),
   });
   const sandboxEgressTracePropagationDomains =
@@ -515,7 +515,7 @@ async function mountApp({
   // One entry point for plugin routes and heartbeats, so both use the
   // same rules for who counts as a person.
   const dispatchForIdentity = createIdentityDispatcher(context, {
-    conversationWorkQueue: () => conversationWorkQueue,
+    conversationWorkQueue: () => threadWorkQueue,
   });
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
@@ -554,12 +554,12 @@ async function mountApp({
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
-  const providedConversationWork = options?.conversationWork?.(context);
-  const conversationWorkQueue: ThreadWorkQueue =
-    providedConversationWork?.queue ??
+  const providedThreadWork = options?.conversationWork?.(context);
+  const threadWorkQueue: ThreadWorkQueue =
+    providedThreadWork?.queue ??
     options?.conversationWorkQueue?.((message, delivery) =>
       consumeThreadQueueMessage(context, message, {
-        ...getConversationWorkOptions(),
+        ...getThreadWorkOptions(),
         messageId: delivery.messageId,
       }),
     ) ??
@@ -595,11 +595,11 @@ async function mountApp({
               childActor,
               senderTurnId: request.turnId,
             }),
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
           turnInbox: compat__coreChildInbox(context),
         }),
         main: bindMessageAgent(context, request, {
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
         }),
       }),
     bindSpawnAgent: (request) =>
@@ -610,10 +610,10 @@ async function mountApp({
         }),
         main: bindSpawnAgent(context, request, {
           maxAgentDepth: config.bot.maxAgentDepth,
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
         }),
       }),
-    conversationWorkQueue,
+    conversationWorkQueue: threadWorkQueue,
     tracePropagation,
   });
   const runtimeServiceOverrides = {
@@ -621,19 +621,19 @@ async function mountApp({
     sandbox: { tracePropagation },
     visionContext: { attachmentStorage },
   };
-  let conversationWorkOptions: ThreadWorkCallbackOptions | undefined;
-  const getConversationWorkOptions = (): ThreadWorkCallbackOptions => {
-    conversationWorkOptions ??=
-      providedConversationWork ??
+  let threadWorkOptions: ThreadWorkCallbackOptions | undefined;
+  const getThreadWorkOptions = (): ThreadWorkCallbackOptions => {
+    threadWorkOptions ??=
+      providedThreadWork ??
       createProductionThreadWorkOptions({
         agentRunner,
         app: context,
-        queue: conversationWorkQueue,
+        queue: threadWorkQueue,
         sendPluginTask,
         services: runtimeServiceOverrides,
         waitUntil,
       });
-    return conversationWorkOptions;
+    return threadWorkOptions;
   };
   let acpRuntime:
     | {
@@ -644,7 +644,7 @@ async function mountApp({
   /** Create ACP state and Conversation bindings only after the first ACP request. */
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
-    const work = getConversationWorkOptions();
+    const work = getThreadWorkOptions();
     const state = context.state;
     acpRuntime = {
       handleRequest: createAcpHttpHandler({
@@ -661,7 +661,7 @@ async function mountApp({
           coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
           state,
         }),
         onError: (error, event, attributes) =>
@@ -741,7 +741,7 @@ async function mountApp({
   const slackWebhookServices = {
     ...createProductionSlackWebhookServices({
       app: context,
-      queue: conversationWorkQueue,
+      queue: threadWorkQueue,
       services: runtimeServiceOverrides,
     }),
     autoJoinNewChannels: options?.slack?.autoJoinNewChannels === true,
@@ -803,7 +803,7 @@ async function mountApp({
         app: context,
         baseURL: context.config.deployment.baseUrl,
         attachmentStorage,
-        queue: conversationWorkQueue,
+        queue: threadWorkQueue,
         state: context.state,
       });
       return handleMcpRequest(c.req.raw);
@@ -817,7 +817,7 @@ async function mountApp({
       app: context,
       auth: signInAuth,
       authenticatedRoutes,
-      conversationWorkQueue,
+      conversationWorkQueue: threadWorkQueue,
       // Keep dashboard redirects on the origin of the sign-in callback.
       dashboard:
         dashboard && signInConfig
@@ -850,7 +850,7 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
-        conversationWorkQueue,
+        conversationWorkQueue: threadWorkQueue,
         engineCtx,
       },
     );
@@ -869,7 +869,7 @@ async function mountApp({
       {
         botName: context.config.bot.name,
         catalog: context.catalog,
-        conversationWorkQueue,
+        conversationWorkQueue: threadWorkQueue,
         engineCtx,
       },
     );
@@ -899,7 +899,7 @@ async function mountApp({
   app.post(JUNIOR_THREAD_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelThreadWorkCallback(
       context,
-      getConversationWorkOptions(),
+      getThreadWorkOptions(),
     );
     return agentContinuePOST(c.req.raw);
   });
@@ -923,7 +923,7 @@ async function mountApp({
       context,
       (message) =>
         processWorkspaceSnapshotJob(context, message, {
-          queue: conversationWorkQueue,
+          queue: threadWorkQueue,
         }),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
@@ -947,7 +947,7 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
-    conversationWorkQueue,
+    conversationWorkQueue: threadWorkQueue,
     sendPluginTask,
     sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
@@ -958,7 +958,7 @@ async function mountApp({
   app.get("/api/internal/heartbeat", (c) => {
     return heartbeatGET(c.req.raw, waitUntil, {
       app: context,
-      conversationWorkQueue,
+      conversationWorkQueue: threadWorkQueue,
       dispatchForIdentity,
       events,
       sendPluginTask,

@@ -94,7 +94,7 @@ async function writeRun(
   automationVersion?: SQL,
 ): Promise<void> {
   const stored = scheduledRunSchema.parse(run);
-  const dispatchConversationId = stored.dispatchId
+  const dispatchThreadId = stored.dispatchId
     ? getDispatchThreadId({ id: stored.dispatchId })
     : undefined;
   const columns = {
@@ -105,12 +105,10 @@ async function writeRun(
     completedAtMs: stored.completedAtMs ?? null,
     // The dispatch links the run before it enqueues the run's work, so a
     // run that fails after that keeps the link to the work it started.
-    ...(dispatchConversationId
-      ? { conversationId: existingThreadId(dispatchConversationId) }
+    ...(dispatchThreadId
+      ? { conversationId: existingThreadId(dispatchThreadId) }
       : undefined),
-    costMicroUsd: dispatchConversationId
-      ? threadCostOf(dispatchConversationId)
-      : null,
+    costMicroUsd: dispatchThreadId ? threadCostOf(dispatchThreadId) : null,
     dispatchId: stored.dispatchId ?? null,
     errorMessage: stored.errorMessage ?? null,
     resultMessageTs: stored.resultMessageTs ?? null,

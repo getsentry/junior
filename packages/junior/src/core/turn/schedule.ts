@@ -178,31 +178,28 @@ export async function placeInputs(
     EngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
-  conversationId: string,
+  threadId: string,
   rules: PlacementRules,
 ): Promise<void> {
   const placed = await executor.transaction(() =>
-    withThreadEventLock(executor, conversationId, async () => {
-      const { inputs, nowMs } = await findWaitingInputs(
-        { executor },
-        conversationId,
-      );
+    withThreadEventLock(executor, threadId, async () => {
+      const { inputs, nowMs } = await findWaitingInputs({ executor }, threadId);
       if (inputs.length === 0) {
         return undefined;
       }
-      const { decisions } = await rules.decide(conversationId, inputs, {
+      const { decisions } = await rules.decide(threadId, inputs, {
         executor,
         nowMs,
       });
       const plan = planPlacement({
         inputs,
         decisions,
-        openTurns: await findOpenTurns({ executor }, conversationId),
+        openTurns: await findOpenTurns({ executor }, threadId),
         endsWait: rules.endsWait,
       });
       const placedIds = new Set(plan.steps.map((step) => step.inputId));
       return {
-        ...(await applyPlacement({ executor }, conversationId, plan)),
+        ...(await applyPlacement({ executor }, threadId, plan)),
         placed: inputs.filter((input) => placedIds.has(input.inputId)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
@@ -211,7 +208,7 @@ export async function placeInputs(
     }),
   );
   if (placed && (placed.dropped.length > 0 || placed.placed.length > 0)) {
-    await rules.committed(conversationId, {
+    await rules.committed(threadId, {
       dropped: placed.dropped,
       placed: placed.placed,
     });
@@ -219,15 +216,15 @@ export async function placeInputs(
   if (placed?.ended.length) {
     await publishEndedTurns(
       { executor, queue, queueSecret, tracer, reportTurnEnded },
-      conversationId,
+      threadId,
     );
   }
   if (placed?.wakeAtMs !== undefined && placed.wakeDelayMs !== undefined) {
     // Each placement decides held inputs again, so a later wake for the same
     // time sends nothing new.
-    await publishWake({ queue, queueSecret, tracer }, conversationId, {
+    await publishWake({ queue, queueSecret, tracer }, threadId, {
       delayMs: Math.max(0, placed.wakeDelayMs),
-      idempotencyKey: `hold:${conversationId}:${placed.wakeAtMs}`,
+      idempotencyKey: `hold:${threadId}:${placed.wakeAtMs}`,
     });
   }
 }
@@ -236,7 +233,7 @@ export async function placeInputs(
 // Turns that a new Turn ended, and the inputs it dropped.
 async function applyPlacement(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   plan: PlacementPlan,
 ): Promise<{
   ended: string[];
@@ -292,7 +289,7 @@ async function applyPlacement(
       // oxlint-disable-next-line no-await-in-loop -- As above.
       const turn = await createTurn(
         { executor },
-        { conversationId, priority: step.priority },
+        { conversationId: threadId, priority: step.priority },
       );
       created.set(step.create, turn.turnId);
     }
@@ -353,18 +350,18 @@ async function dropInputs(
  */
 export async function dropWaitingInputsWhere(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   where: SQL,
 ): Promise<void> {
   await executor.transaction(() =>
-    withThreadEventLock(executor, conversationId, async () => {
+    withThreadEventLock(executor, threadId, async () => {
       await executor
         .db()
         .update(juniorTurnInbox)
         .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
         .where(
           and(
-            eq(juniorTurnInbox.conversationId, conversationId),
+            eq(juniorTurnInbox.conversationId, threadId),
             isNull(juniorTurnInbox.turnId),
             isNull(juniorTurnInbox.droppedAt),
             where,
@@ -381,18 +378,18 @@ export async function dropWaitingInputsWhere(
  */
 export async function steerWaitingInputsWhere(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   where: SQL,
 ): Promise<string[]> {
   const steered = await executor.transaction(() =>
-    withThreadEventLock(executor, conversationId, async () =>
+    withThreadEventLock(executor, threadId, async () =>
       executor
         .db()
         .update(juniorTurnInbox)
         .set({ delivery: "steer" })
         .where(
           and(
-            eq(juniorTurnInbox.conversationId, conversationId),
+            eq(juniorTurnInbox.conversationId, threadId),
             isNull(juniorTurnInbox.turnId),
             isNull(juniorTurnInbox.droppedAt),
             eq(juniorTurnInbox.delivery, "defer"),
@@ -417,15 +414,15 @@ export async function dropUnclaimedInputsWhere(
     EngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
   >,
-  conversationId: string,
+  threadId: string,
   where: SQL | undefined,
 ): Promise<SourcedUnreadInput[]> {
   const { executor } = ctx;
   const { inputs, emptied } = await executor.transaction(() =>
-    withThreadEventLock(executor, conversationId, async () => {
+    withThreadEventLock(executor, threadId, async () => {
       const found = await findUnreadInputsWhere(
         { executor },
-        conversationId,
+        threadId,
         and(where, isNull(juniorTurnInbox.attemptedAt)),
       );
       if (found.length === 0) {
@@ -460,7 +457,7 @@ export async function dropUnclaimedInputsWhere(
     } catch (error) {
       ctx.log.exception(error, "turn.stop.reconcile.failed", {
         "app.turn.id": turnId,
-        "gen_ai.conversation.id": conversationId,
+        "gen_ai.conversation.id": threadId,
       });
     }
   }
@@ -661,13 +658,13 @@ export async function stopTurns(
     EngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
   >,
-  conversationId: string,
+  threadId: string,
   options: StopTurnsOptions,
 ): Promise<StoppedTurns> {
   const stopped = await ctx.executor.transaction(() =>
-    stopTurnsInTransaction(ctx, conversationId, options),
+    stopTurnsInTransaction(ctx, threadId, options),
   );
-  return await settleStoppedTurns(ctx, conversationId, stopped);
+  return await settleStoppedTurns(ctx, threadId, stopped);
 }
 
 /**
@@ -676,19 +673,16 @@ export async function stopTurns(
  */
 export async function stopTurnsInTransaction(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   { sentAtOrBeforeMs, canMove, keepWaiting, inTransaction }: StopTurnsOptions,
 ): Promise<UnsettledStop> {
   const afterCutoff = (input: SourcedUnreadInput) =>
     sentAtOrBeforeMs !== undefined &&
     input.sentAt.getTime() > sentAtOrBeforeMs &&
     canMove(input);
-  return await withThreadEventLock(executor, conversationId, async () => {
-    const waiting = await findSourcedWaitingInputs(
-      { executor },
-      conversationId,
-    );
-    const open = await findStoppableTurns({ executor }, conversationId);
+  return await withThreadEventLock(executor, threadId, async () => {
+    const waiting = await findSourcedWaitingInputs({ executor }, threadId);
+    const open = await findStoppableTurns({ executor }, threadId);
     const turnIds = open.map((turn) => turn.turnId);
     const unread: SourcedUnreadInput[] = [];
     for (const turnId of turnIds) {
@@ -745,7 +739,7 @@ export async function settleStoppedTurns(
     EngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
   >,
-  conversationId: string,
+  threadId: string,
   stopped: UnsettledStop,
 ): Promise<StoppedTurns> {
   for (const turnId of stopped.turnIds) {
@@ -761,7 +755,7 @@ export async function settleStoppedTurns(
     } catch (error) {
       log.exception(error, "turn.stop.reconcile.failed", {
         "app.turn.id": turnId,
-        "gen_ai.conversation.id": conversationId,
+        "gen_ai.conversation.id": threadId,
       });
     }
   }
@@ -770,10 +764,10 @@ export async function settleStoppedTurns(
   const { keptAny, ...result } = stopped;
   if (result.turnIds.length === 0 && (keptAny || result.returned.length > 0)) {
     try {
-      await publishWake({ queue, queueSecret, tracer }, conversationId);
+      await publishWake({ queue, queueSecret, tracer }, threadId);
     } catch (error) {
       log.exception(error, "turn.stop.wake.failed", {
-        "gen_ai.conversation.id": conversationId,
+        "gen_ai.conversation.id": threadId,
       });
     }
   }

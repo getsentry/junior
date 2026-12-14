@@ -52,12 +52,12 @@ function requestPrefix(
 
 async function requestWithPrefix(
   { app, bot, queue }: TurnBackgroundCompactionDeps,
-  conversationId: string,
+  threadId: string,
   history: PiMessage[],
   { conversationPrivacy, modelId, ...prefix }: TurnRequestPrefix,
 ): Promise<void> {
   await requestBackgroundCompaction(app, {
-    conversationId,
+    conversationId: threadId,
     conversationPrivacy,
     modelId,
     contextWindowTokens: bot.contextWindowTokens,

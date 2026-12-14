@@ -336,14 +336,14 @@ async function slackActor(
 // with no stored privacy is private, because its parent's task can carry the
 // root's private content.
 async function webVisibility(
-  conversationStore: ThreadStore,
-  conversationId: string,
+  threadStore: ThreadStore,
+  threadId: string,
 ): Promise<"private" | "public"> {
-  const conversation = await conversationStore.get({ conversationId });
+  const thread = await threadStore.get({ conversationId: threadId });
   const visibility =
-    !conversation || isTopLevel(conversation)
-      ? conversation?.visibility
-      : (conversation.visibility ?? "private");
+    !thread || isTopLevel(thread)
+      ? thread?.visibility
+      : (thread.visibility ?? "private");
   return visibility === "private" ? "private" : "public";
 }
 

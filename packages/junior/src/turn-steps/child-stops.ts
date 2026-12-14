@@ -26,23 +26,22 @@ import { findTurnRequester } from "./requester";
  */
 export async function findCutWorkActor(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Actor | undefined> {
   const executor = app.sql;
-  const [turn] = await findOpenTurns({ executor }, conversationId);
+  const [turn] = await findOpenTurns({ executor }, threadId);
   if (turn) {
     const { requester } = await findTurnRequester(
       { app, executor },
-      { conversationId, turnId: turn.turnId },
+      { conversationId: threadId, turnId: turn.turnId },
     );
     return parentResultActor(requester.payload.actor, requester.source.kind);
   }
   // A saved stop already cut each waiting Event, which placement drops, as
   // main's saved stop keeps a later stop from reporting the same work.
-  const stopped =
-    (await getThreadStoppedAtMs(app, conversationId)) !== undefined;
+  const stopped = (await getThreadStoppedAtMs(app, threadId)) !== undefined;
   const waiting = (
-    await findSourcedWaitingInputs({ executor }, conversationId)
+    await findSourcedWaitingInputs({ executor }, threadId)
   ).filter((input) => !stopped || inputSource(input.source).kind !== "event");
   if (waiting.length === 0) {
     return undefined;
@@ -72,11 +71,11 @@ type UnreadAgentUpdate = {
  */
 export async function findUnreadAgentUpdates(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<UnreadAgentUpdate[]> {
   const inputs = await findUnreadInputsWhere(
     { executor: app.sql },
-    conversationId,
+    threadId,
     isNotNull(agentUpdateSender),
   );
   return inputs.flatMap(({ payload, sentAt }) => {
@@ -99,12 +98,12 @@ export async function findUnreadAgentUpdates(
  */
 export async function dropWaitingAgentUpdates(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   senderIds: readonly string[],
 ): Promise<void> {
   await dropWaitingInputsWhere(
     { executor: app.sql },
-    conversationId,
+    threadId,
     and(
       inArray(agentUpdateSender, [...senderIds]),
       sql`(${juniorTurnInbox.payload} -> 'agentUpdate' -> 'stopped') is null`,

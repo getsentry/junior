@@ -26,13 +26,13 @@ type EngineApp = Pick<AppContext, "config" | "sql">;
  */
 export function compat__spawnOnTargetEngine(
   app: EngineApp,
-  senderConversationId: string,
+  senderThreadId: string,
   bound: { core: SpawnAgent | undefined; main: SpawnAgent | undefined },
 ): SpawnAgent | undefined {
   const { core, main } = bound;
   if (!core || !main) return undefined;
   return async (input, call) =>
-    (await compat__engineFor(app, senderConversationId)) === "core"
+    (await compat__engineFor(app, senderThreadId)) === "core"
       ? await core(input, call)
       : await main(input, call);
 }
@@ -45,15 +45,14 @@ export function compat__spawnOnTargetEngine(
  */
 export function compat__messageOnTargetEngine(
   app: EngineApp,
-  senderConversationId: string,
+  senderThreadId: string,
   bound: { core: MessageAgent | undefined; main: MessageAgent | undefined },
 ): MessageAgent | undefined {
   const { core, main } = bound;
   if (!core || !main) return undefined;
   return async (input, call) => {
     const target =
-      (await agentMessageTarget(app, senderConversationId, input)) ??
-      senderConversationId;
+      (await agentMessageTarget(app, senderThreadId, input)) ?? senderThreadId;
     return (await compat__engineFor(app, target)) === "core"
       ? await core(input, call)
       : await main(input, call);
@@ -63,16 +62,16 @@ export function compat__messageOnTargetEngine(
 // The Conversation that `bindMessageAgent` sends `input` to.
 async function agentMessageTarget(
   app: Pick<AppContext, "sql">,
-  senderConversationId: string,
+  senderThreadId: string,
   input: MessageAgentInput,
 ): Promise<string | undefined> {
   if (input.to === PARENT_AGENT_TARGET) {
-    return (await readChildThreadSender(app, senderConversationId))
+    return (await readChildThreadSender(app, senderThreadId))
       ?.parentConversationId;
   }
   return (
     (await findChildAgentThreadId(app, {
-      parentConversationId: senderConversationId,
+      parentConversationId: senderThreadId,
       target: input.to,
     })) ?? input.to
   );

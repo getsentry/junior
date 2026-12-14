@@ -123,7 +123,7 @@ export async function hasInput(
  */
 export async function findWaitingInputs(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ inputs: WaitingInput[]; nowMs: number }> {
   const rows = await executor
     .db()
@@ -141,7 +141,7 @@ export async function findWaitingInputs(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurnInbox.conversationId, threadId),
         isNull(juniorTurnInbox.turnId),
         isNull(juniorTurnInbox.droppedAt),
       ),
@@ -170,12 +170,12 @@ export async function findWaitingInputs(
  * a Turn that is queued, running or waiting, or an input that waits for a
  * Turn and did not drop. A read selects it as a column.
  */
-export function hasOpenWorkSql(conversationId: AnyColumn): SQL<boolean> {
+export function hasOpenWorkSql(threadId: AnyColumn): SQL<boolean> {
   return sql<boolean>`(exists (select 1 from ${juniorTurns} where ${and(
-    eq(juniorTurns.conversationId, conversationId),
+    eq(juniorTurns.conversationId, threadId),
     inArray(juniorTurns.state, ["queued", "running", "waiting"]),
   )}) or exists (select 1 from ${juniorTurnInbox} where ${and(
-    eq(juniorTurnInbox.conversationId, conversationId),
+    eq(juniorTurnInbox.conversationId, threadId),
     isNull(juniorTurnInbox.turnId),
     isNull(juniorTurnInbox.droppedAt),
   )}))`;
@@ -188,7 +188,7 @@ export function hasOpenWorkSql(conversationId: AnyColumn): SQL<boolean> {
  */
 export async function findOpenInputKeys(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const rows = await executor
     .db()
@@ -197,7 +197,7 @@ export async function findOpenInputKeys(
     .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurnInbox.conversationId, threadId),
         or(
           and(
             isNull(juniorTurnInbox.turnId),
@@ -422,7 +422,7 @@ export async function findInputsReadBefore(
  */
 export async function findFailedUnreadInputs(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Array<{ inputId: string; payload: unknown }>> {
   return await executor
     .db()
@@ -431,7 +431,7 @@ export async function findFailedUnreadInputs(
     .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurnInbox.conversationId, threadId),
         eq(juniorTurns.state, "failed"),
         isNull(juniorTurnInbox.droppedAt),
         notRead({ executor }),
@@ -530,7 +530,7 @@ function unreadOf(
  */
 export async function hasUnreadInput(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   where: SQL,
 ): Promise<boolean> {
   const rows = await executor
@@ -539,7 +539,7 @@ export async function hasUnreadInput(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurnInbox.conversationId, threadId),
         awaitsRead({ executor }),
         where,
       ),
@@ -577,7 +577,7 @@ const sourcedUnreadColumns = {
  */
 export async function findUnreadInputsWhere(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   where?: SQL,
 ): Promise<SourcedUnreadInput[]> {
   return executor
@@ -586,7 +586,7 @@ export async function findUnreadInputsWhere(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurnInbox.conversationId, threadId),
         awaitsRead({ executor }),
         where,
       ),
@@ -655,7 +655,7 @@ export async function findSourcedInputsById(
  */
 export async function findSourcedWaitingInputs(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<SourcedUnreadInput[]> {
   return executor
     .db()
@@ -663,7 +663,7 @@ export async function findSourcedWaitingInputs(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurnInbox.conversationId, threadId),
         isNull(juniorTurnInbox.turnId),
         isNull(juniorTurnInbox.droppedAt),
       ),

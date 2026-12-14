@@ -113,7 +113,7 @@ export interface ThreadSpace {
 /** Return the Space that a Conversation's root is in, if any. */
 export async function readThreadSpace(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadSpace | undefined> {
   const [row] = await app.sql
     .db()
@@ -132,7 +132,7 @@ export async function readThreadSpace(
       ),
     )
     .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootThread.spaceId))
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   return row;
 }
@@ -143,7 +143,7 @@ export async function readThreadSpace(
  */
 export async function readThreadSpaceConfiguration(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Record<string, ConfigValue>> {
   const rows = await app.sql
     .db()
@@ -164,7 +164,7 @@ export async function readThreadSpaceConfiguration(
       juniorSpaceConfigurations,
       eq(juniorSpaceConfigurations.spaceId, rootThread.spaceId),
     )
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return Object.fromEntries(
     rows.map((row) => [
       row.key,

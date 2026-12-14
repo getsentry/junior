@@ -26,16 +26,16 @@ export async function recordEventAutomationRunStarted(
   db: JuniorDatabase,
   args: { automation: EventAutomation; dispatchId: string; nowMs: number },
 ): Promise<void> {
-  const conversationId = getDispatchThreadId({ id: args.dispatchId });
+  const threadId = getDispatchThreadId({ id: args.dispatchId });
   await db
     .insert(juniorAutomationRuns)
     .values({
       id: args.dispatchId,
       automationId: args.automation.id,
       automationVersion: automationVersionOf(args.automation),
-      conversationId: existingThreadId(conversationId),
+      conversationId: existingThreadId(threadId),
       // The dispatch can write usage before this row exists.
-      costMicroUsd: threadCostOf(conversationId),
+      costMicroUsd: threadCostOf(threadId),
       startedAtMs: args.nowMs,
       status: "running",
     })
