@@ -32,6 +32,7 @@ export {
   artifactPreviewStatusSchema,
 } from "../artifacts/preview-schema";
 export {
+  artifactDraftPublishSchema,
   artifactPublishedSchema,
   artifactVersionsSchema,
 } from "../artifacts/version-schema";

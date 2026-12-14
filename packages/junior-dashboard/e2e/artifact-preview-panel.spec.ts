@@ -291,7 +291,13 @@ test("an artifact opens live, and Edit opens its draft", async ({
   page,
   dashboard,
 }) => {
-  const state = {
+  const state: {
+    draftSavedAt: string | null;
+    publish: { error: string | null; status: string; updatedAt: string } | null;
+    versions: ReturnType<typeof artifactVersion>[];
+  } = {
+    draftSavedAt: null,
+    publish: null,
     versions: [
       artifactVersion("b", "Add the stage timings chart", true),
       artifactVersion("a", "First draft", false),
@@ -299,7 +305,9 @@ test("an artifact opens live, and Edit opens its draft", async ({
   };
   const changes: string[] = [];
   await page.route("**/api/artifacts/*/versions", async (route) => {
-    await route.fulfill({ json: { canUnpublish: true, ...state } });
+    await route.fulfill({
+      json: { canPublish: true, canUnpublish: true, ...state },
+    });
   });
   await page.route("**/api/artifacts/*/versions/*/publish", async (route) => {
     const sha = new URL(route.request().url()).pathname.split("/").at(-2)!;
@@ -338,7 +346,10 @@ test("an artifact opens live, and Edit opens its draft", async ({
   await panel.getByRole("button", { name: "Edit" }).click();
   await expect(page).toHaveURL(/[?&]edit=1/);
   await expect(frame).toHaveAttribute("src", /host=dev--/);
-  await expect(panel.getByText("· not live yet")).toBeVisible();
+  await expect(panel.getByText("· no unpublished changes")).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Publish", exact: true }),
+  ).toBeDisabled();
   await panel.getByRole("button", { name: "Done" }).click();
   await expect(frame).toHaveAttribute("src", new RegExp(`host=${SLUG}\\.`));
 
@@ -355,25 +366,101 @@ test("an artifact opens live, and Edit opens its draft", async ({
   await panel.getByRole("button", { name: "Publish this version" }).click();
   await expect(panel.getByText(/Live · updated/)).toBeVisible();
 
-  // Unpublished, it has no live version, so it opens to edit.
+  // Unpublished, it has no live version, so it opens to edit. A Turn
+  // saved changes meanwhile.
+  state.draftSavedAt = new Date(NOW_MS - 60_000).toISOString();
   await panel.getByRole("button", { name: "History" }).click();
   await page.getByRole("button", { name: "Unpublish" }).click();
-  await expect(panel.getByText("· not published yet")).toBeVisible();
+  await expect(panel.getByText(/· unpublished changes saved/)).toBeVisible();
   await expect(frame).toHaveAttribute("src", /host=dev--/);
   expect(changes).toEqual(["publish a", "unpublish"]);
 
-  // Publishing the draft asks Junior, which builds it in a Turn.
-  const send = page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      response.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
-  );
+  // Publish runs on the server, and the panel follows it until it ends.
+  await page.route("**/api/artifacts/*/publish", async (route) => {
+    changes.push("publish changes");
+    state.publish = {
+      error: null,
+      status: "queued",
+      updatedAt: new Date(NOW_MS).toISOString(),
+    };
+    await route.fulfill({ json: state.publish });
+  });
   await panel.getByRole("button", { name: "Publish", exact: true }).click();
-  const body: { message?: string } = (await send).request().postDataJSON();
-  expect(body.message).toBe(`Publish the latest changes of artifact ${SLUG}.`);
   await expect(
     panel.getByRole("button", { name: "Publishing…" }),
   ).toBeDisabled();
+  expect(changes).toEqual(["publish a", "unpublish", "publish changes"]);
+  state.publish = {
+    error:
+      "The changes didn't pass the checks, so nothing was published. Ask Junior to fix them.",
+    status: "failed",
+    updatedAt: new Date(NOW_MS).toISOString(),
+  };
+  await page.clock.runFor(2_000);
+  await expect(panel.getByRole("alert")).toHaveText(state.publish.error!);
+  await expect(
+    panel.getByRole("button", { name: "Publish", exact: true }),
+  ).toBeEnabled();
+});
+
+test("Publish while Junior works asks first", async ({ page, dashboard }) => {
+  const publishes: string[] = [];
+  let publish: { error: null; status: string; updatedAt: string } | null = null;
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({
+      json: {
+        canPublish: true,
+        canUnpublish: true,
+        draftSavedAt: new Date(NOW_MS - 60_000).toISOString(),
+        publish,
+        versions: [],
+      },
+    });
+  });
+  await page.route("**/api/artifacts/*/publish", async (route) => {
+    publishes.push(route.request().method());
+    publish = {
+      error: null,
+      status: "queued",
+      updatedAt: new Date(NOW_MS).toISOString(),
+    };
+    await route.fulfill({ json: publish });
+  });
+  await page.route(
+    (url) => url.pathname === `/api/threads/${encodeURIComponent(THREAD_ID)}`,
+    async (route) => {
+      const detail = await mockThreadDetail(route);
+      await route.fulfill({
+        json: withRequestedMailbox(route, {
+          ...detail,
+          status: "working",
+          turnActive: true,
+        }),
+      });
+    },
+  );
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  const publishButton = panel.getByRole("button", {
+    name: "Publish",
+    exact: true,
+  });
+
+  // It has no live version, so it opens to edit. Junior may still be
+  // changing it, so Publish asks first.
+  await publishButton.click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("includes only the changes saved");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(publishes).toEqual([]);
+  await publishButton.click();
+  await dialog.getByRole("button", { name: "Publish now" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Publishing…" }),
+  ).toBeDisabled();
+  expect(publishes).toEqual(["POST"]);
 });
 
 test("a version that Junior publishes loads in the open panel", async ({
@@ -382,7 +469,15 @@ test("a version that Junior publishes loads in the open panel", async ({
 }) => {
   let versions = [artifactVersion("a", "First draft", true)];
   await page.route("**/api/artifacts/*/versions", async (route) => {
-    await route.fulfill({ json: { canUnpublish: true, versions } });
+    await route.fulfill({
+      json: {
+        canPublish: true,
+        canUnpublish: true,
+        draftSavedAt: null,
+        publish: null,
+        versions,
+      },
+    });
   });
   await page.setViewportSize(desktop);
   const reply = await openWithLiveReply(page, dashboard.baseURL, false);

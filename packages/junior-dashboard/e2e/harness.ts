@@ -523,7 +523,15 @@ export async function mockDashboardApis(
   // Mock artifacts have no saved versions. A spec that shows some routes
   // its own.
   await page.route("**/api/artifacts/*/versions", async (route) => {
-    await route.fulfill({ json: { canUnpublish: false, versions: [] } });
+    await route.fulfill({
+      json: {
+        canPublish: false,
+        canUnpublish: false,
+        draftSavedAt: null,
+        publish: null,
+        versions: [],
+      },
+    });
   });
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({

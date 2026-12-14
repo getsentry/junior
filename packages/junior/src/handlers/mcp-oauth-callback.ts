@@ -19,7 +19,7 @@ import {
 } from "@/chat/mcp/auth-store";
 import { finalizeMcpAuthorization } from "@/chat/mcp/oauth";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
-import { logException } from "@/chat/logging";
+import { logAudit, logException } from "@/chat/logging";
 
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
@@ -394,6 +394,14 @@ export async function GET(
           options.engineCtx,
         ),
     );
+    // Junior now holds this person's MCP token for the provider.
+    logAudit("mcp.oauth_callback.completed", {
+      "user.id": authSession.userId,
+      "app.actor.type": "user",
+      "app.actor.id": authSession.userId,
+      "app.credential.provider": provider,
+      "gen_ai.conversation.id": authSession.conversationId,
+    });
     let providerLabel: string | undefined;
     try {
       providerLabel = formatProviderLabel(app, provider);

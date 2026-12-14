@@ -18,7 +18,17 @@ import {
   type ReactNode,
 } from "react";
 
+import { getDashboardAgentName } from "../agentName";
 import { DetailsPanel } from "../components/DetailsPanel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { formatRelativeTime } from "../time";
@@ -61,10 +71,13 @@ export function ArtifactPreviewPanel(props: {
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
+  /** Junior is working in the Conversation, so it may still be editing. */
+  working: boolean;
 }) {
   const slug = props.card.subject?.id ?? "";
   const comments = useArtifactComments();
-  const versions = useArtifactVersions(props.conversationId, slug);
+  const versions = useArtifactVersions(slug);
+  const [confirming, setConfirming] = useState(false);
   const live = versions.versions.find((version) => version.published);
   const editing = props.editing || (versions.loaded && !live);
   const opening = useArtifactPreviewOpening(
@@ -158,10 +171,17 @@ export function ArtifactPreviewPanel(props: {
             {openInTab}
             <Button
               className="h-8 px-3"
-              disabled={versions.busy || !running}
-              onClick={() => void versions.publishChanges()}
+              disabled={
+                !versions.canPublish ||
+                !versions.draftSavedAt ||
+                versions.publishing
+              }
+              onClick={() =>
+                props.working ? setConfirming(true) : versions.publishChanges()
+              }
+              title={publishBlocker(versions, props.working)}
             >
-              {versions.busy ? "Publishing…" : "Publish"}
+              {versions.publishing ? "Publishing…" : "Publish"}
             </Button>
           </>
         ) : (
@@ -222,7 +242,8 @@ export function ArtifactPreviewPanel(props: {
               <span className="font-semibold text-dashboard-needs-you">
                 Draft
               </span>
-              {live ? " · not live yet" : " · not published yet"}
+              {" · "}
+              {draftStatus(versions, props.working, Boolean(live))}
             </span>
             {live ? (
               <Button
@@ -234,7 +255,20 @@ export function ArtifactPreviewPanel(props: {
               </Button>
             ) : null}
           </div>
-        ) : shown && !shown.published ? (
+        ) : null}
+        {editing && versions.failed ? (
+          <div
+            className="flex flex-none items-start gap-2 border-b border-rose-400/25 bg-rose-400/10 px-4 py-2 text-sm text-dashboard-text"
+            role="alert"
+          >
+            <CircleAlert
+              aria-hidden="true"
+              className="mt-0.5 size-4 flex-none text-rose-400"
+            />
+            <span className="min-w-0 flex-1">{versions.failed}</span>
+          </div>
+        ) : null}
+        {!editing && shown && !shown.published ? (
           <div className="flex flex-none items-center gap-3 border-b border-dashboard-border bg-dashboard-surface-raised px-4 py-2 text-sm text-dashboard-text-muted">
             <span className="min-w-0 flex-1 truncate">
               You're looking at the version from{" "}
@@ -319,8 +353,68 @@ export function ArtifactPreviewPanel(props: {
           )}
         </div>
       </div>
+      {confirming && versions.draftSavedAt ? (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setConfirming(false);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogTitle>
+              Publish while {getDashboardAgentName()} is working?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {getDashboardAgentName()} may still be changing this artifact.
+              Publishing now includes only the changes saved{" "}
+              {formatRelativeTime(versions.draftSavedAt)}. Later changes stay
+              unpublished until you publish again.
+            </AlertDialogDescription>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirming(false);
+                  versions.publishChanges();
+                }}
+              >
+                Publish now
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </DetailsPanel>
   );
+}
+
+type ArtifactVersionsState = ReturnType<typeof useArtifactVersions>;
+
+// Why the Publish button is off, or undefined when it is on.
+function publishBlocker(
+  versions: ArtifactVersionsState,
+  working: boolean,
+): string | undefined {
+  if (!versions.canPublish) return "Join the conversation to publish";
+  if (versions.publishing) return undefined;
+  if (versions.draftSavedAt) return undefined;
+  return working
+    ? `${getDashboardAgentName()} is still making changes. You can publish them when it's done.`
+    : "There are no unpublished changes";
+}
+
+// The draft bar's words after "Draft".
+function draftStatus(
+  versions: ArtifactVersionsState,
+  working: boolean,
+  live: boolean,
+): string {
+  if (versions.publishing) return "publishing";
+  if (versions.draftSavedAt) {
+    return `unpublished changes saved ${formatRelativeTime(versions.draftSavedAt)}`;
+  }
+  if (working) return `${getDashboardAgentName()} is making changes`;
+  return live ? "no unpublished changes" : "not published yet";
 }
 
 function PreviewStatus(props: {

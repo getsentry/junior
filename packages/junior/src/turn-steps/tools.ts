@@ -13,6 +13,7 @@ import {
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
 import { withSpan } from "@/chat/logging";
+import { saveArtifactDrafts } from "@/artifacts/drafts";
 import { instructionActors } from "@/threads/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
@@ -725,8 +726,20 @@ async function turnTools(
       await pendingSwitches.beforeRequest(signal);
       return undefined;
     },
-    afterReply: (messages) =>
-      agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),
+    afterReply: async (messages) => {
+      // A text reply ends the Turn. Artifact tools are core tools, not a
+      // registration, and no plugin hook runs at a Turn's end with its
+      // sandbox, so the drafts save here.
+      if (messages.at(-1)?.role === "assistant") {
+        await saveArtifactDrafts(deps.app, turn.conversationId, sandbox);
+      }
+      return await agentsInstructionsAfterReply(
+        deps.app,
+        turn,
+        sandbox,
+        messages,
+      );
+    },
     close: async () => {
       forgetStepTools(deps.app, turn);
       await mcp.close();

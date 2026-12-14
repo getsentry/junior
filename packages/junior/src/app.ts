@@ -57,6 +57,7 @@ import {
   JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
+  JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
 } from "@/deployment";
 import {
   consumeThreadQueueMessage,
@@ -87,6 +88,7 @@ import {
 } from "@/chat/plugins/task-runner";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
+import { createVercelArtifactPublishJobCallback } from "@/artifacts/publish-job";
 import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
@@ -910,6 +912,9 @@ async function mountApp({
     });
     return pluginTaskPOST(c.req.raw);
   });
+  app.post(JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE, (c) =>
+    createVercelArtifactPublishJobCallback(context)(c.req.raw),
+  );
   let workspaceSnapshotJobPOST:
     | ReturnType<typeof createVercelWorkspaceSnapshotJobCallback>
     | undefined;
