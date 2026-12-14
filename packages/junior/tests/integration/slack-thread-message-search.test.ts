@@ -23,9 +23,9 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 
 describe("searchConversationMessages", () => {
   it("searches the authorized public workspace and returns cross-channel permalinks", async () => {
-    const conversations = testApp().stores.conversations;
+    const threads = testApp().stores.conversations;
     const events = testApp().stores.events;
-    await conversations.recordActivity({
+    await threads.recordActivity({
       conversationId: "slack:CARCHIVE:1700000000.100000",
       channelName: "archive",
       destination: {

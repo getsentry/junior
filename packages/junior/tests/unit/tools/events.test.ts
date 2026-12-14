@@ -19,8 +19,8 @@ useDatabase();
 const testApp = useAppContext();
 
 /** The watches that the tools stored for `conversationId`. */
-const storedWatches = (conversationId = "slack:C123:1712345.0001") =>
-  listWatches(testApp(), { conversationId });
+const storedWatches = (threadId = "slack:C123:1712345.0001") =>
+  listWatches(testApp(), { conversationId: threadId });
 
 const rootTurnTools = turnBehavior({
   kind: "thread",

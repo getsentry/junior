@@ -312,9 +312,9 @@ describe("people code API", () => {
         nowMs,
         status: "completed",
       });
-      const change = (number: number, ...conversationIds: string[]) =>
+      const change = (number: number, ...threadIds: string[]) =>
         ({
-          threadIds: conversationIds,
+          threadIds,
           number,
           openedAt: new Date(nowMs - number * 60_000),
           providerId: `change-${number}`,

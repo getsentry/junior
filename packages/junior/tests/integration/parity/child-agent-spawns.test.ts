@@ -263,13 +263,13 @@ describe.each(ENGINES)(
           rootResults(prompts, 1)[0]!,
         ).conversation_id;
 
-        const actorOf = async (conversationId: string) =>
+        const actorOf = async (threadId: string) =>
           (
             await testApp()
               .sql.db()
               .select({ id: juniorThreads.actorIdentityId })
               .from(juniorThreads)
-              .where(eq(juniorThreads.conversationId, conversationId))
+              .where(eq(juniorThreads.conversationId, threadId))
           )[0]!.id;
         const personId = await actorOf(fixture.conversationId(THREAD_TS));
         expect(personId).not.toBeNull();

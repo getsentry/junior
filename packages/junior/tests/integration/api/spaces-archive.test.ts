@@ -35,15 +35,15 @@ describe("Space archive API", () => {
       first,
       "local:spaces-archive-thread",
     );
-    const archiveConversation = async (conversationId: string) => {
+    const archiveThread = async (threadId: string) => {
       const conversation = await testApp().stores.conversations.get({
-        conversationId,
+        conversationId: threadId,
       });
       return await request(ana, "POST", "/threads/archive", {
         applyToChildren: true,
         threads: [
           {
-            threadId: conversationId,
+            threadId,
             lastSeenAt: new Date(
               conversation?.lastActivityAtMs ?? 0,
             ).toISOString(),
@@ -52,7 +52,7 @@ describe("Space archive API", () => {
       });
     };
     // A Conversation archived on its own stays archived after a restore.
-    expect((await archiveConversation(done)).status).toBe(200);
+    expect((await archiveThread(done)).status).toBe(200);
 
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
     // A repeat or concurrent archive keeps the first archive's time.
@@ -106,7 +106,7 @@ describe("Space archive API", () => {
 
     // The Space's archive is its Lead's, so archiving the Lead as any root
     // archives the Space.
-    expect((await archiveConversation(lead.conversationId)).status).toBe(200);
+    expect((await archiveThread(lead.conversationId)).status).toBe(200);
     expect(
       spaceSchema.parse(await (await send(ana, "GET", `/${space.id}`)).json())
         .archivedAt,

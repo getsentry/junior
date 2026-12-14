@@ -62,11 +62,11 @@ async function startIdleChild(harness: Harness, kind: "task" | "thread") {
   return childId;
 }
 
-async function createDeployWatch(harness: Harness, conversationId: string) {
+async function createDeployWatch(harness: Harness, threadId: string) {
   await createWatch(
     testApp(),
     {
-      conversationId,
+      conversationId: threadId,
       events: ["deployment.failed"],
       expiresAtMs: Date.now() + 600_000,
       identifier: "getsentry/junior",

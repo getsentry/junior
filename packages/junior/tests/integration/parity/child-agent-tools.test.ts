@@ -29,10 +29,10 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 const updateTodos = (args: Parameters<typeof calls>[0]["arguments"]) =>
   calls({ name: "todos_updateTodos", arguments: args });
 
-async function todosOf(fixture: Fixture, conversationId: string) {
+async function todosOf(fixture: Fixture, threadId: string) {
   const body = (await (
     await fixture.webRequest(
-      `/api/threads/${encodeURIComponent(conversationId)}/todos`,
+      `/api/threads/${encodeURIComponent(threadId)}/todos`,
       {},
     )
   ).json()) as {

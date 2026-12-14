@@ -28,9 +28,9 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-async function stopAgent(conversationId: string, parent = parentThreadId) {
+async function stopAgent(threadId: string, parent = parentThreadId) {
   return await createStopAgentTool(testApp(), parent).execute!(
-    { conversation_id: conversationId },
+    { conversation_id: threadId },
     {},
   );
 }
@@ -56,11 +56,12 @@ async function createHarness(agentRunner: AgentRunner) {
     conversationStore,
     /** Deliver a result of a child's Turn to its parent. */
     deliver: createPublishChildTurn(testApp(), { queue, state }),
-    mailbox: async (conversationId: string) =>
-      (await getThreadWorkState({ conversationId, state }))?.messages ?? [],
+    mailbox: async (threadId: string) =>
+      (await getThreadWorkState({ conversationId: threadId, state }))
+        ?.messages ?? [],
     /** Give a child a message as the parent's `messageAgent` does. */
     message: async (
-      childConversationId: string,
+      childThreadId: string,
       idempotencyKey: string,
       input: string,
     ) =>
@@ -68,7 +69,7 @@ async function createHarness(agentRunner: AgentRunner) {
         testApp(),
         {
           actor: spawnInput.actor,
-          childConversationId,
+          childConversationId: childThreadId,
           idempotencyKey,
           input,
           parentConversationId: parentThreadId,
@@ -79,8 +80,8 @@ async function createHarness(agentRunner: AgentRunner) {
       ),
     process: work.process,
     /** Run the next queued wake of one Conversation. */
-    processNext: async (conversationId: string) =>
-      await work.process(queue.takeMessageFor(conversationId)),
+    processNext: async (threadId: string) =>
+      await work.process(queue.takeMessageFor(threadId)),
     queue,
     /** Spawn a child agent as the parent's `startAgent` does. */
     spawn: async (input: {

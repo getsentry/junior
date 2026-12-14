@@ -83,15 +83,8 @@ const JUNIOR_PULL_REQUEST_EVENTS = [
  * Create the Watch that the GitHub plugin creates after Junior opens a ready
  * pull request. The plugin tests prove that `createPullRequest` passes these.
  */
-async function watchJuniorPullRequest(
-  app: AppContext,
-  conversationId = THREAD_ID,
-) {
-  return await createPluginWatches(
-    app,
-    githubPlugin(),
-    conversationId,
-  ).subscribe({
+async function watchJuniorPullRequest(app: AppContext, threadId = THREAD_ID) {
+  return await createPluginWatches(app, githubPlugin(), threadId).subscribe({
     events: JUNIOR_PULL_REQUEST_EVENTS,
     intent: "Maintain the pull request.",
     quietEvents: [
@@ -110,10 +103,10 @@ async function watchJuniorPullRequest(
 }
 
 /** The Watches that listWatches reports to one Conversation. */
-async function listedWatches(context: AppContext, conversationId: string) {
+async function listedWatches(context: AppContext, threadId: string) {
   const tool = createListWatchesTool({
     app: context,
-    conversationId,
+    conversationId: threadId,
   } as ToolRuntimeContext);
   const { subscriptions } = (await tool.execute!({}, {} as never)) as {
     subscriptions: Record<string, unknown>[];
@@ -497,13 +490,13 @@ async function ingestPullRequestEvent(
 /** The input texts in the mailbox of one Conversation. */
 async function mailboxTexts(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   return (
     (
       await getThreadWorkState({
         state: app.state,
-        conversationId,
+        conversationId: threadId,
       })
     )?.messages ?? []
   ).map((message) => message.input.text);

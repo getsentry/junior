@@ -19,7 +19,7 @@ const testApp = useAppContext();
  * Change the stored assistant calls of a Conversation by hand. Events are
  * append-only, so only a read that sums these calls again shows the change.
  */
-async function changeStoredCallInput(conversationId: string): Promise<void> {
+async function changeStoredCallInput(threadId: string): Promise<void> {
   await testApp()
     .sql.db()
     .update(juniorThreadEvents)
@@ -28,7 +28,7 @@ async function changeStoredCallInput(conversationId: string): Promise<void> {
     })
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "assistant_message"),
       ),
     );
@@ -36,8 +36,8 @@ async function changeStoredCallInput(conversationId: string): Promise<void> {
 
 describe("dashboard model usage reporting", () => {
   it("aggregates per-model tokens and costs without counting replayed history", async () => {
-    const conversationId = "slack:C-reporting:model-usage";
-    await recordRoot(testApp(), conversationId, "public");
+    const threadId = "slack:C-reporting:model-usage";
+    await recordRoot(testApp(), threadId, "public");
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
     const componentUsageMessage = {
       role: "assistant",
@@ -69,7 +69,7 @@ describe("dashboard model usage reporting", () => {
       timestamp: 11,
       usage: { totalTokens: 7, cost: { total: 0.005 } },
     } as PiMessage;
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         data: historyItemFromPiMessage(componentUsageMessage, {
           authority: "context",
@@ -83,7 +83,7 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 11,
       },
     ]);
-    await testApp().stores.events.replaceHistory(conversationId, {
+    await testApp().stores.events.replaceHistory(threadId, {
       createdAtMs: 1_000,
       data: {
         type: "compaction",
@@ -95,27 +95,25 @@ describe("dashboard model usage reporting", () => {
       },
     });
 
-    expect((await requireDetail(testApp(), conversationId)).modelUsage).toEqual(
-      [
-        {
-          modelId: "openai/gpt-5",
-          usage: {
-            inputTokens: 10,
-            totalTokens: 17,
-            cost: {
-              input: 0.01,
-              output: 0.02,
-              cacheRead: 0.003,
-              cacheWrite: 0.004,
-              total: 0.042,
-            },
+    expect((await requireDetail(testApp(), threadId)).modelUsage).toEqual([
+      {
+        modelId: "openai/gpt-5",
+        usage: {
+          inputTokens: 10,
+          totalTokens: 17,
+          cost: {
+            input: 0.01,
+            output: 0.02,
+            cacheRead: 0.003,
+            cacheWrite: 0.004,
+            total: 0.042,
           },
         },
-      ],
-    );
+      },
+    ]);
 
     // A later read adds the calls after the first read to its totals.
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         data: historyItemFromPiMessage(
           { ...componentUsageMessage, timestamp: 1_001 },
@@ -124,29 +122,27 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 1_001,
       },
     ]);
-    expect((await requireDetail(testApp(), conversationId)).modelUsage).toEqual(
-      [
-        {
-          modelId: "openai/gpt-5",
-          usage: {
-            inputTokens: 20,
-            totalTokens: 27,
-            cost: {
-              input: 0.02,
-              output: 0.04,
-              cacheRead: 0.006,
-              cacheWrite: 0.008,
-              total: 0.079,
-            },
+    expect((await requireDetail(testApp(), threadId)).modelUsage).toEqual([
+      {
+        modelId: "openai/gpt-5",
+        usage: {
+          inputTokens: 20,
+          totalTokens: 27,
+          cost: {
+            input: 0.02,
+            output: 0.04,
+            cacheRead: 0.006,
+            cacheWrite: 0.008,
+            total: 0.079,
           },
         },
-      ],
-    );
+      },
+    ]);
   });
 
   it("keys gateway assistant usage by the vendor model id", async () => {
-    const conversationId = "slack:C-reporting:gateway-model-usage";
-    await recordRoot(testApp(), conversationId, "public");
+    const threadId = "slack:C-reporting:gateway-model-usage";
+    await recordRoot(testApp(), threadId, "public");
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
     const gatewayUsageMessage = {
       role: "assistant",
@@ -163,7 +159,7 @@ describe("dashboard model usage reporting", () => {
         cost: { total: 0.03 },
       },
     } as PiMessage;
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         data: historyItemFromPiMessage(gatewayUsageMessage, {
           authority: "context",
@@ -172,33 +168,31 @@ describe("dashboard model usage reporting", () => {
       },
     ]);
 
-    expect((await requireDetail(testApp(), conversationId)).modelUsage).toEqual(
-      [
-        {
-          modelId: "openai/gpt-5.6-sol",
-          usage: expect.objectContaining({
-            inputTokens: 12,
-            outputTokens: 4,
-            totalTokens: 16,
-          }),
-        },
-      ],
-    );
+    expect((await requireDetail(testApp(), threadId)).modelUsage).toEqual([
+      {
+        modelId: "openai/gpt-5.6-sol",
+        usage: expect.objectContaining({
+          inputTokens: 12,
+          outputTokens: 4,
+          totalTokens: 16,
+        }),
+      },
+    ]);
   });
 
   it("rolls unprojected child usage into a root conversation", async () => {
-    const rootConversationId = "slack:C-reporting:tree-usage";
-    const childConversationId = "child:reporting-unprojected-usage";
-    await recordRoot(testApp(), rootConversationId, "public");
-    await appendVisibleHistory(testApp(), rootConversationId);
+    const rootThreadId = "slack:C-reporting:tree-usage";
+    const childThreadId = "child:reporting-unprojected-usage";
+    await recordRoot(testApp(), rootThreadId, "public");
+    await appendVisibleHistory(testApp(), rootThreadId);
     const childAt = new Date(3);
     await testApp()
       .sql.db()
       .insert(juniorThreads)
       .values({
-        conversationId: childConversationId,
-        parentConversationId: rootConversationId,
-        rootConversationId,
+        conversationId: childThreadId,
+        parentConversationId: rootThreadId,
+        rootConversationId: rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -217,22 +211,20 @@ describe("dashboard model usage reporting", () => {
           cost: { total: 0.001 },
         },
       })
-      .where(eq(juniorThreads.conversationId, rootConversationId));
+      .where(eq(juniorThreads.conversationId, rootThreadId));
     await appendVisibleHistory(
       testApp(),
-      childConversationId,
+      childThreadId,
       "Unprojected child answer",
     );
 
     const rootSummary = (await readThreadFeedFromSql(testApp())).threads.find(
-      (conversation) => conversation.threadId === rootConversationId,
+      (thread) => thread.threadId === rootThreadId,
     );
     expect(rootSummary?.cumulativeDurationMs).toBe(1_000);
 
-    const rootDetail = await requireDetail(testApp(), rootConversationId);
-    expect(JSON.stringify(rootDetail.events)).not.toContain(
-      childConversationId,
-    );
+    const rootDetail = await requireDetail(testApp(), rootThreadId);
+    expect(JSON.stringify(rootDetail.events)).not.toContain(childThreadId);
     expect(rootDetail.cumulativeDurationMs).toBe(1_000);
     expect(rootDetail.cumulativeUsage).toEqual({
       totalTokens: 17,
@@ -254,8 +246,8 @@ describe("dashboard model usage reporting", () => {
     // with its own watermark. A read sums only events after the watermark,
     // and events are append-only. A changed stored call shows that the child
     // read reuses the child's entry.
-    await changeStoredCallInput(childConversationId);
-    const childDetail = await requireDetail(testApp(), childConversationId);
+    await changeStoredCallInput(childThreadId);
+    const childDetail = await requireDetail(testApp(), childThreadId);
     expect(childDetail.cumulativeDurationMs).toBe(700);
     expect(childDetail.cumulativeUsage).toEqual({
       totalTokens: 7,
@@ -273,14 +265,14 @@ describe("dashboard model usage reporting", () => {
     // its old seq. A read rebuilds only the child's entry. The root's
     // watermark still matches, so the root read does not read the root's
     // calls again.
-    await changeStoredCallInput(rootConversationId);
+    await changeStoredCallInput(rootThreadId);
     const [childBeforePurge] = await testApp()
       .sql.db()
       .select({ seq: max(juniorThreadEvents.seq) })
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, childConversationId));
+      .where(eq(juniorThreadEvents.conversationId, childThreadId));
     const reopenedCalls = (childBeforePurge?.seq ?? -1) + 1;
-    await purgeThread(testApp(), childConversationId, {
+    await purgeThread(testApp(), childThreadId, {
       nowMs: 50,
     });
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
@@ -295,7 +287,7 @@ describe("dashboard model usage reporting", () => {
       usage: { input: 5, output: 1 },
     } as PiMessage;
     await testApp().stores.events.append(
-      childConversationId,
+      childThreadId,
       Array.from({ length: reopenedCalls }, (_, index) => ({
         data: historyItemFromPiMessage(laterChildMessage, {
           authority: "context",
@@ -303,9 +295,7 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 60 + index,
       })),
     );
-    expect(
-      (await requireDetail(testApp(), rootConversationId)).modelUsage,
-    ).toEqual([
+    expect((await requireDetail(testApp(), rootThreadId)).modelUsage).toEqual([
       {
         modelId: "openai/gpt-5",
         usage: expect.objectContaining({
@@ -325,15 +315,15 @@ describe("dashboard model usage reporting", () => {
   ])(
     "leaves out history a fork child inherited from its parent $name",
     async ({ beforeTurnStart }) => {
-      const rootConversationId = "slack:C-reporting:fork-child";
-      const childConversationId = "agent:reporting-fork-child";
-      await recordRoot(testApp(), rootConversationId, "public");
-      await appendVisibleHistory(testApp(), rootConversationId);
+      const rootThreadId = "slack:C-reporting:fork-child";
+      const childThreadId = "agent:reporting-fork-child";
+      await recordRoot(testApp(), rootThreadId, "public");
+      await appendVisibleHistory(testApp(), rootThreadId);
       const childAt = new Date(100);
       await testApp().sql.db().insert(juniorThreads).values({
-        conversationId: childConversationId,
-        parentConversationId: rootConversationId,
-        rootConversationId,
+        conversationId: childThreadId,
+        parentConversationId: rootThreadId,
+        rootConversationId: rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -361,7 +351,7 @@ describe("dashboard model usage reporting", () => {
         },
         createdAtMs: 100,
       };
-      await testApp().stores.events.append(childConversationId, [
+      await testApp().stores.events.append(childThreadId, [
         beforeTurnStart
           ? {
               data: {
@@ -399,7 +389,7 @@ describe("dashboard model usage reporting", () => {
         },
       ]);
 
-      const childDetail = await requireDetail(testApp(), childConversationId);
+      const childDetail = await requireDetail(testApp(), childThreadId);
       expect(JSON.stringify(childDetail.events)).not.toContain(
         "parent-tool-call",
       );
@@ -409,33 +399,33 @@ describe("dashboard model usage reporting", () => {
           usage: expect.objectContaining({ totalTokens: 7 }),
         },
       ]);
-      expect(
-        (await requireDetail(testApp(), rootConversationId)).modelUsage,
-      ).toEqual([
-        {
-          modelId: "openai/gpt-5",
-          usage: expect.objectContaining({ totalTokens: 22 }),
-        },
-      ]);
+      expect((await requireDetail(testApp(), rootThreadId)).modelUsage).toEqual(
+        [
+          {
+            modelId: "openai/gpt-5",
+            usage: expect.objectContaining({ totalTokens: 22 }),
+          },
+        ],
+      );
 
       // Later reads add new calls of the root, the child, and a new child.
-      const laterChildConversationId = "agent:reporting-fork-child-later";
+      const laterChildThreadId = "agent:reporting-fork-child-later";
       await testApp()
         .sql.db()
         .insert(juniorThreads)
         .values({
-          conversationId: laterChildConversationId,
-          parentConversationId: rootConversationId,
-          rootConversationId,
+          conversationId: laterChildThreadId,
+          parentConversationId: rootThreadId,
+          rootConversationId: rootThreadId,
           createdAt: new Date(500),
           lastActivityAt: new Date(500),
           updatedAt: new Date(500),
           executionStatus: "idle",
         });
       for (const [conversationId, timestamp, totalTokens] of [
-        [childConversationId, 300, 5],
-        [rootConversationId, 400, 4],
-        [laterChildConversationId, 500, 3],
+        [childThreadId, 300, 5],
+        [rootThreadId, 400, 4],
+        [laterChildThreadId, 500, 3],
       ] as const) {
         await testApp().stores.events.append(conversationId, [
           {
@@ -447,21 +437,21 @@ describe("dashboard model usage reporting", () => {
         ]);
       }
       expect(
-        (await requireDetail(testApp(), childConversationId)).modelUsage,
+        (await requireDetail(testApp(), childThreadId)).modelUsage,
       ).toEqual([
         {
           modelId: "openai/gpt-5",
           usage: expect.objectContaining({ totalTokens: 12 }),
         },
       ]);
-      expect(
-        (await requireDetail(testApp(), rootConversationId)).modelUsage,
-      ).toEqual([
-        {
-          modelId: "openai/gpt-5",
-          usage: expect.objectContaining({ totalTokens: 34 }),
-        },
-      ]);
+      expect((await requireDetail(testApp(), rootThreadId)).modelUsage).toEqual(
+        [
+          {
+            modelId: "openai/gpt-5",
+            usage: expect.objectContaining({ totalTokens: 34 }),
+          },
+        ],
+      );
     },
   );
 });

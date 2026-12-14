@@ -7,8 +7,8 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-async function personMessage(fixture: Fixture, conversationId: string) {
-  const rows = (await fixture.events(conversationId)).filter(
+async function personMessage(fixture: Fixture, threadId: string) {
+  const rows = (await fixture.events(threadId)).filter(
     ({ type, payload }) => type === "message" && payload["role"] === "user",
   );
   return rows.map(({ payload }) => payload["meta"]);
@@ -22,10 +22,10 @@ describe.each(ENGINES)(
       it("records the author, Source and mention of a web message", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("WEB-REPLY");
-        const conversationId = await fixture.webMessage({ text: "From web." });
+        const threadId = await fixture.webMessage({ text: "From web." });
         await fixture.drain();
 
-        expect(await personMessage(fixture, conversationId)).toEqual([
+        expect(await personMessage(fixture, threadId)).toEqual([
           {
             author: {
               email: "alice@example.com",
@@ -119,7 +119,7 @@ describe.each(ENGINES)(
       it("gives the model a web message's artifact comments after its text, and shows them on the message", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("TIGHTENED", "RENAMED");
-        const conversationId = await fixture.webMessage({
+        const threadId = await fixture.webMessage({
           text: "Tighten these.",
           artifactComments: {
             artifact: "ingest-latency-x7k2",
@@ -137,7 +137,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         // A message with only comments has no typed text.
         await fixture.webMessage({
-          conversationId,
+          conversationId: threadId,
           text: "",
           artifactComments: {
             artifact: "ingest-latency-x7k2",
@@ -184,7 +184,7 @@ describe.each(ENGINES)(
             await (
               await fixture.dashboardRequest(
                 "alice@example.com",
-                `/api/threads/${conversationId}/events?event=0&limit=50`,
+                `/api/threads/${threadId}/events?event=0&limit=50`,
               )
             ).json(),
           );

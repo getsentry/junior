@@ -319,9 +319,12 @@ describe.each(ENGINES)(
           );
           await fixture.mention({ text: "OLD-ASK", ts: THREAD_TS });
           await postRequested;
-          const conversationId = fixture.conversationId(THREAD_TS);
+          const threadId = fixture.conversationId(THREAD_TS);
           await fixture.settleNewWork(() =>
-            fixture.timerFires({ conversationId, intent: "TIMER-QUEUED" }),
+            fixture.timerFires({
+              conversationId: threadId,
+              intent: "TIMER-QUEUED",
+            }),
           );
 
           fixture.flipEngine();
@@ -470,13 +473,13 @@ describe.each(ENGINES)(
           referenceFiles: { "WORLD.md": "OLD-WORLD" },
         });
         fixture.model.reply("One.", "Two.", "Three.");
-        const conversationId = await fixture.webMessage({ text: "FIRST" });
+        const threadId = await fixture.webMessage({ text: "FIRST" });
         await fixture.drain();
 
         // A deploy that changes the system prompt also flips the engine.
         await fs.writeFile(path.join(fixture.home!, "WORLD.md"), "NEW-WORLD");
         fixture.flipEngine();
-        await fixture.webMessage({ text: "SECOND", conversationId });
+        await fixture.webMessage({ text: "SECOND", conversationId: threadId });
         await fixture.drain();
         await fixture.webMessage({ text: "OTHER" });
         await fixture.drain();
@@ -527,18 +530,18 @@ describe.each(ENGINES)(
           }),
           "ALL-DONE",
         );
-        const conversationId = await fixture.webMessage({ text: "PLAN-ASK" });
+        const threadId = await fixture.webMessage({ text: "PLAN-ASK" });
         await fixture.drain();
         for (const text of ["RETRY-ASK", "TICKET-ASK", "LOG-ASK"]) {
-          await fixture.webMessage({ text, conversationId });
+          await fixture.webMessage({ text, conversationId: threadId });
           await fixture.drain();
         }
 
         fixture.flipEngine();
-        await fixture.webMessage({ text: "SUM-ASK", conversationId });
+        await fixture.webMessage({ text: "SUM-ASK", conversationId: threadId });
         await fixture.drain();
 
-        const events = await fixture.events(conversationId);
+        const events = await fixture.events(threadId);
         expect(
           events
             .filter((event) => event.type === "turn_step_fact")
@@ -565,7 +568,7 @@ describe.each(ENGINES)(
         expect(JSON.stringify(prompts.at(-1)!.messages)).toContain(
           '\\"excerpt\\":\\"PLAN-READY',
         );
-        const path = `/api/threads/${encodeURIComponent(conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(threadId)}`;
         const page = threadEventPageSchema.parse(
           await (
             await fixture.webRequest(`${path}/events?event=0&limit=100`, {

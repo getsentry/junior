@@ -26,16 +26,16 @@ const SUMMARY = `The launch decision uses a blue rollout. ${"More detail. ".repe
 // may not read, and work that the caller's person takes part in.
 async function recordOtherWork() {
   const record = async (
-    conversationId: string,
+    threadId: string,
     title: string,
     visibility: "private" | "public",
   ) =>
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: {
         platform: "slack",
         teamId: "T123",
-        channelId: conversationId.split(":")[1]!,
+        channelId: threadId.split(":")[1]!,
       },
       nowMs: Date.now(),
       source: "slack",

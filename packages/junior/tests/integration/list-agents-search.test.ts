@@ -57,16 +57,16 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 describe("listAgents query", () => {
   it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
     const recordPublic = async (channelId: string, title: string) => {
-      const conversationId = `slack:${channelId}:1700000000.100000`;
+      const threadId = `slack:${channelId}:1700000000.100000`;
       await testApp().stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
         source: "slack",
         title,
         visibility: "public",
       });
-      return conversationId;
+      return threadId;
     };
     const other = await recordPublic("CARCHIVE", "Launch decision");
     const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
@@ -183,9 +183,9 @@ describe("listAgents query", () => {
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    const conversationId = "slack:CARCHIVE:1700000000.100000";
+    const threadId = "slack:CARCHIVE:1700000000.100000";
     await appContext.stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       channelName: "archive",
       destination: {
         platform: "slack",
@@ -198,12 +198,12 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     await storeThreadMetadataFixture(appContext.sql.db(), {
-      conversationId,
+      conversationId: threadId,
       summary: "The launch decision uses a blue rollout.",
       throughSeq: 1,
     });
     await createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       db: appContext.sql.db(),
       plugin: "github",
     }).upsert({
@@ -237,7 +237,7 @@ describe("listAgents query", () => {
           relation: "other",
           channel_id: "CARCHIVE",
           channel_name: "archive",
-          conversation_id: conversationId,
+          conversation_id: threadId,
           excerpt: expect.stringContaining("**launch**"),
           kind: "thread",
           links: [
@@ -248,10 +248,10 @@ describe("listAgents query", () => {
           ],
           status: "idle",
           summary: "The launch decision uses a blue rollout.",
-          subscribable: expect.objectContaining({ identifier: conversationId }),
+          subscribable: expect.objectContaining({ identifier: threadId }),
           title: "Launch decision",
           updated_at: expect.any(String),
-          url: `https://junior.example.com/conversations/${encodeURIComponent(conversationId)}`,
+          url: `https://junior.example.com/conversations/${encodeURIComponent(threadId)}`,
         },
       ],
     });
@@ -290,7 +290,7 @@ describe("listAgents query", () => {
     await withoutDashboard.stores.conversations.createChild({
       childConversationId: childId,
       kind: "thread",
-      parentConversationId: conversationId,
+      parentConversationId: threadId,
       nowMs: Date.parse("2026-07-01T12:01:00.000Z"),
       source: "slack",
       title: "Launch decision follow-up",
@@ -312,7 +312,7 @@ describe("listAgents query", () => {
         conversation_id: childId,
         kind: "thread",
         url: "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
-        root_conversation_id: conversationId,
+        root_conversation_id: threadId,
       }),
     ]);
 
@@ -334,8 +334,8 @@ describe("listAgents query", () => {
       query: "launch decision",
     });
     expect(publicResult.agents[0]).toMatchObject({
-      conversation_id: conversationId,
-      url: `https://junior.example.com/conversations/${encodeURIComponent(conversationId)}`,
+      conversation_id: threadId,
+      url: `https://junior.example.com/conversations/${encodeURIComponent(threadId)}`,
     });
     expect(publicResult.agents[0]).not.toHaveProperty("channel_id");
     expect(publicResult.agents[0]).not.toHaveProperty("channel_name");
@@ -344,9 +344,9 @@ describe("listAgents query", () => {
   it("embeds summaries again after a model change, so search finds them by meaning", async () => {
     const db = testApp().sql.db();
     const record = async (channelId: string, summary: string) => {
-      const conversationId = `slack:${channelId}:1700000000.100000`;
+      const threadId = `slack:${channelId}:1700000000.100000`;
       await testApp().stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
         source: "slack",
@@ -354,20 +354,20 @@ describe("listAgents query", () => {
         visibility: "public",
       });
       await storeThreadMetadataFixture(db, {
-        conversationId,
+        conversationId: threadId,
         summary,
         throughSeq: 1,
       });
       // The vector of the model before the change.
       await db.insert(juniorThreadEmbeddings).values({
-        conversationId,
+        conversationId: threadId,
         dimensions: 3,
         embedding: [1, 0, 0],
         model: "retired-embedding-model",
         provider: "vercel-ai-gateway",
         throughSeq: 1,
       });
-      return conversationId;
+      return threadId;
     };
     const kafka = await record("CKAFKA", "Kafka consumer lag spiked");
     const lunch = await record("CLUNCH", "Team lunch moved to Friday");
@@ -441,9 +441,9 @@ describe("listAgents query", () => {
       minutesAgo: number;
       visibility?: "private" | "public";
     }) => {
-      const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
+      const threadId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
       await testApp().stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -455,11 +455,11 @@ describe("listAgents query", () => {
         visibility: args.visibility ?? "public",
       });
       await recordAutomationExecution(testApp(), args.automationId, {
-        conversationId,
+        conversationId: threadId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
       });
-      return conversationId;
+      return threadId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
       await seedMcpAutomation(testApp(), {
@@ -526,9 +526,9 @@ describe("listAgents query", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const db = appContext.sql.db();
-    const conversationId = "slack:CRENAME:1700000000.100000";
+    const threadId = "slack:CRENAME:1700000000.100000";
     await appContext.stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "CRENAME" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
       source: "slack",
@@ -538,7 +538,7 @@ describe("listAgents query", () => {
     // GitHub renamed the repository after the Conversation opened the
     // pull request, so its Annotation keeps the old key and link.
     await createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       db,
       plugin: "github",
     }).upsert({
@@ -565,20 +565,16 @@ describe("listAgents query", () => {
         (match: { conversation_id: string }) => match.conversation_id,
       );
 
-    await expect(found("getsentry/uploader#12")).resolves.toEqual([
-      conversationId,
-    ]);
+    await expect(found("getsentry/uploader#12")).resolves.toEqual([threadId]);
     await expect(
       found("https://github.com/getsentry/uploader/pull/12"),
-    ).resolves.toEqual([conversationId]);
+    ).resolves.toEqual([threadId]);
     // The stored key, its repository, and the stored link still match.
-    await expect(found("GetSentry/Uploads#12")).resolves.toEqual([
-      conversationId,
-    ]);
-    await expect(found("getsentry/uploads")).resolves.toEqual([conversationId]);
+    await expect(found("GetSentry/Uploads#12")).resolves.toEqual([threadId]);
+    await expect(found("getsentry/uploads")).resolves.toEqual([threadId]);
     await expect(
       found("https://github.com/getsentry/uploads/pull/12"),
-    ).resolves.toEqual([conversationId]);
+    ).resolves.toEqual([threadId]);
     await expect(found("getsentry/uploader#13")).resolves.toEqual([]);
     await expect(found("getsentry/upload")).resolves.toEqual([]);
   });
@@ -594,9 +590,9 @@ describe("listAgents query", () => {
     const minuteAgoMs = nowMs - 60 * 1000;
     const monthAgoMs = nowMs - 30 * 24 * 60 * 60 * 1000;
     const twoMonthsAgoMs = nowMs - 60 * 24 * 60 * 60 * 1000;
-    const annotate = async (conversationId: string) =>
+    const annotate = async (threadId: string) =>
       await createPluginAnnotations({
-        conversationId,
+        conversationId: threadId,
         db,
         plugin: "github",
       }).upsert({
@@ -616,9 +612,9 @@ describe("listAgents query", () => {
       summary?: string;
       visibility: "private" | "public";
     }) => {
-      const conversationId = `slack:${args.channelId}:1700000000.100000`;
+      const threadId = `slack:${args.channelId}:1700000000.100000`;
       await testApp().stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -629,22 +625,22 @@ describe("listAgents query", () => {
         title: `Work in ${args.channelId}`,
         visibility: args.visibility,
       });
-      if (args.annotated !== false) await annotate(conversationId);
+      if (args.annotated !== false) await annotate(threadId);
       await db
         .update(juniorThreads)
         .set({
           archivedAt: args.archived ? new Date(args.activityAtMs) : null,
           status: args.status ?? "idle",
         })
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.conversationId, threadId));
       if (args.summary) {
         await storeThreadMetadataFixture(db, {
-          conversationId,
+          conversationId: threadId,
           summary: args.summary,
           throughSeq: 1,
         });
       }
-      return conversationId;
+      return threadId;
     };
     const requester = await record({
       activityAtMs: nowMs,
@@ -713,7 +709,7 @@ describe("listAgents query", () => {
       visibility: "public",
     });
 
-    const conversations = createPluginThreads(
+    const threads = createPluginThreads(
       testApp(),
       ownChild,
       "github",
@@ -727,7 +723,7 @@ describe("listAgents query", () => {
       title: "Work in CWORKING",
       updatedAt: new Date(twoMonthsAgoMs).toISOString(),
     };
-    await expect(conversations.search({ subject })).resolves.toEqual([
+    await expect(threads.search({ subject })).resolves.toEqual([
       workingMatch,
       {
         threadId: newer,
@@ -750,7 +746,7 @@ describe("listAgents query", () => {
       },
     ]);
     // Newer idle matches do not push a working one past the limit.
-    await expect(conversations.search({ limit: 1, subject })).resolves.toEqual([
+    await expect(threads.search({ limit: 1, subject })).resolves.toEqual([
       workingMatch,
     ]);
   });
@@ -761,16 +757,16 @@ describe("listAgents query", () => {
     const url = "https://github.com/getsentry/junior/pull/691";
     const subject = { id: "2900691", kind: "pull_request" };
     const record = async (channelId: string) => {
-      const conversationId = `slack:${channelId}:1700000000.100000`;
+      const threadId = `slack:${channelId}:1700000000.100000`;
       await testApp().stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.now(),
         source: "slack",
         title: `Work in ${channelId}`,
         visibility: "public",
       });
-      return conversationId;
+      return threadId;
     };
     const requester = await record("CREQUEST");
     const linked = await record("CLINKED");
@@ -786,7 +782,7 @@ describe("listAgents query", () => {
       url,
     });
 
-    const conversations = createPluginThreads(
+    const threads = createPluginThreads(
       testApp(),
       requester,
       "github",
@@ -794,9 +790,9 @@ describe("listAgents query", () => {
     );
 
     await expect(
-      conversations.search({ subject, url: url.toUpperCase() }),
+      threads.search({ subject, url: url.toUpperCase() }),
     ).resolves.toEqual([expect.objectContaining({ threadId: linked })]);
-    await expect(conversations.search({ subject })).resolves.toEqual([]);
+    await expect(threads.search({ subject })).resolves.toEqual([]);
   });
 
   it("lets plugin tools find open Conversations about the same work by meaning", async () => {
@@ -809,9 +805,9 @@ describe("listAgents query", () => {
       summary: string;
       title: string;
     }) => {
-      const conversationId = `slack:${input.channelId}:1700000000.100000`;
+      const threadId = `slack:${input.channelId}:1700000000.100000`;
       await app.stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -823,11 +819,11 @@ describe("listAgents query", () => {
         visibility: "public",
       });
       await storeThreadMetadataFixture(app.sql.db(), {
-        conversationId,
+        conversationId: threadId,
         summary: input.summary,
         throughSeq: 1,
       });
-      return conversationId;
+      return threadId;
     };
     const requester = await record({
       channelId: "CREQUEST",
@@ -882,7 +878,7 @@ describe("listAgents query", () => {
       });
     }
 
-    const conversations = createPluginThreads(app, requester, "github", {
+    const threads = createPluginThreads(app, requester, "github", {
       embedder,
       requesterUserId: async () => undefined,
       reranker: createPluginReranker(app.config, "github"),
@@ -890,7 +886,7 @@ describe("listAgents query", () => {
 
     // The requester's own tree is never a result.
     await expect(
-      conversations.findRelated({
+      threads.findRelated({
         query: "fix(tests): Update the redirectToProject spec",
         repository: "getsentry/sentry",
       }),

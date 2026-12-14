@@ -58,9 +58,9 @@ describe("attachment url fill migration", () => {
       const store = createSqlStore(fixture.sql, testApp().state);
       const recentId = "slack:C123:recent";
       const oldId = "slack:C123:old";
-      for (const conversationId of [recentId, oldId]) {
+      for (const threadId of [recentId, oldId]) {
         await store.recordActivity({
-          conversationId,
+          conversationId: threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId: "C123" },
           visibility: "public",

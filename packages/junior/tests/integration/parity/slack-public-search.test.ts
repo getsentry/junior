@@ -198,8 +198,8 @@ describe.each(ENGINES)(
       expect(stored).toMatch(/jenc:v1:/);
       expect(stored).not.toContain(ACTION_TOKEN);
       expect(stored).not.toContain(NEXT_ACTION_TOKEN);
-      const conversationId = fixture.conversationId(THREAD_TS);
-      const events = JSON.stringify(await fixture.events(conversationId));
+      const threadId = fixture.conversationId(THREAD_TS);
+      const events = JSON.stringify(await fixture.events(threadId));
       expect(events).not.toContain(ACTION_TOKEN);
       expect(events).not.toContain(NEXT_ACTION_TOKEN);
     });
@@ -219,8 +219,8 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
       actionToken: ACTION_TOKEN,
     });
     await search.requested;
-    const conversationId = fixture.conversationId(THREAD_TS);
-    const [open] = await fixture.turnInputs(conversationId);
+    const threadId = fixture.conversationId(THREAD_TS);
+    const [open] = await fixture.turnInputs(threadId);
     expect(open?.payload["turnScoped"]).toEqual({
       slackActionToken: expect.stringMatching(/^jenc:v1:/),
     });
@@ -228,7 +228,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     search.release();
     await fixture.drain();
 
-    const [ended] = await fixture.turnInputs(conversationId);
+    const [ended] = await fixture.turnInputs(threadId);
     expect(ended?.payload).not.toHaveProperty("turnScoped");
   });
 
@@ -237,13 +237,13 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     fixture.model.reply("Done.");
     await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
     await fixture.drain();
-    const conversationId = fixture.conversationId(THREAD_TS);
+    const threadId = fixture.conversationId(THREAD_TS);
     // The queue keeps the next input's wake, so the input waits with no
     // Turn when the stop arrives.
     mswServer.use(
       http.post(/.*/, ({ request }) => {
         const key = request.headers.get("vqs-idempotency-key") ?? "";
-        if (!key.startsWith(`wake:${conversationId}:`)) return undefined;
+        if (!key.startsWith(`wake:${threadId}:`)) return undefined;
         return new HttpResponse(null, { status: 202 });
       }),
     );
@@ -254,7 +254,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
       threadTs: THREAD_TS,
       actionToken: ACTION_TOKEN,
     });
-    const waiting = (await fixture.turnInputs(conversationId))[1];
+    const waiting = (await fixture.turnInputs(threadId))[1];
     expect(waiting?.payload["turnScoped"]).toEqual({
       slackActionToken: expect.stringMatching(/^jenc:v1:/),
     });
@@ -265,7 +265,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     });
     await fixture.drain();
 
-    const inputs = await fixture.turnInputs(conversationId);
+    const inputs = await fixture.turnInputs(threadId);
     expect(inputs).toHaveLength(2);
     expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
     expect(fixture.model.agentRequests()).toBe(1);
@@ -329,8 +329,8 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     failing.release();
     await fixture.drain();
 
-    const conversationId = fixture.conversationId(THREAD_TS);
-    const events = await fixture.events(conversationId);
+    const threadId = fixture.conversationId(THREAD_TS);
+    const events = await fixture.events(threadId);
     expect(events.filter((event) => event.type === "turn_failed")).toHaveLength(
       1,
     );
@@ -340,7 +340,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     ]);
     const [result] = toolResults(fixture.model.agentPrompts().at(-1)!);
     expect(String(result?.["content"])).toContain("Project Gizmo shipped.");
-    const inputs = await fixture.turnInputs(conversationId);
+    const inputs = await fixture.turnInputs(threadId);
     expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
   });
 
@@ -370,11 +370,11 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     });
     await fixture.drain();
 
-    const conversationId = fixture.conversationId(THREAD_TS);
-    const inputs = await fixture.turnInputs(conversationId);
+    const threadId = fixture.conversationId(THREAD_TS);
+    const inputs = await fixture.turnInputs(threadId);
     expect(inputs).toHaveLength(2);
     expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
-    const started = (await fixture.events(conversationId)).filter(
+    const started = (await fixture.events(threadId)).filter(
       (event) => event.type === "turn_started",
     );
     expect(started).toHaveLength(1);

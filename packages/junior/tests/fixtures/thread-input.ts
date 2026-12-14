@@ -74,35 +74,35 @@ export async function createHarness(app: AppContext) {
     },
   });
   /** Run the next queued wake of one Conversation. */
-  const process = async (conversationId: string) =>
-    await work.process(work.queue.takeMessageFor(conversationId));
+  const process = async (threadId: string) =>
+    await work.process(work.queue.takeMessageFor(threadId));
   return {
     agentName,
     close: async () => await fixture.close(),
     conversationStore,
     /** Run every queued wake of one Conversation, as the queue does. */
-    drain: async (conversationId: string) => {
+    drain: async (threadId: string) => {
       while (
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === conversationId)
+          .some((message) => message.conversationId === threadId)
       ) {
-        await process(conversationId);
+        await process(threadId);
       }
     },
     /**
      * Run the queued wakes of one Conversation until the agent runs. A run
      * that the runner stops retries, so this stops at the first run.
      */
-    processUntilRun: async (conversationId: string) => {
+    processUntilRun: async (threadId: string) => {
       const runCount = runs.length;
       while (
         runs.length === runCount &&
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === conversationId)
+          .some((message) => message.conversationId === threadId)
       ) {
-        await process(conversationId);
+        await process(threadId);
       }
     },
     /**
@@ -319,14 +319,14 @@ export async function spawnThread(
 export async function sendPersonMessage(
   app: AppContext,
   harness: Harness,
-  conversationId: string,
+  threadId: string,
   idempotencyKey: string,
 ) {
   return await appendAndEnqueueWebMessage(
     app,
     {
       actor: webTestActor,
-      conversationId,
+      conversationId: threadId,
       idempotencyKey,
       message: "What did you find?",
     },
@@ -346,11 +346,11 @@ async function savePersonMessage(
   createdAtMs: number,
   pendingAuth?: ThreadPendingAuthState,
 ) {
-  const conversation = coerceThreadState({});
+  const thread = coerceThreadState({});
   await persistThreadStateById(app, slackThreadId, {
     conversation: {
-      ...conversation,
-      processing: { ...conversation.processing, pendingAuth },
+      ...thread,
+      processing: { ...thread.processing, pendingAuth },
       messages: messageId
         ? [
             {

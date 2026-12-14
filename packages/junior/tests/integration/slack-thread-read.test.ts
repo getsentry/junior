@@ -123,12 +123,12 @@ describe("slackThreadRead", () => {
   it("returns Conversation ids for the thread", async () => {
     const store = testApp().stores.conversations;
     const nowMs = Date.parse("2026-07-01T12:00:00.000Z");
-    for (const conversationId of [
+    for (const threadId of [
       "automation-run:1",
       "slack:C0AHB7N2JCR:1700000000.123456",
     ]) {
       await store.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: {
           platform: "slack",
           teamId: "T123",

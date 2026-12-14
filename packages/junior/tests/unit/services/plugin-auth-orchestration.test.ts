@@ -82,7 +82,7 @@ const githubWriteSignal = {
   createdAtMs: Date.now(),
 };
 
-const CONVERSATION_ID = "local:cli:conversation-1";
+const THREAD_ID = "local:cli:conversation-1";
 const TEST_ACTOR = {
   platform: "slack",
   teamId: "T123",
@@ -261,7 +261,7 @@ describe("createPluginAuthOrchestration", () => {
     const tokens = tokenStore();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       actor: TEST_ACTOR,
@@ -349,10 +349,10 @@ describe("createPluginAuthOrchestration", () => {
 
   it("sends a fresh link when the pending auth belongs to a previous session", async () => {
     await upsertTurnRecord(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       turnId: "run_old",
       sliceId: 1,
-      source: createLocalSource(CONVERSATION_ID),
+      source: createLocalSource(THREAD_ID),
       state: "paused",
       resumeReason: "auth",
       piMessages: [],
@@ -361,7 +361,7 @@ describe("createPluginAuthOrchestration", () => {
 
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       actor: TEST_ACTOR,
@@ -382,7 +382,7 @@ describe("createPluginAuthOrchestration", () => {
 
     const [link] = directAuthorizationLinks();
     expect(await sentOAuthState(link!)).toMatchObject({
-      resumeConversationId: CONVERSATION_ID,
+      resumeConversationId: THREAD_ID,
       resumeSessionId: "run_new",
     });
     expect(recordPendingAuth).toHaveBeenCalledWith(
@@ -393,9 +393,7 @@ describe("createPluginAuthOrchestration", () => {
         sessionId: "run_new",
       }),
     );
-    expect(
-      await getTurnRecord(testApp(), CONVERSATION_ID, "run_old"),
-    ).toMatchObject({
+    expect(await getTurnRecord(testApp(), THREAD_ID, "run_old")).toMatchObject({
       state: "abandoned",
       errorMessage:
         "Abandoned by a newer auth-blocked request in the same conversation.",

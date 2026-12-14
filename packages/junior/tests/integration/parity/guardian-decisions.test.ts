@@ -173,18 +173,18 @@ describe.each(ENGINES)(
         });
         fixture.model.reply(writeEntries("standup notes"), DONE);
 
-        const conversationId = await fixture.webMessage({ text: ASK });
+        const threadId = await fixture.webMessage({ text: ASK });
         await fixture.drain();
 
         const detail = threadDetailReportSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/threads/${encodeURIComponent(conversationId)}`,
+              `/api/threads/${encodeURIComponent(threadId)}`,
               {},
             )
           ).json(),
         );
-        const reviewed = (await fixture.events(conversationId)).filter(
+        const reviewed = (await fixture.events(threadId)).filter(
           (event) => event.type === "guardian_action_reviewed",
         );
         expect(reviewed).toEqual([

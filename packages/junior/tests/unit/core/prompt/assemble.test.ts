@@ -699,11 +699,9 @@ describe("assemblePrompt", () => {
     // The example's code, with a fake memory store and SOUL.md text.
     const soul = "Be direct.";
     const memoryStore = {
-      recall: (conversationId: string, _signal: AbortSignal) =>
+      recall: (threadId: string, _signal: AbortSignal) =>
         Promise.resolve(
-          conversationId === "conversation-1"
-            ? ["Thomas likes short replies."]
-            : [],
+          threadId === "conversation-1" ? ["Thomas likes short replies."] : [],
         ),
     };
     const memories = loader(
