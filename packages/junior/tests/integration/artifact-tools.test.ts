@@ -566,6 +566,137 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     ]);
   });
 
+  it("saves a Turn's unpublished changes as a draft, which another checkout opens until a publish", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    const slug = () => created;
+    const origin = "/vercel/sandbox/origin.git";
+    const showDraft = () =>
+      `git -C ${origin} show refs/drafts/${created}:artifacts/${created}/index.html`;
+    // A new sandbox: a fresh clone at the same path, which never pushed the
+    // artifact's branch.
+    const recloneScript = () =>
+      [
+        `rm -rf ${CHECKOUT}`,
+        `bare=${origin}`,
+        `git clone -q "$bare" ${CHECKOUT}`,
+        `cd ${CHECKOUT} && git remote set-url origin ${ORIGIN}`,
+        `git config "url.$bare.insteadOf" ${ORIGIN}`,
+        "git config user.email ada@example.com && git config user.name Ada",
+      ].join(" && ");
+    fixture.model.reply(
+      call("bash", () => ({ command: checkoutScript() })),
+      createCall,
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: "true" };
+      }),
+      editPage(slug, "Draft one"),
+      stopDevServer,
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const outputs: Record<string, unknown>[] = [];
+    const keep = (prompt: AgentPrompt) => outputs.push(lastResult(prompt));
+    fixture.model.reply(
+      call("bash", () => ({ command: `${showDraft()} && ${recloneScript()}` })),
+      catalogCall("openArtifactPreview", () => ({
+        slug: created,
+        path: CHECKOUT,
+      })),
+      call("bash", (prompt) => {
+        keep(prompt);
+        return {
+          command: `cd ${CHECKOUT} && git branch --show-current && cat artifacts/${created}/index.html`,
+        };
+      }),
+      call("bash", (prompt) => {
+        keep(prompt);
+        return {
+          command:
+            'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
+        };
+      }),
+      catalogCall("publishArtifact", () => ({
+        slug: created,
+        path: CHECKOUT,
+        message: "From the draft",
+      })),
+      call("bash", (prompt) => {
+        keep(prompt);
+        return { command: `git -C ${origin} for-each-ref refs/drafts` };
+      }),
+      call("bash", (prompt) => {
+        keep(prompt);
+        return {
+          command: `cd ${CHECKOUT} && echo '<title>Draft two</title>' > artifacts/${created}/index.html`,
+        };
+      }),
+      "Done.",
+    );
+    await fixture.mention({
+      text: "Keep editing it.",
+      ts: "1712345.000300",
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
+
+    // A save whose Turn stopped after its push, before it recorded the
+    // draft, left the checkout's copy of the draft behind.
+    fixture.model.reply(
+      call("bash", () => ({ command: showDraft() })),
+      call("bash", (prompt) => {
+        keep(prompt);
+        return {
+          command: `cd ${CHECKOUT} && git update-ref -d refs/remotes/origin/drafts/${created} && echo '<title>Draft three</title>' > artifacts/${created}/index.html`,
+        };
+      }),
+      "Done.",
+    );
+    await fixture.mention({
+      text: "Is it saved?",
+      ts: "1712345.000400",
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
+
+    fixture.model.reply(
+      call("bash", () => ({ command: showDraft() })),
+      call("bash", (prompt) => {
+        keep(prompt);
+        return { command: "true" };
+      }),
+      "Done.",
+    );
+    await fixture.mention({
+      text: "And now?",
+      ts: "1712345.000500",
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
+
+    const [opened, shown, published, emptied, saved, resaved] = outputs;
+    expect(opened).toEqual(expect.objectContaining({ slug: created }));
+    // The fresh clone got the branch and the draft's change from origin.
+    expect(String(shown!["stdout"]).trim().split("\n")).toEqual([
+      `artifact/${created}`,
+      "<title>Draft one</title>",
+    ]);
+    expect(published).toEqual(
+      expect.objectContaining({ commit_sha: expect.any(String) }),
+    );
+    // The publish deleted the draft that it included.
+    expect(String(emptied!["stdout"]).trim()).toBe("");
+    // The next Turn's change saved a new draft.
+    expect(String(saved!["stdout"]).trim()).toBe("<title>Draft two</title>");
+    // The next save still replaced the draft that the checkout had made.
+    expect(String(resaved!["stdout"]).trim()).toBe(
+      "<title>Draft three</title>",
+    );
+  });
+
   it("shows the dev server's output when it does not start", async () => {
     const fixture = await createFixture();
     let created = "";
