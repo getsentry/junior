@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.345.0
+
+### New Features ✨
+
+#### Artifacts
+
+- Publish the draft from the dev preview by @thomasjiangcy with @sentry-junior in [#5696](https://github.com/getsentry/junior/pull/5696)
+- Save each Turn's artifact changes as a draft on origin by @thomasjiangcy with @sentry-junior in [#5693](https://github.com/getsentry/junior/pull/5693)
+
+#### Dashboard
+
+- Offer a new version in a toast, not a floating banner by @MathurAditya724 with @sentry-junior in [#5688](https://github.com/getsentry/junior/pull/5688)
+- Tag installed-app spans and count failed page loads by @MathurAditya724 with @sentry-junior in [#5684](https://github.com/getsentry/junior/pull/5684)
+
+#### Other
+
+- (logging) Log Guardian decisions and OAuth account changes by @markatsentry with @sentry-junior in [#5690](https://github.com/getsentry/junior/pull/5690)
+- (sandbox) Start Vercel sandboxes from a container image by @BYK with @sentry-junior in [#5678](https://github.com/getsentry/junior/pull/5678)
+
+### Bug Fixes 🐛
+
+#### Dashboard
+
+- Report aborted browser requests as cancelled by @MathurAditya724 with @sentry-junior in [#5683](https://github.com/getsentry/junior/pull/5683)
+- Prefetch a Conversation when a finger lands on its row by @MathurAditya724 with @sentry-junior in [#5682](https://github.com/getsentry/junior/pull/5682)
+- Detect a new client build within one Junior version by @MathurAditya724 with @sentry-junior in [#5681](https://github.com/getsentry/junior/pull/5681)
+
+#### Other
+
+- (core) Hide inputs left on an ended Turn from the pending queue by @thomasjiangcy with @sentry-junior in [#5692](https://github.com/getsentry/junior/pull/5692)
+- (logging) Drop per-plugin load logs and batch MCP annotation warnings by @markatsentry with @sentry-junior in [#5686](https://github.com/getsentry/junior/pull/5686)
+- (oauth) Link back to Junior after a dashboard sign-in by @MathurAditya724 with @sentry-junior in [#5687](https://github.com/getsentry/junior/pull/5687)
+- (sandbox) Leave Vercel's interactive shell port out of previews by @thomasjiangcy with @sentry-junior in [#5689](https://github.com/getsentry/junior/pull/5689)
+
 ## 0.344.0
 
 ### New Features ✨
