@@ -253,6 +253,10 @@ export function toStoredSlackActor(actor: SlackActor): StoredSlackActor {
   };
 }
 
+/*
+ * TODO(dcramer): Require Actor and remove ID-only construction after no
+ * deployed Turn cursor can omit Actor.
+ */
 export function createSlackResumeActor(args: {
   actor?: Actor;
   teamId: string;

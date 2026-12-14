@@ -39,6 +39,10 @@ const replySchema = z.object({ text: replyTextSchema });
 const noReplySchema = z.object({ note: z.string().trim().min(1).optional() });
 const blockedSchema = z.object({ missing: z.string().trim().min(1) });
 
+/*
+ * TODO(dcramer): Remove one release after #3060 step 3. An Automation run that
+ * was in progress at deploy can have this result from an earlier slice.
+ */
 const LEGACY_FINISH_AUTOMATION_RUN_TOOL_NAME = "finishAutomationRun";
 const legacyResultSchema = z.discriminatedUnion("result", [
   z.object({ result: z.literal("send_message"), message: replyTextSchema }),

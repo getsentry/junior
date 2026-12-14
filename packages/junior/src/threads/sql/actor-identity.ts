@@ -10,6 +10,10 @@ import { juniorThreads, type juniorIdentities } from "@/db/schema";
 
 type IdentityRow = typeof juniorIdentities.$inferSelect;
 
+/*
+ * TODO(dcramer): Remove after Conversations store the Identity id instead of
+ * StoredSlackActor.
+ */
 function actorFromStoredActor(
   actor: StoredSlackActor | undefined,
 ): Actor | undefined {
@@ -34,6 +38,11 @@ function actorFromStoredActor(
   };
 }
 
+/*
+ * TODO(dcramer): Remove after every ingress supplies its Actor. These rows use
+ * one subject per Source (`scheduler`, `local-cli`, `event`). An Actor uses the
+ * one system Identity instead, so the backfill must merge them.
+ */
 function systemIdentityFromSource(
   source: ThreadSource | undefined,
 ): IdentityUpsert | undefined {

@@ -22,6 +22,7 @@ const ALLOWED_COMMENT = new RegExp(
     String.raw`@vite-ignore\b`,
     String.raw`^/\*\* @deprecated \*/$`,
     String.raw`^/\*\* @runBuilt \w+ \*/$`,
+    String.raw`^(?://|/\*)[\s*]*TODO(?:\([\w.-]+\))?:`,
   ].join("|"),
 );
 const RULES = ["TypeScript", "Tsx", "JavaScript"]
@@ -69,6 +70,6 @@ export function run() {
   if (found.length === 0) return [];
   return [
     ...found.map((location) => `${location}: remove the comment.`),
-    "Code has no comments, only tool directives. See policies/code-comments.md.",
+    "Code has no comments, only TODOs and tool directives. See policies/code-comments.md.",
   ];
 }

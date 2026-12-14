@@ -61,6 +61,7 @@ export async function readEncryptedState(
 ): Promise<EncryptedStateRead | undefined> {
   const stored = await state.get<unknown>(key);
   if (stored === null || stored === undefined) return undefined;
+  // TODO(dcramer): Delete after no plaintext credential keys remain.
   if (!isEncryptedSecret(stored)) return { stale: true, value: stored };
   return decode(app, key, stored);
 }

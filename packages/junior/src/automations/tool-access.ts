@@ -53,6 +53,10 @@ export function automationToolContext(
   context: ToolRuntimeContext,
 ): AutomationToolContext {
   const actor = personActor(context);
+  /*
+   * TODO(dcramer): Read `context.location` directly after every Conversation
+   * that came from Slack has a stored Location.
+   */
   const location = getSlackToolContext(context);
   const { source } = context;
   return {

@@ -1,3 +1,7 @@
+/*
+ * TODO(dcramer): Delete with its callers after that input and those
+ * authorizations expire and no `dashboard:` credential keys remain.
+ */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";

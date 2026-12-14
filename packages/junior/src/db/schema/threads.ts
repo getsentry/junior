@@ -33,11 +33,23 @@ export const juniorThreads = pgTable(
     conversationId: text("conversation_id").primaryKey(),
     schemaVersion: integer("schema_version").notNull().default(1),
     source: text("source").$type<ThreadSource>(),
+    /*
+     * TODO(dcramer): Remove source_json after resume reads the saved Turn
+     * Source and all provider context readers use Conversation Location.
+     */
     sessionSource: jsonb("source_json").$type<SessionSource>(),
     location: jsonb("location_json").$type<Location>(),
+    /*
+     * TODO(dcramer): Rename destination_id to location_id after all deployed
+     * readers and writers use the singular Conversation Location contract.
+     */
     destinationId: text("destination_id").references(
       () => juniorDestinations.id,
     ),
+    /*
+     * TODO(dcramer): Drop destination_json after every row uses location_id and
+     * no supported worker writes the legacy JSON value.
+     */
     destination: jsonb("destination_json").$type<Destination>(),
     actorIdentityId: text("actor_identity_id").references(
       () => juniorIdentities.id,
@@ -67,6 +79,12 @@ export const juniorThreads = pgTable(
     parentConversationId: text("parent_conversation_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
     ),
+    /*
+     * TODO(dcramer): After every deployed writer sets `thread`, drop that
+     * trigger and `root` from the checks below. After every writer sets kind,
+     * rerun the `kind IS NULL` backfill, add NOT NULL, and drop the `kind is
+     * null or` arm.
+     */
     kind: text("kind").$type<ThreadKind>(),
     agentConfig: jsonb("agent_config_json").$type<AgentConfig>(),
     archivedAt: timestamptz("archived_at"),
@@ -74,6 +92,7 @@ export const juniorThreads = pgTable(
       (): AnyPgColumn => juniorThreads.conversationId,
       { onDelete: "set null" },
     ),
+    // TODO: After no deployed writer sets it, drop the trigger and this column.
     quickQuestionAt: timestamptz("quick_question_at"),
     rootConversationId: text("root_conversation_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,

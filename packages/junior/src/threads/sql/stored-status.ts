@@ -50,6 +50,10 @@ export function turnEndStatus(input: {
   if (input.outcome === "cancelled") return undefined;
   if (input.awaitingAnswer) return "needs_input";
   if (input.liveWatch) return "idle";
+  /*
+   * TODO(dcramer): For a child agent, ask the classifier whether its result
+   * completes the parent's task (`done`), and read `idle` if not.
+   */
   return input.outcome === "success" || input.outcome === "no_reply"
     ? "done"
     : "idle";

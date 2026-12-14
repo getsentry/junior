@@ -171,6 +171,10 @@ export async function deliverToStarter(
   },
 ): Promise<void> {
   const { key } = args;
+  /*
+   * TODO(dcramer): Tell the starter about a wait, as `design/agent-teams.md`
+   * states. Today only the Watches on the child hear it.
+   */
   if (key.type === "waiting") return;
   const sender = await readChildThreadSender(app, args.conversationId);
   if (!sender) return;

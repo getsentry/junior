@@ -49,6 +49,10 @@ export type TurnInputFacts = Pick<
   "actor" | "author" | "source"
 >;
 
+/*
+ * TODO(dcramer): Remove Actor and Source reconstruction from the saved Message
+ * after no deployed Turn cursor can omit either field.
+ */
 export function turnInputFactsFromThreadMessage(
   message: ThreadMessage,
   args: {
@@ -132,6 +136,11 @@ async function getActiveThreadTurnId(
   conversationId: string,
 ): Promise<string | undefined> {
   const summaries = await listTurnSummaries(app, conversationId);
+  /*
+   * TODO(dcramer): Remove the surface check after Turn checkpoints store
+   * Source.kind and web Turn lookup reads it. Agent dispatch also writes the
+   * "api" surface, so its Turns must be excluded by dispatchId until then.
+   */
   const active = summaries.filter(
     (summary) =>
       summary.surface === "api" &&
@@ -221,6 +230,10 @@ function isOpenTurnSummary(summary: TurnSummary): boolean {
   );
 }
 
+/*
+ * TODO(dcramer): Remove the legacy surface and Actor checks after deployed Turn
+ * cursors all store Source.kind.
+ */
 function isActiveMailboxTurn(
   record: StoredTurnFields & Partial<Pick<TurnRecord, "actors">>,
 ): boolean {

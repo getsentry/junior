@@ -10,6 +10,7 @@ export interface ThreadStatusColumns {
   executionStatus: AnyPgColumn;
 }
 
+// TODO(dcramer): Drop awaiting_resume with the store reader's alias for it.
 const ACTIVE_EXECUTION_STATUSES = [
   "pending",
   "running",

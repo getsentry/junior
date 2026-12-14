@@ -123,6 +123,10 @@ async function activateNamedProvider(
 }
 
 /** @runBuilt callMcpTool */
+/*
+ * TODO(dcramer): Fold MCP execution into executeTool once searchTools can
+ * disclose MCP tool schemas and the execution catalog keeps them active.
+ */
 export function createCallMcpToolTool(
   mcpToolManager: CallMcpToolManager,
   state: Pick<ToolState, "getOperationResult">,

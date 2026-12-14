@@ -341,6 +341,15 @@ export function createThreadTurnWorker(
       visibility,
     });
     const conversationLocation = storedConversation?.location;
+    /*
+     * TODO(dcramer): Remove the saved Message check after every deployed Turn
+     * cursor stores Event Source.
+     */
+    /*
+     * TODO(dcramer): Remove this Source-based Delivery choice after the core
+     * Turn lifecycle stores assistant Messages and web and Event work each
+     * supplies optional provider Delivery. Source must not select Delivery.
+     */
     const isEventTurn = source.kind === "event" || savedMessageIsEvent;
     const postsToProvider = Boolean(conversationLocation) && isEventTurn;
     const behavior = turnBehavior({
@@ -357,6 +366,10 @@ export function createThreadTurnWorker(
       : ["interactive-auth"];
     const deliverToProvider =
       postsToProvider && deliversToLocation(behavior, storedConversation);
+    /*
+     * TODO(dcramer): Stop deriving surface from Delivery after active Turn
+     * lookup and reporting read Source for web and Event Turns.
+     */
     const surface = postsToProvider ? ("slack" as const) : ("api" as const);
 
     const inputTelemetry =
@@ -647,6 +660,10 @@ export function createThreadTurnWorker(
                 actor,
                 credentialSubject,
               ),
+              /*
+               * TODO(dcramer): Remove AgentRun.destination after agent and tool
+               * code reads AgentRun.location and no Run consumer needs it.
+               */
               destination,
               source,
               ...(conversationLocation
@@ -760,6 +777,10 @@ export function createThreadTurnWorker(
                   messages: reply.piMessages,
                   durationMs: reply.diagnostics.durationMs,
                   usage: reply.diagnostics.usage,
+                  /*
+                   * TODO(dcramer): Remove checkpoint Destination after resume
+                   * reads the Conversation Location.
+                   */
                   destination,
                   source,
                   actor,

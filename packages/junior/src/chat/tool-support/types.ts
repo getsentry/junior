@@ -85,6 +85,10 @@ interface BaseToolRuntimeContext {
   parentConversationId?: string;
   location?: Location;
   forkPromptLocation?: SlackLocation | undefined;
+  /*
+   * TODO(dcramer): Remove locationId after memory and plugin contexts read
+   * Location directly.
+   */
   locationId?: string;
   conversationPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;

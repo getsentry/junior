@@ -1058,6 +1058,11 @@ async function writeThread(
     execution,
   };
   await fenceThreadMutation(state, lock, next.conversationId);
+  /*
+   * TODO(dcramer): Remove the stored publishExternally field after no deployed
+   * mailbox reader requires it. Destination is used only to write this old
+   * Redis shape. Current workers ignore the field.
+   */
   const hasSlackDestination = next.destination?.platform === "slack";
   const stored = {
     ...next,

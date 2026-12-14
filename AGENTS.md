@@ -28,7 +28,7 @@ the check first. A rule that only review enforces is a judgment call.
 | Isolate each feature, such as To-dos or the Inbox, in its own module. It reaches the core agent loop only through plugin hooks, like `packages/junior/src/chat/todos/registration.ts`, and core does not call it. Extend a hook before you add one. When feature code must stay in core, the PR says why. | Review |
 | A construct in reply content, such as a table or a card, must render on every surface that shows replies: natively, or with a fallback that keeps its content. | `reply-rendering:check` |
 | Group files by feature and name paths by role. No feature-directory barrels. | Review |
-| Code has no comments, only tool directives. Comments did not keep intent from one session to the next. | `comments:check` |
+| Code has no comments, only TODOs and tool directives. Comments did not keep intent from one session to the next. | `comments:check` |
 | Docs use ASD-STE100 English: common words, active voice, short sentences. | Review |
 | A check baseline may only shrink, except the files in `GROWABLE` in `scripts/check-baseline-growth.mjs`. Fix the new violation. Do not add or raise an entry in any other baseline. | `baseline-growth:check` |
 | Dashboard E2E waits for a state that it names and ends only after the reads and writes it causes. Do not retry steps with `toPass`, wait for network idle, forward a route to the mock server and edit its response, ignore route handler errors, or let a read stay open when the test ends. | `test-architecture:check`, the open-request check in `e2e/test.ts` |
@@ -100,5 +100,5 @@ Split long files at a feature boundary. Do not compress formatting to pass.
 - `policies/test-adapters.md`: shared test adapters.
 - `policies/evals.md`: agent-facing evals.
 - `policies/frontend-components.md`: dashboard UI ownership and styling.
-- `policies/code-comments.md`: the tool directives that code may have.
+- `policies/code-comments.md`: the TODOs and tool directives that code may have.
 - `policies/documentation.md`: internal docs.

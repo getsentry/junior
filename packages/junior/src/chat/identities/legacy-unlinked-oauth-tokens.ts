@@ -1,3 +1,7 @@
+/*
+ * TODO(dcramer): Delete this one-time migration of unlinked OAuth tokens
+ * after it completes everywhere.
+ */
 import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";

@@ -125,6 +125,10 @@ interface ThreadMessageProjection {
 }
 
 export interface TurnRecord {
+  /*
+   * TODO(dcramer): Make this field required after no deployed Turn cursor can
+   * omit Actor.
+   */
   actor?: Actor | undefined;
   actorIdentityId?: string | undefined;
   channelName?: string | undefined;
@@ -237,6 +241,7 @@ const storedTurnSummarySchema = z
 
 const storedTurnRecordSchema = z
   .object({
+    // TODO(dcramer): Require Actor after no deployed Turn cursor can omit it.
     actor: actorSchema.optional(),
     actorIdentityId: z.string().min(1).optional(),
     schemaVersion: z.literal(TURN_CURSOR_SCHEMA_VERSION),
@@ -877,6 +882,10 @@ async function upsertTurnRecordLocked(
       : undefined),
   });
 
+  /*
+   * TODO(dcramer): Remove the stored publishExternally field after no deployed
+   * Turn cursor reader requires it. Current workers ignore the field.
+   */
   const turnSource = args.source ?? existingRecord?.source;
   const dispatchId = args.dispatchId ?? existingRecord?.dispatchId;
   const hasProviderLocation =
@@ -891,6 +900,12 @@ async function upsertTurnRecordLocked(
   const promptSaved =
     args.promptSaved === true ||
     (existingRecord !== undefined && storedPromptSaved(existingRecord));
+  /*
+   * TODO(dcramer): Remove the stored turnStartSeq field one release after Turn
+   * membership moved to the `turn_started` seq. A deployed worker reads it as
+   * the seq before the Turn's first message, and sends the prompt again without
+   * it, so write it once the prompt is saved.
+   */
   const turnStartSeq = promptSaved
     ? (await loadTurnStart(app, args.conversationId, args.turnId))?.seq
     : undefined;

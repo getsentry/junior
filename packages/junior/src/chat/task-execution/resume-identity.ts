@@ -51,6 +51,10 @@ async function resolveSlackResumeUserActor(
   }
 }
 
+/*
+ * TODO(dcramer): Remove the routing and Message Actor fallbacks after no
+ * deployed Turn cursor can omit Actor.
+ */
 export async function resolveResumeExecutionIdentity(
   app: Pick<AppContext, "state">,
   args: {

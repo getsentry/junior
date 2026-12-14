@@ -194,6 +194,10 @@ export function createDurableLocationConfigurationService(args: {
       if ((await storage.list()).length > 0) {
         return;
       }
+      /*
+       * TODO(dcramer): Remove this import after no supported deployment can
+       * retain Redis Location configuration from before the SQL cutover.
+       */
       const legacy = coerceLegacyLocationConfig(await args.loadLegacy());
       await storage.insertLegacy(legacy);
     })());

@@ -65,6 +65,10 @@ const THREAD_KINDS: ReadonlySet<string> = new Set<ThreadKind>([
   "quick_question",
 ]);
 
+/*
+ * TODO(dcramer): Read `kind` as stored after the NOT NULL contract, and drop
+ * the null fallback in both readers below.
+ */
 export function threadKindFromRow(row: {
   kind: ThreadKind | null;
   parentConversationId: string | null;

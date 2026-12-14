@@ -321,6 +321,10 @@ describe("turn checkpoint", () => {
       errorMessage: "plugin auth pause",
       piMessages: [priorMessages[0]],
     });
+    /*
+     * TODO(dcramer): Remove this legacy fixture after no deployed Turn cursor
+     * can omit Actor.
+     */
     expect(sessionRecord).not.toHaveProperty("destination");
     expect(sessionRecord).not.toHaveProperty("actor");
   });

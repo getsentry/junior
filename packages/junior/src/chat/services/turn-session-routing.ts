@@ -12,6 +12,11 @@ import type { Thread, ThreadStore } from "@/threads/store";
 import type { Location } from "@/threads/location";
 import type { SessionSource } from "@/chat/source";
 
+/*
+ * TODO(dcramer): Remove TurnSessionRouting and this module after every resume
+ * reads Source from its Turn and Location from its Conversation, and no caller
+ * uses Destination as the Conversation place.
+ */
 export interface TurnSessionRouting {
   destination: Destination;
   location?: Location;

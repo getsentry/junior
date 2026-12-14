@@ -50,6 +50,10 @@ export type ThreadRecordRow = Awaited<
 
 export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   const value = row.conversation;
+  /*
+   * TODO(dcramer): Remove this source_json decode after locationFromRow drops
+   * its legacy SessionSource fallback.
+   */
   const legacySessionSource =
     value.sessionSource === null
       ? undefined

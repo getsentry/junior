@@ -1,5 +1,9 @@
 import type { Actor } from "@/chat/actor";
 
+/*
+ * TODO(dcramer): Delete this ID after resumes read event Source.kind from the
+ * Turn checkpoint instead of Message author data.
+ */
 export const EVENT_AUTHOR_ID = "UJRNEVENT";
 
 export const EVENT_MESSAGE_AUTHOR = {
@@ -14,6 +18,10 @@ export const EVENT_SYSTEM_ACTOR = {
   name: "event",
 } as const satisfies Actor;
 
+/*
+ * TODO(dcramer): Delete this marker check after deployed Turn cursors all store
+ * Source and Actor. `eventType` only supports saved synthetic Slack input.
+ */
 export function isEventThreadMessage(message: {
   author?: { userId?: string };
   meta?: { eventType?: string };

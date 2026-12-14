@@ -749,6 +749,12 @@ export function bindTurnTools(
   ToolRuntimeContext,
   "listedTools" | "messageAgent" | "spawnAgent" | "turnTools"
 > {
+  /*
+   * TODO(dcramer): Remove the `undefined` case and the same check in
+   * `finishedRunReply` when automation dispatches require `outcomes`.
+   * Automations have stored outcomes since #1788, and older dispatch records
+   * have passed the 7-day state TTL.
+   */
   return {
     turnTools: {
       ...behavior.tools,

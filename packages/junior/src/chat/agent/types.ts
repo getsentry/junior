@@ -50,6 +50,10 @@ export type AgentAttachment = {
 export type AgentInstructionActor = {
   authorId?: string;
   authorName?: string;
+  /*
+   * TODO(dcramer): Use a provider-neutral message id after prompt attributes no
+   * longer require the Slack timestamp.
+   */
   slackTs?: string;
 };
 
@@ -144,6 +148,11 @@ export type AgentRunState = {
   sandboxRef?: SandboxRef | undefined;
 };
 
+/*
+ * TODO(dcramer): Remove Conversation Message persistence from Delivery
+ * implementations after the core Turn lifecycle stores each completed assistant
+ * Message.
+ */
 export type Delivery = (message: AssistantMessage) => void | Promise<void>;
 
 export class RetryableDeliveryError extends Error {
@@ -220,16 +229,30 @@ export type AgentRun = {
   credentialContext?: CredentialContext | undefined;
   source: Source;
   location?: Location;
+  /*
+   * TODO(dcramer): Remove AgentRun.destination after tool side effects use
+   * feature-owned targets and place context comes from Location.
+   */
   destination: Destination;
   surface?: AgentTurnSurface;
   dispatch?: AgentDispatch | undefined;
 
+  /*
+   * TODO(dcramer): Move ephemeral Slack credentials and conversation labels
+   * into provider-owned tool/prompt context so the shared run edge stays
+   * neutral.
+   */
   slackChannel?: SlackChannelContext | undefined;
   slackActionToken?: SlackActionToken | undefined;
   toolChannelId?: string | undefined;
 
   authorization?: OAuthAuthorization | undefined;
 
+  /*
+   * TODO(dcramer): Issues #881 and #883 track a path for child agents to force
+   * interactive auth when a delegated tool requires credentials the parent can
+   * already request. Children currently disable it.
+   */
   disabledFeatures?: readonly AgentFeature[] | undefined;
   deadlineAtMs?: number | undefined;
   signal?: AbortSignal | undefined;
@@ -388,6 +411,10 @@ export function surfaceFromRun(
   if (run.surface) {
     return run.surface;
   }
+  /*
+   * TODO(dcramer): Remove Source-based inference after every work owner and
+   * deployed Turn checkpoint provides surface.
+   */
   if (run.source.kind === "slack") {
     return "slack";
   }

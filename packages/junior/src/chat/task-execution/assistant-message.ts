@@ -17,6 +17,11 @@ export type DeliveryResult = {
   providerConversationBindings?: ProviderThreadReference[];
 };
 
+/*
+ * TODO(dcramer): Delete DeliveryResult and DeliverMessage after the core Turn
+ * lifecycle stores completed assistant Messages and the mailbox worker can
+ * accept provider Delivery directly.
+ */
 export type DeliverMessage = (input: {
   cards?: MessageCard[];
   conversationId: string;
@@ -49,6 +54,10 @@ export async function commitAssistantMessage(
     userMessageId: args.userMessageId,
   });
   if (args.deliveryResult?.providerMessageId) {
+    /*
+     * TODO(dcramer): Remove this Slack-only branch after Message update can
+     * store a provider Message ID.
+     */
     markThreadMessage(args.conversation, conversationMessageId, {
       slackTs: args.deliveryResult.providerMessageId,
     });

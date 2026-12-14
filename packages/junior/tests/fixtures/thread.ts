@@ -145,6 +145,10 @@ export async function createThreadWebHarness(
       app,
       agentRunner,
       conversationStore,
+      /*
+       * TODO(dcramer): Remove this Slack adapter when Conversation work no
+       * longer requires one for web input.
+       */
       getSlackAdapter: () => createSlackAdapterFixture(),
       queue,
       sendPluginTask: createVercelPluginTaskSender(app),

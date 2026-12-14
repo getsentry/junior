@@ -127,6 +127,10 @@ async function findJuniorIdentityIdByEmail(
   return rows[0]?.id;
 }
 
+/*
+ * TODO(dcramer): Delete with the guess in resolveEventActorIdentityId, after
+ * every stored user Message event has its author Identity.
+ */
 async function findJuniorIdentityIdByDashboardAuthorId(
   executor: JuniorSqlDatabase,
   dashboardAuthorId: string,
@@ -174,6 +178,7 @@ export async function resolveEventActorIdentityId(
     return undefined;
   }
   if (data.type === "message") {
+    // TODO(dcramer): Remove the guess after every ingress sets the author.
     logWarn("conversation.message.author_identity.missing", {
       "app.message.id": data.messageId,
     });

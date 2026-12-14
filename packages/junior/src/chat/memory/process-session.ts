@@ -258,6 +258,10 @@ export async function processMemorySession(
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
+  /*
+   * TODO(dcramer): Replace this hardcoded Source check when a plugin Run can
+   * state whether passive memory extraction should run.
+   */
   if (!isPersonSource(run.source)) {
     return;
   }

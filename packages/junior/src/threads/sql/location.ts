@@ -11,6 +11,10 @@ import { nextDetailVersion } from "./detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
 
+/*
+ * TODO(dcramer): Remove Destination and SessionSource inputs after every
+ * Conversation writer supplies Location directly.
+ */
 export function locationForWrite(args: {
   destination: Destination | undefined;
   destinationId: string | undefined;
@@ -68,6 +72,11 @@ export function locationFromRow(
   row: LocationRow | null,
   sessionSource: SessionSource | undefined,
 ): Location | undefined {
+  /*
+   * TODO(dcramer): Remove these destination_id and source_json fallbacks after
+   * no deployed writer can omit location_json or its threadTs and a backfill
+   * has completed rows that those writers created during deployment.
+   */
   if (value !== undefined && value !== null) {
     const location = locationSchema.parse(value);
     const slackSource =

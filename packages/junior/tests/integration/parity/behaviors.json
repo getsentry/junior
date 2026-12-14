@@ -20501,7 +20501,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/checkpoint.test.ts",
-        "line": 1238,
+        "line": 1242,
         "name": "fails timeout sessions instead of scheduling beyond the execution limit",
         "path": "main-only"
       },

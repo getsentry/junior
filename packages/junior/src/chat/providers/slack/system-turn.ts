@@ -8,6 +8,10 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 
+/*
+ * TODO(dcramer): Replace this Location-taking function with Delivery bound to
+ * one Location after Event work supplies Delivery before the Run.
+ */
 export function createSlackSystemTurnDelivery(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {

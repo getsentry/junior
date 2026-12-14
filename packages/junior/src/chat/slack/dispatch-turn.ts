@@ -55,6 +55,10 @@ export function createSlackDispatchTurnRunner(
       channel: dispatch.destination.channelId,
       threadTs: dispatch.destination.threadTs ?? "",
     });
+    /*
+     * TODO(dcramer): Remove this synthetic Slack Message and Thread after
+     * dispatch work supplies Slack Delivery to the shared Turn path.
+     */
     const message = dispatchInputMessage(dispatch, slackThreadId);
     const slackThread = new SlackThreadImpl({
       adapter,

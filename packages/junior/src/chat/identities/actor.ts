@@ -34,6 +34,10 @@ function identityKey(actor: SlackActor | WebActor): IdentityUpsert | undefined {
         metadata: { platform: "slack" },
       };
     case "web": {
+      /*
+       * TODO(dcramer): Look up the viewer User's `google` Identity instead of
+       * the `junior/<email>` row.
+       */
       const email = normalizeIdentityEmail(actor.email);
       if (!email) {
         return undefined;

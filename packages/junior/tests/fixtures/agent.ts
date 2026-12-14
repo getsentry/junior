@@ -70,6 +70,10 @@ export async function createAgent(
     },
     async run(prompt) {
       turn += 1;
+      /*
+       * TODO(dcramer): Remove this web start/continue choice when the shared
+       * Conversation fixture can run consecutive prompts directly.
+       */
       if (conversationId) {
         await conversation.continue({
           conversationId,

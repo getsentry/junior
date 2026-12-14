@@ -184,6 +184,10 @@ function visibleCategoryCount(
     if (hasHourBuckets && availableRanges.includes(1)) {
       return HOURLY_CATEGORY_COUNT;
     }
+    /*
+     * TODO: ship hour categories from daily-only plugin widgets so 24h can plot
+     * true hourly bars instead of falling back to 7d/30d day series.
+     */
     if (availableRanges.includes(7)) return 7;
     return availableRanges.includes(30) ? 30 : (availableRanges[0] ?? 30);
   }

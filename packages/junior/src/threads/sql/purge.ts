@@ -43,6 +43,7 @@ import { deleteMessageLinks } from "./message-links";
 import { withThreadMutationLock } from "./store";
 import { isPublicThread } from "@/threads/sql/privacy";
 
+// TODO(dcramer): Delete with the migration that drops the table.
 const juniorThreadBriefs = pgTable("junior_conversation_briefs", {
   conversationId: text("conversation_id").notNull(),
 });

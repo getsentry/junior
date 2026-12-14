@@ -42,6 +42,10 @@ import {
 import { renderAgentResult, type AgentUpdateStatus } from "./agent-update";
 import type { ChildAgent, ChildAgentSender } from "./types";
 
+/*
+ * TODO(dcramer): Add a `waiting` agent update from a child when it can pause
+ * for input or auth instead of failing (#881).
+ */
 function renderResultInput(
   sender: ChildAgentSender,
   result: { output: string; status: AgentUpdateStatus },

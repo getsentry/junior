@@ -186,6 +186,10 @@ async function readMcpAuthSession(
     stateAdapter,
     sessionKey(authSessionId),
   );
+  /*
+   * TODO(dcramer): Delete one attempt TTL after deploy. Attempts saved before
+   * encryption are JSON strings; the next write encrypts them.
+   */
   if (stored?.stale && typeof stored.value === "string") {
     try {
       return JSON.parse(stored.value);
@@ -355,6 +359,10 @@ export async function getMcpStoredOAuthCredentials(
     )?.value,
   );
   if (stored) return stored;
+  /*
+   * TODO(dcramer): Delete after no legacy `dashboard:` MCP credential keys
+   * remain. Web Actors saved them before they used the User id, so move them.
+   */
   const legacyUserId = await findLegacyWebActorUserId(app, userId);
   if (!legacyUserId) return undefined;
   const legacyKey = credentialsKey(legacyUserId, provider);
@@ -389,6 +397,10 @@ export async function deleteMcpStoredOAuthCredentials(
 ): Promise<void> {
   const stateAdapter = await getConnectedStateAdapter(app);
   await stateAdapter.delete(credentialsKey(userId, provider));
+  /*
+   * TODO(dcramer): Delete with the legacy read above. A read moves legacy
+   * credentials only when the User id has none, so delete both keys.
+   */
   const legacyUserId = await findLegacyWebActorUserId(app, userId);
   if (legacyUserId) {
     await stateAdapter.delete(credentialsKey(legacyUserId, provider));

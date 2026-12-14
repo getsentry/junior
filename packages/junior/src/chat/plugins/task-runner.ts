@@ -329,6 +329,10 @@ async function loadPluginRun(
       `Conversation ${params.conversationId} is missing durable routing metadata`,
     );
   }
+  /*
+   * TODO(dcramer): Remove the session Source fallback after every deployed Turn
+   * cursor stores Source.
+   */
   const source = record.source ?? routing.source;
   if (!source) {
     throw new Error("Completed plugin task session record is missing Source");
@@ -336,6 +340,10 @@ async function loadPluginRun(
   const conversation = await conversationStore.get({
     conversationId: params.conversationId,
   });
+  /*
+   * TODO(dcramer): Remove the provenance and dispatch Actor fallbacks after no
+   * deployed Turn cursor can omit Actor.
+   */
   const runActor =
     record.actor ??
     record.actors[0] ??

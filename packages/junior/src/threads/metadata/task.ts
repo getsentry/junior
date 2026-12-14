@@ -61,6 +61,10 @@ async function turnSkipReason(
   threadId: string,
   record: CompletedTurn,
 ): Promise<string | undefined> {
+  /*
+   * TODO(dcramer): Remove the routing Source fallback after every deployed Turn
+   * cursor stores Source.
+   */
   const source =
     record.source ??
     (await resolveThreadRouting(app, { conversationId: threadId }))?.source;

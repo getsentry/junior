@@ -196,6 +196,10 @@ function normalizeStoredSource(value: unknown): unknown {
   return { ...fields, kind };
 }
 
+/*
+ * TODO(dcramer): Remove stored Source normalization after deployed SQL, Redis,
+ * queue, and OAuth values can only contain `kind` and no Location copy.
+ */
 export const sourceSchema = z.preprocess(
   normalizeStoredSource,
   currentSourceSchema,
@@ -258,6 +262,10 @@ export const systemActorSchema = z
   })
   .strict();
 
+/*
+ * TODO(dcramer): Separate actor kind from provider platform. System actors
+ * should not use `platform: "system"`.
+ */
 export const actorSchema = z.discriminatedUnion("platform", [
   slackActorSchema,
   localActorSchema,
