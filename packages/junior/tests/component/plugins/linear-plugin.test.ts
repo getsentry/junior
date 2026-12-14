@@ -83,15 +83,13 @@ describe("Linear plugin package", () => {
       },
     };
     const registration = linearPlugin({ publicTeams: ["PY"] });
-    const read = (id: string, uuid: string) =>
+    const read = (issue: { id?: string; uuid: string }) =>
       registration.hooks!.afterMcpTool!({
         cache,
-        tool: { name: "get_issue", arguments: { id } },
+        tool: { name: "get_issue", arguments: { id: issue.uuid } },
         // Hosted MCP returns the issue as JSON text, without a URL when
         // the call asks for some fields.
-        result: {
-          content: [{ type: "text", text: JSON.stringify({ id, uuid }) }],
-        },
+        result: { content: [{ type: "text", text: JSON.stringify(issue) }] },
       } as never);
     const comment = (issueId: string) =>
       registration.hooks!.guardian!.tools!["save_comment"]!(
@@ -101,8 +99,8 @@ describe("Linear plugin package", () => {
     const internal = "b1036ed8-4f46-43c8-89ac-01f666447012";
     const synced = "995c4942-ca1a-4c30-b908-145acc70bcbb";
 
-    await read("JS-4254", internal);
-    await read("PY-7", synced);
+    await read({ id: "JS-4254", uuid: internal });
+    await read({ id: "PY-7", uuid: synced });
 
     await expect(comment(internal)).resolves.toEqual({
       target: "Linear team JS",
@@ -116,6 +114,13 @@ describe("Linear plugin package", () => {
     const unread = "2fc32f18-ed2c-44cf-881b-9c57cbba04b6";
     await expect(comment(unread)).resolves.toEqual({
       target: `Linear ${unread}`,
+      audience: "world",
+    });
+    // A result without its key names no team, so Junior learns none.
+    const keyless = "6a108f80-65eb-4c91-be9a-426b7c10ec17";
+    await read({ uuid: keyless });
+    await expect(comment(keyless)).resolves.toEqual({
+      target: `Linear ${keyless}`,
       audience: "world",
     });
   });
