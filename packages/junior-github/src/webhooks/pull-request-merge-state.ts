@@ -98,6 +98,11 @@ const nextActionSchema = z.object({
                 createdAt: timestampSchema,
               }),
               z.object({
+                __typename: z.literal("ReadyForReviewEvent"),
+                actor: actorSchema,
+                createdAt: timestampSchema,
+              }),
+              z.object({
                 __typename: z.literal("ReviewRequestedEvent"),
                 createdAt: timestampSchema,
                 requestedReviewer: userLoginSchema,
@@ -135,11 +140,12 @@ const reviewsPageSchema = z.object({
 export interface GitHubPullRequestActivity {
   at: Date;
   /**
-   * `author`: a comment or a review by `login`. `reviewRequest`: GitHub
-   * asked `login` for a review. `reviewRequestRemoved`: `login` removed
-   * their own review request.
+   * `author`: a comment or a review by `login`. `readyForReview`: `login`
+   * marked the draft ready for review. `reviewRequest`: GitHub asked
+   * `login` for a review. `reviewRequestRemoved`: `login` removed their own
+   * review request.
    */
-  kind: "author" | "reviewRequest" | "reviewRequestRemoved";
+  kind: "author" | "readyForReview" | "reviewRequest" | "reviewRequestRemoved";
   login: string;
   /** The state of an `author` review, such as `COMMENTED`. */
   review?: string;
@@ -284,6 +290,12 @@ export async function loadPullRequestMergeState(
         at: new Date(item.createdAt),
         kind: "author",
         login: restLogin(item.author),
+      });
+    } else if (item.__typename === "ReadyForReviewEvent" && item.actor) {
+      activity.push({
+        at: new Date(item.createdAt),
+        kind: "readyForReview",
+        login: restLogin(item.actor),
       });
     } else if (
       item.__typename === "ReviewRequestedEvent" &&

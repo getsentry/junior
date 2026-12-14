@@ -19,14 +19,15 @@ export function sameLogin(a: string, b: string | undefined): boolean {
 /**
  * When GitHub last asked the requester for a review, when the requester last
  * commented or reviewed, their latest submitted review and their latest
- * review that is not comment-only, and when they last removed their own
- * review request. `actedAt` leaves out a comment-only
- * review, which neither approves nor requests changes.
+ * review that is not comment-only, when they last marked the draft ready for
+ * review, and when they last removed their own review request. `actedAt` is
+ * their latest review that is not comment-only, or marking it ready.
  */
 export interface LatestActivity {
   actedAt?: Date;
   askedAt?: Date;
   decided?: { at: Date; state: string };
+  readiedAt?: Date;
   removedAt?: Date;
   requesterAt?: Date;
   review?: { at: Date; state: string };
@@ -49,7 +50,11 @@ export function latestActivity(
     if (!sameLogin(entry.login, requesterLogin)) continue;
     if (entry.kind === "reviewRequest") keep("askedAt", entry.at);
     else if (entry.kind === "reviewRequestRemoved") keep("removedAt", entry.at);
-    else {
+    else if (entry.kind === "readyForReview") {
+      // Marking the draft ready is the requester's review step.
+      keep("actedAt", entry.at);
+      keep("readiedAt", entry.at);
+    } else {
       keep("requesterAt", entry.at);
       if (entry.review !== "COMMENTED") keep("actedAt", entry.at);
       const review = entry.review && { at: entry.at, state: entry.review };
@@ -110,6 +115,8 @@ export function nextAction(
     /** `requesterFeedback`: the requester waits for Junior's answer. */
     feedback: boolean;
     login: string | undefined;
+    /** The requester marked it ready for review since GitHub last asked. */
+    readiedLast: boolean;
     /**
      * GitHub lets the requester merge on the repository. Without it, a
      * person with write access merges, so the requester gets no merge ask.
@@ -144,11 +151,14 @@ export function nextAction(
   // merge can still be the action, so it stays until a later event decides.
   if (canMerge && !state.mergeableState && saved === "merge") return undefined;
   const review = state.draft ? "review_draft" : "review";
-  if (requester.askedAgain) return { action: review };
+  // Marking it ready ends the requester's review step, though GitHub can
+  // still ask for it until Junior removes the request.
+  if (requester.askedAgain && !requester.readiedLast) return { action: review };
   // A reply to the requester's feedback ends the review that Junior asked
   // for, though GitHub still asks for it, because Junior acts next.
   if (
     isRequested(state, requester.login) &&
+    !requester.readiedLast &&
     (!requester.actedLast || !requester.feedback)
   ) {
     return { action: review };

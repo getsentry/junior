@@ -57,7 +57,7 @@ export const inboxItemSchema = z
     canAct: z.boolean(),
     /**
      * True when the viewer can answer or dismiss the open item. Anyone who
-     * can see a public question can, also when `canAct` is false.
+     * can read its Conversation can, also when `canAct` is false.
      */
     canAnswer: z.boolean(),
     /** True when `canAct` and the viewer is not already the only assignee. */

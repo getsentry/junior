@@ -258,10 +258,9 @@ function pullRequestState(
   return PULL_REQUEST_STATES.find((known) => known === state) ?? "Other";
 }
 
-// The GitHub plugin's text for each state names the pull request by its
-// number only (`junior-github` `showAction`). The number is always the
-// item's own pull request, which the head already names. Text that says
-// more, such as "#91 has new commits since you requested changes.", stays.
+// The text that the GitHub plugin stored for each state before it left
+// that text out (`junior-github` `showPullRequestItem`). It names the pull
+// request by its number only, which the head already names.
 const PULL_REQUEST_STATE_TEXT: Record<
   (typeof PULL_REQUEST_STATES)[number],
   RegExp
@@ -274,9 +273,12 @@ const PULL_REQUEST_STATE_TEXT: Record<
  * Whether an item's text only says what its row's head shows: the pull
  * request state and number, as in "GitHub asks you to review #91." under
  * "Review requested · getsentry/junior#91 Fix the thing". `text` leaves
- * out the subject URL.
+ * out the subject URL. Delete it when no open item has that stored text.
  */
-export function textRepeatsHead(item: InboxItemPayload, text: string): boolean {
+export function legacyTextRepeatsHead(
+  item: InboxItemPayload,
+  text: string,
+): boolean {
   const state = pullRequestState(item);
   return state !== "Other" && PULL_REQUEST_STATE_TEXT[state].test(text.trim());
 }

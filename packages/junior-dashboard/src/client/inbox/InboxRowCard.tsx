@@ -14,7 +14,7 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { FoldedNotice } from "./FoldedNotice";
 import { AutomationAlertDetails } from "./InboxAutomationRow";
 import { Pill } from "./inboxAsks";
-import { inboxItemKind, textRepeatsHead } from "./inboxModel";
+import { inboxItemKind, legacyTextRepeatsHead } from "./inboxModel";
 import { InboxItemActions } from "./InboxItemActions";
 import { InboxItemObjects } from "./InboxItemObjects";
 import {
@@ -58,11 +58,10 @@ export function InboxRowCard(props: {
 }) {
   const { actions, item, onAction } = props;
   const text = inboxItemText(item);
-  // Text that only says the head's state and number shows in Slack, not
-  // here.
   const showBody =
+    text.trim() !== "" &&
     (item.kind === "notice" || !inboxItemQuestion(item.request)) &&
-    !(props.headTitled && textRepeatsHead(item, text));
+    !(props.headTitled && legacyTextRepeatsHead(item, text));
   const kind = inboxItemKind(item);
   // Next to a main action, Snooze and Dismiss show only their icons on a
   // phone, so the line fits.

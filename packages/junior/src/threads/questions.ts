@@ -23,7 +23,7 @@ import { readThreadAccessFromSql } from "./access";
  * 404 as a missing Conversation.
  */
 export async function requireThreadQuestions(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   threadId: string,
   questionIds: readonly string[],
   viewer: User | undefined,
@@ -115,7 +115,7 @@ export async function requireThreadQuestions(
           ? {
               assignedToEveryone: isInboxItemForEveryone(item),
               canAct: canActOnInboxItem(item, viewer.id),
-              canAnswer: canAnswerInboxItem(item, viewer.id),
+              canAnswer: canAnswerInboxItem(app, item, viewer.id),
             }
           : undefined),
       };
