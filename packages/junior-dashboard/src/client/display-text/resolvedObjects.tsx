@@ -189,13 +189,15 @@ export type ListedObject = {
 
 /**
  * Resolve the links of a list now, such as the rows of one page, in the
- * nearest provider's request. A row inside `NearScreenObjects` waits until
- * it comes near the screen. Return the card of each link.
+ * nearest provider's request, or in one request of their own outside a
+ * provider. A row inside `NearScreenObjects` waits until it comes near the
+ * screen. Return the card of each link.
  */
 export function useListedObjects(
   hrefs: readonly (string | undefined)[],
 ): (href: string | undefined) => ListedObject {
-  const { batch } = useContext(MessageObjectsContext);
+  const [ownBatch] = useState(createObjectBatch);
+  const batch = useContext(MessageObjectsContext).batch ?? ownBatch;
   const near = useContext(NearScreenContext);
   const urls = [...new Set(hrefs.flatMap((href) => resolvableUrl(href) ?? []))];
   // A plain object, so the answers keep their identity until one changes.
@@ -218,13 +220,11 @@ export function useListedObjects(
       const answer = url ? answers[url] : undefined;
       return {
         card: answer?.card,
-        // Outside a provider, or without a link, nothing resolves, so
-        // nothing waits.
-        settled:
-          batch === undefined || url === undefined || Boolean(answer?.settled),
+        // Without a link, nothing resolves, so nothing waits.
+        settled: url === undefined || Boolean(answer?.settled),
       };
     },
-    [answers, batch],
+    [answers],
   );
 }
 

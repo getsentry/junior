@@ -501,13 +501,9 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The Conversation that added the item is not in the feed, and its title
-    // does not load.
+    // The Conversation that added the item is not in the feed, and no mock
+    // Conversation has its id, so its title does not load.
     await mockInboxItems(page, { open: [prReview] });
-    await page.route(
-      `**/api/threads/${encodeURIComponent(prReview.owner.id)}**`,
-      (route) => route.fulfill({ json: { error: "Not found" }, status: 404 }),
-    );
     await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
     const row = page
       .locator("[data-inbox-row]")
@@ -734,21 +730,28 @@ test.describe("new UI", () => {
     );
   });
 
-  test("an item from a Conversation outside the feed shows its title once the feed loads", async ({
+  test("items from Conversations outside the feed read their titles in one request after the feed", async ({
     dashboard,
     page,
   }) => {
-    const outsideId = "slack:CQA777:1770014400.000500";
-    await mockInboxItems(page, {
-      open: [
-        {
-          ...license,
-          owner: { id: outsideId, kind: "conversation" },
-          rootThreadId: outsideId,
-        },
-      ],
-    });
-    // The feed leaves the Conversation out, so its title loads on its own.
+    const failedId = "slack:CQA777:1770014400.000500";
+    const sandboxId = "slack:CQA999:1770010800.000400";
+    const outside = [
+      {
+        ...license,
+        owner: { id: failedId, kind: "conversation" },
+        rootThreadId: failedId,
+      },
+      {
+        ...audit,
+        owner: { id: sandboxId, kind: "conversation" },
+        rootThreadId: sandboxId,
+      },
+    ];
+    const outsideIds = outside.map((item) => item.rootThreadId);
+    await mockInboxItems(page, { open: outside });
+    // The feed leaves the Conversations out, so their titles load on their
+    // own.
     let feedLoaded = false;
     await page.route(
       (url) => url.pathname === "/api/threads",
@@ -758,30 +761,49 @@ test.describe("new UI", () => {
           json: {
             ...feed,
             threads: feed.threads.filter(
-              (row: { threadId: string }) => row.threadId !== outsideId,
+              (row: { threadId: string }) => !outsideIds.includes(row.threadId),
             ),
           },
         });
         feedLoaded = true;
       },
     );
-    const titleReads: boolean[] = [];
+    const titleReads: { afterFeed: boolean; ids: string[] }[] = [];
+    const threadReads: string[] = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
-      if (
-        url.pathname.startsWith("/api/threads/") &&
-        url.searchParams.get("limit") === "1"
+      if (url.pathname === "/api/objects") {
+        const ids = url.searchParams
+          .getAll("url")
+          .flatMap((link) => /\/conversations\/([^/?]+)$/.exec(link)?.[1] ?? [])
+          .map(decodeURIComponent)
+          .filter((id) => outsideIds.includes(id));
+        if (ids.length > 0) titleReads.push({ afterFeed: feedLoaded, ids });
+      } else if (
+        outsideIds.some((id) =>
+          url.pathname.startsWith(`/api/threads/${encodeURIComponent(id)}`),
+        )
       ) {
-        titleReads.push(feedLoaded);
+        threadReads.push(url.pathname);
       }
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
+    const todo = page.getByRole("region", { name: "To do" });
     await expect(
-      page
-        .getByRole("listitem")
-        .filter({ has: page.getByRole("link", { name: /Review the acme/ }) }),
+      todo.getByRole("listitem").filter({
+        has: page.getByRole("link", { name: new RegExp(license.title) }),
+      }),
     ).toContainText("Deployment investigation failed");
-    // Only the Conversation outside the feed reads its title, after the feed.
-    expect(titleReads).toEqual([true]);
+    await expect(
+      todo.getByRole("listitem").filter({
+        has: page.getByRole("link", { name: new RegExp(audit.title) }),
+      }),
+    ).toContainText("Sandbox validation");
+    // Both titles come from one read of their cards, after the feed, and no
+    // Conversation is read on its own.
+    expect(titleReads).toEqual([
+      { afterFeed: true, ids: expect.arrayContaining(outsideIds) },
+    ]);
+    expect(threadReads).toEqual([]);
   });
 });
