@@ -150,22 +150,22 @@ function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
 
 async function findStarterWatch(
   app: Pick<AppContext, "sql" | "stores">,
-  watcherConversationId: string,
-  conversationId: string,
+  watcherThreadId: string,
+  threadId: string,
 ): Promise<ResultData | undefined> {
-  if (
-    !(await canReadThread(app.sql.db(), watcherConversationId, conversationId))
-  ) {
+  if (!(await canReadThread(app.sql.db(), watcherThreadId, threadId))) {
     throw new ToolInputError(
-      `Conversation is not accessible: ${conversationId}. Check identifier, or search Conversations to find one that you can read.`,
+      `Conversation is not accessible: ${threadId}. Check identifier, or search Conversations to find one that you can read.`,
     );
   }
-  const target = await app.stores.conversations.get({ conversationId });
-  return target && watcherStartedThread(target, watcherConversationId)
+  const target = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  return target && watcherStartedThread(target, watcherThreadId)
     ? {
-        id: starterWatchId(conversationId),
+        id: starterWatchId(threadId),
         subscription_status: "active",
-        identifier: conversationId,
+        identifier: threadId,
         events: [AGENT_UPDATE_EVENT_TYPE],
       }
     : undefined;

@@ -23,7 +23,7 @@ const engineRoot = alias(juniorThreads, "turn_engine_root");
 
 export async function compat__engineFor(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   options: { destination?: Destination | undefined } = {},
 ): Promise<TurnEngine> {
   const [row] = await app.sql
@@ -55,7 +55,7 @@ export async function compat__engineFor(
         eq(juniorLocationConfigurations.key, compat__TURN_ENGINE_KEY),
       ),
     )
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   const channel =
     row?.destinationId || options.destination?.platform !== "slack"
@@ -79,7 +79,7 @@ export async function compat__engineFor(
     }
     logWarn("turn.engine.config_invalid", {
       "app.turn.engine_source": source,
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
   }
   setSpanAttributes({

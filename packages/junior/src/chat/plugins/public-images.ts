@@ -6,7 +6,7 @@ import { publishImage, unpublishImage } from "@/chat/files/store";
 export function createPluginPublicImages(
   app: Pick<AppContext, "config" | "sql">,
   storage: AttachmentStorage | undefined,
-  conversationId: string,
+  threadId: string,
 ): PluginPublicImages | undefined {
   const publicBaseUrl = app.config.deployment.baseUrl;
   if (!storage || !publicBaseUrl) return undefined;
@@ -14,7 +14,7 @@ export function createPluginPublicImages(
     async publishImage({ body, expiresInMs }) {
       const image = await publishImage({
         body: Buffer.from(body),
-        conversationId,
+        conversationId: threadId,
         db: app.sql,
         ...(expiresInMs === undefined
           ? undefined
@@ -31,7 +31,7 @@ export function createPluginPublicImages(
     },
     async unpublishImage(url) {
       await unpublishImage({
-        conversationId,
+        conversationId: threadId,
         db: app.sql,
         ref: url,
       });

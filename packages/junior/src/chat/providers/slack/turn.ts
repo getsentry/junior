@@ -165,12 +165,10 @@ import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
 
 async function persistThreadRuntimeStateWithRetry(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   patch: Parameters<typeof persistThreadRuntimeState>[2],
 ): Promise<void> {
-  await persistWithRetry(() =>
-    persistThreadRuntimeState(app, conversationId, patch),
-  );
+  await persistWithRetry(() => persistThreadRuntimeState(app, threadId, patch));
 }
 
 interface LoadedPiMessagesForTurn {
@@ -994,24 +992,21 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             actor?.userId ?? parseActorUserId(message.author.userId);
           const activeInstructionAuthorName =
             actor?.fullName ?? actor?.userName;
-          const promptConversationContext = await buildTurnThreadContext(
-            deps.app,
-            {
-              assistantName: bot.name,
-              conversation: preparedState.conversation,
-              conversationId,
-              excludeMessageIds: [
-                ...(options.queuedMessages ?? [])
-                  .filter((queued) => queued.explicitMention)
-                  .map((queued) => queued.message.id),
-                ...(preparedState.userMessageId
-                  ? [preparedState.userMessageId]
-                  : []),
-              ],
-              hasHistory,
-              turnId,
-            },
-          );
+          const promptThreadContext = await buildTurnThreadContext(deps.app, {
+            assistantName: bot.name,
+            conversation: preparedState.conversation,
+            conversationId,
+            excludeMessageIds: [
+              ...(options.queuedMessages ?? [])
+                .filter((queued) => queued.explicitMention)
+                .map((queued) => queued.message.id),
+              ...(preparedState.userMessageId
+                ? [preparedState.userMessageId]
+                : []),
+            ],
+            hasHistory,
+            turnId,
+          });
           const drainSteeringMessages = options.drainSteeringMessages
             ? async (
                 accept: (messages: AgentSteeringMessage[]) => Promise<void>,
@@ -1075,7 +1070,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 },
                 savedInput,
               )),
-              context: promptConversationContext,
+              context: promptThreadContext,
               inboundAttachmentCount: turnAttachments.length,
               omittedImageAttachmentCount,
               attachments: userAttachments,
@@ -1501,8 +1496,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               nowMs: Date.now(),
               sessionId: turnId,
               userMessageId: preparedState.userMessageId,
-              markConversationMessage: (conversation, messageId, patch) => {
-                markThreadMessage(conversation, messageId, patch);
+              markConversationMessage: (thread, messageId, patch) => {
+                markThreadMessage(thread, messageId, patch);
               },
             });
             if (conversationId) {

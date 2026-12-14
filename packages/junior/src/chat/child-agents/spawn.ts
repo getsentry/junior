@@ -22,10 +22,10 @@ type SpawnOptions = {
 
 async function assertCanStartChildAgent(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   maxAgentDepth: number,
 ): Promise<void> {
-  const lineage = await readThreadLineage(app, conversationId);
+  const lineage = await readThreadLineage(app, threadId);
   const root = lineage[0];
   if (
     !root ||

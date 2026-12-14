@@ -8,8 +8,8 @@ import type {
 const VISION_CACHE_SCHEMA_VERSION = 1;
 const VISION_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-function visionCacheKey(conversationId: string): string {
-  return `vision-cache:v${VISION_CACHE_SCHEMA_VERSION}:${conversationId}`;
+function visionCacheKey(threadId: string): string {
+  return `vision-cache:v${VISION_CACHE_SCHEMA_VERSION}:${threadId}`;
 }
 
 const visionCacheSchema = z.object({
@@ -44,22 +44,22 @@ function coerceVisionCache(value: unknown): ThreadVisionState {
 
 export async function loadThreadVisionCache(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadVisionState> {
   const state = app.state;
   await state.connect();
-  return coerceVisionCache(await state.get(visionCacheKey(conversationId)));
+  return coerceVisionCache(await state.get(visionCacheKey(threadId)));
 }
 
 export async function persistThreadVisionCache(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   vision: ThreadVisionState,
 ): Promise<void> {
   const state = app.state;
   await state.connect();
   await state.set(
-    visionCacheKey(conversationId),
+    visionCacheKey(threadId),
     {
       schemaVersion: VISION_CACHE_SCHEMA_VERSION,
       backfillCompletedAtMs: vision.backfillCompletedAtMs,

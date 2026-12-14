@@ -37,7 +37,7 @@ function capMessageText(text: string): string {
 
 function renderThreadContextMessage(
   message: ThreadMessage,
-  conversation: ThreadState,
+  thread: ThreadState,
   index: number,
   assistantName: string,
 ): string {
@@ -58,7 +58,7 @@ function renderThreadContextMessage(
         renderThreadMessageLine(
           message,
           assistantName,
-          conversation,
+          thread,
           capMessageText(message.text),
         ),
       ],
@@ -82,7 +82,7 @@ interface ThreadContextBlock {
 }
 
 export function buildThreadContext(
-  conversation: ThreadState,
+  thread: ThreadState,
   options: {
     assistantName: string;
     excludeMessageIds?: readonly string[];
@@ -90,7 +90,7 @@ export function buildThreadContext(
   },
 ): ThreadContextBlock {
   const { history } = options;
-  const candidates = conversation.messages.filter(
+  const candidates = thread.messages.filter(
     (entry) =>
       !options.excludeMessageIds?.includes(entry.id) &&
       !isTakeOrDismissOnly(entry) &&
@@ -106,7 +106,7 @@ export function buildThreadContext(
   while (first > 0) {
     const size = renderThreadContextMessage(
       candidates[first - 1]!,
-      conversation,
+      thread,
       first,
       options.assistantName,
     ).length;
@@ -119,7 +119,7 @@ export function buildThreadContext(
     .map((message, index) =>
       renderThreadContextMessage(
         message,
-        conversation,
+        thread,
         index + 1,
         options.assistantName,
       ),
@@ -134,7 +134,7 @@ export function buildThreadContext(
   const lines = [renderThreadContext(shown)];
   if (
     shown.length < candidates.length ||
-    (!history && conversation.historyFromSeq !== undefined)
+    (!history && thread.historyFromSeq !== undefined)
   ) {
     lines.push(THREAD_CONTEXT_OMITTED_NOTE);
   }

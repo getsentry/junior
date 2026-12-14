@@ -158,13 +158,12 @@ export async function enqueueAgentDispatch(
   if (!claimedDispatch) {
     return;
   }
-  const conversationStore =
-    options.conversationStore ?? app.stores.conversations;
-  const conversationId = getDispatchThreadId(claimedDispatch);
+  const threadStore = options.conversationStore ?? app.stores.conversations;
+  const threadId = getDispatchThreadId(claimedDispatch);
   const destination = claimedDispatch.destination;
-  await conversationStore.recordActivity({
+  await threadStore.recordActivity({
     activityAtMs: claimedDispatch.createdAtMs,
-    conversationId,
+    conversationId: threadId,
     destination,
     kind: isAutomationRun(claimedDispatch) ? "automation" : "thread",
     nowMs,
@@ -179,14 +178,14 @@ export async function enqueueAgentDispatch(
     source.automationRunId
   ) {
     await linkAutomationRunThread(app, {
-      conversationId,
+      conversationId: threadId,
       runId: source.automationRunId,
     });
   }
   if (destination.platform === "slack" && destination.threadTs) {
-    await conversationStore.claimProviderConversation({
+    await threadStore.claimProviderConversation({
       atMs: nowMs,
-      conversationId,
+      conversationId: threadId,
       provider: "slack",
       providerDestinationId: destination.channelId,
       providerTenantId: destination.teamId,
@@ -292,10 +291,10 @@ async function readDispatchTurnResult(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
 ): Promise<DispatchTurnResult> {
-  const conversationId = getDispatchThreadId(dispatch);
+  const threadId = getDispatchThreadId(dispatch);
   const turnId = getDispatchTurnId(dispatch.id);
-  const storedSession = await getTurnRecord(app, conversationId, turnId);
-  const summary = (await listTurnSummaries(app, conversationId)).find(
+  const storedSession = await getTurnRecord(app, threadId, turnId);
+  const summary = (await listTurnSummaries(app, threadId)).find(
     (candidate) => candidate.turnId === turnId,
   );
   const session = storedSession ?? summary;
@@ -393,12 +392,12 @@ async function persistBlockedDispatchTurn(
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
-  const conversationId = getDispatchThreadId(dispatch);
+  const threadId = getDispatchThreadId(dispatch);
   const sessionId = getDispatchTurnId(dispatch.id);
-  const session = await getTurnRecord(app, conversationId, sessionId);
+  const session = await getTurnRecord(app, threadId, sessionId);
   await recordTurnSummary(app, {
     actor: dispatch.actor,
-    conversationId,
+    conversationId: threadId,
     destination: dispatch.destination,
     dispatchId: dispatch.id,
     dispatchOutcome: "blocked",
@@ -431,10 +430,10 @@ export function createAgentDispatchThreadWorker(
     if (!dispatch) {
       throw new Error(`Dispatch record is missing for ${dispatchId}`);
     }
-    const expectedConversationId = getDispatchThreadId(dispatch);
-    if (context.conversationId !== expectedConversationId) {
+    const expectedThreadId = getDispatchThreadId(dispatch);
+    if (context.conversationId !== expectedThreadId) {
       throw new Error(
-        `Dispatch ${dispatch.id} belongs to ${expectedConversationId}, not ${context.conversationId}`,
+        `Dispatch ${dispatch.id} belongs to ${expectedThreadId}, not ${context.conversationId}`,
       );
     }
     if (
@@ -568,9 +567,9 @@ export function createAgentDispatchThreadWorker(
 
 export async function failStoppedDispatch(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  const dispatchId = getDispatchIdForThread(conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
   if (dispatchId) {
     await markDispatchFailed(
       app,

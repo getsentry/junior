@@ -106,7 +106,7 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 async function withTodosLock<T>(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   callback: (
     db: JuniorDatabase,
     sync: (nowMs: number) => Promise<void>,
@@ -115,10 +115,13 @@ async function withTodosLock<T>(
   let itemIds: string[] = [];
   const result = await executor.db().transaction(async (tx) => {
     await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext(${`${TODOS_LOCK_PREFIX}:${conversationId}`}))`,
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${TODOS_LOCK_PREFIX}:${threadId}`}))`,
     );
     return await callback(tx, async (nowMs) => {
-      itemIds = await syncTodoInboxItems(app, tx, { conversationId, nowMs });
+      itemIds = await syncTodoInboxItems(app, tx, {
+        conversationId: threadId,
+        nowMs,
+      });
     });
   });
   await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));
@@ -318,7 +321,7 @@ async function closeChildTodos(
 
 export async function listParentTodoIds(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<Set<number>> {
   const rows = await executor
     .db()
@@ -326,8 +329,8 @@ export async function listParentTodoIds(
     .from(juniorTodos)
     .where(
       and(
-        eq(juniorTodos.assigneeConversationId, conversationId),
-        ne(juniorTodos.conversationId, conversationId),
+        eq(juniorTodos.assigneeConversationId, threadId),
+        ne(juniorTodos.conversationId, threadId),
       ),
     );
   return new Set(rows.map((row) => row.id));
@@ -392,23 +395,22 @@ type ChildWorkEnd = {
 
 async function readChildStops(
   app: Pick<AppContext, "config" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<ChildWorkEnd[]> {
-  const core = (await findUnreadAgentUpdates(app, conversationId)).flatMap(
-    (update) =>
-      update.stopped
-        ? [
-            {
-              atMs: update.sentAtMs,
-              childConversationId: update.senderConversationId,
-              status: "dropped" as const,
-            },
-          ]
-        : [],
+  const core = (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>
+    update.stopped
+      ? [
+          {
+            atMs: update.sentAtMs,
+            childConversationId: update.senderConversationId,
+            status: "dropped" as const,
+          },
+        ]
+      : [],
   );
   const work = await getThreadWorkState({
     state: app.state,
-    conversationId,
+    conversationId: threadId,
   });
   const main = (work?.execution.pendingMessages ?? []).flatMap((message) => {
     const sender = readInboundMessageSender(message);
@@ -430,8 +432,8 @@ async function readChildStops(
 
 async function readChildArchives(
   db: JuniorDatabase,
-  conversationId: string,
-  childConversationIds: readonly string[],
+  threadId: string,
+  childThreadIds: readonly string[],
 ): Promise<ChildWorkEnd[]> {
   const rows = await db
     .select({
@@ -441,8 +443,8 @@ async function readChildArchives(
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.parentConversationId, conversationId),
-        inArray(juniorThreads.conversationId, [...childConversationIds]),
+        eq(juniorThreads.parentConversationId, threadId),
+        inArray(juniorThreads.conversationId, [...childThreadIds]),
         isNotNull(juniorThreads.archivedAt),
       ),
     );
@@ -456,7 +458,7 @@ async function readChildArchives(
 async function settleChildTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   todos: readonly Todo[],
 ): Promise<boolean> {
   const assigned = todos.filter(
@@ -472,8 +474,8 @@ async function settleChildTodos(
   ];
   const results = (
     await Promise.all([
-      readChildStops(app, conversationId),
-      readChildArchives(executor.db(), conversationId, childIds),
+      readChildStops(app, threadId),
+      readChildArchives(executor.db(), threadId, childIds),
     ])
   ).flat();
   if (results.length === 0) return false;
@@ -500,12 +502,9 @@ async function settleChildTodos(
   }
   if (byChild.size === 0) return false;
   const nowMs = Date.now();
-  await withTodosLock(app, executor, conversationId, async (db) => {
+  await withTodosLock(app, executor, threadId, async (db) => {
     const current = new Map(
-      (await readTodos(db, conversationId)).map((todo) => [
-        todo.id,
-        todo.version,
-      ]),
+      (await readTodos(db, threadId)).map((todo) => [todo.id, todo.version]),
     );
     /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
     for (const [childConversationId, statuses] of byChild) {
@@ -517,7 +516,7 @@ async function settleChildTodos(
       );
       await closeChildTodos(db, {
         childConversationId,
-        conversationId,
+        conversationId: threadId,
         nowMs,
         statuses: unchanged,
       });
@@ -530,17 +529,17 @@ async function settleChildTodos(
 export async function listTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<Todo[]> {
-  const todos = await readTodos(executor.db(), conversationId);
-  return (await settleChildTodos(app, executor, conversationId, todos))
-    ? await readTodos(executor.db(), conversationId)
+  const todos = await readTodos(executor.db(), threadId);
+  return (await settleChildTodos(app, executor, threadId, todos))
+    ? await readTodos(executor.db(), threadId)
     : todos;
 }
 
 async function readTodos(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<Todo[]> {
   const assignedUser = alias(juniorUsers, "assigned_user");
   const changedByUser = alias(juniorUsers, "changed_by_user");
@@ -559,7 +558,7 @@ async function readTodos(
     .leftJoin(
       juniorAgentBindings,
       and(
-        eq(juniorAgentBindings.parentConversationId, conversationId),
+        eq(juniorAgentBindings.parentConversationId, threadId),
         eq(
           juniorAgentBindings.childConversationId,
           juniorTodos.assigneeConversationId,
@@ -571,14 +570,14 @@ async function readTodos(
     .leftJoin(
       changedByAgent,
       and(
-        eq(changedByAgent.parentConversationId, conversationId),
+        eq(changedByAgent.parentConversationId, threadId),
         eq(
           changedByAgent.childConversationId,
           juniorTodos.changedByConversationId,
         ),
       ),
     )
-    .where(eq(juniorTodos.conversationId, conversationId))
+    .where(eq(juniorTodos.conversationId, threadId))
     .orderBy(asc(juniorTodos.id));
   return rows.map(
     ({
@@ -601,7 +600,7 @@ async function readTodos(
             email: assignedUserEmail ?? "",
             ...(assignedUserName ? { name: assignedUserName } : undefined),
           }
-        : (todo.assigneeConversationId ?? conversationId) === conversationId
+        : (todo.assigneeConversationId ?? threadId) === threadId
           ? { kind: "self" as const }
           : {
               kind: "agent" as const,
@@ -643,10 +642,10 @@ export function todosDb(db: unknown): JuniorDatabase {
 
 export async function deleteTodos(
   db: JuniorDatabase,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<void> {
-  if (conversationIds.length === 0) return;
+  if (threadIds.length === 0) return;
   await db
     .delete(juniorTodos)
-    .where(inArray(juniorTodos.conversationId, conversationIds));
+    .where(inArray(juniorTodos.conversationId, threadIds));
 }

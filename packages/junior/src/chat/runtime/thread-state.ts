@@ -86,12 +86,12 @@ export function getPersistedSandboxState(
 
 export async function persistThreadRuntimeState(
   app: { state: StateAdapter },
-  conversationId: string,
+  threadId: string,
   patch: ThreadStatePatch,
 ): Promise<void> {
   await mergePersistedState(
     app,
-    threadStateKey(conversationId),
+    threadStateKey(threadId),
     buildThreadStatePayload(patch),
   );
 }

@@ -35,9 +35,9 @@ export class AuthorizationPauseError extends Error {
 }
 
 export class AuthPausePersistenceError extends Error {
-  constructor(conversationId: string, turnId: string, cause?: unknown) {
+  constructor(threadId: string, turnId: string, cause?: unknown) {
     super(
-      `Failed to persist auth pause for conversation=${conversationId} turn=${turnId}`,
+      `Failed to persist auth pause for conversation=${threadId} turn=${turnId}`,
       cause === undefined ? undefined : { cause },
     );
     this.name = "AuthPausePersistenceError";

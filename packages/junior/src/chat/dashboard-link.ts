@@ -65,11 +65,11 @@ function resolveDashboardPath(
 
 export function getDashboardThreadLink(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
 ): string | undefined {
   return resolveDashboardPath(
     app,
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/conversations/${encodeURIComponent(threadId)}`,
   );
 }
 

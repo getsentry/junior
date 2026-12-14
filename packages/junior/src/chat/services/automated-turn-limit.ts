@@ -44,8 +44,8 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function threadKey(conversationId: string): string {
-  return `${AUTOMATED_TURN_LIMIT_PREFIX}:conversation:${conversationId}`;
+function threadKey(threadId: string): string {
+  return `${AUTOMATED_TURN_LIMIT_PREFIX}:conversation:${threadId}`;
 }
 
 function lockKey(key: string): string {

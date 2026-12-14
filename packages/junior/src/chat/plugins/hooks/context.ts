@@ -112,7 +112,7 @@ export function invocationPluginContext(
 ): UserPromptContext {
   const base = basePluginContext(app, plugin);
   const modelConfig = context.app.config;
-  const conversationId = context.conversationId;
+  const threadId = context.conversationId;
   const onCost = context.conversationId
     ? createPluginModelCostRecorder(app, {
         conversationId: context.conversationId,
@@ -128,11 +128,11 @@ export function invocationPluginContext(
     embedder: createPluginEmbedder(modelConfig, plugin.manifest.name, {
       onCost,
     }),
-    ...(conversationId
+    ...(threadId
       ? {
           loadHistory: async () =>
             await loadPluginPromptHistory(app, {
-              conversationId,
+              conversationId: threadId,
               pluginName: plugin.manifest.name,
             }),
         }

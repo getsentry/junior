@@ -13,42 +13,38 @@ import { logException } from "@/chat/logging";
 
 export async function compat__coreTurnOpen(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const open = await findOpenTurns({ executor: app.sql }, conversationId);
+  const open = await findOpenTurns({ executor: app.sql }, threadId);
   return open.length > 0;
 }
 
 export function compat__whileCoreIdle(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): WriteWhileOtherEngineIdle {
   return async (write, waiting) => {
-    const written = await withThreadEventLock(
-      app.sql,
-      conversationId,
-      async () => {
-        const open = await findOpenTurns({ executor: app.sql }, conversationId);
-        if (open.length === 0) {
-          await write();
-          return "idle";
-        }
-        if (
-          !open.every((turn) => turn.state === "waiting") ||
-          !waiting.some((message) => isPersonInput(message.source))
-        ) {
-          return "busy";
-        }
-        await endWaits(app, conversationId);
+    const written = await withThreadEventLock(app.sql, threadId, async () => {
+      const open = await findOpenTurns({ executor: app.sql }, threadId);
+      if (open.length === 0) {
         await write();
-        return "waits_ended";
-      },
-    );
+        return "idle";
+      }
+      if (
+        !open.every((turn) => turn.state === "waiting") ||
+        !waiting.some((message) => isPersonInput(message.source))
+      ) {
+        return "busy";
+      }
+      await endWaits(app, threadId);
+      await write();
+      return "waits_ended";
+    });
     if (written === "waits_ended") {
-      await publishEndedTurns(createEngineContext(app), conversationId).catch(
+      await publishEndedTurns(createEngineContext(app), threadId).catch(
         (error: unknown) => {
           logException(error, "conversation.core_turn_end.publish_failed", {
-            "gen_ai.conversation.id": conversationId,
+            "gen_ai.conversation.id": threadId,
           });
         },
       );
@@ -59,12 +55,12 @@ export function compat__whileCoreIdle(
 
 async function endWaits(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   const ended = await endTurns(
     { executor: app.sql },
     and(
-      eq(juniorTurns.conversationId, conversationId),
+      eq(juniorTurns.conversationId, threadId),
       eq(juniorTurns.state, "waiting"),
     ),
     SUPERSEDED_END,
@@ -81,21 +77,18 @@ async function endWaits(
 
 export async function compat__wakeCoreAfterMainRun(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   runEndedAtMs: number,
 ): Promise<void> {
   try {
-    const { inputs } = await findWaitingInputs(
-      { executor: app.sql },
-      conversationId,
-    );
+    const { inputs } = await findWaitingInputs({ executor: app.sql }, threadId);
     if (inputs.length === 0) return;
-    await publishWake(createEngineContext(app), conversationId, {
-      idempotencyKey: `main-run-ended:${conversationId}:${runEndedAtMs}`,
+    await publishWake(createEngineContext(app), threadId, {
+      idempotencyKey: `main-run-ended:${threadId}:${runEndedAtMs}`,
     });
   } catch (error) {
     logException(error, "conversation.core_wake.failed", {
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
   }
 }

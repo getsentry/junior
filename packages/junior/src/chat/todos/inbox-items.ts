@@ -22,8 +22,8 @@ import {
 } from "@/db/schema";
 import { isOpenTodoStatus } from "./types";
 
-function todoSubjectId(conversationId: string, todoId: number): string {
-  return `${conversationId}:${todoId}`;
+function todoSubjectId(threadId: string, todoId: number): string {
+  return `${threadId}:${todoId}`;
 }
 
 type TodoRow = Pick<

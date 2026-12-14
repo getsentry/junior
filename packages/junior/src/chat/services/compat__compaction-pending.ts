@@ -65,10 +65,10 @@ export function compat__writeCompactionPlan({
   ActiveContextCompactionArgs,
   "mode" | "pendingMessages"
 >): CompactionWrite {
-  return async (app, conversationId, plan, source) =>
+  return async (app, threadId, plan, source) =>
     await writeCompactionPlan(
       app,
-      conversationId,
+      threadId,
       pendingMessages.length === 0
         ? plan
         : withPendingMessages(

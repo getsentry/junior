@@ -71,12 +71,12 @@ async function starterUserId(
 
 async function readThreadTitle(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
   const rows = await db
     .select({ title: juniorThreads.title })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   return rows[0]?.title?.trim() || undefined;
 }

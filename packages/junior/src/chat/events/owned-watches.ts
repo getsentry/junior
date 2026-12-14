@@ -19,11 +19,11 @@ export type OwnedWatch = {
 
 export async function listOwnedWatches(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<OwnedWatch[]> {
   const [own, childAgents] = await Promise.all([
-    listWatches(app, { conversationId }),
-    listDescendantAgents(app, conversationId),
+    listWatches(app, { conversationId: threadId }),
+    listDescendantAgents(app, threadId),
   ]);
   const childWatches = await mapBounded(childAgents, async (childAgent) =>
     (await listWatches(app, { conversationId: childAgent.conversationId })).map(

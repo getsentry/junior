@@ -298,7 +298,7 @@ export function assertRunConsistency(
     | "actor"
     | "dispatch"
   >,
-  conversation?: { kind: ThreadKind; hasParent: boolean },
+  thread?: { kind: ThreadKind; hasParent: boolean },
 ): void {
   const { destination, source } = run;
   switch (source.kind) {
@@ -343,7 +343,7 @@ export function assertRunConsistency(
       }
       switch (destination.platform) {
         case "local": {
-          if (conversation?.kind === "thread" && conversation.hasParent) {
+          if (thread?.kind === "thread" && thread.hasParent) {
             break;
           }
           if (source.conversationId !== destination.conversationId) {

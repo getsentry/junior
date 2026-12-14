@@ -111,16 +111,16 @@ interface ThreadCacheState {
 
 export const segmentGapsKey = (segment: string) =>
   `${KEY_PREFIX}:gaps:${segment}`;
-const threadKey = (conversationId: string) =>
-  `${KEY_PREFIX}:conversation:${conversationId}`;
-const threadGapsKey = (conversationId: string, segment: string) =>
-  `${KEY_PREFIX}:gaps:conversation:${conversationId}:${segment}`;
-const snapshotKey = (conversationId: string, generation: string) =>
-  `${KEY_PREFIX}:snapshot:${conversationId}:${generation}`;
-const warmupsKey = (conversationId: string, generation: string) =>
-  `${KEY_PREFIX}:warmups:${conversationId}:${generation}`;
-const gapClaimKey = (conversationId: string, generation: string) =>
-  `${KEY_PREFIX}:gap_claim:${conversationId}:${generation}`;
+const threadKey = (threadId: string) =>
+  `${KEY_PREFIX}:conversation:${threadId}`;
+const threadGapsKey = (threadId: string, segment: string) =>
+  `${KEY_PREFIX}:gaps:conversation:${threadId}:${segment}`;
+const snapshotKey = (threadId: string, generation: string) =>
+  `${KEY_PREFIX}:snapshot:${threadId}:${generation}`;
+const warmupsKey = (threadId: string, generation: string) =>
+  `${KEY_PREFIX}:warmups:${threadId}:${generation}`;
+const gapClaimKey = (threadId: string, generation: string) =>
+  `${KEY_PREFIX}:gap_claim:${threadId}:${generation}`;
 const segmentAttributes = (warm: WarmState) => ({
   "app.cache_warming.work_state": warm.workState,
   "app.cache_warming.archived": warm.archived,
@@ -167,13 +167,13 @@ async function scheduleWarmup(
 
 async function recordGap(
   state: ConnectedState,
-  conversationId: string,
+  threadId: string,
   generation: string,
   warm: WarmState,
   gapMs: number,
 ): Promise<void> {
   const claimed = await state.setIfNotExists(
-    gapClaimKey(conversationId, generation),
+    gapClaimKey(threadId, generation),
     true,
     THREAD_STATE_TTL_MS,
   );
@@ -191,7 +191,7 @@ async function recordGap(
     ),
   );
   await state.appendToList(
-    threadGapsKey(conversationId, decisionSegment(warm)),
+    threadGapsKey(threadId, decisionSegment(warm)),
     decisionGapMs,
     {
       maxLength: THREAD_GAPS_MAX,
@@ -214,7 +214,7 @@ async function startIdlePeriod(
     | "stores"
   >,
   state: ConnectedState,
-  conversationId: string,
+  threadId: string,
   request: ModelRequest,
   message: AssistantMessage,
   turn: CacheWarmingTurn & Pick<GapSegmentInput, "endedTurns">,
@@ -223,7 +223,7 @@ async function startIdlePeriod(
 ): Promise<IdlePeriod | undefined> {
   const { watches, waitingOn } = await readPendingWork(
     app,
-    conversationId,
+    threadId,
     request.context.messages,
     message,
     turn.idleNeedsPendingWork,
@@ -255,8 +255,8 @@ async function startIdlePeriod(
   });
   const { skipReason, ...snapshot } = await saveSnapshot(
     state,
-    conversationId,
-    snapshotKey(conversationId, idle.generation),
+    threadId,
+    snapshotKey(threadId, idle.generation),
     request.context,
     Math.max(
       idleHorizonMs(waitingOn),
@@ -287,7 +287,7 @@ async function startIdlePeriod(
       return { ...idle, prefixTokens };
     }
   }
-  const segmentState = await readSegmentState(app, conversationId, Date.now());
+  const segmentState = await readSegmentState(app, threadId, Date.now());
   const segmentInput = { ...turn, ...segmentState };
   const parentSegment = parentGapSegment(segmentInput);
   return {
@@ -366,7 +366,7 @@ export async function recordModelCall(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,
   request: ModelRequest,
@@ -374,18 +374,17 @@ export async function recordModelCall(
   turnEnding: TurnEnding | undefined,
 ): Promise<void> {
   const state = await connectedState(app);
-  const previous = await state.get<ThreadCacheState>(threadKey(conversationId));
+  const previous = await state.get<ThreadCacheState>(threadKey(threadId));
   const idle = previous?.idle;
   let warmups = 0;
   if (idle?.warm) {
     const gapMs = request.startedAtMs - idle.sinceMs;
     if (gapMs > 0) {
-      await recordGap(state, conversationId, idle.generation, idle.warm, gapMs);
+      await recordGap(state, threadId, idle.generation, idle.warm, gapMs);
     }
-    await state.delete(snapshotKey(conversationId, idle.generation));
+    await state.delete(snapshotKey(threadId, idle.generation));
     warmups =
-      (await state.get<number>(warmupsKey(conversationId, idle.generation))) ??
-      0;
+      (await state.get<number>(warmupsKey(threadId, idle.generation))) ?? 0;
     if (warmups > 0) {
       logInfo("cache_warming.conversation.returned", {
         "app.cache_warming.gap_ms": gapMs,
@@ -404,7 +403,7 @@ export async function recordModelCall(
     ? await startIdlePeriod(
         app,
         state,
-        conversationId,
+        threadId,
         request,
         message,
         { ...turn, endedTurns },
@@ -418,11 +417,11 @@ export async function recordModelCall(
   if (!idle && !next.idle) {
     return;
   }
-  await state.set(threadKey(conversationId), next, THREAD_STATE_TTL_MS);
+  await state.set(threadKey(threadId), next, THREAD_STATE_TTL_MS);
   if (next.idle?.warm) {
     const { generation } = next.idle;
     await sendCacheWarmingHorizon(app, {
-      conversationId,
+      conversationId: threadId,
       generation,
       sinceMs: request.startedAtMs,
       horizonMs: idleHorizonMs(next.idle.warm.waitingOn),
@@ -430,7 +429,7 @@ export async function recordModelCall(
     });
     await scheduleWarmup(
       app,
-      { kind: "warmup", conversationId, cycle: 1, generation },
+      { kind: "warmup", conversationId: threadId, cycle: 1, generation },
       request.startedAtMs,
       next.idle.warm,
     );
@@ -439,14 +438,13 @@ export async function recordModelCall(
 
 export async function stopIdleWarmups(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   try {
     const state = await connectedState(app);
-    const idle = (await state.get<ThreadCacheState>(threadKey(conversationId)))
-      ?.idle;
+    const idle = (await state.get<ThreadCacheState>(threadKey(threadId)))?.idle;
     if (idle?.warm) {
-      await state.delete(snapshotKey(conversationId, idle.generation));
+      await state.delete(snapshotKey(threadId, idle.generation));
     }
   } catch (error) {
     logWarn("cache_warming.idle_period.stop_failed", {

@@ -212,14 +212,14 @@ function truncateEvidenceText(text: string, maxTokens: number): string {
 }
 
 function parseTranscriptMessages(
-  conversationContext: string | undefined,
+  threadContext: string | undefined,
 ): TranscriptMessage[] {
-  if (!conversationContext) {
+  if (!threadContext) {
     return [];
   }
 
   const messages: TranscriptMessage[] = [];
-  const lines = conversationContext
+  const lines = threadContext
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);

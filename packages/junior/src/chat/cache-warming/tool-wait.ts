@@ -51,8 +51,8 @@ const storedWaitSchema = z
 
 type StoredWait = z.output<typeof storedWaitSchema>;
 
-const storedWaitKey = (conversationId: string) =>
-  `${KEY_PREFIX}:tool_wait:open:${conversationId}`;
+const storedWaitKey = (threadId: string) =>
+  `${KEY_PREFIX}:tool_wait:open:${threadId}`;
 
 export interface ToolWaitWarmer {
   record(request: ModelRequest, message: AssistantMessage): Promise<void>;
@@ -79,7 +79,7 @@ export function createToolWaitWarmer(
     AppContext,
     "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
   >,
-  conversationId: string,
+  threadId: string,
   engine: TurnEngine,
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -119,7 +119,11 @@ export function createToolWaitWarmer(
     return withSpan(
       "cache_warming.warmup",
       "cache_warming.warmup",
-      { conversationId, modelId: request.model.id, turnEngine: engine },
+      {
+        conversationId: threadId,
+        modelId: request.model.id,
+        turnEngine: engine,
+      },
       async (setSpanAttributes) => {
         const setOutcome = (
           outcome: string,
@@ -176,7 +180,7 @@ export function createToolWaitWarmer(
           }
           const startedAtMs = Date.now();
           const warmup = await sendWarmup(app, state, {
-            conversationId,
+            conversationId: threadId,
             modelId: request.model.id,
             context: request.context,
             ...(request.reasoning
@@ -230,7 +234,7 @@ export function createToolWaitWarmer(
 
   const takeStoredWait = async (): Promise<StoredWait | undefined> => {
     const state = await connectedState(app);
-    const key = storedWaitKey(conversationId);
+    const key = storedWaitKey(threadId);
     const stored = await state.get(key);
     if (stored === null) return undefined;
     await state.delete(key);
@@ -314,7 +318,7 @@ export function createToolWaitWarmer(
       if (!turnEnded) {
         const state = await connectedState(app);
         await state.set(
-          storedWaitKey(conversationId),
+          storedWaitKey(threadId),
           storedWait(open),
           STORED_WAIT_TTL_MS,
         );

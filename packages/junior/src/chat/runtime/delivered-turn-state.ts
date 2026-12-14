@@ -11,20 +11,20 @@ export function buildDeliveredTurnStatePatch(args: {
   sessionId: string;
   userMessageId?: string | undefined;
 }): ThreadStatePatch & { conversation: ThreadState } {
-  const conversation = structuredClone(args.conversation);
-  clearPendingAuth(conversation, args.sessionId);
-  markThreadMessage(conversation, args.userMessageId, {
+  const thread = structuredClone(args.conversation);
+  clearPendingAuth(thread, args.sessionId);
+  markThreadMessage(thread, args.userMessageId, {
     replied: true,
     skippedReason: undefined,
   });
   markTurnCompleted({
-    conversation,
+    conversation: thread,
     nowMs: Date.now(),
     sessionId: args.sessionId,
   });
 
   return {
-    conversation,
+    conversation: thread,
     sandboxRef: args.reply.sandboxRef,
   };
 }

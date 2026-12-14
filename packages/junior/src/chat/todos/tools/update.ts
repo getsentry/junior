@@ -151,11 +151,11 @@ async function resolveTodoAssignee(
   ) {
     return { conversationId: context.conversationId };
   }
-  const childConversationId = await findChildAgentThreadId(app, {
+  const childThreadId = await findChildAgentThreadId(app, {
     parentConversationId: context.conversationId,
     target: text,
   });
-  if (childConversationId) return { conversationId: childConversationId };
+  if (childThreadId) return { conversationId: childThreadId };
   if (text.includes("@")) {
     const db = app.sql.db();
     const tenant = (
@@ -196,12 +196,12 @@ function closedStatus(update: TodoUpdateInput): ClosedTodoStatus {
 
 async function splitParentUpdates(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   update: TodoUpdateInput[],
 ) {
   const parent = new Map<number, ClosedTodoStatus>();
   if (update.length === 0) return { own: update, parent };
-  const parentIds = await listParentTodoIds(app.sql, conversationId);
+  const parentIds = await listParentTodoIds(app.sql, threadId);
   const own: TodoUpdateInput[] = [];
   for (const entry of update) {
     const id = parseTodoRef(entry.id);
@@ -318,15 +318,15 @@ export function createUpdateTodosTool(
       _options,
       ctx: ToolRegistrationHookContext | void,
     ) => {
-      const conversationId = context?.conversationId ?? ctx?.threadId;
-      if (!conversationId) {
+      const threadId = context?.conversationId ?? ctx?.threadId;
+      if (!threadId) {
         throw new PluginToolInputError(
           "This Turn has no conversation, so it has no To-dos.",
         );
       }
       return await updateTodos(
         app,
-        { conversationId },
+        { conversationId: threadId },
         findMentionedUserId,
         input,
       );

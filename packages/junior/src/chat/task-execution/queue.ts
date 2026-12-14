@@ -57,8 +57,8 @@ export interface ThreadWorkQueue {
 
 export function nudgeIdempotencyKey(
   reason: string,
-  conversationId: string,
+  threadId: string,
   nowMs: number,
 ): string {
-  return `${reason}:${conversationId}:${nowMs}`;
+  return `${reason}:${threadId}:${nowMs}`;
 }

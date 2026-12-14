@@ -67,19 +67,16 @@ export function getThreadPendingAuth(args: {
 }
 
 export function clearPendingAuth(
-  conversation: ThreadState,
+  thread: ThreadState,
   sessionId?: string,
 ): void {
-  if (!conversation.processing.pendingAuth) {
+  if (!thread.processing.pendingAuth) {
     return;
   }
-  if (
-    sessionId &&
-    conversation.processing.pendingAuth.sessionId !== sessionId
-  ) {
+  if (sessionId && thread.processing.pendingAuth.sessionId !== sessionId) {
     return;
   }
-  conversation.processing.pendingAuth = undefined;
+  thread.processing.pendingAuth = undefined;
 }
 
 export async function abandonReplacedPendingAuth(

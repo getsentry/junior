@@ -142,28 +142,28 @@ export async function findRelatedWork(
   const ranking = await rankRelatedWork(app, input);
   const top = ranking.results;
   if (top.length === 0) return { conversations: [], ranking };
-  const rootConversationIds = [
+  const rootThreadIds = [
     ...new Set(top.map((result) => result.rootConversationId)),
   ];
   const [participants, codeChanges] = await Promise.all([
     input.requesterUserId().then((requesterUserId) =>
       listRelatedParticipants(app.sql.db(), {
         requesterUserId,
-        rootConversationIds,
+        rootConversationIds: rootThreadIds,
       }),
     ),
     listOpenCodeChanges(app, {
       conversationIds: [
         ...new Set([
           ...top.map((result) => result.conversationId),
-          ...rootConversationIds,
+          ...rootThreadIds,
         ]),
       ],
       ...(input.repository ? { repository: input.repository } : undefined),
       requesterConversationId: input.requesterConversationId,
     }),
   ]);
-  const conversations = await mapBounded(top, (result) =>
+  const threads = await mapBounded(top, (result) =>
     toRelatedWorkThread(
       app,
       result,
@@ -171,5 +171,5 @@ export async function findRelatedWork(
       codeChanges,
     ),
   );
-  return { conversations, ranking };
+  return { conversations: threads, ranking };
 }

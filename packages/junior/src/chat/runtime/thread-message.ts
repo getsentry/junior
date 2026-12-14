@@ -88,15 +88,15 @@ export function recordSkippedThreadMessage(args: {
   skippedReason: string;
   text: string;
 }): void {
-  const conversationMessage = toThreadMessage({
+  const threadMessage = toThreadMessage({
     entry: args.message,
     explicitMention: Boolean(args.message.isMention),
     text: args.text,
   });
   upsertThreadMessage(args.conversation, {
-    ...conversationMessage,
+    ...threadMessage,
     meta: {
-      ...conversationMessage.meta,
+      ...threadMessage.meta,
       replied: false,
       skippedReason: args.skippedReason,
     },

@@ -123,7 +123,7 @@ export async function compactWithPreparedSummary(
 
 async function waitForRunningSummary(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
   request: LatestBackgroundCompaction,
   waitUntilMs: number,
   signal: AbortSignal | undefined,
@@ -136,7 +136,7 @@ async function waitForRunningSummary(
       undefined,
       { signal },
     );
-    latest = await loadLatestBackgroundCompaction(app, conversationId);
+    latest = await loadLatestBackgroundCompaction(app, threadId);
   }
   /* oxlint-enable no-await-in-loop */
   return latest;
@@ -469,12 +469,12 @@ async function planPreparedSwap(
 
 export async function writeCompactionPlan(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
   plan: CompactionPlan,
 ): Promise<CompactContextResult> {
   const { expectedHistoryVersion } = plan;
   const result = await app.stores.events.replaceHistory(
-    conversationId,
+    threadId,
     plan.replacement,
     ...(expectedHistoryVersion === undefined
       ? []

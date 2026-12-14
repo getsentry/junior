@@ -1,16 +1,16 @@
 const TURN_CURSOR_PREFIX = "junior:turn_cursor:v2";
 
-export function turnCursorKey(conversationId: string, turnId: string): string {
-  return `${TURN_CURSOR_PREFIX}:${conversationId}:${turnId}`;
+export function turnCursorKey(threadId: string, turnId: string): string {
+  return `${TURN_CURSOR_PREFIX}:${threadId}:${turnId}`;
 }
 
-export function turnCursorIndexKey(conversationId: string): string {
-  return `${TURN_CURSOR_PREFIX}:conversation:${conversationId}:index`;
+export function turnCursorIndexKey(threadId: string): string {
+  return `${TURN_CURSOR_PREFIX}:conversation:${threadId}:index`;
 }
 
 export function turnCursorMutationKey(
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): string {
-  return `${TURN_CURSOR_PREFIX}:mutation:${conversationId}:${turnId}`;
+  return `${TURN_CURSOR_PREFIX}:mutation:${threadId}:${turnId}`;
 }

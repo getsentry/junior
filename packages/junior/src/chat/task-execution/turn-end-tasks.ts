@@ -12,14 +12,14 @@ import {
 async function runTask(
   app: AppContext,
   message: PluginTaskQueueMessage,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<void> {
   try {
     await processPluginTask(message, { app });
   } catch (error) {
     logException(error, "conversation.plugin.session_completion_task.failed", {
-      conversationId,
+      conversationId: threadId,
       pluginName: message.plugin,
       taskName: message.name,
       turnId,

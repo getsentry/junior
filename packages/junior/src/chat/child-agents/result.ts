@@ -122,11 +122,11 @@ function renderResultUnderLock(
 }
 
 async function readParentChildMessages(
-  parentConversationId: string,
+  parentThreadId: string,
   state: StateAdapter,
 ): Promise<ChildMessage[]> {
   const work = await getThreadWorkState({
-    conversationId: parentConversationId,
+    conversationId: parentThreadId,
     state,
   });
   return listChildMessages(
@@ -360,23 +360,22 @@ export function createEndStoppedChildWork(
   options: {
     queue: ThreadWorkQueue;
   },
-): (
-  conversationId: string,
-  inboundMessageIds: readonly string[],
-) => Promise<void> {
-  return async (conversationId, inboundMessageIds) => {
-    await recordChildAgentEnded(app, conversationId, "error", {
+): (threadId: string, inboundMessageIds: readonly string[]) => Promise<void> {
+  return async (threadId, inboundMessageIds) => {
+    await recordChildAgentEnded(app, threadId, "error", {
       includeWaiting: true,
     });
-    const conversation = await app.stores.conversations.get({ conversationId });
-    const sender = await readChildThreadSender(app, conversationId);
-    if (!conversation || !sender) {
+    const thread = await app.stores.conversations.get({
+      conversationId: threadId,
+    });
+    const sender = await readChildThreadSender(app, threadId);
+    if (!thread || !sender) {
       return;
     }
-    const turns = await listActiveMailboxTurns(app, conversationId);
+    const turns = await listActiveMailboxTurns(app, threadId);
     const work = await getThreadWorkState({
       state: app.state,
-      conversationId,
+      conversationId: threadId,
     });
     const pending = work?.execution.pendingMessages ?? [];
     const turnIds = new Set([
@@ -390,7 +389,7 @@ export function createEndStoppedChildWork(
         await readParentChildMessages(sender.parentConversationId, app.state)
       ).some(
         (message) =>
-          message.sender.conversationId === conversationId &&
+          message.sender.conversationId === threadId &&
           turnIds.has(message.sender.turnId),
       )
     ) {
@@ -399,7 +398,7 @@ export function createEndStoppedChildWork(
     const [turn] = turns;
     await publishAgentUpdate(
       app,
-      conversationId,
+      threadId,
       {
         type: "turn_failed",
         turnId: turn?.turnId ?? `lost:${inboundMessageIds.at(-1) ?? "input"}`,
@@ -410,7 +409,7 @@ export function createEndStoppedChildWork(
           turn?.actor ?? EVENT_SYSTEM_ACTOR,
           turn?.source?.kind,
         ),
-        update: async () => workerLostTurnUpdate(conversation.kind),
+        update: async () => workerLostTurnUpdate(thread.kind),
       },
     );
   };

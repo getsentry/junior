@@ -22,8 +22,8 @@ import { renderParentAgentTask } from "@/chat/input-tags";
 import { agentTypeInstructions, type AgentType } from "./agent-types";
 import { readParentMessage, type ParentMessage } from "./parent-message-input";
 
-function parentMessageAuthorId(parentConversationId: string): string {
-  return `${PARENT_MESSAGE_AUTHOR_PREFIX}${parentConversationId}`;
+function parentMessageAuthorId(parentThreadId: string): string {
+  return `${PARENT_MESSAGE_AUTHOR_PREFIX}${parentThreadId}`;
 }
 
 const PARENT_MESSAGE_AUTHOR_PREFIX = "parent-agent:";
@@ -79,10 +79,10 @@ export async function appendParentMessage(
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
-  const conversationId = message.conversationId;
+  const threadId = message.conversationId;
   const state = options.state ?? app.state;
   const work = await getThreadWorkState({
-    conversationId,
+    conversationId: threadId,
     state,
   });
   const waiting = work?.messages.some(
@@ -109,7 +109,7 @@ export async function appendParentMessage(
   if (delivery === "new_child") {
     if (status === "duplicate" && !waiting) {
       throw new Error(
-        `Task of new child ${conversationId} was taken before it was appended`,
+        `Task of new child ${threadId} was taken before it was appended`,
       );
     }
   }
@@ -127,10 +127,10 @@ async function endStopForParentMessage(
 
 export async function dropWaitingParentMessages(
   app: Pick<AppContext, "config" | "stores">,
-  conversationId: string,
+  threadId: string,
   state: StateAdapter,
 ): Promise<void> {
-  const work = await getThreadWorkState({ conversationId, state });
+  const work = await getThreadWorkState({ conversationId: threadId, state });
   const waiting = (work?.messages ?? []).flatMap((message) => {
     const parentMessage = readParentMessage(message);
     return parentMessage ? [{ message, parentMessage }] : [];
@@ -139,7 +139,7 @@ export async function dropWaitingParentMessages(
     return;
   }
   await dropPendingMessages(app, {
-    conversationId,
+    conversationId: threadId,
     inboundMessageIds: waiting.map(({ message }) => message.inboundMessageId),
     state,
   });
@@ -197,11 +197,11 @@ export async function parentMessageText(
   });
 }
 
-export function parentMessageAuthor(parentConversationId: string) {
+export function parentMessageAuthor(parentThreadId: string) {
   return {
     fullName: "Parent agent",
     isBot: true,
-    userId: parentMessageAuthorId(parentConversationId),
+    userId: parentMessageAuthorId(parentThreadId),
   } as const;
 }
 

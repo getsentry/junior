@@ -104,13 +104,13 @@ export function webTurnInputMessages(
 }
 
 export function savedTurnInputMessages(
-  conversation: ThreadState,
+  thread: ThreadState,
   turnMessage: ThreadMessage,
   inputMessageIds: readonly string[] | undefined,
 ): ThreadMessage[] {
   const saved = (inputMessageIds ?? []).flatMap(
     (id) =>
-      conversation.messages.find(
+      thread.messages.find(
         (message) => message.id === id && message.role === "user",
       ) ?? [],
   );
@@ -186,11 +186,11 @@ function pendingSwitchInputs(
         ]
       : [];
   });
-  const conversationId = messages[0]?.conversationId;
-  if (events.length === 0 || !conversationId) return undefined;
+  const threadId = messages[0]?.conversationId;
+  if (events.length === 0 || !threadId) return undefined;
   return async (switchSandbox, signal) => {
     const switched = await switchOnSnapshotReady(app, {
-      conversationId,
+      conversationId: threadId,
       events,
       switchSandbox,
       signal,

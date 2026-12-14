@@ -59,8 +59,8 @@ function sandboxPath(relativePath: string): string {
   return `${FILES_DIR}/${relativePath}`;
 }
 
-function storageKey(conversationId: string, sha256: string): string {
-  return `conversations/${conversationId}/artifacts/${sha256}`;
+function storageKey(threadId: string, sha256: string): string {
+  return `conversations/${threadId}/artifacts/${sha256}`;
 }
 
 async function runChecked(

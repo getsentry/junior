@@ -1,7 +1,7 @@
 import { withSpan } from "@/chat/logging";
 import type { AppContext } from "@/app/context-types";
 import type { QueueProvider } from "@/queue/contract";
-import { DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC } from "@/chat/queue/topics";
+import { DEFAULT_THREAD_WORK_QUEUE_TOPIC } from "@/chat/queue/topics";
 import type {
   ThreadQueueMessage,
   ThreadQueueSendOptions,
@@ -37,7 +37,7 @@ export function resolveThreadWorkTopic(
   return (
     topic?.trim() ||
     app.config.queue.conversationWorkTopic ||
-    DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC
+    DEFAULT_THREAD_WORK_QUEUE_TOPIC
   );
 }
 

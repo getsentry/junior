@@ -98,7 +98,7 @@ export async function matchSlackAttachments(args: {
 
 export function slackAttachmentsVersionQuery(
   db: JuniorDatabase,
-  conversationId: string | SQLWrapper,
+  threadId: string | SQLWrapper,
 ) {
   return db
     .select({
@@ -107,7 +107,7 @@ export function slackAttachmentsVersionQuery(
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, conversationId),
+        eq(juniorAttachments.conversationId, threadId),
         eq(juniorAttachments.provider, "slack"),
         isNull(juniorAttachments.deleteRequestedAt),
       ),

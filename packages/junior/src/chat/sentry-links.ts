@@ -60,10 +60,10 @@ function buildSentryOrgPath(
 
 export function buildSentryThreadUrl(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
 ): string | undefined {
   return buildSentryOrgPath(app, {
-    path: `explore/conversations/${encodeURIComponent(conversationId)}/`,
+    path: `explore/conversations/${encodeURIComponent(threadId)}/`,
   });
 }
 

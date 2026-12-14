@@ -46,14 +46,16 @@ export async function persistAuthPauseTurnState(
   },
 ): Promise<void> {
   const currentState = await getPersistedThreadState(app, args.threadStateId);
-  const conversation = coerceThreadState(currentState);
+  const thread = coerceThreadState(currentState);
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: args.threadStateId,
   });
   completeAuthPauseTurn({
-    conversation,
+    conversation: thread,
     sessionId: args.sessionId,
   });
-  await persistThreadStateById(app, args.threadStateId, { conversation });
+  await persistThreadStateById(app, args.threadStateId, {
+    conversation: thread,
+  });
 }

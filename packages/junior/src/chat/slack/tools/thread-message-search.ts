@@ -161,7 +161,7 @@ export const searchThreadMessagesToolDefinition = zodToolDefinition({
 export function createSlackThreadMessageSearchTool(
   app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
-  currentConversationId: string,
+  currentThreadId: string,
 ) {
   return zodTool({
     ...searchThreadMessagesToolDefinition,
@@ -169,7 +169,7 @@ export function createSlackThreadMessageSearchTool(
       const filters = await resolveSearchFilters(app, { ...input, teamId });
       const store = app.stores.search;
       const matches = await store.search({
-        currentConversationId,
+        currentConversationId: currentThreadId,
         filters,
         limit: input.limit ?? DEFAULT_LIMIT,
       });

@@ -43,12 +43,12 @@ export function loadableSkills(
 
 export async function recordLoadedSkill(
   app: Pick<AppContext, "sql" | "stores">,
-  conversationId: string,
+  threadId: string,
   skill: SkillMetadata,
 ): Promise<void> {
   if (skill.disableModelInvocation) {
     await recordSkillLoaded(app, {
-      conversationId,
+      conversationId: threadId,
       skillName: skill.name,
     });
   }

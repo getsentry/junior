@@ -448,35 +448,32 @@ async function resumeSlackTurnInContext(
     }
     status.update(runArgs.initialStatus);
 
-    const conversationId = runArgs.conversationId;
-    const visibleConversationId = args.conversationId;
+    const threadId = runArgs.conversationId;
+    const visibleThreadId = args.conversationId;
     const sessionId = runArgs.turnId;
-    let deliveryConversation: ReturnType<typeof coerceThreadState> | undefined;
-    const getDeliveryConversation = async () => {
-      if (deliveryConversation) {
-        const userMessageId = getTurnUserMessage(
-          deliveryConversation,
-          sessionId,
-        )?.id;
+    let deliveryThread: ReturnType<typeof coerceThreadState> | undefined;
+    const getDeliveryThread = async () => {
+      if (deliveryThread) {
+        const userMessageId = getTurnUserMessage(deliveryThread, sessionId)?.id;
         return {
-          conversation: deliveryConversation,
+          conversation: deliveryThread,
           sessionId,
           ...(userMessageId ? { userMessageId } : undefined),
         };
       }
       const persistedState = await getPersistedThreadState(
         args.app,
-        visibleConversationId,
+        visibleThreadId,
       );
-      const conversation = coerceThreadState(persistedState);
+      const thread = coerceThreadState(persistedState);
       await hydrateThreadMessages(args.app, {
-        conversation,
-        conversationId,
+        conversation: thread,
+        conversationId: threadId,
       });
-      deliveryConversation = conversation;
-      const userMessageId = getTurnUserMessage(conversation, sessionId)?.id;
+      deliveryThread = thread;
+      const userMessageId = getTurnUserMessage(thread, sessionId)?.id;
       return {
-        conversation,
+        conversation: thread,
         sessionId,
         ...(userMessageId ? { userMessageId } : undefined),
       };
@@ -491,11 +488,11 @@ async function resumeSlackTurnInContext(
         return;
       }
       failureCode = "delivery_failed";
-      const cards = await loadPendingMessageCards(args.app, conversationId);
-      const deliveryState = await getDeliveryConversation();
+      const cards = await loadPendingMessageCards(args.app, threadId);
+      const deliveryState = await getDeliveryThread();
       const configuration = await resolveThreadConfiguration(args.app, {
         configuration: savedRun.environment?.configuration,
-        conversationId,
+        conversationId: threadId,
         locationConfiguration: savedRun.environment?.locationConfiguration,
       });
       const replyTeamId =
@@ -568,7 +565,7 @@ async function resumeSlackTurnInContext(
             ...(message ? { agentMessage: message } : undefined),
             conversation: deliveryState.conversation,
             conversationMessageId: recordedMessageId,
-            conversationId,
+            conversationId: threadId,
             ...(runArgs.run?.dispatch &&
             destination?.platform === "slack" &&
             providerConversationIds.length > 0
@@ -613,7 +610,7 @@ async function resumeSlackTurnInContext(
       }
       failureCode = "agent_run_failed";
     };
-    const deliveryState = await getDeliveryConversation();
+    const deliveryState = await getDeliveryThread();
     acceptedReply = turnHasReply(deliveryState.conversation, sessionId)
       ? {}
       : undefined;

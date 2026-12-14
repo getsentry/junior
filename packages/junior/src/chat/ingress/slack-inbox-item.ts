@@ -148,7 +148,7 @@ async function act(
   const { services, target } = args;
   const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
-  const conversationId = await resolveSlackInboxItemCardThreadId(app, {
+  const threadId = await resolveSlackInboxItemCardThreadId(app, {
     channelId: target.channelId,
     teamId: actor.teamId,
     threadTs: target.threadTs,
@@ -167,7 +167,7 @@ async function act(
     recordOnly ||= pluginAnswer;
     item = await actOnInboxItem(app, {
       action: args.action,
-      ...(recordOnly ? undefined : { exceptConversationId: conversationId }),
+      ...(recordOnly ? undefined : { exceptConversationId: threadId }),
       firstCloseOnly: !pluginAnswer,
       delivery,
       id: current.id,
@@ -192,7 +192,7 @@ async function act(
     }
     return;
   }
-  if (recordOnly || !item.conversationIds.includes(conversationId)) return;
+  if (recordOnly || !item.conversationIds.includes(threadId)) return;
   const change = reviewItemChange(args.action, actor.user);
   try {
     await services.persistMessage(

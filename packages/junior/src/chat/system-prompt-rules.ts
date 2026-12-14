@@ -316,7 +316,7 @@ function buildCommunicationSections(
   mode: RuleSet,
   attributes?: SectionAttributes,
 ): string[] {
-  const conversationSections =
+  const threadSections =
     mode === "conversation" || mode === "lead"
       ? [
           renderRuleSection(
@@ -337,7 +337,7 @@ function buildCommunicationSections(
         ]
       : [];
   return [
-    ...conversationSections,
+    ...threadSections,
     renderRuleSection(
       "failure-reporting",
       mode === "automation_run"

@@ -250,13 +250,13 @@ async function loadThreadContextTranscriptEntries(
     return [];
   }
   const state = await getPersistedThreadState(app, record.conversationId);
-  const conversation = coerceThreadState(state);
+  const thread = coerceThreadState(state);
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: record.conversationId,
   });
   const entries: PluginRunTranscriptEntry[] = [];
-  for (const message of conversation.messages) {
+  for (const message of thread.messages) {
     if (message.role !== "user") {
       continue;
     }
@@ -319,10 +319,10 @@ async function loadPluginRun(
   if (!record) {
     throw new Error("Completed plugin task session record is not completed");
   }
-  const conversationStore = app.stores.conversations;
+  const threadStore = app.stores.conversations;
   const routing = await resolveThreadRouting(app, {
     conversationId: params.conversationId,
-    conversationStore,
+    conversationStore: threadStore,
   });
   if (!routing) {
     throw new Error(
@@ -337,7 +337,7 @@ async function loadPluginRun(
   if (!source) {
     throw new Error("Completed plugin task session record is missing Source");
   }
-  const conversation = await conversationStore.get({
+  const thread = await threadStore.get({
     conversationId: params.conversationId,
   });
   /*
@@ -367,8 +367,8 @@ async function loadPluginRun(
     await loadThreadContextTranscriptEntries(
       app,
       record,
-      conversation?.location,
-      conversation?.visibility,
+      thread?.location,
+      thread?.visibility,
       runActor,
     )
   ).filter(

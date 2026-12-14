@@ -195,11 +195,9 @@ export function getDispatchInputMessageId(dispatchId: string): string {
   return `${DISPATCH_ID_PREFIX}${dispatchId}`;
 }
 
-export function getDispatchIdForThread(
-  conversationId: string,
-): string | undefined {
-  if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
-  return conversationId.slice(DISPATCH_ID_PREFIX.length) || undefined;
+export function getDispatchIdForThread(threadId: string): string | undefined {
+  if (!threadId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
+  return threadId.slice(DISPATCH_ID_PREFIX.length) || undefined;
 }
 
 export function getDispatchTurnId(dispatchId: string): string {

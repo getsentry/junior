@@ -9,28 +9,28 @@ import type { WorkState } from "./model";
 
 export async function readSegmentState(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   nowMs: number,
 ): Promise<{ workState: WorkState; archived: boolean }> {
   const [work, conversation, rootArchived] = await Promise.all([
-    listThreadWork(app, [conversationId]),
-    app.stores.conversations.get({ conversationId }),
-    rootThreadIsArchived(app.sql, conversationId),
+    listThreadWork(app, [threadId]),
+    app.stores.conversations.get({ conversationId: threadId }),
+    rootThreadIsArchived(app.sql, threadId),
   ]);
   const archived = rootArchived || conversation?.archivedAtMs !== undefined;
-  if (work.failed || !work.assignedIds.includes(conversationId)) {
+  if (work.failed || !work.assignedIds.includes(threadId)) {
     return { workState: "none", archived };
   }
-  if (work.unfinishedIds.includes(conversationId)) {
+  if (work.unfinishedIds.includes(threadId)) {
     return { workState: "open", archived };
   }
   const lastUserMessageAt = (
-    await readLastUserMessageAtByThread(app.sql.db(), [conversationId])
-  ).get(conversationId);
+    await readLastUserMessageAtByThread(app.sql.db(), [threadId])
+  ).get(threadId);
   const done = isThreadWorkDone(
     {
       assignedWork: true,
-      finishedWorkAt: work.finishedAtById[conversationId],
+      finishedWorkAt: work.finishedAtById[threadId],
       lastUserMessageAt,
     },
     nowMs,

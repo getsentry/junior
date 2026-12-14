@@ -107,10 +107,10 @@ export async function supersedeTurnForInput(
     message: InboundMessage;
   },
 ): Promise<void> {
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(app, args.conversationId),
   );
-  const turnId = conversation.processing.activeTurnId;
+  const turnId = thread.processing.activeTurnId;
   if (
     !turnId ||
     !(await getPausedTurnRequest(app, {
@@ -123,13 +123,15 @@ export async function supersedeTurnForInput(
   const turn = await getTurnRecord(app, args.conversationId, turnId);
   if (!turn?.actor || canJoinTurn(turn, args.message)) return;
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
   });
   await supersedeTurns(app, {
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
     turns: [turn],
   });
-  await persistThreadStateById(app, args.conversationId, { conversation });
+  await persistThreadStateById(app, args.conversationId, {
+    conversation: thread,
+  });
 }

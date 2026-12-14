@@ -200,11 +200,11 @@ export function createThreadTurnWorker(
       | Awaited<ReturnType<typeof mailboxTurnInputs>>["switchPendingWorkspaces"]
       | undefined;
 
-    const storedConversation = await app.stores.conversations.get({
+    const storedThread = await app.stores.conversations.get({
       conversationId: context.conversationId,
     });
-    const kind = storedConversation?.kind ?? "thread";
-    const visibility = storedConversation?.visibility ?? "private";
+    const kind = storedThread?.kind ?? "thread";
+    const visibility = storedThread?.visibility ?? "private";
     const mailboxDestination =
       resolved.kind === "mailbox"
         ? resolved.batch[0]?.message.destination
@@ -212,9 +212,7 @@ export function createThreadTurnWorker(
     const destination = resolveThreadDestination({
       conversationId: context.conversationId,
       existing:
-        context.destination ??
-        mailboxDestination ??
-        storedConversation?.destination,
+        context.destination ?? mailboxDestination ?? storedThread?.destination,
     });
     if (resolved.kind === "mailbox") {
       const first = resolved.batch[0]!;
@@ -241,9 +239,9 @@ export function createThreadTurnWorker(
       app,
       context.conversationId,
     );
-    const conversation = coerceThreadState(persisted);
+    const thread = coerceThreadState(persisted);
     await hydrateThreadMessages(app, {
-      conversation,
+      conversation: thread,
       conversationId: context.conversationId,
     });
     const savedTurn = isResume
@@ -251,7 +249,7 @@ export function createThreadTurnWorker(
       : undefined;
     let savedMessageIsEvent = false;
     if (isResume) {
-      const userMessage = getTurnUserMessage(conversation, turnId);
+      const userMessage = getTurnUserMessage(thread, turnId);
       if (!userMessage) {
         throw new Error(
           `Unable to locate the persisted user message for Turn "${turnId}"`,
@@ -262,13 +260,13 @@ export function createThreadTurnWorker(
       fromChildAgent = isChildAgentEvent(userMessage.meta);
       turnInputFacts = turnInputFactsFromThreadMessage(userMessage, {
         conversationId: context.conversationId,
-        location: storedConversation?.location,
+        location: storedThread?.location,
         savedActor: savedTurn?.actor,
         savedSource: savedTurn?.source,
         visibility,
       });
       const turnInputs = savedTurnInputMessages(
-        conversation,
+        thread,
         userMessage,
         await lifecycle.loadInputMessageIds(context.conversationId, turnId),
       );
@@ -340,7 +338,7 @@ export function createThreadTurnWorker(
       source: turnInputFacts.source,
       visibility,
     });
-    const conversationLocation = storedConversation?.location;
+    const threadLocation = storedThread?.location;
     /*
      * TODO(dcramer): Remove the saved Message check after every deployed Turn
      * cursor stores Event Source.
@@ -351,11 +349,11 @@ export function createThreadTurnWorker(
      * supplies optional provider Delivery. Source must not select Delivery.
      */
     const isEventTurn = source.kind === "event" || savedMessageIsEvent;
-    const postsToProvider = Boolean(conversationLocation) && isEventTurn;
+    const postsToProvider = Boolean(threadLocation) && isEventTurn;
     const behavior = turnBehavior({
       kind,
       hasParent: !isTopLevel({
-        parentConversationId: storedConversation?.parentConversationId,
+        parentConversationId: storedThread?.parentConversationId,
       }),
       personInput: isPersonInput(source.kind),
     });
@@ -365,7 +363,7 @@ export function createThreadTurnWorker(
       ? []
       : ["interactive-auth"];
     const deliverToProvider =
-      postsToProvider && deliversToLocation(behavior, storedConversation);
+      postsToProvider && deliversToLocation(behavior, storedThread);
     /*
      * TODO(dcramer): Stop deriving surface from Delivery after active Turn
      * lookup and reporting read Source for web and Event Turns.
@@ -437,7 +435,7 @@ export function createThreadTurnWorker(
           try {
             await completeCancelledThreadTurn(app, {
               acknowledge,
-              conversation,
+              conversation: thread,
               conversationId: context.conversationId,
               sandboxRef,
               turnId,
@@ -458,13 +456,13 @@ export function createThreadTurnWorker(
           }
         } else {
           for (const message of webInputMessages) {
-            upsertThreadMessage(conversation, message);
+            upsertThreadMessage(thread, message);
           }
           if (webInputMessages.length === 0) {
             const requestText = turnRequestText({
               instruction: instructionInputs,
             });
-            upsertThreadMessage(conversation, {
+            upsertThreadMessage(thread, {
               id: userMessageId,
               role: "user",
               text: normalizeThreadText(text),
@@ -481,7 +479,7 @@ export function createThreadTurnWorker(
             });
           }
           await persistThreadMessages(app, {
-            conversation,
+            conversation: thread,
             conversationId: context.conversationId,
           });
           await lifecycle.start({
@@ -489,14 +487,14 @@ export function createThreadTurnWorker(
             createdAtMs: Date.now(),
             inputMessageIds,
             surface,
-            threadContextThroughSeq: latestThreadMessageSeq(conversation),
+            threadContextThroughSeq: latestThreadMessageSeq(thread),
             turnId,
           });
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
           startActiveTurn({
-            conversation,
+            conversation: thread,
             nextTurnId: turnId,
           });
         }
@@ -528,7 +526,7 @@ export function createThreadTurnWorker(
             (options?.reply ? postsToProvider : deliverToProvider) &&
             !(await isThreadDeliveryPaused(app, context.conversationId))
           ) {
-            if (!conversationLocation || !deliverMessage) {
+            if (!threadLocation || !deliverMessage) {
               throw new Error(
                 `Conversation ${context.conversationId} cannot deliver to its Location`,
               );
@@ -536,7 +534,7 @@ export function createThreadTurnWorker(
             deliveryResult = await deliverMessage({
               cards,
               conversationId: context.conversationId,
-              location: conversationLocation,
+              location: threadLocation,
               text: replyText,
             });
           }
@@ -544,7 +542,7 @@ export function createThreadTurnWorker(
             assistantName: app.config.bot.name,
             cards,
             ...(agentMessage ? { agentMessage } : undefined),
-            conversation,
+            conversation: thread,
             conversationId: context.conversationId,
             ...(deliveryResult ? { deliveryResult } : undefined),
             sessionId: turnId,
@@ -567,7 +565,7 @@ export function createThreadTurnWorker(
           if (
             !isResume &&
             !(await supersedeOpenMailboxTurns(app, {
-              conversation,
+              conversation: thread,
               conversationId: context.conversationId,
               isStopped: () => Boolean(stopSignal?.aborted),
               keepTurnId: turnId,
@@ -576,13 +574,13 @@ export function createThreadTurnWorker(
             return await completeCancelledTurn();
           }
           await persistThreadStateById(app, context.conversationId, {
-            conversation,
+            conversation: thread,
           });
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
           const heldInputArgs = {
-            conversation,
+            conversation: thread,
             conversationId: context.conversationId,
             turnId,
           };
@@ -604,10 +602,9 @@ export function createThreadTurnWorker(
             agentRunner,
             {
               conversationId: context.conversationId,
-              ...(storedConversation?.parentConversationId
+              ...(storedThread?.parentConversationId
                 ? {
-                    parentConversationId:
-                      storedConversation.parentConversationId,
+                    parentConversationId: storedThread.parentConversationId,
                   }
                 : undefined),
               turnId,
@@ -624,7 +621,7 @@ export function createThreadTurnWorker(
                           await switchPendingWorkspaces(switchSandbox, signal),
                         );
                         await saveSwitchedEventText(app, {
-                          conversation,
+                          conversation: thread,
                           conversationId: context.conversationId,
                           messageId: userMessageId,
                           text: switched.text,
@@ -642,10 +639,10 @@ export function createThreadTurnWorker(
                 ...(turnWatch ? { watch: turnWatch } : undefined),
                 storedAttachments: attachments,
                 context:
-                  conversationLocation?.provider === "slack"
+                  threadLocation?.provider === "slack"
                     ? await buildTurnThreadContext(app, {
                         assistantName: app.config.bot.name,
-                        conversation,
+                        conversation: thread,
                         conversationId: context.conversationId,
                         excludeMessageIds: inputMessageIds,
                         hasHistory: history.messages.length > 0,
@@ -666,9 +663,7 @@ export function createThreadTurnWorker(
                */
               destination,
               source,
-              ...(conversationLocation
-                ? { location: conversationLocation }
-                : undefined),
+              ...(threadLocation ? { location: threadLocation } : undefined),
               surface,
               deadlineAtMs: getTurnRequestDeadline()?.deadlineAtMs,
               ...(stopSignal ? { signal: stopSignal } : undefined),
@@ -684,7 +679,7 @@ export function createThreadTurnWorker(
                 ? { disabledFeatures }
                 : undefined),
               state: {
-                pendingAuth: conversation.processing.pendingAuth,
+                pendingAuth: thread.processing.pendingAuth,
                 sandboxRef,
               },
               delivery: deliverAssistantMessage,
@@ -695,7 +690,7 @@ export function createThreadTurnWorker(
                         actor: webActor,
                         author,
                         context,
-                        conversation,
+                        conversation: thread,
                         turnId,
                       }),
                     }
@@ -707,14 +702,14 @@ export function createThreadTurnWorker(
                 onSandboxRefChanged: async (nextSandboxRef) => {
                   sandboxRef = nextSandboxRef;
                   await persistThreadStateById(app, context.conversationId, {
-                    conversation,
+                    conversation: thread,
                     sandboxRef,
                   });
                 },
                 recordPendingAuth: async (pendingAuth) => {
-                  conversation.processing.pendingAuth = pendingAuth;
+                  thread.processing.pendingAuth = pendingAuth;
                   await persistThreadStateById(app, context.conversationId, {
-                    conversation,
+                    conversation: thread,
                     sandboxRef,
                   });
                 },
@@ -754,7 +749,7 @@ export function createThreadTurnWorker(
               }
 
               const completedState = buildDeliveredTurnStatePatch({
-                conversation,
+                conversation: thread,
                 reply,
                 sessionId: turnId,
                 userMessageId,
@@ -840,11 +835,11 @@ export function createThreadTurnWorker(
           }
           if (outcome.status === "awaiting_auth") {
             completeAuthPauseTurn({
-              conversation,
+              conversation: thread,
               sessionId: turnId,
             });
             await persistThreadStateById(app, context.conversationId, {
-              conversation,
+              conversation: thread,
               sandboxRef,
             });
             await acknowledge();
@@ -876,7 +871,7 @@ export function createThreadTurnWorker(
           }
 
           await failThreadTurn(app, {
-            conversation,
+            conversation: thread,
             conversationId: context.conversationId,
             failure,
             failureCode,

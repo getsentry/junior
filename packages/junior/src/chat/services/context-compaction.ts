@@ -480,9 +480,9 @@ export function renderCompactionSummary(summary: string): string {
 
 async function loadLastInstruction(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ) {
-  const event = await app.stores.events.loadLatestInstruction(conversationId);
+  const event = await app.stores.events.loadLatestInstruction(threadId);
   if (!event) return undefined;
   if (event.data.type === "user_message") {
     const provenance = historyItemProvenance(event.data);

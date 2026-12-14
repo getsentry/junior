@@ -44,7 +44,7 @@ export async function commitAssistantMessage(
     userMessageId: string;
   },
 ): Promise<void> {
-  const conversationMessageId = recordDeliveredAssistantMessage({
+  const threadMessageId = recordDeliveredAssistantMessage({
     assistantName: args.assistantName,
     cards: args.cards,
     conversation: args.conversation,
@@ -58,7 +58,7 @@ export async function commitAssistantMessage(
      * TODO(dcramer): Remove this Slack-only branch after Message update can
      * store a provider Message ID.
      */
-    markThreadMessage(args.conversation, conversationMessageId, {
+    markThreadMessage(args.conversation, threadMessageId, {
       slackTs: args.deliveryResult.providerMessageId,
     });
   }
@@ -69,7 +69,7 @@ export async function commitAssistantMessage(
           ? { agentMessage: args.agentMessage }
           : undefined),
         conversation: args.conversation,
-        conversationMessageId,
+        conversationMessageId: threadMessageId,
         conversationId: args.conversationId,
         providerConversationBindings:
           args.deliveryResult?.providerConversationBindings,

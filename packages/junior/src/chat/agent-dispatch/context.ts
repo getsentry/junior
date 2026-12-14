@@ -138,9 +138,9 @@ export function createHeartbeatContext(args: {
     embedder: createPluginEmbedder(args.app.config, pluginName),
     events: args.events,
     inboxItems: {
-      forThread: (conversationId) =>
+      forThread: (threadId) =>
         createPluginInboxItems(args.app, {
-          conversationId,
+          conversationId: threadId,
           plugin: pluginName,
           show: args.showInboxItem ?? (async () => {}),
         }),

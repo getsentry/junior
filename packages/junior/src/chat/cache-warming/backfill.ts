@@ -123,7 +123,7 @@ const isWarmupEvent = and(
 
 async function loadEvents(
   app: Pick<AppContext, "sql">,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<EventRow[]> {
   const events = juniorThreadEvents;
   const isUserMessage = sql`${events.type} = 'user_message'`;
@@ -176,7 +176,7 @@ async function loadEvents(
     )
     .where(
       and(
-        inArray(events.conversationId, conversationIds),
+        inArray(events.conversationId, threadIds),
         or(
           eq(events.type, "assistant_message"),
           and(
@@ -208,7 +208,7 @@ interface ChildAgentRow {
 
 async function loadChildAgents(
   app: Pick<AppContext, "sql">,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<ChildAgentRow[]> {
   const events = juniorThreadEvents;
   const rows = await app.sql
@@ -222,7 +222,7 @@ async function loadChildAgents(
     .from(events)
     .where(
       and(
-        inArray(events.conversationId, conversationIds),
+        inArray(events.conversationId, threadIds),
         inArray(events.type, ["subagent_started", "subagent_ended"]),
       ),
     );
@@ -248,7 +248,7 @@ async function loadChildAgents(
 }
 
 function replayThread(
-  conversation: { kind: ThreadKind; hasParent: boolean },
+  thread: { kind: ThreadKind; hasParent: boolean },
   events: EventRow[],
   children: readonly ChildAgentRow[],
   nowMs: number,
@@ -358,7 +358,7 @@ function replayThread(
     lastCallMs = startedAtMs;
     if (turnEnding) {
       const waitsOnPendingWork = turnBehavior({
-        ...conversation,
+        ...thread,
         personInput: userActor,
       }).idleNeedsPendingWork;
       idle = {
@@ -405,7 +405,7 @@ export interface HistoryScan {
 
 async function replayThreads(
   app: Pick<AppContext, "sql">,
-  conversations: readonly ThreadRow[],
+  threads: readonly ThreadRow[],
   args: { windowStartMs: number; nowMs: number; budgetMs: number },
 ): Promise<HistoryScan> {
   const { windowStartMs, nowMs, budgetMs } = args;
@@ -415,12 +415,12 @@ async function replayThreads(
   let scanned = 0;
   let canceledBatches = 0;
   let budgetExceeded = false;
-  for (let i = 0; i < conversations.length; i += THREAD_BATCH_SIZE) {
+  for (let i = 0; i < threads.length; i += THREAD_BATCH_SIZE) {
     if (i > 0 && performance.now() - startedAt >= budgetMs) {
       budgetExceeded = true;
       break;
     }
-    const batch = conversations.slice(i, i + THREAD_BATCH_SIZE);
+    const batch = threads.slice(i, i + THREAD_BATCH_SIZE);
     let rows: EventRow[];
     let children: ChildAgentRow[];
     try {
@@ -437,17 +437,16 @@ async function replayThreads(
     }
     const events = byThread(rows);
     const childrenByParent = byThread(children);
-    for (const conversation of batch) {
+    for (const thread of batch) {
       const replayed = replayThread(
         {
-          kind: threadKindFromRow(conversation),
+          kind: threadKindFromRow(thread),
           hasParent: !isTopLevel({
-            parentConversationId:
-              conversation.parentConversationId ?? undefined,
+            parentConversationId: thread.parentConversationId ?? undefined,
           }),
         },
-        events.get(conversation.conversationId) ?? [],
-        childrenByParent.get(conversation.conversationId) ?? [],
+        events.get(thread.conversationId) ?? [],
+        childrenByParent.get(thread.conversationId) ?? [],
         nowMs,
       );
       const inScanWindow = (period: { sinceMs: number }) =>

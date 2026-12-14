@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 
 const LOCK_PREFIX = "junior:child_agents";
 
-export function getChildAgentLockName(parentConversationId: string): string {
-  return `${LOCK_PREFIX}:${parentConversationId}`;
+export function getChildAgentLockName(parentThreadId: string): string {
+  return `${LOCK_PREFIX}:${parentThreadId}`;
 }
 
 function stableId(prefix: string, ...parts: string[]): string {
@@ -16,38 +16,38 @@ function stableId(prefix: string, ...parts: string[]): string {
 
 const ID_PREFIX = "agent-invocation";
 
-function taskKey(parentConversationId: string, idempotencyKey: string) {
-  return stableId(ID_PREFIX, parentConversationId, idempotencyKey);
+function taskKey(parentThreadId: string, idempotencyKey: string) {
+  return stableId(ID_PREFIX, parentThreadId, idempotencyKey);
 }
 
 export function getSpawnedChildThreadId(
-  parentConversationId: string,
+  parentThreadId: string,
   idempotencyKey: string,
 ): string {
-  return stableId("agent", taskKey(parentConversationId, idempotencyKey));
+  return stableId("agent", taskKey(parentThreadId, idempotencyKey));
 }
 
 export function getParentMessageId(
-  parentConversationId: string,
+  parentThreadId: string,
   idempotencyKey: string,
 ): string {
-  return `${ID_PREFIX}:${taskKey(parentConversationId, idempotencyKey)}:input`;
+  return `${ID_PREFIX}:${taskKey(parentThreadId, idempotencyKey)}:input`;
 }
 
 export function getAgentMessageId(
-  childConversationId: string,
+  childThreadId: string,
   messageKey: string,
 ): string {
-  return `${ID_PREFIX}:${childConversationId}:message:${messageKey}`;
+  return `${ID_PREFIX}:${childThreadId}:message:${messageKey}`;
 }
 
 const REPLY_MESSAGE_PREFIX = "agent-reply:";
 
 export function getAgentReplyMessageId(
-  childConversationId: string,
+  childThreadId: string,
   messageKey: string,
 ): string {
-  return `${REPLY_MESSAGE_PREFIX}${childConversationId}:${messageKey}`;
+  return `${REPLY_MESSAGE_PREFIX}${childThreadId}:${messageKey}`;
 }
 
 const PERSON_STOP_TURN_PREFIX = "stopped:";

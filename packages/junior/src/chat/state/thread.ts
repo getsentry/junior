@@ -187,13 +187,13 @@ export function coerceThreadState(value: unknown): ThreadState {
   };
 }
 
-export function buildThreadStatePatch(conversation: ThreadState): {
+export function buildThreadStatePatch(thread: ThreadState): {
   conversation: Pick<ThreadState, "schemaVersion" | "processing">;
 } {
   return {
     conversation: {
       schemaVersion: 1,
-      processing: { ...conversation.processing },
+      processing: { ...thread.processing },
     },
   };
 }

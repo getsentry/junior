@@ -6,11 +6,11 @@ import {
 } from "@/chat/slack/timestamp";
 
 export function getTurnUserMessage(
-  conversation: ThreadState,
+  thread: ThreadState,
   sessionId: string,
 ): ThreadMessage | undefined {
-  for (let index = conversation.messages.length - 1; index >= 0; index -= 1) {
-    const message = conversation.messages[index];
+  for (let index = thread.messages.length - 1; index >= 0; index -= 1) {
+    const message = thread.messages[index];
     if (message?.role !== "user") {
       continue;
     }
@@ -23,10 +23,10 @@ export function getTurnUserMessage(
 }
 
 export function getTurnUserMessageId(
-  conversation: ThreadState,
+  thread: ThreadState,
   sessionId: string,
 ): string | undefined {
-  return getTurnUserMessage(conversation, sessionId)?.id;
+  return getTurnUserMessage(thread, sessionId)?.id;
 }
 
 export function getTurnUserSlackMessageTs(

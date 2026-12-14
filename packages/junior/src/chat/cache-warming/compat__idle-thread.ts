@@ -13,11 +13,11 @@ export async function compat__withIdleThread<T>(
   args: { conversationId: string; state: StateAdapter },
   work: (fence: () => Promise<void>, write: CompactionWrite) => Promise<T>,
 ): Promise<T | "busy"> {
-  const write: CompactionWrite = (writeApp, conversationId, plan) =>
-    withThreadEventLock(app.sql, conversationId, async () => {
-      const open = await findOpenTurns({ executor: app.sql }, conversationId);
+  const write: CompactionWrite = (writeApp, threadId, plan) =>
+    withThreadEventLock(app.sql, threadId, async () => {
+      const open = await findOpenTurns({ executor: app.sql }, threadId);
       if (open.length > 0) throw new CoreTurnOpenError();
-      return await writeCompactionPlan(writeApp, conversationId, plan);
+      return await writeCompactionPlan(writeApp, threadId, plan);
     });
   try {
     return await withIdleThread(args, (fence) => work(fence, write));

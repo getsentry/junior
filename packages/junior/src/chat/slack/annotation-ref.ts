@@ -28,13 +28,13 @@ export function annotationKeyDigest(plugin: string, key: string): string {
 }
 
 export function encodeAnnotationRef(
-  conversationId: string,
+  threadId: string,
   plugin: string,
   key: string,
 ): string | null {
   const id =
     annotationKeyDigest(plugin, key) +
-    Buffer.from(conversationId, "utf8").toString("base64url");
+    Buffer.from(threadId, "utf8").toString("base64url");
   return slackExternalRefIdSchema.safeParse(id).success ? id : null;
 }
 
@@ -48,12 +48,12 @@ export function decodeAnnotationRef(
   }
   const keyDigest = id.slice(0, KEY_DIGEST_LENGTH);
   const encoded = id.slice(KEY_DIGEST_LENGTH);
-  const conversationId = Buffer.from(encoded, "base64url").toString("utf8");
+  const threadId = Buffer.from(encoded, "base64url").toString("utf8");
   if (
-    !conversationId ||
-    Buffer.from(conversationId, "utf8").toString("base64url") !== encoded
+    !threadId ||
+    Buffer.from(threadId, "utf8").toString("base64url") !== encoded
   ) {
     return null;
   }
-  return { conversationId, keyDigest };
+  return { conversationId: threadId, keyDigest };
 }

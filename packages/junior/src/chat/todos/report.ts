@@ -63,23 +63,25 @@ export async function requireThreadTodos(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadTodosReport> {
-  const conversation = await app.stores.conversations.get({ conversationId });
-  if (!conversation) throwApiError(404, "Conversation not found.");
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  if (!thread) throwApiError(404, "Conversation not found.");
 
   const [accessByConversation, todos] = await Promise.all([
-    readThreadAccessFromSql(app.sql.db(), [conversationId], options.viewer),
-    listTodos(app, app.sql, conversationId),
+    readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),
+    listTodos(app, app.sql, threadId),
   ]);
   const canViewPrivateContent =
-    accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
+    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
   const closed = todos
     .filter((todo) => !isOpenTodoStatus(todo.status))
     .sort((left, right) => right.updatedAtMs - left.updatedAtMs);
   return {
-    threadId: conversationId,
+    threadId,
     todos: [
       ...todos.filter((todo) => isOpenTodoStatus(todo.status)),
       ...closed,

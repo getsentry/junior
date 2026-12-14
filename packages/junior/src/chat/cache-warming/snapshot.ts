@@ -24,8 +24,8 @@ const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 const MAX_SNAPSHOT_IMAGE_BYTES = 32 * 1024 * 1024;
 
 const IMAGE_REF_PREFIX = "sha256:";
-const imageKey = (conversationId: string, sha256: string) =>
-  `${KEY_PREFIX}:image:${conversationId}:${sha256}`;
+const imageKey = (threadId: string, sha256: string) =>
+  `${KEY_PREFIX}:image:${threadId}:${sha256}`;
 
 export interface SnapshotSize {
   bytes: number;
@@ -76,7 +76,7 @@ export type SnapshotSkipReason = "snapshot_too_large" | "images_too_large";
 
 export async function saveSnapshot(
   state: ConnectedState,
-  conversationId: string,
+  threadId: string,
   key: string,
   context: Context,
   ttlMs: number,
@@ -112,7 +112,7 @@ export async function saveSnapshot(
   await setStateValues(
     state,
     [...images].map(([sha256, data]) => ({
-      key: imageKey(conversationId, sha256),
+      key: imageKey(threadId, sha256),
       value: data,
     })),
     ttlMs,
@@ -122,7 +122,7 @@ export async function saveSnapshot(
 
 export async function loadSnapshot(
   state: ConnectedState,
-  conversationId: string,
+  threadId: string,
   key: string,
 ): Promise<Context | "stopped" | "image_missing"> {
   const snapshot = await state.get<string>(key);
@@ -137,7 +137,7 @@ export async function loadSnapshot(
     .filter((part) => part.data.startsWith(IMAGE_REF_PREFIX));
   const images = await mapBounded(parts, (part) =>
     state.get<string>(
-      imageKey(conversationId, part.data.slice(IMAGE_REF_PREFIX.length)),
+      imageKey(threadId, part.data.slice(IMAGE_REF_PREFIX.length)),
     ),
   );
   for (const [index, part] of parts.entries()) {

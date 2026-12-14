@@ -90,7 +90,7 @@ export function eventTaskFacts(
 
 export function timerWatchCredentialSubject(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
   messages: readonly InboundMessage[],
 ): CredentialSubject | undefined {
   let shared: CredentialSubject | undefined;
@@ -104,7 +104,7 @@ export function timerWatchCredentialSubject(
       !parsed.success ||
       !metadata.event.subscriptionId ||
       !verifyTimerWatchCredentialSubject(app, {
-        conversationId,
+        conversationId: threadId,
         subject: parsed.data,
         watchId: metadata.event.subscriptionId,
       }) ||

@@ -294,19 +294,19 @@ async function processThreadWorkInContext(
   message: ThreadQueueMessage,
   options: ProcessThreadWorkOptions,
 ): Promise<ThreadWorkProcessResult> {
-  const conversationId = message.conversationId;
+  const threadId = message.conversationId;
   let initial: ThreadWorkState | undefined;
   try {
     initial = await getThreadWorkState({
-      conversationId,
+      conversationId: threadId,
       state: options.state,
     });
   } catch (error) {
     if (isInvalidThreadRecordError(error)) {
       throw new ThreadQueueMessageRejectedError(
         "invalid_record",
-        `Conversation record failed validation for ${conversationId}`,
-        { conversationId },
+        `Conversation record failed validation for ${threadId}`,
+        { conversationId: threadId },
       );
     }
     throw error;
@@ -316,7 +316,7 @@ async function processThreadWorkInContext(
   if (!initial?.needsRun) {
     if (initial) {
       await clearConsumedThreadWake(app, {
-        conversationId,
+        conversationId: threadId,
         conversationStore: options.conversationStore,
         nowMs: now(options),
         state: options.state,
@@ -326,21 +326,23 @@ async function processThreadWorkInContext(
   }
   let destination = initial.destination;
   if (!destination && options.conversationStore) {
-    const stored = await options.conversationStore.get({ conversationId });
+    const stored = await options.conversationStore.get({
+      conversationId: threadId,
+    });
     if (stored && isTopLevel(stored)) {
       destination = stored.destination;
     }
   }
 
   const lease = await startThreadWork(app, {
-    conversationId,
+    conversationId: threadId,
     conversationStore: options.conversationStore,
     nowMs: now(options),
     state: options.state,
   });
   if (lease.status === "no_work") {
     await clearConsumedThreadWake(app, {
-      conversationId,
+      conversationId: threadId,
       conversationStore: options.conversationStore,
       nowMs: now(options),
       state: options.state,
@@ -350,14 +352,10 @@ async function processThreadWorkInContext(
   if (lease.status === "active" || lease.status === "deferred") {
     const nudgeNowMs = now(options);
     await ensureThreadWake(app, {
-      conversationId,
+      conversationId: threadId,
       conversationStore: options.conversationStore,
       delayMs: THREAD_WORK_DEFER_DELAY_MS,
-      idempotencyKey: nudgeIdempotencyKey(
-        lease.status,
-        conversationId,
-        nudgeNowMs,
-      ),
+      idempotencyKey: nudgeIdempotencyKey(lease.status, threadId, nudgeNowMs),
       nowMs: nudgeNowMs,
       queue: options.queue,
       replaceExistingWake: true,
@@ -388,7 +386,7 @@ async function processThreadWorkInContext(
     leaseLost = true;
   };
   const timer = startLeaseCheckIn({
-    conversationId,
+    conversationId: threadId,
     leaseToken: lease.leaseToken,
     onLostLease: markLeaseLost,
     options,
@@ -403,7 +401,7 @@ async function processThreadWorkInContext(
     drainOptions?: { deferred?: boolean },
   ) =>
     drainThreadMailbox(app, {
-      conversationId,
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       conversationStore: options.conversationStore,
       handle: async (messages) => {
@@ -434,7 +432,7 @@ async function processThreadWorkInContext(
     (requestDeadlineAtMs !== undefined && Date.now() >= requestDeadlineAtMs);
   const checkIn = async (): Promise<boolean> => {
     const checkedIn = await checkInThreadWork({
-      conversationId,
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       nowMs: now(options),
       state: options.state,
@@ -447,16 +445,16 @@ async function processThreadWorkInContext(
   const yieldWork = async (): Promise<ThreadWorkProcessResult> => {
     const yieldNowMs = now(options);
     await ensureThreadWake(app, {
-      conversationId,
+      conversationId: threadId,
       conversationStore: options.conversationStore,
-      idempotencyKey: nudgeIdempotencyKey("yield", conversationId, yieldNowMs),
+      idempotencyKey: nudgeIdempotencyKey("yield", threadId, yieldNowMs),
       nowMs: yieldNowMs,
       queue: options.queue,
       replaceExistingWake: true,
       state: options.state,
     });
     const released = await releaseThreadWork(app, {
-      conversationId,
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       conversationStore: options.conversationStore,
       nowMs: yieldNowMs,
@@ -479,7 +477,7 @@ async function processThreadWorkInContext(
     while (true) {
       attemptMessageIds = [];
       const leasedWork = await getThreadWorkState({
-        conversationId,
+        conversationId: threadId,
         state: options.state,
       });
       if (
@@ -489,7 +487,7 @@ async function processThreadWorkInContext(
       ) {
         markLeaseLost();
         await requestLostLeaseRecovery(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -502,7 +500,7 @@ async function processThreadWorkInContext(
       const attemptMessages = selectAttemptMessages(leasedWork);
       const runId = leasedWork.execution.runId;
       if (!runId) {
-        throw new Error(`Conversation run is missing for ${conversationId}`);
+        throw new Error(`Conversation run is missing for ${threadId}`);
       }
       attemptStartInterruptIds = new Set(
         leasedWork.messages
@@ -519,7 +517,7 @@ async function processThreadWorkInContext(
 
       if (resumePending && attemptMessages.length === 0) {
         const resumeStarted = await beginThreadResume(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: now(options),
@@ -528,7 +526,7 @@ async function processThreadWorkInContext(
         if (!resumeStarted) {
           markLeaseLost();
           await requestLostLeaseRecovery(app, {
-            conversationId,
+            conversationId: threadId,
             destination,
             leaseToken: lease.leaseToken,
             nowMs: now(options),
@@ -544,23 +542,23 @@ async function processThreadWorkInContext(
       if (attemptMessageIds.length > 0) {
         if (
           attemptMessages.some((message) => message.source === "event") &&
-          (await isHoldingAutomatedInput(app, conversationId))
+          (await isHoldingAutomatedInput(app, threadId))
         ) {
-          await holdPendingInput(app, conversationId, {
+          await holdPendingInput(app, threadId, {
             conversationStore: options.conversationStore,
             nowMs: now(options),
             state: options.state,
           });
         }
         const claim = await claimThreadAttempt({
-          conversationId,
+          conversationId: threadId,
           inboundMessageIds: attemptMessageIds,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
           state: options.state,
         });
         if (claim.status === "held") {
-          await saveHeldInput(app, conversationId, claim.messages);
+          await saveHeldInput(app, threadId, claim.messages);
           if (claim.pendingCount === 0 && !resumePending) {
             break;
           }
@@ -572,7 +570,7 @@ async function processThreadWorkInContext(
       attemptSelectedMessageIds = new Set(attemptMessageIds);
       const ack = async (): Promise<void> => {
         const acknowledged = await ackMessages(app, {
-          conversationId,
+          conversationId: threadId,
           inboundMessageIds: attemptMessageIds,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -582,14 +580,14 @@ async function processThreadWorkInContext(
         if (!acknowledged) {
           markLeaseLost();
           throw new Error(
-            `Conversation work lease lost before inbox ack for ${conversationId}`,
+            `Conversation work lease lost before inbox ack for ${threadId}`,
           );
         }
       };
       const stop = createThreadStopSignal(app, {
-        conversationId,
+        conversationId: threadId,
         initiallyStopped: await hasThreadStop({
-          conversationId,
+          conversationId: threadId,
           runId,
           state: options.state,
         }),
@@ -600,13 +598,13 @@ async function processThreadWorkInContext(
       const workerContext: ThreadWorkerContext = {
         attempt: {
           ack,
-          conversationId,
+          conversationId: threadId,
           destination,
           drain,
           isFinalAttempt: isLastThreadAttempt(leasedWork, attemptMessages),
           messages: attemptMessages,
         },
-        conversationId,
+        conversationId: threadId,
         destination,
         shouldYield,
         stopSignal: stop.signal,
@@ -624,7 +622,7 @@ async function processThreadWorkInContext(
       hasRun = true;
       if (result.status === "lost_lease") {
         await requestLostLeaseRecovery(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -634,7 +632,7 @@ async function processThreadWorkInContext(
       }
       if (leaseLost) {
         await requestLostLeaseRecovery(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -644,7 +642,7 @@ async function processThreadWorkInContext(
       }
       if (result.status === "completed" && stop.wasObserved()) {
         const stopped = await completeThreadStop(app, {
-          conversationId,
+          conversationId: threadId,
           conversationStore: options.conversationStore,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -654,7 +652,7 @@ async function processThreadWorkInContext(
         if (stopped.status === "lost_lease") {
           markLeaseLost();
           await requestLostLeaseRecovery(app, {
-            conversationId,
+            conversationId: threadId,
             destination,
             leaseToken: lease.leaseToken,
             nowMs: now(options),
@@ -665,7 +663,7 @@ async function processThreadWorkInContext(
       }
       if (result.status === "yielded") {
         const sliceRequested = await requestAnotherSlice(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -681,7 +679,7 @@ async function processThreadWorkInContext(
       if (result.status === "deferred") {
         const deferredNowMs = now(options);
         const released = await releaseThreadWork(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: deferredNowMs,
@@ -691,12 +689,12 @@ async function processThreadWorkInContext(
           return { status: "lost_lease" };
         }
         const wake = await ensureThreadWake(app, {
-          conversationId,
+          conversationId: threadId,
           conversationStore: options.conversationStore,
           delayMs: result.delayMs,
           idempotencyKey: nudgeIdempotencyKey(
             "deferred",
-            conversationId,
+            threadId,
             deferredNowMs,
           ),
           nowMs: deferredNowMs,
@@ -710,7 +708,7 @@ async function processThreadWorkInContext(
 
       if (attemptMessageIds.length > 0) {
         const failure = await recordFailedDeliveryAttempt(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
           messageIds: attemptMessageIds,
@@ -727,7 +725,7 @@ async function processThreadWorkInContext(
             });
           }
           await deadLetterAttempt(app, {
-            conversationId,
+            conversationId: threadId,
             leaseToken: lease.leaseToken,
             conversationStore: options.conversationStore,
             nowMs: now(options),
@@ -749,7 +747,7 @@ async function processThreadWorkInContext(
       }
 
       const next = await getThreadWorkState({
-        conversationId,
+        conversationId: threadId,
         state: options.state,
       });
       if (!next || next.lease?.leaseToken !== lease.leaseToken) {
@@ -765,7 +763,7 @@ async function processThreadWorkInContext(
     /* oxlint-enable no-await-in-loop */
 
     const completion = await completeThreadWork(app, {
-      conversationId,
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       madeProgress: !failedWithoutProgress,
       resumeIfStopped,
@@ -780,13 +778,9 @@ async function processThreadWorkInContext(
     if (completion === "pending") {
       const nudgeNowMs = now(options);
       const wake = await ensureThreadWake(app, {
-        conversationId,
+        conversationId: threadId,
         conversationStore: options.conversationStore,
-        idempotencyKey: nudgeIdempotencyKey(
-          "pending",
-          conversationId,
-          nudgeNowMs,
-        ),
+        idempotencyKey: nudgeIdempotencyKey("pending", threadId, nudgeNowMs),
         nowMs: nudgeNowMs,
         queue: options.queue,
         state: options.state,
@@ -796,7 +790,7 @@ async function processThreadWorkInContext(
         : { status: "completed" };
     }
 
-    await compat__wakeCoreAfterMainRun(app, conversationId, now(options));
+    await compat__wakeCoreAfterMainRun(app, threadId, now(options));
     logInfo("conversation.work.completed", {
       "app.worker.elapsed_ms": now(options) - startedAtMs,
     });
@@ -808,7 +802,7 @@ async function processThreadWorkInContext(
       const failure =
         attemptMessageIds.length > 0
           ? await recordFailedDeliveryAttempt(app, {
-              conversationId,
+              conversationId: threadId,
               leaseToken: lease.leaseToken,
               nowMs: errorNowMs,
               messageIds: attemptMessageIds,
@@ -824,7 +818,7 @@ async function processThreadWorkInContext(
           });
         }
         await deadLetterAttempt(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: errorNowMs,
@@ -832,20 +826,16 @@ async function processThreadWorkInContext(
         });
       } else if (failure?.status === "recorded") {
         await releaseThreadWork(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: errorNowMs,
           state: options.state,
         });
         await ensureThreadWake(app, {
-          conversationId,
+          conversationId: threadId,
           conversationStore: options.conversationStore,
-          idempotencyKey: nudgeIdempotencyKey(
-            "error",
-            conversationId,
-            errorNowMs,
-          ),
+          idempotencyKey: nudgeIdempotencyKey("error", threadId, errorNowMs),
           nowMs: errorNowMs,
           queue: options.queue,
           replaceExistingWake: true,
@@ -856,7 +846,7 @@ async function processThreadWorkInContext(
           ? failure.status
           : await recordThreadRetry(app, {
               beforeWorkStops: options.beforeWorkStops,
-              conversationId,
+              conversationId: threadId,
               leaseToken: lease.leaseToken,
               conversationStore: options.conversationStore,
               nowMs: errorNowMs,
@@ -874,7 +864,7 @@ async function processThreadWorkInContext(
           return { status: "failed" };
         }
         const sliceRequested = await requestAnotherSlice(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -883,13 +873,9 @@ async function processThreadWorkInContext(
         });
         if (sliceRequested) {
           await ensureThreadWake(app, {
-            conversationId,
+            conversationId: threadId,
             conversationStore: options.conversationStore,
-            idempotencyKey: nudgeIdempotencyKey(
-              "error",
-              conversationId,
-              errorNowMs,
-            ),
+            idempotencyKey: nudgeIdempotencyKey("error", threadId, errorNowMs),
             nowMs: errorNowMs,
             queue: options.queue,
             replaceExistingWake: true,
@@ -897,7 +883,7 @@ async function processThreadWorkInContext(
           });
         }
         await releaseThreadWork(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: errorNowMs,

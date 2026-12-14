@@ -254,7 +254,7 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  rootConversation: RootThread | undefined,
+  rootThread: RootThread | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
 ): ToolActionProposal {
@@ -269,7 +269,7 @@ function buildProposal(
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(rootConversation ? { rootConversation } : undefined),
+    ...(rootThread ? { rootConversation: rootThread } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
       toolName,

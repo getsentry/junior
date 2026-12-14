@@ -131,7 +131,7 @@ export function getPluginTools(
           userId: slackToolContext.actor?.userId,
         })
       : undefined;
-    const dashboardConversationUrl = getDashboardThreadLink(
+    const dashboardThreadUrl = getDashboardThreadLink(
       context.app,
       context.conversationId,
     );
@@ -179,8 +179,8 @@ export function getPluginTools(
           resolveActor,
         }),
       ...(publicImages ? { publicImages } : undefined),
-      ...(dashboardConversationUrl
-        ? { threadLink: { url: dashboardConversationUrl } }
+      ...(dashboardThreadUrl
+        ? { threadLink: { url: dashboardThreadUrl } }
         : undefined),
       threadId: context.conversationId,
       threads: createPluginThreads(
@@ -246,7 +246,7 @@ export function getPluginTools(
         context.workspaces?.activeWorkspaceId(),
       ),
     };
-    const conversationIds = async () =>
+    const threadIds = async () =>
       await readAncestorAndDescendantIds(db, context.conversationId);
     let pluginContext: ToolRegistrationHookContext;
     switch (context.source.kind) {
@@ -344,7 +344,7 @@ export function getPluginTools(
                     input,
                     guardianContext(context.app, {
                       plugin: pluginName,
-                      conversationIds,
+                      conversationIds: threadIds,
                     }),
                   ),
                 ),

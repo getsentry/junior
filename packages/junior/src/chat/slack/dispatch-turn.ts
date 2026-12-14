@@ -49,7 +49,7 @@ export function createSlackDispatchTurnRunner(
   ): Promise<DispatchTurnResult | undefined> {
     const state = app.state;
     await state.connect();
-    const conversationId = getDispatchThreadId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const adapter = options.getSlackAdapter();
     const slackThreadId = adapter.encodeThreadId({
       channel: dispatch.destination.channelId,
@@ -78,7 +78,7 @@ export function createSlackDispatchTurnRunner(
     const routing = buildDispatchRoutingContext(dispatch);
     await options.executeSlackTurn(slackThread, message, {
       ack: hooks.ack,
-      conversationId,
+      conversationId: threadId,
       destination: dispatch.destination,
       execution: {
         disabledFeatures: ["interactive-auth"],

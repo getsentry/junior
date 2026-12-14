@@ -184,9 +184,8 @@ export function createSearchThreadEventsTool(
   return zodTool({
     ...searchThreadEventsToolDefinition,
     execute: async (input) => {
-      const currentConversationId = context.conversationId;
-      const conversationId =
-        input.conversation_id?.trim() || currentConversationId;
+      const currentThreadId = context.conversationId;
+      const threadId = input.conversation_id?.trim() || currentThreadId;
       const afterSeq = input.after_seq ?? undefined;
       const beforeSeq = input.before_seq ?? undefined;
       const limit = input.limit ?? DEFAULT_EVENT_SEARCH_LIMIT;
@@ -201,17 +200,16 @@ export function createSearchThreadEventsTool(
         );
       }
 
-      await assertCanReadThreadEvents(context, conversationId);
-      const otherConversationId =
-        conversationId === currentConversationId ? undefined : conversationId;
+      await assertCanReadThreadEvents(context, threadId);
+      const otherThreadId = threadId === currentThreadId ? undefined : threadId;
 
       const query = input.query ?? undefined;
       if (query) {
         const matches = await searchThreadEventText(context.app.sql.db(), {
-          conversationId,
+          conversationId: threadId,
           limit,
           query,
-          ...(conversationId === currentConversationId && context.turnId
+          ...(threadId === currentThreadId && context.turnId
             ? { currentTurnId: context.turnId }
             : undefined),
           ...(afterSeq === undefined ? undefined : { afterSeq }),
@@ -220,27 +218,27 @@ export function createSearchThreadEventsTool(
           ...(options.embedder ? { embedder: options.embedder } : undefined),
         });
         return {
-          conversation_id: conversationId,
+          conversation_id: threadId,
           events: matches.map((match) => ({
             ...projectEvent(match.event, {
               omitPayload: true,
-              otherConversationId,
+              otherConversationId: otherThreadId,
             }),
             excerpt: match.excerpt,
           })),
         };
       }
 
-      const page = await context.app.stores.events.query(conversationId, {
+      const page = await context.app.stores.events.query(threadId, {
         limit,
         ...(afterSeq === undefined ? undefined : { afterSeq }),
         ...(beforeSeq === undefined ? undefined : { beforeSeq }),
         ...(types === undefined ? undefined : { types }),
       });
       return {
-        conversation_id: conversationId,
+        conversation_id: threadId,
         events: page.events.map((event) =>
-          projectEvent(event, { otherConversationId }),
+          projectEvent(event, { otherConversationId: otherThreadId }),
         ),
         has_older: page.hasOlder,
         has_newer: page.hasNewer,
@@ -317,11 +315,11 @@ function identityField(key: "tool_call_id" | "tool_name", value: unknown) {
 
 function readThreadEventCall(
   seq: number,
-  conversationId: string | undefined,
+  threadId: string | undefined,
   extra: { offset?: number } = {},
 ): string {
   return `readConversationEvent(${JSON.stringify({
-    ...(conversationId ? { conversation_id: conversationId } : undefined),
+    ...(threadId ? { conversation_id: threadId } : undefined),
     seq,
     ...extra,
   })})`;

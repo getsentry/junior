@@ -8,7 +8,7 @@ export async function purgePluginThreadContent(
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   db: unknown,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<void> {
   for (const plugin of getRegistrations(app)) {
     const hook = plugin.hooks?.purgeThreads;
@@ -16,7 +16,7 @@ export async function purgePluginThreadContent(
     const name = plugin.manifest.name;
     // oxlint-disable-next-line no-await-in-loop -- The hooks share one purge transaction, which runs one query at a time.
     await hook({
-      threadIds: conversationIds,
+      threadIds,
       db,
       log: createPluginLogger(name),
       plugin: { name },

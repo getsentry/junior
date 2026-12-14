@@ -760,7 +760,7 @@ export function buildTurnContextPrompt(
   const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
-  const conversationNotes = buildThreadNotesSection(params.conversationNotes);
+  const threadNotes = buildThreadNotesSection(params.conversationNotes);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );
@@ -774,7 +774,7 @@ export function buildTurnContextPrompt(
   if (
     !includeSessionContext &&
     !pluginPromptContributions &&
-    !conversationNotes &&
+    !threadNotes &&
     !userCustomization &&
     !askerTimezone &&
     !turnInput
@@ -784,7 +784,7 @@ export function buildTurnContextPrompt(
 
   const runtimeSections = [
     pluginPromptContributions,
-    conversationNotes,
+    threadNotes,
     userCustomization,
     askerTimezone,
     turnInput,

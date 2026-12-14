@@ -94,11 +94,8 @@ function claimedParentEdge(
     : undefined;
 }
 
-function parentEdgeKey(
-  childConversationId: string,
-  parentConversationId: string,
-): string {
-  return JSON.stringify([childConversationId, parentConversationId]);
+function parentEdgeKey(childThreadId: string, parentThreadId: string): string {
+  return JSON.stringify([childThreadId, parentThreadId]);
 }
 
 function skippableReplySender(message: InboundMessage): string | undefined {
@@ -202,7 +199,7 @@ export function isDroppedChildInput(
 
 export async function readChildThreadSender(
   app: Pick<AppContext, "sql">,
-  childConversationId: string,
+  childThreadId: string,
 ): Promise<ChildAgentSender | undefined> {
   const [row] = await app.sql
     .db()
@@ -221,11 +218,11 @@ export async function readChildThreadSender(
       juniorAgentBindings,
       eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
     )
-    .where(eq(juniorThreads.conversationId, childConversationId));
+    .where(eq(juniorThreads.conversationId, childThreadId));
   return row
     ? {
         ...(row.agentName ? { agentName: row.agentName } : undefined),
-        childConversationId,
+        childConversationId: childThreadId,
         parentConversationId: row.parentConversationId,
         ...(row.grandparentConversationId ? undefined : { parentIsRoot: true }),
         ...(row.title ? { title: row.title } : undefined),

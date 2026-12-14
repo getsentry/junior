@@ -502,7 +502,7 @@ export class McpToolManager {
               toolName: tool.name,
             })
           : callArgs;
-        const conversationPrivacy = options?.conversationPrivacy ?? "private";
+        const threadPrivacy = options?.conversationPrivacy ?? "private";
         const managedToolName = normalizeMcpToolName(
           plugin.manifest.name,
           tool.name,
@@ -523,7 +523,7 @@ export class McpToolManager {
         };
         const argumentAttribute = serializeMcpPayload(
           resolvedArgs,
-          conversationPrivacy,
+          threadPrivacy,
           { privateMetadata: true },
         );
 
@@ -555,7 +555,7 @@ export class McpToolManager {
 
               const resultAttribute = serializeMcpPayload(
                 result,
-                conversationPrivacy,
+                threadPrivacy,
                 { privateMetadata: true },
               );
               if (resultAttribute) {
@@ -619,7 +619,7 @@ export class McpToolManager {
                 "app.tool_error.reason": toolErrorReason(error),
                 "exception.message": getMcpAwareTelemetryMessage(
                   error,
-                  conversationPrivacy,
+                  threadPrivacy,
                 ),
               };
               setSpanAttributes(errorAttributes);

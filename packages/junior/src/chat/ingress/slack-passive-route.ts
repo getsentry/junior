@@ -110,8 +110,8 @@ const passiveRouteTopic = signedTopic<PassiveRouteMessage>({
   }),
 });
 
-function heldKey(conversationId: string): string {
-  return `slack:passive-held:${conversationId}`;
+function heldKey(threadId: string): string {
+  return `slack:passive-held:${threadId}`;
 }
 
 export async function interruptsRunningTurn(
@@ -148,10 +148,10 @@ export async function holdSubscribedSlackMessage(
 export async function routeHeldSlackMessages(
   app: Pick<AppContext, "state">,
   engineCtx: EngineContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  if ((await app.state.getList(heldKey(conversationId))).length === 0) return;
-  await passiveRouteTopic.publish(engineCtx, { conversationId });
+  if ((await app.state.getList(heldKey(threadId))).length === 0) return;
+  await passiveRouteTopic.publish(engineCtx, { conversationId: threadId });
 }
 
 export function slackPassiveRouteConsumer(
@@ -193,13 +193,13 @@ async function routeHeldMessages(
   const waiting = await findWaitingInputs(engineCtx, conversationId);
   if (waiting.inputs.length > 0) return;
   await assertRepliesSettled(engineCtx, conversationId);
-  const loadConversation = async () => {
-    const conversation = coerceThreadState(undefined);
-    await hydrateThreadMessages(app, { conversation, conversationId });
-    return conversation;
+  const loadThread = async () => {
+    const thread = coerceThreadState(undefined);
+    await hydrateThreadMessages(app, { conversation: thread, conversationId });
+    return thread;
   };
-  let conversation = await loadConversation();
-  const saved = new Set(conversation.messages.map((message) => message.id));
+  let thread = await loadThread();
+  const saved = new Set(thread.messages.map((message) => message.id));
   const read = await readHeld(app, conversationId);
   const held: HeldMessage[] = [];
   for (const inbound of read) {
@@ -217,11 +217,11 @@ async function routeHeldMessages(
       await skipBatch(app, conversationId, batch, BATCH_OPT_OUT);
     } else {
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
-      if (index > 0) conversation = await loadConversation();
+      if (index > 0) thread = await loadThread();
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       const decision = await decideBatch(app, policy, {
         batch,
-        conversationContext: buildThreadContext(conversation, {
+        conversationContext: buildThreadContext(thread, {
           assistantName: app.config.bot.name,
           excludeMessageIds: batch.map((entry) => entry.message.id),
         }).text,
@@ -249,10 +249,10 @@ const BATCH_OPT_OUT: SubscribedReplyDecision = {
 
 async function readHeld(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboundMessage[]> {
   const byId = new Map<string, InboundMessage>();
-  for (const value of await app.state.getList(heldKey(conversationId))) {
+  for (const value of await app.state.getList(heldKey(threadId))) {
     const inbound = inboundMessageSchema.parse(value);
     byId.set(inbound.inboundMessageId, inbound);
   }
@@ -379,7 +379,7 @@ async function applyDecision(
 
 async function skipBatch(
   app: Pick<AppContext, "config" | "slackUsers" | "stores">,
-  conversationId: string,
+  threadId: string,
   batch: readonly HeldMessage[],
   decision: SubscribedReplyDecision,
 ): Promise<void> {
@@ -395,7 +395,7 @@ async function skipBatch(
     }
     // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
     await saveSkippedSlackMessage(app, {
-      conversationId,
+      conversationId: threadId,
       message: entry.message,
       skippedReason: decision.reason,
     });
@@ -404,10 +404,10 @@ async function skipBatch(
 
 async function optOut(
   app: PassiveRouteApp,
-  conversationId: string,
+  threadId: string,
   saved: SlackMessageMetadata,
 ): Promise<void> {
-  await cancelSubscriptions(app, { conversationId });
+  await cancelSubscriptions(app, { conversationId: threadId });
   await app.state.unsubscribe(saved.thread.id);
   const adapter = app.slackAdapter();
   await runWithSlackInstallation(app, {

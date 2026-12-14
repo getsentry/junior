@@ -85,7 +85,7 @@ export interface VisionContextDeps {
 
 export interface VisionContextService {
   hydrateConversationVisionContext: (
-    conversation: ThreadState,
+    thread: ThreadState,
     context: {
       conversationId?: string;
       slackThreadId?: string;
@@ -112,8 +112,8 @@ interface ResolveUserAttachmentsContext {
   modelImages?: ModelImageCount;
 }
 
-export function hasPendingImageHydration(conversation: ThreadState): boolean {
-  return conversation.messages.some(
+export function hasPendingImageHydration(thread: ThreadState): boolean {
+  return thread.messages.some(
     (message) => isHumanThreadMessage(message) && !message.meta?.imagesHydrated,
   );
 }
@@ -225,8 +225,8 @@ function buildFileReferencePromptText(args: {
       });
 }
 
-function visionCost(conversationId: string | undefined): ThreadModelCost {
-  return conversationId ? { conversationId } : { owner: "none" };
+function visionCost(threadId: string | undefined): ThreadModelCost {
+  return threadId ? { conversationId: threadId } : { owner: "none" };
 }
 
 async function summarizeImageWithVision(
@@ -293,14 +293,14 @@ function getCachedImageSummaries(args: {
     return [];
   }
 
-  const conversationMessage = args.conversation.messages.find(
+  const threadMessage = args.conversation.messages.find(
     (message) => getThreadMessageSlackTs(message) === args.messageTs,
   );
-  if (!conversationMessage) {
+  if (!threadMessage) {
     return [];
   }
 
-  return (conversationMessage.meta?.imageFileIds ?? []).map((fileId) =>
+  return (threadMessage.meta?.imageFileIds ?? []).map((fileId) =>
     args.conversation?.vision.byFileId[fileId]?.summary?.trim(),
   );
 }
@@ -690,7 +690,7 @@ async function hydrateThreadVisionContextWithDeps(
     AppContext,
     "config" | "state" | "stores" | "gatewayProviderCopies"
   >,
-  conversation: ThreadState,
+  thread: ThreadState,
   context: {
     conversationId?: string;
     slackThreadId?: string;
@@ -717,14 +717,11 @@ async function hydrateThreadVisionContextWithDeps(
     return;
   }
 
-  const messagesByTs = new Map<
-    string,
-    (typeof conversation.messages)[number]
-  >();
-  for (const message of conversation.messages) {
+  const messagesByTs = new Map<string, (typeof thread.messages)[number]>();
+  for (const message of thread.messages) {
     if (!isHumanThreadMessage(message)) continue;
     const missingCachedSummary = (message.meta?.imageFileIds ?? []).some(
-      (fileId) => !conversation.vision.byFileId[fileId],
+      (fileId) => !thread.vision.byFileId[fileId],
     );
     if (message.meta?.imagesHydrated && !missingCachedSummary) continue;
     const slackTs = getThreadMessageSlackTs(message);
@@ -766,12 +763,12 @@ async function hydrateThreadVisionContextWithDeps(
       continue;
     }
 
-    const conversationMessage = messagesByTs.get(ts);
-    if (!conversationMessage) {
+    const threadMessage = messagesByTs.get(ts);
+    if (!threadMessage) {
       continue;
     }
-    hydratedMessageIds.add(conversationMessage.id);
-    const existingMeta = conversationMessage.meta ?? {};
+    hydratedMessageIds.add(threadMessage.id);
+    const existingMeta = threadMessage.meta ?? {};
 
     const imageFiles = (reply.files ?? [])
       .filter((file) => {
@@ -784,7 +781,7 @@ async function hydrateThreadVisionContextWithDeps(
       })
       .slice(0, MAX_MESSAGE_IMAGE_ATTACHMENTS);
     if (imageFiles.length === 0) {
-      conversationMessage.meta = {
+      threadMessage.meta = {
         ...existingMeta,
         slackTs: existingMeta.slackTs ?? ts,
         imagesHydrated: true,
@@ -795,7 +792,7 @@ async function hydrateThreadVisionContextWithDeps(
     const imageFileIds = imageFiles
       .map((file) => toOptionalString(file.id))
       .filter((fileId): fileId is string => Boolean(fileId));
-    conversationMessage.meta = {
+    threadMessage.meta = {
       ...existingMeta,
       slackTs: existingMeta.slackTs ?? ts,
       imageFileIds,
@@ -808,7 +805,7 @@ async function hydrateThreadVisionContextWithDeps(
           const fileId = toOptionalString(file.id);
           if (!fileId) return;
 
-          if (conversation.vision.byFileId[fileId] || started.has(fileId)) {
+          if (thread.vision.byFileId[fileId] || started.has(fileId)) {
             cacheHits += 1;
             return;
           }
@@ -873,7 +870,7 @@ async function hydrateThreadVisionContextWithDeps(
             return;
           }
 
-          conversation.vision.byFileId[fileId] = {
+          thread.vision.byFileId[fileId] = {
             summary,
             analyzedAtMs: Date.now(),
           };
@@ -898,8 +895,8 @@ async function hydrateThreadVisionContextWithDeps(
     });
   }
 
-  if (!conversation.vision.backfillCompletedAtMs) {
-    conversation.vision.backfillCompletedAtMs = Date.now();
+  if (!thread.vision.backfillCompletedAtMs) {
+    thread.vision.backfillCompletedAtMs = Date.now();
   }
 }
 
@@ -913,12 +910,7 @@ export function createVisionContextService(
   return {
     resolveUserAttachments: async (attachments, context) =>
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
-    hydrateConversationVisionContext: async (conversation, context) =>
-      await hydrateThreadVisionContextWithDeps(
-        app,
-        conversation,
-        context,
-        deps,
-      ),
+    hydrateConversationVisionContext: async (thread, context) =>
+      await hydrateThreadVisionContextWithDeps(app, thread, context, deps),
   };
 }

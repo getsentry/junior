@@ -52,7 +52,7 @@ const TURN_CURSOR_MUTATION_LOCK_WAIT_MS = 10_000;
 
 async function withTurnCursorMutation<T>(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
   run: (fence: () => Promise<void>) => Promise<T>,
 ): Promise<T> {
@@ -60,7 +60,7 @@ async function withTurnCursorMutation<T>(
   await state.connect();
   const result = await withLock(
     state,
-    turnCursorMutationKey(conversationId, turnId),
+    turnCursorMutationKey(threadId, turnId),
     async (lock) => await run(async () => await fenceLock(state, lock)),
     {
       keepAlive: true,
@@ -75,16 +75,16 @@ async function withTurnCursorMutation<T>(
 }
 
 async function executionMetricsForTurn(
-  conversationStore: ThreadStore,
-  conversation: Thread | undefined,
+  threadStore: ThreadStore,
+  thread: Thread | undefined,
   turnId: string,
 ): Promise<ThreadRunMetrics | undefined> {
-  if (!conversation) return undefined;
-  if (conversation.executionMetrics?.runId === turnId) {
-    return conversation.executionMetrics;
+  if (!thread) return undefined;
+  if (thread.executionMetrics?.runId === turnId) {
+    return thread.executionMetrics;
   }
-  return await conversationStore.getRunMetrics({
-    conversationId: conversation.conversationId,
+  return await threadStore.getRunMetrics({
+    conversationId: thread.conversationId,
     runId: turnId,
   });
 }
@@ -354,13 +354,13 @@ async function recordThreadActivityMetadata(
     };
   },
 ): Promise<void> {
-  const conversationStore = args.conversationStore ?? app.stores.conversations;
-  const conversation = await conversationStore.get({
+  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const thread = await threadStore.get({
     conversationId: args.summary.conversationId,
   });
-  const hasParent = Boolean(conversation?.parentConversationId);
+  const hasParent = Boolean(thread?.parentConversationId);
   const destination = hasParent ? undefined : args.destination;
-  if (!hasParent && !destination && !conversation) {
+  if (!hasParent && !destination && !thread) {
     return;
   }
   const activitySource = hasParent
@@ -372,7 +372,7 @@ async function recordThreadActivityMetadata(
         : destination
           ? args.summary.surface
           : undefined;
-  await conversationStore.recordActivity({
+  await threadStore.recordActivity({
     activityAtMs: args.summary.updatedAtMs,
     channelName: args.summary.channelName,
     conversationId: args.summary.conversationId,
@@ -383,7 +383,7 @@ async function recordThreadActivityMetadata(
     ...(args.source ? { sessionSource: args.source } : undefined),
     visibility: hasParent ? undefined : args.destinationVisibility,
   });
-  await conversationStore.recordExecution({
+  await threadStore.recordExecution({
     actorIdentityId: args.actorIdentityId,
     channelName: args.summary.channelName,
     conversationId: args.summary.conversationId,
@@ -460,12 +460,12 @@ function materializeTurnRecord(
 
 async function getStoredTurnRecord(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<StoredTurnRecord | undefined> {
   const stateAdapter = app.state;
   await stateAdapter.connect();
-  const value = await stateAdapter.get(turnCursorKey(conversationId, turnId));
+  const value = await stateAdapter.get(turnCursorKey(threadId, turnId));
   return value == null ? undefined : parseTurnRecord(value);
 }
 
@@ -491,17 +491,17 @@ export async function getStoredTurnFields(
 
 async function materializeStoredTurnRecord(
   app: Pick<AppContext, "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
   followCurrentReplacement: boolean,
 ): Promise<TurnRecord | undefined> {
-  const parsed = await getStoredTurnRecord(app, conversationId, turnId);
+  const parsed = await getStoredTurnRecord(app, threadId, turnId);
   if (!parsed) {
     return undefined;
   }
 
   const pinnedProjection = await loadTurnProjection(app, {
-    conversationId,
+    conversationId: threadId,
     committedSeq: parsed.committedSeq,
     includeTail: parsed.state === "running" || parsed.state === "paused",
   });
@@ -510,25 +510,25 @@ async function materializeStoredTurnRecord(
   }
   const eventStore = app.stores.events;
   const currentHistoryVersion =
-    await eventStore.loadCurrentHistoryVersion(conversationId);
+    await eventStore.loadCurrentHistoryVersion(threadId);
   const followsReplacement =
     followCurrentReplacement &&
     (parsed.state === "running" || parsed.state === "paused") &&
     parsed.historyVersion !== undefined &&
     parsed.historyVersion !== currentHistoryVersion;
   const piProjection = followsReplacement
-    ? projectThreadEvents(await eventStore.loadCurrentHistory(conversationId))
+    ? projectThreadEvents(await eventStore.loadCurrentHistory(threadId))
     : pinnedProjection;
 
-  const conversationStore = app.stores.conversations;
-  const conversation = await conversationStore.get({ conversationId });
+  const threadStore = app.stores.conversations;
+  const thread = await threadStore.get({ conversationId: threadId });
   const executionMetrics = await executionMetricsForTurn(
-    conversationStore,
-    conversation,
+    threadStore,
+    thread,
     turnId,
   );
   const record = materializeTurnRecord(parsed, piProjection, {
-    channelName: conversation?.channelName,
+    channelName: thread?.channelName,
     cumulativeDurationMs: executionMetrics?.durationMs,
     cumulativeUsage: executionMetrics?.usage,
   });
@@ -539,18 +539,18 @@ async function materializeStoredTurnRecord(
 
 export async function getTurnRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<TurnRecord | undefined> {
-  return await materializeStoredTurnRecord(app, conversationId, turnId, false);
+  return await materializeStoredTurnRecord(app, threadId, turnId, false);
 }
 
 export async function getTurnRecordForResume(
   app: Pick<AppContext, "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<TurnRecord | undefined> {
-  return await materializeStoredTurnRecord(app, conversationId, turnId, true);
+  return await materializeStoredTurnRecord(app, threadId, turnId, true);
 }
 
 function buildStoredRecord(args: {
@@ -837,13 +837,13 @@ async function upsertTurnRecordLocked(
   ) {
     throw new TurnAlreadyFinishedError(args.turnId, existingRecord.state);
   }
-  const conversationStore = args.conversationStore ?? app.stores.conversations;
-  const conversation = await conversationStore.get({
+  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const thread = await threadStore.get({
     conversationId: args.conversationId,
   });
   const executionMetrics = await executionMetricsForTurn(
-    conversationStore,
-    conversation,
+    threadStore,
+    thread,
     args.turnId,
   );
   const existingDispatchId =
@@ -889,7 +889,7 @@ async function upsertTurnRecordLocked(
   const turnSource = args.source ?? existingRecord?.source;
   const dispatchId = args.dispatchId ?? existingRecord?.dispatchId;
   const hasProviderLocation =
-    Boolean(conversation?.location) || args.destination?.platform === "slack";
+    Boolean(thread?.location) || args.destination?.platform === "slack";
   const publishExternally =
     dispatchId || turnSource
       ? hasProviderLocation &&
@@ -929,7 +929,7 @@ async function upsertTurnRecordLocked(
     piMessageSeqs: commit.messageSeqs,
     ttlMs,
     runtimeMetrics: {
-      channelName: args.channelName ?? conversation?.channelName,
+      channelName: args.channelName ?? thread?.channelName,
       cumulativeDurationMs:
         args.cumulativeDurationMs ?? executionMetrics?.durationMs ?? 0,
       cumulativeUsage: args.cumulativeUsage ?? executionMetrics?.usage,
@@ -1023,13 +1023,13 @@ async function recordTurnSummaryOwned(
     args.conversationId,
     args.turnId,
   );
-  const conversationStore = args.conversationStore ?? app.stores.conversations;
-  const conversation = await conversationStore.get({
+  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const thread = await threadStore.get({
     conversationId: args.conversationId,
   });
   const executionMetrics = await executionMetricsForTurn(
-    conversationStore,
-    conversation,
+    threadStore,
+    thread,
     args.turnId,
   );
   const priorSummary = (await listTurnSummaries(app, args.conversationId)).find(
@@ -1084,14 +1084,14 @@ async function recordTurnSummaryOwned(
   await recordThreadActivityMetadata(app, {
     actor: args.actor,
     actorIdentityId,
-    conversationStore,
+    conversationStore: threadStore,
     destination: args.destination,
     destinationVisibility: args.destinationVisibility,
     nowMs,
     source: args.source,
     summary: {
       ...summary,
-      channelName: args.channelName ?? conversation?.channelName,
+      channelName: args.channelName ?? thread?.channelName,
       cumulativeDurationMs:
         args.cumulativeDurationMs ?? executionMetrics?.durationMs ?? 0,
       cumulativeUsage: args.cumulativeUsage ?? executionMetrics?.usage,
@@ -1131,9 +1131,9 @@ async function readTurnSummaries(
 
 export async function listTurnSummaries(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<TurnSummary[]> {
-  return readTurnSummaries(app, turnCursorIndexKey(conversationId));
+  return readTurnSummaries(app, turnCursorIndexKey(threadId));
 }
 
 export async function abandonTurnRecord(

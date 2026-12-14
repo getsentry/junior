@@ -20,7 +20,7 @@ import {
   type InboundMessageSenders,
 } from "./message-sender";
 
-const CONVERSATION_PREFIX = "junior:conversation:v2";
+const THREAD_PREFIX = "junior:conversation:v2";
 const THREAD_SCHEMA_VERSION = 2;
 const THREAD_ACTIVITY_INDEX_MAX_LENGTH = 10_000;
 const THREAD_INDEX_LOCK_TTL_MS = 10_000;
@@ -31,8 +31,8 @@ const THREAD_MUTATION_WAIT_MS = 10_000;
 const THREAD_MUTATION_RETRY_MS = 25;
 
 class InvalidThreadRecordError extends Error {
-  constructor(conversationId: string) {
-    super(`Conversation record is invalid for ${conversationId}`);
+  constructor(threadId: string) {
+    super(`Conversation record is invalid for ${threadId}`);
     this.name = "InvalidConversationRecordError";
   }
 }
@@ -44,16 +44,14 @@ export function isInvalidThreadRecordError(
 }
 
 class ThreadMutationFencedError extends Error {
-  constructor(conversationId: string) {
-    super(
-      `Conversation mutation lock was lost before write for ${conversationId}`,
-    );
+  constructor(threadId: string) {
+    super(`Conversation mutation lock was lost before write for ${threadId}`);
     this.name = "ConversationMutationFencedError";
   }
 }
 
-export const CONVERSATION_BY_ACTIVITY_INDEX_KEY = `${CONVERSATION_PREFIX}:by-activity`;
-export const CONVERSATION_ACTIVE_INDEX_KEY = `${CONVERSATION_PREFIX}:active`;
+export const THREAD_BY_ACTIVITY_INDEX_KEY = `${THREAD_PREFIX}:by-activity`;
+export const THREAD_ACTIVE_INDEX_KEY = `${THREAD_PREFIX}:active`;
 export const THREAD_WORK_LEASE_TTL_MS = 90_000;
 export const THREAD_WORK_CHECK_IN_INTERVAL_MS = 15_000;
 export const THREAD_WORK_STALE_ENQUEUE_MS = 60_000;
@@ -285,28 +283,28 @@ type RedisCommandClient = {
   sendCommand<T = unknown>(args: readonly string[]): Promise<T>;
 };
 
-function threadKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:${conversationId}`;
+function threadKey(threadId: string): string {
+  return `${THREAD_PREFIX}:${threadId}`;
 }
 
-function compat__coreSavedKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:core-saved:${conversationId}`;
+function compat__coreSavedKey(threadId: string): string {
+  return `${THREAD_PREFIX}:core-saved:${threadId}`;
 }
 
-function threadStopKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:stop:${conversationId}`;
+function threadStopKey(threadId: string): string {
+  return `${THREAD_PREFIX}:stop:${threadId}`;
 }
 
-function deferredMoveKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:deferred-move:${conversationId}`;
+function deferredMoveKey(threadId: string): string {
+  return `${THREAD_PREFIX}:deferred-move:${threadId}`;
 }
 
 function indexLockKey(indexKey: string): string {
   return `${indexKey}:lock`;
 }
 
-function mutationLockKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:mutation:${conversationId}`;
+function mutationLockKey(threadId: string): string {
+  return `${THREAD_PREFIX}:mutation:${threadId}`;
 }
 
 function now(): number {
@@ -481,7 +479,7 @@ const storedExecutionSchema = z.object({
 });
 
 function normalizeExecution(
-  conversationId: string,
+  threadId: string,
   value: unknown,
 ): ThreadExecution | undefined {
   const parsed = storedExecutionSchema.safeParse(value);
@@ -496,7 +494,7 @@ function normalizeExecution(
   const pendingMessages: InboundMessage[] = [];
   for (const rawMessage of stored.pendingMessages) {
     const message = normalizeMessage(rawMessage);
-    if (!message || message.conversationId !== conversationId) {
+    if (!message || message.conversationId !== threadId) {
       return undefined;
     }
     pendingMessages.push(message);
@@ -550,7 +548,7 @@ const storedThreadSchema = z.object({
 });
 
 function normalizeThread(
-  conversationId: string,
+  threadId: string,
   value: unknown,
 ): ThreadExecutionState | undefined {
   const parsed = storedThreadSchema.safeParse(value);
@@ -558,13 +556,13 @@ function normalizeThread(
     return undefined;
   }
   const stored = parsed.data;
-  const execution = normalizeExecution(conversationId, stored.execution);
+  const execution = normalizeExecution(threadId, stored.execution);
   const destination =
     stored.destination === undefined
       ? undefined
       : parseDestination(stored.destination);
   if (
-    stored.conversationId !== conversationId ||
+    stored.conversationId !== threadId ||
     !execution ||
     (stored.destination !== undefined && !destination)
   ) {
@@ -583,7 +581,7 @@ function normalizeThread(
   }
   return {
     schemaVersion: THREAD_SCHEMA_VERSION,
-    conversationId,
+    conversationId: threadId,
     createdAtMs: stored.createdAtMs,
     lastActivityAtMs: stored.lastActivityAtMs,
     updatedAtMs: stored.updatedAtMs,
@@ -628,31 +626,31 @@ function isLeaseActive(lease: Lease | undefined, nowMs: number): boolean {
   return Boolean(lease && lease.expiresAtMs > nowMs);
 }
 
-function pendingMessages(conversation: ThreadExecutionState): InboundMessage[] {
-  return [...conversation.execution.pendingMessages].sort(compareMessages);
+function pendingMessages(thread: ThreadExecutionState): InboundMessage[] {
+  return [...thread.execution.pendingMessages].sort(compareMessages);
 }
 
-function hasRunnableWork(conversation: ThreadExecutionState): boolean {
-  const { status } = conversation.execution;
+function hasRunnableWork(thread: ThreadExecutionState): boolean {
+  const { status } = thread.execution;
   return (
     (status !== "failed" && status !== "idle") ||
-    conversation.execution.pendingMessages.length > 0
+    thread.execution.pendingMessages.length > 0
   );
 }
 
 function assertLegalExecution(
-  conversationId: string,
+  threadId: string,
   execution: ThreadExecution,
 ): void {
   const { lease, pendingMessages, status } = execution;
   if (lease && status !== "running" && status !== "paused") {
     throw new Error(
-      `Conversation execution ${status} cannot hold a lease for ${conversationId}`,
+      `Conversation execution ${status} cannot hold a lease for ${threadId}`,
     );
   }
   if (status === "idle" && pendingMessages.length > 0) {
     throw new Error(
-      `Conversation execution idle cannot have pending messages for ${conversationId}`,
+      `Conversation execution idle cannot have pending messages for ${threadId}`,
     );
   }
 }
@@ -679,12 +677,12 @@ function executionWithPendingMessages(
 }
 
 function withExecutionUpdate(
-  conversation: ThreadExecutionState,
+  thread: ThreadExecutionState,
   execution: ThreadExecution,
   nowMs: number,
 ): ThreadExecutionState {
   return {
-    ...conversation,
+    ...thread,
     updatedAtMs: nowMs,
     execution: {
       ...executionWithPendingMessages(execution, execution.pendingMessages),
@@ -768,12 +766,12 @@ function retainedIndexEntries(
   indexKey: string,
   entries: ThreadIndexEntry[],
 ): ThreadIndexEntry[] {
-  if (indexKey === CONVERSATION_BY_ACTIVITY_INDEX_KEY) {
+  if (indexKey === THREAD_BY_ACTIVITY_INDEX_KEY) {
     return entries
       .sort(compareIndexDescending)
       .slice(0, THREAD_ACTIVITY_INDEX_MAX_LENGTH);
   }
-  if (indexKey === CONVERSATION_ACTIVE_INDEX_KEY) {
+  if (indexKey === THREAD_ACTIVE_INDEX_KEY) {
     return entries.sort(compareIndexAscending);
   }
   throw new Error(`Unknown conversation index ${indexKey}`);
@@ -792,13 +790,13 @@ function parseRedisIndexEntries(values: unknown): ThreadIndexEntry[] {
   }
   const entries: ThreadIndexEntry[] = [];
   for (let index = 0; index < values.length; index += 2) {
-    const conversationId = toOptionalString(values[index]);
+    const threadId = toOptionalString(values[index]);
     const rawScore: unknown = values[index + 1];
     const score = typeof rawScore === "number" ? rawScore : Number(rawScore);
-    if (!conversationId || !Number.isFinite(score)) {
+    if (!threadId || !Number.isFinite(score)) {
       continue;
     }
-    entries.push({ conversationId, score });
+    entries.push({ conversationId: threadId, score });
   }
   return entries;
 }
@@ -857,7 +855,7 @@ function redisThreadIndexStore(
     },
     async upsert(args) {
       const key = redisIndexKey(keyPrefix, args.indexKey);
-      if (args.indexKey === CONVERSATION_BY_ACTIVITY_INDEX_KEY) {
+      if (args.indexKey === THREAD_BY_ACTIVITY_INDEX_KEY) {
         await client.sendCommand([
           "EVAL",
           upsertBoundedActivityScript,
@@ -870,7 +868,7 @@ function redisThreadIndexStore(
         ]);
         return;
       }
-      if (args.indexKey === CONVERSATION_ACTIVE_INDEX_KEY) {
+      if (args.indexKey === THREAD_ACTIVE_INDEX_KEY) {
         await client.sendCommand([
           "ZADD",
           key,
@@ -981,13 +979,13 @@ async function removeIndexEntry(args: {
 
 async function acquireMutationLock(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<Lock> {
   const startedAtMs = now();
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Poll until the mutation lock is free.
     const lock = await state.acquireLock(
-      mutationLockKey(conversationId),
+      mutationLockKey(threadId),
       THREAD_MUTATION_LOCK_TTL_MS,
     );
     if (lock) {
@@ -995,7 +993,7 @@ async function acquireMutationLock(
     }
     if (now() - startedAtMs >= THREAD_MUTATION_WAIT_MS) {
       throw new Error(
-        `Could not acquire conversation mutation lock for ${conversationId}`,
+        `Could not acquire conversation mutation lock for ${threadId}`,
       );
     }
     // oxlint-disable-next-line no-await-in-loop -- Wait before the next lock try.
@@ -1021,40 +1019,37 @@ async function withThreadMutation<T>(
 
 async function readThread(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadExecutionState | undefined> {
-  return threadFromValue(
-    conversationId,
-    await state.get(threadKey(conversationId)),
-  );
+  return threadFromValue(threadId, await state.get(threadKey(threadId)));
 }
 
 function threadFromValue(
-  conversationId: string,
+  threadId: string,
   raw: unknown,
 ): ThreadExecutionState | undefined {
   if (raw == null) {
     return undefined;
   }
-  const conversation = normalizeThread(conversationId, raw);
-  if (!conversation) {
-    throw new InvalidThreadRecordError(conversationId);
+  const thread = normalizeThread(threadId, raw);
+  if (!thread) {
+    throw new InvalidThreadRecordError(threadId);
   }
-  return conversation;
+  return thread;
 }
 
 async function writeThread(
   state: StateAdapter,
   lock: Lock,
-  conversation: ThreadExecutionState,
+  thread: ThreadExecutionState,
 ): Promise<void> {
   const execution = executionWithPendingMessages(
-    conversation.execution,
-    conversation.execution.pendingMessages,
+    thread.execution,
+    thread.execution.pendingMessages,
   );
-  assertLegalExecution(conversation.conversationId, execution);
+  assertLegalExecution(thread.conversationId, execution);
   const next: ThreadExecutionState = {
-    ...conversation,
+    ...thread,
     execution,
   };
   await fenceThreadMutation(state, lock, next.conversationId);
@@ -1087,21 +1082,21 @@ async function writeThread(
   );
   await upsertIndexEntry({
     state,
-    indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+    indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
     conversationId: next.conversationId,
     score: next.lastActivityAtMs,
   });
   if (!hasRunnableWork(next)) {
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+      indexKey: THREAD_ACTIVE_INDEX_KEY,
       conversationId: next.conversationId,
     });
     return;
   }
   await upsertIndexEntry({
     state,
-    indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+    indexKey: THREAD_ACTIVE_INDEX_KEY,
     conversationId: next.conversationId,
     score: next.execution.updatedAtMs ?? next.updatedAtMs,
   });
@@ -1136,11 +1131,11 @@ function assertSameOptionalThreadDestination(args: {
   );
 }
 
-function threadWorkState(conversation: ThreadExecutionState): ThreadWorkState {
-  const lease = conversation.execution.lease;
+function threadWorkState(thread: ThreadExecutionState): ThreadWorkState {
+  const lease = thread.execution.lease;
   return {
-    ...conversation,
-    lastEnqueuedAtMs: conversation.execution.lastEnqueuedAtMs,
+    ...thread,
+    lastEnqueuedAtMs: thread.execution.lastEnqueuedAtMs,
     ...(lease
       ? {
           lease: {
@@ -1151,8 +1146,8 @@ function threadWorkState(conversation: ThreadExecutionState): ThreadWorkState {
           },
         }
       : undefined),
-    messages: pendingMessages(conversation),
-    needsRun: hasRunnableWork(conversation),
+    messages: pendingMessages(thread),
+    needsRun: hasRunnableWork(thread),
     runningInboundMessageIds: isLeaseActive(lease, now())
       ? [...(lease?.attemptInboundMessageIds ?? [])]
       : [],
@@ -1195,10 +1190,10 @@ export async function withSavedInboundMessageIds<T>(
 
 async function readCoreSavedIds(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   return storedIdListSchema
-    .parse(await state.get(compat__coreSavedKey(conversationId)))
+    .parse(await state.get(compat__coreSavedKey(threadId)))
     .filter((id): id is string => typeof id === "string");
 }
 
@@ -1206,36 +1201,34 @@ export async function getThreadWorkState(args: {
   conversationId: string;
   state: StateAdapter;
 }): Promise<ThreadWorkState | undefined> {
-  const conversation = await getThread(args);
-  return conversation ? threadWorkState(conversation) : undefined;
+  const thread = await getThread(args);
+  return thread ? threadWorkState(thread) : undefined;
 }
 
 export async function getThreadWorkStates(
   app: Pick<AppContext, "config" | "state">,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ThreadWorkState>> {
   const state = await getConnectedState(app.state);
-  const values = await getStateValues(state, conversationIds.map(threadKey));
+  const values = await getStateValues(state, threadIds.map(threadKey));
   const workStates = new Map<string, ThreadWorkState>();
-  for (const [index, conversationId] of conversationIds.entries()) {
-    const conversation = threadFromValue(conversationId, values[index]);
-    if (conversation) {
-      workStates.set(conversationId, threadWorkState(conversation));
+  for (const [index, conversationId] of threadIds.entries()) {
+    const thread = threadFromValue(conversationId, values[index]);
+    if (thread) {
+      workStates.set(conversationId, threadWorkState(thread));
     }
   }
   return workStates;
 }
 
 export function countPendingThreadMessages(
-  conversation: ThreadExecutionState,
+  thread: ThreadExecutionState,
 ): number {
-  return pendingMessages(conversation).length;
+  return pendingMessages(thread).length;
 }
 
-export function hasRunnableThreadWork(
-  conversation: ThreadExecutionState,
-): boolean {
-  return hasRunnableWork(conversation);
+export function hasRunnableThreadWork(thread: ThreadExecutionState): boolean {
+  return hasRunnableWork(thread);
 }
 
 export type InboundMessageClaim = Pick<
@@ -1408,7 +1401,7 @@ async function appendNewInboundMessage(
 }
 
 export type BeforeWorkStops = (
-  conversationId: string,
+  threadId: string,
   inboundMessageIds: readonly string[],
 ) => Promise<void>;
 
@@ -1679,11 +1672,11 @@ export async function withIdleThread<T>(
   });
 }
 
-export function isHeldByRun(conversation: ThreadExecutionState): boolean {
+export function isHeldByRun(thread: ThreadExecutionState): boolean {
   return (
-    conversation.execution.lease !== undefined ||
-    conversation.execution.status === "running" ||
-    conversation.execution.status === "paused"
+    thread.execution.lease !== undefined ||
+    thread.execution.status === "running" ||
+    thread.execution.status === "paused"
   );
 }
 
@@ -2003,18 +1996,18 @@ export async function ackMessages(args: {
 
 async function readThreadStop(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadStop | undefined> {
-  return normalizeStop(await state.get(threadStopKey(conversationId)));
+  return normalizeStop(await state.get(threadStopKey(threadId)));
 }
 
 async function fenceThreadMutation(
   state: StateAdapter,
   lock: Lock,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   if (!(await state.extendLock(lock, THREAD_MUTATION_LOCK_TTL_MS))) {
-    throw new ThreadMutationFencedError(conversationId);
+    throw new ThreadMutationFencedError(threadId);
   }
 }
 
@@ -2762,12 +2755,12 @@ export async function deleteThreadState(args: {
     await state.delete(threadStopKey(args.conversationId));
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+      indexKey: THREAD_ACTIVE_INDEX_KEY,
       conversationId: args.conversationId,
     });
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+      indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
       conversationId: args.conversationId,
     });
   });
@@ -2796,7 +2789,7 @@ export async function pruneActiveThread(args: {
     }
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+      indexKey: THREAD_ACTIVE_INDEX_KEY,
       conversationId: args.conversationId,
     });
   });
@@ -2810,7 +2803,7 @@ export async function listActiveThreadIds(args: {
   const state = await getConnectedState(args.state);
   const index = await getThreadIndexStore(state);
   const entries = await index.list({
-    indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+    indexKey: THREAD_ACTIVE_INDEX_KEY,
     limit: args.limit,
     order: "asc",
     scoreMax: args.staleBeforeMs,
@@ -2826,7 +2819,7 @@ export async function listThreadsByActivity(args: {
   const state = await getConnectedState(args.state);
   const index = await getThreadIndexStore(state);
   const entries = await index.list({
-    indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+    indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
     limit: args.limit ?? THREAD_ACTIVITY_INDEX_MAX_LENGTH,
     offset: args.offset,
     order: "desc",
@@ -2844,18 +2837,18 @@ export async function listThreadsByActivity(args: {
       return { conversation: undefined, entry, invalid: true };
     }
   });
-  const conversations: ThreadExecutionState[] = [];
+  const threads: ThreadExecutionState[] = [];
   for (const read of reads) {
     if (read.conversation) {
-      conversations.push(read.conversation);
+      threads.push(read.conversation);
     } else if ("invalid" in read) {
       // oxlint-disable-next-line no-await-in-loop -- Each removal takes the shared index lock.
       await removeIndexEntry({
         state,
-        indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+        indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
         conversationId: read.entry.conversationId,
       });
     }
   }
-  return conversations;
+  return threads;
 }
