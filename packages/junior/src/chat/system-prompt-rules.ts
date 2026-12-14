@@ -459,7 +459,7 @@ function buildCommunicationSections(
   attributes?: SectionAttributes,
 ): string[] {
   // Narration and delivery rules are for a person who reads the run.
-  const conversationSections =
+  const threadSections =
     mode === "conversation" || mode === "lead"
       ? [
           renderRuleSection(
@@ -480,7 +480,7 @@ function buildCommunicationSections(
         ]
       : [];
   return [
-    ...conversationSections,
+    ...threadSections,
     renderRuleSection(
       "failure-reporting",
       mode === "automation_run"

@@ -103,7 +103,7 @@ interface SlackInboxTurnRuntime {
 export interface CreateSlackThreadWorkerOptions {
   getSlackAdapter: () => SlackAdapter;
   runNextPausedTurn: (
-    conversationId: string,
+    threadId: string,
     options: {
       checkIn: () => Promise<boolean>;
       drainSteeringMessages: (

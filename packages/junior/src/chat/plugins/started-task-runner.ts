@@ -67,9 +67,9 @@ function startedTaskContext(
     db: app.sql.db(),
     events: createPluginEventPublisher(plugin, options.events),
     inboxItems: {
-      forThread: (conversationId) =>
+      forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId,
+          conversationId: threadId,
           plugin: pluginName,
           show: options.showInboxItem ?? (async () => {}),
         }),

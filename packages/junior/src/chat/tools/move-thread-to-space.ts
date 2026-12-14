@@ -108,16 +108,16 @@ export function createMoveThreadToSpaceTool(
           "This person has no linked User, so they cannot move a conversation. No change to the call can fix this.",
         );
       }
-      const conversationId = input.conversation_id ?? context.conversationId;
+      const threadId = input.conversation_id ?? context.conversationId;
       try {
         const spaceId = targetSpaceId(input.space, context.spaceId);
         const result = await setThreadSpaceForViewer(
           context.app,
           user,
-          conversationId,
+          threadId,
           { spaceId },
         );
-        return { conversation_id: conversationId, space: result.space };
+        return { conversation_id: threadId, space: result.space };
       } catch (error) {
         // The move's checks speak to the person: a 404, a missing
         // membership, or a conversation that cannot move.

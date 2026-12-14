@@ -117,19 +117,20 @@ export async function cancelSignInWait(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   state?: StateAdapter,
 ): Promise<void> {
   const turnId =
-    (await getAuthPausedThreadTurnId(app, conversationId)) ??
+    (await getAuthPausedThreadTurnId(app, threadId)) ??
     coerceThreadState(
-      await getPersistedThreadState(
-        { state: state ?? app.state },
-        conversationId,
-      ),
+      await getPersistedThreadState({ state: state ?? app.state }, threadId),
     ).processing.pendingAuth?.sessionId;
   if (turnId) {
-    await cancelSignInPausedTurn(app, { conversationId, state, turnId });
+    await cancelSignInPausedTurn(app, {
+      conversationId: threadId,
+      state,
+      turnId,
+    });
   }
 }
 
@@ -165,24 +166,24 @@ export async function cancelSignInPausedTurn(
     turnId: args.turnId,
   });
   if (!claimed) return;
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(
       { state: args.state ?? app.state },
       args.conversationId,
     ),
   );
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
   });
   await completeCancelledThreadTurn(app, {
     // No worker holds this Turn's input.
     acknowledge: async () => {},
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
     state: args.state,
     turnId: args.turnId,
     // A stranded Turn can lack its Message; the stop still ends the Turn.
-    userMessageId: getTurnUserMessage(conversation, args.turnId)?.id,
+    userMessageId: getTurnUserMessage(thread, args.turnId)?.id,
   });
 }

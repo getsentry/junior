@@ -845,15 +845,10 @@ function getPrettyConsoleSummaryTokens(
   }
 
   if (shouldShowPrettyCorrelation(eventName)) {
-    const conversationId = toOptionalString(
-      attributes["gen_ai.conversation.id"],
-    );
+    const threadId = toOptionalString(attributes["gen_ai.conversation.id"]);
     const messageId = toOptionalString(attributes["messaging.message.id"]);
-    if (conversationId) {
-      pushPrettyConsoleToken(
-        tokens,
-        `conv=${abbreviateConsoleId(conversationId)}`,
-      );
+    if (threadId) {
+      pushPrettyConsoleToken(tokens, `conv=${abbreviateConsoleId(threadId)}`);
     }
     if (messageId) {
       pushPrettyConsoleToken(tokens, `msg=${abbreviateConsoleId(messageId)}`);

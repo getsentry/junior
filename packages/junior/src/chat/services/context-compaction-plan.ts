@@ -75,7 +75,7 @@ export type CompactionSource = "summary" | "swap";
  */
 export type CompactionWrite = (
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
   plan: CompactionPlan,
   source: CompactionSource,
 ) => Promise<CompactContextResult>;

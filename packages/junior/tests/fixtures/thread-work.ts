@@ -38,7 +38,7 @@ import type {
   ThreadWorkQueue,
 } from "@/chat/task-execution/queue";
 import {
-  CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+  THREAD_BY_ACTIVITY_INDEX_KEY,
   THREAD_WORK_LEASE_TTL_MS,
   type InboundMessage,
 } from "@/chat/task-execution/store";
@@ -293,7 +293,7 @@ export function threadQueueMessage(
 /** Delay the global work index lock once so retry behavior is observable. */
 export function delayIndexLockOnce(state: StateAdapter): StateAdapter {
   let blocked = false;
-  const indexLockKey = `${CONVERSATION_BY_ACTIVITY_INDEX_KEY}:lock`;
+  const indexLockKey = `${THREAD_BY_ACTIVITY_INDEX_KEY}:lock`;
   return new Proxy(state, {
     get(target, prop) {
       if (prop === "acquireLock") {

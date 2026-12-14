@@ -339,7 +339,7 @@ function returnCurve(
     "conversationGapsMs" | "globalGapsMs" | "priorGapsMs"
   >,
 ) {
-  const conversation = histogramOf(input.conversationGapsMs);
+  const thread = histogramOf(input.conversationGapsMs);
   const segments = [histogramOf(input.globalGapsMs)];
   for (const gapsMs of input.priorGapsMs ?? []) {
     if (!segmentNeedsParent(segments.at(-1)!.total)) break;
@@ -348,7 +348,7 @@ function returnCurve(
   const segmentGaps = segments.reduce((sum, list) => sum + list.total, 0);
   // Each thin list leans on the blend of the lists after it.
   const histogram = blendHistograms(
-    conversation,
+    thread,
     segments.reduceRight((prior, own) =>
       blendHistograms(own, prior, BLEND_PSEUDOCOUNT),
     ),
@@ -356,7 +356,7 @@ function returnCurve(
   );
   return {
     histogram,
-    conversationGaps: conversation.total,
+    conversationGaps: thread.total,
     segmentGaps,
     parentPrior: segmentGaps > segments[0]!.total,
   };

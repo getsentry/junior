@@ -84,12 +84,12 @@ function slackEventLogContext(
 ): LogContext {
   const channelId = event?.channel?.trim() || undefined;
   const threadTs = event?.thread_ts?.trim() || event?.ts?.trim() || undefined;
-  const conversationId =
+  const threadId =
     channelId && threadTs ? `slack:${channelId}:${threadTs}` : undefined;
   return {
     platform: "slack",
-    conversationId,
-    messageConversationId: conversationId,
+    conversationId: threadId,
+    messageConversationId: threadId,
     destinationName: channelId,
     userId: event?.user?.trim() || undefined,
   };
@@ -283,7 +283,7 @@ async function routeParsedMessage(
     args.installation,
     args.allowedBotUserIds,
   );
-  const conversationId = await resolveThreadIdForSlackThread(app, {
+  const threadId = await resolveThreadIdForSlackThread(app, {
     canonicalSlackThreadId,
     ...(route === "mention" && !stopDecision
       ? { claimAtMs: args.receivedAtMs }
@@ -295,7 +295,7 @@ async function routeParsedMessage(
   if (stopDecision) {
     const { inbound } = await buildSlackInput(app, {
       adapter: args.adapter,
-      conversationId,
+      conversationId: threadId,
       installation: args.installation,
       message,
       receivedAtMs: args.receivedAtMs,
@@ -305,7 +305,7 @@ async function routeParsedMessage(
     await handleSlackStop(app, {
       adapter: args.adapter,
       canonicalSlackThreadId,
-      conversationId,
+      conversationId: threadId,
       conversationStore: args.conversationStore,
       queue: args.queue,
       request: inbound,
@@ -321,11 +321,8 @@ async function routeParsedMessage(
   }
 
   // A mention in the thread attaches a detached Conversation again.
-  if (
-    route === "mention" &&
-    (await resumeThreadDelivery(app, conversationId))
-  ) {
-    await pushThreadInboxItemsNow(app, conversationId);
+  if (route === "mention" && (await resumeThreadDelivery(app, threadId))) {
+    await pushThreadInboxItemsNow(app, threadId);
   }
 
   // Keep non-mention thread messages as Conversation history without waking a
@@ -333,7 +330,7 @@ async function routeParsedMessage(
   // Write to the Conversation that owns the thread, which mention Turns read.
   if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
     await saveSkippedSlackMessage(app, {
-      conversationId,
+      conversationId: threadId,
       message,
       skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,
     });
@@ -345,7 +342,7 @@ async function routeParsedMessage(
       adapter: args.adapter,
       installation: args.installation,
       message,
-      conversationId,
+      conversationId: threadId,
       conversationStore: args.conversationStore,
       queue: args.queue,
       receivedAtMs: args.receivedAtMs,
@@ -363,7 +360,7 @@ async function routeParsedMessage(
       ...(route === "subscribed"
         ? { canAnswer: () => Promise.resolve(trusted) }
         : undefined),
-      conversationId,
+      conversationId: threadId,
       delivery: {
         queue: args.queue,
         show: createInboxItemShow(app, () => args.adapter),
@@ -514,7 +511,7 @@ async function handleSlackEvent(args: {
             `slack:ingress:slack:${channelId}:${threadTs}`,
             async () => {
               const canonicalSlackThreadId = `slack:${channelId}:${threadTs}`;
-              const conversationId = await resolveThreadIdForSlackThread(
+              const threadId = await resolveThreadIdForSlackThread(
                 args.services.app,
                 {
                   canonicalSlackThreadId,
@@ -525,13 +522,13 @@ async function handleSlackEvent(args: {
               await handleSlackStop(args.services.app, {
                 adapter,
                 canonicalSlackThreadId,
-                conversationId,
+                conversationId: threadId,
                 conversationStore: args.services.conversationStore,
                 queue: args.services.queue,
                 request: event.event_ts
                   ? slackStopButtonRequest({
                       channelId,
-                      conversationId,
+                      conversationId: threadId,
                       eventTs: event.event_ts,
                       installation,
                     })

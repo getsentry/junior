@@ -19,7 +19,7 @@ import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support
 export function createPluginWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
-  conversationId: string,
+  threadId: string,
   creator?: WatchCreator,
 ): PluginEventToolContext {
   const pluginName = plugin.manifest.name;
@@ -65,7 +65,7 @@ export function createPluginWatches(
         );
       }
       const subscription = await createWatch(app, {
-        conversationId,
+        conversationId: threadId,
         // Plugin code wrote the intent, so it clears only `unrequested`.
         creator: creator ? { ...creator, plugin: pluginName } : undefined,
         events: input.events,
@@ -85,7 +85,7 @@ export function createPluginWatches(
       // Quiet Events never wake the Conversation, so the agent does not
       // count on them. It can still watch them with watchEvents.
       return {
-        events: (await receivesQuietEvents(app, conversationId))
+        events: (await receivesQuietEvents(app, threadId))
           ? turnEvents(subscription)
           : subscription.events,
         id: subscription.id,
@@ -101,13 +101,13 @@ export function createPluginWatches(
 export function createPluginThreadWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
-  conversationId: string,
+  threadId: string,
 ): PluginThreadWatches {
   return {
-    ...createPluginWatches(app, plugin, conversationId),
+    ...createPluginWatches(app, plugin, threadId),
     async watching({ eventType, identifier }) {
       const normalized = normalizeEventIdentifier(plugin.events, identifier);
-      const watches = await listWatches(app, { conversationId });
+      const watches = await listWatches(app, { conversationId: threadId });
       return watches.some(
         (watch) =>
           watch.namespace === plugin.manifest.name &&

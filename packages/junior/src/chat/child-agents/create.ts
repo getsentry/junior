@@ -54,11 +54,11 @@ type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
  */
 async function assertCanGiveChildWork(
   app: Pick<AppContext, "sql">,
-  parentConversationId: string,
+  parentThreadId: string,
 ): Promise<void> {
   if (
-    (await readAgentConfig(app, parentConversationId)) !== undefined &&
-    (await getThreadStoppedAtMs(app, parentConversationId)) !== undefined
+    (await readAgentConfig(app, parentThreadId)) !== undefined &&
+    (await getThreadStoppedAtMs(app, parentThreadId)) !== undefined
   ) {
     throw new AgentStoppedError();
   }
@@ -74,10 +74,10 @@ async function assertCanGiveChildWork(
  */
 function assertChildAgentCapacity(
   active: readonly string[],
-  childConversationId: string,
+  childThreadId: string,
 ): void {
   if (
-    active.includes(childConversationId) ||
+    active.includes(childThreadId) ||
     active.length < MAX_ACTIVE_CHILD_AGENTS
   ) {
     return;
@@ -94,7 +94,7 @@ function assertChildAgentCapacity(
 async function createChildAgentThread(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   input: SpawnInput,
-  childConversationId: string,
+  childThreadId: string,
   nowMs: number,
 ): Promise<void> {
   await assertCanGiveChildWork(app, input.parentConversationId);
@@ -109,10 +109,10 @@ async function createChildAgentThread(
   }
   assertChildAgentCapacity(
     await listOpenChildAgents(app, input.parentConversationId),
-    childConversationId,
+    childThreadId,
   );
   await app.stores.conversations.createChild({
-    childConversationId,
+    childConversationId: childThreadId,
     kind: input.kind,
     parentConversationId: input.parentConversationId,
     nowMs,
@@ -122,7 +122,7 @@ async function createChildAgentThread(
   });
   if (input.agentName) {
     await app.sql.db().insert(juniorAgentBindings).values({
-      childConversationId,
+      childConversationId: childThreadId,
       name: input.agentName,
       parentConversationId: input.parentConversationId,
     });
@@ -244,15 +244,18 @@ async function isStoppedInTurn(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   turnId: string,
   state: StateAdapter,
 ): Promise<boolean> {
   // A stop request on the current run stops it even after a person resumed
   // the Conversation.
-  const runId = (await getThreadWorkState({ conversationId, state }))?.execution
-    .runId;
-  if (runId && (await hasThreadStop({ conversationId, runId, state }))) {
+  const runId = (await getThreadWorkState({ conversationId: threadId, state }))
+    ?.execution.runId;
+  if (
+    runId &&
+    (await hasThreadStop({ conversationId: threadId, runId, state }))
+  ) {
     return true;
   }
   // A stop of a core Turn writes no run stop request. It cancels the Turn.
@@ -263,11 +266,11 @@ async function isStoppedInTurn(
   ) {
     return true;
   }
-  const stoppedAtMs = await getThreadStoppedAtMs(app, conversationId);
+  const stoppedAtMs = await getThreadStoppedAtMs(app, threadId);
   if (stoppedAtMs === undefined) {
     return false;
   }
-  const start = await loadTurnStart(app, conversationId, turnId);
+  const start = await loadTurnStart(app, threadId, turnId);
   return start === undefined || stoppedAtMs >= start.startedAtMs;
 }
 
@@ -318,7 +321,7 @@ export async function spawnChildAgent(
 ): Promise<{ childConversationId: string }> {
   const { parentTurnId, ...spawnInput } = rawInput;
   const input = spawnChildAgentInputSchema.parse(spawnInput);
-  const childConversationId = getSpawnedChildThreadId(
+  const childThreadId = getSpawnedChildThreadId(
     input.parentConversationId,
     input.idempotencyKey,
   );
@@ -326,14 +329,14 @@ export async function spawnChildAgent(
     app,
     {
       ...input,
-      childConversationId,
+      childConversationId: childThreadId,
       nowMs,
       text: input.input,
     },
     options,
     async () => {
       const child = await app.stores.conversations.get({
-        conversationId: childConversationId,
+        conversationId: childThreadId,
       });
       if (child) {
         await assertSameSpawn(app, input, child);
@@ -351,7 +354,7 @@ export async function spawnChildAgent(
       ) {
         throw new AgentStoppedError();
       }
-      await createChildAgentThread(app, input, childConversationId, nowMs);
+      await createChildAgentThread(app, input, childThreadId, nowMs);
       await app.sql
         .db()
         .update(juniorThreads)
@@ -359,10 +362,10 @@ export async function spawnChildAgent(
           agentConfig: spawnAgentConfig(input),
           detailVersion: nextDetailVersion,
         })
-        .where(eq(juniorThreads.conversationId, childConversationId));
+        .where(eq(juniorThreads.conversationId, childThreadId));
       if (input.fork) {
         await commitForkHistory(app, {
-          childConversationId,
+          childConversationId: childThreadId,
           parentConversationId: input.parentConversationId,
           parentToolCallId: input.parentToolCallId,
         });
@@ -370,7 +373,7 @@ export async function spawnChildAgent(
       return { delivery: "new_child", value: undefined };
     },
   );
-  return { childConversationId };
+  return { childConversationId: childThreadId };
 }
 
 /**

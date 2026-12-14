@@ -95,7 +95,7 @@ type RecalledMemory = z.output<typeof recalledMemorySchema>;
  */
 function inHistoryCheck(
   history: PromptHistory,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): (memory: MemoryRecord) => boolean {
   const injected = new Map<string, string>();
   for (const context of history.contexts) {
@@ -113,8 +113,8 @@ function inHistoryCheck(
   return (memory) =>
     injected.get(memory.id) ===
       trimContent(memory.content, MAX_MEMORY_LINE_CHARS) ||
-    (conversationId !== undefined &&
-      memory.conversationId === conversationId &&
+    (threadId !== undefined &&
+      memory.conversationId === threadId &&
       memory.createdAtMs > (history.startedAtMs ?? -Infinity));
 }
 

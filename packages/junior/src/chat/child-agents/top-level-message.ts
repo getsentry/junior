@@ -48,10 +48,10 @@ async function requireTopLevelAgentAccess(
   if (args.to === args.senderConversationId) {
     throw new AgentMessageTargetError(`"${args.to}" is this conversation`);
   }
-  const conversationStore = app.stores.conversations;
+  const threadStore = app.stores.conversations;
   const [senderConversation, target] = await Promise.all([
-    conversationStore.get({ conversationId: args.senderConversationId }),
-    conversationStore.get({ conversationId: args.to }),
+    threadStore.get({ conversationId: args.senderConversationId }),
+    threadStore.get({ conversationId: args.to }),
   ]);
   if (senderConversation?.parentConversationId) {
     throw new AgentMessageTargetError(

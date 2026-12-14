@@ -285,7 +285,7 @@ async function writeAttachmentObjectOnce(args: {
 
 async function isThreadPurged(
   db: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const [row] = await db
     .db()
@@ -293,22 +293,22 @@ async function isThreadPurged(
       transcriptPurgedAt: juniorThreads.transcriptPurgedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row?.transcriptPurgedAt != null;
 }
 
-function purgedThreadError(conversationId: string): Error {
+function purgedThreadError(threadId: string): Error {
   return new Error(
-    `Cannot store attachment for purged conversation ${conversationId}`,
+    `Cannot store attachment for purged conversation ${threadId}`,
   );
 }
 
 async function assertThreadNotPurged(
   db: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  if (await isThreadPurged(db, conversationId)) {
-    throw purgedThreadError(conversationId);
+  if (await isThreadPurged(db, threadId)) {
+    throw purgedThreadError(threadId);
   }
 }
 
@@ -817,18 +817,18 @@ export async function storeAttachments(args: {
 /** Mark attachments unavailable when their conversation content is purged. */
 export async function requestAttachmentDeletion(
   db: JuniorSqlDatabase,
-  conversationIds: string[],
+  threadIds: string[],
   nowMs: number,
 ): Promise<void> {
-  if (conversationIds.length === 0) return;
+  if (threadIds.length === 0) return;
   await db
     .db()
-    .with(threadDetailTouch(db.db(), conversationIds))
+    .with(threadDetailTouch(db.db(), threadIds))
     .update(juniorAttachments)
     .set({ deleteRequestedAt: new Date(nowMs) })
     .where(
       and(
-        inArray(juniorAttachments.conversationId, conversationIds),
+        inArray(juniorAttachments.conversationId, threadIds),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );

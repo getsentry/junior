@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BACKGROUND_COMPACTION_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
-  DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
+  DEFAULT_THREAD_WORK_QUEUE_TOPIC,
   PLUGIN_TASK_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -134,7 +134,7 @@ describe("juniorNitro plugin modules", () => {
       experimentalTriggers: [
         {
           type: "queue/v2beta",
-          topic: DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
+          topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
         },
       ],
     });
@@ -245,7 +245,7 @@ describe("juniorNitro plugin modules", () => {
               experimentalTriggers: [
                 {
                   type: "queue/v2beta",
-                  topic: DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
+                  topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
                 },
               ],
             },
@@ -291,7 +291,7 @@ describe("juniorNitro plugin modules", () => {
       experimentalTriggers: [
         {
           type: "queue/v2beta",
-          topic: DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
+          topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
         },
       ],
     });
@@ -385,7 +385,7 @@ describe("juniorNitro plugin modules", () => {
     ).toEqual([
       {
         type: "queue/v2beta",
-        topic: DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
+        topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
       },
     ]);
     expect(

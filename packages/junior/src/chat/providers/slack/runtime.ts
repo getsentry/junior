@@ -410,7 +410,7 @@ export function createSlackTurnRuntime<
     return true;
   };
 
-  const failConversationTurn = async (args: {
+  const failThreadTurn = async (args: {
     conversationId: string;
     eventId: string;
     failureCode: FailThreadTurnInput["failureCode"];
@@ -519,8 +519,8 @@ export function createSlackTurnRuntime<
   const decideSteeringMessage = async (
     slackThread: SlackThread,
     candidate: SteeringCandidateMessage,
-    conversationContext: string | undefined,
-    conversationId: string,
+    threadContext: string | undefined,
+    threadId: string,
   ): Promise<{
     context: TurnContext;
     decision: SubscribedReplyDecision;
@@ -528,7 +528,7 @@ export function createSlackTurnRuntime<
   }> => {
     const { message } = candidate;
     const context: TurnContext = {
-      conversationId,
+      conversationId: threadId,
       slackThreadId: getSlackThreadId(slackThread, message),
       actorId: message.author.userId,
       channelId: getChannelId(slackThread, message),
@@ -550,7 +550,7 @@ export function createSlackTurnRuntime<
     const decision = await deps.decideSubscribedReply({
       rawText: text.rawText,
       text: text.userText,
-      conversationContext,
+      conversationContext: threadContext,
       hasAttachments: content.hasAttachments,
       isExplicitMention: true,
       context,
@@ -882,7 +882,7 @@ export function createSlackTurnRuntime<
         }
         let lifecycleError: unknown;
         try {
-          await failConversationTurn({
+          await failThreadTurn({
             conversationId,
             eventId,
             failureCode,
@@ -1271,7 +1271,7 @@ export function createSlackTurnRuntime<
         }
         let lifecycleError: unknown;
         try {
-          await failConversationTurn({
+          await failThreadTurn({
             conversationId,
             eventId,
             failureCode,

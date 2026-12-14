@@ -35,16 +35,16 @@ export async function postAutomatedTurnLimitNotice(
   },
 ): Promise<void> {
   try {
-    const conversation = await app.stores.conversations.get({
+    const thread = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
     // A child's Location is only a copy of its root's.
-    const location = conversation?.parentConversationId
+    const location = thread?.parentConversationId
       ? undefined
-      : conversation?.location;
+      : thread?.location;
     if (
       location?.provider !== "slack" ||
-      conversation?.deliveryPausedAtMs !== undefined
+      thread?.deliveryPausedAtMs !== undefined
     ) {
       return;
     }

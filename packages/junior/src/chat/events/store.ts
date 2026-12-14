@@ -106,8 +106,8 @@ function resourceIndexKey(namespace: string, identifier: string): string {
   return `${WATCH_KEY_PREFIX}:resource:${digest(`${namespace}\0${identifier}`)}`;
 }
 
-function threadIndexKey(conversationId: string): string {
-  return `${WATCH_KEY_PREFIX}:conversation:${digest(conversationId)}`;
+function threadIndexKey(threadId: string): string {
+  return `${WATCH_KEY_PREFIX}:conversation:${digest(threadId)}`;
 }
 
 function indexLockKey(key: string): string {

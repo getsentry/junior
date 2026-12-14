@@ -7,10 +7,10 @@ import type { AppContext } from "@/app/context-types";
 
 function detachNoticeText(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
   actorName: string,
 ): string {
-  const url = getDashboardThreadLink(app, conversationId);
+  const url = getDashboardThreadLink(app, threadId);
   const dashboard = url
     ? formatSlackLink(url, "the dashboard")
     : "the dashboard";

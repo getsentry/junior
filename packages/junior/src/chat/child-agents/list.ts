@@ -44,7 +44,7 @@ const CHILD_AGENT_LIST_LIMIT = 200;
  */
 export async function listChildAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  parentConversationId: string,
+  parentThreadId: string,
 ): Promise<ChildAgent[]> {
   const db = app.sql.db();
   const rows = await db
@@ -70,7 +70,7 @@ export async function listChildAgents(
     )
     .where(
       and(
-        eq(juniorThreads.parentConversationId, parentConversationId),
+        eq(juniorThreads.parentConversationId, parentThreadId),
         isNotNull(juniorThreads.agentConfig),
       ),
     )
@@ -87,8 +87,8 @@ export async function listChildAgents(
     getThreadWorkStates(app, ids),
     listActiveMailboxTurnIds(app, ids),
   ]);
-  const pendingInput = (conversationId: string) =>
-    workStates.get(conversationId)?.execution.pendingMessages ?? [];
+  const pendingInput = (threadId: string) =>
+    workStates.get(threadId)?.execution.pendingMessages ?? [];
   const dropFacts = await readChildInputDropFacts(
     app,
     rows.flatMap((row) =>
@@ -135,9 +135,9 @@ export async function listChildAgents(
 /** List the ids of the child agents of one parent that have open work. */
 export async function listOpenChildAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  parentConversationId: string,
+  parentThreadId: string,
 ): Promise<string[]> {
-  return (await listChildAgents(app, parentConversationId))
+  return (await listChildAgents(app, parentThreadId))
     .filter((child) => child.running)
     .map((child) => child.childConversationId);
 }
@@ -197,13 +197,12 @@ async function listAnsweredLoopChildren(
  */
 export async function listUnreportedSiblingAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  parentConversationId: string,
-  childConversationId: string,
+  parentThreadId: string,
+  childThreadId: string,
   parentMessages: readonly ChildMessage[],
 ): Promise<ChildAgent[]> {
-  const running = (await listChildAgents(app, parentConversationId)).filter(
-    (child) =>
-      child.childConversationId !== childConversationId && child.running,
+  const running = (await listChildAgents(app, parentThreadId)).filter(
+    (child) => child.childConversationId !== childThreadId && child.running,
   );
   const answered = new Set(
     await listAnsweredLoopChildren(app, running, parentMessages),
@@ -220,15 +219,15 @@ export async function listUnreportedSiblingAgents(
  */
 export async function listUnreportedCoreSiblingAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  parentConversationId: string,
-  childConversationId: string,
+  parentThreadId: string,
+  childThreadId: string,
 ): Promise<ChildAgent[]> {
   const [children, pending] = await Promise.all([
-    listChildAgents(app, parentConversationId),
-    listPendingThreadSenders(app, parentConversationId),
+    listChildAgents(app, parentThreadId),
+    listPendingThreadSenders(app, parentThreadId),
   ]);
   const unreported = await mapBounded(children, async (child) => {
-    if (child.childConversationId === childConversationId) {
+    if (child.childConversationId === childThreadId) {
       return false;
     }
     if (child.running) {
@@ -256,7 +255,7 @@ export type DescendantAgent = {
  */
 export async function listDescendantAgents(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<DescendantAgent[]> {
   const rows = await app.sql
     .db()
@@ -266,14 +265,14 @@ export async function listDescendantAgents(
     })
     .from(juniorThreads)
     .innerJoin(
-      threadSubtree([conversationId]),
+      threadSubtree([threadId]),
       eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
     )
     .leftJoin(
       juniorAgentBindings,
       eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
     )
-    .where(ne(juniorThreads.conversationId, conversationId))
+    .where(ne(juniorThreads.conversationId, threadId))
     .orderBy(juniorThreads.conversationId);
   return rows.map((row) => ({
     conversationId: row.conversationId,
@@ -328,7 +327,7 @@ export async function listAgentRelatives(
 
 async function readParentAgent(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<ParentAgent | undefined> {
   const [row] = await app.sql
     .db()
@@ -338,10 +337,10 @@ async function readParentAgent(
       updatedAt: juniorThreads.updatedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return (
     row && {
-      conversationId,
+      conversationId: threadId,
       status: row.status,
       updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
     }

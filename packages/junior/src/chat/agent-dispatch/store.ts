@@ -208,11 +208,9 @@ export function getDispatchInputMessageId(dispatchId: string): string {
  * Return the dispatch id of a dispatch Conversation, such as an Automation
  * run. Other Conversations have no dispatch.
  */
-export function getDispatchIdForThread(
-  conversationId: string,
-): string | undefined {
-  if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
-  return conversationId.slice(DISPATCH_ID_PREFIX.length) || undefined;
+export function getDispatchIdForThread(threadId: string): string | undefined {
+  if (!threadId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
+  return threadId.slice(DISPATCH_ID_PREFIX.length) || undefined;
 }
 
 /** Return the stable turn id used by every run of one dispatch. */

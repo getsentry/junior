@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import { findRelatedThreads } from "./find";
 
 /** The registration name of this core feature. */
-export const RELATED_CONVERSATIONS_REGISTRATION_NAME = "related-conversations";
+export const RELATED_THREADS_REGISTRATION_NAME = "related-conversations";
 
 /**
  * Core feature that adds open Conversations about the same work to a
@@ -15,7 +15,7 @@ export function relatedThreadsRegistration(
 ): PluginRegistration {
   return {
     manifest: {
-      name: RELATED_CONVERSATIONS_REGISTRATION_NAME,
+      name: RELATED_THREADS_REGISTRATION_NAME,
       displayName: "Related conversations",
       description: "Open conversations about the same work as a new request",
     },

@@ -15,12 +15,12 @@ import {
  * Render a parent's To-do for its child: "self" is the child, and
  * "parent" is the parent's own agent.
  */
-function parentTodo(todo: Todo, conversationId: string) {
+function parentTodo(todo: Todo, threadId: string) {
   const { assignee } = todo;
   if (assignee.kind === "self") {
     return outputTodo(todo, "parent");
   }
-  if (assignee.kind === "agent" && assignee.conversationId === conversationId) {
+  if (assignee.kind === "agent" && assignee.conversationId === threadId) {
     return outputTodo(todo, SELF_TODO_ASSIGNEE);
   }
   return outputTodo(todo, renderTodoAssignee(assignee));

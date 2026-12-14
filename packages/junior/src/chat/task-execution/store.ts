@@ -23,8 +23,8 @@ import * as workState from "./state";
 
 export type { BeforeWorkStops, RenderInboundText } from "./state";
 export {
-  CONVERSATION_ACTIVE_INDEX_KEY,
-  CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+  THREAD_ACTIVE_INDEX_KEY,
+  THREAD_BY_ACTIVITY_INDEX_KEY,
   THREAD_WORK_CHECK_IN_INTERVAL_MS,
   THREAD_WORK_LEASE_TTL_MS,
   THREAD_WORK_MAX_DELIVERY_ATTEMPTS,
@@ -101,10 +101,10 @@ function duplicateInboundNudgeIdempotencyKey(
 }
 
 function hasRecentEnqueueMarker(
-  conversation: ThreadExecutionState,
+  thread: ThreadExecutionState,
   nowMs: number,
 ): boolean {
-  const lastEnqueuedAtMs = conversation.execution.lastEnqueuedAtMs;
+  const lastEnqueuedAtMs = thread.execution.lastEnqueuedAtMs;
   return (
     typeof lastEnqueuedAtMs === "number" &&
     lastEnqueuedAtMs + THREAD_WORK_STALE_ENQUEUE_MS > nowMs
@@ -123,31 +123,31 @@ async function recordExecutionMetadata(
     state: StateAdapter;
   },
 ): Promise<void> {
-  const conversation = await workState.getThread({
+  const thread = await workState.getThread({
     conversationId: args.conversationId,
     state: args.state,
   });
-  if (!conversation) {
+  if (!thread) {
     return;
   }
   await metadataStore(app, args).recordExecution({
-    channelName: conversation.channelName,
-    conversationId: conversation.conversationId,
-    createdAtMs: conversation.createdAtMs,
-    destination: conversation.destination,
+    channelName: thread.channelName,
+    conversationId: thread.conversationId,
+    createdAtMs: thread.createdAtMs,
+    destination: thread.destination,
     execution: {
-      lastCheckpointAtMs: conversation.execution.lastCheckpointAtMs,
-      lastEnqueuedAtMs: conversation.execution.lastEnqueuedAtMs,
-      runId: conversation.execution.runId,
-      status: conversation.execution.status,
-      updatedAtMs: conversation.execution.updatedAtMs,
+      lastCheckpointAtMs: thread.execution.lastCheckpointAtMs,
+      lastEnqueuedAtMs: thread.execution.lastEnqueuedAtMs,
+      runId: thread.execution.runId,
+      status: thread.execution.status,
+      updatedAtMs: thread.execution.updatedAtMs,
     },
-    lastActivityAtMs: conversation.lastActivityAtMs,
+    lastActivityAtMs: thread.lastActivityAtMs,
     metrics: null,
-    actor: conversation.actor,
-    source: conversation.source,
-    title: conversation.title,
-    updatedAtMs: conversation.updatedAtMs,
+    actor: thread.actor,
+    source: thread.source,
+    title: thread.title,
+    updatedAtMs: thread.updatedAtMs,
   });
 }
 
@@ -170,9 +170,9 @@ export async function getThreadWorkState(args: {
 /** Return the persisted work records of several Conversations in one read. */
 export async function getThreadWorkStates(
   app: Pick<AppContext, "config" | "state">,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ) {
-  return await workState.getThreadWorkStates(app, conversationIds);
+  return await workState.getThreadWorkStates(app, threadIds);
 }
 
 /** Count one failed conversation execution and persist its terminal retry state. */
@@ -214,24 +214,24 @@ export async function ensureThreadWake(
   },
 ): Promise<EnsureThreadWakeResult> {
   const nowMs = args.nowMs ?? now();
-  const conversation = await workState.getThread({
+  const thread = await workState.getThread({
     conversationId: args.conversationId,
     state: args.state,
   });
-  if (!conversation || !hasRunnableThreadWork(conversation)) {
+  if (!thread || !hasRunnableThreadWork(thread)) {
     return { status: "no_work" };
   }
   if (
     args.replaceExistingWake !== true &&
-    conversation.execution.lease &&
-    conversation.execution.lease.expiresAtMs > nowMs
+    thread.execution.lease &&
+    thread.execution.lease.expiresAtMs > nowMs
   ) {
     return { status: "lease_active" };
   }
   if (
     args.ignoreEnqueueMarker !== true &&
     args.replaceExistingWake !== true &&
-    hasRecentEnqueueMarker(conversation, nowMs)
+    hasRecentEnqueueMarker(thread, nowMs)
   ) {
     return { status: "already_enqueued" };
   }
@@ -327,14 +327,14 @@ async function enqueueAfterAppend(
   if (appendResult.status === "active") return appendResult;
   let idempotencyKey = args.message.inboundMessageId;
   if (appendResult.status === "duplicate") {
-    const conversation = await workState.getThread({
+    const thread = await workState.getThread({
       conversationId: args.message.conversationId,
       state: args.state,
     });
-    if (!conversation) {
+    if (!thread) {
       return appendResult;
     }
-    if (hasRecentEnqueueMarker(conversation, nowMs)) {
+    if (hasRecentEnqueueMarker(thread, nowMs)) {
       await recordExecutionMetadata(app, {
         conversationId: args.message.conversationId,
         conversationStore: args.conversationStore,
@@ -342,7 +342,7 @@ async function enqueueAfterAppend(
       });
       return appendResult;
     }
-    const duplicateStillPending = conversation.execution.pendingMessages.some(
+    const duplicateStillPending = thread.execution.pendingMessages.some(
       (message) => message.inboundMessageId === args.message.inboundMessageId,
     );
     if (!duplicateStillPending) {

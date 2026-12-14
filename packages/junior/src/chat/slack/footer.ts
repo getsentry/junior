@@ -38,18 +38,18 @@ export function buildSlackReplyFooter(
 ): SlackReplyFooter | undefined {
   const items: SlackReplyFooterItem[] = [];
 
-  const conversationId = args.conversationId?.trim();
-  if (conversationId) {
+  const threadId = args.conversationId?.trim();
+  if (threadId) {
     const idItem: SlackReplyFooterItem = {
       label: "ID",
-      value: conversationId,
+      value: threadId,
     };
-    const conversationUrl =
-      getPluginSlackFooterLink(app, conversationId)?.url ??
-      getDashboardThreadLink(app, conversationId) ??
-      buildSentryThreadUrl(app, conversationId);
-    if (conversationUrl) {
-      idItem.url = conversationUrl;
+    const threadUrl =
+      getPluginSlackFooterLink(app, threadId)?.url ??
+      getDashboardThreadLink(app, threadId) ??
+      buildSentryThreadUrl(app, threadId);
+    if (threadUrl) {
+      idItem.url = threadUrl;
     }
     items.push(idItem);
   }

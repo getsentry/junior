@@ -255,18 +255,18 @@ export async function executeAgentRun(
     throw new TypeError("Assistant reply generation requires a destination");
   }
   // A child reads the visibility of its root.
-  const conversation = await app.stores.conversations.get({
+  const thread = await app.stores.conversations.get({
     conversationId: run.conversationId,
   });
   // Spawning a child writes its row first. Only a root can run before its
   // row exists.
-  if (!conversation && run.parentConversationId) {
+  if (!thread && run.parentConversationId) {
     throw new Error(
       `Child Conversation ${run.conversationId} has no Conversation row`,
     );
   }
-  const visibility = conversation?.visibility;
-  const conversationPrivacy = resolveThreadPrivacy({
+  const visibility = thread?.visibility;
+  const threadPrivacy = resolveThreadPrivacy({
     visibility,
   });
   const actor = actorFromRun(run);
@@ -296,7 +296,7 @@ export async function executeAgentRun(
     assistantUserName: app.config.bot.name,
   };
   return withLogContext(runLogContext, () =>
-    runWithThreadPrivacy(conversationPrivacy, async () =>
+    runWithThreadPrivacy(threadPrivacy, async () =>
       reportFailedRun(
         await executeAgentRunInPrivacyContext(
           app,
@@ -307,10 +307,10 @@ export async function executeAgentRun(
             // `thread`.
             kind: run.dispatch?.declaresResult
               ? "automation"
-              : (conversation?.kind ?? "thread"),
-            hasParent: Boolean(conversation?.parentConversationId),
+              : (thread?.kind ?? "thread"),
+            hasParent: Boolean(thread?.parentConversationId),
           },
-          conversationPrivacy,
+          threadPrivacy,
           runLogContext,
           streamFn,
         ),
@@ -343,21 +343,21 @@ function reportFailedRun(
 async function executeAgentRunInPrivacyContext(
   app: AppContext,
   run: AgentRun,
-  storedConversation: {
+  storedThread: {
     kind: ThreadKind;
     hasParent: boolean;
   },
-  conversationPrivacy: ThreadPrivacy | undefined,
+  threadPrivacy: ThreadPrivacy | undefined,
   runLogContext: LogContext,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
   const bot = app.config.bot;
   const modelStream = streamFn ?? tracedModelStreamFor(app);
-  const conversationId = run.conversationId;
+  const threadId = run.conversationId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
-  const behavior = turnBehavior({ ...storedConversation, personInput });
+  const behavior = turnBehavior({ ...storedThread, personInput });
   const input = {
     actor: run.instruction.actor,
     messageText: run.instruction.text,
@@ -428,7 +428,7 @@ async function executeAgentRunInPrivacyContext(
 
   signal?.throwIfAborted();
 
-  assertRunConsistency(run, storedConversation);
+  assertRunConsistency(run, storedThread);
 
   const replyStartedAtMs = Date.now();
   const configuredTurnDeadlineAtMs = replyStartedAtMs + bot.turnTimeoutMs;
@@ -480,7 +480,7 @@ async function executeAgentRunInPrivacyContext(
     // this credential subject on later turns.
     if (credentialUserId) {
       await recordMcpProviderConnected(app, {
-        conversationId,
+        conversationId: threadId,
         provider,
         credentialSubjectId: credentialUserId,
       });
@@ -489,12 +489,12 @@ async function executeAgentRunInPrivacyContext(
   };
   // A worker can stall past its Lease and come back after another worker
   // took the Conversation. Check the Lease right before each side effect.
-  const requireConversationLease = async (
+  const requireThreadLease = async (
     action: "reply" | "save",
   ): Promise<void> => {
     if (durability.checkIn && !(await durability.checkIn())) {
       throw new TurnInputCommitLostError(
-        `Conversation Lease lost before ${action} for conversation=${conversationId} turn=${turnId}`,
+        `Conversation Lease lost before ${action} for conversation=${threadId} turn=${turnId}`,
       );
     }
   };
@@ -512,7 +512,7 @@ async function executeAgentRunInPrivacyContext(
 
     const forkPromptLocation = await loadForkPromptLocation(
       app.sql,
-      conversationId,
+      threadId,
       behavior.promptMode,
     );
 
@@ -547,8 +547,8 @@ async function executeAgentRunInPrivacyContext(
 
     // ── Turn checkpoint (resume cursor) ──────────────────────────────
     const [checkpoint, turnStart] = await Promise.all([
-      loadTurnCheckpoint(app, { conversationId, turnId }),
-      loadTurnStart(app, conversationId, turnId),
+      loadTurnCheckpoint(app, { conversationId: threadId, turnId }),
+      loadTurnStart(app, threadId, turnId),
     ]);
     const resumedFromSessionRecord = checkpoint.resumed;
     const currentSliceId = checkpoint.sliceId;
@@ -609,7 +609,7 @@ async function executeAgentRunInPrivacyContext(
       recordActiveMcpProviders,
       actor,
       runSource,
-      conversationId,
+      conversationId: threadId,
       turnId,
       checkpoint,
       startedAtMs: replyStartedAtMs,
@@ -626,7 +626,7 @@ async function executeAgentRunInPrivacyContext(
     }) => {
       try {
         await recordToolExecutionStarted(app, {
-          conversationId,
+          conversationId: threadId,
           // Main writes each start with no key.
           idempotencyKey: undefined,
           toolCallId: event.toolCallId,
@@ -643,10 +643,10 @@ async function executeAgentRunInPrivacyContext(
     const [configurationValues, space] = await Promise.all([
       resolveThreadConfiguration(app, {
         configuration: policy.configuration,
-        conversationId,
+        conversationId: threadId,
         locationConfiguration: policy.locationConfiguration,
       }),
-      readThreadSpace(app, conversationId),
+      readThreadSpace(app, threadId),
     ]);
 
     // Match the history source the agent will actually receive so crash retries
@@ -659,7 +659,7 @@ async function executeAgentRunInPrivacyContext(
     connectedMcpProviders = new Set(
       credentialUserId
         ? await loadConnectedMcpProviders(app, {
-            conversationId,
+            conversationId: threadId,
             credentialSubjectId: credentialUserId,
           })
         : [],
@@ -667,17 +667,14 @@ async function executeAgentRunInPrivacyContext(
 
     // A manual-only skill that `loadSkill` loaded earlier in this
     // Conversation stays loadable, and so do the skills that it references.
-    const conversationSkillNames = await loadThreadSkillNames(
-      app,
-      conversationId,
-    );
+    const threadSkillNames = await loadThreadSkillNames(app, threadId);
 
     // A new turn starts with its invoked skills loaded, and the last one
     // active. A resumed turn recovers the skill loaded last in this Turn,
     // never skill state from older turns.
     const invokedSkills = await loadInvokedSkills(app, {
       availableSkills,
-      conversationId,
+      conversationId: threadId,
       invokedSkillNames,
       resumed: resumedFromSessionRecord,
       skillSandbox,
@@ -797,14 +794,14 @@ async function executeAgentRunInPrivacyContext(
       availableSkills,
       configurationValues,
       connectedMcpProviders,
-      conversationPrivacy,
+      conversationPrivacy: threadPrivacy,
       spaceId: space?.id,
       durability,
       forkPromptLocation,
       authorization,
       generatedFiles,
       invokedSkillNames,
-      conversationSkillNames,
+      conversationSkillNames: threadSkillNames,
       onEvent: run.onEvent,
       onFatalToolError(error) {
         pendingPiHookError = error;
@@ -836,7 +833,7 @@ async function executeAgentRunInPrivacyContext(
     ) => {
       try {
         await recordAgentsInstructionsUpdated(app, {
-          conversationId,
+          conversationId: threadId,
           instructions,
           turnId,
         });
@@ -873,7 +870,7 @@ async function executeAgentRunInPrivacyContext(
       availableSkills,
       configurationValues,
       contextContentParts,
-      conversationPrivacy,
+      conversationPrivacy: threadPrivacy,
       space,
       existingSessionPiMessages: existingSessionRecord?.piMessages,
       existingTurnMessages: currentTurnMessages,
@@ -939,7 +936,7 @@ async function executeAgentRunInPrivacyContext(
       const compaction = await compactWithPreparedSummary(
         {
           app,
-          conversationId,
+          conversationId: threadId,
           modelId: activeModelId,
           contextWindowTokens: bot.contextWindowTokens,
           onCompactionStart: () =>
@@ -1018,8 +1015,8 @@ async function executeAgentRunInPrivacyContext(
       await requestBackgroundCompaction(app, {
         history: readAgentHistory(agent!.state.messages),
         prefix: () => agentRequestPrefix(agent!),
-        conversationId,
-        conversationPrivacy,
+        conversationId: threadId,
+        conversationPrivacy: threadPrivacy,
         modelId: activeModelId,
         contextWindowTokens: bot.contextWindowTokens,
         queue: run.environment?.backgroundCompactionQueue,
@@ -1037,7 +1034,7 @@ async function executeAgentRunInPrivacyContext(
         return;
       }
       try {
-        await requireConversationLease("reply");
+        await requireThreadLease("reply");
         await delivery(message);
         acceptedToolFreeAssistant = true;
       } catch (error) {
@@ -1114,7 +1111,7 @@ async function executeAgentRunInPrivacyContext(
     // sent counts toward the histograms of people.
     const cacheWarming = createCacheWarmingRecorder(
       app,
-      conversationId,
+      threadId,
       {
         userActor: isUserActor(actor) && personInput,
         idleNeedsPendingWork: behavior.idleNeedsPendingWork,
@@ -1151,7 +1148,7 @@ async function executeAgentRunInPrivacyContext(
       }
       if (event.toolResults.length > 0) {
         cacheWarming.toolsReturned();
-        await requireConversationLease("save");
+        await requireThreadLease("save");
         await runResume.persistSafeBoundary(currentAgentMessages());
       }
       // Pi ends the run after a failed or aborted model call, and the turn
@@ -1239,7 +1236,7 @@ async function executeAgentRunInPrivacyContext(
       getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
       // One AI Gateway session per Conversation, not a prompt fingerprint.
       // A fork continues its source's session.
-      sessionId: await loadModelSession(app.sql, conversationId),
+      sessionId: await loadModelSession(app.sql, threadId),
       transformContext: createContextImageFitter(),
       streamFn: withAgentRequest(
         withChatStreamTelemetry(
@@ -1646,7 +1643,7 @@ async function executeAgentRunInPrivacyContext(
               );
               const outputMessages = newMessages.filter(isAssistantMessage);
               const outputMessagesAttribute = serializeGenAiAttribute(
-                conversationPrivacy === "public"
+                threadPrivacy === "public"
                   ? outputMessages.map(toCanonicalOutputMessage)
                   : undefined,
               );
@@ -1787,10 +1784,10 @@ async function executeAgentRunInPrivacyContext(
           "gen_ai.agent.model": activeModelId,
           "gen_ai.agent.reasoning.level": reasoningLevel,
           "gen_ai.output.type": "text",
-          ...(conversationPrivacy
-            ? { "app.conversation.privacy": conversationPrivacy }
+          ...(threadPrivacy
+            ? { "app.conversation.privacy": threadPrivacy }
             : undefined),
-          "app.ai.session.conversation_id": conversationId,
+          "app.ai.session.conversation_id": threadId,
           "app.ai.turn.session_id": turnId,
           ...(currentSliceId
             ? { "app.ai.turn.slice_id": currentSliceId }
@@ -1810,7 +1807,7 @@ async function executeAgentRunInPrivacyContext(
     }
 
     // The caller saves the completed Turn after this returns.
-    await requireConversationLease("save");
+    await requireThreadLease("save");
     await recordActiveMcpProviders();
     // Generation completing is not durable completion: the session record
     // stays at its latest running safe boundary here. The destination owns the
@@ -1881,7 +1878,7 @@ async function executeAgentRunInPrivacyContext(
     // steered work can run on the next slice.
     if (resume?.timedOut && acceptedToolFreeAssistant && agent) {
       // The caller saves the completed Turn after this returns.
-      await requireConversationLease("save");
+      await requireThreadLease("save");
       await recordActiveMcpProviders();
       const piMessages = readAgentHistory(agent.state.messages);
       return {

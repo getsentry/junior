@@ -510,9 +510,9 @@ export function createPluginThreadAnnotations(args: {
   plugin: string;
 }): PluginThreadAnnotations {
   return {
-    forThread: (conversationId) =>
+    forThread: (threadId) =>
       createPluginAnnotations({
-        conversationId,
+        conversationId: threadId,
         db: args.db(),
         plugin: args.plugin,
       }),
@@ -575,10 +575,10 @@ export function createPluginAnnotations(args: {
  */
 export async function listThreadAnnotations(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadAnnotation[]> {
-  const byConversation = await listThreadAnnotationsById(db, [conversationId]);
-  return byConversation.get(conversationId) ?? [];
+  const byThread = await listThreadAnnotationsById(db, [threadId]);
+  return byThread.get(threadId) ?? [];
 }
 
 /**
@@ -592,8 +592,8 @@ export async function listThreadAnnotationsById(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
 ): Promise<Map<string, ThreadAnnotation[]>> {
-  const byConversation = new Map<string, ThreadAnnotation[]>();
-  if (isEmptySubtreeScope(scope)) return byConversation;
+  const byThread = new Map<string, ThreadAnnotation[]>();
+  if (isEmptySubtreeScope(scope)) return byThread;
 
   const rows = await db
     .select({
@@ -617,12 +617,12 @@ export async function listThreadAnnotationsById(
     const objectKey = JSON.stringify([owner, row.plugin, row.kind, row.key]);
     if (seen.has(objectKey)) continue;
     seen.add(objectKey);
-    const current = byConversation.get(owner);
+    const current = byThread.get(owner);
     if (current) {
       current.push(annotation);
     } else {
-      byConversation.set(owner, [annotation]);
+      byThread.set(owner, [annotation]);
     }
   }
-  return byConversation;
+  return byThread;
 }

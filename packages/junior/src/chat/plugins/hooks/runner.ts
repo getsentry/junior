@@ -161,7 +161,7 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardThreadLink(app, tool.conversationId);
+      const threadUrl = getDashboardThreadLink(app, tool.conversationId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
@@ -169,9 +169,7 @@ export function createPluginHookRunner(
           await hook({
             ...basePluginContext(app, plugin),
             agentName: app.config.bot.name,
-            ...(conversationUrl
-              ? { threadLink: { url: conversationUrl } }
-              : undefined),
+            ...(threadUrl ? { threadLink: { url: threadUrl } } : undefined),
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {
                 actor: input.actor,

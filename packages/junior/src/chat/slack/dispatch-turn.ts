@@ -50,7 +50,7 @@ export function createSlackDispatchTurnRunner(
   ): Promise<DispatchTurnResult | undefined> {
     const state = app.state;
     await state.connect();
-    const conversationId = getDispatchThreadId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const adapter = options.getSlackAdapter();
     // Thread.id is the Slack thread on every path. A top-level post has no
     // thread yet, so it gets the channel-level id.
@@ -79,7 +79,7 @@ export function createSlackDispatchTurnRunner(
     const routing = buildDispatchRoutingContext(dispatch);
     await options.executeSlackTurn(slackThread, message, {
       ack: hooks.ack,
-      conversationId,
+      conversationId: threadId,
       destination: dispatch.destination,
       execution: {
         disabledFeatures: ["interactive-auth"],

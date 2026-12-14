@@ -59,11 +59,9 @@ async function ensureThreadTitle(
 }
 
 /** Return the earliest user message, which is the input of a dispatched run. */
-function getRunInputMessage(
-  conversation: ThreadState,
-): ThreadMessage | undefined {
+function getRunInputMessage(thread: ThreadState): ThreadMessage | undefined {
   let earliest: ThreadMessage | undefined;
-  for (const message of conversation.messages) {
+  for (const message of thread.messages) {
     if (
       message.role === "user" &&
       (!earliest || message.createdAtMs < earliest.createdAtMs)
@@ -247,9 +245,9 @@ export function scheduleThreadTitle(
  */
 export async function settleThreadTitleWork(
   app: Pick<AppContext, "conversationTitles">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  await app.conversationTitles.get(conversationId);
+  await app.conversationTitles.get(threadId);
 }
 
 /**

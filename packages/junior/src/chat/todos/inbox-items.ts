@@ -38,8 +38,8 @@ import { isOpenTodoStatus } from "./types";
  * The subject id of the Inbox item of one To-do, which is also its dedupe
  * key: `<conversationId>:<todoId>`.
  */
-function todoSubjectId(conversationId: string, todoId: number): string {
-  return `${conversationId}:${todoId}`;
+function todoSubjectId(threadId: string, todoId: number): string {
+  return `${threadId}:${todoId}`;
 }
 
 type TodoRow = Pick<

@@ -144,9 +144,9 @@ function hasEventActor(actors: readonly Actor[] | undefined): boolean {
 /** Return the active web Turn for one Conversation, if it has one. */
 async function getActiveThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
-  const summaries = await listTurnSummaries(app, conversationId);
+  const summaries = await listTurnSummaries(app, threadId);
   // TODO(dcramer): Remove the surface check after Turn checkpoints store
   // Source.kind and web Turn lookup reads it. Agent dispatch also writes the
   // "api" surface, so its Turns must be excluded by dispatchId until then.
@@ -157,13 +157,11 @@ async function getActiveThreadTurnId(
       (summary.state === "paused" || summary.state === "running"),
   );
   if (active.length > 1) {
-    throw new Error(
-      `Conversation ${conversationId} has multiple active web turns`,
-    );
+    throw new Error(`Conversation ${threadId} has multiple active web turns`);
   }
   const turnId = active[0]?.turnId;
   if (!turnId) return undefined;
-  const record = await getTurnRecord(app, conversationId, turnId);
+  const record = await getTurnRecord(app, threadId, turnId);
   return record &&
     (record.source?.kind === "web" ||
       (!record.source && record.surface === "api")) &&
@@ -176,9 +174,9 @@ async function getActiveThreadTurnId(
 /** Return the web and event mailbox Turns that are paused or running. */
 export async function listActiveMailboxTurns(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<TurnRecord[]> {
-  const summaries = (await listTurnSummaries(app, conversationId)).filter(
+  const summaries = (await listTurnSummaries(app, threadId)).filter(
     isOpenTurnSummary,
   );
   // One cursor read rules out the Turns that are not mailbox Turns, so only
@@ -195,7 +193,7 @@ export async function listActiveMailboxTurns(
   });
   return (
     await mapBounded(candidates, (summary) =>
-      getTurnRecord(app, conversationId, summary.turnId),
+      getTurnRecord(app, threadId, summary.turnId),
     )
   ).filter(
     (record): record is TurnRecord =>
@@ -210,19 +208,19 @@ export async function listActiveMailboxTurns(
  */
 export async function listActiveMailboxTurnIds(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, string[]>> {
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const summaries = (
     await Promise.all(
-      conversationIds.map((conversationId) =>
-        limit(() => listTurnSummaries(app, conversationId)),
+      threadIds.map((threadId) =>
+        limit(() => listTurnSummaries(app, threadId)),
       ),
     )
   ).flatMap((list) => list.filter(isOpenTurnSummary));
   const stored = await getStoredTurnFields(app, summaries);
   const turnIds = new Map<string, string[]>(
-    conversationIds.map((conversationId) => [conversationId, []]),
+    threadIds.map((threadId) => [threadId, []]),
   );
   await Promise.all(
     summaries.map((summary, index) =>
@@ -269,12 +267,12 @@ function isActiveMailboxTurn(
 /** Return the active web or event mailbox Turn. */
 async function getActiveMailboxTurnId(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
-  const active = await listActiveMailboxTurns(app, conversationId);
+  const active = await listActiveMailboxTurns(app, threadId);
   if (active.length > 1) {
     throw new Error(
-      `Conversation ${conversationId} has multiple active mailbox Turns`,
+      `Conversation ${threadId} has multiple active mailbox Turns`,
     );
   }
   return active[0]?.turnId;
@@ -283,11 +281,11 @@ async function getActiveMailboxTurnId(
 /** Return the idle auth-paused web Turn for one Conversation. */
 export async function getAuthPausedThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
-  const turnId = await getActiveThreadTurnId(app, conversationId);
+  const turnId = await getActiveThreadTurnId(app, threadId);
   if (!turnId) return undefined;
-  const record = await getTurnRecord(app, conversationId, turnId);
+  const record = await getTurnRecord(app, threadId, turnId);
   return record?.state === "paused" && record.resumeReason === "auth"
     ? turnId
     : undefined;

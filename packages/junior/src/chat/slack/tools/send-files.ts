@@ -27,7 +27,7 @@ export function createSlackSendFilesTool(
   context: SlackPostTarget,
   state: ToolState,
   materializeFile: MaterializeFile,
-  conversationId: string,
+  threadId: string,
   attachments?: {
     db: JuniorSqlDatabase;
     storage: AttachmentStorage;
@@ -48,7 +48,7 @@ export function createSlackSendFilesTool(
       }
       // Read the pause at send time: a person can detach while this Turn
       // runs.
-      if (await isThreadDeliveryPaused(app, conversationId)) {
+      if (await isThreadDeliveryPaused(app, threadId)) {
         if (!attachments) {
           throw new ToolInputError(
             "This conversation is detached from Slack, so files cannot be sent to it. No change to the call can fix this in this Turn.",
@@ -80,7 +80,7 @@ export function createSlackSendFilesTool(
     execute: (input, options) =>
       sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
-          ? { attachments: { ...attachments, conversationId } }
+          ? { attachments: { ...attachments, conversationId: threadId } }
           : undefined),
         delivery,
       }),

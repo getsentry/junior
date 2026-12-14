@@ -23,20 +23,22 @@ import { findRelatedWork } from "./work";
 async function isFirstRequest(
   app: Pick<AppContext, "config" | "stores">,
   ctx: UserPromptContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const conversation = await app.stores.conversations.get({ conversationId });
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
   if (
-    !conversation ||
+    !thread ||
     !turnBehavior({
-      kind: conversation.kind,
-      hasParent: !isTopLevel(conversation),
+      kind: thread.kind,
+      hasParent: !isTopLevel(thread),
       personInput: isPersonInput(ctx.source.kind),
     }).relatedConversations
   ) {
     return false;
   }
-  const { events } = await app.stores.events.query(conversationId, {
+  const { events } = await app.stores.events.query(threadId, {
     limit: 1,
     types: ["assistant_message"],
   });
@@ -46,13 +48,13 @@ async function isFirstRequest(
 async function rankRelatedThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
-  conversationId: string,
+  threadId: string,
   query: string,
 ): Promise<RelatedWorkThread[]> {
   const { conversations, ranking } = await findRelatedWork(app, {
     embedder: ctx.embedder,
     query,
-    requesterConversationId: conversationId,
+    requesterConversationId: threadId,
     requesterUserId: async () => (await ctx.users.resolveActor())?.user?.id,
     reranker: ctx.reranker,
   });
