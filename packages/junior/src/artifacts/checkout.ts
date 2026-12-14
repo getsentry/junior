@@ -258,22 +258,11 @@ export async function updateArtifactBranch(
   const draft = options.applyDraft
     ? await fetchDraft(checkout, cwd, slug, seen)
     : undefined;
-  try {
-    await checkOutAndMerge(checkout, cwd, { base, branch, current, draft });
-    if (draft) await applyDraft(checkout, cwd, slug, draft);
-  } catch (error) {
-    // The next call tries the draft again.
-    if (draft) {
-      await git(
-        checkout,
-        cwd,
-        seen
-          ? ["update-ref", draftTrackingRef(slug), seen]
-          : ["update-ref", "-d", draftTrackingRef(slug)],
-      );
-    }
-    throw error;
-  }
+  await checkOutAndMerge(checkout, cwd, { base, branch, current, draft });
+  if (!draft) return;
+  await applyDraft(checkout, cwd, slug, draft);
+  // Only now is the draft seen, so a call that stops before tries it again.
+  await git(checkout, cwd, ["update-ref", draftTrackingRef(slug), draft]);
 }
 
 async function checkOutAndMerge(
@@ -415,7 +404,7 @@ async function readDraftTrackingRef(
 }
 
 // Fetch the artifact's draft from origin. Returns its commit when it is not
-// `seen`, the draft that this checkout last saved or applied.
+// `seen`, the draft that this checkout last saved, applied, or published.
 async function fetchDraft(
   checkout: Checkout,
   cwd: string,
@@ -426,7 +415,7 @@ async function fetchDraft(
     "fetch",
     "--quiet",
     "origin",
-    `+${artifactDraftRef(slug)}:${draftTrackingRef(slug)}`,
+    artifactDraftRef(slug),
   ]);
   if (fetched.exitCode !== 0) {
     if (fetched.stderr.includes("couldn't find remote ref")) return undefined;
@@ -435,8 +424,10 @@ async function fetchDraft(
       { reason: "artifact_fetch_failed" },
     );
   }
-  const draft = await readDraftTrackingRef(checkout, cwd, slug);
-  return draft && draft !== seen ? draft : undefined;
+  const draft = (
+    await git(checkout, cwd, ["rev-parse", "FETCH_HEAD"])
+  ).stdout.trim();
+  return draft !== seen ? draft : undefined;
 }
 
 async function applyDraft(
@@ -573,14 +564,29 @@ export async function saveArtifactDraft(
   const ref = artifactDraftRef(slug);
   // A draft may not build yet, so its push skips the publish checks. The
   // lease fails when another checkout saved a newer draft.
-  const pushed = await gitStep(checkout, "draft", cwd, [
-    "push",
-    "--quiet",
-    "--no-verify",
-    `--force-with-lease=${ref}:${saved ?? ""}`,
-    "origin",
-    `${draft}:${ref}`,
-  ]);
+  const push = (expected: string) =>
+    gitStep(checkout, "draft", cwd, [
+      "push",
+      "--quiet",
+      "--no-verify",
+      `--force-with-lease=${ref}:${expected}`,
+      "origin",
+      `${draft}:${ref}`,
+    ]);
+  let pushed = await push(saved ?? "");
+  if (pushed.exitCode !== 0) {
+    // A call that stopped after its push left the tracking ref behind.
+    // Origin's draft is still this checkout's when it has the commit.
+    const remote = await git(checkout, cwd, ["ls-remote", "origin", ref]);
+    const current = remote.stdout.split(/\s/, 1)[0] ?? "";
+    const known =
+      !current ||
+      (await git(checkout, cwd, ["cat-file", "-e", `${current}^{commit}`]))
+        .exitCode === 0;
+    if (remote.exitCode === 0 && known && current !== (saved ?? "")) {
+      pushed = await push(current);
+    }
+  }
   if (pushed.exitCode !== 0) {
     throw new Error(`git push of the draft failed: ${logTail(pushed)}`);
   }

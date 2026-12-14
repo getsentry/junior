@@ -643,11 +643,15 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     });
     await fixture.drain();
 
+    // A save whose Turn stopped after its push, before it recorded the
+    // draft, left the checkout's copy of the draft behind.
     fixture.model.reply(
       call("bash", () => ({ command: showDraft() })),
       call("bash", (prompt) => {
         keep(prompt);
-        return { command: "true" };
+        return {
+          command: `cd ${CHECKOUT} && git update-ref -d refs/remotes/origin/drafts/${created} && echo '<title>Draft three</title>' > artifacts/${created}/index.html`,
+        };
       }),
       "Done.",
     );
@@ -658,7 +662,22 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     });
     await fixture.drain();
 
-    const [opened, shown, published, emptied, saved] = outputs;
+    fixture.model.reply(
+      call("bash", () => ({ command: showDraft() })),
+      call("bash", (prompt) => {
+        keep(prompt);
+        return { command: "true" };
+      }),
+      "Done.",
+    );
+    await fixture.mention({
+      text: "And now?",
+      ts: "1712345.000500",
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
+
+    const [opened, shown, published, emptied, saved, resaved] = outputs;
     expect(opened).toEqual(expect.objectContaining({ slug: created }));
     // The fresh clone got the branch and the draft's change from origin.
     expect(String(shown!["stdout"]).trim().split("\n")).toEqual([
@@ -672,6 +691,10 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(String(emptied!["stdout"]).trim()).toBe("");
     // The next Turn's change saved a new draft.
     expect(String(saved!["stdout"]).trim()).toBe("<title>Draft two</title>");
+    // The next save still replaced the draft that the checkout had made.
+    expect(String(resaved!["stdout"]).trim()).toBe(
+      "<title>Draft three</title>",
+    );
   });
 
   it("shows the dev server's output when it does not start", async () => {
