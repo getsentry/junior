@@ -49,6 +49,7 @@ export function slackStopButtonRequest(args: {
 export async function handleSlackStop(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

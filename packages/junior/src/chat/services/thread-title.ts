@@ -1,6 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { hasThreadMetadata } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
+import { readLiveAttachment } from "@/chat/attachments/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
 import { logException, logWarn } from "@/chat/logging";
@@ -14,9 +15,12 @@ import {
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 
+const TITLE_ATTACHMENT_MAX_BYTES = 2_000;
+
 async function ensureThreadTitle(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -62,6 +66,35 @@ function getRunInputMessage(thread: ThreadState): ThreadMessage | undefined {
   return earliest;
 }
 
+async function readAttachmentTitleText(
+  app: Pick<AppContext, "attachmentStorage" | "sql">,
+  args: { conversationId: string; message: ThreadMessage },
+): Promise<string> {
+  const attachment = args.message.meta?.attachments?.find(
+    (file) => file.contentType.startsWith("text/") && file.bytes > 0,
+  );
+  if (!attachment) return "";
+  const record = await readLiveAttachment({
+    attachmentId: attachment.id,
+    conversationId: args.conversationId,
+    db: app.sql,
+  });
+  if (
+    !record?.storageKey ||
+    record.storageProvider !== app.attachmentStorage.provider
+  ) {
+    return "";
+  }
+  const body = await app.attachmentStorage.get(record.storageKey, {
+    start: 0,
+    end: Math.min(record.bytes, TITLE_ATTACHMENT_MAX_BYTES) - 1,
+  });
+  if (!body) return "";
+  return new TextDecoder()
+    .decode(await new Response(body).arrayBuffer())
+    .trim();
+}
+
 async function resolveTitleConfiguration(
   app: Pick<AppContext, "config" | "sql">,
   destination: Destination | undefined,
@@ -88,6 +121,7 @@ async function resolveTitleConfiguration(
 async function ensureThreadTitleOnce(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "plugins"
@@ -124,8 +158,16 @@ async function ensureThreadTitleOnce(
     const titleSourceMessage =
       humanMessage ??
       (stored?.source === "plugin" ? runInputMessage : undefined);
-    const sourceText = titleSourceMessage?.text.trim() ?? "";
-    if (!titleSourceMessage || !sourceText) {
+    if (!titleSourceMessage) {
+      return undefined;
+    }
+    const sourceText =
+      titleSourceMessage.text.trim() ||
+      (await readAttachmentTitleText(app, {
+        conversationId: args.conversationId,
+        message: titleSourceMessage,
+      }));
+    if (!sourceText) {
       return undefined;
     }
 
@@ -188,6 +230,7 @@ async function ensureThreadTitleOnce(
 export function scheduleThreadTitle(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

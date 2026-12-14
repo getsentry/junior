@@ -31,6 +31,7 @@ export function completeAuthPauseTurn(args: {
 export async function persistAuthPauseTurnState(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

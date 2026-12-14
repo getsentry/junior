@@ -126,6 +126,7 @@ export async function holdPendingInput(
 export async function stopThreadTree(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

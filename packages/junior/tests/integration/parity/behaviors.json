@@ -3992,7 +3992,7 @@
     "id": "delivery:conversation-title",
     "domain": "delivery",
     "area": "turn-readers",
-    "behavior": "After a Turn stores its messages, an untitled Conversation gets one short title from its earliest human message, or from a dispatched run's input; later Turns do not retitle it.",
+    "behavior": "After a Turn stores its messages, an untitled Conversation gets one short title from its earliest human message, or from the start of that message's first text file when it has no text, or from a dispatched run's input; later Turns do not retitle it.",
     "sources": [
       "packages/junior/src/chat/services/thread-title.ts:scheduleThreadTitle",
       "packages/junior/src/threads/messages.ts:persistThreadMessages"
@@ -5247,7 +5247,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-end-tasks.test.ts",
-        "line": 56,
+        "line": 57,
         "name": "runs each plugin task with no payload after a Turn, and no started task",
         "path": "switchable"
       }

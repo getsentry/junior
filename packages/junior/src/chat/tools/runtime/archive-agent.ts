@@ -47,6 +47,7 @@ export const archiveAgentToolDefinition = zodToolDefinition({
 export function createArchiveAgentTool(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

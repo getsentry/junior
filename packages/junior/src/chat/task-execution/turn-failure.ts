@@ -35,6 +35,7 @@ function captureThreadTurnFailure(args: {
 export async function failThreadTurn(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

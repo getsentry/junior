@@ -23,6 +23,7 @@ import type { StateAdapter } from "chat";
 export async function completeCancelledThreadTurn(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -90,6 +91,7 @@ export async function completeCancelledThreadTurn(
 export async function cancelSignInWait(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -121,6 +123,7 @@ export async function cancelSignInWait(
 export async function cancelSignInPausedTurn(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

@@ -42,6 +42,7 @@ async function steeringMessageFromWeb(
 export function createWebSteeringDrain(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

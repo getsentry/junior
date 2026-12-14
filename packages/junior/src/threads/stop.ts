@@ -24,6 +24,7 @@ export type StopThreadResult = StopThreadWorkResult | { status: "duplicate" };
 export async function stopThread(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -105,6 +106,7 @@ export async function stopThread(
 export async function stopThreadAndChildAgents(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

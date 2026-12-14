@@ -20,6 +20,7 @@ import type { PlacementDecision, WaitingInput } from "@/core/turn/place";
 
 export type MainTurnsApp = Pick<
   AppContext,
+  | "attachmentStorage"
   | "catalog"
   | "config"
   | "conversationTitles"
