@@ -166,7 +166,7 @@ export async function searchThreads(
   },
 ): Promise<ThreadSearchResult[]> {
   const { embedder, requesterConversationId, search } = args;
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const roots = alias(juniorThreads, "target_roots");
   const requesterRoot = alias(juniorThreads, "requester_roots");
   const embeddings = juniorThreadEmbeddings;
@@ -180,15 +180,15 @@ export async function searchThreads(
   // A child requester searches with the access of its root, and its own
   // tree is never a result.
   const [requester] = await db
-    .select({ rootId: conversations.rootConversationId })
-    .from(conversations)
-    .where(eq(conversations.conversationId, requesterConversationId))
+    .select({ rootId: threads.rootConversationId })
+    .from(threads)
+    .where(eq(threads.conversationId, requesterConversationId))
     .limit(1);
   const requesterRootId = requester?.rootId ?? requesterConversationId;
-  const ownTree = eq(conversations.rootConversationId, requesterRootId);
+  const ownTree = eq(threads.rootConversationId, requesterRootId);
   const runOf = (automationId: string) =>
     inArray(
-      conversations.rootConversationId,
+      threads.rootConversationId,
       db
         .select({ conversationId: juniorAutomationRuns.conversationId })
         .from(juniorAutomationRuns)
@@ -215,15 +215,15 @@ export async function searchThreads(
     listedKind(roots),
     search.rootsOnly
       ? or(
-          eq(conversations.conversationId, conversations.rootConversationId),
+          eq(threads.conversationId, threads.rootConversationId),
           team ? ownTree : undefined,
         )
       : undefined,
     team
-      ? ne(conversations.conversationId, requesterConversationId)
-      : ne(conversations.rootConversationId, requesterRootId),
+      ? ne(threads.conversationId, requesterConversationId)
+      : ne(threads.rootConversationId, requesterRootId),
     or(
-      isPublicThread(conversations),
+      isPublicThread(threads),
       // Conversations share a Destination only when they share an audience.
       eq(
         roots.destinationId,
@@ -240,42 +240,37 @@ export async function searchThreads(
           search.annotationOnSelf
             ? undefined
             : treeHasMatchingAnnotation(
-                conversations.conversationId,
+                threads.conversationId,
                 annotationMatches(search.annotation),
               ),
-          hasMatchingAnnotation(
-            conversations.conversationId,
-            search.annotation,
-          ),
+          hasMatchingAnnotation(threads.conversationId, search.annotation),
         )
       : undefined,
     search.automationId ? runOf(search.automationId) : undefined,
-    search.statuses
-      ? inArray(conversations.status, [...search.statuses])
-      : undefined,
+    search.statuses ? inArray(threads.status, [...search.statuses]) : undefined,
     search.participantUserId
       ? participates(search.participantUserId)
       : undefined,
     search.conversationIds
-      ? inArray(conversations.conversationId, [...search.conversationIds])
+      ? inArray(threads.conversationId, [...search.conversationIds])
       : undefined,
     // Auto-archive marks only the root, so a child agent is archived with it.
     search.includeArchived
       ? undefined
-      : and(isNull(conversations.archivedAt), isNull(roots.archivedAt)),
+      : and(isNull(threads.archivedAt), isNull(roots.archivedAt)),
     search.channelId
       ? eq(juniorDestinations.providerDestinationId, search.channelId)
       : undefined,
     search.afterMs !== undefined
-      ? gte(conversations.lastActivityAt, new Date(search.afterMs))
+      ? gte(threads.lastActivityAt, new Date(search.afterMs))
       : undefined,
     search.beforeMs !== undefined
-      ? lt(conversations.lastActivityAt, new Date(search.beforeMs))
+      ? lt(threads.lastActivityAt, new Date(search.beforeMs))
       : undefined,
     query
       ? or(
           sql`${searchVector} @@ ${tsquery}`,
-          ilike(conversations.title, `%${escapeLike(query)}%`),
+          ilike(threads.title, `%${escapeLike(query)}%`),
           similarity
             ? sql`${similarity} >= ${MIN_VECTOR_SIMILARITY}`
             : undefined,
@@ -283,7 +278,7 @@ export async function searchThreads(
       : undefined,
   ];
 
-  const newestFirst = desc(conversations.lastActivityAt);
+  const newestFirst = desc(threads.lastActivityAt);
   // Normalization 32 maps the word rank to [0, 1), next to the similarity,
   // so a Conversation that matches both ways ranks first.
   const wordRank = sql`coalesce(ts_rank_cd(${searchVector}, ${tsquery}, 32), 0)`;
@@ -306,29 +301,26 @@ export async function searchThreads(
   const excerpt = query
     ? sql<
         string | null
-      >`ts_headline('english', coalesce(${conversations.summary}, ''), ${tsquery}, 'MaxFragments=2, MinWords=8, MaxWords=40, FragmentDelimiter=" … ", StartSel=**, StopSel=**')`
+      >`ts_headline('english', coalesce(${threads.summary}, ''), ${tsquery}, 'MaxFragments=2, MinWords=8, MaxWords=40, FragmentDelimiter=" … ", StartSel=**, StopSel=**')`
     : sql<string | null>`null`;
   const rows = await db
     .select({
-      archivedAt: conversations.archivedAt,
+      archivedAt: threads.archivedAt,
       rootArchivedAt: roots.archivedAt,
       channelName: juniorDestinations.displayName,
-      conversationId: conversations.conversationId,
+      conversationId: threads.conversationId,
       excerpt: excerpt.as("excerpt"),
-      kind: sql<ListedThreadKind | null>`${conversations.kind}`,
-      lastActivityAt: conversations.lastActivityAt,
+      kind: sql<ListedThreadKind | null>`${threads.kind}`,
+      lastActivityAt: threads.lastActivityAt,
       providerDestinationId: juniorDestinations.providerDestinationId,
       rootConversationId: roots.conversationId,
-      status: threadStatusColumn(conversations),
-      summary: conversations.summary,
-      title: conversations.title,
-      transcriptPurgedAt: conversations.transcriptPurgedAt,
+      status: threadStatusColumn(threads),
+      summary: threads.summary,
+      title: threads.title,
+      transcriptPurgedAt: threads.transcriptPurgedAt,
     })
-    .from(conversations)
-    .innerJoin(
-      roots,
-      eq(roots.conversationId, conversations.rootConversationId),
-    )
+    .from(threads)
+    .innerJoin(roots, eq(roots.conversationId, threads.rootConversationId))
     .innerJoin(
       juniorDestinations,
       eq(juniorDestinations.id, roots.destinationId),
@@ -337,8 +329,8 @@ export async function searchThreads(
     .leftJoin(
       embeddings,
       and(
-        eq(embeddings.conversationId, conversations.conversationId),
-        eq(embeddings.throughSeq, conversations.metadataThroughSeq),
+        eq(embeddings.conversationId, threads.conversationId),
+        eq(embeddings.throughSeq, threads.metadataThroughSeq),
       ),
     )
     .where(and(...conditions))

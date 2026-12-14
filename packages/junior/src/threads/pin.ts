@@ -27,21 +27,21 @@ import { readThreadAccessFromSql } from "./access";
 export async function pinThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: PinThreadBody,
 ): Promise<PinThreadResponse> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  if (!access.get(conversationId)?.isParticipant) {
+  if (!access.get(threadId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
   const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
-    const result = await setPin(db, viewer, conversationId, body.pinned);
+    const result = await setPin(db, viewer, threadId, body.pinned);
     recordPinUsage(
       body.pinned ? "pin" : "unpin",
       await countViewerPins(db, viewer),
@@ -83,7 +83,7 @@ async function countViewerPins(
 async function setPin(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   pinned: boolean,
 ): Promise<PinThreadResponse> {
   // The lock orders a pin with the last Participant's Leave, so the pin
@@ -97,7 +97,7 @@ async function setPin(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1)
     .for("no key update");
   if (!conversation) throwApiError(404, "Conversation not found.");
@@ -119,14 +119,14 @@ async function setPin(
       .where(
         and(
           eq(juniorThreadParticipants.userId, viewer.id),
-          eq(juniorThreadParticipants.rootConversationId, conversationId),
+          eq(juniorThreadParticipants.rootConversationId, threadId),
         ),
       );
     return { pinnedAt: null };
   }
 
   if (conversation.archivedAt) {
-    await setArchivedAt(db, [conversationId], null);
+    await setArchivedAt(db, [threadId], null);
   }
   const pinnedAt = new Date();
   // oxlint-disable-next-line junior/touch-conversation-detail -- viewer marks are read on each request.
@@ -135,7 +135,7 @@ async function setPin(
     .values({
       lastMessageAt: conversation.lastActivityAt,
       pinnedAt,
-      rootConversationId: conversationId,
+      rootConversationId: threadId,
       userId: viewer.id,
     })
     .onConflictDoUpdate({

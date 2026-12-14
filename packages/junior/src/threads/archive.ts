@@ -60,8 +60,8 @@ export async function setThreadArchive(
       .for("update");
     if (!target) return { status: "missing" as const };
     // A root stores itself as its root. Older rows may leave it null.
-    const rootConversationId = target.rootConversationId ?? args.conversationId;
-    const tree = await readThreadTrees(db, [rootConversationId]);
+    const rootThreadId = target.rootConversationId ?? args.conversationId;
+    const tree = await readThreadTrees(db, [rootThreadId]);
     const descendants = threadDescendants(tree, args.conversationId);
     if (args.archived) {
       // An archived target has no newer activity to protect, and the stop
@@ -124,7 +124,7 @@ export async function setThreadArchive(
       ],
       null,
     );
-    if (args.conversationId === rootConversationId) {
+    if (args.conversationId === rootThreadId) {
       // A manual restore means the conversation is not done for this person,
       // so no auto-archive may archive it again, and it joins them again
       // (contract: `participation.ts`).
@@ -134,7 +134,7 @@ export async function setThreadArchive(
         .values({
           autoArchive: false,
           lastMessageAt: target.lastActivityAt,
-          rootConversationId,
+          rootConversationId: rootThreadId,
           userId: args.userId,
         })
         .onConflictDoUpdate({
@@ -170,22 +170,22 @@ export async function stopArchivedWork(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   queue: ThreadWorkQueue,
 ): Promise<void> {
   const db = app.sql.db();
   const [target] = await db
     .select({ rootConversationId: juniorThreads.rootConversationId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   if (!target) return;
   const tree = await readThreadTrees(db, [
-    target.rootConversationId ?? conversationId,
+    target.rootConversationId ?? threadId,
   ]);
   const archivedIds = [
-    tree.get(conversationId),
-    ...threadDescendants(tree, conversationId),
+    tree.get(threadId),
+    ...threadDescendants(tree, threadId),
   ].flatMap((node) => (node?.archivedAt ? [node.conversationId] : []));
   if (archivedIds.length === 0) return;
   // A stop also stops the child agents below it, and only a direct stop of
@@ -199,7 +199,7 @@ export async function stopArchivedWork(
       and(
         inArray(juniorThreads.conversationId, archivedIds),
         or(
-          eq(juniorThreads.conversationId, conversationId),
+          eq(juniorThreads.conversationId, threadId),
           isNull(juniorThreads.agentConfig),
         ),
       ),
@@ -238,13 +238,13 @@ type ArchiveApp = Pick<
 async function archiveThread(
   app: ArchiveApp,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: { applyToChildren: boolean; archived: boolean; lastSeenAt: string },
   services: { queue: ThreadWorkQueue },
 ): Promise<{ archivedAt: string | null }> {
   const db = app.sql.db();
-  const access = await readThreadAccessFromSql(db, [conversationId], viewer);
-  if (!access.get(conversationId)?.isParticipant) {
+  const access = await readThreadAccessFromSql(db, [threadId], viewer);
+  if (!access.get(threadId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
   const { applyToChildren } = body;
@@ -254,18 +254,23 @@ async function archiveThread(
       ? {
           applyToChildren,
           archived: true,
-          conversationId,
+          conversationId: threadId,
           lastSeenAt: body.lastSeenAt,
         }
-      : { applyToChildren, archived: false, conversationId, userId: viewer.id },
+      : {
+          applyToChildren,
+          archived: false,
+          conversationId: threadId,
+          userId: viewer.id,
+        },
   );
   switch (result.status) {
     case "archived":
-      await stopArchivedWork(app, conversationId, services.queue);
+      await stopArchivedWork(app, threadId, services.queue);
       // Archive also reads the conversation to the end for the person who
       // archived it. The archive saw no newer activity, so the end is what
       // they saw. Other participants keep their read position.
-      await markThreadRead(db, viewer, conversationId, {
+      await markThreadRead(db, viewer, threadId, {
         lastReadSeq: Number.MAX_SAFE_INTEGER,
       });
       return { archivedAt: result.archivedAt };
@@ -304,7 +309,7 @@ export async function archiveThreads(
   if (body.filter === "done") {
     return await archiveViewerDoneThreads(app, viewer);
   }
-  const conversations: ArchiveThreadsResponse["threads"] = [];
+  const threads: ArchiveThreadsResponse["threads"] = [];
   for (const { threadId: conversationId, lastSeenAt } of body.threads ?? []) {
     // oxlint-disable-next-line no-await-in-loop -- Conversations change in order, so a failure leaves the ones before it changed.
     const { archivedAt } = await archiveThread(
@@ -318,7 +323,7 @@ export async function archiveThreads(
       },
       services,
     );
-    conversations.push({ threadId: conversationId, archivedAt });
+    threads.push({ threadId: conversationId, archivedAt });
   }
-  return { threads: conversations };
+  return { threads };
 }

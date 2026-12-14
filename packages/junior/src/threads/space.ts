@@ -46,13 +46,13 @@ export async function requireSpaceForWork(
 export async function setThreadSpaceForViewer(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: { spaceId: string | null },
 ): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ conversationId }),
-    readThreadAccessFromSql(app.sql.db(), [conversationId], viewer).then(
-      (byId) => byId.get(conversationId),
+    app.stores.conversations.get({ conversationId: threadId }),
+    readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
+      byId.get(threadId),
     ),
   ]);
   if (!conversation || !access?.isParticipant) {
@@ -81,7 +81,7 @@ export async function setThreadSpaceForViewer(
   const root = target ? await getSpaceRoot(app, target.id) : undefined;
   const refusal = await setThreadSpace(
     app,
-    conversationId,
+    threadId,
     target && root
       ? { rootConversationId: root.conversationId, spaceId: target.id }
       : null,
@@ -106,10 +106,11 @@ export async function setThreadSpaceForViewer(
         runWithSlackInstallation(app, {
           adapter: app.slackAdapter(),
           installation: { teamId: location.teamId },
-          task: () => postSlackMovedNotice(app, { conversationId, location }),
+          task: () =>
+            postSlackMovedNotice(app, { conversationId: threadId, location }),
         }),
       "conversation.moved_notice.failed",
-      { "app.conversation.id": conversationId },
+      { "app.conversation.id": threadId },
     );
   }
   return response;
@@ -125,13 +126,13 @@ export async function setThreadSpaceForViewer(
 export async function setThreadSpaceRootForViewer(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: { spaceRoot: boolean; name?: string | undefined },
 ): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ conversationId }),
-    readThreadAccessFromSql(app.sql.db(), [conversationId], viewer).then(
-      (byId) => byId.get(conversationId),
+    app.stores.conversations.get({ conversationId: threadId }),
+    readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
+      byId.get(threadId),
     ),
   ]);
   if (!conversation || !access?.isParticipant) {
@@ -154,7 +155,7 @@ export async function setThreadSpaceRootForViewer(
       throwApiError(403, "Join the Space to turn it back.");
     }
     const removed = await removeSpaceFromRoot(app, {
-      conversationId,
+      conversationId: threadId,
       spaceId: space.id,
     });
     if (!removed) throwApiError(409, "It changed. Reload and try again.");
@@ -180,7 +181,7 @@ export async function setThreadSpaceRootForViewer(
     throwApiError(400, "This conversation has no title. Name the Space.");
   }
   const spaceId = await makeSpaceRoot(app, {
-    conversationId,
+    conversationId: threadId,
     creatorUserId: viewer.id,
     ...(body.name ? { name: body.name } : undefined),
   });

@@ -159,14 +159,14 @@ export function annotationMatches(filter: AnnotationFilter): SQL {
 
 /** Match Conversations that have an Annotation that the filter names. */
 export function hasMatchingAnnotation(
-  conversationId: AnyPgColumn,
+  threadId: AnyPgColumn,
   filter: AnnotationFilter,
 ): SQL {
   return sql`exists (
     select 1
     from ${annotations}
     where ${and(
-      eq(annotations.conversationId, conversationId),
+      eq(annotations.conversationId, threadId),
       annotationMatches(filter),
     )}
   )`;
@@ -181,7 +181,7 @@ const ANNOTATED_ALIAS = "annotated_conversations";
  * child agent.
  */
 export function treeHasMatchingAnnotation(
-  rootConversationId: AnyPgColumn,
+  rootThreadId: AnyPgColumn,
   matches: SQL,
 ): SQL {
   // An alias, so the outer query's Conversation columns are not shadowed.
@@ -191,6 +191,6 @@ export function treeHasMatchingAnnotation(
     from ${annotations}
     inner join ${juniorThreads} as ${sql.identifier(ANNOTATED_ALIAS)}
       on ${annotated.conversationId} = ${annotations.conversationId}
-    where ${and(eq(annotated.rootConversationId, rootConversationId), matches)}
+    where ${and(eq(annotated.rootConversationId, rootThreadId), matches)}
   )`;
 }

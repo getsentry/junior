@@ -30,8 +30,8 @@ const trailingPunctuation = new RegExp(TRAILING_PUNCTUATION_PATTERN);
  * keeps the two parts apart. Migration `0112_attachment_url_fill` computes
  * the same id in SQL.
  */
-export function urlAttachmentId(conversationId: string, url: string): string {
-  return createHash("sha256").update(`${conversationId} ${url}`).digest("hex");
+export function urlAttachmentId(threadId: string, url: string): string {
+  return createHash("sha256").update(`${threadId} ${url}`).digest("hex");
 }
 
 /** One link of a stored message. `position` starts at 1. */

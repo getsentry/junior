@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import {
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import { openAsk } from "./askSheet";
 import { openThreadInApp, withRequestedMailbox } from "./harness";
@@ -154,7 +154,7 @@ test.describe("with a slow server", () => {
         await route.fulfill({
           headers: {
             [THREAD_DETAIL_VERSION_HEADER]: `detail-${token}`,
-            [CONVERSATION_VERSION_HEADER]: token,
+            [THREAD_VERSION_HEADER]: token,
           },
           json: withRequestedMailbox(route, await mockThreadDetail(route)),
         });

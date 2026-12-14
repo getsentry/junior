@@ -37,11 +37,11 @@ export type CompletedTurn = {
 /** Read a completed Turn. Undefined when it is unknown or did not complete. */
 export async function readCompletedTurn(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<CompletedTurn | undefined> {
   // Main's Turn cursor. Delete this read when main's Turn engine goes.
-  const record = await getTurnRecord(app, conversationId, turnId);
+  const record = await getTurnRecord(app, threadId, turnId);
   if (!record) {
     // Main's cursor of an ended Turn expires after an hour, and its id is not
     // one of core's uuids, which Postgres rejects.
@@ -62,7 +62,7 @@ export async function readCompletedTurn(
     dispatchId: record.dispatchId,
     messages: savedTurnMessages(
       record,
-      await loadTurnStart(app, conversationId, turnId),
+      await loadTurnStart(app, threadId, turnId),
     ),
   };
 }

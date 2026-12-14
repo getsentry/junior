@@ -74,11 +74,11 @@ export interface TurnStart {
 /** Load the `turn_started` event of a Turn, when it started. */
 export async function loadTurnStart(
   app: Pick<AppContext, "sql" | "stores">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<TurnStart | undefined> {
   const event = await app.stores.events.loadByIdempotencyKey(
-    conversationId,
+    threadId,
     turnStartedKey(turnId),
   );
   return event?.data.type === "turn_started"
@@ -150,11 +150,11 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
 
   /** Return the input message ids that started a Turn, when it started. */
   async loadInputMessageIds(
-    conversationId: string,
+    threadId: string,
     turnId: string,
   ): Promise<string[] | undefined> {
     const event = await this.events.loadByIdempotencyKey(
-      conversationId,
+      threadId,
       turnStartedKey(turnId),
     );
     return event?.data.type === "turn_started"

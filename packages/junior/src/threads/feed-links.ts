@@ -41,7 +41,7 @@ export function annotationUrls(
 /** The links a feed row shows, from its `feedLinksSql` candidates. */
 export function pickFeedLinks(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
   urls: readonly string[],
   shown: ReadonlySet<string>,
 ): string[] {
@@ -53,7 +53,7 @@ export function pickFeedLinks(
       links.includes(href) ||
       shown.has(href) ||
       // A dashboard link back to the same Conversation names nothing new.
-      parseDashboardThreadLink(app, href) === conversationId
+      parseDashboardThreadLink(app, href) === threadId
     ) {
       continue;
     }

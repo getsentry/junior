@@ -607,7 +607,7 @@ export interface ThreadEventStore {
    * Archive clears only for human user activity, not every non-preserve write.
    */
   append(
-    conversationId: string,
+    threadId: string,
     events: NewThreadEvent[],
     options?: {
       activity?: "preserve";
@@ -621,71 +621,63 @@ export interface ThreadEventStore {
    * the current History version differs.
    */
   replaceHistory(
-    conversationId: string,
+    threadId: string,
     replacement: CompactionReplacement,
     options?: { expectedHistoryVersion?: number },
   ): Promise<HistoryReplacementResult>;
   /** One event selected by its retry-stable key across history versions. */
   loadByIdempotencyKey(
-    conversationId: string,
+    threadId: string,
     idempotencyKey: string,
   ): Promise<ThreadEvent | undefined>;
   /** Latest matching structured event across history versions. */
   loadLatestStructuredEvent(
-    conversationId: string,
+    threadId: string,
     namespace: string,
     name: string,
   ): Promise<ThreadEvent | undefined>;
   /** Latest durable instruction across history versions. */
-  loadLatestInstruction(
-    conversationId: string,
-  ): Promise<ThreadEvent | undefined>;
+  loadLatestInstruction(threadId: string): Promise<ThreadEvent | undefined>;
   /** Current model-history version, or zero when no event exists. */
-  loadCurrentHistoryVersion(conversationId: string): Promise<number>;
+  loadCurrentHistoryVersion(threadId: string): Promise<number>;
   /**
    * Events of the current history version in `seq` order, with the source
    * rows of a History base in it.
    */
-  loadCurrentHistory(conversationId: string): Promise<ThreadEvent[]>;
+  loadCurrentHistory(threadId: string): Promise<ThreadEvent[]>;
   /** Events after `afterSeq` across history versions in `seq` order. */
-  loadEventsAfter(
-    conversationId: string,
-    afterSeq: number,
-  ): Promise<ThreadEvent[]>;
+  loadEventsAfter(threadId: string, afterSeq: number): Promise<ThreadEvent[]>;
   /**
    * Events in the history version containing `seq`, when it exists, with the
    * source rows of a History base in it.
    */
   loadHistoryContaining(
-    conversationId: string,
+    threadId: string,
     seq: number,
     throughSeq?: number,
   ): Promise<ThreadEvent[] | undefined>;
   /** Projection-ready message suffix, summary snapshot, and readable boundary. */
-  loadMessageHistory(conversationId: string): Promise<MessageHistory>;
+  loadMessageHistory(threadId: string): Promise<MessageHistory>;
   /** All events across every history version in `seq` order. */
-  loadHistory(conversationId: string): Promise<ThreadEvent[]>;
+  loadHistory(threadId: string): Promise<ThreadEvent[]>;
   /** Events of one type across every history version in `seq` order. */
   loadEventsOfType(
-    conversationId: string,
+    threadId: string,
     type: KnownThreadEventType,
   ): Promise<ThreadEvent[]>;
   /** Newest event of any of the types, across every history version. */
   loadLatestEventOfTypes(
-    conversationId: string,
+    threadId: string,
     types: readonly KnownThreadEventType[],
   ): Promise<ThreadEvent | undefined>;
   /** Events of the types in the current history version in `seq` order. */
   loadCurrentEventsOfTypes(
-    conversationId: string,
+    threadId: string,
     types: readonly KnownThreadEventType[],
   ): Promise<ThreadEvent[]>;
   /**
    * Bounded raw event page for observational/debug reads.
    * Defaults to the newest matching events when neither bound is set.
    */
-  query(
-    conversationId: string,
-    query: ThreadEventQuery,
-  ): Promise<ThreadEventPage>;
+  query(threadId: string, query: ThreadEventQuery): Promise<ThreadEventPage>;
 }

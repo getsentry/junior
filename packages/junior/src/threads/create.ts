@@ -63,34 +63,34 @@ async function verifyUploads(
 export async function requireWebMessageThread(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
-  conversationId: string | undefined,
+  threadId: string | undefined,
   idempotencyKey: string,
 ): Promise<string> {
-  if (!conversationId) {
+  if (!threadId) {
     return createThreadId({ actorEmail: viewer.email, idempotencyKey });
   }
-  const conversation = await app.stores.conversations.get({
-    conversationId,
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
   });
-  if (!conversation) {
+  if (!thread) {
     throwApiError(404, "Conversation not found.");
   }
-  if (!acceptsWebMessages(conversation)) {
+  if (!acceptsWebMessages(thread)) {
     throwApiError(409, "Conversation does not accept web messages.");
   }
 
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  if (!canAddThreadMessages(access.get(conversationId))) {
+  if (!canAddThreadMessages(access.get(threadId))) {
     throwApiError(
       403,
       "Only participants can add messages. Join the conversation first.",
     );
   }
-  return conversationId;
+  return threadId;
 }
 
 function actorFromViewer(viewer: User): WebActor {
@@ -183,20 +183,19 @@ export async function appendThreadMessageForViewer(
     | "stores"
   >,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: CreateThreadMessageBody,
   services: WebInputServices,
   delivery: InboundMessageDelivery,
 ): Promise<AcceptedThreadMessage> {
-  await requireWebMessageThread(
-    app,
-    viewer,
-    conversationId,
-    body.idempotencyKey,
-  );
+  await requireWebMessageThread(app, viewer, threadId, body.idempotencyKey);
   const uploads = await verifyUploads(
     app.sql,
-    { conversationId, idempotencyKey: body.idempotencyKey, userId: viewer.id },
+    {
+      conversationId: threadId,
+      idempotencyKey: body.idempotencyKey,
+      userId: viewer.id,
+    },
     body.uploadIds,
     services.attachmentStorage,
   );
@@ -206,7 +205,7 @@ export async function appendThreadMessageForViewer(
       app,
       {
         actor,
-        conversationId,
+        conversationId: threadId,
         delivery,
         idempotencyKey: body.idempotencyKey,
         message: body.message,
@@ -226,7 +225,7 @@ export async function appendThreadMessageForViewer(
   // task that runs later sees the read and adds no notice.
   const applyAccepted = async () => {
     await closeInboxItemsAnsweredByReply(app, {
-      conversationId,
+      conversationId: threadId,
       delivery: {
         queue: services.queue,
         show: createInboxItemShow(app, () => app.slackAdapter()),
@@ -234,7 +233,7 @@ export async function appendThreadMessageForViewer(
       resolveUser: async () => viewer,
       text: body.message,
     });
-    await markThreadRead(app.sql.db(), viewer, conversationId, {
+    await markThreadRead(app.sql.db(), viewer, threadId, {
       lastReadSeq: Number.MAX_SAFE_INTEGER,
     });
   };
@@ -246,10 +245,15 @@ export async function appendThreadMessageForViewer(
       // A failed queue send can follow a saved append. The message still
       // answers then.
       const messageId = await webMessageId({
-        threadId: conversationId,
+        threadId,
         idempotencyKey: body.idempotencyKey,
       });
-      if (await compat__webMessageSaved(app, { conversationId, messageId })) {
+      if (
+        await compat__webMessageSaved(app, {
+          conversationId: threadId,
+          messageId,
+        })
+      ) {
         await applyAccepted();
       }
       throw error;

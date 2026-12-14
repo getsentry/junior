@@ -597,9 +597,9 @@ function reportSubagentLabel(
 // a Task: only a Thread links to a page of its own.
 function childKind(
   threadIds: ReadonlySet<string> | undefined,
-  conversationId: string,
+  threadId: string,
 ): "thread" | "task" {
-  return threadIds?.has(conversationId) ? "thread" : "task";
+  return threadIds?.has(threadId) ? "thread" : "task";
 }
 
 /**

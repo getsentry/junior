@@ -26,13 +26,13 @@ export type AgentConfig = z.output<typeof agentConfigSchema>;
  */
 export async function readAgentConfig(
   app: { sql: Pick<AppContext["sql"], "db"> },
-  conversationId: string,
+  threadId: string,
 ): Promise<AgentConfig | undefined> {
   const [row] = await app.sql
     .db()
     .select({ agentConfig: juniorThreads.agentConfig })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row?.agentConfig
     ? agentConfigSchema.parse(row.agentConfig)
     : undefined;

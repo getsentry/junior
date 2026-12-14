@@ -19,7 +19,7 @@ async function readUnreadEvents(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   range: ThreadCatchUpBody,
 ): Promise<{ events: ThreadReportEvent[]; omittedEarlierRows: boolean }> {
   const pages: ThreadReportEvent[][] = [];
@@ -30,7 +30,7 @@ async function readUnreadEvents(
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId,
+      conversationId: threadId,
       limit: EVENT_PAGE_SIZE,
     });
     const unread = page.events.filter((event) => event.seq > range.afterSeq);
@@ -62,24 +62,26 @@ export async function catchUpOnThread(
     | "gatewayProviderCopies"
   >,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   range: ThreadCatchUpBody,
   modelId: string,
 ): Promise<ThreadCatchUp> {
-  const conversation = await app.stores.conversations.get({ conversationId });
-  if (!conversation) throwApiError(404, "Conversation not found.");
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  if (!thread) throwApiError(404, "Conversation not found.");
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  if (!access.get(conversationId)?.canViewPrivateContent) {
+  if (!access.get(threadId)?.canViewPrivateContent) {
     throwApiError(403, "You do not have access to this conversation.");
   }
 
   const { events, omittedEarlierRows } = await readUnreadEvents(
     app,
-    conversationId,
+    threadId,
     range,
   );
   const entries = transcriptEntriesFromReportEvents(events);
@@ -89,9 +91,9 @@ export async function catchUpOnThread(
 
   return await generateCatchUp(app, {
     completeText,
-    conversationId,
+    conversationId: threadId,
     // The Conversation pays for its catch-up.
-    cost: { conversationId },
+    cost: { conversationId: threadId },
     entries,
     modelId,
     omittedEarlierRows,
@@ -99,6 +101,6 @@ export async function catchUpOnThread(
       email: viewer.email,
       ...(viewer.displayName ? { name: viewer.displayName } : undefined),
     },
-    ...(conversation.title ? { title: conversation.title } : undefined),
+    ...(thread.title ? { title: thread.title } : undefined),
   });
 }

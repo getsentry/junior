@@ -22,7 +22,7 @@ import {
 import {
   apiErrorSchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import {
   getBrowserSentryConfig,
@@ -114,7 +114,7 @@ const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
 // The headers of a detail response that the client reads.
 const THREAD_OPEN_DETAIL_HEADERS = [
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   DASHBOARD_BUILD_HEADER,
 ];
 /** Process-local profile settings for mock reporting only. */

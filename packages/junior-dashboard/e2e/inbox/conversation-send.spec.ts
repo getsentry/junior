@@ -1,7 +1,4 @@
-import {
-  CONVERSATION_VERSION_HEADER,
-  webMessageId,
-} from "@sentry/junior/api/schema";
+import { THREAD_VERSION_HEADER, webMessageId } from "@sentry/junior/api/schema";
 import type {
   ThreadPendingMessage,
   CreateAttachmentUploadBody,
@@ -550,7 +547,7 @@ test.describe("new UI", () => {
       await historyHeld;
       const detail = await mockThreadDetail(route);
       await route.fulfill({
-        headers: { [CONVERSATION_VERSION_HEADER]: conversationVersion() },
+        headers: { [THREAD_VERSION_HEADER]: conversationVersion() },
         json: {
           ...detail,
           mailbox,

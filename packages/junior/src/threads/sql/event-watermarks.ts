@@ -30,19 +30,19 @@ export async function readSubtreeEventWatermarks(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
 ): Promise<ThreadEventWatermark[]> {
-  const conversation = juniorThreads.conversationId;
+  const thread = juniorThreads.conversationId;
   return await db
     .select({
       scopeConversationId: threadSubtreeColumns.scopeConversationId,
-      conversationId: conversation,
+      conversationId: thread,
       seq: sql<number | null>`(
         select max(watermark.seq) from junior_conversation_events watermark
-        where watermark.conversation_id = ${conversation}
+        where watermark.conversation_id = ${thread}
       )`,
       originMs: sql<number | null>`(
         select (extract(epoch from origin.created_at) * 1000)::double precision
         from junior_conversation_events origin
-        where origin.conversation_id = ${conversation}
+        where origin.conversation_id = ${thread}
         order by origin.seq
         limit 1
       )`,
@@ -50,7 +50,7 @@ export async function readSubtreeEventWatermarks(
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, conversation),
+      eq(threadSubtreeColumns.conversationId, thread),
     );
 }
 

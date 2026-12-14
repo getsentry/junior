@@ -11,15 +11,15 @@ import { compat__personInputMessages } from "@/turn-steps/compat__person-input-m
 /** Compat: the person messages of a Conversation that no Turn has read. */
 export async function compat__pendingInboundMessages(
   app: Pick<AppContext, "config" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboundMessage[]> {
-  const work = await getThread({ state: app.state, conversationId });
+  const work = await getThread({ state: app.state, conversationId: threadId });
   // Oldest first across both engines, as main orders its mailbox.
   const pending = [
     ...(work?.execution.pendingMessages ?? []),
     ...compat__personInputMessages(
-      conversationId,
-      await findUnreadInputsWhere({ executor: app.sql }, conversationId),
+      threadId,
+      await findUnreadInputsWhere({ executor: app.sql }, threadId),
     ),
   ];
   return pending.sort(

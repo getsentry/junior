@@ -762,11 +762,11 @@ export function createAcpHttpHandler(
 
       return textResponse("Method Not Allowed", 405);
     } catch (error) {
-      const conversationId = sessionIdFromCall(call) ?? sessionId;
+      const threadId = sessionIdFromCall(call) ?? sessionId;
       const context: AcpErrorContext = {};
       if (authenticated) context.userId = authenticated.id;
       if (connectionId) context.connectionId = connectionId;
-      if (conversationId) context.conversationId = conversationId;
+      if (threadId) context.conversationId = threadId;
       options.onError?.(error, "acp.transport.exception", context);
       return textResponse("ACP transport failed", 500);
     }

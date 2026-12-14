@@ -5,7 +5,7 @@ import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   threadDetailReportSchema,
   threadFeedSchema,
 } from "@/api/schema";
@@ -450,7 +450,7 @@ async function privateDashboardThread() {
     },
     /** The version token that this person's detail polls compare. */
     version: async () =>
-      (await someone.api(path)).headers.get(CONVERSATION_VERSION_HEADER),
+      (await someone.api(path)).headers.get(THREAD_VERSION_HEADER),
     /** Whether this person can read the Conversation's private content. */
     reads: async () => {
       const detail = await as(someone).open();

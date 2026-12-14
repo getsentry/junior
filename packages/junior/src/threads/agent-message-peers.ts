@@ -64,7 +64,7 @@ function eventPeerRefs(event: ThreadEvent): PeerRef[] {
  */
 export async function readAgentMessagePeers(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   events: readonly ThreadEvent[],
 ): Promise<Map<number, AgentMessagePeer[]>> {
   const refsBySeq = new Map(
@@ -77,9 +77,7 @@ export async function readAgentMessagePeers(
   const refs = [...refsBySeq.values()].flat();
   const ids = [
     ...new Set(
-      refs
-        .map((ref) => ref.conversationId)
-        .filter((id) => id !== conversationId),
+      refs.map((ref) => ref.conversationId).filter((id) => id !== threadId),
     ),
   ];
   const identityIds = [
@@ -87,11 +85,11 @@ export async function readAgentMessagePeers(
   ];
   const db = app.sql.db();
   const [access, records, actors] = await Promise.all([
-    readThreadAccessFromSql(db, [conversationId, ...ids]),
+    readThreadAccessFromSql(db, [threadId, ...ids]),
     readThreadRecordsFromSql(db, ids),
     readIdentityActors(db, identityIds),
   ]);
-  const self = access.get(conversationId);
+  const self = access.get(threadId);
   const peerRecords = [...records.values()].filter((record) => {
     const target = access.get(record.conversation.conversationId);
     return (
@@ -101,10 +99,10 @@ export async function readAgentMessagePeers(
       canAccessThread({ requester: self, target })
     );
   });
-  const conversations = peerRecords.map((record) => record.conversation);
+  const threads = peerRecords.map((record) => record.conversation);
   const [automationTitles, firstHumanMessageTexts] = await Promise.all([
-    readAutomationTitlesByThreadId(app, conversations),
-    readFirstHumanMessageTexts(db, conversations),
+    readAutomationTitlesByThreadId(app, threads),
+    readFirstHumanMessageTexts(db, threads),
   ]);
   const peers = new Map(
     peerRecords.map((record) => {

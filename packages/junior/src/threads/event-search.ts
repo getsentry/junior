@@ -192,7 +192,7 @@ async function searchBounds(
 // that the Turn adds for its input and for steering, after it starts.
 async function notTurnInput(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<{ filter: SQL; startedSeq: number } | undefined> {
   const events = juniorThreadEvents;
@@ -204,7 +204,7 @@ async function notTurnInput(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.conversationId, threadId),
         eq(events.type, "turn_started"),
         eq(sql`${events.payload}->>'turnId'`, turnId),
       ),
@@ -277,7 +277,7 @@ function resultMixAttributes(
 
 async function toolCallSeqs(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   seqs: readonly number[],
 ): Promise<Set<number>> {
   if (seqs.length === 0) return new Set();
@@ -287,7 +287,7 @@ async function toolCallSeqs(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.conversationId, threadId),
         inArray(events.seq, [...seqs]),
         callsToolSql(),
       ),

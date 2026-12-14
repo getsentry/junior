@@ -51,10 +51,10 @@ export function lastSearchableSeq({
 export function searchWatermarkSet(events: WrittenEvents) {
   const last = lastSearchableSeq(events);
   if (last === undefined) return undefined;
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   return {
-    lastSearchableSeq: sql<number>`greatest(${conversations.lastSearchableSeq}, ${last})`,
-    searchIndexedSeq: sql<number>`case when ${conversations.searchIndexedSeq} = ${BEFORE_WATERMARK_SEQ} then ${events.nextSeq - 1} else ${conversations.searchIndexedSeq} end`,
+    lastSearchableSeq: sql<number>`greatest(${threads.lastSearchableSeq}, ${last})`,
+    searchIndexedSeq: sql<number>`case when ${threads.searchIndexedSeq} = ${BEFORE_WATERMARK_SEQ} then ${events.nextSeq - 1} else ${threads.searchIndexedSeq} end`,
   };
 }
 
@@ -64,7 +64,7 @@ export function searchWatermarkSet(events: WrittenEvents) {
  */
 export async function markSearchableEvents(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   events: WrittenEvents,
 ): Promise<void> {
   const set = searchWatermarkSet(events);
@@ -74,7 +74,7 @@ export async function markSearchableEvents(
     .db()
     .update(juniorThreads)
     .set(set)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
 }
 
 /** The watermark of a Conversation whose events were all deleted. */
@@ -88,11 +88,11 @@ export async function listUnindexedThreads(
   db: JuniorDatabase,
   limit: number,
 ): Promise<string[]> {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const rows = await db
-    .select({ conversationId: conversations.conversationId })
-    .from(conversations)
-    .where(gt(conversations.lastSearchableSeq, conversations.searchIndexedSeq))
+    .select({ conversationId: threads.conversationId })
+    .from(threads)
+    .where(gt(threads.lastSearchableSeq, threads.searchIndexedSeq))
     .limit(limit);
   return rows.map((row) => row.conversationId);
 }
@@ -103,16 +103,16 @@ export async function listUnindexedThreads(
  */
 export async function readSearchIndexedSeq(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<number | undefined> {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const [row] = await db
-    .select({ seq: conversations.searchIndexedSeq })
-    .from(conversations)
+    .select({ seq: threads.searchIndexedSeq })
+    .from(threads)
     .where(
       and(
-        eq(conversations.conversationId, conversationId),
-        gt(conversations.lastSearchableSeq, conversations.searchIndexedSeq),
+        eq(threads.conversationId, threadId),
+        gt(threads.lastSearchableSeq, threads.searchIndexedSeq),
       ),
     );
   return row?.seq;
@@ -127,14 +127,14 @@ export async function readSearchIndexedSeq(
  */
 export async function advanceSearchWatermark(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   embedding: { provider: string; model: string } | undefined,
 ): Promise<{ indexedSeq: number; lastSearchableSeq: number } | undefined> {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const events = juniorThreadEvents;
   const lexemes = juniorThreadEventLexemes;
   const embeddings = juniorThreadEventEmbeddings;
-  return await withThreadEventLock(executor, conversationId, async () => {
+  return await withThreadEventLock(executor, threadId, async () => {
     const db = executor.db();
     // A left join, not `not exists`: under `or`, Postgres hashes every
     // stored vector for `not exists`.
@@ -162,9 +162,9 @@ export async function advanceSearchWatermark(
     }
     const firstUnindexed = unindexed.where(
       and(
-        eq(events.conversationId, conversationId),
-        gt(events.seq, conversations.searchIndexedSeq),
-        lte(events.seq, conversations.lastSearchableSeq),
+        eq(events.conversationId, threadId),
+        gt(events.seq, threads.searchIndexedSeq),
+        lte(events.seq, threads.lastSearchableSeq),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         or(
           isNull(lexemes.seq),
@@ -175,19 +175,19 @@ export async function advanceSearchWatermark(
       ),
     );
     const [row] = await db
-      .update(conversations)
+      .update(threads)
       .set({
-        searchIndexedSeq: sql`greatest(${conversations.searchIndexedSeq}, coalesce((${firstUnindexed}) - 1, ${conversations.lastSearchableSeq}))`,
+        searchIndexedSeq: sql`greatest(${threads.searchIndexedSeq}, coalesce((${firstUnindexed}) - 1, ${threads.lastSearchableSeq}))`,
       })
       .where(
         and(
-          eq(conversations.conversationId, conversationId),
-          gt(conversations.lastSearchableSeq, conversations.searchIndexedSeq),
+          eq(threads.conversationId, threadId),
+          gt(threads.lastSearchableSeq, threads.searchIndexedSeq),
         ),
       )
       .returning({
-        indexedSeq: conversations.searchIndexedSeq,
-        lastSearchableSeq: sql<number>`${conversations.lastSearchableSeq}`,
+        indexedSeq: threads.searchIndexedSeq,
+        lastSearchableSeq: sql<number>`${threads.lastSearchableSeq}`,
       });
     return row;
   });
