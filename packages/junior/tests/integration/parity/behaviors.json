@@ -14986,14 +14986,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 79,
+        "line": 80,
         "name": "makes one Automation when its worker dies after the create and the call runs again",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 121,
+        "line": 122,
         "name": "makes an Automation for each of two separate create calls",
         "path": "switchable"
       }
@@ -16372,14 +16372,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 141,
+        "line": 142,
         "name": "creates a canvas once when a later step repeats the create with its keys in another order",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 179,
+        "line": 181,
         "name": "adds list items once when a later step repeats the add",
         "path": "switchable"
       }

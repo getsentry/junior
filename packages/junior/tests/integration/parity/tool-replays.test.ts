@@ -1,6 +1,7 @@
 // Side-effect tools that run twice for one request, on each engine: a create
 // call that runs again after its worker died, and a call that a later step
 // of the Turn repeats with the same input.
+import { createHash } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -153,15 +154,16 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
           permalink: "https://example.invalid/F_CANVAS_1",
         }),
       });
+      // Text that stays past a Postgres index entry's size after
+      // compression, as a long digest does.
+      const markdown = Array.from(
+        { length: 200 },
+        (_, index) =>
+          `- ${createHash("sha256").update(String(index)).digest("hex")}`,
+      ).join("\n");
       fixture.model.reply(
-        call("slackCanvasCreate", {
-          title: "Weekly plan",
-          markdown: "- item one",
-        }),
-        call("slackCanvasCreate", {
-          markdown: "- item one",
-          title: "Weekly plan",
-        }),
+        call("slackCanvasCreate", { title: "Weekly plan", markdown }),
+        call("slackCanvasCreate", { markdown, title: "Weekly plan" }),
         "Done.",
       );
       await fixture.mention({ text: "Make a plan canvas.", ts: THREAD_TS });
