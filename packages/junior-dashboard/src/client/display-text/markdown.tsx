@@ -450,13 +450,14 @@ function MarkdownTable(props: { children?: ReactNode } & ExtraProps) {
     props.node?.position,
   );
   return (
-    <div className="group/table grid min-w-0 gap-0.5">
-      <div className="min-w-0 max-w-full overflow-hidden rounded-md border border-dashboard-border bg-dashboard-fill-faint">
-        <Table className="w-max min-w-full">{props.children}</Table>
-      </div>
+    <div className="group/table relative min-w-0 max-w-full overflow-hidden rounded-md border border-dashboard-border bg-dashboard-fill-faint">
+      {/* The last header cell keeps room for the copy button. */}
+      <Table className="w-max min-w-full [&_th:last-child]:pr-10">
+        {props.children}
+      </Table>
       {markdown ? (
         // Touch screens cannot hover, so keep the button visible there.
-        <div className="flex justify-end transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/table:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/table:opacity-100">
+        <div className="absolute -top-0.5 right-0.5 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/table:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/table:opacity-100">
           <CopyButton getText={() => markdown} label="Copy table as Markdown" />
         </div>
       ) : null}
