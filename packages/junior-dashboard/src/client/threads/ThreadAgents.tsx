@@ -94,7 +94,7 @@ export function childUpdateReasons(
 }
 
 /** Name a child Conversation: a Thread's own title first, then its task. */
-function childTitle(
+export function childTitle(
   child: ThreadChildAgent,
   feedTitle: string | undefined,
 ): string {
@@ -243,7 +243,7 @@ function ChildRow(props: {
 }
 
 /** A Thread opens its page. A Task opens its transcript beside this page. */
-function childOpener(
+export function childOpener(
   child: ThreadChildAgent,
   onOpenTask: (target: ThreadDrawerTarget) => void,
 ): { onClick(): void } | { to: string } {

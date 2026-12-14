@@ -2212,7 +2212,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/child-agents.test.ts",
-        "line": 229,
+        "line": 243,
         "name": "returns the agent tree of a nested child Conversation",
         "path": "main-only"
       }

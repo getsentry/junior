@@ -147,6 +147,20 @@ describe("conversation child agents API", () => {
       })
       .where(eq(juniorThreads.conversationId, helper));
 
+    // The reviewer's Turn started. The Thread's Turn still waits in the
+    // queue, so it has no start.
+    await testApp().stores.events.append(reviewer, [
+      {
+        data: {
+          type: "turn_started",
+          turnId: "child-agents-reviewer-turn",
+          inputMessageIds: ["child-agents-reviewer"],
+          surface: "internal",
+        },
+        createdAtMs: 1_200,
+      },
+    ]);
+
     const response = await expectSqlBudget(
       await childAgentsRequest(slackParentThreadId),
       // Each running child also checks, in one read, that its waiting task
@@ -196,10 +210,10 @@ describe("conversation child agents API", () => {
           name: "reviewer",
           status: "working",
           title: "Plan review",
-          // The reviewer's Turn is queued.
           treeState: "working",
           updatedAt: new Date(1_000).toISOString(),
           watching: false,
+          workingSince: new Date(1_200).toISOString(),
         },
         {
           threadId: thread,

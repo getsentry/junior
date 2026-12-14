@@ -28,6 +28,8 @@ import type { ComposerThread } from "./ComposerMention";
 import type { ThreadMailboxMessage } from "./threadOutbox";
 import { PendingAuthorization } from "./ThreadMeta";
 import { PendingMailboxStack } from "./PendingMailboxStack";
+import type { ThreadDrawerTarget } from "./ThreadDrawer";
+import { WorkingAgents } from "./WorkingAgents";
 import { queuedTextInDraft, setQueuedTextInDraft } from "./queuedEditText";
 import {
   useAppendThreadMessage,
@@ -62,6 +64,9 @@ function ReplyFooter(props: {
   threadId: string;
   /** A request to focus the message box. */
   focusRequest?: ReplyFocusRequest | undefined;
+  /** The Conversation has child agents, so the dock can list working ones. */
+  hasChildAgents: boolean;
+  onOpenTask(target: ThreadDrawerTarget): void;
   /** The Conversation that the composer writes to. */
   conversation?: ComposerThread | undefined;
   onFocusRequestDone(key: string): void;
@@ -363,6 +368,11 @@ function ReplyFooter(props: {
     <ComposerDock
       above={
         <>
+          <WorkingAgents
+            hasChildAgents={props.hasChildAgents}
+            onOpenTask={props.onOpenTask}
+            threadId={props.threadId}
+          />
           {props.pendingAuthorization ? (
             <PendingAuthorization authorization={props.pendingAuthorization} />
           ) : null}

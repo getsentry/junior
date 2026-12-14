@@ -76,4 +76,6 @@ export type ChildAgent = {
   /** Short title of the latest task that the parent gave the child. */
   title?: string;
   updatedAtMs: number;
+  /** While `working`: when its oldest queued or running Turn started. */
+  workingSinceMs?: number;
 };

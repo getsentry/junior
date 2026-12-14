@@ -38,6 +38,8 @@ export const threadChildAgentSchema = z
     updatedAt: z.string().datetime(),
     /** The child or one of its own children watches for an Event or Timer. */
     watching: z.boolean(),
+    /** While the child is `working`: when its current Turn started. */
+    workingSince: z.string().datetime().optional(),
   })
   .strict()
   .superRefine((data, context) => {
