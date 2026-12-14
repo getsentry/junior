@@ -175,6 +175,7 @@ export class ToolActionRejectedError extends Error {
   readonly decision: Exclude<ToolActionDecision, "allow">;
   readonly reason: string;
   readonly rule?: string | undefined;
+  readonly effect?: Review["effect"];
 
   constructor(
     decision: Exclude<ToolActionDecision, "allow">,
@@ -182,6 +183,7 @@ export class ToolActionRejectedError extends Error {
     assessment: {
       instructions?: string;
       rule?: string;
+      effect?: Review["effect"];
     } = {},
   ) {
     const instructions =
@@ -194,6 +196,7 @@ export class ToolActionRejectedError extends Error {
     this.decision = decision;
     this.reason = reason;
     this.rule = assessment.rule;
+    this.effect = assessment.effect;
   }
 }
 
@@ -603,6 +606,7 @@ function logActionReviewed(
   logInfo("guardian.action_review.completed", {
     "app.guardian.decision": decision.decision,
     "app.guardian.rule": decision.rule,
+    "app.guardian.effect": decision.effect,
     "gen_ai.tool.name": proposal.tool.name,
     "gen_ai.tool.call.id": toolCallId,
     "app.plugin.name": proposal.tool.identity?.plugin,
@@ -851,6 +855,7 @@ export function createToolActionReview(options: {
           exhausted,
         }),
         rule: decision.rule,
+        effect: decision.effect,
       }),
     };
   };

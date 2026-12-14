@@ -231,6 +231,7 @@ export function createAgentGuardian(
         });
         return {
           ...decide(checkHold(object, action, request.messages), action),
+          effect: object.effect,
           costUsd: costUsd ?? 0,
         };
       };
