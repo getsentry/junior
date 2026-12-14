@@ -341,31 +341,28 @@ describe("readConversationEvent", () => {
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
     });
-    const privateConversationId = "slack:D999:1700000000.300000";
+    const privateThreadId = "slack:D999:1700000000.300000";
     await recordSlackThread({
       channelId: "D999",
-      conversationId: privateConversationId,
+      conversationId: privateThreadId,
       visibility: "private",
     });
-    const [message] = await testApp().stores.events.append(
-      privateConversationId,
-      [
-        {
-          createdAtMs: 1,
-          data: {
-            type: "message",
-            messageId: "m-1",
-            role: "user",
-            text: "private text",
-          },
+    const [message] = await testApp().stores.events.append(privateThreadId, [
+      {
+        createdAtMs: 1,
+        data: {
+          type: "message",
+          messageId: "m-1",
+          role: "user",
+          text: "private text",
         },
-      ],
-    );
+      },
+    ]);
 
     const result = await runScript(`
       try {
         return await tools.readConversationEvent({
-          conversation_id: ${JSON.stringify(privateConversationId)},
+          conversation_id: ${JSON.stringify(privateThreadId)},
           seq: ${message!.seq},
         });
       } catch (error) {
@@ -374,7 +371,7 @@ describe("readConversationEvent", () => {
     `);
 
     expect(result.value).toContain(
-      `Conversation events are not accessible: ${privateConversationId}`,
+      `Conversation events are not accessible: ${privateThreadId}`,
     );
     expect(JSON.stringify(result)).not.toContain("private text");
   });

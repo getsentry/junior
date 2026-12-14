@@ -84,16 +84,16 @@ describe("Thread input stop", () => {
             }),
           }),
         );
-        const conversation = coerceThreadState(
+        const thread = coerceThreadState(
           await getPersistedThreadState(testApp(), threadId),
         );
         await hydrateThreadMessages(testApp(), {
-          conversation,
+          conversation: thread,
           conversationId: threadId,
         });
-        expect(conversation.processing.pendingAuth).toBeUndefined();
+        expect(thread.processing.pendingAuth).toBeUndefined();
         expect(
-          conversation.messages
+          thread.messages
             .filter((message) => message.id === "api-msg_person-paused")
             .map(({ meta }) => [meta?.replied, meta?.skippedReason]),
         ).toEqual(withoutMessage ? [] : [[false, "turn cancelled"]]);

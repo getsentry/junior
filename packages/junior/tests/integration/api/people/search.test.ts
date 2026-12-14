@@ -22,10 +22,10 @@ async function signedIn(email: string) {
     await next();
   });
   app.route("/", createJuniorApi({ app: testApp() }));
-  return async (query: string, conversationId?: string) => {
+  return async (query: string, threadId?: string) => {
     const params = new URLSearchParams({
       q: query,
-      ...(conversationId ? { threadId: conversationId } : undefined),
+      ...(threadId ? { threadId } : undefined),
     });
     const response = await app.request(
       `http://localhost/api/people/search?${params}`,

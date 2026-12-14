@@ -43,9 +43,9 @@ const budgetPlugin = defineJuniorPlugin({
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 // The sign-in that a Conversation waits for, if any.
-async function pendingAuthorization(fixture: Fixture, conversationId: string) {
+async function pendingAuthorization(fixture: Fixture, threadId: string) {
   const response = await fixture.webRequest(
-    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
     {},
   );
   return threadPendingMessagesReportSchema.parse(await response.json())

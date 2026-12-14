@@ -100,9 +100,9 @@ async function inboxItem(args: {
   const visibility = args.visibility ?? "private";
   // The item is as private as the channel of the Conversation that asked.
   const channelId = visibility === "public" ? "CASKPUB" : "CASKPRIV";
-  const conversationId = `slack:${channelId}:1.000001`;
+  const threadId = `slack:${channelId}:1.000001`;
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId: TEAM_ID, channelId },
     nowMs: args.nowMs,
     source: "slack",
@@ -116,7 +116,7 @@ async function inboxItem(args: {
     subject: { id: args.title, kind: "question" },
     kind: "notice",
     nowMs: args.nowMs,
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     title: args.title,
   });
   if (!item) throw new Error(`Inbox item ${args.title} was not stored`);
@@ -206,15 +206,15 @@ async function memory(
 
 /** Add To-dos to a stored Conversation, one change each, so each is newer. */
 async function todos(
-  conversationId: string,
+  threadId: string,
   rows: readonly { status: TodoStatus; title: string }[],
 ) {
   for (const row of rows) {
     await changeTodos(testApp(), testApp().sql, {
-      conversationId,
+      conversationId: threadId,
       nowMs: Date.now(),
       change: {
-        add: [{ ...row, assignee: { conversationId } }],
+        add: [{ ...row, assignee: { conversationId: threadId } }],
         remove: [],
         update: [],
       },
@@ -580,13 +580,13 @@ describe("search API", () => {
     // As long as a stored id: a UUID.
     await memory(randomUUID(), `Deploy ${"x".repeat(1_000)}`);
     // As long as a stored id: an agent id.
-    const budgetConversationId = `agent:${"0".repeat(32)}`;
+    const budgetThreadId = `agent:${"0".repeat(32)}`;
     await rootThread({
-      conversationId: budgetConversationId,
+      conversationId: budgetThreadId,
       participantId: viewer.id,
       visibility: "private",
     });
-    await todos(budgetConversationId, [
+    await todos(budgetThreadId, [
       {
         status: "open",
         title: `Deploy ${"x".repeat(TODO_TITLE_MAX_LENGTH - 7)}`,

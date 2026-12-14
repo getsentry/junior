@@ -48,19 +48,19 @@ describe("event wake delay", () => {
   it("waits for a burst of events before running one Turn", async () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(testApp());
-    const conversationId = createThreadId({
+    const threadId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "event-burst-1",
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId,
+      conversationId: threadId,
       conversationStore,
       nowMs: 1,
     });
     await conversationStore.recordActivity({
       activityAtMs: 1,
-      conversationId,
+      conversationId: threadId,
       nowMs: 1,
       title: "Events",
     });
@@ -78,7 +78,7 @@ describe("event wake delay", () => {
     }) =>
       createWatch(
         testApp(),
-        { conversationId, expiresAtMs: baseMs + 3_600_000, ...input },
+        { conversationId: threadId, expiresAtMs: baseMs + 3_600_000, ...input },
         { nowMs: baseMs, state },
       );
     const prWatch = await watch({
@@ -171,7 +171,7 @@ describe("event wake delay", () => {
       testApp(),
       {
         actor,
-        conversationId,
+        conversationId: threadId,
         idempotencyKey: "human-message",
         message: "Please check now",
       },
@@ -226,8 +226,7 @@ describe("event wake delay", () => {
     await expect(processNext()).resolves.toEqual({ status: "completed" });
     expect(agentRuns).toHaveLength(2);
 
-    const savedEvents =
-      await testApp().stores.events.loadHistory(conversationId);
+    const savedEvents = await testApp().stores.events.loadHistory(threadId);
     const userMessages = savedEvents.flatMap((event) =>
       event.data.type === "message" && event.data.role === "user"
         ? [event.data]
@@ -249,7 +248,7 @@ describe("event wake delay", () => {
     // Each Turn keeps the Identity of its Actor, not of the event author.
     const turns = await Promise.all(
       agentRuns.map((agentRun) =>
-        getTurnRecord(testApp(), conversationId, agentRun.turnId),
+        getTurnRecord(testApp(), threadId, agentRun.turnId),
       ),
     );
     expect(turns.map((turn) => turn?.actorIdentityId)).toEqual(

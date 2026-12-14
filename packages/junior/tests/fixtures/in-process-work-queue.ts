@@ -63,9 +63,7 @@ export interface InProcessWorkQueue extends ThreadWorkQueue {
    * Called before a delivery starts when the worker sent its message. The
    * delivery waits until the hook finishes.
    */
-  setRequeueHook(
-    hook: ((conversationId: string) => Promise<void>) | undefined,
-  ): void;
+  setRequeueHook(hook: ((threadId: string) => Promise<void>) | undefined): void;
   /** Make the next send fail, as a queue that refuses a message. */
   rejectNextSend(): void;
   /** The Conversation of each sent message, in send order. */
@@ -89,7 +87,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   const waitingForTime = new Set<Promise<void>>();
   const waitingForDelay = new Set<Promise<void>>();
   const errors: unknown[] = [];
-  const sentConversationIds: string[] = [];
+  const sentThreadIds: string[] = [];
   // Set while the worker runs a delivery. `early` is true when the delivery
   // started before its delay ended.
   const inDelivery = new AsyncLocalStorage<{ early: boolean }>();
@@ -98,7 +96,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     canStartEarly: boolean;
     startNow(early: boolean): void;
   }>();
-  let requeueHook: ((conversationId: string) => Promise<void>) | undefined;
+  let requeueHook: ((threadId: string) => Promise<void>) | undefined;
 
   const deliver = (
     message: ThreadQueueMessage,
@@ -176,7 +174,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
       if (existing) {
         return { messageId: existing };
       }
-      sentConversationIds.push(message.conversationId);
+      sentThreadIds.push(message.conversationId);
       nextMessageId += 1;
       const messageId = `in-process-${nextMessageId}`;
       if (key) {
@@ -235,7 +233,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     setRequeueHook(hook) {
       requeueHook = hook;
     },
-    sentConversationIds: () => [...sentConversationIds],
+    sentConversationIds: () => [...sentThreadIds],
     takeErrors: () => errors.splice(0),
     close() {
       closed = true;

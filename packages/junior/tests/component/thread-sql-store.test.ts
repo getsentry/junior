@@ -96,13 +96,13 @@ describe("conversation SQL store", () => {
     try {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
-      for (const conversationId of [
+      for (const threadId of [
         "agent-dispatch:dispatch-1",
         "agent-dispatch:dispatch-2",
       ]) {
         await store.recordActivity({
-          conversationId,
-          destination: inboundMessage(conversationId).destination,
+          conversationId: threadId,
+          destination: inboundMessage(threadId).destination,
           nowMs: 1_000,
         });
       }
@@ -346,10 +346,10 @@ describe("conversation SQL store", () => {
         visibility: "public",
       });
 
-      const conversations = await store.listByActivity({
+      const threads = await store.listByActivity({
         limit: 5,
       });
-      expect(conversations).toMatchObject([
+      expect(threads).toMatchObject([
         {
           conversationId: THREAD_ID,
           channelName: "eng-runtime",
@@ -376,8 +376,8 @@ describe("conversation SQL store", () => {
           },
         },
       ]);
-      expect(conversations[0]?.execution).not.toHaveProperty("pendingCount");
-      expect(conversations[0]?.execution).not.toHaveProperty("pendingMessages");
+      expect(threads[0]?.execution).not.toHaveProperty("pendingCount");
+      expect(threads[0]?.execution).not.toHaveProperty("pendingMessages");
 
       const linkedRows = await fixture.sql
         .db()
@@ -473,27 +473,27 @@ describe("conversation SQL store", () => {
         },
       });
 
-      const localConversationId = "local:test:location";
+      const localThreadId = "local:test:location";
       await store.recordActivity({
-        conversationId: localConversationId,
+        conversationId: localThreadId,
         destination: {
           platform: "local",
-          conversationId: localConversationId,
+          conversationId: localThreadId,
         },
         nowMs: 4_000,
         sessionSource: {
           kind: "local",
           visibility: "private",
-          conversationId: localConversationId,
+          conversationId: localThreadId,
         },
         source: "local",
         visibility: "private",
       });
-      const localConversation = await store.get({
-        conversationId: localConversationId,
+      const localThread = await store.get({
+        conversationId: localThreadId,
       });
-      expect(localConversation).toBeDefined();
-      expect(localConversation).not.toHaveProperty("location");
+      expect(localThread).toBeDefined();
+      expect(localThread).not.toHaveProperty("location");
     } finally {
       await fixture.close();
     }
@@ -569,8 +569,8 @@ describe("conversation SQL store", () => {
       ]);
       expect(secondIdentity.userId).toBe(identity.userId);
 
-      const actorConversations = await store.listByActivity({ limit: 5 });
-      expect(actorConversations).toMatchObject([
+      const actorThreads = await store.listByActivity({ limit: 5 });
+      expect(actorThreads).toMatchObject([
         {
           conversationId: THREAD_ID,
           actor: {
@@ -989,10 +989,10 @@ describe("conversation SQL store", () => {
         destination: inboundMessage("unsigned").destination,
         nowMs: 1_000,
       });
-      const conversation = await store.get({
+      const thread = await store.get({
         conversationId: THREAD_ID,
       });
-      expect(conversation).not.toHaveProperty("visibility");
+      expect(thread).not.toHaveProperty("visibility");
       await expect(
         store.getDestinationVisibility({
           provider: "slack",
@@ -1018,8 +1018,10 @@ describe("conversation SQL store", () => {
         visibility: "public",
         nowMs: 3_000,
       });
-      for (const conversationId of [THREAD_ID, "agent:unsigned-task"]) {
-        await expect(store.get({ conversationId })).resolves.toMatchObject({
+      for (const threadId of [THREAD_ID, "agent:unsigned-task"]) {
+        await expect(
+          store.get({ conversationId: threadId }),
+        ).resolves.toMatchObject({
           visibility: "public",
         });
       }

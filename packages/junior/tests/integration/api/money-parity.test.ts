@@ -65,12 +65,12 @@ describe("money totals in micro-USD", () => {
         providerCost(index),
       );
       for (const [index, costUsd] of costs.entries()) {
-        const conversationId = `slack:C1:${index % 6}`;
+        const threadId = `slack:C1:${index % 6}`;
         const atMs = NOW_MS - (index % 6) * DAY_MS - index * 60_000;
         if (index < 6) {
           await store.recordActivity({
             actor: ALICE,
-            conversationId,
+            conversationId: threadId,
             destination: { channelId: "C1", platform: "slack", teamId: "T1" },
             nowMs: atMs,
             source: "slack",
@@ -78,7 +78,7 @@ describe("money totals in micro-USD", () => {
         }
         await store.recordExecution({
           actorIdentityId,
-          conversationId,
+          conversationId: threadId,
           createdAtMs: atMs,
           execution: {
             runId: `turn-${index}`,

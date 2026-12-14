@@ -762,9 +762,9 @@ export async function createEngineFixture({
       return { spaceId: space.id, leadId: space.rootThreadId };
     },
     /** The web viewer joins a public root Conversation, as Join does. */
-    webJoin: async (conversationId: string, viewerEmail?: string) => {
+    webJoin: async (threadId: string, viewerEmail?: string) => {
       await webRequest(
-        `/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
+        `/api/threads/${encodeURIComponent(threadId)}/participants/me`,
         { method: "PUT" },
         viewerEmail,
       );

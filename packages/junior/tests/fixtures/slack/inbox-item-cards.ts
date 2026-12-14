@@ -50,10 +50,10 @@ export function shipQuestions(labels: string[]) {
 
 export async function slackThread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
-  const [, channelId, threadTs] = conversationId.split(":");
+  const [, channelId, threadTs] = threadId.split(":");
   await app.stores.conversations.recordActivity({
     // Ana takes part, so her agent can link the thread.
     actor: {
@@ -62,7 +62,7 @@ export async function slackThread(
       slackUserId: "U123",
       teamId: "T123",
     },
-    conversationId,
+    conversationId: threadId,
     destination: {
       channelId: channelId!,
       platform: "slack",
@@ -92,12 +92,12 @@ export async function addItem(
   app: AppContext,
   user: User | undefined,
   { conversation_ids, ...input }: Record<string, unknown>,
-  conversationId = THREAD,
+  threadId = THREAD,
 ) {
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId,
+      conversationId: threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
@@ -114,7 +114,7 @@ export async function addItem(
       app,
       user,
       { id: added.item.id, conversation_ids },
-      conversationId,
+      threadId,
     );
   }
   return added;
@@ -124,12 +124,12 @@ export async function updateItem(
   app: AppContext,
   user: User | undefined,
   input: Record<string, unknown>,
-  conversationId = THREAD,
+  threadId = THREAD,
 ) {
   const tool = createUpdateInboxItemTool(
     {
       app: app,
-      conversationId,
+      conversationId: threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },

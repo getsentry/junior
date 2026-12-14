@@ -40,11 +40,11 @@ const show = async (itemId: string) => {
 
 async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C1" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -79,7 +79,7 @@ async function person(
 /** Add a User as a person in a root Conversation. */
 async function participant(
   app: AppContext,
-  rootConversationId: string,
+  rootThreadId: string,
   user: User,
 ): Promise<void> {
   await app.sql
@@ -87,7 +87,7 @@ async function participant(
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1),
-      rootConversationId,
+      rootConversationId: rootThreadId,
       userId: user.id,
     });
 }
@@ -395,10 +395,10 @@ describe("plugin inbox items", () => {
   });
 
   it("saves the item closes of a batch together or not at all", async () => {
-    const conversationId = "slack:C1:1.000001";
-    await thread(appContext, conversationId, "public");
+    const threadId = "slack:C1:1.000001";
+    await thread(appContext, threadId, "public");
     const items = ownedPluginInboxItems(appContext, {
-      conversationId,
+      conversationId: threadId,
       plugin: "github",
       show,
     });
@@ -420,7 +420,7 @@ describe("plugin inbox items", () => {
       reason: "The pull request merged.",
       status: "done",
     } as const;
-    const merged = { inboxItems: [{ close, threadId: conversationId }] };
+    const merged = { inboxItems: [{ close, threadId }] };
 
     // The close of the item from a Conversation that does not own it
     // fails the batch, so the item stays open.
@@ -453,7 +453,7 @@ describe("plugin inbox items", () => {
           id: `https://github.com/getsentry/junior/pull/${number}`,
         },
       },
-      threadId: conversationId,
+      threadId,
     });
     const one = await measureSql(() =>
       changes.apply({ inboxItems: [unopened(947)] }),

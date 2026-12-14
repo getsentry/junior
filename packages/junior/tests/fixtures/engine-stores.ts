@@ -11,7 +11,7 @@ import { readUnindexedEventTypes } from "./event-search";
 export function engineStores(app: AppContext) {
   return {
     /** A Conversation's core Turn inputs, oldest first. */
-    turnInputs: async (conversationId: string) =>
+    turnInputs: async (threadId: string) =>
       await app.sql
         .db()
         .select({
@@ -21,13 +21,13 @@ export function engineStores(app: AppContext) {
           turnId: juniorTurnInbox.turnId,
         })
         .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId))
+        .where(eq(juniorTurnInbox.conversationId, threadId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
     /** A Conversation's stored title and summary. */
-    conversationMetadata: async (conversationId: string) =>
-      await readThreadMetadata(app.sql.db(), conversationId),
+    conversationMetadata: async (threadId: string) =>
+      await readThreadMetadata(app.sql.db(), threadId),
     /** The stored events of a Conversation, oldest first. */
-    events: async (conversationId: string): Promise<ThreadEvent[]> =>
+    events: async (threadId: string): Promise<ThreadEvent[]> =>
       await app.sql
         .db()
         .select({
@@ -35,15 +35,13 @@ export function engineStores(app: AppContext) {
           payload: juniorThreadEvents.payload,
         })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, conversationId))
+        .where(eq(juniorThreadEvents.conversationId, threadId))
         .orderBy(asc(juniorThreadEvents.seq)),
     /** Types of a Conversation's searchable events that have no lexemes. */
-    unindexedEvents: (conversationId: string) =>
-      readUnindexedEventTypes(app.sql.db(), conversationId),
+    unindexedEvents: (threadId: string) =>
+      readUnindexedEventTypes(app.sql.db(), threadId),
     /** Replaces an idle Conversation's History, as idle compaction does. */
-    replaceHistory: (
-      conversationId: string,
-      replacement: CompactionReplacement,
-    ) => app.stores.events.replaceHistory(conversationId, replacement),
+    replaceHistory: (threadId: string, replacement: CompactionReplacement) =>
+      app.stores.events.replaceHistory(threadId, replacement),
   };
 }

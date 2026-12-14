@@ -19,7 +19,7 @@ describe("a parent message on core", () => {
   it.each([
     ["names a Conversation that is not its parent", "agent:someone-else"],
     ["names no parent", undefined],
-  ])("is dropped when it %s", async (_case, parentConversationId) => {
+  ])("is dropped when it %s", async (_case, parentThreadId) => {
     const harness = await createTurnHarness(testApp());
     onTestFinished(() => harness.close());
 
@@ -27,7 +27,9 @@ describe("a parent message on core", () => {
       text: "Do this instead.",
       source: {
         kind: "parent_message",
-        ...(parentConversationId ? { parentConversationId } : undefined),
+        ...(parentThreadId
+          ? { parentConversationId: parentThreadId }
+          : undefined),
       },
       destination: null,
     });

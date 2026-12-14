@@ -96,7 +96,7 @@ async function watchingChange(engine: Engine) {
 }
 
 /** The Identity that wrote each person or Event Message, oldest first. */
-async function messageAuthors(conversationId: string) {
+async function messageAuthors(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
@@ -106,7 +106,7 @@ async function messageAuthors(conversationId: string) {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "message"),
       ),
     )

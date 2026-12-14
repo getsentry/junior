@@ -518,7 +518,7 @@ describe("Slack webhook: Inbox item cards", () => {
       await show(added!.id);
     }
 
-    const conversation = `https://junior.example/conversations/${encodeURIComponent(OTHER_THREAD)}`;
+    const thread = `https://junior.example/conversations/${encodeURIComponent(OTHER_THREAD)}`;
     const lines = slackApiOutbox.messages().map((post) => {
       const markdown = blocksOf(post).find(
         (block) => block.type === "markdown",
@@ -528,10 +528,10 @@ describe("Slack webhook: Inbox item cards", () => {
     // The links show on the card as plain links, and the title links to
     // nothing: they do not decide the card.
     expect(lines[0]).toContain(
-      `**Roll out payments-v42?**\n\nThe canary is green.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${conversation})\n\n`,
+      `**Roll out payments-v42?**\n\nThe canary is green.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${thread})\n\n`,
     );
     expect(lines[1]).toBe(
-      `**payments-v42 rolled out**\n\nAll regions are on payments-v42.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${conversation})`,
+      `**payments-v42 rolled out**\n\nAll regions are on payments-v42.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${thread})`,
     );
   });
 

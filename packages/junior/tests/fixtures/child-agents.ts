@@ -67,21 +67,21 @@ export const slackSpawnInput = {
 export async function prepareParentThread(app: AppContext) {
   const fixture = createConfiguredJuniorSqlFixture(app);
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql, app.state);
-  await conversationStore.recordActivity({
+  const threadStore = createSqlStore(fixture.sql, app.state);
+  await threadStore.recordActivity({
     conversationId: parentThreadId,
     destination,
     nowMs: 1_000,
     source: "local",
   });
-  return { conversationStore, fixture };
+  return { conversationStore: threadStore, fixture };
 }
 
 export async function prepareSlackParentThread(app: AppContext) {
   const fixture = createConfiguredJuniorSqlFixture(app);
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql, app.state);
-  await conversationStore.recordActivity({
+  const threadStore = createSqlStore(fixture.sql, app.state);
+  await threadStore.recordActivity({
     conversationId: slackParentThreadId,
     destination: slackDestination,
     nowMs: 1_000,
@@ -89,11 +89,11 @@ export async function prepareSlackParentThread(app: AppContext) {
     source: "slack",
     visibility: "public",
   });
-  return { conversationStore, fixture };
+  return { conversationStore: threadStore, fixture };
 }
 
-export async function loadTurnEvents(app: AppContext, conversationId: string) {
-  return (await app.stores.events.loadHistory(conversationId)).filter(
+export async function loadTurnEvents(app: AppContext, threadId: string) {
+  return (await app.stores.events.loadHistory(threadId)).filter(
     (event) =>
       event.data.type === "turn_started" ||
       event.data.type === "turn_completed" ||
@@ -104,43 +104,35 @@ export async function loadTurnEvents(app: AppContext, conversationId: string) {
 /** Load the history event data of the given types, in order. */
 export async function loadEventsOfType<T extends ThreadEventData["type"]>(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   ...types: T[]
 ): Promise<Extract<ThreadEventData, { type: T }>[]> {
-  return (await app.stores.events.loadHistory(conversationId))
+  return (await app.stores.events.loadHistory(threadId))
     .map((event) => event.data)
     .filter((data): data is Extract<ThreadEventData, { type: T }> =>
       (types as string[]).includes(data.type),
     );
 }
 
-export async function loadSubagentEvents(
-  app: AppContext,
-  conversationId: string,
-) {
+export async function loadSubagentEvents(app: AppContext, threadId: string) {
   return await loadEventsOfType(
     app,
-    conversationId,
+    threadId,
     "subagent_started",
     "subagent_ended",
   );
 }
 
-export async function loadMessageEvents(
-  app: AppContext,
-  conversationId: string,
-) {
-  return await loadEventsOfType(app, conversationId, "message");
+export async function loadMessageEvents(app: AppContext, threadId: string) {
+  return await loadEventsOfType(app, threadId, "message");
 }
 
 /** Assert that the Conversation never rewrote a stored Message. */
 export async function expectNoMessageRewrites(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ) {
-  expect(
-    await loadEventsOfType(app, conversationId, "message_updated"),
-  ).toEqual([]);
+  expect(await loadEventsOfType(app, threadId, "message_updated")).toEqual([]);
 }
 
 type ChildAgentArgs = {
@@ -270,7 +262,7 @@ export function abortableAgentRunner() {
  */
 export async function prepareSummarizedHistory(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ) {
   // The answers are as new as the next Turn, so only their seqs leave them
   // out of it.
@@ -321,10 +313,10 @@ export async function prepareSummarizedHistory(
     },
   ] as PiMessage[];
   const marked = await commitMessages(app, {
-    conversationId,
+    conversationId: threadId,
     messages: summarized,
   });
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       createdAtMs: Date.now(),
       data: {
@@ -338,7 +330,7 @@ export async function prepareSummarizedHistory(
     },
   ]);
   await commitMessages(app, {
-    conversationId,
+    conversationId: threadId,
     messages: [
       ...summarized,
       {

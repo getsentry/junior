@@ -27,9 +27,9 @@ const setTimer = (intent: string) =>
   });
 
 /** Each Watch's intent and creator in one Conversation. */
-async function creators(fixture: Fixture, conversationId: string) {
+async function creators(fixture: Fixture, threadId: string) {
   const watches = await listWatches(testApp(), {
-    conversationId,
+    conversationId: threadId,
     state: fixture.state,
   });
   return watches.map(({ intent, creator }) => ({ intent, creator }));

@@ -44,32 +44,28 @@ async function storeThread(args: {
   });
 }
 
-async function addParticipant(conversationId: string, userId: string) {
+async function addParticipant(threadId: string, userId: string) {
   await testApp()
     .sql.db()
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1_000),
-      rootConversationId: conversationId,
+      rootConversationId: threadId,
       userId,
     });
 }
 
-function setPin(
-  app: Hono<JuniorApiEnv>,
-  conversationId: string,
-  pinned: boolean,
-) {
-  return app.request(`http://localhost/api/threads/${conversationId}/pin`, {
+function setPin(app: Hono<JuniorApiEnv>, threadId: string, pinned: boolean) {
+  return app.request(`http://localhost/api/threads/${threadId}/pin`, {
     body: JSON.stringify({ pinned }),
     headers: { "content-type": "application/json" },
     method: "PATCH",
   });
 }
 
-function setPinOrder(app: Hono<JuniorApiEnv>, conversationIds: string[]) {
+function setPinOrder(app: Hono<JuniorApiEnv>, threadIds: string[]) {
   return app.request("http://localhost/api/threads/pin-order", {
-    body: JSON.stringify({ threadIds: conversationIds }),
+    body: JSON.stringify({ threadIds }),
     headers: { "content-type": "application/json" },
     method: "PUT",
   });
@@ -80,18 +76,15 @@ async function pinPositions(
 ) {
   const feed = await readThreadFeed(testApp(), { viewer });
   return Object.fromEntries(
-    feed.threads.map((conversation) => [
-      conversation.threadId,
-      conversation.pinPosition,
-    ]),
+    feed.threads.map((thread) => [thread.threadId, thread.pinPosition]),
   );
 }
 
 async function feedIds(viewer: Parameters<typeof readThreadFeed>[1]) {
   const feed = await readThreadFeed(testApp(), viewer);
-  return feed.threads.map((conversation) => ({
-    conversationId: conversation.threadId,
-    pinned: Boolean(conversation.pinnedAt),
+  return feed.threads.map((thread) => ({
+    conversationId: thread.threadId,
+    pinned: Boolean(thread.pinnedAt),
   }));
 }
 

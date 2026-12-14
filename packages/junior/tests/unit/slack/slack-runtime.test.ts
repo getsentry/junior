@@ -52,8 +52,8 @@ function createMockDeps(
   };
 }
 
-async function turnFailureCodes(conversationId: string) {
-  return (await testApp().stores.events.loadHistory(conversationId)).flatMap(
+async function turnFailureCodes(threadId: string) {
+  return (await testApp().stores.events.loadHistory(threadId)).flatMap(
     (event) =>
       event.data.type === "turn_failed" ? [event.data.failureCode] : [],
   );

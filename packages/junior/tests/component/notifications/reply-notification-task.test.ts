@@ -120,11 +120,11 @@ async function viewerMessagesApp() {
 }
 
 /** Post a message as the viewer, as the dashboard composer does. */
-async function postFollowUp(conversationId: string, idempotencyKey: string) {
+async function postFollowUp(threadId: string, idempotencyKey: string) {
   const response = await (
     await viewerMessagesApp()
   ).request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
     {
       method: "POST",
       body: JSON.stringify({ idempotencyKey, message: "Why?" }),
@@ -135,10 +135,10 @@ async function postFollowUp(conversationId: string, idempotencyKey: string) {
 }
 
 /** Report the viewer's read position, as the dashboard does. */
-async function readThread(conversationId: string, lastReadSeq: number) {
+async function readThread(threadId: string, lastReadSeq: number) {
   const app = await viewerApp();
   const response = await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/read-position`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/read-position`,
     {
       method: "PUT",
       body: JSON.stringify({ lastReadSeq }),
@@ -149,7 +149,7 @@ async function readThread(conversationId: string, lastReadSeq: number) {
 }
 
 /** The reply notices of one Conversation, oldest first. */
-async function replyNotices(conversationId: string) {
+async function replyNotices(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({ id: juniorInboxItems.id })
@@ -157,7 +157,7 @@ async function replyNotices(conversationId: string) {
     .where(
       and(
         eq(juniorInboxItems.subjectKind, "reply"),
-        eq(juniorInboxItems.subjectId, conversationId),
+        eq(juniorInboxItems.subjectId, threadId),
       ),
     )
     .orderBy(juniorInboxItems.createdAt);
@@ -167,16 +167,16 @@ async function replyNotices(conversationId: string) {
 }
 
 /** Add an open question for the starter, as the agent's card does. */
-async function addQuestion(conversationId: string, userId: string) {
+async function addQuestion(threadId: string, userId: string) {
   const item = await insertInboxItem(testApp(), testApp().sql.db(), {
     subject: { id: randomUUID(), kind: "question" },
     assignedToEveryone: false,
     assigneeUserIds: [userId],
     body: "",
-    conversationIds: [conversationId],
+    conversationIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     request: {
       question: "Roll back?",
       fields: [
@@ -255,7 +255,7 @@ async function completeDashboardTurn(
     turnId = "turn-1",
   }: {
     /** Runs after the reply is stored, before its tasks run. */
-    beforeTasks?: (conversationId: string) => Promise<void>;
+    beforeTasks?: (threadId: string) => Promise<void>;
     conversationId?: string;
     earlierReplies?: string[];
     /** What started the Turn. Unset is the starter's dashboard message. */
@@ -432,10 +432,10 @@ describe("reply notification task", () => {
       end: "18:00",
     });
     const user = await resolveViewerUser(testApp(), EMAIL);
-    const conversationId = `local:web:${randomUUID()}`;
+    const threadId = `local:web:${randomUUID()}`;
 
     await completeDashboardTurn(testApp(), "The deploy started.", undefined, {
-      conversationId,
+      conversationId: threadId,
     });
     // The starter takes part in the private Conversation, so they can read it.
     await recordThreadParticipant(testApp().sql, {
@@ -445,9 +445,9 @@ describe("reply notification task", () => {
         webActorFromUser({ ...user!, displayName: "Alice Example" }),
       ))!,
       atMs: Date.now(),
-      conversationId,
+      conversationId: threadId,
     });
-    const [notice] = await replyNotices(conversationId);
+    const [notice] = await replyNotices(threadId);
     expect(notice).toMatchObject({
       assignees: [expect.objectContaining({ userId: user!.id })],
       body: "The deploy started.",
@@ -461,24 +461,24 @@ describe("reply notification task", () => {
     ).request(`http://localhost/api/inbox-items/${notice!.id}`);
     expect(await read.json()).toMatchObject({
       addedByTurnId: expect.any(String),
-      subject: { kind: "reply", id: conversationId },
+      subject: { kind: "reply", id: threadId },
     });
     expect(decrypted).toEqual([
       {
         body: "The deploy started.",
         tag: notice!.id,
         title: "Deploy status",
-        url: expect.stringContaining(encodeURIComponent(conversationId)),
+        url: expect.stringContaining(encodeURIComponent(threadId)),
       },
     ]);
 
     // The next reply replaces the notice's content and pushes again.
     await completeDashboardTurn(testApp(), "The deploy finished.", undefined, {
-      conversationId,
+      conversationId: threadId,
       earlierReplies: ["The deploy started."],
       turnId: "turn-2",
     });
-    expect(await replyNotices(conversationId)).toEqual([
+    expect(await replyNotices(threadId)).toEqual([
       expect.objectContaining({
         body: "The deploy finished.",
         id: notice!.id,
@@ -491,10 +491,10 @@ describe("reply notification task", () => {
     });
 
     // A read that stops before the latest reply leaves the notice open.
-    await readThread(conversationId, 0);
-    expect((await replyNotices(conversationId))[0]?.status).toBe("open");
-    await readThread(conversationId, Number.MAX_SAFE_INTEGER);
-    expect((await replyNotices(conversationId))[0]).toMatchObject({
+    await readThread(threadId, 0);
+    expect((await replyNotices(threadId))[0]?.status).toBe("open");
+    await readThread(threadId, Number.MAX_SAFE_INTEGER);
+    expect((await replyNotices(threadId))[0]).toMatchObject({
       closeReason: "Read",
       status: "done",
     });
@@ -505,12 +505,12 @@ describe("reply notification task", () => {
       "The deploy rolled back.",
       undefined,
       {
-        conversationId,
+        conversationId: threadId,
         earlierReplies: ["The deploy started.", "The deploy finished."],
         turnId: "turn-3",
       },
     );
-    const notices = await replyNotices(conversationId);
+    const notices = await replyNotices(threadId);
     expect(notices.map((item) => item?.status)).toEqual(["done", "open"]);
     expect(decrypted[2]).toMatchObject({
       close: [notice!.id],
@@ -518,14 +518,14 @@ describe("reply notification task", () => {
     });
 
     // A follow-up from the starter means they saw the reply.
-    await postFollowUp(conversationId, "follow-up");
-    expect((await replyNotices(conversationId))[1]?.status).toBe("done");
+    await postFollowUp(threadId, "follow-up");
+    expect((await replyNotices(threadId))[1]?.status).toBe("done");
 
     // A starter who reads the reply before its task runs gets no notice and
     // no push.
     await completeDashboardTurn(testApp(), "A bad migration.", undefined, {
       beforeTasks: (id) => readThread(id, Number.MAX_SAFE_INTEGER),
-      conversationId,
+      conversationId: threadId,
       earlierReplies: [
         "The deploy started.",
         "The deploy finished.",
@@ -533,16 +533,17 @@ describe("reply notification task", () => {
       ],
       turnId: "turn-4",
     });
-    expect(
-      (await replyNotices(conversationId)).map((item) => item?.status),
-    ).toEqual(["done", "done"]);
+    expect((await replyNotices(threadId)).map((item) => item?.status)).toEqual([
+      "done",
+      "done",
+    ]);
     expect(decrypted).toHaveLength(3);
 
     // A follow-up that waits as pending, with no event yet, still means the
     // starter saw the reply.
     await completeDashboardTurn(testApp(), "It ran twice.", undefined, {
       beforeTasks: (id) => postFollowUp(id, "follow-up-2"),
-      conversationId,
+      conversationId: threadId,
       earlierReplies: [
         "The deploy started.",
         "The deploy finished.",
@@ -551,9 +552,10 @@ describe("reply notification task", () => {
       ],
       turnId: "turn-5",
     });
-    expect(
-      (await replyNotices(conversationId)).map((item) => item?.status),
-    ).toEqual(["done", "done"]);
+    expect((await replyNotices(threadId)).map((item) => item?.status)).toEqual([
+      "done",
+      "done",
+    ]);
     expect(decrypted).toHaveLength(3);
   });
 
@@ -571,11 +573,11 @@ describe("reply notification task", () => {
       end: "18:00",
     });
     const user = await resolveViewerUser(testApp(), EMAIL);
-    const conversationId = `local:web:${randomUUID()}`;
+    const threadId = `local:web:${randomUUID()}`;
     const replies: string[] = [];
     const turn = async (reply: string, turnSource?: Source): Promise<void> => {
       await completeDashboardTurn(testApp(), reply, undefined, {
-        conversationId,
+        conversationId: threadId,
         earlierReplies: [...replies],
         turnId: `turn-${replies.length + 1}`,
         ...(turnSource ? { turnSource } : undefined),
@@ -584,7 +586,7 @@ describe("reply notification task", () => {
     };
 
     await turn("The deploy started.");
-    const [notice] = await replyNotices(conversationId);
+    const [notice] = await replyNotices(threadId);
     expect(notice?.status).toBe("open");
     expect(pushes).toHaveLength(1);
 
@@ -599,7 +601,7 @@ describe("reply notification task", () => {
         namespace: "github",
       }),
     );
-    expect(await replyNotices(conversationId)).toEqual([
+    expect(await replyNotices(threadId)).toEqual([
       expect.objectContaining({
         body: "The deploy started.",
         id: notice!.id,
@@ -619,7 +621,7 @@ describe("reply notification task", () => {
         namespace: "junior",
       }),
     );
-    expect(await replyNotices(conversationId)).toEqual([
+    expect(await replyNotices(threadId)).toEqual([
       expect.objectContaining({
         body: "The child agent finished the fix.",
         id: notice!.id,
@@ -629,23 +631,23 @@ describe("reply notification task", () => {
     expect(pushes).toHaveLength(2);
 
     // The starter's dismiss of an item in the Conversation closes the notice.
-    await actOnItem(await addQuestion(conversationId, user!.id), "dismiss");
-    expect((await replyNotices(conversationId))[0]).toMatchObject({
+    await actOnItem(await addQuestion(threadId, user!.id), "dismiss");
+    expect((await replyNotices(threadId))[0]).toMatchObject({
       closeReason: "Item handled",
       status: "done",
     });
 
     await turn("The deploy finished.");
-    const [, second] = await replyNotices(conversationId);
+    const [, second] = await replyNotices(threadId);
     expect(second?.status).toBe("open");
     expect(pushes).toHaveLength(3);
 
     // A reply while a question waits on the starter adds no notice and no
     // push, and closes the open notice: the question has their attention.
-    await addQuestion(conversationId, user!.id);
+    await addQuestion(threadId, user!.id);
     await turn("Should I roll back?");
     expect(
-      (await replyNotices(conversationId)).map((item) => [
+      (await replyNotices(threadId)).map((item) => [
         item?.status,
         item?.closeReason,
       ]),

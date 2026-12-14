@@ -167,12 +167,12 @@ describe("cache warming of idle periods that wait on other work", () => {
         3 * MINUTE,
       ]);
       // The Conversation keeps the child's return apart from a person's.
-      const conversationGaps = (segment: string) =>
+      const threadGaps = (segment: string) =>
         state.getList<number>(
           `junior:cache_warming:gaps:conversation:${parentThreadId}:${segment}`,
         );
-      expect(await conversationGaps("user:1:none:child")).toEqual([2 * MINUTE]);
-      expect(await conversationGaps("user:1:none")).toEqual([]);
+      expect(await threadGaps("user:1:none:child")).toEqual([2 * MINUTE]);
+      expect(await threadGaps("user:1:none")).toEqual([]);
     } finally {
       for (const segment of [
         "user:1:none",

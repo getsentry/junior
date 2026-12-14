@@ -124,12 +124,12 @@ describe("bot handlers (integration)", () => {
   });
 
   it("reschedules an awaiting continuation for repeated delivery of the active message", async () => {
-    const conversationId = "slack:C9TIMEDUP:1700000000.000";
+    const threadId = "slack:C9TIMEDUP:1700000000.000";
     const destination = slackDestination("C9TIMEDUP");
     const activeSessionId = "turn_msg-duplicate";
-    await recordTurnStart(testApp(), conversationId, activeSessionId);
+    await recordTurnStart(testApp(), threadId, activeSessionId);
     await upsertTurnRecord(testApp(), {
-      conversationId,
+      conversationId: threadId,
       destination,
       turnId: activeSessionId,
       sliceId: 1,
@@ -147,7 +147,7 @@ describe("bot handlers (integration)", () => {
     });
 
     const slackThread = await createTestSlackThread(testApp(), {
-      id: conversationId,
+      id: threadId,
       state: createAwaitingContinuationState({
         activeSessionId,
         userMessageId: "msg-duplicate",
@@ -158,7 +158,7 @@ describe("bot handlers (integration)", () => {
       slackThread,
       createTestMessage({
         id: "msg-duplicate",
-        slackThreadId: conversationId,
+        slackThreadId: threadId,
         text: "please keep working",
         isMention: true,
       }),
@@ -167,21 +167,21 @@ describe("bot handlers (integration)", () => {
 
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({
-        conversationId,
+        conversationId: threadId,
         idempotencyKey: expect.stringContaining(
-          `agent-continue:${conversationId}:${activeSessionId}:1:`,
+          `agent-continue:${threadId}:${activeSessionId}:1:`,
         ),
       }),
     ]);
   });
 
   it("does not start a new turn when rescheduling an active continuation fails", async () => {
-    const conversationId = "slack:C9TIMEFAIL:1700000000.000";
+    const threadId = "slack:C9TIMEFAIL:1700000000.000";
     const destination = slackDestination("C9TIMEFAIL");
     const activeSessionId = "turn_msg-original";
-    await recordTurnStart(testApp(), conversationId, activeSessionId);
+    await recordTurnStart(testApp(), threadId, activeSessionId);
     await upsertTurnRecord(testApp(), {
-      conversationId,
+      conversationId: threadId,
       destination,
       turnId: activeSessionId,
       sliceId: 1,
@@ -200,13 +200,13 @@ describe("bot handlers (integration)", () => {
     });
 
     const slackThread = await createTestSlackThread(testApp(), {
-      id: conversationId,
+      id: threadId,
       state: createAwaitingContinuationState({ activeSessionId }),
     });
 
     const followUp = createTestMessage({
       id: "msg-retry-fail",
-      slackThreadId: conversationId,
+      slackThreadId: threadId,
       text: "what happened?",
       isMention: true,
     });
@@ -217,14 +217,10 @@ describe("bot handlers (integration)", () => {
 
     expect(queue.queuedMessages()).toEqual([]);
     await expect(
-      getTurnRecord(
-        testApp(),
-        conversationId,
-        buildDeterministicTurnId(followUp.id),
-      ),
+      getTurnRecord(testApp(), threadId, buildDeterministicTurnId(followUp.id)),
     ).resolves.toBeUndefined();
     await expect(
-      getTurnRecord(testApp(), conversationId, activeSessionId),
+      getTurnRecord(testApp(), threadId, activeSessionId),
     ).resolves.toMatchObject({ state: "paused" });
     expect(slackThread.posts).toEqual([
       {

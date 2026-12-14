@@ -146,12 +146,12 @@ export function definition(
 /** The plugins and Conversation tree that the gate reads, as in the app. */
 export function guardianAppDeps(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins"> {
   return {
     app,
     conversationIds: async () =>
-      await readAncestorAndDescendantIds(app.sql.db(), conversationId),
+      await readAncestorAndDescendantIds(app.sql.db(), threadId),
     plugins: { registrations: app.plugins, catalog: app.catalog },
   };
 }

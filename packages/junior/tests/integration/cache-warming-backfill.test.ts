@@ -200,9 +200,9 @@ describe("cache warming gap backfill", () => {
 
   it("keeps the Actor that started a Turn when a person steers it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const conversationId = "local:test:backfill-steer";
+    const threadId = "local:test:backfill-steer";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: T0,
       nowMs: T0,
@@ -212,7 +212,7 @@ describe("cache warming gap backfill", () => {
       teamId: "T123",
       userId: "U123",
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: T0,
         data: historyItemFromPiMessage(
@@ -317,7 +317,7 @@ describe("cache warming history replay", () => {
   // its own cache usage.
   async function storeCalls(
     app: AppContext,
-    conversationId: string,
+    threadId: string,
     calls: Array<{
       atMs: number;
       cacheRead: number;
@@ -331,14 +331,14 @@ describe("cache warming history replay", () => {
     kind?: "automation",
   ) {
     await app.stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: calls.at(-1)!.atMs,
       nowMs: calls[0]!.atMs,
       kind,
     });
     await app.stores.events.append(
-      conversationId,
+      threadId,
       calls.flatMap((call) => {
         const message = reply(call.cacheRead, call.atMs);
         const result = call.toolName

@@ -529,13 +529,13 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       // Each transcript names the other root. The target also names the
       // person whose Turn sent the message, though it does not act as them.
       const sender = fixture.conversationId(THREAD_TS);
-      const peersOf = async (conversationId: string) =>
+      const peersOf = async (threadId: string) =>
         threadDetailReportSchema
           .parse(
             await (
               await fixture.dashboardRequest(
                 "testuser@example.com",
-                `/api/threads/${encodeURIComponent(conversationId)}`,
+                `/api/threads/${encodeURIComponent(threadId)}`,
               )
             ).json(),
           )

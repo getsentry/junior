@@ -200,7 +200,7 @@ describe.each(ENGINES)(
         await later("1712345.000300");
         await fixture.drain();
 
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         expect(firstResultText(fixture.model.agentPrompts()[2])).toContain(
           "Read-only tickets tool returned objectAnnotations",
         );
@@ -208,7 +208,7 @@ describe.each(ENGINES)(
           .sql.db()
           .select()
           .from(juniorThreadAnnotations)
-          .where(eq(juniorThreadAnnotations.conversationId, conversationId));
+          .where(eq(juniorThreadAnnotations.conversationId, threadId));
         // A later change keeps `created`: the Conversation created it.
         expect(rows).toMatchObject([
           {
@@ -221,14 +221,10 @@ describe.each(ENGINES)(
         ]);
         // The pointer keeps no provider state; the card reads it live.
         expect(JSON.stringify(rows)).not.toMatch(/"open"|"status"|"label"/);
-        const replies = (await fixture.events(conversationId)).flatMap(
-          (event) =>
-            event.type === "message" && event.payload["role"] === "assistant"
-              ? [
-                  withObjectCards.safeParse(event.payload).data?.meta
-                    .objectCards,
-                ]
-              : [],
+        const replies = (await fixture.events(threadId)).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "assistant"
+            ? [withObjectCards.safeParse(event.payload).data?.meta.objectCards]
+            : [],
         );
         expect(replies).toEqual([[ticketRef], undefined]);
       });

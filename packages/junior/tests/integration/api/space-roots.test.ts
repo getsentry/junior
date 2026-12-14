@@ -22,11 +22,11 @@ import { eq } from "drizzle-orm";
 
 const testApp = useAppContext();
 
-async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
+async function detail(app: Hono<JuniorApiEnv>, threadId: string) {
   const response = await request(
     app,
     "GET",
-    `/threads/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(threadId)}`,
   );
   expect(response.status).toBe(200);
   return threadDetailReportSchema.parse(await response.json());
@@ -34,13 +34,13 @@ async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
 
 async function setSpaceRoot(
   app: Hono<JuniorApiEnv>,
-  conversationId: string,
+  threadId: string,
   body: { spaceRoot: boolean; name?: string },
 ): Promise<Response> {
   return await request(
     app,
     "PATCH",
-    `/threads/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(threadId)}`,
     { spaceRoot: body.spaceRoot, spaceName: body.name },
   );
 }

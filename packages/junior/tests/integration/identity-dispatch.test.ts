@@ -25,19 +25,19 @@ import { createTestApp } from "../fixtures/test-app";
 const testApp = useAppContext();
 
 /** Read the Conversation and the first Message that an Identity dispatch made. */
-async function readStartedThread(app: AppContext, conversationId: string) {
-  const conversation = await app.stores.conversations.get({
-    conversationId,
+async function readStartedThread(app: AppContext, threadId: string) {
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
   });
   const work = await getThreadWorkState({
     state: app.state,
-    conversationId,
+    conversationId: threadId,
   });
   return {
-    actor: conversation?.actor,
-    destination: conversation?.destination,
+    actor: thread?.actor,
+    destination: thread?.destination,
     message: work?.execution.pendingMessages[0]?.input,
-    visibility: conversation?.visibility,
+    visibility: thread?.visibility,
   };
 }
 

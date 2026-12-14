@@ -385,12 +385,12 @@ function validateSlackApiRequest(
   method: SlackApiMethod,
   params: Record<string, unknown>,
 ): SlackMockHttpResponse | undefined {
-  const conversation = getSlackChannelParam(params);
-  if (conversation?.value.startsWith("slack:")) {
+  const thread = getSlackChannelParam(params);
+  if (thread?.value.startsWith("slack:")) {
     return {
       body: slackError({
         error: "channel_not_found",
-        detail: `Invalid ${conversation.key}`,
+        detail: `Invalid ${thread.key}`,
       }),
     };
   }

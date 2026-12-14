@@ -27,10 +27,10 @@ export const REQUEST: UserInputRequest = {
 /** Record a public Slack Conversation in `CPUB`. */
 export async function slackConversation(
   appContext: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   await appContext.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -107,23 +107,23 @@ export function inboxItemsApi(
 /** Read the messages that wait for a Conversation's next Turn. */
 export async function pendingMessages(
   appContext: AppContext,
-  conversationId: string,
+  threadId: string,
 ) {
-  const conversation = await getThread({
+  const thread = await getThread({
     state: appContext.state,
-    conversationId,
+    conversationId: threadId,
   });
-  return conversation?.execution.pendingMessages ?? [];
+  return thread?.execution.pendingMessages ?? [];
 }
 
 /** Read the saved messages that record an item change of `kind`. */
 export async function savedChanges(
   appContext: AppContext,
-  conversationId: string,
+  threadId: string,
   kind: "taken" | "dismissed",
 ) {
   const messages = projectThreadMessages(
-    await appContext.stores.events.loadMessageHistory(conversationId),
+    await appContext.stores.events.loadMessageHistory(threadId),
   );
   return messages.filter((message) =>
     message.meta?.reviewItemChanges?.some((change) => change.kind === kind),

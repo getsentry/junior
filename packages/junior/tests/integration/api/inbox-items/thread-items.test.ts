@@ -42,19 +42,19 @@ function api(fixture: ThreadFixture, viewer: User) {
       }),
     get: (path: string) =>
       app.request(`http://localhost/api/inbox-items${path}`),
-    questions: (conversationId: string, ids: readonly string[]) =>
+    questions: (threadId: string, ids: readonly string[]) =>
       app.request(
-        `http://localhost/api/threads/${conversationId}/questions?ids=${ids.join(",")}`,
+        `http://localhost/api/threads/${threadId}/questions?ids=${ids.join(",")}`,
       ),
   };
 }
 
-async function pendingMessages(conversationId: string) {
-  const conversation = await getThread({
+async function pendingMessages(threadId: string) {
+  const thread = await getThread({
     state: testApp().state,
-    conversationId,
+    conversationId: threadId,
   });
-  return conversation?.execution.pendingMessages ?? [];
+  return thread?.execution.pendingMessages ?? [];
 }
 
 // Who sees and answers the items of one Conversation on the dashboard.

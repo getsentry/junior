@@ -38,19 +38,19 @@ async function signedIn(app: AppContext, email: string) {
 
 async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ) {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: {
-      channelId: conversationId.split(":")[1]!,
+      channelId: threadId.split(":")[1]!,
       platform: "slack",
       teamId: "T1",
     },
     nowMs: Date.parse("2026-08-20T12:00:00.000Z"),
     source: "internal",
-    title: conversationId,
+    title: threadId,
     visibility,
   });
 }

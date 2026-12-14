@@ -100,7 +100,7 @@ describe("oauth callback integration", () => {
         },
       ),
     );
-    const conversationId = "local:oauth:loopback";
+    const threadId = "local:oauth:loopback";
     const callback = await startLocalOAuthCallbackServer(app);
 
     try {
@@ -112,9 +112,9 @@ describe("oauth callback integration", () => {
         provider: "eval-oauth",
         destination: {
           platform: "local",
-          conversationId,
+          conversationId: threadId,
         },
-        source: createLocalSource(conversationId),
+        source: createLocalSource(threadId),
         scope: "read",
       });
       callback.beginAuthorization(authorizationUrl);
@@ -172,13 +172,13 @@ describe("oauth callback integration", () => {
     /** Store a pending eval-oauth authorization and begin waiting for it. */
     async function beginAuthorization(): Promise<string> {
       const state = await createLocalOAuthState(app, callback!.port);
-      const conversationId = "local:oauth:loopback";
+      const threadId = "local:oauth:loopback";
       await app.state.set(`oauth-state:${state}`, {
         userId: "local-cli",
         actor: { platform: "local", userId: "local-cli" },
         provider: "eval-oauth",
-        destination: { platform: "local", conversationId },
-        source: createLocalSource(conversationId),
+        destination: { platform: "local", conversationId: threadId },
+        source: createLocalSource(threadId),
         scope: "read",
       });
       callback!.beginAuthorization(

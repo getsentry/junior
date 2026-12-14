@@ -49,22 +49,22 @@ async function authenticatedApi() {
 }
 
 /** Record a child agent Turn: an Event and its running execution. */
-async function childAgentTurn(conversationId: string, atMs: number) {
-  await testApp().stores.events.append(conversationId, [
+async function childAgentTurn(threadId: string, atMs: number) {
+  await testApp().stores.events.append(threadId, [
     {
       data: {
         type: "tool_execution_started",
-        toolCallId: `${conversationId}:tool-${atMs}`,
+        toolCallId: `${threadId}:tool-${atMs}`,
         toolName: "search",
       },
       createdAtMs: atMs,
     },
   ]);
   await testApp().stores.conversations.recordExecution({
-    conversationId,
+    conversationId: threadId,
     createdAtMs: atMs,
     execution: {
-      runId: `${conversationId}:run`,
+      runId: `${threadId}:run`,
       status: "running",
       updatedAtMs: atMs,
     },
@@ -77,12 +77,12 @@ async function childAgentTurn(conversationId: string, atMs: number) {
 
 async function readVersions(
   app: Awaited<ReturnType<typeof authenticatedApi>>["app"],
-  conversationIds: string[],
+  threadIds: string[],
 ) {
   return versionsSchema.parse(
     await (
       await app.request(
-        `http://localhost/api/versions?${new URLSearchParams({ threadIds: conversationIds.join(",") })}`,
+        `http://localhost/api/versions?${new URLSearchParams({ threadIds: threadIds.join(",") })}`,
       )
     ).json(),
   );
@@ -529,12 +529,12 @@ describe("versions API", () => {
       .set({ lastActivityAt: new Date(nowMs - 60 * 60_000) })
       .where(eq(juniorThreads.conversationId, OWN));
     for (let index = 0; index < 50; index += 1) {
-      const conversationId = `slack:CVERSIONS:newer-${index}`;
-      await recordRoot(testApp(), conversationId, "private", SLACK_ACTOR);
+      const threadId = `slack:CVERSIONS:newer-${index}`;
+      await recordRoot(testApp(), threadId, "private", SLACK_ACTOR);
       await db
         .update(juniorThreads)
         .set({ lastActivityAt: new Date(nowMs - index * 60_000) })
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.conversationId, threadId));
     }
     const taskId = `${OWN}:child`;
     await createChild(testApp(), {
@@ -563,10 +563,10 @@ describe("versions API", () => {
         (_, index) => `slack:CVERSIONS:absent-${index}`,
       ),
     ];
-    const detailVersion = async (conversationId: string) =>
+    const detailVersion = async (threadId: string) =>
       (
         await app.request(
-          `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+          `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
         )
       ).headers.get(THREAD_VERSION_HEADER);
 

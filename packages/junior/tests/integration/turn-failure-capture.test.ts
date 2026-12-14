@@ -69,10 +69,10 @@ function sentryEventsOf(message: string) {
 }
 
 /** Main's run context on a step's logs, captures and spans. */
-function stepContext(conversationId: string, turnId: string) {
+function stepContext(threadId: string, turnId: string) {
   return {
-    "gen_ai.conversation.id": conversationId,
-    "app.conversation.root_id": conversationId,
+    "gen_ai.conversation.id": threadId,
+    "app.conversation.root_id": threadId,
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",

@@ -26,10 +26,10 @@ describe("reporting support", () => {
 
   it("lists recent conversations through the conversation reporting API", async () => {
     const { readThreadFeed } = await import("@/threads/list");
-    const conversationId = "slack:C-reporting-support:plugin-feed";
+    const threadId = "slack:C-reporting-support:plugin-feed";
 
     await app.stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       channelName: "reporting-support-incidents",
       destination: {
         platform: "slack",
@@ -43,11 +43,11 @@ describe("reporting support", () => {
     });
 
     const summary = (await readThreadFeed(app)).threads.find(
-      (item) => item.threadId === conversationId,
+      (item) => item.threadId === threadId,
     );
     expect(summary).toMatchObject({
       channelName: "reporting-support-incidents",
-      threadId: conversationId,
+      threadId,
       displayTitle: expect.any(String),
       surface: "slack",
       status: "idle",
@@ -57,11 +57,11 @@ describe("reporting support", () => {
   it("mirrors local turn sessions into the SQL conversation store", async () => {
     const { recordTurnSummary } =
       await import("@/chat/task-execution/turn-cursor");
-    const conversationId = "local:reporting-support:run";
+    const threadId = "local:reporting-support:run";
 
     await recordTurnSummary(app, {
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       turnId: "reporting-support-local-turn",
       sliceId: 1,
       state: "completed",
@@ -70,8 +70,8 @@ describe("reporting support", () => {
     });
 
     await expect(
-      app.stores.conversations.get({ conversationId }),
-    ).resolves.toMatchObject({ conversationId, source: "local" });
+      app.stores.conversations.get({ conversationId: threadId }),
+    ).resolves.toMatchObject({ conversationId: threadId, source: "local" });
   });
 
   it.each([

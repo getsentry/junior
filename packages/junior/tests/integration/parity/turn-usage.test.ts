@@ -29,7 +29,7 @@ function requestTokens(prompt: AgentPrompt): number {
 }
 
 /** The metrics of the Conversation's only Run, by metric. */
-async function runMetrics(conversationId: string) {
+async function runMetrics(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
@@ -38,7 +38,7 @@ async function runMetrics(conversationId: string) {
       value: juniorThreadMetrics.value,
     })
     .from(juniorThreadMetrics)
-    .where(eq(juniorThreadMetrics.conversationId, conversationId));
+    .where(eq(juniorThreadMetrics.conversationId, threadId));
   expect(new Set(rows.map(({ runId }) => runId)).size).toBe(1);
   return Object.fromEntries(rows.map(({ metric, value }) => [metric, value]));
 }

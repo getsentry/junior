@@ -77,9 +77,9 @@ describe("conversation list card reads", () => {
       let rows = 0;
       const addRows = async (count: number) => {
         for (let index = rows; index < rows + count; index += 1) {
-          const conversationId = `slack:C123:card-${index}`;
+          const threadId = `slack:C123:card-${index}`;
           await store.recordActivity({
-            conversationId,
+            conversationId: threadId,
             destination: {
               channelId: "C123",
               platform: "slack",
@@ -92,11 +92,11 @@ describe("conversation list card reads", () => {
           });
           await appContext.sql.db().insert(juniorThreadParticipants).values({
             lastMessageAt: new Date(),
-            rootConversationId: conversationId,
+            rootConversationId: threadId,
             userId: alice.id,
           });
           await createPluginAnnotations({
-            conversationId,
+            conversationId: threadId,
             db: appContext.sql.db(),
             plugin: "github",
           }).upsert({
@@ -168,9 +168,9 @@ describe("conversation list card reads", () => {
         { length: count },
         (_, index) => `slack:C123:${email}-${index}`,
       );
-      for (const conversationId of ids) {
+      for (const threadId of ids) {
         await store.recordActivity({
-          conversationId,
+          conversationId: threadId,
           destination: {
             channelId: "C123",
             platform: "slack",
@@ -178,24 +178,24 @@ describe("conversation list card reads", () => {
           },
           nowMs: Date.now(),
           source: "slack",
-          title: `Row ${conversationId}`,
+          title: `Row ${threadId}`,
           visibility: "public",
         });
         await appContext.sql.db().insert(juniorThreadParticipants).values({
           lastMessageAt: new Date(),
-          rootConversationId: conversationId,
+          rootConversationId: threadId,
           userId: viewer.id,
         });
         await createPluginAnnotations({
-          conversationId,
+          conversationId: threadId,
           db: appContext.sql.db(),
           plugin: "junior",
         }).upsert({
           kind: "object",
           objectType: "conversation",
-          key: conversationId,
+          key: threadId,
           title: "Stored title",
-          url: getDashboardThreadLink(appContext, conversationId) ?? "",
+          url: getDashboardThreadLink(appContext, threadId) ?? "",
         });
       }
       const {

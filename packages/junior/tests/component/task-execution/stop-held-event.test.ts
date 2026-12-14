@@ -30,7 +30,7 @@ describe("a stop of an attempt that took an Event", () => {
   it("runs its Turn on the Event and saves no held message", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     const { actor } = await createThreadFixture(testApp());
-    const conversationStore = testApp().stores.conversations;
+    const threadStore = testApp().stores.conversations;
     const agentRuns: AgentRun[] = [];
     const { process, queue, run, state } = await createThreadWorkHarness(
       testApp(),
@@ -52,14 +52,14 @@ describe("a stop of an attempt that took an Event", () => {
         },
       },
     );
-    const conversationId = createThreadId({
+    const threadId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "stop-held-event",
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId,
-      conversationStore,
+      conversationId: threadId,
+      conversationStore: threadStore,
       nowMs: clock(),
     });
     await enqueueAutomatedInput(testApp(), {
@@ -72,7 +72,7 @@ describe("a stop of an attempt that took an Event", () => {
           occurredAtMs: clock(),
           trustedSummary: "The deploy check failed.",
         },
-        subscription: { conversationId, id: "watch-1" },
+        subscription: { conversationId: threadId, id: "watch-1" },
         text: "The deploy check failed.",
       }),
       queue,
@@ -84,12 +84,12 @@ describe("a stop of an attempt that took an Event", () => {
     // Injected fault: a person's stop lands after the worker claimed the
     // Event and before its run reads it.
     await processThreadWork(testApp(), queue.takeMessage(), {
-      conversationStore,
+      conversationStore: threadStore,
       queue,
       state,
       run: async (context) => {
         if (stops++ === 0) {
-          await stopThread(testApp(), { conversationId, queue });
+          await stopThread(testApp(), { conversationId: threadId, queue });
         }
         return await run(context);
       },
@@ -100,13 +100,13 @@ describe("a stop of an attempt that took an Event", () => {
 
     expect(agentRuns).toHaveLength(1);
     await expect(
-      stoppedThreadMessageTexts(testApp(), conversationId),
+      stoppedThreadMessageTexts(testApp(), threadId),
     ).resolves.toEqual([]);
     expect(
       (
         await getThreadWorkState({
           state: testApp().state,
-          conversationId,
+          conversationId: threadId,
         })
       )?.execution.pendingMessages,
     ).toEqual([]);
