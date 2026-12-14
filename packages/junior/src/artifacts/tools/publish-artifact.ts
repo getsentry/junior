@@ -11,6 +11,7 @@ import { mapBounded } from "@/fan-out";
 import {
   commitChanges,
   currentBranch,
+  deleteArtifactDraft,
   installDependencies,
   LONG_COMMAND_TIMEOUT_MS,
   logTail,
@@ -238,6 +239,7 @@ export function createPublishArtifactTool(
         slug,
       });
       if (!updated) throw stalePublish(branch);
+      await deleteArtifactDraft(args, cwd, slug);
       const index = files.find((file) => file.path === "index.html");
       const objectCards = await annotateArtifact(args, {
         action: published ? "changed" : "created",

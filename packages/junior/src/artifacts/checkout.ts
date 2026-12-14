@@ -34,6 +34,7 @@ export type ArtifactStep =
   | "build"
   | "check"
   | "commit"
+  | "draft"
   | "fetch"
   | "install"
   | "merge"
@@ -84,6 +85,16 @@ function gitStep(
     cwd,
     timeoutMs,
   });
+}
+
+// The ref on origin that holds an artifact's unpublished draft.
+function artifactDraftRef(slug: string): string {
+  return `refs/drafts/${slug}`;
+}
+
+// The checkout's copy of the draft on origin that it last saved or saw.
+function draftTrackingRef(slug: string): string {
+  return `refs/remotes/origin/drafts/${slug}`;
 }
 
 /** Whether the checkout has changes that are not committed. */
@@ -221,13 +232,15 @@ async function merge(
 /**
  * Check out the artifact's branch, and merge into it the commits that others
  * pushed to it and the latest default branch. Merge, not rebase: a published
- * branch must never need a force push. Throws a repairable error when the
- * checkout has changes on another branch.
+ * branch must never need a force push. `applyDraft` then adds a draft that
+ * the checkout has not seen as uncommitted changes. Throws a repairable
+ * error when the checkout has changes on another branch.
  */
 export async function updateArtifactBranch(
   checkout: Checkout,
   cwd: string,
   slug: string,
+  options: { applyDraft?: boolean } = {},
 ): Promise<void> {
   const branch = artifactBranch(slug);
   const current = await currentBranch(checkout, cwd);
@@ -239,32 +252,61 @@ export async function updateArtifactBranch(
     );
   }
   const base = await fetchOrigin(checkout, cwd, branch);
+  const seen = options.applyDraft
+    ? await readDraftTrackingRef(checkout, cwd, slug)
+    : undefined;
+  const draft = options.applyDraft
+    ? await fetchDraft(checkout, cwd, slug, seen)
+    : undefined;
+  try {
+    await checkOutAndMerge(checkout, cwd, { base, branch, current, draft });
+    if (draft) await applyDraft(checkout, cwd, slug, draft);
+  } catch (error) {
+    // The next call tries the draft again.
+    if (draft) {
+      await git(
+        checkout,
+        cwd,
+        seen
+          ? ["update-ref", draftTrackingRef(slug), seen]
+          : ["update-ref", "-d", draftTrackingRef(slug)],
+      );
+    }
+    throw error;
+  }
+}
+
+async function checkOutAndMerge(
+  checkout: Checkout,
+  cwd: string,
+  {
+    base,
+    branch,
+    current,
+    draft,
+  }: { base: string; branch: string; current: string; draft?: string },
+): Promise<void> {
   const hasRef = async (ref: string) =>
     (await git(checkout, cwd, ["rev-parse", "--verify", "--quiet", ref]))
       .exitCode === 0;
   const pushed = await hasRef(`refs/remotes/origin/${branch}`);
   if (current !== branch) {
     const local = await hasRef(`refs/heads/${branch}`);
-    if (!local && !pushed) {
+    // A new artifact's branch is only in its draft until its first publish.
+    const start = pushed
+      ? `refs/remotes/origin/${branch}`
+      : draft && `${draft}^`;
+    const create = ["switch", "--quiet", "--no-track", "--create", branch];
+    const switchArgs = local
+      ? ["switch", "--quiet", branch]
+      : start && [...create, start];
+    if (!switchArgs) {
       throw new ToolInputError(
-        `${branch} is neither in ${cwd} nor on origin. Check that the slug is right; an artifact that was never pushed is lost with its sandbox.`,
+        `${branch} is neither in ${cwd} nor on origin, and has no draft. Check that the slug is right.`,
         { reason: "artifact_branch_missing" },
       );
     }
-    const switched = await git(
-      checkout,
-      cwd,
-      local
-        ? ["switch", "--quiet", branch]
-        : [
-            "switch",
-            "--quiet",
-            "--no-track",
-            "--create",
-            branch,
-            `refs/remotes/origin/${branch}`,
-          ],
-    );
+    const switched = await git(checkout, cwd, switchArgs);
     if (switched.exitCode !== 0) {
       throw new ToolInputError(
         `Could not check out ${branch} in ${cwd}.\n${logTail(switched)}`,
@@ -356,4 +398,192 @@ export async function pushArtifactBranch(
       { reason: "artifact_push_failed" },
     );
   }
+}
+
+async function readDraftTrackingRef(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+): Promise<string | undefined> {
+  const read = await git(checkout, cwd, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    draftTrackingRef(slug),
+  ]);
+  return read.exitCode === 0 ? read.stdout.trim() : undefined;
+}
+
+// Fetch the artifact's draft from origin. Returns its commit when it is not
+// `seen`, the draft that this checkout last saved or applied.
+async function fetchDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+  seen: string | undefined,
+): Promise<string | undefined> {
+  const fetched = await gitStep(checkout, "fetch", cwd, [
+    "fetch",
+    "--quiet",
+    "origin",
+    `+${artifactDraftRef(slug)}:${draftTrackingRef(slug)}`,
+  ]);
+  if (fetched.exitCode !== 0) {
+    if (fetched.stderr.includes("couldn't find remote ref")) return undefined;
+    throw new ToolInputError(
+      `git fetch of the draft of ${slug} failed in ${cwd}. Call this tool again.\n${logTail(fetched)}`,
+      { reason: "artifact_fetch_failed" },
+    );
+  }
+  const draft = await readDraftTrackingRef(checkout, cwd, slug);
+  return draft && draft !== seen ? draft : undefined;
+}
+
+async function applyDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+  draft: string,
+): Promise<void> {
+  const applied = await git(checkout, cwd, [
+    "cherry-pick",
+    "--no-commit",
+    draft,
+  ]);
+  if (applied.exitCode === 0) {
+    await git(checkout, cwd, ["reset", "--quiet"]);
+    return;
+  }
+  const unmerged = await git(checkout, cwd, [
+    "diff",
+    "--name-only",
+    "--diff-filter=U",
+  ]);
+  await git(checkout, cwd, ["cherry-pick", "--abort"]);
+  const conflicts = unmerged.stdout.trim();
+  throw new ToolInputError(
+    conflicts
+      ? `The unpublished draft of ${slug} conflicts with its branch in:\n${conflicts}\nRun \`git cherry-pick --no-commit ${draft}\` in ${cwd}, resolve the conflicts so both sides stay, run \`git reset\`, and call this tool again.`
+      : `Applying the unpublished draft of ${slug} failed in ${cwd}.\n${logTail(applied)}`,
+    { reason: "artifact_draft_conflict" },
+  );
+}
+
+/**
+ * Delete the draft that this checkout saved or applied, after a publish
+ * that includes it. A newer draft from another checkout stays.
+ */
+export async function deleteArtifactDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+): Promise<void> {
+  const seen = await readDraftTrackingRef(checkout, cwd, slug);
+  if (!seen) return;
+  const ref = artifactDraftRef(slug);
+  // Like the draft's save, the delete skips the push hook.
+  await gitStep(checkout, "push", cwd, [
+    "push",
+    "--quiet",
+    "--no-verify",
+    `--force-with-lease=${ref}:${seen}`,
+    "origin",
+    `:${ref}`,
+  ]);
+  await git(checkout, cwd, ["update-ref", "-d", draftTrackingRef(slug)]);
+}
+
+/**
+ * Save the checkout's uncommitted changes, untracked files too, as a commit
+ * on HEAD that origin keeps as the artifact's draft. The index and branch
+ * stay as they are. Returns the draft, or undefined when nothing changed
+ * since the last save. Throws when the push fails.
+ */
+export async function saveArtifactDraft(
+  checkout: Checkout,
+  cwd: string,
+  slug: string,
+): Promise<string | undefined> {
+  // The checkout can be gone, or on another artifact's branch.
+  if ((await currentBranch(checkout, cwd)) !== artifactBranch(slug)) {
+    return undefined;
+  }
+  const status = await git(checkout, cwd, ["status", "--porcelain"]);
+  if (status.exitCode !== 0 || !status.stdout.trim()) return undefined;
+  const indexPath = (
+    await git(checkout, cwd, [
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-path",
+      "index",
+    ])
+  ).stdout.trim();
+  const draftIndex = `${indexPath}.draft`;
+  // A copy of the index, so `git add` rehashes only the changed files.
+  await checkout.workspace.runCommand({
+    args: [indexPath, draftIndex],
+    cmd: "cp",
+    cwd,
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  const inDraftIndex = (args: string[]) =>
+    checkout.runActorCommand({
+      args,
+      cmd: "git",
+      cwd,
+      env: { GIT_INDEX_FILE: draftIndex },
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
+  let written: SandboxCommandResult;
+  try {
+    const added = await inDraftIndex(["add", "--all"]);
+    written = added.exitCode === 0 ? await inDraftIndex(["write-tree"]) : added;
+  } finally {
+    await checkout.workspace.runCommand({
+      args: ["-f", draftIndex],
+      cmd: "rm",
+      cwd,
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
+  }
+  if (written.exitCode !== 0) {
+    throw new Error(`Writing the draft's tree failed: ${logTail(written)}`);
+  }
+  const tree = written.stdout.trim();
+  const saved = await readDraftTrackingRef(checkout, cwd, slug);
+  if (saved) {
+    const savedTree = await git(checkout, cwd, [
+      "rev-parse",
+      `${saved}^{tree}`,
+    ]);
+    if (savedTree.stdout.trim() === tree) return undefined;
+  }
+  const committed = await git(checkout, cwd, [
+    "commit-tree",
+    tree,
+    "-p",
+    "HEAD",
+    "-m",
+    `Draft of ${slug}`,
+  ]);
+  if (committed.exitCode !== 0) {
+    throw new Error(`git commit-tree failed: ${logTail(committed)}`);
+  }
+  const draft = committed.stdout.trim();
+  const ref = artifactDraftRef(slug);
+  // A draft may not build yet, so its push skips the publish checks. The
+  // lease fails when another checkout saved a newer draft.
+  const pushed = await gitStep(checkout, "draft", cwd, [
+    "push",
+    "--quiet",
+    "--no-verify",
+    `--force-with-lease=${ref}:${saved ?? ""}`,
+    "origin",
+    `${draft}:${ref}`,
+  ]);
+  if (pushed.exitCode !== 0) {
+    throw new Error(`git push of the draft failed: ${logTail(pushed)}`);
+  }
+  await git(checkout, cwd, ["update-ref", draftTrackingRef(slug), draft]);
+  return draft;
 }
