@@ -255,7 +255,7 @@ describe("inbox item actions API", () => {
     expect(calList.items).toHaveLength(2);
     expect(calList.items).toEqual(
       expect.arrayContaining([
-        // Cal can read the Conversation, so he can act on its items: the
+        // Cal can read the Thread, so he can act on its items: the
         // notice for Ana and the public question.
         expect.objectContaining({
           id: noticeId,

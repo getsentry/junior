@@ -543,7 +543,7 @@ export function canActOnInboxItem(item: InboxItem, userId: string): boolean {
 /**
  * Return whether the item's assignees hold roles on its object: its plugin
  * registered the subject kind with `assigneeRoles`. A role puts a person on
- * the item outside the owner Conversation, and a dismiss removes only them.
+ * the item outside the owner Thread, and a dismiss removes only them.
  */
 export function hasAssigneeRoles(
   app: Pick<AppContext, "plugins">,
@@ -562,7 +562,7 @@ export function hasAssigneeRoles(
 /**
  * Return whether a User can answer, dismiss, or take the action of an open
  * item. Anyone who can act on it can (`canActOnInboxItem`), and so can
- * anyone who can see an item that a Conversation owns. A To-do, an
+ * anyone who can see an item that a Thread owns. A To-do, an
  * Automation alert, a role item, whose dismiss removes only the person who
  * dismisses it, and Take keep the assignee rule. The caller checks visibility.
  */

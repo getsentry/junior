@@ -23,7 +23,7 @@ groups and acts on its rows.
   asks. It can link to other objects, such as a pull request.
 - A task for a person is a To-do assigned to them. They see it with their
   other asks, close it themselves, and the agent learns that it is done.
-- Anyone who can read an item's Conversation can answer it, dismiss it, or
+- Anyone who can read an item's Thread can answer it, dismiss it, or
   take its action. A To-do for a person stays theirs alone. The
   answer carries the authority of the person who gives
   it. Junior, an Event, or a trigger never answers or approves for a
