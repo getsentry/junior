@@ -423,7 +423,6 @@
     "packages/junior-dashboard/src/client/components/charts/cache-input.ts": 1,
     "packages/junior-dashboard/src/client/components/controls/TimeRangeSelector.tsx": 1,
     "packages/junior-dashboard/src/client/components/directory/DirectoryTable.tsx": 1,
-    "packages/junior-dashboard/src/client/components/layout/AreaSidebar.tsx": 1,
     "packages/junior-dashboard/src/client/components/layout/CardHeader.tsx": 1,
     "packages/junior-dashboard/src/client/components/layout/DashboardChrome.tsx": 1,
     "packages/junior-dashboard/src/client/components/layout/PageLayout.tsx": 1,
