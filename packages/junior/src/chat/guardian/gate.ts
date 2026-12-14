@@ -602,12 +602,10 @@ function logActionReviewed(
 ): void {
   logInfo("guardian.action_review.completed", {
     "app.guardian.decision": decision.decision,
-    ...(decision.rule ? { "app.guardian.rule": decision.rule } : undefined),
+    "app.guardian.rule": decision.rule,
     "gen_ai.tool.name": proposal.tool.name,
     "gen_ai.tool.call.id": toolCallId,
-    ...(proposal.tool.identity
-      ? { "app.plugin.name": proposal.tool.identity.plugin }
-      : undefined),
+    "app.plugin.name": proposal.tool.identity?.plugin,
   });
 }
 

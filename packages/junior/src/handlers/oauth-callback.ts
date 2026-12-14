@@ -452,15 +452,9 @@ export async function GET(
     "app.actor.type": "user",
     "app.actor.id": stored.userId,
     "app.credential.provider": provider,
-    ...(account
-      ? { "app.credential.provider_account_id": account.id }
-      : undefined),
-    ...(parsedTokenResponse.scope
-      ? { "app.credential.scope": parsedTokenResponse.scope }
-      : undefined),
-    ...(stored.resumeConversationId
-      ? { "gen_ai.conversation.id": stored.resumeConversationId }
-      : undefined),
+    "app.credential.provider_account_id": account?.id,
+    "app.credential.scope": parsedTokenResponse.scope,
+    "gen_ai.conversation.id": stored.resumeConversationId,
   });
   const linkActor = stored.actor;
   if (
