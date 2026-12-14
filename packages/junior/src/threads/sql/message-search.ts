@@ -101,7 +101,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       );
     }
 
-    const bestPerConversation = db
+    const bestPerThread = db
       .selectDistinctOn([juniorThreads.conversationId], {
         channelName: juniorDestinations.displayName,
         conversationId: juniorThreads.conversationId,
@@ -132,11 +132,11 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
 
     const rows = await db
       .select()
-      .from(bestPerConversation)
+      .from(bestPerThread)
       .orderBy(
-        desc(bestPerConversation.rank),
-        desc(bestPerConversation.lastActivityAt),
-        desc(bestPerConversation.messageCreatedAt),
+        desc(bestPerThread.rank),
+        desc(bestPerThread.lastActivityAt),
+        desc(bestPerThread.messageCreatedAt),
       )
       .limit(args.limit);
 

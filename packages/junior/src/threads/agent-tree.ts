@@ -18,15 +18,15 @@ function childLabel(kind: ThreadKind): string {
 
 export async function readThreadAgentTree(
   app: Pick<AppContext, "plugins" | "sql" | "stores">,
-  conversation: { conversationId: string; parentConversationId?: string },
+  thread: { conversationId: string; parentConversationId?: string },
   readAccess: ThreadAccessReader,
 ): Promise<ThreadAgentTreeNode[] | undefined> {
-  if (!conversation.parentConversationId) {
+  if (!thread.parentConversationId) {
     return undefined;
   }
-  const lineage = (
-    await readThreadLineage(app, conversation.conversationId)
-  ).slice(-MAX_AGENT_TREE_DEPTH);
+  const lineage = (await readThreadLineage(app, thread.conversationId)).slice(
+    -MAX_AGENT_TREE_DEPTH,
+  );
   if (lineage.length < 2) {
     return undefined;
   }

@@ -42,9 +42,9 @@ export async function loadThreadContextCursor(
 
 export async function loadThreadContextTrimFloor(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<number | undefined> {
-  const page = await app.stores.events.query(conversationId, {
+  const page = await app.stores.events.query(threadId, {
     limit: CURSOR_TURN_LOOKBACK,
     types: ["turn_started"],
   });

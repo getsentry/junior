@@ -24,22 +24,22 @@ export interface ProviderTenant {
 
 export async function readThreadAccessFromSql(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   viewer?: User,
 ): Promise<Map<string, ThreadAccess>> {
-  const rows = await readThreadAccessRows(db, conversationIds);
-  const membershipConversationIds = new Set<string>();
+  const rows = await readThreadAccessRows(db, threadIds);
+  const membershipThreadIds = new Set<string>();
   for (const row of rows) {
-    membershipConversationIds.add(row.conversationId);
+    membershipThreadIds.add(row.conversationId);
     if (row.rootConversationId) {
-      membershipConversationIds.add(row.rootConversationId);
+      membershipThreadIds.add(row.rootConversationId);
     }
   }
   const participantRootIds =
     viewer !== undefined
       ? await threadIdsWithParticipantUser(
           db,
-          [...membershipConversationIds],
+          [...membershipThreadIds],
           viewer.id,
         )
       : new Set<string>();
@@ -50,9 +50,9 @@ type ThreadAccessRow = Awaited<ReturnType<typeof readThreadAccessRows>>[number];
 
 export async function readThreadAccessRows(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ) {
-  if (conversationIds.length === 0) return [];
+  if (threadIds.length === 0) return [];
   return await db
     .select({
       conversationId: juniorThreads.conversationId,
@@ -68,7 +68,7 @@ export async function readThreadAccessRows(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(inArray(juniorThreads.conversationId, [...conversationIds]));
+    .where(inArray(juniorThreads.conversationId, [...threadIds]));
 }
 
 export function threadAccessFromRows(
@@ -77,22 +77,22 @@ export function threadAccessFromRows(
 ): Map<string, ThreadAccess> {
   return new Map(
     rows.map((row) => {
-      const validRootConversationId =
+      const validRootThreadId =
         row.rootConversationId !== null &&
         (row.parentConversationId === null) ===
           (row.rootConversationId === row.conversationId)
           ? row.rootConversationId
           : undefined;
       const visibility =
-        validRootConversationId === undefined ? null : row.visibility;
+        validRootThreadId === undefined ? null : row.visibility;
       const isParticipant =
         (row.parentConversationId === null &&
           participantRootIds.has(row.conversationId)) ||
-        (validRootConversationId !== undefined &&
-          participantRootIds.has(validRootConversationId));
+        (validRootThreadId !== undefined &&
+          participantRootIds.has(validRootThreadId));
       const canViewPrivateContent =
         isParticipant ||
-        (validRootConversationId !== undefined &&
+        (validRootThreadId !== undefined &&
           canExposeThreadPayload({
             visibility: visibility ?? undefined,
           }));
@@ -100,15 +100,15 @@ export function threadAccessFromRows(
         row.conversationId,
         {
           canViewPrivateContent,
-          ...(validRootConversationId !== undefined && row.destinationId
+          ...(validRootThreadId !== undefined && row.destinationId
             ? { destinationId: row.destinationId }
             : undefined),
           isParticipant,
-          ...(validRootConversationId !== undefined
-            ? { rootConversationId: validRootConversationId }
+          ...(validRootThreadId !== undefined
+            ? { rootConversationId: validRootThreadId }
             : undefined),
           visibility,
-          ...(validRootConversationId !== undefined &&
+          ...(validRootThreadId !== undefined &&
           row.provider !== null &&
           row.providerTenantId
             ? {
@@ -157,7 +157,7 @@ export function readableSlackTeamId(
 }
 
 export type ThreadAccessReader = (
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ) => Promise<Map<string, ThreadAccess>>;
 
 export function createThreadAccessReader(
@@ -165,8 +165,8 @@ export function createThreadAccessReader(
   viewer?: User,
 ): ThreadAccessReader {
   const byId = new Map<string, Promise<ThreadAccess | undefined>>();
-  return async (conversationIds) => {
-    const missing = [...new Set(conversationIds)].filter((id) => !byId.has(id));
+  return async (threadIds) => {
+    const missing = [...new Set(threadIds)].filter((id) => !byId.has(id));
     if (missing.length > 0) {
       const read = readThreadAccessFromSql(db, missing, viewer);
       for (const id of missing) {
@@ -178,7 +178,7 @@ export function createThreadAccessReader(
     }
     const entries = await Promise.all(
       // oxlint-disable-next-line junior/bounded-fan-out -- It waits on the reads above and starts no query.
-      conversationIds.map(async (id) => [id, await byId.get(id)] as const),
+      threadIds.map(async (id) => [id, await byId.get(id)] as const),
     );
     return new Map(
       entries.flatMap(([id, access]) => (access ? [[id, access]] : [])),
@@ -213,18 +213,18 @@ export function canAccessThread(args: {
 
 export async function canReadThread(
   db: JuniorDatabase,
-  requesterConversationId: string,
-  conversationId: string,
+  requesterThreadId: string,
+  threadId: string,
 ): Promise<boolean> {
   const access = await readThreadAccessFromSql(db, [
-    requesterConversationId,
-    conversationId,
+    requesterThreadId,
+    threadId,
   ]);
-  const target = access.get(conversationId);
+  const target = access.get(threadId);
   return (
     target !== undefined &&
     canAccessThread({
-      requester: access.get(requesterConversationId) ?? { visibility: null },
+      requester: access.get(requesterThreadId) ?? { visibility: null },
       target,
     })
   );

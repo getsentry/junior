@@ -56,9 +56,9 @@ function isUserMessage(message: PiMessage): boolean {
 }
 
 export class AgentHistoryBranchError extends Error {
-  constructor(conversationId: string) {
+  constructor(threadId: string) {
     super(
-      `Agent history for ${conversationId} changed before its committed boundary`,
+      `Agent history for ${threadId} changed before its committed boundary`,
     );
     this.name = "AgentHistoryBranchError";
   }
@@ -341,14 +341,11 @@ export async function commitAcceptedReply(
 
 async function loadCurrentProjection(
   eventStore: ThreadEventStore,
-  conversationId: string,
+  threadId: string,
   base: StoredProjection | undefined,
 ): Promise<StoredProjection> {
   if (base) {
-    const later = await eventStore.loadEventsAfter(
-      conversationId,
-      base.throughSeq,
-    );
+    const later = await eventStore.loadEventsAfter(threadId, base.throughSeq);
     if (
       later.every(
         (event) =>
@@ -367,7 +364,7 @@ async function loadCurrentProjection(
       };
     }
   }
-  return storedProjection(await eventStore.loadCurrentHistory(conversationId));
+  return storedProjection(await eventStore.loadCurrentHistory(threadId));
 }
 
 async function commitMessagesLocked(
@@ -524,10 +521,10 @@ export async function recordSkillLoaded(
 
 export async function loadThreadSkillNames(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const events = await app.stores.events.loadEventsOfType(
-    conversationId,
+    threadId,
     "skill_loaded",
   );
   return [

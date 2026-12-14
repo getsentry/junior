@@ -10,7 +10,7 @@ import { readThreadDetail } from "@/threads/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   threadDetailReportSchema,
 } from "@/api/schema";
 import { defineJuniorPlugins } from "@/app";
@@ -333,7 +333,7 @@ describe("conversation detail annotations", () => {
       const open = await poll("none");
       expect((await annotation(open)).status).toBe("open");
       const openEtag = open.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
-      const openVersion = open.headers.get(CONVERSATION_VERSION_HEADER);
+      const openVersion = open.headers.get(THREAD_VERSION_HEADER);
       expect((await poll(openEtag)).status).toBe(304);
 
       const merged = pullRequest(36, {
@@ -349,7 +349,7 @@ describe("conversation detail annotations", () => {
       });
       const refreshed = await poll(openEtag);
       expect(refreshed.status).toBe(200);
-      expect(refreshed.headers.get(CONVERSATION_VERSION_HEADER)).not.toBe(
+      expect(refreshed.headers.get(THREAD_VERSION_HEADER)).not.toBe(
         openVersion,
       );
       expect((await annotation(refreshed)).status).toBe("merged");

@@ -10,13 +10,13 @@ import type { Versions } from "../schema/versions";
 
 function threadDetailsVersionQuery(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   viewerId: string,
 ) {
-  if (conversationIds.length === 0) {
+  if (threadIds.length === 0) {
     return sql<Record<string, string>>`'{}'::jsonb`;
   }
-  const versions = threadVersionsQuery(db, conversationIds, viewerId).as(
+  const versions = threadVersionsQuery(db, threadIds, viewerId).as(
     "conversation_versions",
   );
   const byId = db

@@ -519,7 +519,7 @@ export interface ThreadEventPage {
 
 export interface ThreadEventStore {
   append(
-    conversationId: string,
+    threadId: string,
     events: NewThreadEvent[],
     options?: {
       activity?: "preserve";
@@ -527,49 +527,41 @@ export interface ThreadEventStore {
     },
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>>;
   replaceHistory(
-    conversationId: string,
+    threadId: string,
     replacement: CompactionReplacement,
     options?: { expectedHistoryVersion?: number },
   ): Promise<HistoryReplacementResult>;
   loadByIdempotencyKey(
-    conversationId: string,
+    threadId: string,
     idempotencyKey: string,
   ): Promise<ThreadEvent | undefined>;
   loadLatestStructuredEvent(
-    conversationId: string,
+    threadId: string,
     namespace: string,
     name: string,
   ): Promise<ThreadEvent | undefined>;
-  loadLatestInstruction(
-    conversationId: string,
-  ): Promise<ThreadEvent | undefined>;
-  loadCurrentHistoryVersion(conversationId: string): Promise<number>;
-  loadCurrentHistory(conversationId: string): Promise<ThreadEvent[]>;
-  loadEventsAfter(
-    conversationId: string,
-    afterSeq: number,
-  ): Promise<ThreadEvent[]>;
+  loadLatestInstruction(threadId: string): Promise<ThreadEvent | undefined>;
+  loadCurrentHistoryVersion(threadId: string): Promise<number>;
+  loadCurrentHistory(threadId: string): Promise<ThreadEvent[]>;
+  loadEventsAfter(threadId: string, afterSeq: number): Promise<ThreadEvent[]>;
   loadHistoryContaining(
-    conversationId: string,
+    threadId: string,
     seq: number,
     throughSeq?: number,
   ): Promise<ThreadEvent[] | undefined>;
-  loadMessageHistory(conversationId: string): Promise<MessageHistory>;
-  loadHistory(conversationId: string): Promise<ThreadEvent[]>;
+  loadMessageHistory(threadId: string): Promise<MessageHistory>;
+  loadHistory(threadId: string): Promise<ThreadEvent[]>;
   loadEventsOfType(
-    conversationId: string,
+    threadId: string,
     type: KnownThreadEventType,
   ): Promise<ThreadEvent[]>;
   loadLatestEventOfTypes(
-    conversationId: string,
+    threadId: string,
     types: readonly KnownThreadEventType[],
   ): Promise<ThreadEvent | undefined>;
   loadCurrentEventsOfTypes(
-    conversationId: string,
+    threadId: string,
     types: readonly KnownThreadEventType[],
   ): Promise<ThreadEvent[]>;
-  query(
-    conversationId: string,
-    query: ThreadEventQuery,
-  ): Promise<ThreadEventPage>;
+  query(threadId: string, query: ThreadEventQuery): Promise<ThreadEventPage>;
 }

@@ -5,14 +5,14 @@ import { coreInputWaitsWhere } from "./status";
 
 export async function compat__coreWorkOpen(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const [openTurn] = await db
     .select({ id: juniorTurns.id })
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )
@@ -21,22 +21,22 @@ export async function compat__coreWorkOpen(
   const [waiting] = await db
     .select({ id: juniorTurnInbox.id })
     .from(juniorTurnInbox)
-    .where(coreInputWaitsWhere(conversationId))
+    .where(coreInputWaitsWhere(threadId))
     .limit(1);
   return waiting !== undefined;
 }
 
 export async function compat__recordCoreProgress(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   atMs: number,
 ): Promise<void> {
-  const conversation = juniorThreads;
+  const thread = juniorThreads;
   await db
-    .update(conversation)
+    .update(thread)
     .set({
-      executionUpdatedAt: sql`greatest(coalesce(${conversation.executionUpdatedAt}, ${conversation.updatedAt}), ${new Date(atMs)})`,
-      executionStatus: sql`case when ${conversation.executionStatus} = 'failed' then 'idle' else ${conversation.executionStatus} end`,
+      executionUpdatedAt: sql`greatest(coalesce(${thread.executionUpdatedAt}, ${thread.updatedAt}), ${new Date(atMs)})`,
+      executionStatus: sql`case when ${thread.executionStatus} = 'failed' then 'idle' else ${thread.executionStatus} end`,
     })
-    .where(eq(conversation.conversationId, conversationId));
+    .where(eq(thread.conversationId, threadId));
 }

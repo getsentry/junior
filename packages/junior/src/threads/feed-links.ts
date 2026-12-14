@@ -35,7 +35,7 @@ export function annotationUrls(
 
 export function pickFeedLinks(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
   urls: readonly string[],
   shown: ReadonlySet<string>,
 ): string[] {
@@ -46,7 +46,7 @@ export function pickFeedLinks(
       !href ||
       links.includes(href) ||
       shown.has(href) ||
-      parseDashboardThreadLink(app, href) === conversationId
+      parseDashboardThreadLink(app, href) === threadId
     ) {
       continue;
     }

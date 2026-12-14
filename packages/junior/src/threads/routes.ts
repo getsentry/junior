@@ -9,7 +9,7 @@ import {
   threadAttachmentQuerySchema,
   threadDetailQuerySchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   threadDetailReportSchema,
   threadEventPageSchema,
   threadEventsQuerySchema,
@@ -179,7 +179,7 @@ export function createThreadRoutes(
         ? {
             "cache-control": "private, no-store",
             [THREAD_DETAIL_VERSION_HEADER]: version.etag,
-            [CONVERSATION_VERSION_HEADER]: version.version,
+            [THREAD_VERSION_HEADER]: version.version,
           }
         : undefined;
       if (version && sentVersion === version.etag) {

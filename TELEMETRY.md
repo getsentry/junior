@@ -69,8 +69,8 @@ attributes. Nested logs and spans inherit them.
   flow adds `app.credential.provider_account_id` and `app.credential.scope`.
   `dashboard.credential.unlinked` (audit) is a disconnect.
 - `guardian.action_review.completed` is each recorded Guardian decision, with
-  `app.guardian.decision`, `app.guardian.rule`, `gen_ai.tool.name`, and
-  `gen_ai.tool.call.id`. It keeps no reason text.
+  `app.guardian.decision`, `app.guardian.rule`, `app.guardian.effect`,
+  `gen_ai.tool.name`, and `gen_ai.tool.call.id`. It keeps no reason text.
 
 ## Domains
 
@@ -211,7 +211,9 @@ attributes. Nested logs and spans inherit them.
   size of the text that the model reads, after the result cap and nudges. Use
   it for the model input of tool results.
 - A reviewed `gen_ai.execute_tool` span has `app.guardian.decision` and,
-  when a rule blocked the action, `app.guardian.rule`.
+  when a rule blocked the action, `app.guardian.rule`. When the review model
+  decided, `app.guardian.effect` is what it judged the action changes
+  (`read`, `sandbox`, or `outside`).
 - `guardian.action_review` has `app.guardian.proposal.chars` (the proposal
   JSON that the size limit counts) and, when a review's model call aborts,
   `app.guardian.review.aborted_by` (`timeout` or `run`). The span covers one

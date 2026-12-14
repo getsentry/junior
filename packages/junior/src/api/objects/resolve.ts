@@ -113,10 +113,10 @@ function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
     resolve: (app, viewer, url) => resolveSlackMessageLink(app, viewer, url),
   };
   const automations = getDashboardLinkFilter(app, "/automations/*");
-  const conversations = getDashboardLinkFilter(app, "/conversations/*");
+  const threads = getDashboardLinkFilter(app, "/conversations/*");
   const people = getDashboardLinkFilter(app, "/people/*");
   const webPages = webPageLinkType();
-  if (!automations || !conversations || !people) return [slack, webPages];
+  if (!automations || !threads || !people) return [slack, webPages];
   return [
     slack,
     webPages,
@@ -134,7 +134,7 @@ function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
       cacheOnlyReads: true,
       canView: (app, viewer, url) =>
         canViewThreadLink(app, app.sql.db(), viewer, url),
-      filters: [conversations],
+      filters: [threads],
       objectTypes: ["conversation"],
       owner: "junior",
       prefetch: (app, viewer, urls) =>

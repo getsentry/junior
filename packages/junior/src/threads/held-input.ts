@@ -8,10 +8,10 @@ import { loadThreadContextCursor } from "@/threads/thread-context";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { compat__keptAsNote } from "@/turn-steps/compat__held-input";
 
-export const STOPPED_CONVERSATION_SKIP_REASON = "stopped conversation";
+export const STOPPED_THREAD_SKIP_REASON = "stopped conversation";
 
 export function isHeldInputMessage(message: ThreadMessage): boolean {
-  return message.meta?.skippedReason === STOPPED_CONVERSATION_SKIP_REASON;
+  return message.meta?.skippedReason === STOPPED_THREAD_SKIP_REASON;
 }
 
 export async function withHeldInput(

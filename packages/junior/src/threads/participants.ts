@@ -85,7 +85,7 @@ function participantKey(row: { identityId: string; userId: string | null }) {
 
 async function readParticipantRows(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<ThreadParticipantRow[]> {
   const authors = db
     .select({
@@ -98,7 +98,7 @@ async function readParticipantRows(
     .from(juniorThreadEvents)
     .where(
       and(
-        inArray(juniorThreadEvents.conversationId, [...conversationIds]),
+        inArray(juniorThreadEvents.conversationId, [...threadIds]),
         isNotNull(juniorThreadEvents.actorIdentityId),
       ),
     )
@@ -120,7 +120,7 @@ async function readParticipantRows(
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .leftJoin(userPhotos, userPhotoJoin)
-      .where(inArray(juniorThreads.conversationId, [...conversationIds])),
+      .where(inArray(juniorThreads.conversationId, [...threadIds])),
     db
       .select({
         conversationId: authors.conversationId,
@@ -148,7 +148,7 @@ async function readParticipantRows(
           ),
         ),
       )
-      .where(inArray(juniorThreads.conversationId, [...conversationIds])),
+      .where(inArray(juniorThreads.conversationId, [...threadIds])),
   ]);
   return [
     ...rootRows,
@@ -175,12 +175,10 @@ function groupParticipants(
 
 export async function readThreadParticipants(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ActorIdentity[]>> {
-  if (conversationIds.length === 0) return new Map();
-  const groups = groupParticipants(
-    await readParticipantRows(db, conversationIds),
-  );
+  if (threadIds.length === 0) return new Map();
+  const groups = groupParticipants(await readParticipantRows(db, threadIds));
   return new Map(
     [...groups].map(([conversationId, group]) => [
       conversationId,
@@ -191,12 +189,12 @@ export async function readThreadParticipants(
 
 export async function readThreadAuthors(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<{
   authors: Record<string, ActorIdentity>;
   participants: ActorIdentity[];
 }> {
-  const rows = await readParticipantRows(db, [conversationId]);
+  const rows = await readParticipantRows(db, [threadId]);
   const userIds = [
     ...new Set(rows.flatMap((row) => (row.userId ? [row.userId] : []))),
   ];
@@ -211,7 +209,7 @@ export async function readThreadAuthors(
           .from(juniorIdentities)
           .where(inArray(juniorIdentities.userId, userIds))
       : [];
-  const group = groups.get(conversationId) ?? new Map<string, ActorIdentity>();
+  const group = groups.get(threadId) ?? new Map<string, ActorIdentity>();
   const authors: Record<string, ActorIdentity> = {};
   for (const row of [...rows, ...userIdentities]) {
     const participant = group.get(participantKey(row));

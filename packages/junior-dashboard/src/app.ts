@@ -22,7 +22,7 @@ import {
 import {
   apiErrorSchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import {
   getBrowserSentryConfig,
@@ -111,7 +111,7 @@ const LOCAL_VIEWER_EMAIL = "dev@example.com";
 const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
 const THREAD_OPEN_DETAIL_HEADERS = [
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   DASHBOARD_BUILD_HEADER,
 ];
 const mockDisplayNamesByEmail = new Map<string, string>();

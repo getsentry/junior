@@ -83,7 +83,7 @@ export function summaryFromRow(
   } = {},
 ): ThreadSummaryReport {
   const actor = actorFromRow(row);
-  const conversation = {
+  const thread = {
     conversationId: row.conversationId,
     createdAtMs: row.createdAt.getTime(),
     kind: threadKindFromRow(row),
@@ -109,7 +109,7 @@ export function summaryFromRow(
   return threadSummaryFromStoredThread({
     access: options.access,
     automationTitle: options.automationTitle,
-    conversation,
+    conversation: thread,
     durationMs: options.metrics?.durationMs ?? row.durationMs,
     firstHumanMessageText: options.firstHumanMessageText,
     status: row.status,

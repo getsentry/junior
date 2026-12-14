@@ -114,9 +114,9 @@ export async function readLiveAnnotations(
 export async function readLiveAnnotationsById(
   app: ObjectLinkApp,
   viewer: User | undefined,
-  byConversation: ReadonlyMap<string, readonly ThreadAnnotation[]>,
+  byThread: ReadonlyMap<string, readonly ThreadAnnotation[]>,
 ): Promise<Map<string, LiveAnnotation[]>> {
-  const entries = [...byConversation];
+  const entries = [...byThread];
   const live = await readLiveAnnotations(
     app,
     viewer,

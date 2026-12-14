@@ -8,8 +8,8 @@ const MAX_LINK_BYTES = 2048;
 const messageUrlPattern = new RegExp(MESSAGE_URL_PATTERN, "g");
 const trailingPunctuation = new RegExp(TRAILING_PUNCTUATION_PATTERN);
 
-export function urlAttachmentId(conversationId: string, url: string): string {
-  return createHash("sha256").update(`${conversationId} ${url}`).digest("hex");
+export function urlAttachmentId(threadId: string, url: string): string {
+  return createHash("sha256").update(`${threadId} ${url}`).digest("hex");
 }
 
 type MessageLink = {

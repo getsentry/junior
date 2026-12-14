@@ -145,20 +145,18 @@ export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
 
 export async function readThreadRecordFromSql(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadRecord | undefined> {
-  return (await readThreadRecordsFromSql(db, [conversationId])).get(
-    conversationId,
-  );
+  return (await readThreadRecordsFromSql(db, [threadId])).get(threadId);
 }
 
 export async function readThreadRecordsFromSql(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ThreadRecord>> {
-  if (conversationIds.length === 0) return new Map();
+  if (threadIds.length === 0) return new Map();
   const rows = await selectThreadRecords(db).where(
-    inArray(juniorThreads.conversationId, [...conversationIds]),
+    inArray(juniorThreads.conversationId, [...threadIds]),
   );
   return new Map(
     rows.map((row) => [

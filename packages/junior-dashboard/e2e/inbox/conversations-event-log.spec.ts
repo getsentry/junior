@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
+import { THREAD_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { waitForHighlightedCode } from "../highlighted-code";
 import { expectQuestionsPillHidden, openAsk } from "../askSheet";
@@ -555,7 +555,7 @@ test.describe("new UI", () => {
       const conversationVersion = () => String(report.events.length);
       await page.route(`**${api}*`, (route) =>
         route.fulfill({
-          headers: { [CONVERSATION_VERSION_HEADER]: conversationVersion() },
+          headers: { [THREAD_VERSION_HEADER]: conversationVersion() },
           json: withRequestedMailbox(route, report),
         }),
       );

@@ -12,9 +12,9 @@ import { readIdentityById } from "@/chat/plugins/viewer";
 
 async function readRootActorIdentity(
   app: Pick<AppContext, "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
-  const root = await readThreadRoot(app, conversationId);
+  const root = await readThreadRoot(app, threadId);
   return root?.actorIdentityId
     ? await readIdentityById(app, root.actorIdentityId)
     : undefined;

@@ -571,9 +571,9 @@ function reportSubagentLabel(
 
 function childKind(
   threadIds: ReadonlySet<string> | undefined,
-  conversationId: string,
+  threadId: string,
 ): "thread" | "task" {
-  return threadIds?.has(conversationId) ? "thread" : "task";
+  return threadIds?.has(threadId) ? "thread" : "task";
 }
 
 export function projectThreadReportEventPage(args: {

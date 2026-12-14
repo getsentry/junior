@@ -10,19 +10,19 @@ export type ThreadPriorityInput = {
 };
 
 export function isThreadPriority(
-  conversation: ThreadPriorityInput,
+  thread: ThreadPriorityInput,
   nowMs: number,
 ): boolean {
-  const lastSeenAt = Date.parse(conversation.lastSeenAt);
+  const lastSeenAt = Date.parse(thread.lastSeenAt);
   if (!Number.isFinite(lastSeenAt)) return false;
 
-  if (conversation.unfinishedWork) {
+  if (thread.unfinishedWork) {
     return nowMs - lastSeenAt <= UNFINISHED_PRIORITY_WINDOW_MS;
   }
 
-  if (conversation.assignedWork) {
-    const finishedAt = Date.parse(conversation.finishedWorkAt ?? "");
-    const lastUserMessageAt = Date.parse(conversation.lastUserMessageAt ?? "");
+  if (thread.assignedWork) {
+    const finishedAt = Date.parse(thread.finishedWorkAt ?? "");
+    const lastUserMessageAt = Date.parse(thread.lastUserMessageAt ?? "");
     return (
       Number.isFinite(finishedAt) &&
       Number.isFinite(lastUserMessageAt) &&

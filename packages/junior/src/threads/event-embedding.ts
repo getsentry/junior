@@ -31,14 +31,14 @@ const EMBEDDING_BATCH_SIZE = 32;
 const EVENT_INDEX_LOCK_TTL_MS = 10 * 60 * 1_000;
 const EVENT_INDEX_EMBED_BUDGET_MS = 30_000;
 
-export function eventIndexLockKey(conversationId: string): string {
-  return `junior:event-search:index:${conversationId}`;
+export function eventIndexLockKey(threadId: string): string {
+  return `junior:event-search:index:${threadId}`;
 }
 
 export async function embedThreadEvents(
   db: JuniorDatabase,
   embedder: PluginEmbedder,
-  conversationId: string,
+  threadId: string,
   limits: { deadlineMs?: number; maxEvents?: number } = {},
 ): Promise<number> {
   const events = juniorThreadEvents;
@@ -58,7 +58,7 @@ export async function embedThreadEvents(
         .from(lexemes)
         .where(
           and(
-            eq(lexemes.conversationId, conversationId),
+            eq(lexemes.conversationId, threadId),
             sql`length(${lexemes.lexemes}) > 0`,
             notExists(
               db
@@ -84,7 +84,7 @@ export async function embedThreadEvents(
         .from(events)
         .where(
           and(
-            eq(events.conversationId, conversationId),
+            eq(events.conversationId, threadId),
             seqIn(missing.map((row) => row.seq)),
           ),
         );
@@ -99,7 +99,7 @@ export async function embedThreadEvents(
         .insert(embeddings)
         .values(
           rows.map(({ item, vector }) => ({
-            conversationId,
+            conversationId: threadId,
             dimensions: batch.dimensions,
             embedding: vector,
             model: batch.model,
@@ -125,14 +125,14 @@ export async function embedThreadEvents(
 async function embedMissingThreadEvents(
   db: JuniorDatabase,
   embedder: PluginEmbedder,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
   const deadlineMs = Date.now() + EVENT_INDEX_EMBED_BUDGET_MS;
   let vectors = 0;
   let stored: number;
   do {
     // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
-    stored = await embedThreadEvents(db, embedder, conversationId);
+    stored = await embedThreadEvents(db, embedder, threadId);
     vectors += stored;
   } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
   return vectors;
@@ -232,17 +232,17 @@ export function eventSearchRegistration(
     },
     hooks: {
       async heartbeat(context) {
-        const conversationIds = await listUnindexedThreads(
+        const threadIds = await listUnindexedThreads(
           app.sql.db(),
           MAX_RUNS_PER_HEARTBEAT,
         );
         await mapBounded(
-          conversationIds,
-          async (conversationId) => {
+          threadIds,
+          async (threadId) => {
             await context.tasks.start({
-              key: `${conversationId}:${context.nowMs}`,
+              key: `${threadId}:${context.nowMs}`,
               name: INDEX_EVENTS_TASK,
-              payload: { conversationId },
+              payload: { conversationId: threadId },
             });
           },
           RUN_SEND_CONCURRENCY,

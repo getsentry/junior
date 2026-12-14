@@ -7,7 +7,7 @@ type ThreadForkLinks = {
 };
 
 export async function readThreadForks(
-  conversationId: string,
+  threadId: string,
   links: ThreadForkLinks,
   readAccess: ThreadAccessReader,
 ): Promise<{
@@ -17,12 +17,12 @@ export async function readThreadForks(
 }> {
   const { forkedFrom, forkIds } = links;
   const access = await readAccess([
-    conversationId,
+    threadId,
     ...forkIds,
     ...(forkedFrom ? [forkedFrom.conversationId] : []),
   ]);
   const canOpen = (id: string) => access.get(id)?.canViewPrivateContent;
-  if (!canOpen(conversationId)) {
+  if (!canOpen(threadId)) {
     return { canAskQuickQuestion: false, forks: [] };
   }
   return {

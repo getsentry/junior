@@ -1,6 +1,6 @@
 import {
   ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import type { Page } from "@playwright/test";
 
@@ -70,7 +70,7 @@ async function openWithLiveReply(page: Page, baseURL: string, withCard = true) {
         });
       }
       await route.fulfill({
-        headers: { [CONVERSATION_VERSION_HEADER]: `1:${version}` },
+        headers: { [THREAD_VERSION_HEADER]: `1:${version}` },
         json: report,
       });
     },

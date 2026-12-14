@@ -67,7 +67,7 @@ function systemIdentityFromSource(
 export async function resolveThreadActorIdentityId(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
-  conversation: Thread,
+  thread: Thread,
   storedRow?: { actorIdentityId: string | null },
 ): Promise<string | undefined> {
   const [stored] = storedRow
@@ -76,24 +76,23 @@ export async function resolveThreadActorIdentityId(
         .db()
         .select({ actorIdentityId: juniorThreads.actorIdentityId })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, conversation.conversationId))
+        .where(eq(juniorThreads.conversationId, thread.conversationId))
         .limit(1);
   if (stored?.actorIdentityId) {
     return stored.actorIdentityId;
   }
-  const actor = actorFromStoredActor(conversation.actor);
+  const actor = actorFromStoredActor(thread.actor);
   if (actor) {
     return await resolveActorIdentityId(
       app,
       executor,
       actor,
-      conversation.updatedAtMs,
+      thread.updatedAtMs,
     );
   }
-  const fallback = systemIdentityFromSource(conversation.source);
+  const fallback = systemIdentityFromSource(thread.source);
   return fallback
-    ? (await upsertIdentity(app, executor, fallback, conversation.updatedAtMs))
-        .id
+    ? (await upsertIdentity(app, executor, fallback, thread.updatedAtMs)).id
     : undefined;
 }
 

@@ -12,25 +12,24 @@ const coreStopRecordSchema = z.object({
 
 export type CoreStopRecord = z.infer<typeof coreStopRecordSchema>;
 
-const recordKey = (conversationId: string) =>
-  `${CORE_STOP_PREFIX}:${conversationId}`;
+const recordKey = (threadId: string) => `${CORE_STOP_PREFIX}:${threadId}`;
 
 export async function saveCoreStopRecord(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
   record: CoreStopRecord,
 ): Promise<void> {
-  await state.set(recordKey(conversationId), record, CORE_STOP_TTL_MS);
+  await state.set(recordKey(threadId), record, CORE_STOP_TTL_MS);
 }
 
 export async function readCoreStopRecord(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
   stoppedAtMs: number | undefined,
 ): Promise<CoreStopRecord | undefined> {
   if (stoppedAtMs === undefined) return undefined;
   const parsed = coreStopRecordSchema.safeParse(
-    await state.get(recordKey(conversationId)),
+    await state.get(recordKey(threadId)),
   );
   return parsed.success && parsed.data.stoppedAtMs === stoppedAtMs
     ? parsed.data
@@ -39,7 +38,7 @@ export async function readCoreStopRecord(
 
 export async function deleteCoreStopRecord(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  await state.delete(recordKey(conversationId));
+  await state.delete(recordKey(threadId));
 }

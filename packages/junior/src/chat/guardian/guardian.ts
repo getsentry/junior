@@ -41,6 +41,7 @@ export interface Review {
   decision: "allow" | "ask" | "deny";
   rule?: Rule;
   reason: string;
+  effect?: "read" | "sandbox" | "outside";
   costUsd?: number;
 }
 

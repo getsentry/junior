@@ -36,13 +36,13 @@ interface CardSelection {
 
 async function selectTurnCards(
   events: CardSources["events"],
-  conversationId: string,
+  threadId: string,
   selection: CardSelection,
   beforeSeq?: number,
 ): Promise<string[]> {
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   while (true) {
-    const page = await events.query(conversationId, {
+    const page = await events.query(threadId, {
       beforeSeq,
       limit: 100,
       types: ["tool_result", "message", "turn_started"],
@@ -82,13 +82,13 @@ async function selectTurnCards(
 
 async function selectChildResultCards(
   { events, executor, state }: CardSources,
-  conversationId: string,
+  threadId: string,
   inputMessageIds: readonly string[],
   selection: CardSelection,
 ): Promise<void> {
   if (inputMessageIds.length === 0) return;
   const [work, coreSenders] = await Promise.all([
-    getThreadWorkState({ state, conversationId }),
+    getThreadWorkState({ state, conversationId: threadId }),
     compat__inputMessageSenders({ executor }, inputMessageIds),
   ]);
   const messages = listChildMessages(inputMessageIds, {
@@ -116,7 +116,7 @@ async function selectChildResultCards(
 
 async function readThreadOwner(
   app: Pick<AppContext, "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<User | undefined> {
   const db = app.sql.db();
   const spaceRoots = db
@@ -128,7 +128,7 @@ async function readThreadOwner(
     .from(juniorThreads)
     .where(
       and(
-        sql<boolean>`${juniorThreads.conversationId} in ${threadAncestorsOrSelf(sql`${conversationId}`)}`,
+        sql<boolean>`${juniorThreads.conversationId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
         or(
           topLevelThread(),
           inArray(juniorThreads.parentConversationId, spaceRoots),
@@ -144,22 +144,17 @@ async function readThreadOwner(
 
 export async function selectMessageCardRefs(
   sources: CardSources,
-  conversationId: string,
+  threadId: string,
   beforeSeq?: number,
 ): Promise<MessageCardRef[]> {
   const selection: CardSelection = { cards: new Map(), deleted: new Set() };
   const inputMessageIds = await selectTurnCards(
     sources.events,
-    conversationId,
+    threadId,
     selection,
     beforeSeq,
   );
-  await selectChildResultCards(
-    sources,
-    conversationId,
-    inputMessageIds,
-    selection,
-  );
+  await selectChildResultCards(sources, threadId, inputMessageIds, selection);
   return [...selection.cards.values()].reverse();
 }
 
@@ -176,12 +171,12 @@ export async function loadPendingMessageCards(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   beforeSeq?: number,
 ): Promise<MessageCard[]> {
   const refs = await selectMessageCardRefs(
     { events: app.stores.events, executor: app.sql, state: app.state },
-    conversationId,
+    threadId,
     beforeSeq,
   );
   if (refs.length === 0) return [];
@@ -189,7 +184,7 @@ export async function loadPendingMessageCards(
     refs.map((ref) => JSON.stringify([ref.plugin, ref.key])),
   );
   const annotations = (
-    await listThreadAnnotations(app.sql.db(), conversationId)
+    await listThreadAnnotations(app.sql.db(), threadId)
   ).filter(
     (annotation) =>
       annotation.kind === "object" &&
@@ -200,7 +195,7 @@ export async function loadPendingMessageCards(
     annotations.length > 0
       ? await readLiveAnnotations(
           app,
-          await readThreadOwner(app, conversationId),
+          await readThreadOwner(app, threadId),
           annotations,
           "title",
         )

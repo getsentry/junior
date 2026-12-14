@@ -17,14 +17,14 @@ import { readThreadAccessFromSql } from "./access";
 
 export async function requireThreadQuestions(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   questionIds: readonly string[],
   viewer: User | undefined,
 ): Promise<ThreadQuestionsReport> {
   const { sql } = app;
   const db = sql.db();
   const [access, rows, tenants] = await Promise.all([
-    readThreadAccessFromSql(db, [conversationId], viewer),
+    readThreadAccessFromSql(db, [threadId], viewer),
     db
       .select({
         ...getTableColumns(juniorQuestions),
@@ -41,17 +41,17 @@ export async function requireThreadQuestions(
       )
       .where(
         and(
-          eq(juniorQuestions.conversationId, conversationId),
+          eq(juniorQuestions.conversationId, threadId),
           inArray(juniorQuestions.id, [...questionIds]),
         ),
       )
       .orderBy(desc(juniorQuestions.createdAt), desc(juniorQuestions.id)),
-    loadThreadSlackTenantIds(sql, [conversationId]),
+    loadThreadSlackTenantIds(sql, [threadId]),
   ]);
-  if (!access.get(conversationId)?.canViewPrivateContent) {
+  if (!access.get(threadId)?.canViewPrivateContent) {
     throwApiError(404, "Conversation not found.");
   }
-  const tenantId = tenants.get(conversationId);
+  const tenantId = tenants.get(threadId);
   const waitingIds = rows.filter((row) => !row.closedAt).map((row) => row.id);
   const [mentions, openItems] = await Promise.all([
     resolveMentions(
@@ -70,7 +70,7 @@ export async function requireThreadQuestions(
     openItems.map((item) => [item.subject.id, item]),
   );
   return {
-    threadId: conversationId,
+    threadId,
     questions: rows.map((row, index) => {
       const item = openItemByQuestion.get(row.id);
       return {

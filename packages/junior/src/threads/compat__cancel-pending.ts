@@ -84,22 +84,22 @@ async function cancelCoreInputs(
 
 async function settleDroppedWork(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   const db = app.sql.db();
-  if (await compat__coreWorkOpen(db, conversationId)) return;
+  if (await compat__coreWorkOpen(db, threadId)) return;
   const [mainActive] = await db
     .select({ id: juniorThreads.conversationId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.conversationId, conversationId),
+        eq(juniorThreads.conversationId, threadId),
         mainExecutionIsActiveSql(juniorThreads),
       ),
     )
     .limit(1);
   if (mainActive) return;
-  await setThreadStatus(db, [conversationId], {
+  await setThreadStatus(db, [threadId], {
     status: "idle",
     replaces: "working",
   });

@@ -26,33 +26,33 @@ export async function stopThreadTurnForViewer(
     | "stores"
   >,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   services: { queue: ThreadWorkQueue },
 ): Promise<StopThreadTurnResponse> {
-  const conversationStore = app.stores.conversations;
-  const conversation = await conversationStore.get({ conversationId });
-  if (!conversation) {
+  const threadStore = app.stores.conversations;
+  const thread = await threadStore.get({ conversationId: threadId });
+  if (!thread) {
     throwApiError(404, "Conversation not found.");
   }
 
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  if (!access.get(conversationId)?.isParticipant) {
+  if (!access.get(threadId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
 
   try {
     const result = await stopThread(app, {
-      conversationId,
-      conversationStore,
+      conversationId: threadId,
+      conversationStore: threadStore,
       queue: services.queue,
     });
     if (result.status !== "requested") {
       return {
-        threadId: conversationId,
+        threadId,
         status: "no_work",
         stoppedInboundMessageIds: [],
         stoppedMessages: [],
@@ -64,7 +64,7 @@ export async function stopThreadTurnForViewer(
       messages: result.pendingMessages,
     });
     return {
-      threadId: conversationId,
+      threadId,
       status: "requested",
       stoppedInboundMessageIds: result.pendingMessages.map(
         (message) => message.inboundMessageId,

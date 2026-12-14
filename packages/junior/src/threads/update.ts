@@ -17,37 +17,32 @@ export async function updateThread(
     | "stores"
   >,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: UpdateThreadBody,
 ): Promise<UpdateThreadResponse> {
   const response: UpdateThreadResponse = {};
   if (body.title !== undefined) {
-    const renamed = await renameThread(app, viewer, conversationId, {
+    const renamed = await renameThread(app, viewer, threadId, {
       title: body.title,
     });
     response.title = renamed.title;
   }
   if (body.spaceId !== undefined) {
-    const moved = await setThreadSpaceForViewer(app, viewer, conversationId, {
+    const moved = await setThreadSpaceForViewer(app, viewer, threadId, {
       spaceId: body.spaceId,
     });
     response.space = moved.space;
   } else if (body.spaceRoot !== undefined) {
-    const rooted = await setThreadSpaceRootForViewer(
-      app,
-      viewer,
-      conversationId,
-      { spaceRoot: body.spaceRoot, name: body.spaceName },
-    );
+    const rooted = await setThreadSpaceRootForViewer(app, viewer, threadId, {
+      spaceRoot: body.spaceRoot,
+      name: body.spaceName,
+    });
     response.space = rooted.space;
   }
   if (body.deliveryPaused !== undefined) {
-    const delivery = await setThreadDeliveryForViewer(
-      app,
-      viewer,
-      conversationId,
-      { paused: body.deliveryPaused },
-    );
+    const delivery = await setThreadDeliveryForViewer(app, viewer, threadId, {
+      paused: body.deliveryPaused,
+    });
     response.deliveryPaused = delivery.paused;
   }
   return response;

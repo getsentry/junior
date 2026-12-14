@@ -62,20 +62,20 @@ function treeRows<T extends Record<string, SQL>>(
 
 export async function readThreadRollUps(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ThreadReportStatus>> {
-  if (conversationIds.length === 0) return new Map();
-  const rows = await treeRows(db, conversationIds, { treeState: rollUp });
+  if (threadIds.length === 0) return new Map();
+  const rows = await treeRows(db, threadIds, { treeState: rollUp });
   return new Map(rows.map((row) => [row.conversationId, row.treeState]));
 }
 
 export function rollUpNeedsPerson(
   db: JuniorDatabase,
-  rootConversationId: AnyPgColumn,
+  rootThreadId: AnyPgColumn,
 ): SQL {
   const member = alias(juniorThreads, "needs_person_member");
   return inArray(
-    rootConversationId,
+    rootThreadId,
     db
       .select({
         rootConversationId: sql<string>`coalesce(${member.rootConversationId}, ${member.conversationId})`,

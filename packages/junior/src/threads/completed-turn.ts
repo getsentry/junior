@@ -27,10 +27,10 @@ export type CompletedTurn = {
 
 export async function readCompletedTurn(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<CompletedTurn | undefined> {
-  const record = await getTurnRecord(app, conversationId, turnId);
+  const record = await getTurnRecord(app, threadId, turnId);
   if (!record) {
     return CORE_TURN_ID.test(turnId)
       ? await readCoreCompletedTurn(app, turnId)
@@ -49,7 +49,7 @@ export async function readCompletedTurn(
     dispatchId: record.dispatchId,
     messages: savedTurnMessages(
       record,
-      await loadTurnStart(app, conversationId, turnId),
+      await loadTurnStart(app, threadId, turnId),
     ),
   };
 }

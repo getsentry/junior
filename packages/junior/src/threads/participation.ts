@@ -32,17 +32,17 @@ const NOT_ROOT_MESSAGE =
 export async function joinThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadJoinResponse> {
-  return throwJoinLeaveRefusal(await joinThreadAs(app, viewer, conversationId));
+  return throwJoinLeaveRefusal(await joinThreadAs(app, viewer, threadId));
 }
 
 export async function joinThreadAs(
   app: Pick<AppContext, "sql">,
   person: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadJoinResponse | JoinLeaveRefusal> {
-  return await setJoined(app, person, conversationId, true);
+  return await setJoined(app, person, threadId, true);
 }
 
 function throwJoinLeaveRefusal<T extends object>(
@@ -56,16 +56,16 @@ function throwJoinLeaveRefusal<T extends object>(
 async function setJoined(
   app: Pick<AppContext, "sql">,
   person: User,
-  conversationId: string,
+  threadId: string,
   joined: boolean,
 ): Promise<ThreadJoinResponse | JoinLeaveRefusal> {
   const access = (
-    await readThreadAccessFromSql(app.sql.db(), [conversationId], person)
-  ).get(conversationId);
+    await readThreadAccessFromSql(app.sql.db(), [threadId], person)
+  ).get(threadId);
   const joins = joined && access?.visibility === "public";
   if (!access || (!access.isParticipant && !joins)) return "not_participant";
-  if (access.rootConversationId !== conversationId) return "not_root";
-  const rootConversationId = conversationId;
+  if (access.rootConversationId !== threadId) return "not_root";
+  const rootThreadId = threadId;
   const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
@@ -75,7 +75,7 @@ async function setJoined(
         lastActivityAt: juniorThreads.lastActivityAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, rootConversationId))
+      .where(eq(juniorThreads.conversationId, rootThreadId))
       .for("no key update");
     if (!root) return "not_participant";
     const leftAt = joined ? null : new Date();
@@ -84,7 +84,7 @@ async function setJoined(
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: root.lastActivityAt,
-        rootConversationId,
+        rootConversationId: rootThreadId,
         leftAt,
         userId: person.id,
       })
@@ -101,7 +101,7 @@ async function setJoined(
       return { archivedAt: root.archivedAt?.toISOString() ?? null };
     }
     return {
-      archivedAt: await archiveWhenNobodyJoined(db, rootConversationId),
+      archivedAt: await archiveWhenNobodyJoined(db, rootThreadId),
     };
   });
 }
@@ -109,26 +109,24 @@ async function setJoined(
 export async function leaveThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadLeaveResponse> {
-  return throwJoinLeaveRefusal(
-    await leaveThreadAs(app, viewer, conversationId),
-  );
+  return throwJoinLeaveRefusal(await leaveThreadAs(app, viewer, threadId));
 }
 
 export async function leaveThreadAs(
   app: Pick<AppContext, "sql">,
   person: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadLeaveResponse | JoinLeaveRefusal> {
   const access = (
-    await readThreadAccessFromSql(app.sql.db(), [conversationId], person)
-  ).get(conversationId);
-  const rootConversationId = access?.rootConversationId;
-  if (!rootConversationId || !access.isParticipant) return "not_participant";
-  if (rootConversationId !== conversationId) return "not_root";
+    await readThreadAccessFromSql(app.sql.db(), [threadId], person)
+  ).get(threadId);
+  const rootThreadId = access?.rootConversationId;
+  if (!rootThreadId || !access.isParticipant) return "not_participant";
+  if (rootThreadId !== threadId) return "not_root";
   if (!leaveEndsAccess(access)) {
-    return await setJoined(app, person, conversationId, false);
+    return await setJoined(app, person, threadId, false);
   }
   const executor = app.sql;
   return await executor.transaction(async () => {
@@ -136,51 +134,51 @@ export async function leaveThreadAs(
     const [root] = await db
       .select({ archivedAt: juniorThreads.archivedAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, rootConversationId))
+      .where(eq(juniorThreads.conversationId, rootThreadId))
       .for("no key update");
     if (!root) return "not_participant";
     await db
       .delete(juniorThreadParticipants)
       .where(
         and(
-          eq(juniorThreadParticipants.rootConversationId, rootConversationId),
+          eq(juniorThreadParticipants.rootConversationId, rootThreadId),
           eq(juniorThreadParticipants.userId, person.id),
         ),
       );
-    await touchThreadDetail(db, [rootConversationId]);
+    await touchThreadDetail(db, [rootThreadId]);
     if (root.archivedAt) return { archivedAt: root.archivedAt.toISOString() };
     return {
-      archivedAt: await archiveWhenNobodyJoined(db, rootConversationId),
+      archivedAt: await archiveWhenNobodyJoined(db, rootThreadId),
     };
   });
 }
 
 async function archiveWhenNobodyJoined(
   db: JuniorDatabase,
-  rootConversationId: string,
+  rootThreadId: string,
 ): Promise<string | null> {
   const [spaceRoot] = await db
     .select({ id: juniorThreads.conversationId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.conversationId, rootConversationId),
+        eq(juniorThreads.conversationId, rootThreadId),
         isSpaceRoot(juniorThreads),
       ),
     );
   if (spaceRoot) return null;
-  if (await hasJoinedParticipant(db, rootConversationId)) return null;
+  if (await hasJoinedParticipant(db, rootThreadId)) return null;
   const archivedAt = new Date();
   await setArchivedAt(
     db,
-    inThreadTree(rootConversationId),
+    inThreadTree(rootThreadId),
     archivedAt,
     isNull(juniorThreads.archivedAt),
   );
-  if (await hasJoinedParticipant(db, rootConversationId)) {
+  if (await hasJoinedParticipant(db, rootThreadId)) {
     await setArchivedAt(
       db,
-      inThreadTree(rootConversationId),
+      inThreadTree(rootThreadId),
       null,
       eq(juniorThreads.archivedAt, archivedAt),
     );
@@ -192,12 +190,12 @@ async function archiveWhenNobodyJoined(
 export async function inviteToThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: ThreadInviteBody,
 ): Promise<ThreadInviteResponse> {
   const db = app.sql.db();
-  const conversation = await readInvitableThread(db, viewer, conversationId);
-  if (!conversation) throwApiError(404, "Conversation not found.");
+  const thread = await readInvitableThread(db, viewer, threadId);
+  if (!thread) throwApiError(404, "Conversation not found.");
   const [user] = await db
     .select({ id: juniorUsers.id })
     .from(juniorUsers)
@@ -206,7 +204,7 @@ export async function inviteToThread(
   if (!user) throwApiError(404, "Person not found.");
   const added = await addInvitedParticipants(
     app.sql,
-    conversation.rootConversationId,
+    thread.rootConversationId,
     [user.id],
     { refuseArchived: true },
   );
@@ -216,7 +214,7 @@ export async function inviteToThread(
 async function readInvitableThread(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<
   | {
       rootConversationId: string;
@@ -225,11 +223,11 @@ async function readInvitableThread(
     }
   | undefined
 > {
-  const access = (
-    await readThreadAccessFromSql(db, [conversationId], viewer)
-  ).get(conversationId);
-  const rootConversationId = access?.rootConversationId;
-  if (!rootConversationId || !canInviteToThread(access)) {
+  const access = (await readThreadAccessFromSql(db, [threadId], viewer)).get(
+    threadId,
+  );
+  const rootThreadId = access?.rootConversationId;
+  if (!rootThreadId || !canInviteToThread(access)) {
     if (access?.canViewPrivateContent && !access.isParticipant) {
       throwApiError(
         403,
@@ -239,7 +237,7 @@ async function readInvitableThread(
     return undefined;
   }
   return {
-    rootConversationId,
+    rootConversationId: rootThreadId,
     slackTeamId: readableSlackTeamId(access),
     visibility: access.visibility === "public" ? "public" : "private",
   };
@@ -247,7 +245,7 @@ async function readInvitableThread(
 
 async function addInvitedParticipants(
   executor: JuniorSqlExecutor,
-  rootConversationId: string,
+  rootThreadId: string,
   userIds: readonly string[],
   options: { refuseArchived: boolean },
 ): Promise<number> {
@@ -259,7 +257,7 @@ async function addInvitedParticipants(
         lastActivityAt: juniorThreads.lastActivityAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, rootConversationId))
+      .where(eq(juniorThreads.conversationId, rootThreadId))
       .for("no key update");
     if (!root) throwApiError(404, "Conversation not found.");
     if (options.refuseArchived && root.archivedAt) {
@@ -270,7 +268,7 @@ async function addInvitedParticipants(
       .values(
         userIds.map((userId) => ({
           lastMessageAt: root.lastActivityAt,
-          rootConversationId,
+          rootConversationId: rootThreadId,
           leftAt: null,
           userId,
         })),
@@ -278,7 +276,7 @@ async function addInvitedParticipants(
       .onConflictDoNothing()
       .returning({ userId: juniorThreadParticipants.userId });
     if (added.length > 0) {
-      await touchThreadDetail(db, [rootConversationId]);
+      await touchThreadDetail(db, [rootThreadId]);
     }
     return added.length;
   });
@@ -286,14 +284,14 @@ async function addInvitedParticipants(
 
 async function hasJoinedParticipant(
   db: JuniorDatabase,
-  rootConversationId: string,
+  rootThreadId: string,
 ): Promise<boolean> {
   const [participant] = await db
     .select({ userId: juniorThreadParticipants.userId })
     .from(juniorThreadParticipants)
     .where(
       and(
-        eq(juniorThreadParticipants.rootConversationId, rootConversationId),
+        eq(juniorThreadParticipants.rootConversationId, rootThreadId),
         isNull(juniorThreadParticipants.leftAt),
       ),
     )
@@ -301,6 +299,6 @@ async function hasJoinedParticipant(
   return Boolean(participant);
 }
 
-function inThreadTree(rootConversationId: string) {
-  return sql`(${eq(juniorThreads.conversationId, rootConversationId)} or ${eq(juniorThreads.rootConversationId, rootConversationId)})`;
+function inThreadTree(rootThreadId: string) {
+  return sql`(${eq(juniorThreads.conversationId, rootThreadId)} or ${eq(juniorThreads.rootConversationId, rootThreadId)})`;
 }

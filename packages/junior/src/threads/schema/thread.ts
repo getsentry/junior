@@ -712,7 +712,7 @@ export const threadEventPageSchema = z
 
 export const THREAD_DETAIL_VERSION_HEADER = "x-junior-detail-version";
 
-export const CONVERSATION_VERSION_HEADER = "x-junior-conversation-version";
+export const THREAD_VERSION_HEADER = "x-junior-conversation-version";
 
 export const threadDetailReportSchema = threadSummaryReportSchema
   .extend({

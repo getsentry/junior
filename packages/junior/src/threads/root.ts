@@ -5,7 +5,7 @@ import { juniorThreads } from "@/db/schema";
 
 export async function readThreadRoot(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<
   | {
       conversationId: string;
@@ -28,7 +28,7 @@ export async function readThreadRoot(
         sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
       ),
     )
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   if (!row) return undefined;
   return {

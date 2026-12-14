@@ -137,14 +137,14 @@ export function annotationMatches(filter: AnnotationFilter): SQL {
 }
 
 export function hasMatchingAnnotation(
-  conversationId: AnyPgColumn,
+  threadId: AnyPgColumn,
   filter: AnnotationFilter,
 ): SQL {
   return sql`exists (
     select 1
     from ${annotations}
     where ${and(
-      eq(annotations.conversationId, conversationId),
+      eq(annotations.conversationId, threadId),
       annotationMatches(filter),
     )}
   )`;
@@ -153,7 +153,7 @@ export function hasMatchingAnnotation(
 const ANNOTATED_ALIAS = "annotated_conversations";
 
 export function treeHasMatchingAnnotation(
-  rootConversationId: AnyPgColumn,
+  rootThreadId: AnyPgColumn,
   matches: SQL,
 ): SQL {
   const annotated = alias(juniorThreads, ANNOTATED_ALIAS);
@@ -162,6 +162,6 @@ export function treeHasMatchingAnnotation(
     from ${annotations}
     inner join ${juniorThreads} as ${sql.identifier(ANNOTATED_ALIAS)}
       on ${annotated.conversationId} = ${annotations.conversationId}
-    where ${and(eq(annotated.rootConversationId, rootConversationId), matches)}
+    where ${and(eq(annotated.rootConversationId, rootThreadId), matches)}
   )`;
 }

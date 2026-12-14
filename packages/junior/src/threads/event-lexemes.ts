@@ -26,7 +26,7 @@ export function searchedEventTextSql(): SQL<string | null> {
 
 export async function storeThreadEventLexemes(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   {
     afterSeq = -1,
     maxEvents = DEFAULT_MAX_LEXEME_EVENTS,
@@ -46,7 +46,7 @@ export async function storeThreadEventLexemes(
     )
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.conversationId, threadId),
         gt(events.seq, afterSeq),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         isNull(stored.seq),
@@ -68,7 +68,7 @@ export async function storeThreadEventLexemes(
         .from(events)
         .where(
           and(
-            eq(events.conversationId, conversationId),
+            eq(events.conversationId, threadId),
             seqIn(unstored.map((row) => row.seq)),
           ),
         ),

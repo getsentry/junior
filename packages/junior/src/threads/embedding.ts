@@ -187,7 +187,7 @@ export async function backfillThreadEmbeddings(args: {
   deadlineMs: number;
   embedder: PluginEmbedder;
 }) {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const embeddings = juniorThreadEmbeddings;
   return await refreshEmbeddings<MetadataItem>({
     batchSize: BACKFILL_BATCH_SIZE,
@@ -196,30 +196,30 @@ export async function backfillThreadEmbeddings(args: {
     listMissing: async ({ after, limit }) => {
       const rows = await args.db
         .select({
-          conversationId: conversations.conversationId,
-          summary: conversations.summary,
-          throughSeq: conversations.metadataThroughSeq,
-          title: conversations.title,
+          conversationId: threads.conversationId,
+          summary: threads.summary,
+          throughSeq: threads.metadataThroughSeq,
+          title: threads.title,
         })
-        .from(conversations)
+        .from(threads)
         .leftJoin(
           embeddings,
           and(
-            eq(embeddings.conversationId, conversations.conversationId),
-            hasCurrentVector(args.embedder, conversations.metadataThroughSeq),
+            eq(embeddings.conversationId, threads.conversationId),
+            hasCurrentVector(args.embedder, threads.metadataThroughSeq),
           ),
         )
         .where(
           and(
-            isNotNull(conversations.summary),
-            isNotNull(conversations.metadataThroughSeq),
+            isNotNull(threads.summary),
+            isNotNull(threads.metadataThroughSeq),
             isNull(embeddings.conversationId),
             after
-              ? gt(conversations.conversationId, after.conversationId)
+              ? gt(threads.conversationId, after.conversationId)
               : undefined,
           ),
         )
-        .orderBy(asc(conversations.conversationId))
+        .orderBy(asc(threads.conversationId))
         .limit(limit);
       return rows.flatMap((row) =>
         row.summary && row.throughSeq !== null

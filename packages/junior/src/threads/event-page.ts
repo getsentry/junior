@@ -95,7 +95,7 @@ async function readThreadEventRows(
 
 function readLatestTurnsPageStart(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   turns: number,
 ) {
   const started = alias(juniorThreadEvents, "started");
@@ -106,7 +106,7 @@ function readLatestTurnsPageStart(
     .from(started)
     .where(
       and(
-        eq(started.conversationId, conversationId),
+        eq(started.conversationId, threadId),
         eq(started.type, "turn_started"),
       ),
     )
@@ -119,7 +119,7 @@ function readLatestTurnsPageStart(
     .from(ended)
     .where(
       and(
-        eq(ended.conversationId, conversationId),
+        eq(ended.conversationId, threadId),
         inArray(ended.type, ["turn_completed", "turn_failed"]),
         lt(ended.seq, sql`(${turnStart})`),
       ),
@@ -155,13 +155,13 @@ async function readThreadIds(
 
 async function readFirstEvent(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadEvent | undefined> {
   const [row] = await executor
     .db()
     .select(threadEventColumns)
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId))
+    .where(eq(juniorThreadEvents.conversationId, threadId))
     .orderBy(asc(juniorThreadEvents.seq))
     .limit(1);
   return row ? eventFromRow(row) : undefined;
@@ -461,19 +461,19 @@ export async function readThreadEventPageAfter(
 
 export async function readThreadLastEventSeq(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
   const [row] = await executor
     .db()
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.conversationId, threadId));
   return row?.seq ?? -1;
 }
 
 export async function readThreadMessageEventSeq(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   messageId: string,
 ): Promise<number | undefined> {
   const [row] = await executor
@@ -482,7 +482,7 @@ export async function readThreadMessageEventSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),

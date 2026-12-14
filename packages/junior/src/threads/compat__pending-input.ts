@@ -5,14 +5,14 @@ import { compat__personInputMessages } from "@/turn-steps/compat__person-input-m
 
 export async function compat__pendingInboundMessages(
   app: Pick<AppContext, "config" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboundMessage[]> {
-  const work = await getThread({ state: app.state, conversationId });
+  const work = await getThread({ state: app.state, conversationId: threadId });
   const pending = [
     ...(work?.execution.pendingMessages ?? []),
     ...compat__personInputMessages(
-      conversationId,
-      await findUnreadInputsWhere({ executor: app.sql }, conversationId),
+      threadId,
+      await findUnreadInputsWhere({ executor: app.sql }, threadId),
     ),
   ];
   return pending.sort(

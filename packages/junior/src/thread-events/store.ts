@@ -19,7 +19,7 @@ export type EventCursor = { nextSeq: number; historyVersion: number };
 
 export async function readEventCursor(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<EventCursor> {
   const [row] = await executor
     .db()
@@ -30,7 +30,7 @@ export async function readEventCursor(
       >`max(${juniorThreadEvents.historyVersion})`,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.conversationId, threadId));
   return {
     nextSeq: row?.maxSeq == null ? 0 : Number(row.maxSeq) + 1,
     historyVersion:
@@ -40,7 +40,7 @@ export async function readEventCursor(
 
 export async function unseenEvents<T extends { idempotencyKey?: string }>(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   events: readonly T[],
 ): Promise<T[]> {
   const keys = events.flatMap((event) =>
@@ -54,7 +54,7 @@ export async function unseenEvents<T extends { idempotencyKey?: string }>(
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, conversationId),
+          eq(juniorThreadEvents.conversationId, threadId),
           inArray(juniorThreadEvents.idempotencyKey, keys),
         ),
       );
@@ -70,13 +70,13 @@ export async function unseenEvents<T extends { idempotencyKey?: string }>(
 
 export async function insertEventRows(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   cursor: EventCursor,
   rows: readonly NewEventRow[],
 ): Promise<EventRowInsert[]> {
   return await insertAt(
     executor,
-    conversationId,
+    threadId,
     cursor.historyVersion,
     rows.map((row, index) => ({ row, seq: cursor.nextSeq + index })),
   );
@@ -84,13 +84,13 @@ export async function insertEventRows(
 
 export async function insertHistoryReplacementRow(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   cursor: EventCursor,
   row: NewEventRow,
 ): Promise<EventRowInsert> {
   const [inserted] = await insertAt(
     executor,
-    conversationId,
+    threadId,
     cursor.historyVersion + 1,
     [{ row, seq: cursor.nextSeq }],
   );
@@ -99,12 +99,12 @@ export async function insertHistoryReplacementRow(
 
 async function insertAt(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   historyVersion: number,
   rows: ReadonlyArray<{ row: NewEventRow; seq: number }>,
 ): Promise<EventRowInsert[]> {
   const values = rows.map(({ row, seq }): EventRowInsert => ({
-    conversationId,
+    conversationId: threadId,
     seq,
     historyVersion,
     schemaVersion: row.schemaVersion,

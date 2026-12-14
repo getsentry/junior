@@ -4,22 +4,19 @@ import { juniorThreads } from "@/db/schema";
 
 export const nextDetailVersion = sql`${juniorThreads.detailVersion} + 1`;
 
-function bumpDetailVersion(
-  db: JuniorDatabase,
-  conversationIds: readonly string[],
-) {
+function bumpDetailVersion(db: JuniorDatabase, threadIds: readonly string[]) {
   return db
     .update(juniorThreads)
     .set({ detailVersion: nextDetailVersion })
-    .where(inArray(juniorThreads.conversationId, [...conversationIds]));
+    .where(inArray(juniorThreads.conversationId, [...threadIds]));
 }
 
 export function threadDetailTouch(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ) {
   return db.$with("conversation_detail_touch").as(
-    bumpDetailVersion(db, conversationIds).returning({
+    bumpDetailVersion(db, threadIds).returning({
       conversationId: juniorThreads.conversationId,
     }),
   );
@@ -27,8 +24,8 @@ export function threadDetailTouch(
 
 export async function touchThreadDetail(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<void> {
-  if (conversationIds.length === 0) return;
-  await bumpDetailVersion(db, conversationIds);
+  if (threadIds.length === 0) return;
+  await bumpDetailVersion(db, threadIds);
 }

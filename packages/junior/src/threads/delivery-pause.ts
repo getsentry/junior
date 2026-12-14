@@ -8,50 +8,43 @@ import { topLevelThread } from "@/threads/sql/listed";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 
 export function canPauseThreadDelivery(
-  conversation: Pick<Thread, "location" | "parentConversationId">,
+  thread: Pick<Thread, "location" | "parentConversationId">,
 ): boolean {
-  return isTopLevel(conversation) && conversation.location !== undefined;
+  return isTopLevel(thread) && thread.location !== undefined;
 }
 
-const rootThread = (conversationId: string) =>
-  and(eq(juniorThreads.conversationId, conversationId), topLevelThread());
+const rootThread = (threadId: string) =>
+  and(eq(juniorThreads.conversationId, threadId), topLevelThread());
 
 export async function pauseThreadDelivery(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const rows = await app.sql
     .db()
     .update(juniorThreads)
     .set({ deliveryPausedAt: new Date(), detailVersion: nextDetailVersion })
-    .where(
-      and(rootThread(conversationId), isNull(juniorThreads.deliveryPausedAt)),
-    )
+    .where(and(rootThread(threadId), isNull(juniorThreads.deliveryPausedAt)))
     .returning({ conversationId: juniorThreads.conversationId });
   return rows.length > 0;
 }
 
 export async function resumeThreadDelivery(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const rows = await app.sql
     .db()
     .update(juniorThreads)
     .set({ deliveryPausedAt: null, detailVersion: nextDetailVersion })
-    .where(
-      and(
-        rootThread(conversationId),
-        isNotNull(juniorThreads.deliveryPausedAt),
-      ),
-    )
+    .where(and(rootThread(threadId), isNotNull(juniorThreads.deliveryPausedAt)))
     .returning({ conversationId: juniorThreads.conversationId });
   return rows.length > 0;
 }
 
 export async function isThreadDeliveryPaused(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const [row] = await app.sql
     .db()
@@ -59,7 +52,7 @@ export async function isThreadDeliveryPaused(
     .from(juniorThreads)
     .where(
       and(
-        sql`${juniorThreads.conversationId} IN ${threadAncestorsOrSelf(sql`${conversationId}`)}`,
+        sql`${juniorThreads.conversationId} IN ${threadAncestorsOrSelf(sql`${threadId}`)}`,
         isNotNull(juniorThreads.deliveryPausedAt),
       ),
     )

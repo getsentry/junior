@@ -245,9 +245,9 @@ async function selectDoneRoots(
 async function archiveRoots(
   db: JuniorDatabase,
   run: ArchiveRun,
-  rootConversationIds: string[],
+  rootThreadIds: string[],
 ): Promise<string[]> {
-  if (rootConversationIds.length === 0) return [];
+  if (rootThreadIds.length === 0) return [];
   const archivable = subqueries
     .select({ userId: juniorThreadParticipants.userId })
     .from(juniorThreadParticipants)
@@ -263,7 +263,7 @@ async function archiveRoots(
     );
   return await setArchivedAt(
     db,
-    rootConversationIds,
+    rootThreadIds,
     run.now,
     and(isNull(juniorThreads.archivedAt), sql`exists (${archivable})`),
   );
@@ -299,7 +299,7 @@ async function archiveUserDoneThreads(
 }
 
 async function selectAutoArchiveUsers(db: JuniorDatabase) {
-  const optedInConversation = subqueries
+  const optedInThread = subqueries
     .select({ userId: juniorThreadParticipants.userId })
     .from(juniorThreadParticipants)
     .where(
@@ -318,7 +318,7 @@ async function selectAutoArchiveUsers(db: JuniorDatabase) {
     .where(
       or(
         eq(juniorUsers.autoArchiveDefault, true),
-        sql`exists (${optedInConversation})`,
+        sql`exists (${optedInThread})`,
       ),
     )
     .orderBy(asc(juniorUsers.id));
@@ -375,19 +375,19 @@ export async function archiveViewerDoneThreads(
 export async function setThreadAutoArchive(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   autoArchive: boolean,
 ): Promise<{ autoArchive: boolean }> {
   const db = app.sql.db();
-  const access = await readThreadAccessFromSql(db, [conversationId], viewer);
-  if (!access.get(conversationId)?.isParticipant) {
+  const access = await readThreadAccessFromSql(db, [threadId], viewer);
+  if (!access.get(threadId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  const rootConversationId = await resolveRootThreadId(app.sql, conversationId);
+  const rootThreadId = await resolveRootThreadId(app.sql, threadId);
   const [root] = await db
     .select({ lastActivityAt: juniorThreads.lastActivityAt })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, rootConversationId))
+    .where(eq(juniorThreads.conversationId, rootThreadId))
     .limit(1);
   if (!root) throwApiError(404, "Conversation not found.");
   // oxlint-disable-next-line junior/touch-conversation-detail -- see above.
@@ -396,7 +396,7 @@ export async function setThreadAutoArchive(
     .values({
       autoArchive,
       lastMessageAt: root.lastActivityAt,
-      rootConversationId,
+      rootConversationId: rootThreadId,
       userId: viewer.id,
     })
     .onConflictDoUpdate({

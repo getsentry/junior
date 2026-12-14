@@ -111,13 +111,13 @@ function storedActorFromWeb(actor: WebActor): StoredSlackActor {
 }
 
 export function acceptsWebMessages(
-  conversation: Pick<
+  thread: Pick<
     Thread,
     "conversationId" | "destination" | "kind" | "parentConversationId"
   >,
 ): boolean {
-  if (!isTopLevel(conversation)) return isThread(conversation);
-  const { conversationId, destination } = conversation;
+  if (!isTopLevel(thread)) return isThread(thread);
+  const { conversationId, destination } = thread;
   if (destination?.platform === "slack") return true;
   return (
     destination?.platform === "local" && conversationId.startsWith("local:web:")
@@ -258,7 +258,7 @@ export async function createAndEnqueueThread(
   if (!input.actor.email) {
     throw new Error("Web Actor requires a verified email");
   }
-  const conversationId = createThreadId({
+  const threadId = createThreadId({
     actorEmail: input.actor.email,
     idempotencyKey: input.idempotencyKey,
   });
@@ -266,7 +266,7 @@ export async function createAndEnqueueThread(
     app,
     {
       actor: input.actor,
-      conversationId,
+      conversationId: threadId,
       idempotencyKey: input.idempotencyKey,
       message: input.message,
       artifactComments: input.artifactComments,

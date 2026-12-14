@@ -39,7 +39,7 @@ function assertSubjectKind(
 
 export async function saveObjectAnnotations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   plugin: string,
   value: unknown,
 ): Promise<OwnedObjectAnnotation[]> {
@@ -49,13 +49,17 @@ export async function saveObjectAnnotations(
     assertSubjectKind(plugin, annotation, plugins);
   }
   await app.sql.db().transaction(async (db) => {
-    const store = createPluginAnnotations({ conversationId, plugin, db });
+    const store = createPluginAnnotations({
+      conversationId: threadId,
+      plugin,
+      db,
+    });
     /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
     for (const { action, ...annotation } of annotations) {
       await upsertPluginAnnotation(db, {
         action,
         annotation,
-        conversationId,
+        conversationId: threadId,
         plugin,
       });
       await store.remove("resource_link", annotation.key);
@@ -83,7 +87,7 @@ export function assertToolChangesObjects(
 
 export async function annotateToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   plugin: string,
   result: unknown,
   options: { readOnly: boolean },
@@ -106,7 +110,7 @@ export async function annotateToolResult(
   assertToolChangesObjects(plugin, options.readOnly);
   const cards = await saveObjectAnnotations(
     app,
-    conversationId,
+    threadId,
     plugin,
     details.objectAnnotations,
   );

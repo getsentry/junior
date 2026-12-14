@@ -19,8 +19,8 @@ export function isAgentResourceType(resourceType: string): boolean {
 
 const AGENT_EVENTS = [AGENT_UPDATE_EVENT_TYPE];
 
-export function starterWatchId(childConversationId: string): string {
-  return `starter:${childConversationId}`;
+export function starterWatchId(childThreadId: string): string {
+  return `starter:${childThreadId}`;
 }
 
 export function agentEvents(): EventRegistrationInput {
@@ -63,8 +63,8 @@ export type UpdateKey =
   | { type: "waiting"; inboxItemId: string }
   | { type: "stopped"; stoppedAtMs: number };
 
-export function updateEventKey(conversationId: string, key: UpdateKey): string {
-  const prefix = `${CORE_EVENT_NAMESPACE}:${AGENT_RESOURCE_TYPE}:${conversationId}`;
+export function updateEventKey(threadId: string, key: UpdateKey): string {
+  const prefix = `${CORE_EVENT_NAMESPACE}:${AGENT_RESOURCE_TYPE}:${threadId}`;
   switch (key.type) {
     case "turn":
     case "turn_failed":
@@ -80,13 +80,13 @@ export type MatchedWatch = { eventType: string; watch: Watch };
 
 export async function findUpdateWatches(
   app: Pick<AppContext, "config" | "state">,
-  conversationId: string,
+  threadId: string,
   nowMs: number,
   state: StateAdapter | undefined,
 ): Promise<MatchedWatch[]> {
   const watches = await findMatchingWatches(app, {
     eventType: AGENT_UPDATE_EVENT_TYPE,
-    identifier: conversationId,
+    identifier: threadId,
     namespace: CORE_EVENT_NAMESPACE,
     nowMs,
     state,
@@ -102,7 +102,7 @@ export async function publishAgentUpdate(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   key: UpdateKey,
   options: {
     nowMs?: number;
@@ -114,7 +114,7 @@ export async function publishAgentUpdate(
   },
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
-  const eventKey = updateEventKey(conversationId, key);
+  const eventKey = updateEventKey(threadId, key);
   let update: Promise<AgentUpdate | undefined> | undefined;
   const readUpdate = () => (update ??= options.update());
   const delivery = () => import("./agent-update-delivery");
@@ -122,7 +122,7 @@ export async function publishAgentUpdate(
     const { deliverToStarter } = await delivery();
     await deliverToStarter(app, {
       actor: options.starter,
-      conversationId,
+      conversationId: threadId,
       key,
       nowMs,
       queue: options.queue,
@@ -133,7 +133,7 @@ export async function publishAgentUpdate(
   try {
     const watches = await findUpdateWatches(
       app,
-      conversationId,
+      threadId,
       nowMs,
       options.state,
     );
@@ -142,7 +142,7 @@ export async function publishAgentUpdate(
     if (!ready) return;
     const { deliverAgentUpdate } = await delivery();
     await deliverAgentUpdate(app, {
-      conversationId,
+      conversationId: threadId,
       eventKey,
       nowMs,
       queue: options.queue,
@@ -152,7 +152,7 @@ export async function publishAgentUpdate(
     });
   } catch (error) {
     logException(error, "conversation.watch.publish.failed", {
-      "app.conversation.id": conversationId,
+      "app.conversation.id": threadId,
       "app.event.event_type": AGENT_UPDATE_EVENT_TYPE,
     });
   }

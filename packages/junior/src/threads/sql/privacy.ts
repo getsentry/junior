@@ -19,7 +19,7 @@ interface PrivacyRoot {
 
 async function readRoot(
   executor: Pick<JuniorSqlDatabase, "db">,
-  conversationId: string,
+  threadId: string,
 ): Promise<PrivacyRoot | undefined> {
   const rows = await executor
     .db()
@@ -37,7 +37,7 @@ async function readRoot(
       privacyRoot,
       eq(privacyRoot.conversationId, juniorThreads.rootConversationId),
     )
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   const row = rows[0];
   return row !== undefined &&
     row.requestedRootConversationId !== null &&
@@ -55,11 +55,11 @@ async function readRoot(
 
 export async function resolveRootVisibility(
   executor: Pick<JuniorSqlDatabase, "db">,
-  conversationId: string,
+  threadId: string,
 ): Promise<RootThreadVisibility> {
-  const root = await readRoot(executor, conversationId);
+  const root = await readRoot(executor, threadId);
   if (!root) {
-    return { rootConversationId: conversationId, visibility: null };
+    return { rootConversationId: threadId, visibility: null };
   }
   await lockRootDestination(executor, root.destinationId, "share");
   const [locked] = await executor
@@ -79,21 +79,21 @@ export function isPublicThread(table: { visibility: AnyPgColumn }): SQL {
 
 export async function fillMissingTreeVisibility(
   executor: Pick<JuniorSqlDatabase, "db">,
-  rootConversationId: string,
+  rootThreadId: string,
   visibility: ThreadPrivacy,
 ): Promise<void> {
   const db = executor.db();
   const [root] = await db
     .select({ destinationId: juniorThreads.destinationId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, rootConversationId));
+    .where(eq(juniorThreads.conversationId, rootThreadId));
   await lockRootDestination(executor, root?.destinationId ?? null, "update");
   await db
     .update(juniorThreads)
     .set({ visibility, detailVersion: nextDetailVersion })
     .where(
       and(
-        eq(juniorThreads.rootConversationId, rootConversationId),
+        eq(juniorThreads.rootConversationId, rootThreadId),
         isNull(juniorThreads.visibility),
       ),
     );

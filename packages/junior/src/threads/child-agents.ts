@@ -10,19 +10,21 @@ import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
 
 export async function requireThreadChildAgents(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadChildAgentsReport> {
-  const conversation = await app.stores.conversations.get({ conversationId });
-  if (!conversation) throwApiError(404, "Conversation not found.");
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  if (!thread) throwApiError(404, "Conversation not found.");
 
   const db = app.sql.db();
   const [accessByConversation, children] = await Promise.all([
-    readThreadAccessFromSql(db, [conversationId], options.viewer),
-    listChildAgents(app, conversationId),
+    readThreadAccessFromSql(db, [threadId], options.viewer),
+    listChildAgents(app, threadId),
   ]);
   const canExposePayload =
-    accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
+    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
   const childIds = children.map((agent) => agent.childConversationId);
   const [metricsByChild, auxiliaryCostsByChild, treeByChild] =
     await Promise.all([
@@ -63,5 +65,5 @@ export async function requireThreadChildAgents(
     };
   });
 
-  return { agents, threadId: conversationId };
+  return { agents, threadId };
 }

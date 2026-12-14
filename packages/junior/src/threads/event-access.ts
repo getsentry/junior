@@ -5,21 +5,21 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 export async function assertCanReadThreadEvents(
   context: ToolRuntimeContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   const notAccessible = new ToolInputError(
-    `Conversation events are not accessible: ${conversationId}. Check conversation_id, or search Conversations to find one that you can read.`,
+    `Conversation events are not accessible: ${threadId}. Check conversation_id, or search Conversations to find one that you can read.`,
   );
   const [readable, target] = await Promise.all([
-    canReadThread(context.app.sql.db(), context.conversationId, conversationId),
-    context.app.stores.conversations.get({ conversationId }),
+    canReadThread(context.app.sql.db(), context.conversationId, threadId),
+    context.app.stores.conversations.get({ conversationId: threadId }),
   ]);
   if (!readable || !target) {
     throw notAccessible;
   }
   if (target.transcriptPurgedAtMs !== undefined) {
     throw new ToolInputError(
-      `Conversation transcript was purged: ${conversationId}. No change to the call can fix this.`,
+      `Conversation transcript was purged: ${threadId}. No change to the call can fix this.`,
     );
   }
 }

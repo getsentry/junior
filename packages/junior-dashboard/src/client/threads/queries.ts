@@ -16,7 +16,7 @@ import type {
 } from "@sentry/junior/api/schema";
 import {
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   webMessageId,
   cancelThreadPendingMessagesResponseSchema,
   threadDetailReportSchema,
@@ -682,7 +682,7 @@ export async function readThreadData(
     async (response, detailEtag) => {
       const tokens = {
         conversationVersion:
-          response.headers.get(CONVERSATION_VERSION_HEADER) ?? undefined,
+          response.headers.get(THREAD_VERSION_HEADER) ?? undefined,
         detailEtag,
       };
       if (!options?.mailbox) {

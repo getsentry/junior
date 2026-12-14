@@ -66,7 +66,7 @@ export type AcpThreads = {
     text: string;
     user: User;
   }): Promise<PromptResult>;
-  readMessages(conversationId: string): Promise<ThreadMessage[]>;
+  readMessages(threadId: string): Promise<ThreadMessage[]>;
   readTurn(args: {
     afterCursor: number;
     conversationId: string;
@@ -86,20 +86,18 @@ interface ThreadOptions {
 
 async function readAccess(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   user: User,
 ): Promise<ThreadAccess | undefined> {
-  return (await readThreadAccessFromSql(db, [conversationId], user)).get(
-    conversationId,
-  );
+  return (await readThreadAccessFromSql(db, [threadId], user)).get(threadId);
 }
 
 async function hasThreadAccess(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   user: User,
 ): Promise<boolean> {
-  return Boolean((await readAccess(db, conversationId, user))?.isParticipant);
+  return Boolean((await readAccess(db, threadId, user))?.isParticipant);
 }
 
 async function turnTerminalIsReady(args: {
@@ -110,18 +108,18 @@ async function turnTerminalIsReady(args: {
   terminalSeq: number;
   turnId: string;
 }): Promise<boolean> {
-  const conversation = await getThread({
+  const thread = await getThread({
     conversationId: args.conversationId,
     state: args.state,
   });
   if (
-    conversation?.execution.pendingMessages.some(
+    thread?.execution.pendingMessages.some(
       (message) => message.inboundMessageId === args.messageId,
     )
   ) {
     return false;
   }
-  if (!conversation || !hasRunnableThreadWork(conversation)) {
+  if (!thread || !hasRunnableThreadWork(thread)) {
     return true;
   }
 
@@ -138,9 +136,9 @@ async function turnTerminalIsReady(args: {
 
 async function latestEventCursor(
   eventStore: ThreadEventStore,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
-  const page = await eventStore.query(conversationId, { limit: 1 });
+  const page = await eventStore.query(threadId, { limit: 1 });
   return page.events.at(-1)?.seq ?? 0;
 }
 
@@ -233,9 +231,8 @@ export function createAcpThreads(
       };
     },
 
-    async readMessages(conversationId) {
-      const history =
-        await options.eventStore.loadMessageHistory(conversationId);
+    async readMessages(threadId) {
+      const history = await options.eventStore.loadMessageHistory(threadId);
       return projectThreadMessages(history)
         .filter(
           (

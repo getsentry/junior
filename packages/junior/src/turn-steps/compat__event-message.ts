@@ -1,5 +1,5 @@
 import { toStoredThreadMessage } from "@/threads/messages";
-import { STOPPED_CONVERSATION_SKIP_REASON } from "@/threads/held-input";
+import { STOPPED_THREAD_SKIP_REASON } from "@/threads/held-input";
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
 import { eventBatchMessageMeta } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/state";
@@ -38,7 +38,7 @@ export function compat__heldEventMessageMeta(
     createdAtMs: message.createdAtMs,
     meta: {
       replied: false,
-      skippedReason: STOPPED_CONVERSATION_SKIP_REASON,
+      skippedReason: STOPPED_THREAD_SKIP_REASON,
       ...eventBatchMessageMeta([message]),
     },
   }).meta;

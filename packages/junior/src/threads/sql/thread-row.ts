@@ -12,7 +12,7 @@ import { nextDetailVersion } from "./detail-version";
 
 export async function ensureThreadRow(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   atMs: number,
   options: {
     activity?: "preserve";
@@ -26,7 +26,7 @@ export async function ensureThreadRow(
     .db()
     .insert(juniorThreads)
     .values({
-      conversationId,
+      conversationId: threadId,
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
@@ -76,9 +76,9 @@ export function threadKindFromRow(row: {
   return kind;
 }
 
-export function threadKindSql(conversation: {
+export function threadKindSql(thread: {
   kind: AnyPgColumn;
   parentConversationId: AnyPgColumn;
 }): SQL<ThreadKind> {
-  return sql<ThreadKind>`coalesce(${conversation.kind}, case when ${conversation.parentConversationId} is null then 'thread' else 'task' end)`;
+  return sql<ThreadKind>`coalesce(${thread.kind}, case when ${thread.parentConversationId} is null then 'thread' else 'task' end)`;
 }

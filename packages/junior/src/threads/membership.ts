@@ -57,21 +57,21 @@ function memberParticipantRow(
 }
 
 export function threadVisibleTo(
-  conversation: {
+  thread: {
     conversationId: AnyPgColumn;
     rootConversationId: AnyPgColumn;
     visibility: AnyPgColumn;
   },
   viewerUserId: string | undefined,
 ): SQL {
-  if (!viewerUserId) return isPublicThread(conversation);
+  if (!viewerUserId) return isPublicThread(thread);
   const roots = subqueries
     .select({ id: juniorThreadParticipants.rootConversationId })
     .from(juniorThreadParticipants)
     .where(eq(juniorThreadParticipants.userId, viewerUserId));
   return or(
-    isPublicThread(conversation),
-    sql`coalesce(${conversation.rootConversationId}, ${conversation.conversationId}) = any(array(${roots}))`,
+    isPublicThread(thread),
+    sql`coalesce(${thread.rootConversationId}, ${thread.conversationId}) = any(array(${roots}))`,
   )!;
 }
 
@@ -115,12 +115,12 @@ export type ThreadViewerMarks = {
 
 export async function readMemberParticipants(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   member: ThreadMember | undefined,
 ): Promise<Map<string, ThreadViewerMarks>> {
-  if (!member || conversationIds.length === 0) return new Map();
+  if (!member || threadIds.length === 0) return new Map();
   const listed = inArray(juniorThreadParticipants.rootConversationId, [
-    ...conversationIds,
+    ...threadIds,
   ]);
   const query = db
     .select({
@@ -174,10 +174,10 @@ export function threadPinnedForUser(userId: string): SQL {
 
 export async function threadIdsWithParticipantUser(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   userId: string,
 ): Promise<Set<string>> {
-  if (conversationIds.length === 0) {
+  if (threadIds.length === 0) {
     return new Set();
   }
   const rows = await db
@@ -188,9 +188,7 @@ export async function threadIdsWithParticipantUser(
     .where(
       and(
         eq(juniorThreadParticipants.userId, userId),
-        inArray(juniorThreadParticipants.rootConversationId, [
-          ...conversationIds,
-        ]),
+        inArray(juniorThreadParticipants.rootConversationId, [...threadIds]),
       ),
     );
   return new Set(rows.map((row) => row.rootConversationId));

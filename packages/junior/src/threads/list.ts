@@ -289,10 +289,10 @@ const feedAnnotated = alias(juniorThreads, "feed_annotated");
 
 export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
   const pin = juniorThreadParticipants;
-  const conversationId = juniorThreads.conversationId;
-  const ownedItemsVersion = (conversation: AnyPgColumn) =>
+  const threadId = juniorThreads.conversationId;
+  const ownedItemsVersion = (thread: AnyPgColumn) =>
     sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
-      inboxItemOwnedByThread(conversation),
+      inboxItemOwnedByThread(thread),
       inboxItemNeedsInput(),
     )})`;
   const rowState = (row: typeof juniorThreads) =>
@@ -301,8 +301,8 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
       then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.conversationId)})
       else ${row.detailVersion}::text
     end`;
-  const feedRowTreeRoot = sql`coalesce(${juniorThreads.rootConversationId}, ${conversationId})`;
-  const child = sql`${feedTree.conversationId} <> ${conversationId}`;
+  const feedRowTreeRoot = sql`coalesce(${juniorThreads.rootConversationId}, ${threadId})`;
+  const child = sql`${feedTree.conversationId} <> ${threadId}`;
   const active = threadIsActiveSql(feedTree);
   const tree = db
     .select({
@@ -325,7 +325,7 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
     .from(feedTree)
     .where(
       or(
-        eq(feedTree.conversationId, conversationId),
+        eq(feedTree.conversationId, threadId),
         eq(feedTree.rootConversationId, feedRowTreeRoot),
       ),
     );
@@ -341,7 +341,7 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
     .where(eq(feedAnnotated.rootConversationId, feedRowTreeRoot));
   const page = db
     .select({
-      conversationId,
+      conversationId: threadId,
       channelName: juniorThreads.channelName,
       lastActivityAt: juniorThreads.lastActivityAt,
       pinnedAt: pin.pinnedAt,
@@ -353,20 +353,19 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
         juniorThreads.lastActivityAt,
       ).as("activity"),
       assistantSeq:
-        sql<number>`(${latestMessageSeqQuery(db, "assistant", conversationId)})`.as(
+        sql<number>`(${latestMessageSeqQuery(db, "assistant", threadId)})`.as(
           "assistant_seq",
         ),
-      userSeq:
-        sql<number>`(${latestMessageSeqQuery(db, "user", conversationId)})`.as(
-          "user_seq",
-        ),
+      userSeq: sql<number>`(${latestMessageSeqQuery(db, "user", threadId)})`.as(
+        "user_seq",
+      ),
       threads: sql<string>`(${tree})`.as("threads"),
       annotations: sql<string>`(${annotations})`.as("annotations"),
     })
     .from(juniorThreads)
     .leftJoin(
       pin,
-      and(eq(pin.rootConversationId, conversationId), eq(pin.userId, userId)),
+      and(eq(pin.rootConversationId, threadId), eq(pin.userId, userId)),
     )
     .where(
       and(
@@ -377,13 +376,13 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
     .orderBy(
       desc(isNotNull(pin.pinnedAt)),
       desc(juniorThreads.lastActivityAt),
-      asc(conversationId),
+      asc(threadId),
     )
     .limit(THREAD_FEED_LIMIT)
     .as("feed_page");
   const needsPerson = db
     .select({
-      ids: sql<string>`string_agg(${conversationId}, ',' order by ${conversationId})`,
+      ids: sql<string>`string_agg(${threadId}, ',' order by ${threadId})`,
     })
     .from(juniorThreads)
     .where(
@@ -551,19 +550,16 @@ export async function readThreadFeedFromSql(
     options.onWaitingRows?.(waiting.length);
     rows.push(...waiting);
   }
-  const conversations = rows.map((row) => threadFromRecordRow(row));
-  const conversationIds = conversations.map(
-    (conversation) => conversation.conversationId,
-  );
-  const rootConversationIds = [
+  const threads = rows.map((row) => threadFromRecordRow(row));
+  const threadIds = threads.map((thread) => thread.conversationId);
+  const rootThreadIds = [
     ...new Set(
-      conversations.map(
-        (conversation) =>
-          conversation.rootConversationId ?? conversation.conversationId,
+      threads.map(
+        (thread) => thread.rootConversationId ?? thread.conversationId,
       ),
     ),
   ];
-  const conversationTrees = readThreadTrees(db, conversationIds);
+  const threadTrees = readThreadTrees(db, threadIds);
   const [
     accessRows,
     tree,
@@ -584,65 +580,60 @@ export async function readThreadFeedFromSql(
     threadRecords,
     spaceRefs,
   ] = await Promise.all([
-    readThreadAccessRows(db, conversationIds),
-    conversationTrees,
+    readThreadAccessRows(db, threadIds),
+    threadTrees,
     readMemberParticipants(
       db,
-      rootConversationIds,
+      rootThreadIds,
       options.viewer
         ? { userId: options.viewer.id }
         : filter
           ? feedMember(filter)
           : undefined,
     ),
-    listThreadAnnotationsById(db, conversationIds),
-    readThreadAuxiliaryCostsFromSql(app, db, conversationIds),
-    readThreadTreeMetricsFromSql(db, conversationIds),
-    readThreadParticipants(db, conversationIds),
+    listThreadAnnotationsById(db, threadIds),
+    readThreadAuxiliaryCostsFromSql(app, db, threadIds),
+    readThreadTreeMetricsFromSql(db, threadIds),
+    readThreadParticipants(db, threadIds),
     resolveSlackTeamDomains(
       app,
-      conversations.flatMap((conversation) =>
-        conversation.location?.provider === "slack"
-          ? [conversation.location.teamId]
-          : [],
+      threads.flatMap((thread) =>
+        thread.location?.provider === "slack" ? [thread.location.teamId] : [],
       ),
     ),
-    conversationTrees
-      .then((tree) => listThreadWork(app, conversationIds, tree))
+    threadTrees
+      .then((tree) => listThreadWork(app, threadIds, tree))
       .then(async (work) => ({
         work,
         lastUserMessageAt: await readLastUserMessageAtByThread(
           db,
-          work.assignedIds.filter(
-            (conversationId) => work.finishedAtById[conversationId],
-          ),
+          work.assignedIds.filter((threadId) => work.finishedAtById[threadId]),
         ),
       })),
-    readThreadActivityPreviews(db, conversationIds),
-    readAutomationTitlesByThreadId(app, conversations),
-    readFirstHumanMessageTexts(db, conversations),
-    readThreadTreeStates(app, db, conversationIds),
+    readThreadActivityPreviews(db, threadIds),
+    readAutomationTitlesByThreadId(app, threads),
+    readFirstHumanMessageTexts(db, threads),
+    readThreadTreeStates(app, db, threadIds),
     readFeedThreadRecords(
       app,
       db,
-      conversations
+      threads
         .filter(
-          (conversation) =>
-            conversation.archivedAtMs === undefined &&
-            !isSpaceRootThread(conversation),
+          (thread) =>
+            thread.archivedAtMs === undefined && !isSpaceRootThread(thread),
         )
         .map(({ conversationId }) => conversationId),
     ),
     readSpaceRefs(
       db,
-      conversations.flatMap(({ spaceId }) => (spaceId ? [spaceId] : [])),
+      threads.flatMap(({ spaceId }) => (spaceId ? [spaceId] : [])),
     ),
   ]);
-  const accessByConversation = threadAccessFromRows(
+  const accessByThread = threadAccessFromRows(
     accessRows,
     options.viewer ? new Set(participantsByRoot.keys()) : new Set(),
   );
-  const tenantByConversation = new Map(
+  const tenantByThread = new Map(
     rows.flatMap((row) => {
       const tenantId = threadSlackTenantId({
         provider: row.location?.provider,
@@ -652,11 +643,11 @@ export async function readThreadFeedFromSql(
       return tenantId ? [[row.conversation.conversationId, tenantId]] : [];
     }),
   );
-  const visibleAnnotationsByConversation = new Map(
-    conversationIds.map((conversationId) => [
-      conversationId,
-      accessByConversation.get(conversationId)?.canViewPrivateContent
-        ? (annotationsByConversation.get(conversationId) ?? [])
+  const visibleAnnotationsByThread = new Map(
+    threadIds.map((threadId) => [
+      threadId,
+      accessByThread.get(threadId)?.canViewPrivateContent
+        ? (annotationsByConversation.get(threadId) ?? [])
         : [],
     ]),
   );
@@ -668,54 +659,44 @@ export async function readThreadFeedFromSql(
         new Map(
           [...activityPreviewByConversation].filter(
             ([conversationId]) =>
-              accessByConversation.get(conversationId)?.canViewPrivateContent,
+              accessByThread.get(conversationId)?.canViewPrivateContent,
           ),
         ),
-        tenantByConversation,
+        tenantByThread,
       ),
       readLiveAnnotationsById(
         app,
         options.viewer,
-        visibleAnnotationsByConversation,
-      ).then((live) =>
-        listThreadSidebarAnnotations(app, conversationIds, live),
-      ),
+        visibleAnnotationsByThread,
+      ).then((live) => listThreadSidebarAnnotations(app, threadIds, live)),
     ]);
-  const threadsByRoot = nestFeedThreads(
-    threadRecords,
-    tree,
-    accessByConversation,
-  );
+  const threadsByRoot = nestFeedThreads(threadRecords, tree, accessByThread);
   const assignedWork = new Set(conversationWork.assignedIds);
   const unfinishedWork = new Set(conversationWork.unfinishedIds);
   return {
-    threads: conversations.map((conversation, index) => {
+    threads: threads.map((thread, index) => {
       const row = rows[index]!;
-      const access = accessByConversation.get(conversation.conversationId);
-      const metrics = metricsByRoot.get(conversation.conversationId);
-      const auxiliaryCosts = auxiliaryCostsByRoot.get(
-        conversation.conversationId,
-      );
+      const access = accessByThread.get(thread.conversationId);
+      const metrics = metricsByRoot.get(thread.conversationId);
+      const auxiliaryCosts = auxiliaryCostsByRoot.get(thread.conversationId);
       const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
       const summary = threadSummaryFromStoredThread({
-        ...(filter
-          ? participantsByRoot.get(conversation.conversationId)
-          : undefined),
+        ...(filter ? participantsByRoot.get(thread.conversationId) : undefined),
         status: row.status,
         automationTitle: automationTitleByConversation.get(
-          conversation.conversationId,
+          thread.conversationId,
         ),
-        conversation,
+        conversation: thread,
         access,
         space:
-          conversation.spaceId && access?.canViewPrivateContent
-            ? (spaceRefs.get(conversation.spaceId) ?? null)
+          thread.spaceId && access?.canViewPrivateContent
+            ? (spaceRefs.get(thread.spaceId) ?? null)
             : null,
         auxiliaryCosts: auxiliaryCosts?.total,
         ...(childAgentTotals ? { childAgentTotals } : undefined),
         durationMs: metrics?.durationMs ?? row.conversation.durationMs,
         firstHumanMessageText: firstHumanMessageTextByConversation.get(
-          conversation.conversationId,
+          thread.conversationId,
         ),
         teamDomainByTeamId,
         ...(row.location?.visibility === "public"
@@ -724,42 +705,40 @@ export async function readThreadFeedFromSql(
         usage: metrics?.usage ?? row.conversation.usage ?? undefined,
       });
       const work = {
-        ...(assignedWork.has(conversation.conversationId)
+        ...(assignedWork.has(thread.conversationId)
           ? { assignedWork: true as const }
           : undefined),
-        ...(conversationWork.finishedAtById[conversation.conversationId]
+        ...(conversationWork.finishedAtById[thread.conversationId]
           ? {
               finishedWorkAt:
-                conversationWork.finishedAtById[conversation.conversationId],
+                conversationWork.finishedAtById[thread.conversationId],
             }
           : undefined),
-        ...(unfinishedWork.has(conversation.conversationId)
+        ...(unfinishedWork.has(thread.conversationId)
           ? { unfinishedWork: true as const }
           : undefined),
       };
       const activityPreview = visibleActivityPreviews.get(
-        conversation.conversationId,
+        thread.conversationId,
       );
       const participants = access?.canViewPrivateContent
-        ? participantsByConversation.get(conversation.conversationId)
+        ? participantsByConversation.get(thread.conversationId)
         : undefined;
-      const threads = threadsByRoot.get(conversation.conversationId);
+      const threads = threadsByRoot.get(thread.conversationId);
       const media = access?.canViewPrivateContent ? row.media : null;
       const links =
         access?.canViewPrivateContent && row.links
           ? pickFeedLinks(
               app,
-              conversation.conversationId,
+              thread.conversationId,
               row.links,
               annotationUrls(
-                visibleAnnotationsByConversation.get(
-                  conversation.conversationId,
-                ),
+                visibleAnnotationsByThread.get(thread.conversationId),
               ),
             )
           : [];
       const lastMessageAt = row.lastMessageAt?.toISOString();
-      const treeRead = treeStateByConversation.get(conversation.conversationId);
+      const treeRead = treeStateByConversation.get(thread.conversationId);
       return {
         ...summary,
         ...work,
@@ -776,17 +755,17 @@ export async function readThreadFeedFromSql(
         ...(activityPreview ? { activityPreview } : undefined),
         ...(media?.length ? { media } : undefined),
         ...(links.length > 0 ? { links } : undefined),
-        ...(sidebarAnnotationsByConversation[conversation.conversationId]
+        ...(sidebarAnnotationsByConversation[thread.conversationId]
           ? {
               sidebarAnnotations:
-                sidebarAnnotationsByConversation[conversation.conversationId],
+                sidebarAnnotationsByConversation[thread.conversationId],
             }
           : undefined),
         isPriority: isThreadPriority(
           {
             lastSeenAt: summary.lastSeenAt,
             lastUserMessageAt: lastUserMessageAtByConversation.get(
-              conversation.conversationId,
+              thread.conversationId,
             ),
             ...work,
           },

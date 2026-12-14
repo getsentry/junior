@@ -12,11 +12,8 @@ export function notSpaceRoot(): SQL {
   return not(isSpaceRoot(juniorThreads));
 }
 
-export function listedKind(conversation: { kind: AnyPgColumn }): SQL {
-  return or(
-    isNull(conversation.kind),
-    notInArray(conversation.kind, [...UNLISTED_KINDS]),
-  )!;
+export function listedKind(thread: { kind: AnyPgColumn }): SQL {
+  return or(isNull(thread.kind), notInArray(thread.kind, [...UNLISTED_KINDS]))!;
 }
 
 export function listedThread(): SQL {

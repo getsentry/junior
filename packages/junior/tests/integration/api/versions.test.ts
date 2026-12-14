@@ -6,7 +6,7 @@ import { seedDashboardScale } from "../../fixtures/dashboard-scale";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   type Versions,
   VERSIONS_THREAD_LIMIT,
   versionsSchema,
@@ -120,7 +120,7 @@ describe("versions API", () => {
     };
     const detailVersion = async () =>
       (await app.request(`http://localhost/api/threads/${OWN}`)).headers.get(
-        CONVERSATION_VERSION_HEADER,
+        THREAD_VERSION_HEADER,
       );
 
     const detail = await detailVersion();
@@ -524,7 +524,7 @@ describe("versions API", () => {
         await app.request(
           `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
         )
-      ).headers.get(CONVERSATION_VERSION_HEADER);
+      ).headers.get(THREAD_VERSION_HEADER);
 
     await seedDashboardScale(testApp());
     const first = await expectSqlBudget(() => readVersions(app, onScreen), {

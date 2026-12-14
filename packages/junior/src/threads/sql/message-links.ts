@@ -18,7 +18,7 @@ type EventRow = {
 
 async function readEditedMessageSeqs(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   rows: readonly EventRow[],
 ): Promise<Map<string, number>> {
   const messageIds = rows.flatMap(({ payload, type }) =>
@@ -35,7 +35,7 @@ async function readEditedMessageSeqs(
     .from(e)
     .where(
       and(
-        eq(e.conversationId, conversationId),
+        eq(e.conversationId, threadId),
         eq(e.type, "message"),
         inArray(messageId, messageIds),
       ),
@@ -46,12 +46,12 @@ async function readEditedMessageSeqs(
 
 export async function writeMessageLinks(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   rows: readonly EventRow[],
 ): Promise<void> {
   const { links, replacedSeqs } = batchMessageLinks(
     rows,
-    await readEditedMessageSeqs(executor, conversationId, rows),
+    await readEditedMessageSeqs(executor, threadId, rows),
   );
   const db = executor.db();
   if (replacedSeqs.length > 0) {
@@ -59,17 +59,17 @@ export async function writeMessageLinks(
       .delete(juniorMessageAttachments)
       .where(
         and(
-          eq(juniorMessageAttachments.conversationId, conversationId),
+          eq(juniorMessageAttachments.conversationId, threadId),
           inArray(juniorMessageAttachments.seq, replacedSeqs),
         ),
       );
   }
-  await insertLinks(executor, conversationId, links);
+  await insertLinks(executor, threadId, links);
 }
 
 async function insertLinks(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   links: ReadonlyArray<{
     createdAt: Date;
     position: number | null;
@@ -81,13 +81,13 @@ async function insertLinks(
   const db = executor.db();
   const withIds = links.map((link) => ({
     ...link,
-    attachmentId: urlAttachmentId(conversationId, link.url),
+    attachmentId: urlAttachmentId(threadId, link.url),
   }));
   const attachments = new Map(
     withIds.map((link) => [
       link.attachmentId,
       {
-        conversationId,
+        conversationId: threadId,
         createdAt: link.createdAt,
         id: link.attachmentId,
         kind: "url",
@@ -96,7 +96,7 @@ async function insertLinks(
     ]),
   );
   await db
-    .with(threadDetailTouch(db, [conversationId]))
+    .with(threadDetailTouch(db, [threadId]))
     .insert(juniorAttachments)
     .values([...attachments.values()])
     .onConflictDoNothing({ target: juniorAttachments.id });
@@ -105,7 +105,7 @@ async function insertLinks(
     .values(
       withIds.map(({ attachmentId, position, seq }) => ({
         attachmentId,
-        conversationId,
+        conversationId: threadId,
         position,
         seq,
       })),
@@ -115,12 +115,10 @@ async function insertLinks(
 
 export async function deleteMessageLinks(
   executor: JuniorSqlDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<void> {
   await executor
     .db()
     .delete(juniorMessageAttachments)
-    .where(
-      inArray(juniorMessageAttachments.conversationId, [...conversationIds]),
-    );
+    .where(inArray(juniorMessageAttachments.conversationId, [...threadIds]));
 }

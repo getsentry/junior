@@ -23,9 +23,9 @@ export function threadSubtree(scope: ThreadSubtreeScope): SQL {
       from unnest(${sql.param(scope.memberIds)}::text[]) as member(conversation_id)
     ) conversation_subtree`;
   }
-  const conversationIds = scope;
+  const threadIds = scope;
   const selectedIds = sql.join(
-    conversationIds.map((conversationId) => sql`${conversationId}`),
+    threadIds.map((threadId) => sql`${threadId}`),
     sql`, `,
   );
   return sql`(

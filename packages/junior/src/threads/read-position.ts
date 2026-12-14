@@ -17,38 +17,38 @@ import { subqueries } from "@/db/subqueries";
 export async function readThreadReadPosition(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadReadPosition | undefined> {
-  const [row] = await threadReadPositionQuery(db, viewer, conversationId);
+  const [row] = await threadReadPositionQuery(db, viewer, threadId);
   return row;
 }
 
 export function threadReadPositionQuery(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ) {
   return db
     .select({
-      lastReadSeq: sql<number>`greatest(${juniorThreadReadPositions.lastReadSeq}, (${latestViewerMessageSeq(viewer, conversationId)}))`,
+      lastReadSeq: sql<number>`greatest(${juniorThreadReadPositions.lastReadSeq}, (${latestViewerMessageSeq(viewer, threadId)}))`,
     })
     .from(juniorThreadReadPositions)
     .where(
       and(
         eq(juniorThreadReadPositions.userId, viewer.id),
-        eq(juniorThreadReadPositions.conversationId, conversationId),
+        eq(juniorThreadReadPositions.conversationId, threadId),
       ),
     )
     .limit(1);
 }
 
-function latestViewerMessageSeq(viewer: User, conversationId: string) {
+function latestViewerMessageSeq(viewer: User, threadId: string) {
   const newestOwnMessage = subqueries
     .select({ seq: juniorThreadEvents.seq })
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.actorIdentityId, juniorIdentities.id),
         eq(juniorThreadEvents.type, "message"),
       ),
@@ -64,24 +64,24 @@ function latestViewerMessageSeq(viewer: User, conversationId: string) {
 export async function markThreadRead(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: ThreadReadPosition,
 ): Promise<ThreadReadPosition> {
   const lastSeq = db
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.conversationId, threadId));
   const [conversation] = await db
     .select({ lastSeq: sql<number | null>`(${lastSeq})` })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   if (!conversation) throwApiError(404, "Conversation not found.");
 
   await db.transaction(async (tx) => {
     await tx
       .insert(juniorThreadReadPositions)
       .values({
-        conversationId,
+        conversationId: threadId,
         lastReadSeq: Math.min(body.lastReadSeq, conversation.lastSeq ?? 0),
         updatedAt: new Date(),
         userId: viewer.id,
@@ -97,24 +97,24 @@ export async function markThreadRead(
         },
       });
     await closeReadReplyNotice(tx, {
-      conversationId,
+      conversationId: threadId,
       nowMs: Date.now(),
       userId: viewer.id,
     });
   });
-  return (await readThreadReadPosition(db, viewer, conversationId))!;
+  return (await readThreadReadPosition(db, viewer, threadId))!;
 }
 
 export async function reportThreadRead(
   app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: ThreadReadPosition,
 ): Promise<ThreadReadPosition> {
   const db = app.sql.db();
-  const access = await readThreadAccessFromSql(db, [conversationId], viewer);
-  if (!access.get(conversationId)?.canViewPrivateContent) {
+  const access = await readThreadAccessFromSql(db, [threadId], viewer);
+  if (!access.get(threadId)?.canViewPrivateContent) {
     throwApiError(404, "Conversation not found.");
   }
-  return markThreadRead(db, viewer, conversationId, body);
+  return markThreadRead(db, viewer, threadId, body);
 }

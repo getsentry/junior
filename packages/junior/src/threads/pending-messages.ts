@@ -175,15 +175,15 @@ async function projectPendingMessage(
 async function attachPendingMentions(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlExecutor,
-  conversationId: string,
+  threadId: string,
   messages: ThreadPendingMessage[],
 ): Promise<ThreadPendingMessage[]> {
   if (!messages.some((message) => message.text?.includes("<@"))) {
     return messages;
   }
-  const tenantId = (
-    await loadThreadSlackTenantIds(executor, [conversationId])
-  ).get(conversationId);
+  const tenantId = (await loadThreadSlackTenantIds(executor, [threadId])).get(
+    threadId,
+  );
   const mentions = await resolveMentions(
     app,
     executor,
@@ -198,13 +198,13 @@ async function attachPendingMentions(
 
 async function findViewerWebAuthorization(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   viewer: User,
 ) {
   const actorIds: readonly [string, string] = webActorUserIds(viewer);
   const authorizations = await Promise.all(
     actorIds.map((actorId) =>
-      getWebAuthorization(app, { actorId, conversationId }),
+      getWebAuthorization(app, { actorId, conversationId: threadId }),
     ),
   );
   return authorizations.find((authorization) => authorization !== undefined);
@@ -212,7 +212,7 @@ async function findViewerWebAuthorization(
 
 export async function readThreadPendingMessages(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   options: {
     readAccess?: ThreadAccessReader;
     viewer?: User | undefined;
@@ -221,27 +221,24 @@ export async function readThreadPendingMessages(
   const readAccess =
     options.readAccess ??
     createThreadAccessReader(app.sql.db(), options.viewer);
-  const access = (await readAccess([conversationId])).get(conversationId);
+  const access = (await readAccess([threadId])).get(threadId);
   if (!access) return undefined;
 
   const canExposePayload = access.canViewPrivateContent;
   const isParticipant = access.isParticipant;
   const authorization =
     isParticipant && options.viewer
-      ? await findViewerWebAuthorization(app, conversationId, options.viewer)
+      ? await findViewerWebAuthorization(app, threadId, options.viewer)
       : undefined;
 
-  const pendingMessages = await compat__pendingInboundMessages(
-    app,
-    conversationId,
-  );
+  const pendingMessages = await compat__pendingInboundMessages(app, threadId);
   const projectedMessages = await mapBounded(pendingMessages, (message) =>
     projectPendingMessage(app, message, canExposePayload),
   );
   const messages = await attachPendingMentions(
     app,
     app.sql,
-    conversationId,
+    threadId,
     projectedMessages.flatMap((message, index) => {
       if (!message) return [];
       const actorIdentityId = pendingMessages[index]!.input.authorIdentityId;
@@ -263,7 +260,7 @@ export async function readThreadPendingMessages(
           },
         }
       : undefined),
-    threadId: conversationId,
+    threadId,
     generatedAt: new Date().toISOString(),
     messages,
   };
@@ -271,13 +268,13 @@ export async function readThreadPendingMessages(
 
 export async function requireThreadPendingMessages(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   options: {
     readAccess?: ThreadAccessReader;
     viewer?: User | undefined;
   } = {},
 ): Promise<ThreadPendingMessagesReport> {
-  const report = await readThreadPendingMessages(app, conversationId, options);
+  const report = await readThreadPendingMessages(app, threadId, options);
   if (!report) throwApiError(404, "Conversation not found.");
   return report;
 }

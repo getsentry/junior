@@ -53,11 +53,11 @@ export async function appendAutomatedTurnLimitNotice(
     turnId: string;
   },
 ): Promise<AutomatedTurnLimitNotice> {
-  const conversation = await app.stores.conversations.get({
+  const thread = await app.stores.conversations.get({
     conversationId: args.conversationId,
   });
   const notice: AutomatedTurnLimitNotice = {
-    childAgent: Boolean(conversation?.parentConversationId),
+    childAgent: Boolean(thread?.parentConversationId),
     maxTurns: app.config.bot.automatedTurnLimit.maxTurns,
   };
   const { eventName, version } = automatedTurnLimitNoticeEvent;

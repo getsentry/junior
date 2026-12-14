@@ -37,14 +37,14 @@ async function readMessagesAfter(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   afterSeq: number,
   authors: McpAuthors,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {
   const page = await readThreadEventPageAfter(app, {
     afterSeq,
     canExposePayload: true,
-    conversationId,
+    conversationId: threadId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
   const scanned = mcpMessages(page.events, authors);

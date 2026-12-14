@@ -295,7 +295,7 @@ export async function purgeThreadTree(
           /* oxlint-disable no-await-in-loop -- Take event locks in id order so writers cannot deadlock. */
           const childIds = tree
             .slice(1)
-            .map((conversation) => conversation.conversationId)
+            .map((thread) => thread.conversationId)
             .sort();
           for (const childId of childIds) {
             await withThreadEventLock(app.sql, childId, async () => undefined);
@@ -320,7 +320,7 @@ export async function purgeThreadTree(
           const resolvedScrubMetadata = args.scrubMetadataFromRootVisibility
             ? !isPublic
             : args.scrubMetadata;
-          const ids = tree.map((conversation) => conversation.conversationId);
+          const ids = tree.map((thread) => thread.conversationId);
           if (args.retention) {
             const currentActivity = await app.sql
               .db()
@@ -337,8 +337,8 @@ export async function purgeThreadTree(
               ? args.retention.publicWindowMs
               : args.retention.privateWindowMs;
             const effectiveLastActivityAt = Math.max(
-              ...currentActivity.map((conversation) =>
-                conversation.lastActivityAt.getTime(),
+              ...currentActivity.map((thread) =>
+                thread.lastActivityAt.getTime(),
               ),
             );
             if (effectiveLastActivityAt >= args.nowMs - windowMs) {
