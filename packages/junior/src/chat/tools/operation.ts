@@ -2,7 +2,8 @@ import { HTTPException } from "hono/http-exception";
 import type * as z from "zod";
 import type { Operation, OperationOutput } from "@/api/operation";
 import type { Viewer } from "@/api/viewer";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { vercelWaitUntil } from "@/handlers/wait-until";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -57,7 +58,6 @@ export function agentOperationToolDefinition<
     exposure: agent.exposure,
     source: agent.source,
     approvalMode: agent.approvalMode,
-    executionMode: agent.executionMode,
     annotations: { ...operation.annotations, openWorldHint: false },
     description: agent.description ?? operation.description,
     inputSchema: agent.input?.schema ?? operation.input,
@@ -102,7 +102,8 @@ export function createAgentOperationTool<
           context.attachmentStorage ?? context.app.attachmentStorage,
         queue:
           context.conversationWorkQueue ??
-          createVercelConversationWorkQueue(context.app),
+          createVercelThreadWorkQueue(context.app),
+        waitUntil: vercelWaitUntil,
       };
       try {
         const result = await operation.run(

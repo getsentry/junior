@@ -16,14 +16,14 @@ import {
   chatGetPermalinkOk,
   chatPostEphemeralOk,
   chatPostMessageOk,
-  conversationsCanvasesCreateOk,
-  conversationsHistoryPage,
-  conversationsInfoOk,
-  conversationsJoinOk,
-  conversationsListPage,
-  conversationsMembersPage,
-  conversationsOpenOk,
-  conversationsRepliesPage,
+  threadsCanvasesCreateOk,
+  threadsHistoryPage,
+  threadsInfoOk,
+  threadsJoinOk,
+  threadsListPage,
+  threadsMembersPage,
+  threadsOpenOk,
+  threadsRepliesPage,
   dndInfoOk,
   filesCompleteUploadOk,
   filesGetUploadUrlOk,
@@ -247,17 +247,17 @@ const DEFAULT_SLACK_API_BODIES = {
   "views.open": () => slackOk(),
   "reactions.add": () => reactionsAddOk(),
   "reactions.remove": () => reactionsAddOk(),
-  "conversations.history": () => conversationsHistoryPage(),
-  "conversations.info": () => conversationsInfoOk(),
-  "conversations.join": () => conversationsJoinOk(),
-  "conversations.list": () => conversationsListPage(),
-  "conversations.members": () => conversationsMembersPage(),
-  "conversations.open": () => conversationsOpenOk(),
-  "conversations.replies": () => conversationsRepliesPage(),
+  "conversations.history": () => threadsHistoryPage(),
+  "conversations.info": () => threadsInfoOk(),
+  "conversations.join": () => threadsJoinOk(),
+  "conversations.list": () => threadsListPage(),
+  "conversations.members": () => threadsMembersPage(),
+  "conversations.open": () => threadsOpenOk(),
+  "conversations.replies": () => threadsRepliesPage(),
   "dnd.info": () => dndInfoOk(),
   "canvases.access.set": () => canvasesAccessSetOk(),
   "canvases.create": () => canvasesCreateOk(),
-  "conversations.canvases.create": () => conversationsCanvasesCreateOk(),
+  "conversations.canvases.create": () => threadsCanvasesCreateOk(),
   "canvases.edit": () => canvasesEditOk(),
   "slackLists.create": () => slackListsCreateOk(),
   "slackLists.items.create": () => slackListsItemsCreateOk(),
@@ -323,7 +323,7 @@ function toHttpResponse(response: SlackMockHttpResponse): Response {
   });
 }
 
-function getSlackConversationParam(
+function getSlackChannelParam(
   params: Record<string, unknown>,
 ): { key: "channel" | "channel_id"; value: string } | undefined {
   const channel = params["channel"];
@@ -385,7 +385,7 @@ function validateSlackApiRequest(
   method: SlackApiMethod,
   params: Record<string, unknown>,
 ): SlackMockHttpResponse | undefined {
-  const conversation = getSlackConversationParam(params);
+  const conversation = getSlackChannelParam(params);
   if (conversation?.value.startsWith("slack:")) {
     return {
       body: slackError({

@@ -2,11 +2,11 @@ import type { OwnedObjectAnnotation } from "@sentry/junior/api/schema";
 
 import { DisplayText } from "../display-text/DisplayText";
 import { cn } from "../styles";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { InboxItemObjects } from "./InboxItemObjects";
 
 /** The second line: the summary, or the newest message when there is none. */
-export function rowSummary(conversation: Conversation | undefined) {
+export function rowSummary(conversation: Thread | undefined) {
   if (conversation?.summary)
     return { mentions: undefined, text: conversation.summary };
   const preview = conversation?.activityPreview;
@@ -20,7 +20,7 @@ export function rowSummary(conversation: Conversation | undefined) {
  */
 export function RowSummary(props: {
   comfortable: boolean;
-  conversationId: string | undefined;
+  threadId: string | undefined;
   expanded: boolean;
   /** The row's linked work, so the summary's links show their chips. */
   objects: readonly OwnedObjectAnnotation[];
@@ -46,10 +46,7 @@ export function RowSummary(props: {
         {/* As messages show it: links show as chips, so the clamp ends on
             a word or a chip, not inside a URL. One line runs the
             paragraphs together; more lines keep them. */}
-        <InboxItemObjects
-          cards={props.objects}
-          conversationId={props.conversationId}
-        >
+        <InboxItemObjects cards={props.objects} threadId={props.threadId}>
           <DisplayText
             chips
             inline

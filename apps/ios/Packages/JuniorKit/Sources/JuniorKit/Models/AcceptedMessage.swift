@@ -1,6 +1,6 @@
 import Foundation
 
-/// `sendMessage` and `createConversation`.
+/// `sendMessage` and `createThread`.
 public struct AcceptedMessage: Decodable, Sendable {
   public var conversationId: String
   public var messageId: String

@@ -1,12 +1,12 @@
 import type {
-  ConversationDetailReport,
-  ConversationFeedItem,
+  ThreadDetailReport,
+  ThreadFeedItem,
 } from "@sentry/junior/api/schema";
 
-type ConversationFeedMedia = NonNullable<ConversationFeedItem["media"]>[number];
+type ThreadFeedMedia = NonNullable<ThreadFeedItem["media"]>[number];
 
-/** The API's `CONVERSATION_FEED_MEDIA_LIMIT`, which its barrel doesn't export. */
-const CONVERSATION_FEED_MEDIA_LIMIT = 3;
+/** The API's `THREAD_FEED_MEDIA_LIMIT`, which its barrel doesn't export. */
+const THREAD_FEED_MEDIA_LIMIT = 3;
 
 /**
  * Match the API feed: a Conversation's newest stored files. Files sent
@@ -14,9 +14,9 @@ const CONVERSATION_FEED_MEDIA_LIMIT = 3;
  * files reuse ids, so the filename tells them apart.
  */
 export function mockFeedMedia(
-  conversation: ConversationDetailReport,
-): ConversationFeedMedia[] | undefined {
-  const media: ConversationFeedMedia[] = [];
+  conversation: ThreadDetailReport,
+): ThreadFeedMedia[] | undefined {
+  const media: ThreadFeedMedia[] = [];
   const seen = new Set<string>();
   for (const { data } of [...conversation.events].reverse()) {
     if (data.type !== "message" && data.type !== "attachments_delivered") {
@@ -29,7 +29,5 @@ export function mockFeedMedia(
       media.push({ contentType, filename, id });
     }
   }
-  return media.length > 0
-    ? media.slice(0, CONVERSATION_FEED_MEDIA_LIMIT)
-    : undefined;
+  return media.length > 0 ? media.slice(0, THREAD_FEED_MEDIA_LIMIT) : undefined;
 }

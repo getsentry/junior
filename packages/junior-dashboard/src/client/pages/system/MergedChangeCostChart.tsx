@@ -1,4 +1,4 @@
-import type { ConversationMetricDay } from "@sentry/junior/api/schema";
+import type { ThreadMetricDay } from "@sentry/junior/api/schema";
 import { CartesianGrid, ComposedChart, Line } from "recharts";
 
 import { ChartHeader } from "../../components/charts/ChartHeader";
@@ -54,7 +54,7 @@ type CostTotals = Pick<Point, "mergedCodeChanges"> & {
   mergedCodeChangeCostUsd: number;
 };
 
-function sumCosts(buckets: readonly ConversationMetricDay[]): CostTotals {
+function sumCosts(buckets: readonly ThreadMetricDay[]): CostTotals {
   return buckets.reduce(
     (total, bucket) => ({
       costUsd: total.costUsd + (bucket.costUsd ?? 0),
@@ -87,7 +87,7 @@ function unitCosts(totals: CostTotals): Pick<Point, "allSpend" | "merged"> {
  * a line never starts on a partial window.
  */
 function rollingCosts(
-  history: readonly ConversationMetricDay[],
+  history: readonly ThreadMetricDay[],
   points: number,
   windowBuckets: number,
 ): Point[] {
@@ -128,8 +128,8 @@ function formatAxisCost(value: number): string {
  */
 export function MergedChangeCostChart(props: {
   bucketUnit: TimeRangeBucketUnit;
-  days: ConversationMetricDay[];
-  history: readonly ConversationMetricDay[];
+  days: ThreadMetricDay[];
+  history: readonly ThreadMetricDay[];
 }) {
   const window = ROLLING_WINDOW[props.bucketUnit];
   const data = rollingCosts(props.history, props.days.length, window.buckets);

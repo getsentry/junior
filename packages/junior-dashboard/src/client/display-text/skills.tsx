@@ -2,8 +2,8 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import { useSkillsData } from "../api";
 import { SkillLink } from "../components/SkillLink";
-import { findSkillReferences } from "../conversations/skillReferences";
-import { HighlightText } from "../conversations/transcriptSearch";
+import { findSkillReferences } from "../threads/skillReferences";
+import { HighlightText } from "../threads/transcriptSearch";
 
 const InstalledSkills = createContext<ReadonlySet<string> | undefined>(
   undefined,

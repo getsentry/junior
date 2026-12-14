@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSteeringPiMessage } from "@/chat/agent/prompt";
-import { loadConversationProjection } from "@/conversations/projection";
+import { loadThreadProjection } from "@/threads/projection";
 import {
   inboundMessageActor,
   inboundMessageProvenance,
@@ -55,7 +55,7 @@ function steering(queued: QueuedTurnMessage) {
 
 /** Saved agent input with the provenance of each message. */
 async function savedInput(conversationId: string) {
-  const projection = await loadConversationProjection(testApp(), {
+  const projection = await loadThreadProjection(testApp(), {
     conversationId,
   });
   return projection.messages.map((message, index) => ({

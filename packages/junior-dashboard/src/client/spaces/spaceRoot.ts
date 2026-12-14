@@ -5,12 +5,12 @@
 export function isSpaceRoot(
   conversation:
     | {
-        parentConversationId?: string | undefined;
+        parentThreadId?: string | undefined;
         space?: { id: string } | null | undefined;
       }
     | undefined,
 ): boolean {
-  return Boolean(conversation?.space && !conversation.parentConversationId);
+  return Boolean(conversation?.space && !conversation.parentThreadId);
 }
 
 /**

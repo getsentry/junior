@@ -2,10 +2,10 @@ import { isDeepStrictEqual } from "node:util";
 import type { Actor } from "@sentry/junior-plugin-api";
 import { isUserActor } from "@/chat/actor";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
-import { sameActorIdentity } from "@/conversations/provenance";
+import { sameActorIdentity } from "@/threads/provenance";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { TurnRecord } from "./checkpoint";
-import type { ConversationWorkState, InboundMessage } from "./store";
+import type { ThreadWorkState, InboundMessage } from "./store";
 
 /** Source and Actor that own Turn input. */
 interface TurnOwner {
@@ -123,7 +123,7 @@ function selectContiguousTurnBatch(
  */
 export function isAttemptInterrupt(
   message: InboundMessage,
-  work: Pick<ConversationWorkState, "execution">,
+  work: Pick<ThreadWorkState, "execution">,
 ): boolean {
   return (
     message.delivery === "interrupt" &&
@@ -132,9 +132,7 @@ export function isAttemptInterrupt(
 }
 
 /** Prioritize interrupts while keeping each attempt to one Actor and Source. */
-export function selectAttemptMessages(
-  work: ConversationWorkState,
-): InboundMessage[] {
+export function selectAttemptMessages(work: ThreadWorkState): InboundMessage[] {
   const messages = work.messages;
   const interrupts = messages.filter((message) =>
     isAttemptInterrupt(message, work),

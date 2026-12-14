@@ -20,7 +20,12 @@ import {
 import { issueAuthorizationCode } from "./grants";
 import { resolveMcpUrls } from "./metadata";
 import { renderMcpPage } from "./page";
-import { MCP_SCOPE_DESCRIPTIONS, parseMcpScopes } from "./scopes";
+import {
+  API_SCOPE,
+  API_SCOPE_DESCRIPTION,
+  MCP_SCOPE_DESCRIPTIONS,
+  parseMcpScopes,
+} from "./scopes";
 import { sha256Hex, type McpState } from "./state";
 
 function expiredPage(): Response {
@@ -84,10 +89,17 @@ function consentPage(args: {
 }): Response {
   const clientHost = new URL(args.authorization.clientId).host;
   const clientName = args.authorization.clientName ?? clientHost;
-  const scopeItems = (parseMcpScopes(args.authorization.scope) ?? [])
+  const scopes: [string, string][] =
+    args.authorization.scope === API_SCOPE
+      ? [[API_SCOPE, API_SCOPE_DESCRIPTION]]
+      : (parseMcpScopes(args.authorization.scope) ?? []).map((scope) => [
+          scope,
+          MCP_SCOPE_DESCRIPTIONS[scope],
+        ]);
+  const scopeItems = scopes
     .map(
-      (scope) =>
-        `<li>${escapeHtml(MCP_SCOPE_DESCRIPTIONS[scope])}<code>${escapeHtml(scope)}</code></li>`,
+      ([scope, description]) =>
+        `<li>${escapeHtml(description)}<code>${escapeHtml(scope)}</code></li>`,
     )
     .join("");
   return renderMcpPage({

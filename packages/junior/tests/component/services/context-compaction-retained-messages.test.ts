@@ -230,7 +230,7 @@ describe("context compaction retained messages", () => {
     const {
       calculateContextCompactionTriggerTokens,
       getAgentContextCompactionTriggerTokens,
-      getConversationContextCompactionTriggerTokens,
+      getThreadContextCompactionTriggerTokens,
       getModelContextBudget,
     } = await import("@/chat/services/context-budget");
     const { resolveGatewayModel } = await import("@/chat/pi/gateway-models");
@@ -249,9 +249,7 @@ describe("context compaction retained messages", () => {
     ).toMatchObject({
       contextWindow: 200_000,
     });
-    expect(
-      getConversationContextCompactionTriggerTokens(configured.config.bot),
-    ).toBe(
+    expect(getThreadContextCompactionTriggerTokens(configured.config.bot)).toBe(
       calculateContextCompactionTriggerTokens({
         ...resolveGatewayModel("openai/gpt-5.4-mini"),
         contextWindow: 200_000,

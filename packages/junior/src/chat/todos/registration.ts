@@ -65,8 +65,8 @@ export function todosRegistration(
       // the changes that others made after the version that history shows,
       // else every open To-do when history has not shown them for a while.
       async userPrompt(ctx) {
-        if (!ctx.conversationId || !ctx.historyMessages) return undefined;
-        const todos = await listTodos(app, app.sql, ctx.conversationId);
+        if (!ctx.threadId || !ctx.historyMessages) return undefined;
+        const todos = await listTodos(app, app.sql, ctx.threadId);
         const history = ctx.historyMessages();
         return promptMessages(
           renderTodoDelta(todos, latestSeenTodosVersion(history)) ??
@@ -75,14 +75,12 @@ export function todosRegistration(
       },
       async compactionContext(ctx) {
         return promptMessages(
-          renderTodosSnapshot(
-            await listTodos(app, app.sql, ctx.conversationId),
-          ),
+          renderTodosSnapshot(await listTodos(app, app.sql, ctx.threadId)),
         );
       },
       // Titles and notes come from the transcript, so they go with it.
-      async purgeConversations(ctx) {
-        await deleteTodos(todosDb(ctx.db), ctx.conversationIds);
+      async purgeThreads(ctx) {
+        await deleteTodos(todosDb(ctx.db), ctx.threadIds);
       },
       parentAgentField: () => parentTodosField(app),
     },

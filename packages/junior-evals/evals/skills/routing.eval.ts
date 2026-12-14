@@ -4,7 +4,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { slackMention } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { toolCallsOf } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 /** A plugin whose package ships the `pantry-stock` skill. */
 const pantryPlugin = defineJuniorPlugin({
@@ -17,14 +17,14 @@ const pantryPlugin = defineJuniorPlugin({
 });
 
 /** Names of the skills that the agent loaded with `loadSkill`. */
-function loadedSkills(conversation: Conversation): unknown[] {
+function loadedSkills(conversation: Thread): unknown[] {
   return toolCallsOf("loadSkill", conversation).map(
     (call) => (call.input as { skill_name?: unknown } | undefined)?.skill_name,
   );
 }
 
 describe("Skill Invocation Control", () => {
-  test("loads a user-callable skill when the user explicitly names it", async ({
+  test("follows a user-callable skill that the user names, without loading it again", async ({
     run,
   }) => {
     const conversation = await run(
@@ -43,8 +43,9 @@ describe("Skill Invocation Control", () => {
       }),
     );
 
-    // Naming the skill injects nothing; the agent loads it.
-    expect(loadedSkills(conversation)).toContain("weather-lookup");
+    // The runtime gives the named skill in the Turn, so the agent spends no
+    // step on `loadSkill` for it.
+    expect(loadedSkills(conversation)).not.toContain("weather-lookup");
   });
 
   test("auto-selects an available skill when contextually relevant", async ({

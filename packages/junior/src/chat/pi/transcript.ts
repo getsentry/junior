@@ -175,19 +175,42 @@ export function extractAssistantText(message: AssistantMessage): string {
     .join("\n");
 }
 
+// A user message that holds only AGENTS.md blocks, as the update that the
+// runtime adds after a model reply.
+function isAgentsInstructionsMessage(value: unknown): boolean {
+  if (
+    getPiMessageRole(value) !== "user" ||
+    typeof value !== "object" ||
+    value === null ||
+    !("content" in value)
+  ) {
+    return false;
+  }
+  const { content } = value;
+  return (
+    Array.isArray(content) &&
+    content.length > 0 &&
+    content.every((part: UserContentPart) =>
+      textPartValue(part)?.startsWith(AGENTS_INSTRUCTIONS_START),
+    )
+  );
+}
+
 /** Return assistant messages that belong to the terminal post-tool reply phase. */
 export function getTerminalAssistantMessages(
   messages: readonly unknown[],
 ): AssistantMessage[] {
-  let lastNonAssistantIndex = -1;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (!isAssistantMessage(messages[index])) {
-      lastNonAssistantIndex = index;
-      break;
-    }
+  // An AGENTS.md update after the final reply is for later model calls. It
+  // does not end the reply phase.
+  let end = messages.length;
+  while (end > 0 && isAgentsInstructionsMessage(messages[end - 1])) {
+    end -= 1;
   }
-
-  return messages.slice(lastNonAssistantIndex + 1).filter(isAssistantMessage);
+  let start = end;
+  while (start > 0 && isAssistantMessage(messages[start - 1])) {
+    start -= 1;
+  }
+  return messages.slice(start, end).filter(isAssistantMessage);
 }
 
 /** Remove trailing assistant messages before committing a resumable boundary. */

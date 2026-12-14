@@ -14,7 +14,7 @@ function namesPerson(text: string, name: string): boolean {
   ).test(text);
 }
 
-const CONVERSATION_REFERENCE = /\bthis (?:channel|conversation|thread)\b/i;
+const THREAD_REFERENCE = /\bthis (?:channel|conversation|thread)\b/i;
 const FIRST_PERSON_WORDS = ["me", "my", "myself"] as const;
 
 function wordCount(text: string, word: string): number {
@@ -65,8 +65,8 @@ function taskTextProblem(
   },
 ): string | undefined {
   const { creator, requester, previousText, label } = references;
-  const conversationReference = CONVERSATION_REFERENCE.exec(text)?.[0];
-  if (conversationReference && !CONVERSATION_REFERENCE.test(previousText)) {
+  const conversationReference = THREAD_REFERENCE.exec(text)?.[0];
+  if (conversationReference && !THREAD_REFERENCE.test(previousText)) {
     return `The run does not see this conversation, and its outcomes already set where it posts. Remove "${conversationReference}" and do not say where to post. Where the run reads or changes a channel, name it with a channel mention.`;
   }
   const marker = findLegacyNoReplyMarker(text);

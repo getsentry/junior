@@ -1,7 +1,7 @@
 // "Continue here" on a link preview moves a public dashboard Conversation
 // into the link's thread. While a Turn runs, the move waits for it to end.
 import { describe, expect, it } from "vitest";
-import { acceptedConversationMessageSchema } from "@/api/schema";
+import { acceptedThreadMessageSchema } from "@/api/schema";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -26,9 +26,9 @@ describe.each(ENGINES)(
         });
         const step = heldReply("WEB-DONE");
         fixture.model.reply(step);
-        const { conversationId } = acceptedConversationMessageSchema.parse(
+        const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
           await (
-            await fixture.webRequest("/api/conversations", {
+            await fixture.webRequest("/api/threads", {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
@@ -93,9 +93,9 @@ describe.each(ENGINES)(
           dashboardUrl: DASHBOARD,
         });
         fixture.model.reply("WEB-DONE", "TIMER-DONE");
-        const { conversationId } = acceptedConversationMessageSchema.parse(
+        const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
           await (
-            await fixture.webRequest("/api/conversations", {
+            await fixture.webRequest("/api/threads", {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({

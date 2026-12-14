@@ -1,17 +1,17 @@
 import * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
-import type { JoinLeaveRefusal } from "@/conversations/participation";
+import type { JoinLeaveRefusal } from "@/threads/participation";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
-/** The tool source that `joinConversation` and `leaveConversation` share. */
+/** The tool source that `joinThread` and `leaveThread` share. */
 export const JOIN_LEAVE_TOOL_SOURCE = {
   id: "join-leave-conversation",
   description: "Join or leave this conversation for the current user.",
 } as const;
 
-/** The output of `joinConversation` and `leaveConversation`. */
+/** The output of `joinThread` and `leaveThread`. */
 export const joinLeaveOutputSchema = juniorToolOutputSchema.extend({
   archived_at: z
     .string()

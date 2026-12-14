@@ -1,6 +1,13 @@
-import { Children, useEffect, type ReactNode, type RefCallback } from "react";
+import {
+  Children,
+  createContext,
+  useContext,
+  useEffect,
+  type ReactNode,
+  type RefCallback,
+} from "react";
 import type { OwnedObjectAnnotation } from "@sentry/junior/api/schema";
-import Markdown, { type Components } from "react-markdown";
+import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
@@ -12,16 +19,18 @@ import {
   TableHeader,
   TableRow,
 } from "../components/ui/table";
+import { CopyButton } from "../components/CopyButton";
 import {
   HighlightText,
   useTranscriptSearch,
-} from "../conversations/transcriptSearch";
+} from "../threads/transcriptSearch";
 import { cn } from "../styles";
 import { safeHref, slackLinksToMarkdown, useAnchorClass } from "./links";
 import { MessageLink } from "../components/MessageLink";
 import { objectUrlKey } from "./knownObjects";
 import { renderTextTokens } from "./mentions";
-import { ObjectRow } from "../conversations/ObjectRow";
+import { tableMarkdown } from "./tableMarkdown";
+import { ObjectRow } from "../threads/ObjectRow";
 import {
   mediaThumbnail,
   ObjectLinkPreview,
@@ -97,27 +106,32 @@ export function MarkdownText(props: {
       )}
     >
       <div className={cn("grid min-w-0", props.chat ? "gap-3" : "gap-2")}>
-        <Markdown
-          components={COMPONENTS}
-          remarkPlugins={
-            props.document
-              ? [remarkGfm]
-              : [
-                  remarkGfm,
-                  remarkBreaks,
-                  remarkBareUrlStops,
-                  remarkSectionLabels,
-                  [remarkObjectLinks, { shown: props.shownCardUrls }],
-                ]
-          }
-          urlTransform={safeHref}
-        >
-          {source}
-        </Markdown>
+        <MarkdownSource value={source}>
+          <Markdown
+            components={COMPONENTS}
+            remarkPlugins={
+              props.document
+                ? [remarkGfm]
+                : [
+                    remarkGfm,
+                    remarkBreaks,
+                    remarkBareUrlStops,
+                    remarkSectionLabels,
+                    [remarkObjectLinks, { shown: props.shownCardUrls }],
+                  ]
+            }
+            urlTransform={safeHref}
+          >
+            {source}
+          </Markdown>
+        </MarkdownSource>
       </div>
     </div>
   );
 }
+
+// The source that node positions point into, for the table copy button.
+const MarkdownSource = createContext("");
 
 // Slack-style replies use "•" and "◦" bullets. CommonMark only knows -, *, +.
 function normalizeSlackBullets(text: string): string {
@@ -319,11 +333,7 @@ const COMPONENTS: Components = {
       {renderText(children)}
     </strong>
   ),
-  table: ({ children }) => (
-    <div className="min-w-0 max-w-full overflow-hidden rounded-md border border-dashboard-border bg-dashboard-fill-faint">
-      <Table className="w-max min-w-full">{children}</Table>
-    </div>
-  ),
+  table: MarkdownTable,
   tbody: ({ children }) => <TableBody>{children}</TableBody>,
   td: ({ children, style }) => (
     <TableCell
@@ -433,6 +443,27 @@ const PARAGRAPH_CHIP_COMPONENTS: Components = {
     <ul className={cn(PARAGRAPH_CLASS, "list-disc pl-5")}>{children}</ul>
   ),
 };
+
+function MarkdownTable(props: { children?: ReactNode } & ExtraProps) {
+  const markdown = tableMarkdown(
+    useContext(MarkdownSource),
+    props.node?.position,
+  );
+  return (
+    <div className="group/table relative min-w-0 max-w-full overflow-hidden rounded-md border border-dashboard-border bg-dashboard-fill-faint">
+      {/* The last header cell keeps room for the copy button. */}
+      <Table className="w-max min-w-full [&_th:last-child]:pr-10">
+        {props.children}
+      </Table>
+      {markdown ? (
+        // Touch screens cannot hover, so keep the button visible there.
+        <div className="absolute -top-0.5 right-0.5 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/table:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/table:opacity-100">
+          <CopyButton getText={() => markdown} label="Copy table as Markdown" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function alignClass(align: unknown): string | undefined {
   if (align === "center") return "text-center";

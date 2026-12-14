@@ -6,7 +6,7 @@ import {
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 import { mockWebSearchResults } from "@junior-evals/fixture/web";
 
 describe("Output Contract", () => {
@@ -100,7 +100,7 @@ describe("Output Contract", () => {
 });
 
 /** Words that people read in the replies of a call, without code blocks. */
-function proseWordCount(conversation: Conversation): number {
+function proseWordCount(conversation: Thread): number {
   return conversation.replies
     .map((item) => item.text.replace(/```[\s\S]*?```/g, " "))
     .join(" ")
@@ -113,7 +113,7 @@ function proseWordCount(conversation: Conversation): number {
  * bold text, or a line that opens with a bold term and a colon, such as
  * `**Why:**`. A sentence that starts with a bolded term is not a label.
  */
-function boldLabelLines(conversation: Conversation): string[] {
+function boldLabelLines(conversation: Thread): string[] {
   return conversation.replies
     .flatMap((item) => item.text.split("\n"))
     .filter((line) =>

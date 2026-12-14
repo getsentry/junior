@@ -3,10 +3,7 @@ import type { CodeChangeSize } from "@sentry/junior-plugin-api";
 import { codeChangeSize } from "../codeChangeSize";
 import type { ListedObject } from "../display-text/DisplayText";
 import { listedChangeSize } from "../listedCodeChange";
-import {
-  CLOSED_TONE_CLASS,
-  OPEN_TONE_CLASS,
-} from "../conversations/ConversationMeta";
+import { CLOSED_TONE_CLASS, OPEN_TONE_CLASS } from "../threads/ThreadMeta";
 import { cn } from "../styles";
 
 /**

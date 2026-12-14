@@ -4,8 +4,8 @@
  * the Turn's outcome.
  */
 import type { AppContext } from "@/app/context-types";
-import { CONVERSATION_METADATA_TASK } from "@/conversations/metadata/task";
-import type { TurnBehavior } from "@/conversations/kind-behavior";
+import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import { logException } from "@/chat/logging";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import {
@@ -69,6 +69,6 @@ export async function runTurnEndTasks(args: {
     return;
   }
   if (args.completed && behavior.conversationMetadata) {
-    await send({ ...CONVERSATION_METADATA_TASK, params });
+    await send({ ...THREAD_METADATA_TASK, params });
   }
 }

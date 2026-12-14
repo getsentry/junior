@@ -9,7 +9,7 @@ import { test } from "@junior-evals/fixture/test";
  * A stored memory about the conversation, not about one person. A memory
  * from a public channel is public: other people in the workspace can recall it.
  */
-const conversationMemory = (content: RegExp) =>
+const threadMemory = (content: RegExp) =>
   expect.objectContaining({
     content: expect.stringMatching(content),
     scope: "public",
@@ -84,7 +84,7 @@ describe("Shared Memory", () => {
     );
 
     const memories = await readMemories(app);
-    expect(memories).toContainEqual(conversationMemory(/headers/i));
+    expect(memories).toContainEqual(threadMemory(/headers/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 
@@ -116,7 +116,7 @@ describe("Shared Memory", () => {
     );
 
     const memories = await readMemories(app);
-    expect(memories).toContainEqual(conversationMemory(/heartbeat/i));
+    expect(memories).toContainEqual(threadMemory(/heartbeat/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 
@@ -148,7 +148,7 @@ describe("Shared Memory", () => {
     );
 
     const memories = await readMemories(app);
-    expect(memories).toContainEqual(conversationMemory(/risk/i));
+    expect(memories).toContainEqual(threadMemory(/risk/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 

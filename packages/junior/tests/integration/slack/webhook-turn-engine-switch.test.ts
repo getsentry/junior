@@ -2,19 +2,19 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context-types";
 import { createSlackActor } from "@/chat/actor";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
+import { readRootThread } from "@/chat/child-agents/root-thread";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { stopConversationTree } from "@/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/conversations/stop-state";
-import { withConversationEventLock } from "@/conversation-events/lock";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { stopThreadTree } from "@/threads/session-stop";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
+import { withThreadEventLock } from "@/thread-events/lock";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { placeInputs } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import {
-  juniorConversationEvents,
+  juniorThreadEvents,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
@@ -23,15 +23,15 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import {
   SLACK_BOT_USER_ID,
-  createConversationWorkHarness,
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkHarness,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   deferred,
   handleSlackWebhookAndFlush,
   slackEnvelope,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { finishRun } from "../../fixtures/thread-input";
 import { patchConfig } from "../../fixtures/config";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -99,7 +99,7 @@ describe("Slack webhook Turn engine switch", () => {
 
   async function sendSlack(
     envelope: unknown,
-    queue = createConversationWorkQueueTestAdapter(),
+    queue = createThreadWorkQueueTestAdapter(),
   ) {
     const state = app().state;
     await state.connect();
@@ -140,7 +140,7 @@ describe("Slack webhook Turn engine switch", () => {
     expect(queue.queuedMessages()).toEqual([
       expect.objectContaining({ conversationId }),
     ]);
-    const work = await getConversationWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -165,7 +165,7 @@ describe("Slack webhook Turn engine switch", () => {
 
     expect(queue.queuedMessages()).toEqual([]);
     await expect(
-      getConversationWorkState({ conversationId, state }),
+      getThreadWorkState({ conversationId, state }),
     ).resolves.toBeUndefined();
     await expect(coreRows(conversationId)).resolves.toMatchObject({
       turns: [],
@@ -285,7 +285,7 @@ describe("Slack webhook Turn engine switch", () => {
       services: {
         app: app(),
         getSlackAdapter: () => slackAdapter,
-        queue: createConversationWorkQueueTestAdapter(),
+        queue: createThreadWorkQueueTestAdapter(),
         runtime: createNoopSlackWebhookRuntime(),
         state,
       },
@@ -304,7 +304,7 @@ describe("Slack webhook Turn engine switch", () => {
 
     const { state } = await sendSlack(allowedBotMention);
 
-    const work = await getConversationWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -317,7 +317,7 @@ describe("Slack webhook Turn engine switch", () => {
 
   it("stores an allowed bot's mention with no author Identity, so Guardian reads it as an agent's", async () => {
     allowBot();
-    const work = await createConversationWorkHarness(app(), {
+    const work = await createThreadWorkHarness(app(), {
       run: async (run) => await finishRun(app(), run, { finalText: "Done." }),
     });
     const response = await handleSlackWebhookAndFlush({
@@ -337,18 +337,18 @@ describe("Slack webhook Turn engine switch", () => {
     await expect(
       app()
         .sql.db()
-        .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
-        .from(juniorConversationEvents)
+        .select({ actorIdentityId: juniorThreadEvents.actorIdentityId })
+        .from(juniorThreadEvents)
         .where(
           and(
-            eq(juniorConversationEvents.conversationId, conversationId),
-            eq(juniorConversationEvents.type, "message"),
+            eq(juniorThreadEvents.conversationId, conversationId),
+            eq(juniorThreadEvents.type, "message"),
           ),
         ),
     ).resolves.toEqual([{ actorIdentityId: null }]);
     // The bot is the Turn's Actor, but its own request never authorizes.
     await expect(
-      readRootConversation(app(), {
+      readRootThread(app(), {
         actor: createSlackActor("T123", "UBOT", null),
         conversationId,
       }),
@@ -463,7 +463,7 @@ describe("Slack webhook Turn engine switch", () => {
     await expect(stateOf(first!.id)).resolves.toBe("cancelled");
     expect(turns["1712345.0030"]).toBeNull();
     await expect(
-      getConversationStoppedAtMs(app(), conversationId),
+      getThreadStoppedAtMs(app(), conversationId),
     ).resolves.toBeUndefined();
 
     // A later stop drops the waiting mention, which was sent before it.
@@ -486,9 +486,9 @@ describe("Slack webhook Turn engine switch", () => {
         (turn) => turn.state === "queued",
       ),
     ).toEqual([]);
-    await expect(
-      getConversationStoppedAtMs(app(), conversationId),
-    ).resolves.toBe(1_712_345_004);
+    await expect(getThreadStoppedAtMs(app(), conversationId)).resolves.toBe(
+      1_712_345_004,
+    );
 
     // A mention sent after the stop runs and ends it.
     await sendSlack(
@@ -499,7 +499,7 @@ describe("Slack webhook Turn engine switch", () => {
     turns = await inputTurns();
     await expect(stateOf(turns["1712345.0050"])).resolves.toBe("queued");
     await expect(
-      getConversationStoppedAtMs(app(), conversationId),
+      getThreadStoppedAtMs(app(), conversationId),
     ).resolves.toBeUndefined();
   });
 
@@ -511,18 +511,14 @@ describe("Slack webhook Turn engine switch", () => {
     const locked = deferred();
     // The test holds the Conversation lock and stops the Conversation under
     // it. Intake takes no lock, so it stores the mention meanwhile.
-    const stop = withConversationEventLock(
-      app().sql,
-      conversationId,
-      async () => {
-        locked.resolve();
-        await stopping.promise;
-        await stopConversationTree(app(), [conversationId], {
-          sentAtOrBeforeMs: 1_712_345_002,
-          stoppedAtMs: 1_712_345_002,
-        });
-      },
-    );
+    const stop = withThreadEventLock(app().sql, conversationId, async () => {
+      locked.resolve();
+      await stopping.promise;
+      await stopThreadTree(app(), [conversationId], {
+        sentAtOrBeforeMs: 1_712_345_002,
+        stoppedAtMs: 1_712_345_002,
+      });
+    });
     await locked.promise;
     await sendSlack(
       slackEnvelope({
@@ -541,9 +537,9 @@ describe("Slack webhook Turn engine switch", () => {
       inputs.find((input) => input.idempotencyKey.endsWith("1712345.0015")),
     ).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     expect(turns.map((turn) => turn.state)).toEqual(["cancelled"]);
-    await expect(
-      getConversationStoppedAtMs(app(), conversationId),
-    ).resolves.toBe(1_712_345_002);
+    await expect(getThreadStoppedAtMs(app(), conversationId)).resolves.toBe(
+      1_712_345_002,
+    );
   });
 
   it("drops a mention that intake stores while a stop with no cutoff waits for the lock", async () => {
@@ -555,14 +551,10 @@ describe("Slack webhook Turn engine switch", () => {
     // The test holds the Conversation lock. Intake takes none, so it stores
     // the mention; the stop waits for the lock before it saves, so the stop
     // and its cancel commit together.
-    const holder = withConversationEventLock(
-      app().sql,
-      conversationId,
-      async () => {
-        locked.resolve();
-        await release.promise;
-      },
-    );
+    const holder = withThreadEventLock(app().sql, conversationId, async () => {
+      locked.resolve();
+      await release.promise;
+    });
     await locked.promise;
     const sending = sendSlack(
       slackEnvelope({
@@ -573,11 +565,11 @@ describe("Slack webhook Turn engine switch", () => {
       queue,
     );
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const stopping = stopConversationTree(app(), [conversationId], {
+    const stopping = stopThreadTree(app(), [conversationId], {
       stoppedAtMs: 1_712_345_002,
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const stoppedWhileLocked = await getConversationStoppedAtMs(
+    const stoppedWhileLocked = await getThreadStoppedAtMs(
       app(),
       conversationId,
     );
@@ -591,8 +583,8 @@ describe("Slack webhook Turn engine switch", () => {
     expect(stoppedWhileLocked).toBeUndefined();
     // As on main, a stop with no cutoff drops all waiting person input.
     expect(later).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
-    await expect(
-      getConversationStoppedAtMs(app(), conversationId),
-    ).resolves.toBe(1_712_345_002);
+    await expect(getThreadStoppedAtMs(app(), conversationId)).resolves.toBe(
+      1_712_345_002,
+    );
   });
 });

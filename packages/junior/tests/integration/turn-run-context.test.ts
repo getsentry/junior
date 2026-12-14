@@ -110,5 +110,34 @@ describe.each(ENGINES)(
         expectedTrigger("event", "timer.fired"),
       );
     });
+
+    it("names the Automation that started a run on its model calls", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply({
+        text: "",
+        toolCalls: [{ name: "reply", arguments: { text: "Standup time." } }],
+      });
+
+      await fixture.scheduledRunDue("Post the standup reminder.");
+      await fixture.drain();
+
+      // A run's Conversation id is `agent-dispatch:<dispatch_id>`.
+      const runSpans = spans.filter(
+        (span) =>
+          String(span.attributes?.["gen_ai.conversation.id"]).startsWith(
+            "agent-dispatch:",
+          ) &&
+          TRIGGER_OPS.includes(String(span.attributes?.["sentry.op"])) &&
+          span.attributes?.["gen_ai.prompt.name"] === undefined,
+      );
+      expect(runSpans.map((span) => span.attributes?.["sentry.op"])).toContain(
+        "gen_ai.chat",
+      );
+      expect(
+        new Set(
+          runSpans.map((span) => span.attributes?.["app.turn.source_kind"]),
+        ),
+      ).toEqual(new Set(["scheduled_automation"]));
+    });
   },
 );

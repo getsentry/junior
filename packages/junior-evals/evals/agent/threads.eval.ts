@@ -83,6 +83,28 @@ describe("Threads", () => {
     expect((await conversation.child(childId(changelog!))).archived).toBe(true);
   });
 
+  // A child agent holds the context of its work. The case measures whether
+  // follow-up work goes to the same Thread, instead of a new child agent.
+  test("when a person asks for more of a Thread's work, send it to that Thread", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage(
+        "Start a thread that drafts a three-line changelog entry for the new CSV export.",
+      ),
+    );
+    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
+
+    const followUp = await conversation.continue(
+      webMessage(
+        "Add a line about the new date filter to that changelog entry.",
+      ),
+    );
+
+    expect(completedToolCalls("startAgent", followUp)).toEqual([]);
+    expect(completedToolCalls("messageAgent", followUp)).toHaveLength(1);
+  });
+
   test("when a person writes in a Thread, the Thread answers them there", async ({
     run,
   }) => {

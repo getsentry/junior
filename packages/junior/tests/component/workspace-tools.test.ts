@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createLocalSource,
   createSlackSource,
@@ -9,7 +9,7 @@ import { WorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-read
 import * as snapshotProfile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { setWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/store";
-import { normalizeLocalConversationId } from "@/chat/local/conversation";
+import { normalizeLocalThreadId } from "@/chat/local/thread";
 import {
   runLocalAgentTurn,
   type LocalAgentReply,
@@ -111,7 +111,7 @@ describe("Workspace tools", () => {
         repo: "GetSentry/Sentry",
       }),
     ).resolves.toEqual(["sentry"]);
-    const conversationId = normalizeLocalConversationId({
+    const conversationId = normalizeLocalThreadId({
       alias: "workspace-tools",
       cwd: "/tmp/local-agent-workspace-tools",
     });
@@ -627,7 +627,8 @@ describe("Workspace tools", () => {
       resourceType: "workspace_snapshot",
       identifier: workspace.id,
       events: ["workspace_snapshot.ready", "workspace_snapshot.failed"],
-      intent: `Switch to Workspace ${workspace.name} when its snapshot is ready.`,
+      intent: `Continue the work that needed Workspace ${workspace.name}.`,
+      switchesWorkspace: true,
     });
   });
 });

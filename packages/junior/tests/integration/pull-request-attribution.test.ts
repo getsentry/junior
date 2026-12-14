@@ -6,11 +6,11 @@ import {
   createSlackSource,
 } from "@sentry/junior-plugin-api";
 import { defineJuniorPlugins } from "@/app";
-import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
+import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -19,13 +19,13 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
-import { createConversationWorkHarness } from "../fixtures/conversation-work";
+import { createThreadWorkHarness } from "../fixtures/thread-work";
 import {
   destination,
-  prepareSlackParentConversation,
+  prepareSlackParentThread,
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
 import { createTestApp } from "../fixtures/test-app";
 import { automationDestinationId } from "@/automations/destination-id";
@@ -45,9 +45,7 @@ function systemRun(conversationId: string, turnId: string): AgentRun {
     conversationId,
     credentialContext: credentialContextForActor(EVENT_SYSTEM_ACTOR),
     destination:
-      conversationId === slackParentConversationId
-        ? slackDestination
-        : destination,
+      conversationId === slackParentThreadId ? slackDestination : destination,
     instruction: { text: "Checks failed." },
     source: checksFailedSource,
     turnId,
@@ -70,7 +68,7 @@ async function prepare() {
     providerSubjectId: person.userId,
     providerTenantId: person.teamId,
   });
-  const { fixture } = await prepareSlackParentConversation(app);
+  const { fixture } = await prepareSlackParentThread(app);
   await migratePluginSchemas(fixture.sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
@@ -83,13 +81,13 @@ async function prepare() {
       slackUserId: person.userId,
       teamId: person.teamId,
     },
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     nowMs: 2_000,
     source: "slack",
   });
   const runs: AgentRun[] = [];
-  const harness = await createConversationWorkHarness(app, {
+  const harness = await createThreadWorkHarness(app, {
     run: async (run: AgentRun): Promise<never> => {
       runs.push(run);
       throw new Error("stop after reading the run");
@@ -174,7 +172,7 @@ describe("pull request attribution", () => {
     try {
       const personRun: AgentRun = {
         actor: person,
-        conversationId: slackParentConversationId,
+        conversationId: slackParentThreadId,
         credentialContext: credentialContextForActor(person),
         destination: slackDestination,
         instruction: { text: "Fix the check." },
@@ -187,7 +185,7 @@ describe("pull request attribution", () => {
         turnId: "person-turn",
       };
       await spawn(personRun, "call-spawn-person", "builder");
-      const systemParent = systemRun(slackParentConversationId, "system-turn");
+      const systemParent = systemRun(slackParentThreadId, "system-turn");
       const messaged = await message(systemParent, "builder", "call-fix");
       const spawned = await spawn(systemParent, "call-spawn-system");
       // A child that a system Turn starts runs as that Turn's Actor.
@@ -241,7 +239,7 @@ describe("pull request attribution", () => {
           automationRunId: "run_1",
         },
       );
-      const conversationId = getDispatchConversationId(dispatch);
+      const conversationId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
         conversationId,
         destination,
@@ -315,7 +313,7 @@ describe("pull request attribution", () => {
         undefined,
         { kind: "plugin_dispatch" },
       );
-      const conversationId = getDispatchConversationId(dispatch);
+      const conversationId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
         conversationId,
         destination,

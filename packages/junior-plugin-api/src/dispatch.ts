@@ -28,7 +28,7 @@ export interface DispatchResult {
  * Slack member for that person, so it started no work.
  */
 export type IdentityDispatchResult =
-  | { conversationId: string; status: "created" | "already_exists" }
+  | { threadId: string; status: "created" | "already_exists" }
   | { status: "not_linked" };
 
 export interface Dispatch {

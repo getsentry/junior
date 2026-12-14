@@ -1,11 +1,11 @@
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ConversationKind } from "@/conversations/store";
+import type { ThreadKind } from "@/threads/store";
 import type { PromptLayout } from "@/core/prompt/layout";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
-import { readTurnConversation } from "@/turn-steps/turn-behavior";
+import { readTurnThread } from "@/turn-steps/turn-behavior";
 import {
   modelCalls,
   setModelReplies,
@@ -29,7 +29,7 @@ const AUTOMATION_RUN = {
   actor: { platform: "system", name: "automation" },
 } as const;
 
-/** A parent message from `parentConversationId`. */
+/** A parent message from `parentThreadId`. */
 const parentMessage = (parentConversationId: string) =>
   ({
     source: {
@@ -40,25 +40,25 @@ const parentMessage = (parentConversationId: string) =>
   }) as const;
 
 /** A harness whose Conversation has `kind`, or none, as old rows have. */
-async function harnessOf(kind: ConversationKind | null) {
+async function harnessOf(kind: ThreadKind | null) {
   harness = await createTurnHarness(testApp());
   await setKind(kind);
 }
 
 /** Like `harnessOf`, under a new parent. Returns the parent's id. */
-async function childHarnessOf(kind: ConversationKind | null) {
+async function childHarnessOf(kind: ThreadKind | null) {
   harness = await createTurnHarness(testApp());
   const parent = await harness.addParent();
   await setKind(kind);
   return parent;
 }
 
-async function setKind(kind: ConversationKind | null) {
+async function setKind(kind: ThreadKind | null) {
   await harness.engineCtx.executor
     .db()
-    .update(juniorConversations)
+    .update(juniorThreads)
     .set({ kind })
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
 }
 
 async function layouts() {
@@ -161,7 +161,7 @@ describe("the Prompt mode of core Turns", () => {
   it("gives a local CLI Turn on a root Conversation main's runtime Turn behavior", async () => {
     await harnessOf("thread");
 
-    const { behavior } = await readTurnConversation(
+    const { behavior } = await readTurnThread(
       harness.engineCtx,
       { conversationId: harness.conversationId },
       {

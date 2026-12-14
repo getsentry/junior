@@ -69,7 +69,7 @@ export function MemoryRouteLoading(props: {
       <PageHeader
         description={
           props.description ??
-          `Personal and public memories ${getDashboardAgentName()} can use across conversations.`
+          `Personal and public memories ${getDashboardAgentName()} can use across threads.`
         }
         title={props.title ?? "Memories"}
       />

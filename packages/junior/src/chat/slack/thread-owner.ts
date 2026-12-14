@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 
 /**
  * Return the Conversation bound to one Slack thread, such as an Automation
@@ -10,7 +10,7 @@ export async function findSlackThreadOwnerId(
   app: Pick<AppContext, "stores">,
   args: {
     channelId: string;
-    conversationStore?: ConversationStore;
+    conversationStore?: ThreadStore;
     teamId: string;
     threadTs: string;
   },

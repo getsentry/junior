@@ -22,7 +22,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "hi", ts: THREAD_TS });
         await fixture.drain();
         const conversationId = fixture.conversationId(THREAD_TS);
-        const path = `/api/conversations/${encodeURIComponent(conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(conversationId)}`;
         const starter = async () =>
           (
             (await (

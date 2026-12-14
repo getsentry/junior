@@ -2,8 +2,8 @@ import type { JuniorDatabase } from "@/db/db";
 import { and, eq, exists, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { microUsdSql, microUsdToUsd } from "@/db/micro-usd";
 import {
-  juniorConversationMetrics,
-  juniorConversations,
+  juniorThreadMetrics,
+  juniorThreads,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
@@ -14,7 +14,7 @@ import type {
   ActorWindowMetrics,
   PeopleActivityDayReport,
 } from "./schema/person";
-import { conversationRootId, verifiedActorWhere } from "./person-report";
+import { threadRootId, verifiedActorWhere } from "./person-report";
 import {
   DAY_MS,
   HOUR_MS,
@@ -31,24 +31,29 @@ const DIRECTORY_ACTIVITY_DAYS = 90;
 
 type Range = 1 | 7 | 30 | 90;
 
-const metrics = juniorConversationMetrics;
+const metrics = juniorThreadMetrics;
 
 function emptyDirectoryDay(date: string): PeopleActivityDayReport {
-  return { activePeople: 0, conversations: 0, date };
+  return { activePeople: 0, threads: 0, date };
 }
 
 type ActivityUnit = "day" | "hour" | "six_hour";
 
 /** Pick one series from activity rows, without the unit. */
 function activitySeries(
-  rows: (PeopleActivityDayReport & { unit: string })[],
+  rows: {
+    activePeople: number;
+    conversations: number;
+    date: string;
+    unit: string;
+  }[],
   unit: ActivityUnit,
 ): PeopleActivityDayReport[] {
   return rows
     .filter((row) => row.unit === unit)
     .map(({ activePeople, conversations, date }) => ({
       activePeople,
-      conversations,
+      threads: conversations,
       date,
     }));
 }
@@ -178,7 +183,7 @@ function rangeWindow(
   conversations: number,
 ): ActorWindowMetrics {
   return {
-    conversations,
+    threads: conversations,
     costUsd: microUsdToUsd(spend?.costMicroUsd ?? 0),
     durationMs: spend?.durationMs ?? 0,
     priorCostUsd: microUsdToUsd(spend?.priorCostMicroUsd ?? 0),
@@ -224,7 +229,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
       .select({
         bucket: sql<Date>`${bucketTurns.bucket}`.as("activity_bucket"),
         userId: sql<string>`${juniorUsers.id}`.as("activity_user_id"),
-        rootConversationId: conversationRootId.as("activity_root_id"),
+        rootConversationId: threadRootId.as("activity_root_id"),
       })
       .from(bucketTurns)
       .innerJoin(
@@ -233,11 +238,11 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
       )
       .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .innerJoin(
-        juniorConversations,
-        eq(juniorConversations.conversationId, bucketTurns.conversationId),
+        juniorThreads,
+        eq(juniorThreads.conversationId, bucketTurns.conversationId),
       )
       .where(verifiedActorWhere())
-      .groupBy(bucketTurns.bucket, juniorUsers.id, conversationRootId),
+      .groupBy(bucketTurns.bucket, juniorUsers.id, threadRootId),
   );
   const unitCounts = (unit: ActivityUnit) => {
     const bucket =
@@ -339,11 +344,7 @@ function personTurnRange(db: JuniorDatabase) {
  * Turns since the start of the longest range are read, and they are grouped
  * before any join.
  */
-function personRangeConversations(
-  db: JuniorDatabase,
-  nowMs: number,
-  since: Date,
-) {
+function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
   const verifiedIdentities = db
     .select({ id: juniorIdentities.id })
     .from(juniorIdentities)
@@ -378,10 +379,10 @@ function personRangeConversations(
     .from(turns)
     .innerJoin(juniorIdentities, eq(juniorIdentities.id, turns.identityId))
     .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, turns.conversationId),
+      juniorThreads,
+      eq(juniorThreads.conversationId, turns.conversationId),
     )
-    .groupBy(juniorIdentities.userId, conversationRootId)
+    .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_recent_roots");
   const count = (range: Range) =>
     sql<number>`(count(*) FILTER (
@@ -419,7 +420,7 @@ export async function readPeopleListFromSql(
     Math.min(hourWindow.start.getTime(), sixHourWindow.start.getTime()),
   );
   const range = personTurnRange(db);
-  const counts = personRangeConversations(db, nowMs, start);
+  const counts = personRangeThreads(db, nowMs, start);
   const spendByIdentity = identitySpend(db, nowMs);
   const rangeCount = (column: SQL.Aliased<number>) =>
     sql<number>`COALESCE(${column}, 0)::integer`;
@@ -499,7 +500,7 @@ export async function readPeopleListFromSql(
     people: people.sort(
       (left, right) =>
         Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt) ||
-        right.windows[90].conversations - left.windows[90].conversations ||
+        right.windows[90].threads - left.windows[90].threads ||
         left.actor.email.localeCompare(right.actor.email),
     ),
     source: "conversation_index",

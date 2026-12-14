@@ -6,7 +6,7 @@ import { usageSchema } from "@/usage-schema";
  * Present only when the Conversation has child agents. The Conversation's own
  * part is the total minus this part.
  */
-export const conversationChildAgentTotalsSchema = z
+export const threadChildAgentTotalsSchema = z
   .object({
     auxiliaryCostUsd: z.number().finite().nonnegative().optional(),
     count: z.number().int().positive(),
@@ -15,6 +15,6 @@ export const conversationChildAgentTotalsSchema = z
   })
   .strict();
 
-export type ConversationChildAgentTotals = z.infer<
-  typeof conversationChildAgentTotalsSchema
+export type ThreadChildAgentTotals = z.infer<
+  typeof threadChildAgentTotalsSchema
 >;

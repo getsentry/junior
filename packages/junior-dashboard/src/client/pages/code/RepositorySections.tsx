@@ -9,15 +9,15 @@ import {
 import { Card } from "../../components/layout/Card";
 import { SectionHeader } from "../../components/layout/SectionHeader";
 import { SectionTitle } from "../../components/layout/SectionTitle";
-import { ConversationSidebarAnnotations } from "../../conversations/ConversationMeta";
-import { PrivateConversationIcon } from "../../conversations/PrivateConversationIcon";
+import { ThreadSidebarAnnotations } from "../../threads/ThreadMeta";
+import { PrivateThreadIcon } from "../../threads/PrivateThreadIcon";
 import {
   StatusIndicator,
   statusIndicatorState,
-} from "../../conversations/StatusIndicator";
-import { conversationPath } from "../../conversations/conversationRoutes";
-import { conversationDisplayTitle, slackLocationLabel } from "../../format";
-import type { Conversation } from "../../types";
+} from "../../threads/StatusIndicator";
+import { threadPath } from "../../threads/threadRoutes";
+import { threadDisplayTitle, slackLocationLabel } from "../../format";
+import type { Thread } from "../../types";
 import { formatRelativeTime } from "../../time";
 
 /** Titled repository card with an optional "View all" link to its tab. */
@@ -51,9 +51,9 @@ export function RepositorySection(props: {
  * Two-line conversation row built from the sidebar row parts: status
  * indicator and title, then plugin annotations or the location.
  */
-export function RecentConversationRow(props: { conversation: Conversation }) {
+export function RecentThreadRow(props: { conversation: Thread }) {
   const conversation = props.conversation;
-  const title = conversationDisplayTitle(conversation);
+  const title = threadDisplayTitle(conversation);
   const location = slackLocationLabel(conversation, { includeId: false });
   const hasAnnotations = Boolean(conversation.sidebarAnnotations?.length);
   return (
@@ -61,7 +61,7 @@ export function RecentConversationRow(props: { conversation: Conversation }) {
       <Link
         aria-label={`Open ${title}`}
         className="absolute inset-0 z-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dashboard-focus"
-        to={conversationPath(conversation.id)}
+        to={threadPath(conversation.id)}
       />
       <div className="pointer-events-none relative z-[1] grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2">
         <span className="mt-1.5 grid size-3 shrink-0 place-items-center">
@@ -74,9 +74,7 @@ export function RecentConversationRow(props: { conversation: Conversation }) {
           {title}
         </div>
         <span className="flex items-center gap-1.5 whitespace-nowrap font-mono text-xs text-dashboard-text-muted">
-          {conversation.visibility === "private" ? (
-            <PrivateConversationIcon />
-          ) : null}
+          {conversation.visibility === "private" ? <PrivateThreadIcon /> : null}
           {formatRelativeTime(
             conversation.lastMessageAt ?? conversation.lastSeenAt,
           )}
@@ -85,7 +83,7 @@ export function RecentConversationRow(props: { conversation: Conversation }) {
             this row taller than a code change row beside it. */}
         <div className="col-start-2 col-end-4 mt-1 flex h-4 min-w-0 items-center gap-1.5 font-mono text-xs text-dashboard-text-muted">
           {hasAnnotations ? (
-            <ConversationSidebarAnnotations
+            <ThreadSidebarAnnotations
               annotations={conversation.sidebarAnnotations}
             />
           ) : location ? (

@@ -88,6 +88,7 @@ export function googlePlugin(): PluginRegistration {
         });
         const pick = createGooglePickRoutes({
           config,
+          log: ctx.log,
           messages: ctx.messages,
         });
         return {
@@ -129,12 +130,8 @@ export function googlePlugin(): PluginRegistration {
           (ctx): GoogleToolContext => ({
             accountEmail: config.accountEmail,
             allowedDomains: config.allowedDomains,
-            ...(ctx.conversationId
-              ? { conversationId: ctx.conversationId }
-              : undefined),
-            ...(ctx.conversationLink
-              ? { conversationLink: ctx.conversationLink }
-              : undefined),
+            ...(ctx.threadId ? { threadId: ctx.threadId } : undefined),
+            ...(ctx.threadLink ? { threadLink: ctx.threadLink } : undefined),
             ...(ctx.publicImages
               ? { publicImages: ctx.publicImages }
               : undefined),

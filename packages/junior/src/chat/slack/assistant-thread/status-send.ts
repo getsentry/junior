@@ -1,9 +1,6 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { logWarn, withSpan } from "@/chat/logging";
-import {
-  getSlackClient,
-  normalizeSlackConversationId,
-} from "@/chat/slack/client";
+import { getSlackClient, normalizeSlackChannelId } from "@/chat/slack/client";
 import type { AppContext } from "@/app/context-types";
 
 /**
@@ -48,7 +45,7 @@ export function createSlackAdapterStatusSender(args: {
       return;
     }
 
-    const normalizedChannelId = normalizeSlackConversationId(channelId);
+    const normalizedChannelId = normalizeSlackChannelId(channelId);
     if (!normalizedChannelId) {
       return;
     }
@@ -97,7 +94,7 @@ export function createSlackWebApiStatusSender(
       return;
     }
 
-    const normalizedChannelId = normalizeSlackConversationId(channelId);
+    const normalizedChannelId = normalizeSlackChannelId(channelId);
     if (!normalizedChannelId) {
       return;
     }

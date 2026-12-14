@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   SPARE_STEPS,
+  callEach,
   calls,
+  disabledResults,
   promptWith,
   startAgent,
 } from "../../fixtures/agent-teams";
@@ -21,47 +23,37 @@ import {
 } from "../../fixtures/engine";
 
 const MEMBER_TEXT = "Check the deploys.";
-
-// The tools that every Lead Turn lists, as `LEAD_TOOLS` and the deferred
-// tools give them.
-const LEAD_TOOL_NAMES = [
-  "systemTime",
-  "watchTimer",
-  "searchEventTypes",
-  "watchEvents",
-  "listWatches",
-  "stopWatchingResources",
+// A Lead lists every tool. All Turns find these through searchTools.
+const SETTINGS = [
+  "moveConversationToSpace",
+  "setConversationSpaceRoot",
+  "updateSpace",
   "setConfiguration",
-  "searchConversationEvents",
-  "readConversationEvent",
-  "startAgent",
-  "listAgents",
-  "messageAgent",
-  "noReply",
-  "askUserQuestion",
-  "searchInboxItems",
-  "searchTools",
-  "executeTool",
-  "codemode",
 ];
+// A Lead does not join, leave, reply for an Automation, or report blocked
+// to a parent.
+const LEAD_DISABLED = ["joinConversation", "leaveConversation"];
 
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);
-const disabledTools = (prompt: AgentPrompt) =>
-  [
-    ...messageTexts(prompt)
-      .join("\n")
-      .matchAll(/^- `(\w+)`:/gm),
-  ].map((match) => match[1]);
 
 /**
  * A member asks their Lead for work, and the Lead starts the child `worker`
  * with `TASK-LEAD`. The child answers with `childStep`, and the Lead's Turn
- * for the child's result ends with `LEAD-FINAL`.
+ * for the child's result takes `resultSteps`, then ends with `LEAD-FINAL`.
  */
-async function leadWithWorker(engine: Engine, childStep: AgentStep | string) {
+async function leadWithWorker(
+  engine: Engine,
+  childStep: AgentStep | string,
+  ...resultSteps: AgentStep[]
+) {
   const fixture = await createEngineFixture({ engine });
-  fixture.model.replyIn("LEAD-CHILD-DONE", "LEAD-FINAL", ...SPARE_STEPS);
+  fixture.model.replyIn(
+    "LEAD-CHILD-DONE",
+    ...resultSteps,
+    "LEAD-FINAL",
+    ...SPARE_STEPS,
+  );
   fixture.model.replyIn(
     "TASK-LEAD",
     childStep,
@@ -88,37 +80,47 @@ async function settle(
 
 describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:lead-tool-list", () => {
-    it("lists only the steering tools on a member's Turn and on a child's result Turn", async () => {
+    it("lists a root's tools on a member's Turn and on a child's result Turn", async () => {
       const { fixture } = await leadWithWorker(engine, "LEAD-CHILD-DONE");
       await settle(fixture);
 
       const prompts = fixture.model.agentPrompts();
-      expect(toolNames(promptWith(prompts, MEMBER_TEXT))).toEqual(
-        LEAD_TOOL_NAMES,
+      const member = toolNames(promptWith(prompts, MEMBER_TEXT));
+      expect(member).toEqual(
+        expect.arrayContaining([
+          "startAgent",
+          "searchTools",
+          "executeTool",
+          "bash",
+          "loadSkill",
+        ]),
       );
-      expect(toolNames(promptWith(prompts, "LEAD-CHILD-DONE"))).toEqual(
-        LEAD_TOOL_NAMES,
-      );
+      expect(toolNames(promptWith(prompts, "LEAD-CHILD-DONE"))).toEqual(member);
     });
   });
 
   describe("agent-teams:lead-runtime-turn-no-settings", () => {
     it("disables the settings tools on a Turn that no member sent", async () => {
-      const { fixture } = await leadWithWorker(engine, "LEAD-CHILD-DONE");
+      const { fixture } = await leadWithWorker(
+        engine,
+        "LEAD-CHILD-DONE",
+        callEach([], [...LEAD_DISABLED, ...SETTINGS]),
+        // An answer tool must be the only call of its step.
+        callEach(["reply"]),
+        callEach(["reportBlocked"]),
+      );
       await settle(fixture);
 
-      const prompts = fixture.model.agentPrompts();
-      expect(disabledTools(prompts[0]!)).toEqual([]);
-      const result = prompts.find(
-        (prompt) =>
-          messageTexts(prompt).some((text) => text.includes("<agent-result")) &&
-          prompt.tools.some(({ name }) => name === "setConfiguration"),
+      const refused = Object.assign(
+        {},
+        ...fixture.model
+          .agentPrompts()
+          .filter((prompt) => promptWith([prompt], "LEAD-CHILD-DONE"))
+          .map(disabledResults),
       );
-      expect(disabledTools(result!)).toEqual([
-        "moveConversationToSpace",
-        "updateSpace",
-        "setConfiguration",
-      ]);
+      expect(Object.keys(refused).sort()).toEqual(
+        [...LEAD_DISABLED, ...SETTINGS, "reply", "reportBlocked"].sort(),
+      );
     });
   });
 
@@ -143,7 +145,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       ].map((match) => match[1]);
       const record = (await (
         await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(childId!)}`,
+          `/api/threads/${encodeURIComponent(childId!)}`,
           {},
         )
       ).json()) as { space?: { id: string } | null };
@@ -186,7 +188,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       const ran = held.requested.then(async () => {
         working = (await space())?.treeState;
         await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(leadId)}/stop`,
+          `/api/threads/${encodeURIComponent(leadId)}/stop`,
           { method: "POST" },
         );
         held.release();

@@ -24,28 +24,28 @@ import {
 import {
   instructionActors,
   instructionProvenanceFor,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import {
   commitMessages,
   loadTurnProjection,
   type StoredProjection,
-} from "@/conversations/projection";
+} from "@/threads/projection";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
 import type { AgentTurnUsage } from "@/usage";
 import { getStateValues } from "@/chat/state/adapter";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type {
-  Conversation,
-  ConversationExecution,
-  ConversationRunMetrics,
-  ConversationStore,
-} from "@/conversations/store";
+  Thread,
+  ThreadExecution,
+  ThreadRunMetrics,
+  ThreadStore,
+} from "@/threads/store";
 import { withSpan } from "@/chat/logging";
-import { loadTurnStart } from "@/conversations/turn-lifecycle";
+import { loadTurnStart } from "@/threads/turn-lifecycle";
 import { traceContextSchema, type TraceContext } from "./state";
 import { turnWatchSchema, type TurnWatch } from "@/chat/events/watch-creator";
 import {
@@ -88,10 +88,10 @@ async function withTurnCursorMutation<T>(
  * metrics while this Turn is paused, so fall back to this Turn's metric rows.
  */
 async function executionMetricsForTurn(
-  conversationStore: ConversationStore,
-  conversation: Conversation | undefined,
+  conversationStore: ThreadStore,
+  conversation: Thread | undefined,
   turnId: string,
-): Promise<ConversationRunMetrics | undefined> {
+): Promise<ThreadRunMetrics | undefined> {
   if (!conversation) return undefined;
   if (conversation.executionMetrics?.runId === turnId) {
     return conversation.executionMetrics;
@@ -134,9 +134,9 @@ export type AgentTurnSurface = "slack" | "api" | "scheduler" | "internal";
 export type TurnPauseReason = "timeout" | "auth" | "yield" | "retry";
 export type AgentDispatchOutcome = "blocked" | "completed" | "failed";
 
-interface ConversationMessageProjection {
+interface ThreadMessageProjection {
   messages: PiMessage[];
-  provenance: ConversationMessageProvenance[];
+  provenance: ThreadMessageProvenance[];
   seqs: number[];
 }
 
@@ -180,7 +180,7 @@ export interface TurnRecord {
   lastProgressAtMs: number;
   piMessages: PiMessage[];
   /** Per-message provenance aligned one-to-one with `piMessages`. */
-  piMessageProvenance: ConversationMessageProvenance[];
+  piMessageProvenance: ThreadMessageProvenance[];
   /** Event seq of each message in `piMessages`. */
   piMessageSeqs: number[];
   /**
@@ -339,9 +339,7 @@ const storedTurnRecordSchema = z
   })
   .strip() satisfies z.ZodType<StoredTurnRecord>;
 
-function conversationExecutionFromSummary(
-  summary: TurnSummary,
-): ConversationExecution {
+function threadExecutionFromSummary(summary: TurnSummary): ThreadExecution {
   const status =
     summary.state === "completed" || summary.state === "abandoned"
       ? "idle"
@@ -407,17 +405,17 @@ async function appendTurnSummary(
 }
 
 /** Store run summary metadata in the configured conversation store. */
-async function recordConversationActivityMetadata(
+async function recordThreadActivityMetadata(
   app: Pick<AppContext, "stores">,
   args: {
     /** Live execution actor for SQL dual-write only; never stored in Redis. */
     actor?: Actor | undefined;
     /** Identity of the Turn Actor, for the Turn's metric rows. */
     actorIdentityId?: string | undefined;
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
     destination?: Destination | undefined;
     /** Confirmed destination visibility; omit when unavailable. */
-    destinationVisibility?: ConversationPrivacy | undefined;
+    destinationVisibility?: ThreadPrivacy | undefined;
     nowMs: number;
     /**
      * Structured inbound Source for SQL conversation metadata.
@@ -448,7 +446,7 @@ async function recordConversationActivityMetadata(
   if (!hasParent && !destination && !conversation) {
     return;
   }
-  // Only derive ConversationSource when routing is known. Abandon/fail no longer
+  // Only derive ThreadSource when routing is known. Abandon/fail no longer
   // carry nested destination, and SQL coalesce(excluded, existing) would otherwise
   // overwrite a durable `local` source with surface `internal`.
   // Prefer the typed session Source branch when present so web/dashboard turns
@@ -479,7 +477,7 @@ async function recordConversationActivityMetadata(
     conversationId: args.summary.conversationId,
     createdAtMs: args.summary.startedAtMs,
     destination,
-    execution: conversationExecutionFromSummary(args.summary),
+    execution: threadExecutionFromSummary(args.summary),
     lastActivityAtMs: args.summary.updatedAtMs,
     metrics: {
       durationMs: args.summary.cumulativeDurationMs,
@@ -495,7 +493,7 @@ async function recordConversationActivityMetadata(
 }
 
 /** SQL-backed conversation metrics attached when materializing a turn cursor. */
-interface ConversationRuntimeMetrics {
+interface ThreadRuntimeMetrics {
   channelName?: string | undefined;
   cumulativeDurationMs?: number | undefined;
   cumulativeUsage?: AgentTurnUsage | undefined;
@@ -509,8 +507,8 @@ function storedPromptSaved(stored: StoredTurnRecord): boolean | undefined {
 
 function materializeTurnRecord(
   stored: StoredTurnRecord,
-  piProjection: ConversationMessageProjection,
-  runtimeMetrics?: ConversationRuntimeMetrics,
+  piProjection: ThreadMessageProjection,
+  runtimeMetrics?: ThreadRuntimeMetrics,
 ): TurnRecord {
   return {
     ...definedProps({ actor: stored.actor }),
@@ -619,9 +617,7 @@ async function materializeStoredTurnRecord(
     parsed.historyVersion !== undefined &&
     parsed.historyVersion !== currentHistoryVersion;
   const piProjection = followsReplacement
-    ? projectConversationEvents(
-        await eventStore.loadCurrentHistory(conversationId),
-      )
+    ? projectThreadEvents(await eventStore.loadCurrentHistory(conversationId))
     : pinnedProjection;
 
   const conversationStore = app.stores.conversations;
@@ -731,12 +727,12 @@ async function setStoredRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor?: Actor | undefined;
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
     destination?: Destination | undefined;
     /** Confirmed destination visibility; omit when unavailable. */
-    destinationVisibility?: ConversationPrivacy | undefined;
+    destinationVisibility?: ThreadPrivacy | undefined;
     piMessages: PiMessage[];
-    piMessageProvenance: ConversationMessageProvenance[];
+    piMessageProvenance: ThreadMessageProvenance[];
     piMessageSeqs: number[];
     record: StoredTurnRecord;
     /** Channel + execution metrics written beside the Redis resume cursor. */
@@ -758,7 +754,7 @@ async function setStoredRecord(
 
   const storedRecord = storedTurnRecordSchema.parse(args.record);
   await args.fence();
-  await recordConversationActivityMetadata(app, {
+  await recordThreadActivityMetadata(app, {
     actor: args.actor,
     actorIdentityId: storedRecord.actorIdentityId,
     conversationStore: args.conversationStore,
@@ -917,10 +913,10 @@ export async function upsertTurnRecord(
     dispatchOutcome?: AgentDispatchOutcome | undefined;
     resultMessageId?: string | undefined;
     /** Confirmed destination visibility; omit when unavailable. */
-    destinationVisibility?: ConversationPrivacy | undefined;
+    destinationVisibility?: ThreadPrivacy | undefined;
     source: Source;
     lastProgressAtMs?: number;
-    conversationStore?: ConversationStore;
+    conversationStore?: ThreadStore;
     turnId: string;
     sliceId: number;
     state: TurnStatus;
@@ -929,7 +925,7 @@ export async function upsertTurnRecord(
     /** Projection from the record read before this write; see `TurnRecord`. */
     storedProjection?: StoredProjection | undefined;
     /** Provenance for trailing newly committed messages, such as steering. */
-    trailingMessageProvenance?: ConversationMessageProvenance[] | undefined;
+    trailingMessageProvenance?: ThreadMessageProvenance[] | undefined;
     actor?: Actor | undefined;
     resumeReason?: TurnPauseReason;
     errorMessage?: string | undefined;
@@ -1122,10 +1118,10 @@ type TurnSummaryWrite = {
   dispatchId?: string | undefined;
   dispatchOutcome?: AgentDispatchOutcome;
   resultMessageId?: string;
-  destinationVisibility?: ConversationPrivacy | undefined;
+  destinationVisibility?: ThreadPrivacy | undefined;
   source?: Source | undefined;
   lastProgressAtMs?: number;
-  conversationStore?: ConversationStore;
+  conversationStore?: ThreadStore;
   actor?: Actor | undefined;
   resumeReason?: TurnPauseReason;
   turnId: string;
@@ -1220,7 +1216,7 @@ async function recordTurnSummaryOwned(
       ? await resolveActorIdentityId(app, app.sql, args.actor)
       : undefined);
   await fence();
-  await recordConversationActivityMetadata(app, {
+  await recordThreadActivityMetadata(app, {
     actor: args.actor,
     actorIdentityId,
     conversationStore,

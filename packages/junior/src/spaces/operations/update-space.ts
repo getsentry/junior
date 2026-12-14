@@ -4,7 +4,7 @@ import { getDashboardSpaceLink } from "@/chat/dashboard-link";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { throwApiError } from "@/api/http";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
-import { readConversationSpace } from "../configuration";
+import { readThreadSpace } from "../configuration";
 import {
   SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
@@ -43,7 +43,6 @@ export const updateSpaceOperation = defineOperation({
     exposure: "deferred",
     source: SPACES_TOOL_SOURCE,
     approvalMode: "review",
-    executionMode: "sequential",
     description:
       "Rename the Space that this conversation is in, or change the instructions that every conversation in it follows, when the person asks for it. The person must be a member. The Space keeps its ID, so its links keep working. Returns the Space after the change.",
     viewer: async (context) => {
@@ -83,7 +82,7 @@ export const updateSpaceOperation = defineOperation({
         ),
       toInput: async (changes, context) => {
         // A move earlier in the Turn can change the Space, so read it now.
-        const space = await readConversationSpace(
+        const space = await readThreadSpace(
           context.app,
           context.conversationId,
         );

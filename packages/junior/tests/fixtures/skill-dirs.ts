@@ -12,6 +12,8 @@ export type TestSkill = {
   description: string;
   body: string;
   disableModelInvocation?: boolean;
+  /** Catalog tool names for `metadata.tools`. */
+  tools?: string[];
 };
 
 /** Write one skill into a skill root, as a deploy that adds it does. */
@@ -29,6 +31,9 @@ export async function writeTestSkill(
       `description: ${skill.description}`,
       ...(skill.disableModelInvocation
         ? ["disable-model-invocation: true"]
+        : []),
+      ...(skill.tools
+        ? ["metadata:", `  tools: ${skill.tools.join(" ")}`]
         : []),
       "---",
       "",

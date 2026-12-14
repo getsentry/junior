@@ -2,6 +2,7 @@ import JuniorKit
 import SwiftUI
 
 struct BlockView: View {
+  @Environment(\.knownObjects) private var knownObjects
   let block: MarkdownBlock
   let step: TextStep
   let color: Color
@@ -9,13 +10,16 @@ struct BlockView: View {
   var body: some View {
     switch block {
     case .paragraph(let text):
-      // A paragraph that is one bold line reads as a heading.
-      if text.hasPrefix("**"), text.hasSuffix("**"), !text.contains("\n"), text.count > 4,
+      // A link to linked work alone in its paragraph shows as the object's
+      // row (`StandaloneObject` in `markdown.tsx`).
+      if let work = knownObjects.standaloneObject(text) {
+        ObjectRow(work)
+      } else if text.hasPrefix("**"), text.hasSuffix("**"), !text.contains("\n"), text.count > 4,
         !text.dropFirst(2).dropLast(2).contains("**")
       {
         heading(String(text.dropFirst(2).dropLast(2)), level: 3)
       } else {
-        prose(text)
+        prose(knownObjects.titlingLinks(in: text))
       }
     case .heading(let level, let text):
       heading(text, level: level)

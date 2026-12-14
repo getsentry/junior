@@ -51,6 +51,13 @@ function startGatewayEmulator(): Promise<Emulator> {
       setup({ app }) {
         app.post("/v4/ai/embedding-model", async (c) => {
           const { values } = (await c.req.json()) as { values: string[] };
+          // Like the embedding providers, which reject a lone surrogate.
+          if (values.some((value) => /\p{Cs}/u.test(value))) {
+            return c.json(
+              { error: { message: "input contains an unpaired surrogate" } },
+              400,
+            );
+          }
           return c.json({
             embeddings: values.map(() => vector),
             usage: { tokens: values.length },

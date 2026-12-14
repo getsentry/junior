@@ -223,7 +223,7 @@ describe.each(ENGINES)(
 
       // Nothing holds the lead, so its helper can end first, and the lead's
       // final text is still a message. Each run covers another end order.
-      // Main can lose the helper's update between `conversation-turn.ts:789`
+      // Main can lose the helper's update between `thread-turn.ts:789`
       // and `turn-lifecycle.ts:215`.
       it.each([1, 2, 3])(
         "sends a child's final text as a message when its helper ends first (run %i)",

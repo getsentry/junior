@@ -2,6 +2,7 @@ import type {
   PluginApiRouteRequestContext,
   PluginRouteApp,
   PluginWebMessage,
+  PluginWebMessageCheck,
   PluginWebMessageResult,
 } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,7 @@ import { stubGoogleEnv } from "./fixture";
 
 const HOST = "https://junior.example.com";
 const PERSON = "person@example.com";
-const CONVERSATION_ID = "slack:C1:1700000000.000100";
+const THREAD_ID = "slack:C1:1700000000.000100";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 
 function session(email = PERSON): PluginApiRouteRequestContext {
@@ -20,12 +21,24 @@ function session(email = PERSON): PluginApiRouteRequestContext {
   };
 }
 
-/** Plugin routes with a `messages.send` that records what it gets. */
-function pickRoutes(result: PluginWebMessageResult = { status: "accepted" }) {
+/** Plugin routes with `messages` that record what they get. */
+function pickRoutes(
+  result: PluginWebMessageResult = { status: "accepted" },
+  target: PluginWebMessageCheck = {
+    status: "ok",
+    title: "Standup notes",
+    visibility: "private",
+  },
+) {
   const sent: Array<PluginWebMessage & { data: string }> = [];
+  const log = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
   const app: PluginRouteApp = googlePlugin().hooks!.apiRoutes!({
     db: {},
+    log,
     messages: {
+      async check() {
+        return target;
+      },
       async send(message: PluginWebMessage) {
         const [file] = message.files;
         sent.push({
@@ -36,17 +49,32 @@ function pickRoutes(result: PluginWebMessageResult = { status: "accepted" }) {
       },
     },
   } as never)!;
-  return { app, sent };
+  return { app, log, sent };
 }
 
-async function startPick(app: PluginRouteApp) {
-  const response = await app.fetch(
+function confirmPage(app: PluginRouteApp) {
+  return app.fetch(
     new Request(
-      `${HOST}/pick/start?conversation_id=${encodeURIComponent(CONVERSATION_ID)}`,
+      `${HOST}/pick/start?thread_id=${encodeURIComponent(THREAD_ID)}`,
     ),
     session(),
   );
-  expect(response.status).toBe(302);
+}
+
+function postStart(app: PluginRouteApp, origin = HOST) {
+  return app.fetch(
+    new Request(`${HOST}/pick/start`, {
+      body: new URLSearchParams({ thread_id: THREAD_ID }),
+      headers: { origin },
+      method: "POST",
+    }),
+    session(),
+  );
+}
+
+async function startPick(app: PluginRouteApp) {
+  const response = await postStart(app);
+  expect(response.status).toBe(303);
   return {
     cookie: response.headers.get("set-cookie")!.split(";")[0]!,
     location: new URL(response.headers.get("location")!),
@@ -126,7 +154,40 @@ describe("Google Drive pick", () => {
     );
   });
 
-  it("sends the picked file to the conversation as the person's message", async () => {
+  it("names the thread and who can open the file before the pick", async () => {
+    const { app } = pickRoutes();
+
+    const response = await confirmPage(app);
+
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("“Standup notes”");
+    expect(html).toContain("Only participants of this private thread");
+    expect(html).toContain('<form method="post">');
+  });
+
+  it("refuses before Google when the person cannot add messages", async () => {
+    const { app } = pickRoutes(undefined, {
+      error: "Only participants can add messages. Join the conversation first.",
+      status: "rejected",
+    });
+
+    const response = await confirmPage(app);
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain("Join the conversation first.");
+  });
+
+  it("starts a pick only from a post on the Junior site", async () => {
+    const { app } = pickRoutes();
+
+    const response = await postStart(app, "https://attacker.example.com");
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("sends the picked file to the thread as the person's message", async () => {
     const { app, sent } = pickRoutes();
     const { cookie, location } = await startPick(app);
     stubGoogle({
@@ -145,7 +206,7 @@ describe("Google Drive pick", () => {
     expect(await response.text()).not.toContain("picker-token");
     expect(sent).toEqual([
       expect.objectContaining({
-        conversationId: CONVERSATION_ID,
+        context: session(),
         data: "video-bytes",
         files: [
           expect.objectContaining({
@@ -154,7 +215,7 @@ describe("Google Drive pick", () => {
             filename: "Standup.mp4",
           }),
         ],
-        userEmail: PERSON,
+        threadId: THREAD_ID,
       }),
     ]);
   });
@@ -208,9 +269,68 @@ describe("Google Drive pick", () => {
 
     const response = await callback(app, cookie, "forged-state");
 
-    // A state that no pick started goes to the admin sign-in callback.
-    expect(response.status).toBe(403);
+    // A pick callback with no matching cookie shows an expired pick, not the
+    // admin setup page.
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("already finished or expired");
     expect(fetch).not.toHaveBeenCalled();
     expect(sent).toEqual([]);
+  });
+
+  it("explains a file whose owner turned off downloads", async () => {
+    const { app, sent } = pickRoutes();
+    const { cookie, location } = await startPick(app);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const href = String(url instanceof Request ? url.url : url);
+        if (href === "https://oauth2.googleapis.com/token") {
+          return Response.json({
+            access_token: "picker-token",
+            expires_in: 3599,
+          });
+        }
+        return Response.json({
+          capabilities: { canDownload: false },
+          mimeType: "video/mp4",
+          name: "Board.mp4",
+          size: "10",
+        });
+      }),
+    );
+
+    const response = await callback(
+      app,
+      cookie,
+      location.searchParams.get("state")!,
+    );
+
+    expect(await response.text()).toContain("turned off downloads");
+    expect(sent).toEqual([]);
+  });
+
+  it("shows a page and reports an unexpected failure", async () => {
+    const { app, log } = pickRoutes();
+    const { cookie, location } = await startPick(app);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("socket reset");
+      }),
+    );
+
+    const response = await callback(
+      app,
+      cookie,
+      location.searchParams.get("state")!,
+    );
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(log.error).toHaveBeenCalledWith(
+      "Google Drive pick failed",
+      {},
+      expect.any(TypeError),
+    );
   });
 });

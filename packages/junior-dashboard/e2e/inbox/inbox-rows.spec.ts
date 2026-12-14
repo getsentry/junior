@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { mockFeedPage } from "../mock-reports";
 
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
-import { SENTAUR_CONVERSATION_ID } from "../../src/mock-reporting/inbox-item-seeds";
+import { SENTAUR_THREAD_ID } from "../../src/mock-reporting/inbox-item-seeds";
 import { automationReport } from "./automation-fixture";
 import {
   automationAlert,
@@ -17,7 +17,7 @@ import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 
 // The mock Conversation whose asks include a release review and notes.
-const RELEASE_CONVERSATION_ID = "slack:CQA456:1770021600.000600";
+const RELEASE_THREAD_ID = "slack:CQA456:1770021600.000600";
 
 test.describe("new UI", () => {
   const SLOTS = ["dot", "title", "summary", "meta"];
@@ -46,7 +46,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" });
     const title = row.locator('[data-inbox-slot="title"]');
@@ -76,7 +76,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" });
     // Each pull request ask says its kind in short words, then names its
@@ -145,22 +145,19 @@ test.describe("new UI", () => {
       open: [
         {
           ...license,
-          owner: { id: RELEASE_CONVERSATION_ID, kind: "conversation" },
-          rootConversationId: RELEASE_CONVERSATION_ID,
+          owner: { id: RELEASE_THREAD_ID, kind: "conversation" },
+          rootThreadId: RELEASE_THREAD_ID,
         },
       ],
     });
     // The preview holds only the first 400 chars of the message, so give
     // the row a short one with a mention and a pull request.
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
-          if (
-            row.conversationId === RELEASE_CONVERSATION_ID &&
-            row.activityPreview
-          ) {
+        for (const row of feed.threads) {
+          if (row.threadId === RELEASE_THREAD_ID && row.activityPreview) {
             row.activityPreview.text =
               "<@U123> asks for a review of https://github.com/getsentry/payments/pull/91";
           }
@@ -170,7 +167,7 @@ test.describe("new UI", () => {
     );
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const summary = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" })
       .locator('[data-inbox-slot="summary"]');
@@ -262,10 +259,10 @@ test.describe("new UI", () => {
   }) => {
     const long = `Package release and self-update${", with every step it took to ship".repeat(8)}`;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
+        for (const row of feed.threads) {
           if (row.displayTitle === "Package release and self-update")
             row.displayTitle = long;
         }
@@ -294,10 +291,10 @@ test.describe("new UI", () => {
     let grown = false;
     let baseline = false;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
+        for (const row of feed.threads) {
           if (grown && row.displayTitle === CHECKOUT) row.displayTitle = long;
         }
         await route.fulfill({ json: feed });
@@ -309,8 +306,8 @@ test.describe("new UI", () => {
       const moved = grown;
       await route.fulfill({
         json: {
-          conversationDetails: {},
-          conversations: moved ? "mock title:grown" : "mock",
+          threadDetails: {},
+          threads: moved ? "mock title:grown" : "mock",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -336,12 +333,11 @@ test.describe("new UI", () => {
   }) => {
     await comfortable(page);
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
-          if (row.conversationId === SENTAUR_CONVERSATION_ID)
-            row.treeState = "needs_input";
+        for (const row of feed.threads) {
+          if (row.threadId === SENTAUR_THREAD_ID) row.treeState = "needs_input";
         }
         await route.fulfill({ json: feed });
       },
@@ -374,7 +370,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const title = "Investigate checkout latency";
     const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("listitem")
       .filter({ has: page.getByRole("link", { exact: true, name: title }) })
       // Another row's summary links to it, after it.
@@ -411,7 +407,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .locator("li[data-inbox-row]")
       .filter({ hasText: "Package release and self-update" })
       .first();
@@ -513,7 +509,7 @@ test.describe("new UI", () => {
     // every ask, shows in Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { name: "Conversations" })
+      .getByRole("region", { name: "Threads" })
       .locator("li[data-inbox-row]")
       .filter({ hasText: "Package release and self-update" })
       .first();
@@ -555,10 +551,10 @@ test.describe("new UI", () => {
       })),
     ];
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
+        for (const row of feed.threads) {
           if (row.displayTitle === "Package release and self-update")
             row.sidebarAnnotations = work;
         }

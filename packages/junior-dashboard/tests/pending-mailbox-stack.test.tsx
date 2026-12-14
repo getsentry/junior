@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { PendingMailboxStack } from "../src/client/conversations/PendingMailboxStack";
-import type { ConversationMailboxMessage } from "../src/client/conversations/conversationOutbox";
+import { PendingMailboxStack } from "../src/client/threads/PendingMailboxStack";
+import type { ThreadMailboxMessage } from "../src/client/threads/threadOutbox";
 
 function message(
-  overrides: Partial<ConversationMailboxMessage> = {},
-): ConversationMailboxMessage {
+  overrides: Partial<ThreadMailboxMessage> = {},
+): ThreadMailboxMessage {
   return {
     createdAt: new Date(1_000).toISOString(),
     delivery: "defer",

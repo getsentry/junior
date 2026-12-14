@@ -3,8 +3,8 @@
 // getsentry/junior#4554 does for main. Main still gives the next Turn every
 // held input as Turn input, with no bound: an intended difference.
 import { asc, inArray } from "drizzle-orm";
-import { addConversationNote } from "@/conversations/notes";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { addThreadNote } from "@/threads/notes";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { juniorTurnInbox } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 import type { HostEngineContext } from "./engine-context";
@@ -45,10 +45,10 @@ export async function writeHeldInputNotes(
     .from(juniorTurnInbox)
     .where(inArray(juniorTurnInbox.id, [...inputIds]))
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
-  const stores = { events: createSqlConversationEventStore(executor, state) };
+  const stores = { events: createSqlThreadEventStore(executor, state) };
   for (const row of rows) {
     // oxlint-disable-next-line no-await-in-loop -- Keep the sent order.
-    await addConversationNote(
+    await addThreadNote(
       { stores },
       {
         conversationId,

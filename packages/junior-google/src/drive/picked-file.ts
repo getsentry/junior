@@ -14,7 +14,8 @@ import {
   type GoogleSignInRequest,
 } from "../oauth";
 
-const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+/** The only scope that a pick asks for. */
+export const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE_FILES_ENDPOINT = "https://www.googleapis.com/drive/v3/files";
 const CONTENT_TYPE = /^[a-z0-9][\w.+-]*\/[a-z0-9][\w.+-]*$/;
 
@@ -39,10 +40,25 @@ const EXPORTS: Record<string, { contentType: string; extension: string }> = {
 };
 
 const fileMetadataSchema = z.object({
+  capabilities: z.object({ canDownload: z.boolean().optional() }).optional(),
   mimeType: z.string(),
   name: z.string(),
   size: z.string().optional(),
 });
+
+const driveErrorSchema = z.object({
+  error: z.object({
+    errors: z.array(z.object({ reason: z.string() })).optional(),
+  }),
+});
+
+/** Read the reason of a Drive API error, such as `exportSizeLimitExceeded`. */
+async function driveErrorReason(response: Response): Promise<string> {
+  const parsed = driveErrorSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
+  return parsed.success ? (parsed.data.error.errors?.[0]?.reason ?? "") : "";
+}
 
 /** A pick that cannot become an attachment. The message is safe to show. */
 export class GooglePickError extends Error {
@@ -116,7 +132,10 @@ export async function openPickedFile(input: {
   const fileUrl = new URL(
     `${DRIVE_FILES_ENDPOINT}/${encodeURIComponent(input.fileId)}`,
   );
-  fileUrl.searchParams.set("fields", "mimeType,name,size");
+  fileUrl.searchParams.set(
+    "fields",
+    "capabilities/canDownload,mimeType,name,size",
+  );
   fileUrl.searchParams.set("supportsAllDrives", "true");
   const metadata = await driveRequest(input.accessToken, fileUrl);
   if (!metadata.ok) {
@@ -125,6 +144,16 @@ export async function openPickedFile(input: {
     );
   }
   const file = fileMetadataSchema.parse(await metadata.json());
+  if (file.capabilities?.canDownload === false) {
+    throw new GooglePickError(
+      "The owner of this file turned off downloads, so it cannot be copied.",
+    );
+  }
+  if (file.mimeType === "application/vnd.google-apps.shortcut") {
+    throw new GooglePickError(
+      "This is a shortcut. Pick the file that it points to.",
+    );
+  }
 
   if (file.mimeType.startsWith("application/vnd.google-apps.")) {
     const format = EXPORTS[file.mimeType];
@@ -137,6 +166,11 @@ export async function openPickedFile(input: {
     exportUrl.searchParams.set("mimeType", format.contentType);
     const exported = await driveRequest(input.accessToken, exportUrl);
     if (!exported.ok) {
+      if ((await driveErrorReason(exported)) === "exportSizeLimitExceeded") {
+        throw new GooglePickError(
+          "Google exports files of up to 10 MB, and this one is larger. Download it from Drive and attach it instead.",
+        );
+      }
       throw new GooglePickError(
         `Google Drive could not export the file (HTTP ${exported.status}).`,
       );

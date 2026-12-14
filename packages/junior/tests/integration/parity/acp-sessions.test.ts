@@ -117,7 +117,7 @@ describe.each(ENGINES)("ACP sessions on %s", { timeout: 60_000 }, (engine) => {
         author: { email: VIEWER },
         source: "web",
       });
-      const path = `/api/conversations/${encodeURIComponent(sessionId)}`;
+      const path = `/api/threads/${encodeURIComponent(sessionId)}`;
       const detail = async (email: string) =>
         (await (await fixture.dashboardRequest(email, path)).json()) as {
           visibility: unknown;

@@ -9,14 +9,14 @@ import type { AppContext } from "@/app/context-types";
 import { performance } from "node:perf_hooks";
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { storedMessageJson } from "@/conversations/sql/message-json";
-import { isTopLevel, turnBehavior } from "@/conversations/kind-behavior";
-import { conversationKindFromRow } from "@/conversations/sql/conversation-row";
-import type { ConversationKind } from "@/conversations/store";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
+import { storedMessageJson } from "@/threads/sql/message-json";
+import { isTopLevel, turnBehavior } from "@/threads/kind-behavior";
+import { threadKindFromRow } from "@/threads/sql/thread-row";
+import type { ThreadKind } from "@/threads/store";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
 import { logInfo, withSpan } from "@/chat/logging";
 import { isPostgresErrorCode } from "@/db/postgres-error";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
 import {
   gapSegment,
@@ -27,7 +27,7 @@ import {
 } from "./model";
 import {
   ANSWER_TOOL_ENDINGS,
-  CONVERSATION_STATE_TTL_MS,
+  THREAD_STATE_TTL_MS,
   GLOBAL_GAPS_MAX,
   GLOBAL_GAPS_TTL_MS,
   segmentGapsKey,
@@ -47,7 +47,7 @@ const BACKFILL_CLAIM_TTL_MS = 60 * MINUTE_MS;
 const BACKFILL_DONE_TTL_MS = GLOBAL_GAPS_TTL_MS;
 // Each batch is one query, and the SQL statement timeout applies to it. Small
 // batches keep each query short and let the budget check run often.
-const CONVERSATION_BATCH_SIZE = 10;
+const THREAD_BATCH_SIZE = 10;
 // Postgres `query_canceled`: the statement timeout stopped the query.
 const QUERY_CANCELED = "57014";
 // Scan time of one backfill run. The heartbeat gives no deadline. This leaves
@@ -76,9 +76,9 @@ function historySegment(userActor: boolean, endedTurns: number): string {
   });
 }
 
-interface ConversationRow {
+interface ThreadRow {
   conversationId: string;
-  kind: ConversationKind | null;
+  kind: ThreadKind | null;
   parentConversationId: string | null;
 }
 
@@ -140,39 +140,36 @@ export type ReplayedToolWait = Omit<
 // still needs its earlier Turns to get its Turn count.
 const inWindow = (windowStartMs: number) =>
   and(
-    gte(juniorConversations.lastActivityAt, new Date(windowStartMs)),
-    isNull(juniorConversations.transcriptPurgedAt),
+    gte(juniorThreads.lastActivityAt, new Date(windowStartMs)),
+    isNull(juniorThreads.transcriptPurgedAt),
   );
 
-const conversationColumns = {
-  conversationId: juniorConversations.conversationId,
-  kind: juniorConversations.kind,
-  parentConversationId: juniorConversations.parentConversationId,
+const threadColumns = {
+  conversationId: juniorThreads.conversationId,
+  kind: juniorThreads.kind,
+  parentConversationId: juniorThreads.parentConversationId,
 };
 
 // Each Conversation in the window, newest first, so a run that stops on its
 // budget has the most recent gaps.
-async function loadConversations(
+async function loadThreads(
   app: Pick<AppContext, "sql">,
   windowStartMs: number,
-): Promise<ConversationRow[]> {
+): Promise<ThreadRow[]> {
   return await app.sql
     .db()
-    .select(conversationColumns)
-    .from(juniorConversations)
+    .select(threadColumns)
+    .from(juniorThreads)
     .where(inWindow(windowStartMs))
-    .orderBy(
-      desc(juniorConversations.lastActivityAt),
-      juniorConversations.conversationId,
-    );
+    .orderBy(desc(juniorThreads.lastActivityAt), juniorThreads.conversationId);
 }
 
 // Each warmup call appends a `cache_warmup` cost event to its Conversation,
 // also a warmup that missed.
 const isWarmupEvent = and(
-  eq(juniorConversationEvents.type, "structured_event"),
-  sql`${juniorConversationEvents.payload}->>'namespace' = ${JUNIOR_NATIVE_EVENT_NAMESPACE}`,
-  sql`${juniorConversationEvents.payload}->>'name' = 'cache_warmup'`,
+  eq(juniorThreadEvents.type, "structured_event"),
+  sql`${juniorThreadEvents.payload}->>'namespace' = ${JUNIOR_NATIVE_EVENT_NAMESPACE}`,
+  sql`${juniorThreadEvents.payload}->>'name' = 'cache_warmup'`,
 );
 
 // Agent history stores each model response as an `assistant_message` and
@@ -184,7 +181,7 @@ async function loadEvents(
   app: Pick<AppContext, "sql">,
   conversationIds: string[],
 ): Promise<EventRow[]> {
-  const events = juniorConversationEvents;
+  const events = juniorThreadEvents;
   const isUserMessage = sql`${events.type} = 'user_message'`;
   const isTurnStarted = sql`${events.type} = 'turn_started'`;
   // A person's input Message stores its Slack or web Source. Parent agent
@@ -236,8 +233,8 @@ async function loadEvents(
     })
     .from(events)
     .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, events.conversationId),
+      juniorThreads,
+      eq(juniorThreads.conversationId, events.conversationId),
     )
     .where(
       and(
@@ -260,7 +257,7 @@ async function loadEvents(
           isTurnStarted,
           isWarmupEvent,
         ),
-        gte(events.createdAt, juniorConversations.createdAt),
+        gte(events.createdAt, juniorThreads.createdAt),
       ),
     )
     .orderBy(events.conversationId, events.seq);
@@ -280,7 +277,7 @@ async function loadChildAgents(
   app: Pick<AppContext, "sql">,
   conversationIds: string[],
 ): Promise<ChildAgentRow[]> {
-  const events = juniorConversationEvents;
+  const events = juniorThreadEvents;
   const rows = await app.sql
     .db()
     .select({
@@ -324,8 +321,8 @@ async function loadChildAgents(
  * are the stored assistant message `timestamp`, which Pi sets when the
  * request starts: the closest stored time to the recorder's clock.
  */
-function replayConversation(
-  conversation: { kind: ConversationKind; hasParent: boolean },
+function replayThread(
+  conversation: { kind: ThreadKind; hasParent: boolean },
   events: EventRow[],
   children: readonly ChildAgentRow[],
   nowMs: number,
@@ -455,7 +452,7 @@ function replayConversation(
     // again.
     if (
       lastCallMs !== undefined &&
-      startedAtMs - lastCallMs > CONVERSATION_STATE_TTL_MS
+      startedAtMs - lastCallMs > THREAD_STATE_TTL_MS
     ) {
       endedTurns = 0;
     }
@@ -488,7 +485,7 @@ function replayConversation(
   return { periods, toolWaits };
 }
 
-function byConversation<Row extends { conversationId: string }>(
+function byThread<Row extends { conversationId: string }>(
   rows: readonly Row[],
 ): Map<string, Row[]> {
   const grouped = new Map<string, Row[]>();
@@ -511,9 +508,9 @@ export interface HistoryScan {
 
 // Replay the Conversations batch by batch until the budget is used, and
 // return the idle periods that started in the window, oldest first.
-async function replayConversations(
+async function replayThreads(
   app: Pick<AppContext, "sql">,
-  conversations: readonly ConversationRow[],
+  conversations: readonly ThreadRow[],
   args: { windowStartMs: number; nowMs: number; budgetMs: number },
 ): Promise<HistoryScan> {
   const { windowStartMs, nowMs, budgetMs } = args;
@@ -523,12 +520,12 @@ async function replayConversations(
   let scanned = 0;
   let canceledBatches = 0;
   let budgetExceeded = false;
-  for (let i = 0; i < conversations.length; i += CONVERSATION_BATCH_SIZE) {
+  for (let i = 0; i < conversations.length; i += THREAD_BATCH_SIZE) {
     if (i > 0 && performance.now() - startedAt >= budgetMs) {
       budgetExceeded = true;
       break;
     }
-    const batch = conversations.slice(i, i + CONVERSATION_BATCH_SIZE);
+    const batch = conversations.slice(i, i + THREAD_BATCH_SIZE);
     let rows: EventRow[];
     let children: ChildAgentRow[];
     try {
@@ -545,12 +542,12 @@ async function replayConversations(
       canceledBatches += 1;
       continue;
     }
-    const events = byConversation(rows);
-    const childrenByParent = byConversation(children);
+    const events = byThread(rows);
+    const childrenByParent = byThread(children);
     for (const conversation of batch) {
-      const replayed = replayConversation(
+      const replayed = replayThread(
         {
-          kind: conversationKindFromRow(conversation),
+          kind: threadKindFromRow(conversation),
           hasParent: !isTopLevel({
             parentConversationId:
               conversation.parentConversationId ?? undefined,
@@ -591,9 +588,9 @@ export async function scanIdlePeriods(
     budgetMs: number;
   },
 ): Promise<HistoryScan> {
-  return await replayConversations(
+  return await replayThreads(
     app,
-    await loadConversations(app, args.windowStartMs),
+    await loadThreads(app, args.windowStartMs),
     args,
   );
 }

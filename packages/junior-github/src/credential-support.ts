@@ -45,6 +45,8 @@ export type GitHubGrant = PluginGrant & {
 };
 
 interface GitHubRequestParams {
+  /** REST API version. Newer endpoints, such as stacks, need a newer one. */
+  apiVersion?: string;
   body?: unknown;
   method?: string;
   /** Saved GET responses, as in `installationResponses`. */
@@ -313,7 +315,7 @@ export async function githubRequest(
         ...headers,
         Accept: "application/vnd.github+json",
         Authorization: `Bearer ${params.token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
+        "X-GitHub-Api-Version": params.apiVersion ?? "2022-11-28",
         ...(params.body ? { "Content-Type": "application/json" } : undefined),
       },
       ...(params.body ? { body: JSON.stringify(params.body) } : undefined),

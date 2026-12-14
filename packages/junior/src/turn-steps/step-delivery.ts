@@ -4,12 +4,12 @@
 // at :1375-1383).
 import { and, eq, inArray } from "drizzle-orm";
 import { logException } from "@/chat/logging";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { compat__writeOpenTurnReplies } from "@/delivery/compat__turn-ended";
-import { deliverConversation, type Delivery } from "@/delivery/deliver";
+import { deliverThread, type Delivery } from "@/delivery/deliver";
 import {
   findReplyFailure,
   REPLY_REFUSED_FAILURE_REASON,
@@ -30,12 +30,12 @@ const RETRY_DELAY_MS = 1_000;
  * Destination gets its replies in the transcript after each step.
  */
 export function deliverAfterStep(
-  app: Parameters<typeof deliverConversation>[0],
+  app: Parameters<typeof deliverThread>[0],
   engineCtx: HostEngineContext,
   args: {
     delivery: Delivery;
     botName: string;
-    compat__mainWorkQueue: ConversationWorkQueue;
+    compat__mainWorkQueue: ThreadWorkQueue;
   },
   withStepContext: WithStepContext,
 ): WithStepContext {
@@ -61,7 +61,7 @@ export function deliverAfterStep(
         return result;
       }
       try {
-        await deliverConversation(
+        await deliverThread(
           app,
           engineCtx,
           turn.conversationId,

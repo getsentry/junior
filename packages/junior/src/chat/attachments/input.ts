@@ -14,14 +14,25 @@ export const MAX_INPUT_ATTACHMENTS = 10;
 /** File facts that a browser declares before it uploads the bytes. */
 export const inputFileSchema = z
   .object({
-    filename: z.string().trim().min(1).max(255),
+    filename: z
+      .string()
+      .trim()
+      .min(1)
+      .max(255)
+      .describe("File name, such as `screenshot.png`."),
     contentType: z
       .string()
       .trim()
       .toLowerCase()
       .max(127)
-      .regex(/^[a-z0-9][\w.+-]*\/[a-z0-9][\w.+-]*$/),
-    bytes: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
+      .regex(/^[a-z0-9][\w.+-]*\/[a-z0-9][\w.+-]*$/)
+      .describe("Media type of the file, such as `image/png`."),
+    bytes: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_ATTACHMENT_BYTES)
+      .describe("Exact size of the file in bytes."),
   })
   .strict();
 

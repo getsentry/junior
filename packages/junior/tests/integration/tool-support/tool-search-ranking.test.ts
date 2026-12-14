@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   createWebSource,
@@ -24,15 +24,10 @@ const rootTurnTools = turnBehavior({
   personInput: true,
 }).tools;
 
-const CONVERSATION_ID = "local:test:tool-search-ranking";
+const THREAD_ID = "local:test:tool-search-ranking";
 
 // Each query has a tool that fits it in this catalog.
 const RANKING_CASES = [
-  [
-    "clone a GitHub repository into the sandbox",
-    "github",
-    "github_cloneRepository",
-  ],
   ["change the pull request title", "github", "github_updatePullRequest"],
   [
     "change the base branch of a pull request",
@@ -73,9 +68,6 @@ const RANKING_CASES = [
   ["list automations", "automations", "searchAutomations"],
   // Synonyms and abbreviations.
   ["fetch issue details", "github", "github_getIssue"],
-  ["view a pull request", "github", "github_getPullRequest"],
-  // The tool name has both the action and the object.
-  ["get pull request diff", "github", "github_getPullRequest"],
   ["look up a repo", "github", "github_getRepository"],
   ["modify an issue", "github", "github_updateIssue"],
   ["add an issue", "github", "github_createIssue"],
@@ -195,14 +187,14 @@ function catalogToolDefinitions(app: AppContext) {
     {
       app: app,
       turnTools: rootTurnTools,
-      conversationId: CONVERSATION_ID,
-      destination: { platform: "local", conversationId: CONVERSATION_ID },
+      conversationId: THREAD_ID,
+      destination: { platform: "local", conversationId: THREAD_ID },
       egress: {
         async fetch() {
           return new Response("ok");
         },
       },
-      source: createWebSource(CONVERSATION_ID, "public"),
+      source: createWebSource(THREAD_ID, "public"),
       workspace: {} as Parameters<typeof createTools>[2]["workspace"],
     },
     { toolState: createToolState() },

@@ -3,8 +3,8 @@ import JuniorState
 import Observation
 import SwiftUI
 
-/// One Conversation through the public API: `getConversation` for its state
-/// and a cursor to follow it, and `listConversationMessages` for history.
+/// One Conversation through the public API: `getThread` for its state
+/// and a cursor to follow it, and `listThreadMessages` for history.
 @MainActor
 @Observable
 final class ConversationModel {
@@ -13,7 +13,6 @@ final class ConversationModel {
   var messages: [MCPMessage] = []
   /// `nextCursor` for older messages, when there are any.
   var olderCursor: String?
-  var loadingEarlier = false
   var error: JuniorAPIError?
   var actionError: String?
   var sending = false
@@ -46,9 +45,10 @@ final class ConversationModel {
   /// Open: the state, and the newest page of messages.
   func open(_ app: AppModel) async {
     do {
-      async let opened = app.call("getConversation", ["conversationId": id], as: ConversationState.self)
+      async let opened = app.call(
+        "getThread", ["threadId": id, "includeReasoning": true], as: ConversationState.self)
       async let page = app.call(
-        "listConversationMessages", ["conversationId": id, "limit": 30], as: MessagePage.self)
+        "listThreadMessages", ["threadId": id, "limit": 30], as: MessagePage.self)
       let (state, newest) = try await (opened, page)
       self.state = state
       cursor = state.cursor
@@ -73,7 +73,8 @@ final class ConversationModel {
     do {
       for _ in 0..<5 {
         let next = try await app.call(
-          "getConversation", ["conversationId": id, "after": .string(after)], as: ConversationState.self)
+          "getThread", ["threadId": id, "after": .string(after), "includeReasoning": true],
+          as: ConversationState.self)
         messages = mergeMessages(messages, next.messages ?? [])
         // The conversation and its summary come with every read.
         state = next
@@ -93,20 +94,19 @@ final class ConversationModel {
     }
   }
 
-  /// "Show earlier messages".
+  /// The page of messages before the oldest one loaded.
   func loadEarlier(_ app: AppModel) async {
-    guard let before = olderCursor, !loadingEarlier else { return }
-    loadingEarlier = true
-    defer { loadingEarlier = false }
+    guard let before = olderCursor else { return }
     do {
       let page = try await app.call(
-        "listConversationMessages", ["conversationId": id, "before": .string(before), "limit": 30],
+        "listThreadMessages", ["threadId": id, "before": .string(before), "limit": 30],
         as: MessagePage.self)
       messages = mergeMessages(messages, page.messages)
       olderCursor = page.nextCursor
       rebuild()
     } catch {
-      actionError = "Could not load earlier messages."
+      // Scrolling away from the top cancels the load; that is no failure.
+      if !Task.isCancelled { actionError = "Could not load earlier messages." }
     }
   }
 
@@ -116,7 +116,7 @@ final class ConversationModel {
     struct Read: Decodable, Sendable { var lastReadSeq: Int }
     // A failed report only leaves the Conversation unread elsewhere.
     if let read = try? await app.call(
-      "markConversationRead", ["conversationId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
+      "markThreadRead", ["threadId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
     {
       reportedSeq = max(reportedSeq, read.lastReadSeq)
     }
@@ -145,19 +145,22 @@ final class ConversationModel {
   /// Junior keeps one message; it changes only after a send succeeds.
   private var draftKey = UUID().uuidString
 
-  /// `sendMessage`. `interrupt` joins the running Turn at its next safe step
-  /// instead of waiting for it. Returns false when it failed; the composer
-  /// keeps the text.
-  func send(_ message: String, interrupt: Bool, app: AppModel) async -> Bool {
+  /// `sendMessage`, after the upload of its `files`. `interrupt` joins the
+  /// running Turn at its next safe step instead of waiting for it. Returns
+  /// false when it failed; the composer keeps the text and the files.
+  func send(_ message: String, files: [AttachmentFile] = [], interrupt: Bool, app: AppModel) async -> Bool {
     sending = true
     defer { sending = false }
     do {
-      let accepted = try await app.call(
-        "sendMessage",
-        [
-          "conversationId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
-          "delivery": interrupt ? "interrupt" : "defer",
-        ], as: AcceptedMessage.self)
+      var arguments: [String: JSONValue] = [
+        "threadId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
+        "delivery": interrupt ? "interrupt" : "defer",
+      ]
+      if !files.isEmpty {
+        let ids = try await app.upload(files, conversationId: conversationId, idempotencyKey: draftKey)
+        arguments["uploadIds"] = .array(ids.map { .string($0) })
+      }
+      let accepted = try await app.call("sendMessage", arguments, as: AcceptedMessage.self)
       draftKey = UUID().uuidString
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
@@ -170,13 +173,13 @@ final class ConversationModel {
     }
   }
 
-  /// `stopConversation`: stop the running Turn and drop waiting messages.
+  /// `stopThread`: stop the running Turn and drop waiting messages.
   func stop(_ app: AppModel) async {
     struct Stopped: Decodable, Sendable { var status: String }
     stopping = true
     defer { stopping = false }
     do {
-      _ = try await app.call("stopConversation", ["conversationId": id], as: Stopped.self)
+      _ = try await app.call("stopThread", ["threadId": id], as: Stopped.self)
       await refresh(app)
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Could not stop."
@@ -187,7 +190,7 @@ final class ConversationModel {
   func cancelQueued(_ app: AppModel) async {
     struct Cancelled: Decodable, Sendable { var cancelledCount: Int }
     do {
-      _ = try await app.call("cancelQueuedMessages", ["conversationId": id], as: Cancelled.self)
+      _ = try await app.call("cancelQueuedMessages", ["threadId": id], as: Cancelled.self)
       await refresh(app)
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Could not cancel."
@@ -195,7 +198,7 @@ final class ConversationModel {
   }
 
   /// A write from the menu, then a refresh. Returns false when it failed.
-  /// The tool gets this Conversation's id as `conversationId` unless
+  /// The tool gets this Conversation's id as `threadId` unless
   /// `withConversationId` is false, for a tool that names it in its arguments.
   @discardableResult
   func write<Result: Decodable & Sendable>(
@@ -203,7 +206,7 @@ final class ConversationModel {
     withConversationId: Bool = true
   ) async -> Bool {
     do {
-      let arguments = withConversationId ? arguments.merging(["conversationId": id]) { a, _ in a } : arguments
+      let arguments = withConversationId ? arguments.merging(["threadId": id]) { a, _ in a } : arguments
       _ = try await app.call(tool, arguments, as: type)
       actionError = nil
       app.didWrite()

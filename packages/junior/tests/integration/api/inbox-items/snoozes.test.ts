@@ -14,9 +14,9 @@ import {
   juniorInboxSnoozeTriggers,
 } from "@/db/schema";
 import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../../../fixtures/conversation";
+  createThreadFixture,
+  type ThreadFixture,
+} from "../../../fixtures/thread";
 import { useGitHubEvents } from "../../../fixtures/event-automations";
 import {
   addEveryoneItem,
@@ -24,7 +24,7 @@ import {
   addNotice,
   addPullRequestItem,
   api,
-  conversation,
+  thread,
   linkGitHub,
   NOTHING_SNOOZED,
   NOW_MS,
@@ -69,7 +69,7 @@ function pullRequestEvent(
 }
 
 describe("snoozes", () => {
-  let fixture: ConversationFixture;
+  let fixture: ThreadFixture;
   const publisher = (appContext: AppContext) =>
     createEventAppPublisher(appContext, {
       conversationWork: () => ({ queue: fixture.queue }),
@@ -89,8 +89,8 @@ describe("snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture(testApp());
-    await conversation(testApp(), ROOT, "public");
+    fixture = await createThreadFixture(testApp());
+    await thread(testApp(), ROOT, "public");
   });
 
   afterEach(async () => {
@@ -220,7 +220,7 @@ describe("snoozes", () => {
       "Review globex entry": untilClosed,
     });
     // The Conversation's own list still shows both, marked for Ana only.
-    const conversationList = `/inbox-items?conversationId=${encodeURIComponent(ROOT)}`;
+    const conversationList = `/inbox-items?threadId=${encodeURIComponent(ROOT)}`;
     const marks = async (as: typeof asAna) =>
       (
         (await as.json(conversationList)) as {
@@ -286,7 +286,7 @@ describe("snoozes", () => {
   it("counts each item that one snooze on their root hides", async () => {
     const ana = await user(testApp(), "ana@example.com");
     const other = "slack:CSNOOZE:1.000002";
-    await conversation(testApp(), other, "public");
+    await thread(testApp(), other, "public");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
     // Another Conversation adds an item linked to the root: its own row.
     await addItem(testApp(), ROOT, [ana], "Review beta entry", other);
@@ -773,7 +773,7 @@ describe("snoozes", () => {
     // An item linked to two roots is in both rows. Snoozes from each row
     // at once still replace in turn.
     const other = "slack:CSNOOZE:1.000002";
-    await conversation(testApp(), other, "public");
+    await thread(testApp(), other, "public");
     await addItem(testApp(), other, [ana], "Review shared entry", other, [
       ROOT,
     ]);
@@ -792,7 +792,7 @@ describe("snoozes", () => {
 
   it("shows nothing in Snoozed once the viewer loses access to the row", async () => {
     const ana = await user(testApp(), "ana@example.com");
-    await conversation(testApp(), PRIVATE_ROOT, "private");
+    await thread(testApp(), PRIVATE_ROOT, "private");
     const itemId = await addItem(
       testApp(),
       PRIVATE_ROOT,
@@ -841,7 +841,7 @@ describe("snoozes", () => {
   it("does not let a viewer snooze a row they cannot see", async () => {
     const ana = await user(testApp(), "ana@example.com");
     const bob = await user(testApp(), "bob@example.com");
-    await conversation(testApp(), PRIVATE_ROOT, "private");
+    await thread(testApp(), PRIVATE_ROOT, "private");
     const itemId = await addItem(
       testApp(),
       PRIVATE_ROOT,

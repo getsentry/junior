@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import {
-  CONVERSATION_ID,
-  createConversationWorkSlackHarness,
+  THREAD_ID,
+  createThreadWorkSlackHarness,
   createSlackAdapterFixture,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -19,11 +19,11 @@ afterEach(async () => {
 });
 
 it("continues receipt cleanup after an adapter setup failure", async () => {
-  const harness = await createConversationWorkSlackHarness(testApp());
+  const harness = await createThreadWorkSlackHarness(testApp());
   await harness.send();
   await harness.send({ ts: "1712345.0002", threadTs: "1712345.0001" });
-  const work = await getConversationWorkState({
-    conversationId: CONVERSATION_ID,
+  const work = await getThreadWorkState({
+    conversationId: THREAD_ID,
     state: harness.state,
   });
   expect(work?.execution.pendingMessages).toHaveLength(2);

@@ -22,7 +22,7 @@ import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
 import {
-  findRootConversationId,
+  findRootThreadId,
   findTurnEventTypes,
   requesterLogContext,
 } from "./step-telemetry";
@@ -61,7 +61,7 @@ export function turnEndTelemetry(
       const first = await firstInput(deps, report.turnId);
       const [found, rootConversationId, eventTypes] = await Promise.all([
         findTurnRequester(deps, report),
-        findRootConversationId(deps.executor, report.conversationId),
+        findRootThreadId(deps.executor, report.conversationId),
         findTurnEventTypes(deps.executor, report.turnId),
       ]);
       const requester = logContextToAttributes({

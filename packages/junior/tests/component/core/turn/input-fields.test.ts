@@ -11,16 +11,12 @@ import {
   dropUnclaimedInputsWhere,
   dropWaitingInputsWhere,
 } from "@/core/turn/schedule";
-import {
-  juniorConversations,
-  juniorIdentities,
-  juniorTurnInbox,
-} from "@/db/schema";
+import { juniorThreads, juniorIdentities, juniorTurnInbox } from "@/db/schema";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { engineLogger } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
@@ -67,8 +63,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     });
     await fixture.sql
       .db()
-      .insert(juniorConversations)
-      .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+      .insert(juniorThreads)
+      .values(buildJuniorSqlThread({ conversationId: CONVERSATION_ID }));
     // The queue is the external edge; these cases read only the rows.
     vi.spyOn(testApp().queue, "send").mockResolvedValue({});
   });
@@ -155,7 +151,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
 
   // A child-agent stop drops a stopped child's updates with a where
   // (`turn-steps/child-stops.ts`). A cancel drops a person's unclaimed
-  // inputs (`conversations/compat__cancel-pending.ts`).
+  // inputs (`threads/compat__cancel-pending.ts`).
   it.each([
     ["a where", dropWaitingInputsWhere],
     ["a cancel", dropUnclaimedInputsWhere],

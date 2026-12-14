@@ -10,11 +10,11 @@ import type { AppContext } from "@/app/context-types";
 import type { ZodTypeAny } from "zod";
 import type * as z from "zod";
 import {
-  getCurrentConversationPrivacy,
-  resolveConversationPrivacy,
-  runWithConversationPrivacy,
-} from "@/chat/conversation-privacy";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
+  getCurrentThreadPrivacy,
+  resolveThreadPrivacy,
+  runWithThreadPrivacy,
+} from "@/chat/thread-privacy";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
 import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
@@ -27,7 +27,7 @@ type CallerRecordedOperation = "guardian_action_review" | "passive_reply_route";
 
 // The name of the cost event in the `junior` namespace. Conversation cost
 // and the dashboard usage breakdown read these events.
-type ConversationRecordedOperation =
+type ThreadRecordedOperation =
   | "cache_warmup"
   | "conversation_catch_up"
   | "conversation_embedding"
@@ -45,23 +45,23 @@ type ConversationRecordedOperation =
   | "web_search";
 
 /** No Conversation exists, such as an eval. The cost stays on the span. */
-type NoConversation = { owner: "none" };
+type NoThread = { owner: "none" };
 
 /**
  * The Conversation that pays for a call. The host appends one cost event to
  * it for each priced call.
  */
-export type ConversationModelCost =
+export type ThreadModelCost =
   | { conversationId: string; turnId?: string }
-  | NoConversation;
+  | NoThread;
 
 /** The operation of one core model call and where its cost goes. */
 type ModelCallAttribution =
-  | { operation: ConversationRecordedOperation; cost: ConversationModelCost }
+  | { operation: ThreadRecordedOperation; cost: ThreadModelCost }
   | {
       operation: CallerRecordedOperation;
       /** `caller`: the caller stores the returned cost on its own event. */
-      cost: { owner: "caller" } | NoConversation;
+      cost: { owner: "caller" } | NoThread;
     };
 
 // The app config gives the AI Gateway key, so callers do not pass it.
@@ -122,16 +122,16 @@ async function withCallPrivacy<T>(
   attribution: ModelCallAttribution,
   call: () => Promise<T>,
 ): Promise<T> {
-  const current = getCurrentConversationPrivacy();
+  const current = getCurrentThreadPrivacy();
   const { cost } = attribution;
   let privacy = current ?? "private";
   if ("conversationId" in cost && current !== "private") {
     const stored = await app.stores.conversations.get({
       conversationId: cost.conversationId,
     });
-    privacy = resolveConversationPrivacy({ visibility: stored?.visibility });
+    privacy = resolveThreadPrivacy({ visibility: stored?.visibility });
   }
-  return await runWithConversationPrivacy(privacy, call);
+  return await runWithThreadPrivacy(privacy, call);
 }
 
 /** Run a text completion and attribute its cost. */

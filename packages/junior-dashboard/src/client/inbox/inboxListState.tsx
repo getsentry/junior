@@ -13,16 +13,13 @@ import { useLocation } from "react-router";
 
 import {
   isCodePath,
-  isConversationOrigin,
+  isThreadOrigin,
   paneRowForPath,
-  type ConversationOrigin,
+  type ThreadOrigin,
 } from "../components/layout/paneRows";
 import { NAV_PAGES } from "../navPages";
 import { isSpacePath } from "../spaces/spaceRoutes";
-import {
-  useConversationOrigin,
-  type ConversationOpener,
-} from "./conversationOrigin";
+import { useThreadOrigin, type ThreadOpener } from "./threadOrigin";
 import {
   inboxViewOfPath,
   inboxViewPath,
@@ -49,7 +46,7 @@ type InboxListValue = {
     (update: (current: LinkedItems) => LinkedItems) => void,
   ];
   /** The Inbox view that opened the Conversation that shows, if any. */
-  origin: ConversationOrigin | undefined;
+  origin: ThreadOrigin | undefined;
   /** The Space page that opened the Conversation that shows, if any. */
   originSpacePath: string | undefined;
   /** Mark that the composer shows; true the first time this session. */
@@ -84,16 +81,16 @@ export function InboxListProvider(props: { children: ReactNode }) {
   const location = useLocation();
   // The list of the page shown last, if it was one: an Inbox view, Code, or
   // a Space page. Plugin pages are none, so the row needs no nav items.
-  const [lastList, setLastList] = useState<ConversationOpener>();
-  const opener = useConversationOrigin(location, lastList);
+  const [lastList, setLastList] = useState<ThreadOpener>();
+  const opener = useThreadOrigin(location, lastList);
   // A Space page is no row of the pane, so only Back returns to it.
   const originSpacePath =
     opener !== undefined && isSpacePath(opener) ? opener : undefined;
-  const origin = isConversationOrigin(opener) ? opener : undefined;
+  const origin = isThreadOrigin(opener) ? opener : undefined;
   const row = paneRowForPath(location, [], origin);
   const list = isSpacePath(location.pathname)
     ? location.pathname
-    : (originSpacePath ?? (isConversationOrigin(row) ? row : undefined));
+    : (originSpacePath ?? (isThreadOrigin(row) ? row : undefined));
   if (list !== lastList) setLastList(list);
   const composerShown = useRef(false);
   const showComposer = useCallback(() => {
@@ -234,7 +231,7 @@ export function useInboxReturnPath(): string {
 }
 
 /** The list that opened the Conversation that shows, if any. */
-export function useInboxConversationOrigin(): ConversationOrigin | undefined {
+export function useInboxThreadOrigin(): ThreadOrigin | undefined {
   return useInboxListContext().origin;
 }
 

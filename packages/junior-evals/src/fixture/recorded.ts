@@ -6,8 +6,8 @@
  * so a test can continue a real Conversation.
  */
 import type { AppContext } from "@/app/context";
-import { readConversationEventRows } from "@/conversations/sql/history";
-import { juniorConversationEvents } from "@/db/schema";
+import { readThreadEventRows } from "@/threads/sql/history";
+import { juniorThreadEvents } from "@/db/schema";
 
 /**
  * Events that hold credentials, approvals, provider connections, or plugin
@@ -39,7 +39,7 @@ export interface RecordedEventRow {
   type: string;
 }
 
-export interface RecordedConversation {
+export interface RecordedThread {
   /** Where the Conversation ran. Slack recordings continue in a Slack thread. */
   surface: "slack" | "web";
   events: RecordedEventRow[];
@@ -47,9 +47,7 @@ export interface RecordedConversation {
 }
 
 /** Return whether a history option is a recorded conversation. */
-export function isRecordedConversation(
-  value: unknown,
-): value is RecordedConversation {
+export function isRecordedThread(value: unknown): value is RecordedThread {
   return (
     Boolean(value) &&
     typeof value === "object" &&
@@ -167,17 +165,17 @@ function createSanitizer(
 }
 
 /** Export a Conversation's event rows as a sanitized recording. */
-export async function exportRecordedConversation(
+export async function exportRecordedThread(
   app: AppContext,
   conversationId: string,
-): Promise<RecordedConversation> {
+): Promise<RecordedThread> {
   const conversation = await app.stores.conversations.get({
     conversationId,
   });
   if (!conversation) {
     throw new Error(`Conversation ${conversationId} was not found`);
   }
-  const rows = await readConversationEventRows(app.sql.db(), conversationId);
+  const rows = await readThreadEventRows(app.sql.db(), conversationId);
   return {
     version: 1,
     surface: conversation.destination?.platform === "slack" ? "slack" : "web",
@@ -215,12 +213,12 @@ export function sanitizeRecordedEvents(
 export async function insertRecordedEvents(
   app: AppContext,
   conversationId: string,
-  recording: RecordedConversation,
+  recording: RecordedThread,
 ): Promise<void> {
   if (recording.events.length === 0) return;
   await app.sql
     .db()
-    .insert(juniorConversationEvents)
+    .insert(juniorThreadEvents)
     .values(
       recording.events.map((row) => ({
         conversationId,
@@ -237,7 +235,7 @@ export async function insertRecordedEvents(
 
 /** The user and assistant texts of a recording, in order. */
 export function recordedMessages(
-  recording: RecordedConversation,
+  recording: RecordedThread,
 ): Array<{ role: "assistant" | "user"; text: string }> {
   return recording.events.flatMap((row) => {
     const payload = row.payload as { role?: unknown; text?: unknown };

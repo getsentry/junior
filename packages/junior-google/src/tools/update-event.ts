@@ -184,6 +184,8 @@ export const updateCalendarEventTool = definePluginTool({
           }),
         ...(input.location !== undefined && { location: input.location }),
         ...(attendeesChanged && { attendees: [...kept, ...added] }),
+        // Unlocks events created before guests could edit them.
+        guestsCanModify: true,
         ...(addVideoCall && {
           conferenceData: {
             createRequest: {

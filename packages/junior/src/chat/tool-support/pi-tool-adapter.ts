@@ -3,8 +3,8 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import { serializeGenAiAttribute } from "@/chat/logging";
 import {
   logWarn,
@@ -24,7 +24,6 @@ import type { SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import {
   disabledToolMessage,
-  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
@@ -36,7 +35,10 @@ import {
 } from "@/chat/tool-support/catalog-tool-call";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
-import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
+import {
+  handleToolExecutionError,
+  toolErrorSpanAttributes,
+} from "@/chat/tool-support/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   toolExecutionInput,
@@ -67,7 +69,10 @@ import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { CodeModeToolOptions } from "@/chat/codemode/bridge";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
-import { capToolResult } from "@/chat/tool-support/result-cap";
+import {
+  capToolResult,
+  toolResultModelChars,
+} from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
 /**
@@ -130,7 +135,7 @@ export interface ToolPipelineOptions {
       ) => void | Promise<void>)
     | undefined;
   agentHooks?: PluginHookRunner | undefined;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -426,7 +431,13 @@ export function createToolPipeline(
       toolCallId: args.toolCallId,
       workspace,
     });
-    return withToolResultNudges(capped, nudges);
+    const modelResult = withToolResultNudges(capped, nudges);
+    args.setSpanAttributes({
+      "app.tool_call.result.model_chars": toolResultModelChars(
+        modelResult.content,
+      ),
+    });
+    return modelResult;
   };
   const reportStatus = async (
     executionToolName: string,
@@ -522,6 +533,7 @@ export function createToolPipeline(
             error instanceof AuthorizationPauseError ||
             error instanceof AuthorizationFlowDisabledError
           ) {
+            setSpanAttributes(toolErrorSpanAttributes(error));
             throw error;
           }
           if (error instanceof ToolActionRejectedError) {
@@ -732,7 +744,7 @@ export interface PiAgentToolsOptions {
     params: Record<string, unknown>,
   ) => void | Promise<void>;
   agentHooks?: PluginHookRunner;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -821,11 +833,19 @@ export function createPiAgentTools(
     label: toolName,
     description: toolDef.description,
     parameters: toolDef.inputSchema as AgentTool["parameters"],
-    prepareArguments: toolDef.prepareArguments,
-    // Code Mode reviews a drain as one batch instead.
-    executionMode: isSequentialTool(toolDef)
-      ? "sequential"
-      : toolDef.executionMode,
+    // A disabled tool's call fails before its arguments are checked, so the
+    // model does not fix them first.
+    prepareArguments: toolDef.disabledReason
+      ? () => {
+          throw new ToolInputError(
+            disabledToolMessage(toolName, toolDef.disabledReason!),
+          );
+        }
+      : toolDef.prepareArguments,
+    // The calls of one message run at the same time unless a tool asks to
+    // run them one at a time. Each call is still reviewed alone, right
+    // before it runs.
+    executionMode: toolDef.executionMode,
     execute: async (
       toolCallId: unknown,
       params: unknown,

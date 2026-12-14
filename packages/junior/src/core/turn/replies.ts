@@ -7,9 +7,9 @@ import { and, asc, eq, like } from "drizzle-orm";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import { agentHistoryFromRow } from "@/core/history/rows";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 // History from before the `noReply` tool ends some Turns with these markers,
 // and a model that reads it can copy one as its whole reply. Remove them when
@@ -154,17 +154,17 @@ export async function findTurnReplies(
   const events = await executor
     .db()
     .select()
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "assistant_message"),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.type, "assistant_message"),
         like(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           `${turnEventKeyPrefix(turnId)}%`,
         ),
       ),
     )
-    .orderBy(asc(juniorConversationEvents.seq));
+    .orderBy(asc(juniorThreadEvents.seq));
   return events.filter((row) => replyText(row) !== undefined);
 }

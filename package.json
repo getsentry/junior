@@ -35,6 +35,7 @@
     "core-import-closure:check": "node scripts/check.mjs core-import-closure",
     "type-assertions:check": "node scripts/check.mjs type-assertions",
     "await-in-loop:check": "node scripts/check.mjs await-in-loop",
+    "github-webhook-reads:check": "node scripts/check.mjs github-webhook-reads",
     "nav-request-budgets:check": "node scripts/check.mjs nav-request-budgets",
     "dashboard-style:check": "node scripts/check.mjs dashboard-styles",
     "dashboard-bundle-size:check": "node scripts/check.mjs dashboard-bundle-size",

@@ -11,7 +11,6 @@ export const writeFileToolDefinition = zodToolDefinition({
   },
   description:
     "Write UTF-8 content to a file in the sandbox workspace. Use for intentional file creation or deliberate full-file replacement after validation; use editFile instead for targeted changes to existing files. Do not use for exploratory analysis-only turns.",
-  executionMode: "sequential",
   inputSchema: z.object({
     path: z.string().min(1).describe("Path to write in the sandbox workspace."),
     content: z.string().describe("UTF-8 file content to write."),

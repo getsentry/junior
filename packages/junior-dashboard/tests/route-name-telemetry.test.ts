@@ -99,15 +99,15 @@ describe("HTTP route names on request spans", () => {
 
   it.each([
     [
-      "/api/conversations/c%3A1/queued-messages",
-      "/api/conversations/:conversationId/queued-messages",
+      "/api/threads/c%3A1/queued-messages",
+      "/api/threads/:threadId/queued-messages",
       undefined,
     ],
     ["/api/plugins/notes/memories", "/api/plugins/notes/*", undefined],
     // The page reads its Conversation detail through the API routes.
     [
       "/conversations/internal%3Aquestion-qa",
-      "/conversations/:conversationId",
+      "/conversations/:threadId",
       undefined,
     ],
     [

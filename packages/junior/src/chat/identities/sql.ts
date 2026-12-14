@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { recordStartedConversationParticipants } from "@/conversations/sql/participants";
+import { recordStartedThreadParticipants } from "@/threads/sql/participants";
 import {
   clearCachedIdentityUser,
   clearCachedLinkedHandles,
@@ -252,7 +252,7 @@ async function upsertIdentityRecord(
   if (!existing?.userId && row.userId && identity.kind === "user") {
     await Promise.all([
       clearCachedIdentityUser(app, row.id),
-      recordStartedConversationParticipants(executor, {
+      recordStartedThreadParticipants(executor, {
         identityId: row.id,
         userId: row.userId,
       }),

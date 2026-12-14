@@ -9,7 +9,7 @@ import * as z from "zod";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import { mswServer } from "../../msw/server";
@@ -80,7 +80,7 @@ const slowPlugin = defineJuniorPlugin({
   },
 });
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);

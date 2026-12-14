@@ -8,12 +8,12 @@ import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
 import { eq } from "drizzle-orm";
 import {
-  getCurrentConversationPrivacy,
-  resolveConversationPrivacy,
-  runWithConversationPrivacy,
+  getCurrentThreadPrivacy,
+  resolveThreadPrivacy,
+  runWithThreadPrivacy,
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
-} from "@/chat/conversation-privacy";
+} from "@/chat/thread-privacy";
 import {
   logException,
   logWarn,
@@ -30,6 +30,7 @@ import {
   isExpectedToolFailure,
   toolErrorSpanAttributes,
 } from "@/chat/tool-support/tool-error-handler";
+import { toolResultModelChars } from "@/chat/tool-support/result-cap";
 import type { EngineContext } from "@/core/engine-context";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";
@@ -41,9 +42,9 @@ import type {
 import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
-import { resolveRootVisibility } from "@/conversations/sql/privacy";
-import { isTopLevel } from "@/conversations/kind-behavior";
-import { juniorConversations, juniorTurnInbox } from "@/db/schema";
+import { resolveRootVisibility } from "@/threads/sql/privacy";
+import { isTopLevel } from "@/threads/kind-behavior";
+import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { inputSource } from "./input-source";
@@ -93,7 +94,7 @@ export async function recordWakeOutcome(
  * Wraps a queue handler so that core's logs outside a step carry the
  * Conversation and the engine, as main's do.
  */
-export function inConversationLogContext<
+export function inThreadLogContext<
   M extends { conversationId: string },
   A extends unknown[],
 >(
@@ -141,20 +142,20 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
 
 /**
  * Main's `app.conversation.root_id`: the Conversation's tree root, itself
- * for a top-level Conversation with no row (chat/app/conversation-work.ts).
+ * for a top-level Conversation with no row (chat/app/thread-work.ts).
  */
-export async function findRootConversationId(
+export async function findRootThreadId(
   executor: EngineContext["executor"],
   conversationId: string,
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
     .select({
-      rootConversationId: juniorConversations.rootConversationId,
-      parentConversationId: juniorConversations.parentConversationId,
+      rootConversationId: juniorThreads.rootConversationId,
+      parentConversationId: juniorThreads.parentConversationId,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
   return (
     row?.rootConversationId ??
     (!row ||
@@ -198,7 +199,7 @@ export function stepTelemetry(
       // the step's own lookup too, which core retries and then fails.
       const [found, root, visibility, eventTypes] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
-        findRootConversationId(deps.executor, turn.conversationId).catch(
+        findRootThreadId(deps.executor, turn.conversationId).catch(
           () => undefined,
         ),
         resolveRootVisibility(deps.executor, turn.conversationId).then(
@@ -210,11 +211,11 @@ export function stepTelemetry(
       // The step saves a Slack Conversation's visibility once it reads its
       // inputs, so its first step reads the channel's from the requester,
       // as main has it before its run.
-      const privacy = resolveConversationPrivacy({
+      const privacy = resolveThreadPrivacy({
         visibility:
           visibility ?? found?.requester.payload.slackChannel?.visibility,
       });
-      return runWithConversationPrivacy(privacy, () =>
+      return runWithThreadPrivacy(privacy, () =>
         withSpan(
           `invoke_agent ${bot.name}`,
           "gen_ai.invoke_agent",
@@ -382,7 +383,8 @@ export function reportStepFailure(
 
 /**
  * Adds main's payload attributes to each tool call's `gen_ai.execute_tool`
- * span: the arguments, and the result of a tool that returned.
+ * span: the arguments, and the result of a tool that returned, with the
+ * size of the text that the model reads.
  */
 export function withToolPayloadAttributes(
   hooks: ToolExecutionHooks | undefined,
@@ -398,10 +400,15 @@ export function withToolPayloadAttributes(
           ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
           // As main: an executed tool's details, or its content without them.
           ...(returned
-            ? payloadAttributes(
-                "gen_ai.tool.call.result",
-                result.details ?? { content: result.content },
-              )
+            ? {
+                ...payloadAttributes(
+                  "gen_ai.tool.call.result",
+                  result.details ?? { content: result.content },
+                ),
+                "app.tool_call.result.model_chars": toolResultModelChars(
+                  end.result.content,
+                ),
+              }
             : undefined),
         },
       };
@@ -418,7 +425,7 @@ function payloadAttributes(
   prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
   payload: unknown,
 ): SpanAttributes {
-  const privacy = getCurrentConversationPrivacy() ?? "private";
+  const privacy = getCurrentThreadPrivacy() ?? "private";
   return {
     [prefix]: serializeGenAiAttribute(
       privacy === "public" ? payload : toGenAiPayloadMetadata(payload),

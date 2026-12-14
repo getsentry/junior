@@ -7,8 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { conversationPath } from "../conversations/conversationRoutes";
-import { ObjectCard } from "../conversations/ObjectCard";
+import { threadPath } from "../threads/threadRoutes";
+import { ObjectCard } from "../threads/ObjectCard";
 import { peoplePath } from "../format";
 import { fetchDashboardJson } from "../http";
 import { ListedChangeSize } from "./ChangeSize";
@@ -125,17 +125,14 @@ function PersonActivity(props: { activity: PersonCardReport["activity"] }) {
           "No recent activity"
         )}
       </p>
-      {activity.recentConversations.length > 0 && (
+      {activity.recentThreads.length > 0 && (
         <ul className="m-0 grid list-none gap-1 p-0">
-          {activity.recentConversations.map((item) => (
+          {activity.recentThreads.map((item) => (
             <li
-              key={item.conversationId}
+              key={item.threadId}
               className="flex min-w-0 items-baseline gap-2"
             >
-              <Link
-                className={ROW_LINK_CLASS}
-                to={conversationPath(item.conversationId)}
-              >
+              <Link className={ROW_LINK_CLASS} to={threadPath(item.threadId)}>
                 {item.title}
               </Link>
               <time

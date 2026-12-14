@@ -48,8 +48,8 @@ export async function loadParentAgentFields(
     [...parentAgentFields(app)].map(async ([name, { field, plugin }]) => {
       const value = await field.load({
         ...basePluginContext(app, plugin),
-        conversationId: args.conversationId,
-        parentConversationId: args.parentConversationId,
+        threadId: args.conversationId,
+        parentThreadId: args.parentConversationId,
       });
       return [name, value] as const;
     }),

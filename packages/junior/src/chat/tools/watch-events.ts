@@ -12,12 +12,9 @@ import {
   requireValidEventTrigger,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { canReadConversation } from "@/conversations/access";
-import { watcherStartedConversation } from "@/conversations/kind-behavior";
-import {
-  AGENT_RESOURCE_TYPE,
-  starterWatchId,
-} from "@/conversations/watch-events";
+import { canReadThread } from "@/threads/access";
+import { watcherStartedThread } from "@/threads/kind-behavior";
+import { AGENT_RESOURCE_TYPE, starterWatchId } from "@/threads/watch-events";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { createWatch } from "@/chat/events/store";
 import {
@@ -138,18 +135,14 @@ async function findStarterWatch(
   conversationId: string,
 ): Promise<ResultData | undefined> {
   if (
-    !(await canReadConversation(
-      app.sql.db(),
-      watcherConversationId,
-      conversationId,
-    ))
+    !(await canReadThread(app.sql.db(), watcherConversationId, conversationId))
   ) {
     throw new ToolInputError(
       `Conversation is not accessible: ${conversationId}. Check identifier, or search Conversations to find one that you can read.`,
     );
   }
   const target = await app.stores.conversations.get({ conversationId });
-  return target && watcherStartedConversation(target, watcherConversationId)
+  return target && watcherStartedThread(target, watcherConversationId)
     ? {
         id: starterWatchId(conversationId),
         subscription_status: "active",

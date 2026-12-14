@@ -8,7 +8,7 @@ export const USER_SEARCH_MAX_LIMIT = 25;
 /** A search for Users to add to one Conversation that the viewer can read. */
 export const userSearchQuerySchema = z
   .object({
-    conversationId: z.string().min(1).max(500),
+    threadId: z.string().min(1).max(500),
     limit: z.coerce
       .number()
       .int()

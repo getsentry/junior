@@ -4,7 +4,7 @@
 // step from the stored history. Past `wait_until`, it ends `cancelled` with
 // `wait_expired`.
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { withThreadEventLock } from "@/thread-events/lock";
 import type { EngineContext } from "@/core/engine-context";
 import { publishEndedTurns } from "@/core/turn/ended";
 import {
@@ -42,7 +42,7 @@ export async function clearWait(
   }: { conversationId: string; turnId?: string; reason: string },
 ): Promise<void> {
   const resumed = await executor.transaction(() =>
-    withConversationEventLock(executor, conversationId, () =>
+    withThreadEventLock(executor, conversationId, () =>
       clearWaitReason({ executor }, { conversationId, turnId }, reason),
     ),
   );
@@ -119,7 +119,7 @@ export async function expireWaits(
     return [];
   }
   const ended = await executor.transaction(() =>
-    withConversationEventLock(executor, conversationId, () =>
+    withThreadEventLock(executor, conversationId, () =>
       endExpiredWaits({ executor }, conversationId),
     ),
   );

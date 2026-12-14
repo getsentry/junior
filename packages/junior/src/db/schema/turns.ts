@@ -12,7 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { UsageTokens } from "@/usage-schema";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 
 /**
@@ -118,7 +118,7 @@ export const juniorTurns = pgTable(
     foreignKey({
       name: "junior_turns_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorConversations.conversationId],
+      foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
     check(
       "junior_turns_state_check",

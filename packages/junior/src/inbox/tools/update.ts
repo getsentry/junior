@@ -9,7 +9,7 @@ import {
 } from "@/inbox/access";
 import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import {
-  ownerConversationId,
+  ownerThreadId,
   updateInboxItemContent,
   type InboxItem,
 } from "@/inbox/store";
@@ -19,7 +19,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   INBOX_TOOL_SOURCE,
-  conversationIdsSchema,
+  threadIdsSchema,
   itemResult,
   ownerLinks,
   readableItem,
@@ -56,7 +56,7 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
         .describe(
           "Replaces every question of an open question item, in the same form as `askUserQuestion`. Omit to keep them.",
         ),
-      conversation_ids: conversationIdsSchema
+      conversation_ids: threadIdsSchema
         .nullable()
         .optional()
         .describe(
@@ -115,7 +115,7 @@ export function createUpdateInboxItemTool(
         );
       }
       // An agent changes only the items that a Conversation owns.
-      if (!ownerConversationId(item)) {
+      if (!ownerThreadId(item)) {
         throw new ToolInputError(
           "No Conversation owns this item. It is an Automation alert, which closes when its Automation recovers. Only a person can dismiss it.",
         );

@@ -1,4 +1,4 @@
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { withThreadEventLock } from "@/thread-events/lock";
 import type { EngineContext } from "@/core/engine-context";
 import { appendTurnHistory } from "@/core/history/write";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
@@ -20,7 +20,7 @@ export async function savePrompt(
   prompt: PromptMessage[],
 ): Promise<boolean> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.conversationId, async () => {
       if (!(await holdsLease({ executor }, turn))) {
         return false;
       }

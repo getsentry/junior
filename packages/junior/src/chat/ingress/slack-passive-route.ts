@@ -9,8 +9,8 @@ import type { AppContext } from "@/app/context-types";
 import { ensureSlackMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { mapBounded } from "@/fan-out";
-import { hydrateConversationMessages } from "@/conversations/messages";
-import { recordSubscribedReplyRoute } from "@/conversations/projection";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { recordSubscribedReplyRoute } from "@/threads/projection";
 import { completeDecision } from "@/chat/core-model";
 import { cancelSubscriptions } from "@/chat/events/store";
 import { logWarn } from "@/chat/logging";
@@ -44,8 +44,8 @@ import {
   replaceTopLevelText,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { buildConversationContext } from "@/chat/slack/thread-context";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { buildThreadContext } from "@/chat/slack/thread-context";
+import { coerceThreadState } from "@/chat/state/thread";
 import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
@@ -53,7 +53,7 @@ import {
 } from "@/chat/task-execution/state";
 import {
   parseSlackMetadata,
-  type SlackConversationMessageMetadata,
+  type SlackMessageMetadata,
 } from "@/chat/task-execution/slack-metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
@@ -202,7 +202,7 @@ export function slackPassiveRouteConsumer(
 type HeldMessage = {
   inbound: InboundMessage;
   message: Message;
-  saved: SlackConversationMessageMetadata;
+  saved: SlackMessageMetadata;
   text: TurnMessageText;
 };
 
@@ -220,8 +220,8 @@ async function routeHeldMessages(
   // A reply that waits to send throws, and the consumer retries after it.
   await assertRepliesSettled(engineCtx, conversationId);
   const loadConversation = async () => {
-    const conversation = coerceThreadConversationState(undefined);
-    await hydrateConversationMessages(app, { conversation, conversationId });
+    const conversation = coerceThreadState(undefined);
+    await hydrateThreadMessages(app, { conversation, conversationId });
     return conversation;
   };
   let conversation = await loadConversation();
@@ -248,7 +248,7 @@ async function routeHeldMessages(
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       const decision = await decideBatch(app, policy, {
         batch,
-        conversationContext: buildConversationContext(conversation, {
+        conversationContext: buildThreadContext(conversation, {
           assistantName: app.config.bot.name,
           excludeMessageIds: batch.map((entry) => entry.message.id),
         }).text,
@@ -442,7 +442,7 @@ async function skipBatch(
 async function optOut(
   app: PassiveRouteApp,
   conversationId: string,
-  saved: SlackConversationMessageMetadata,
+  saved: SlackMessageMetadata,
 ): Promise<void> {
   await cancelSubscriptions(app, { conversationId });
   await app.state.unsubscribe(saved.thread.id);

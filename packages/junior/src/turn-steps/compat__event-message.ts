@@ -1,8 +1,8 @@
 // Compat: exists only so main's readers keep working; delete it once they
 // read `junior_turns`. The dashboard shows an Event input's visible message
 // as an Event row from its meta. Ingress loads this file only for Events.
-import { toStoredConversationMessage } from "@/conversations/messages";
-import { STOPPED_CONVERSATION_SKIP_REASON } from "@/conversations/held-input";
+import { toStoredThreadMessage } from "@/threads/messages";
+import { STOPPED_CONVERSATION_SKIP_REASON } from "@/threads/held-input";
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
 import { eventBatchMessageMeta } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/state";
@@ -37,13 +37,13 @@ export function compat__eventMessage(
 
 /**
  * Compat: main's meta of the skipped message that saves this Event input
- * when a stop or the limit holds it (conversations/session-stop.ts:
+ * when a stop or the limit holds it (threads/session-stop.ts:
  * saveHeldInput), as for a held batch of only this input.
  */
 export function compat__heldEventMessageMeta(
   message: InboundMessage,
 ): Record<string, unknown> | undefined {
-  return toStoredConversationMessage({
+  return toStoredThreadMessage({
     id: message.inboundMessageId,
     role: "user",
     text: message.input.text,

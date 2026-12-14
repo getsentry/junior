@@ -1,7 +1,7 @@
 import { httpHeadersToSpanAttributes } from "@sentry/node";
 import { describe, expect, it } from "vitest";
 import { JUNIOR_VERSION } from "@/version";
-import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
+import { runWithThreadPrivacy } from "@/chat/thread-privacy";
 import { createSentryOptions } from "@/instrumentation";
 
 describe("createSentryOptions", () => {
@@ -79,9 +79,7 @@ describe("createSentryOptions", () => {
       status: "ok",
       trace_id: "trace",
     };
-    runWithConversationPrivacy("private", () =>
-      options?.beforeSendSpan?.(span),
-    );
+    runWithThreadPrivacy("private", () => options?.beforeSendSpan?.(span));
     expect(span.attributes["gen_ai.input.messages"]).toBeUndefined();
     expect(span.attributes["app.conversation.payload_redacted"]).toBe(true);
   });

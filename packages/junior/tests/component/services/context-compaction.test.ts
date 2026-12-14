@@ -51,8 +51,8 @@ describe("context compaction projection reset", () => {
   });
 
   it("compares repeated commits in their durable JSON form", async () => {
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
     const conversationId = "conversation-json-normalization";
     const priorMessages = [
       user("Run the lookup.", 1),
@@ -82,16 +82,15 @@ describe("context compaction projection reset", () => {
       usage: { input: 5 },
     });
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { conversationId })).messages,
     ).toHaveLength(3);
   });
 
   it("keeps earlier user asks before the summary at Turn start", async () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
     const conversationId = "conversation-turn-start-retained";
     const alice = {
       platform: "slack",
@@ -144,7 +143,7 @@ describe("context compaction projection reset", () => {
       newMessageProvenance: { authority: "instruction", actor: alice },
     });
     const askProvenance = (
-      await loadConversationProjection(testApp(), { conversationId })
+      await loadThreadProjection(testApp(), { conversationId })
     ).provenance[4];
 
     const args: ActiveContextCompactionArgs = {
@@ -183,7 +182,7 @@ describe("context compaction projection reset", () => {
       timestamp: 1,
     });
     expect(result.piMessages!.at(-1)).toEqual(prompt);
-    const projection = await loadConversationProjection(testApp(), {
+    const projection = await loadThreadProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual(result.piMessages);
@@ -198,8 +197,8 @@ describe("context compaction projection reset", () => {
   it("counts retained runtime context in the replacement hard limit", async () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
     const conversationId = "conversation-active-pending-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
@@ -253,8 +252,7 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { conversationId })).messages,
     ).toEqual(original);
   });
 
@@ -283,11 +281,10 @@ describe("context compaction projection reset", () => {
     // that no person started got request context and a new skill. Neither
     // request context applies now.
     const sessionContext = buildTurnContextPrompt({
-      disabledTools: [{ name: "firstTurnTool", reason: "First Turn only." }],
       runtime: { conversationId },
     })!.replace(
       "\n\n</runtime-turn-context>",
-      "\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
+      "\n\n<disabled-tools>\n- `firstTurnTool`: First Turn only.\n</disabled-tools>\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
     );
     const firstSections = systemSectionsUpdate([], sections(["skill-a"]), 1)!;
     const laterSections = systemSectionsUpdate(
@@ -298,13 +295,16 @@ describe("context compaction projection reset", () => {
     const earlierRequestContext = buildTurnContextPrompt({
       askerTimezone: "America/New_York",
       includeSessionContext: false,
-      disabledTools: [
-        { name: "createAutomation", reason: "No person started it." },
-      ],
       pluginPromptContributions: [
         { pluginName: "memory", id: "userPrompt:0", text: "Earlier memory." },
       ],
-    })!;
+    })!.replace(
+      "\n\n</runtime-turn-context>",
+      "\n\n<disabled-tools>\n- `createAutomation`: No person started it.\n</disabled-tools>\n\n</runtime-turn-context>",
+    );
+    expect(sessionContext + earlierRequestContext).toMatch(
+      /firstTurnTool[\s\S]*createAutomation/,
+    );
     const earlierTurns = [
       firstSections,
       user(sessionContext, 1),
@@ -427,8 +427,8 @@ describe("context compaction projection reset", () => {
   it("blocks the next provider request when hard-limit compaction fails", async () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
     const conversationId = "conversation-active-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
@@ -463,8 +463,7 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { conversationId })).messages,
     ).toEqual(original);
   });
 });

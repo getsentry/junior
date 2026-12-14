@@ -6,7 +6,7 @@
  */
 import { http, HttpResponse } from "msw";
 import { beforeEach } from "vitest";
-import { conversationsInfoOk } from "@junior-tests/fixtures/slack/factories/api";
+import { threadsInfoOk } from "@junior-tests/fixtures/slack/factories/api";
 import { mswServer } from "@junior-tests/msw/server";
 import { mapBounded } from "@/fan-out";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -30,7 +30,7 @@ beforeEach(async () => {
           new URLSearchParams(await request.text()).get("channel") ?? "";
         const channel = CHANNELS.find((known) => known.channelId === channelId);
         return HttpResponse.json(
-          conversationsInfoOk({
+          threadsInfoOk({
             channelId,
             isMember: true,
             ...(channel

@@ -18,7 +18,7 @@ import { mapAutomationErrors } from "./errors";
 export const listAutomationRunsOperation = defineOperation({
   name: "listAutomationRuns",
   description:
-    "List the runs of an automation, newest first, with the status, error, and conversation of each run. Pass a conversationId to getConversation to read what the run did.",
+    "List the runs of an automation, newest first, with the status, error, and thread of each run. Pass a threadId to getThread to read what the run did.",
   input: z
     .object({
       ...automationIdInput,

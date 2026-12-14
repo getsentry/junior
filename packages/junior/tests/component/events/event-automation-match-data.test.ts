@@ -8,7 +8,7 @@ import {
 } from "@/automations/events/store";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
+import { SLACK_DESTINATION } from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
 

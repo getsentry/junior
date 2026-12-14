@@ -10,11 +10,11 @@ const DATABASE_TEST_ROOTS = [
   "packages/junior/tests/integration",
 ];
 const EMPTY_DATABASE_TESTS = new Set([
-  "packages/junior/tests/component/conversation-storage-sql.test.ts",
+  "packages/junior/tests/component/thread-storage-sql.test.ts",
   "packages/junior/tests/component/memory-plugin-storage.test.ts",
   "packages/junior/tests/component/scheduled-automations-sql.test.ts",
   "packages/junior/tests/integration/concurrent-index-migrations.test.ts",
-  "packages/junior/tests/integration/conversation-sql.test.ts",
+  "packages/junior/tests/integration/thread-sql.test.ts",
   "packages/junior/tests/integration/migration-info-messages.test.ts",
   "packages/junior/tests/integration/workspace-snapshot-migration.test.ts",
 ]);
@@ -74,7 +74,7 @@ const RULES = [
     message:
       "integration tests must compose agent dispatch through production conversation work",
     pattern:
-      /\b(?:createAgentDispatchConversationWorker|createAgentDispatchWorkRouter)\s*\(/g,
+      /\b(?:createAgentDispatchThreadWorker|createAgentDispatchWorkRouter)\s*\(/g,
   },
   {
     message:
@@ -124,7 +124,7 @@ const AGENT_TEST_RULES = [
       "tests in packages/junior/tests must not run the agent; move the test to an eval that uses the agent test fixture",
     pathPrefix: JUNIOR_TESTS_ROOT,
     pattern:
-      /\b(?:executeAgentRun|createAgentRunner|createModelAgentRunner(?:ForRun)?|realAgentRunner|createConversationWebHarness|createConversationWorkSlackHarness|createTestChatRuntime|createModelStream|streamReplies|streamScript|mockAnthropicStream)\b/g,
+      /\b(?:executeAgentRun|createAgentRunner|createModelAgentRunner(?:ForRun)?|realAgentRunner|createThreadWebHarness|createThreadWorkSlackHarness|createTestChatRuntime|createModelStream|streamReplies|streamScript|mockAnthropicStream)\b/g,
   },
   {
     id: "agent-test-imports",
@@ -165,7 +165,7 @@ const AGENT_TEST_RULES = [
     message:
       "only the agent test fixture may compose the conversation worker or Slack runtime",
     pattern:
-      /\b(?:processConversationQueueMessage|createSlackRuntime|createConversationWork)\(/g,
+      /\b(?:processThreadQueueMessage|createSlackRuntime|createThreadWork)\(/g,
   },
 ];
 
@@ -313,9 +313,9 @@ export const SOURCE_RULES = [
   {
     id: "kind-behavior",
     message:
-      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in conversations/kind-behavior.ts; read turnBehavior instead",
+      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in threads/kind-behavior.ts; read turnBehavior instead",
     pathPrefix: "packages/junior/src/",
-    exclude: ["packages/junior/src/conversations/kind-behavior.ts"],
+    exclude: ["packages/junior/src/threads/kind-behavior.ts"],
     count: countKindBranches,
   },
 ];

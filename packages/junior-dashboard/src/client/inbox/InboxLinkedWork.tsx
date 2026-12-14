@@ -2,8 +2,8 @@ import type { OwnedObjectAnnotation } from "@sentry/junior/api/schema";
 import { objectPresentation } from "@sentry/junior-plugin-api";
 import { useEffect, useState } from "react";
 import { ObjectIcon, objectToneClass } from "../components/ObjectIcon";
-import { FittingIcons } from "../conversations/ConversationMeta";
-import { linkStatusLabel } from "../conversations/ConversationLinkedWork";
+import { FittingIcons } from "../threads/ThreadMeta";
+import { linkStatusLabel } from "../threads/ThreadLinkedWork";
 import {
   MessageObjectsProvider,
   useResolvedObject,
@@ -14,10 +14,10 @@ import {
   TooltipTrigger,
 } from "../components/ui/tooltip";
 import { cn } from "../styles";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 
-type Annotation = NonNullable<Conversation["sidebarAnnotations"]>[number];
+type Annotation = NonNullable<Thread["sidebarAnnotations"]>[number];
 type CardAnnotation = Annotation & {
   objectType: NonNullable<Annotation["objectType"]>;
   title: string;

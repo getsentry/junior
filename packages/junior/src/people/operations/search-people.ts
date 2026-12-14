@@ -1,7 +1,4 @@
-import {
-  readableSlackTeamId,
-  readConversationAccessFromSql,
-} from "@/conversations/access";
+import { readableSlackTeamId, readThreadAccessFromSql } from "@/threads/access";
 import { defineOperation, readAnnotations } from "@/api/operation";
 import {
   peopleSearchQuerySchema,
@@ -19,13 +16,13 @@ export const searchPeopleOperation = defineOperation({
   input: peopleSearchQuerySchema,
   output: peopleSearchReportSchema,
   annotations: readAnnotations,
-  run: async (viewer, { conversationId, q }, { app }) => {
+  run: async (viewer, { threadId: conversationId, q }, { app }) => {
     const db = app.sql.db();
     const slackTeamId = conversationId
       ? readableSlackTeamId(
-          (
-            await readConversationAccessFromSql(db, [conversationId], viewer)
-          ).get(conversationId),
+          (await readThreadAccessFromSql(db, [conversationId], viewer)).get(
+            conversationId,
+          ),
         )
       : undefined;
     return { people: await readPeopleSearchFromSql(db, q, slackTeamId) };

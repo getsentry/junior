@@ -1,13 +1,13 @@
 import type {
-  ConversationTodo,
-  ConversationTodosReport,
+  ThreadTodo,
+  ThreadTodosReport,
   SearchTodo,
 } from "@sentry/junior/api/schema";
 import {
-  ACTIVE_CONVERSATION_ID,
-  DASHBOARD_QA_CONVERSATION_ID,
+  ACTIVE_THREAD_ID,
+  DASHBOARD_QA_ROOT_THREAD_ID,
   DASHBOARD_QA_PLAN_ID,
-  readMockConversationDetail,
+  readMockThreadDetail,
 } from "./fixtures";
 
 const MINUTE_MS = 60_000;
@@ -17,7 +17,7 @@ function iso(offsetMs: number): string {
 }
 
 /** Process-local status changes, so mock QA can close and reopen To-dos. */
-const mockTodoStatuses = new Map<string, ConversationTodo["status"]>();
+const mockTodoStatuses = new Map<string, ThreadTodo["status"]>();
 
 /** Clear mock To-do changes so tests sharing a worker do not leak state. */
 export function resetMockTodos(): void {
@@ -26,8 +26,8 @@ export function resetMockTodos(): void {
 
 // The dashboard QA Conversation has one To-do of each shape: its own agent, a
 // child agent, a person, a private To-do, and each status.
-const MOCK_TODOS: Record<string, () => ConversationTodo[]> = {
-  [ACTIVE_CONVERSATION_ID]: () => [
+const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
+  [ACTIVE_THREAD_ID]: () => [
     {
       id: 11,
       title: "Find the slow checkout span",
@@ -42,7 +42,7 @@ const MOCK_TODOS: Record<string, () => ConversationTodo[]> = {
       status: "in_progress",
       assignee: {
         kind: "agent",
-        conversationId: "junior:local:checkout-latency:latency-sleuth",
+        threadId: "junior:local:checkout-latency:latency-sleuth",
         name: "latency-sleuth",
       },
       updatedAt: iso(-5 * MINUTE_MS),
@@ -64,7 +64,7 @@ const MOCK_TODOS: Record<string, () => ConversationTodo[]> = {
       updatedAt: iso(-9 * MINUTE_MS),
     },
   ],
-  [DASHBOARD_QA_CONVERSATION_ID]: () => [
+  [DASHBOARD_QA_ROOT_THREAD_ID]: () => [
     {
       id: 41,
       title: "Fix the failing dashboard checks",
@@ -79,7 +79,7 @@ const MOCK_TODOS: Record<string, () => ConversationTodo[]> = {
       status: "in_progress",
       assignee: {
         kind: "agent",
-        conversationId: DASHBOARD_QA_PLAN_ID,
+        threadId: DASHBOARD_QA_PLAN_ID,
         name: "planner",
       },
       updatedAt: iso(-20 * MINUTE_MS),
@@ -118,17 +118,16 @@ const MOCK_TODOS: Record<string, () => ConversationTodo[]> = {
 };
 
 /** Return the To-dos of one mock Conversation. */
-export function readMockConversationTodos(
-  conversationId: string,
-): ConversationTodosReport | undefined {
-  if (!readMockConversationDetail(conversationId)) return undefined;
-  const todos = MOCK_TODOS[conversationId]?.() ?? [];
+export function readMockThreadTodos(
+  threadId: string,
+): ThreadTodosReport | undefined {
+  if (!readMockThreadDetail(threadId)) return undefined;
+  const todos = MOCK_TODOS[threadId]?.() ?? [];
   return {
-    conversationId,
+    threadId,
     todos: todos.map((todo) => ({
       ...todo,
-      status:
-        mockTodoStatuses.get(`${conversationId}:${todo.id}`) ?? todo.status,
+      status: mockTodoStatuses.get(`${threadId}:${todo.id}`) ?? todo.status,
     })),
   };
 }
@@ -138,19 +137,19 @@ export function readMockConversationTodos(
  * viewer sees, so never a redacted one.
  */
 export function readMockSearchTodos(): SearchTodo[] {
-  return Object.keys(MOCK_TODOS).flatMap((conversationId) =>
-    (readMockConversationTodos(conversationId)?.todos ?? []).flatMap(
+  return Object.keys(MOCK_TODOS).flatMap((threadId) =>
+    (readMockThreadTodos(threadId)?.todos ?? []).flatMap(
       ({ id, status, title }) =>
-        title === undefined ? [] : [{ conversationId, id, status, title }],
+        title === undefined ? [] : [{ threadId, id, status, title }],
     ),
   );
 }
 
 /** Set the status of one mock To-do, as an Inbox action does. */
 export function setMockTodoStatus(
-  conversationId: string,
+  threadId: string,
   todoId: number,
-  status: ConversationTodo["status"],
+  status: ThreadTodo["status"],
 ): void {
-  mockTodoStatuses.set(`${conversationId}:${todoId}`, status);
+  mockTodoStatuses.set(`${threadId}:${todoId}`, status);
 }

@@ -1,18 +1,18 @@
 import { Pin, PinOff } from "lucide-react";
 
 import { Button } from "../components/ui/button";
-import { useConversationActionToasts } from "../conversations/conversationActionToasts";
-import { usePinConversation } from "../conversations/usePinConversation";
-import type { Conversation } from "../types";
+import { useThreadActionToasts } from "../threads/threadActionToasts";
+import { usePinThread } from "../threads/usePinThread";
+import type { Thread } from "../types";
 import { ButtonLabel, LOOK_CLASSES, type ButtonLook } from "./RowDismissButton";
 
 /** Pin the Conversation from the open row. There is one pin: its own. */
 export function ExpandedPin(props: {
-  conversation: Conversation;
+  conversation: Thread;
   look?: ButtonLook | undefined;
 }) {
-  const { clearActionError, showActionError } = useConversationActionToasts();
-  const pin = usePinConversation(props.conversation.id, {
+  const { clearActionError, showActionError } = useThreadActionToasts();
+  const pin = usePinThread(props.conversation.id, {
     onError: (pinning) =>
       showActionError(
         props.conversation,

@@ -1,0 +1,247 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5afef19c-faf4-4916-9eec-7e05b526e589",
+  "prevIds": ["5a4145c0-ad23-4ebe-90a9-355706e5b3cb"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "junior_artifact_previews"],
+      "writes": [
+        "s|tbl|public.junior_artifact_previews",
+        "n|tbl|public.junior_artifact_previews",
+        "e|tbl|public.junior_artifact_previews",
+        "n|rel|public.junior_artifact_previews",
+        "n|type|public.junior_artifact_previews",
+        "n|rel|public.junior_artifact_previews_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_artifact_previews",
+        "junior_artifact_previews_conversation_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_artifact_previews_conversation_id_idx",
+        "n|idx|public.junior_artifact_previews_conversation_id_idx",
+        "e|idx|public.junior_artifact_previews_conversation_id_idx",
+        "n|rel|public.junior_artifact_previews_conversation_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_artifact_previews",
+        "n|sch|public",
+        "n|col|public.junior_artifact_previews.conversation_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_artifact_previews"],
+      "writes": [
+        "s|fk|public.junior_artifact_previews.junior_artifact_previews_slug_fk",
+        "n|fk|public.junior_artifact_previews.junior_artifact_previews_slug_fk",
+        "e|fk|public.junior_artifact_previews.junior_artifact_previews_slug_fk",
+        "n|con|public.junior_artifact_previews.junior_artifact_previews_slug_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_artifact_previews",
+        "n|sch|public",
+        "n|tbl|public.junior_artifacts",
+        "n|sch|public",
+        "n|col|public.junior_artifact_previews.slug",
+        "n|col|public.junior_artifacts.slug",
+        "e|uniqueness|public.junior_artifacts.slug"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_artifact_previews"],
+      "writes": [
+        "s|fk|public.junior_artifact_previews.junior_artifact_previews_conversation_id_fk",
+        "n|fk|public.junior_artifact_previews.junior_artifact_previews_conversation_id_fk",
+        "e|fk|public.junior_artifact_previews.junior_artifact_previews_conversation_id_fk",
+        "n|con|public.junior_artifact_previews.junior_artifact_previews_conversation_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_artifact_previews",
+        "n|sch|public",
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_artifact_previews.conversation_id",
+        "n|col|public.junior_conversations.conversation_id",
+        "e|uniqueness|public.junior_conversations.conversation_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_artifact_previews",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "conversation_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "sandbox_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "upstream_url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "junior_artifact_previews_conversation_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "junior_artifact_previews_slug_fk",
+        "nameExplicit": true,
+        "columns": ["slug"],
+        "schemaTo": "public",
+        "tableTo": "junior_artifacts",
+        "columnsTo": ["slug"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "junior_artifact_previews_conversation_id_fk",
+        "nameExplicit": true,
+        "columns": ["conversation_id"],
+        "schemaTo": "public",
+        "tableTo": "junior_conversations",
+        "columnsTo": ["conversation_id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "junior_artifact_previews_pkey",
+        "columns": ["slug"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_previews",
+        "name": "junior_artifact_previews_upstream_url_check",
+        "value": "\"upstream_url\" ~ '^https://'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

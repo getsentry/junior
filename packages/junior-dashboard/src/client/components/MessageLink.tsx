@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { Link, useHref } from "react-router";
 
-import { CONVERSATION_PATH } from "../conversations/conversationRoutes";
+import { THREAD_PATH } from "../threads/threadRoutes";
 import { OutboundLink } from "./OutboundLink";
 
 /**
@@ -51,6 +51,6 @@ function dashboardRoute(href: string, basename: string): string | undefined {
   const base = basename.replace(/\/$/, "");
   if (base && !url.pathname.startsWith(`${base}/`)) return undefined;
   const path = url.pathname.slice(base.length);
-  if (!CONVERSATION_PATH.test(path)) return undefined;
+  if (!THREAD_PATH.test(path)) return undefined;
   return `${path}${url.search}${url.hash}`;
 }

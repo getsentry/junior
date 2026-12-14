@@ -1,17 +1,17 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, like, lte, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { readConversationAccessFromSql } from "@/conversations/access";
+import { readThreadAccessFromSql } from "@/threads/access";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorInboxItemConversations,
+  juniorInboxItemThreads,
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
 import { inboxItemVisibleTo, type InboxItemReader } from "./access";
 import { joinInboxItemOwner } from "./owner";
 import { inboxItemTitle, itemQuestion } from "./question-content";
-import { ownerConversationId, type InboxItem } from "./store";
+import { ownerThreadId, type InboxItem } from "./store";
 import {
   inboxItemHeadline,
   readInboxItemHeads,
@@ -33,7 +33,7 @@ export interface RelatedReviewWork {
    * The item's linked Conversations other than the one that added it, that
    * the viewer can see.
    */
-  conversationIds: string[];
+  threadIds: string[];
   /** Other open items that the reader can see, newest first. */
   items: Array<{ id: string; title: string }>;
 }
@@ -57,7 +57,7 @@ function candidate<T extends Candidate>(
 
 /** The linked Conversations of an item that point to other work. */
 function linkedWork(item: InboxItem): string[] {
-  return item.conversationIds.filter((id) => id !== ownerConversationId(item));
+  return item.conversationIds.filter((id) => id !== ownerThreadId(item));
 }
 
 function openVisible(reader: InboxItemReader): SQL {
@@ -129,22 +129,22 @@ export async function readRelatedReviewWork(
     db
       .select({
         ...candidateColumns,
-        conversationId: juniorInboxItemConversations.conversationId,
-        rank: newestInGroup(juniorInboxItemConversations.conversationId).as(
+        conversationId: juniorInboxItemThreads.conversationId,
+        rank: newestInGroup(juniorInboxItemThreads.conversationId).as(
           "link_rank",
         ),
       })
-      .from(juniorInboxItemConversations)
+      .from(juniorInboxItemThreads)
       .innerJoin(
         juniorInboxItems,
-        eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
+        eq(juniorInboxItems.id, juniorInboxItemThreads.itemId),
       )
       .leftJoin(juniorQuestions, itemQuestion)
       .$dynamic(),
   )
     .where(
       and(
-        inArray(juniorInboxItemConversations.conversationId, linkIds),
+        inArray(juniorInboxItemThreads.conversationId, linkIds),
         openVisible(reader),
       ),
     )
@@ -172,7 +172,7 @@ export async function readRelatedReviewWork(
           .from(linkRanks)
           .where(lte(linkRanks.rank, RELATED_CANDIDATE_LIMIT))
       : [],
-    readConversationAccessFromSql(db, linkIds, viewer),
+    readThreadAccessFromSql(db, linkIds, viewer),
   ]);
   // The headlines are read by id after the ranks. Joined into the ranked
   // reads, `junior_inbox_item_heads` builds the row of every item first.
@@ -196,7 +196,7 @@ export async function readRelatedReviewWork(
     }
     matches.delete(item.id);
     related.set(item.id, {
-      conversationIds: linkedWork(item).filter(
+      threadIds: linkedWork(item).filter(
         (id) => access.get(id)?.canViewPrivateContent === true,
       ),
       items: [...matches.values()]

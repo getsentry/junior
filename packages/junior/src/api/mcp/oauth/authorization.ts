@@ -8,10 +8,19 @@
  */
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
-import { redirectUriMatches, resolveMcpClient } from "./client-metadata";
+import {
+  JUNIOR_IOS_CLIENT,
+  redirectUriMatches,
+  resolveMcpClient,
+} from "./client-metadata";
 import type { McpUrls } from "./metadata";
 import { renderMcpPage } from "./page";
-import { MCP_ALL_SCOPES, mcpScopeValueSchema, parseMcpScopes } from "./scopes";
+import {
+  API_SCOPE,
+  grantScopeValueSchema,
+  MCP_ALL_SCOPES,
+  parseMcpScopes,
+} from "./scopes";
 import { mcpStateKey, readRecord, sha256Hex, type McpState } from "./state";
 
 const AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
@@ -28,7 +37,7 @@ const mcpAuthorizationSchema = z
     expiresAtMs: z.number().int().positive(),
     redirectUri: z.string().min(1),
     resource: z.string().min(1),
-    scope: mcpScopeValueSchema,
+    scope: grantScopeValueSchema,
     state: z.string().max(STATE_MAX_LENGTH).optional(),
   })
   .strict();
@@ -218,13 +227,25 @@ export async function handleMcpAuthorize(args: {
   if (oauthState !== undefined && oauthState.length > STATE_MAX_LENGTH) {
     return fail("invalid_request", "The state parameter is too long.");
   }
-  // A request without a scope asks for every scope. Consent lists them.
-  const requestedScope = params.get("scope")?.trim() || MCP_ALL_SCOPES;
-  const scopes = parseMcpScopes(requestedScope);
-  if (!scopes) {
-    return fail("invalid_scope", `Use only these scopes: ${MCP_ALL_SCOPES}.`);
-  }
-  if (params.get("resource") !== args.urls.resource) {
+  const resource = params.get("resource");
+  const requestedScope = params.get("scope")?.trim();
+  let scope: string;
+  if (
+    resource === args.urls.apiResource &&
+    client.clientId === JUNIOR_IOS_CLIENT.clientId
+  ) {
+    if (requestedScope && requestedScope !== API_SCOPE) {
+      return fail("invalid_scope", `Use the scope ${API_SCOPE}.`);
+    }
+    scope = API_SCOPE;
+  } else if (resource === args.urls.resource) {
+    // A request without a scope asks for every scope. Consent lists them.
+    const scopes = parseMcpScopes(requestedScope || MCP_ALL_SCOPES);
+    if (!scopes) {
+      return fail("invalid_scope", `Use only these scopes: ${MCP_ALL_SCOPES}.`);
+    }
+    scope = scopes.join(" ");
+  } else {
     return fail(
       "invalid_target",
       `The resource must be ${args.urls.resource}.`,
@@ -238,8 +259,8 @@ export async function handleMcpAuthorize(args: {
     codeChallenge,
     expiresAtMs: Date.now() + AUTHORIZATION_TTL_MS,
     redirectUri,
-    resource: args.urls.resource,
-    scope: scopes.join(" "),
+    resource,
+    scope,
     state: oauthState,
   };
   await args.state.set(

@@ -13,17 +13,17 @@ never the dashboard's `/api/*` routes.
 | `Packages/JuniorKit`    | Logic with no UI: the MCP client and OAuth, tool result models, Markdown, display rules, and the demo.        |
 | `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
 | `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorConversations`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
-| `JuniorStickers`        | The Messages sticker pack that the app embeds. It has no code.                                                 |
+| `JuniorStickers`, `JuniorShare` | The extensions that the app embeds: the Messages sticker pack, which has no code, and the share sheet's Junior. |
 | `JuniorUITests`         | Screenshots of the main screens against the mock MCP server.                                                   |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
 | `fastlane/`             | The TestFlight betas and the External Testers promotion. `TestFlight.md` tells how they and their notes work. |
 | `scripts/`              | `mock-server.mjs`, `bundle-mock-server.mjs`, `export-demo-data.mjs`, `xcbuild.sh`, `sim.sh`, `device.sh`, `generate-icons.mjs`, and the CI steps in `.github/workflows/ios*.yml`. |
 
-Each screen calls MCP tools (`searchConversations`, `getConversation`,
+Each screen calls MCP tools (`searchThreads`, `getThread`,
 `sendMessage`, …); their result types mirror the tool schemas in
 `packages/junior/src/api/mcp`. What MCP lacks (answering an Inbox item,
-changing an Automation, the event log) opens the dashboard in the in-app
+changing an Automation, the event log) opens the dashboard in the default
 browser.
 
 ## Run it
@@ -71,6 +71,8 @@ removes it at the end, and does not shut that simulator down.
 ## Logs
 
 Logs use the subsystem `io.sentry.junior`. Message text shows only in a debugger.
+The Junior scheme runs without one: turn on Debug executable in the scheme
+editor to attach it.
 Stream with `log stream --level debug --predicate 'subsystem == "io.sentry.junior"'`,
 use Console.app with the iPhone connected, or use Settings › Copy logs.
 

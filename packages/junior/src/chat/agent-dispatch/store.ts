@@ -193,7 +193,7 @@ export function parseDispatchRecord(
 }
 
 /** Return the isolated durable conversation id for one dispatch. */
-export function getDispatchConversationId(
+export function getDispatchThreadId(
   dispatch: Pick<DispatchRecord, "id">,
 ): string {
   return `${DISPATCH_ID_PREFIX}${dispatch.id}`;
@@ -208,7 +208,7 @@ export function getDispatchInputMessageId(dispatchId: string): string {
  * Return the dispatch id of a dispatch Conversation, such as an Automation
  * run. Other Conversations have no dispatch.
  */
-export function getDispatchIdForConversation(
+export function getDispatchIdForThread(
   conversationId: string,
 ): string | undefined {
   if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
@@ -443,7 +443,7 @@ async function recordEventAutomationExecution(
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
   await recordAutomationExecution(app, eventAutomationId, {
-    conversationId: getDispatchConversationId(next),
+    conversationId: getDispatchThreadId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
     nowMs: next.updatedAtMs,

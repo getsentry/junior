@@ -1,6 +1,6 @@
 /**
  * Caps runs per Event automation, so a noisy trigger blocks only its own; Event
- * runs skip the consecutive automated-turn limit. A run appends its key to a
+ * runs skip the automated-turn limit. A run appends its key to a
  * state list and counts keys in the window up to its first entry. The atomic
  * append orders runs without a lock, and a retry gets the same answer. A listed
  * key is not appended again, so per-scope copies of an Event count once.

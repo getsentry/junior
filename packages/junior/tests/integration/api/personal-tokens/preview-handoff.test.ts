@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -12,7 +12,7 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "local:preview-handoff:current";
+const THREAD_ID = "local:preview-handoff:current";
 const PREVIEW_URL = "https://sb-handoff.vercel.run";
 const IDENTITY: Identity = {
   id: "identity-1",
@@ -43,15 +43,15 @@ async function createPreviewAs(
     {},
     {
       app: testApp(),
-      conversationId: CONVERSATION_ID,
-      destination: { platform: "local", conversationId: CONVERSATION_ID },
+      conversationId: THREAD_ID,
+      destination: { platform: "local", conversationId: THREAD_ID },
       egress: {
         async fetch() {
           return new Response("ok");
         },
       },
       resolveActorIdentity,
-      source: createLocalSource(CONVERSATION_ID),
+      source: createLocalSource(THREAD_ID),
       turnTools: turnBehavior({
         kind: "thread",
         hasParent: false,

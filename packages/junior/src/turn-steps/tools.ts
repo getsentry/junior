@@ -1,7 +1,7 @@
 // The tools of each step of a core Turn: main's tools from main's registry,
-// and the catalog tools (`searchTools`, `executeTool`). The Turn's
-// requester gives the credentials,
-// and the sandbox starts on the first call that needs it. Plugin hooks run
+// and the catalog tools (`searchTools`, `executeTool`). The Turn's requester
+// gives the credentials. The sandbox starts on the first call that needs it
+// and stays open for the Turn's later steps in the wake. Plugin hooks run
 // around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
@@ -12,7 +12,9 @@ import {
   createAgentSandbox,
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
-import { instructionActors } from "@/conversations/provenance";
+import { withSpan } from "@/chat/logging";
+import { saveArtifactDrafts } from "@/artifacts/drafts";
+import { instructionActors } from "@/threads/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,
@@ -38,7 +40,6 @@ import {
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import {
   disabledToolMessage,
-  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
@@ -61,6 +62,8 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { ToolsWake } from "@/core/tool";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import type { TurnToolsBuilder } from "./consumer";
+import type { WakeSandboxes } from "./wake-sandboxes";
+import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -98,6 +101,7 @@ import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
 import { silentEndContinuation } from "./silent-end";
+import { stepPendingSwitches } from "./snapshot-ready";
 
 // The history stores a tool's details as JSON text, which drops undefined
 // fields. Main's tools leave optional fields undefined, so the details take
@@ -191,11 +195,21 @@ function coreTool(
     description: tool.description,
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
-    sequential: isSequentialTool(tool),
-    // Main's own parse, so an invalid call fails with main's wording.
-    ...(tool.prepareArguments
-      ? { prepareArguments: tool.prepareArguments.bind(tool) }
-      : undefined),
+    sequential: tool.executionMode === "sequential",
+    // As main, a disabled tool's call fails before its arguments are
+    // checked. Otherwise main's own parse gives an invalid call main's
+    // wording.
+    ...(tool.disabledReason
+      ? {
+          prepareArguments: () => {
+            throw new ToolInputError(
+              disabledToolMessage(name, tool.disabledReason!),
+            );
+          },
+        }
+      : tool.prepareArguments
+        ? { prepareArguments: tool.prepareArguments.bind(tool) }
+        : undefined),
     async execute(_args, context) {
       const { before } = pluginHooks.prepared(context.callId);
       const result = normalizeToolResult(
@@ -273,28 +287,38 @@ export function createTurnTools(
   deps: TurnToolDeps,
   limits: TurnLimits,
 ): TurnToolsBuilder {
-  return (turn, _inputs, wake, client, afterScriptCall) =>
-    turnTools(deps, turn, wake, limits, client, afterScriptCall);
+  return (turn, inputs, wake, client, sandboxes, afterScriptCall) =>
+    withSpan("agent.step.tools", "agent.step.tools", {}, () =>
+      turnTools(
+        deps,
+        turn,
+        inputs,
+        wake,
+        limits,
+        client,
+        sandboxes,
+        afterScriptCall,
+      ),
+    );
 }
 
 /**
  * Builds the tools of one step of a core Turn. The sandbox reference is kept
- * where main keeps it, so a later step, and main's engine, reopen the same
+ * where main keeps it, so a later wake, and main's engine, reopen the same
  * sandbox.
  */
 async function turnTools(
   deps: TurnToolDeps,
   turn: ClaimedTurn,
+  inputs: TurnInputRecord[],
   wake: ToolsWake,
   limits: TurnLimits,
   client: ModelClient,
+  sandboxes: WakeSandboxes,
   afterScriptCall: ScriptCallObserver = async () => {},
 ): Promise<StepTools> {
-  const [sandboxRef, toolState, facts, { requester, review, skills, place }] =
+  const [toolState, facts, { requester, review, skills, place }] =
     await Promise.all([
-      getPersistedThreadState(deps.app, turn.conversationId).then(
-        getPersistedSandboxState,
-      ),
       loadTurnToolState(deps.app, turn.turnId),
       loadTurnStepFacts(deps, turn.turnId),
       findTurnRequester(deps, turn).then(async (requester) => {
@@ -327,56 +351,80 @@ async function turnTools(
       }),
     },
   });
-  const sandbox = createAgentSandbox(deps.app, {
-    sandboxRef,
-    // As main (`chat/agent/index.ts:710`), only a Turn's start replaces an
-    // old session: a later step can depend on unpushed work in it.
-    rotateOldSession: turn.stepSeq === 0 && !turn.resumed,
-    // A sandbox that must be made again keeps its Workspace, as main's does.
-    workspace: sandboxRef?.workspaceId
-      ? await getWorkspace(deps.app, deps.executor.db(), sandboxRef.workspaceId)
-      : undefined,
-    skills: skills.available,
-    traceContext: { conversationId: turn.conversationId },
-    tracePropagation: deps.sandboxTracePropagation,
-    egressSignals: deps.sandboxEgressSignals,
-    conversationId: turn.conversationId,
-    credentialEgress: requester.credentialContext,
-    credentialAuditSource: credentialAuditSource(requester.requester.source),
-    locationConfiguration: place.locationConfiguration,
-    prepareSandbox: async (workspace) => {
-      // As main, a resumed Sandbox's Previews open for the person whose Turn
-      // resumed it (`chat/agent/tools.ts:183-191`).
-      const identityId = requester.requester.actorIdentityId;
-      if (identityId) {
-        await renewPreviewOrigins(
-          deps.app,
-          workspace,
-          async () =>
-            (
-              await readIdentityByIdFromSql(
-                deps.app,
-                deps.executor.db(),
-                identityId,
-              )
-            )?.user,
-        );
-      }
-      await pluginHookRunner.prepareSandbox(workspace);
+  const credentialSource = credentialAuditSource(requester.requester.source);
+  // A step whose requester has other credentials gets a new sandbox.
+  const sandboxKey = JSON.stringify([
+    requester.credentialContext,
+    credentialSource,
+  ]);
+  const sandbox = await sandboxes.forTurn(
+    turn.turnId,
+    sandboxKey,
+    pluginHookRunner,
+    async (hooks) => {
+      const sandboxRef = getPersistedSandboxState(
+        await getPersistedThreadState(deps.app, turn.conversationId),
+      );
+      return createAgentSandbox(deps.app, {
+        actorCommandEnv: () => hooks.current.commandEnv(),
+        sandboxRef,
+        // As main (`chat/agent/index.ts:710`), only a Turn's start replaces
+        // an old session: a later step can depend on unpushed work in it.
+        rotateOldSession: turn.stepSeq === 0 && !turn.resumed,
+        // A sandbox that must be made again keeps its Workspace, as main's
+        // does.
+        workspace: sandboxRef?.workspaceId
+          ? await getWorkspace(
+              deps.app,
+              deps.executor.db(),
+              sandboxRef.workspaceId,
+            )
+          : undefined,
+        skills: skills.available,
+        traceContext: { conversationId: turn.conversationId },
+        tracePropagation: deps.sandboxTracePropagation,
+        egressSignals: deps.sandboxEgressSignals,
+        conversationId: turn.conversationId,
+        credentialEgress: requester.credentialContext,
+        credentialAuditSource: credentialSource,
+        locationConfiguration: place.locationConfiguration,
+        prepareSandbox: async (workspace) => {
+          // As main, a resumed Sandbox's Previews open for the person whose
+          // Turn resumed it (`chat/agent/tools.ts:183-191`).
+          const identityId = requester.requester.actorIdentityId;
+          if (identityId) {
+            await renewPreviewOrigins(
+              deps.app,
+              workspace,
+              async () =>
+                (
+                  await readIdentityByIdFromSql(
+                    deps.app,
+                    deps.executor.db(),
+                    identityId,
+                  )
+                )?.user,
+            );
+          }
+          await hooks.current.prepareSandbox(workspace);
+        },
+        prepareWorkspace: (workspace, recipe, signal) =>
+          hooks.current.prepareWorkspace(workspace, recipe.repos, signal),
+        files: deps.attachmentStorage
+          ? createFileSync({
+              conversationId: turn.conversationId,
+              db: deps.app.sql,
+              storage: deps.attachmentStorage,
+            })
+          : undefined,
+        onSandboxRefChanged: () => {},
+        persistSandboxRef: (sandboxRef) =>
+          persistThreadRuntimeState(deps.app, turn.conversationId, {
+            sandboxRef,
+          }),
+      });
     },
-    prepareWorkspace: (workspace, recipe, signal) =>
-      pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
-    files: deps.attachmentStorage
-      ? createFileSync({
-          conversationId: turn.conversationId,
-          db: deps.app.sql,
-          storage: deps.attachmentStorage,
-        })
-      : undefined,
-    onSandboxRefChanged: () => {},
-    persistSandboxRef: (sandboxRef) =>
-      persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
-  });
+  );
   // As main's `activeModelId`, the Turn's model, or the refusal fallback
   // that answers after a refusal. A step runs the tool calls of the reply
   // before it, so the facts that earlier steps stored have its model.
@@ -401,13 +449,15 @@ async function turnTools(
     }),
   });
   const toolContext = { ...turnContext, mcpToolManager: mcp.manager };
-  // As on main, a Turn with an `only` list has no MCP tools to restore.
-  const activeMcpCatalogs = toolContext.listedTools?.only
-    ? []
-    : await mcp.restore().catch(async (error: unknown) => {
-        await mcp.close();
-        throw error;
-      });
+  const activeMcpCatalogs = await withSpan(
+    "mcp.restore",
+    "mcp.restore",
+    {},
+    () => mcp.restore(),
+  ).catch(async (error: unknown) => {
+    await mcp.close();
+    throw error;
+  });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
   const tools = createTools(
@@ -432,11 +482,17 @@ async function turnTools(
       toolState,
     },
   );
+  const pendingSwitches = stepPendingSwitches(
+    deps,
+    turn,
+    inputs,
+    sandbox.switchWorkspace,
+  );
   const plan = planStepTools(deps.app, turn, tools, {
     activeMcpCatalogs,
-    listsSkills: !toolContext.listedTools?.only,
     repliesOnWeb: Boolean(toolContext.forkPromptLocation),
     sandbox,
+    switchedEvents: pendingSwitches.facts,
   });
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
@@ -613,7 +669,6 @@ async function turnTools(
         description: executeTool.description,
         parameters: executeTool.inputSchema,
         replay: "never",
-        sequential: isSequentialTool(executeTool),
         // Main's own parse of the envelope, so a bad one fails with main's
         // wording.
         prepareArguments: executeTool.prepareArguments.bind(executeTool),
@@ -664,12 +719,29 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     onSilentEnd: silentEndContinuation,
-    waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
-    afterReply: (messages) =>
-      agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),
+    waitBeforeRequest: async (signal) => {
+      const wait = await mcpWaitBeforeRequest(deps, turn, mcp);
+      if (wait) return wait;
+      // Before the prompt, so its AGENTS.md and inputs see the new sandbox.
+      await pendingSwitches.beforeRequest(signal);
+      return undefined;
+    },
+    afterReply: async (messages) => {
+      // A text reply ends the Turn. Artifact tools are core tools, not a
+      // registration, and no plugin hook runs at a Turn's end with its
+      // sandbox, so the drafts save here.
+      if (messages.at(-1)?.role === "assistant") {
+        await saveArtifactDrafts(deps.app, turn.conversationId, sandbox);
+      }
+      return await agentsInstructionsAfterReply(
+        deps.app,
+        turn,
+        sandbox,
+        messages,
+      );
+    },
     close: async () => {
       forgetStepTools(deps.app, turn);
-      sandbox.close();
       await mcp.close();
     },
   };

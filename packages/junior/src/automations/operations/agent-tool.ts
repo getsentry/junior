@@ -27,9 +27,8 @@ export const agentAutomationRead = {
   viewer: automationToolViewer,
 };
 
-// The agent tools that change an Automation go through Guardian one at a time.
+// Guardian reviews each agent tool call that changes an Automation.
 export const agentAutomationWrite = {
   ...agentAutomationRead,
   approvalMode: "review" as const,
-  executionMode: "sequential" as const,
 };

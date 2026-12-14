@@ -92,7 +92,7 @@ export const createCalendarEventTool = definePluginTool({
     readOnlyHint: false,
   },
   description:
-    "Create a Google Calendar event organized by your own Google account and email invites to the attendees. Every event gets a Google Meet link. You can later change or cancel it. Use after the requester confirms the time, or when they already gave an exact time. Check the time with findMeetingTimes first unless the requester says to book it anyway. Only people in the company's Google Workspace domains can be invited.",
+    "Create a Google Calendar event organized by your own Google account and email invites to the attendees. Every event gets a Google Meet link. Guests can edit it in Google Calendar, and you can later change or cancel it. Use after the requester confirms the time, or when they already gave an exact time. Check the time with findMeetingTimes first unless the requester says to book it anyway. Only people in the company's Google Workspace domains can be invited.",
   inputSchema,
   // Only people in the company's Workspace domains can be invited.
   describeProposal(input) {
@@ -149,7 +149,9 @@ export const createCalendarEventTool = definePluginTool({
         },
         ...(input.description ? { description: input.description } : undefined),
         end: { dateTime: input.end, timeZone },
-        guestsCanModify: false,
+        // Google has no per-guest edit right, so every guest can edit. This
+        // lets the requester change the event without asking Junior.
+        guestsCanModify: true,
         id: eventId,
         ...(input.location ? { location: input.location } : undefined),
         ...(input.repeat

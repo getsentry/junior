@@ -1,8 +1,8 @@
 // Parity cases for dashboard messages sent while a Turn runs, run on both
 // Turn engines.
 import { describe, expect, it } from "vitest";
-import { acceptedConversationMessageSchema } from "@/api/schema";
-import { cancelConversationPendingMessagesResponseSchema } from "@/conversations/schema/pending-messages";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { cancelThreadPendingMessagesResponseSchema } from "@/threads/schema/pending-messages";
 import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
@@ -25,7 +25,7 @@ async function post(
     },
     viewerEmail,
   );
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
 // The viewer joins the public root, as the dashboard's Join does.
@@ -35,7 +35,7 @@ async function joinAs(
   viewerEmail: string,
 ) {
   await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    `/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
     { method: "PUT" },
     viewerEmail,
   );
@@ -75,7 +75,7 @@ describe.each(ENGINES)(
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
       fixture.model.reply(step, "FIRST-DONE", "NEXT-DONE");
-      const first = await post(fixture, "/api/conversations", {
+      const first = await post(fixture, "/api/threads", {
         idempotencyKey: "first",
         message: "WEB-FIRST",
         visibility: "public",
@@ -83,8 +83,8 @@ describe.each(ENGINES)(
       await step.requested;
       return {
         fixture,
-        conversationId: first.conversationId,
-        messagesPath: `/api/conversations/${encodeURIComponent(first.conversationId)}/messages`,
+        conversationId: first.threadId,
+        messagesPath: `/api/threads/${encodeURIComponent(first.threadId)}/messages`,
         release: step.release,
       };
     }
@@ -141,10 +141,10 @@ describe.each(ENGINES)(
           { idempotencyKey: "bob", message: "WEB-BOB" },
           BOB,
         );
-        const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
+        const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+              `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
               {
                 method: "DELETE",
                 headers: { "content-type": "application/json" },

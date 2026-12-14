@@ -117,7 +117,8 @@ export function DetailsPanel(props: {
       aria-label={props.label}
       // Esc closes it before Esc leaves the page.
       data-escape-owner=""
-      className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] border-l border-dashboard-border bg-dashboard-bg-elevated"
+      // A fixed column, so a long nowrap title never widens the panel.
+      className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] border-l border-dashboard-border bg-dashboard-bg-elevated"
     >
       {/* The same height and centre line as the conversation header beside
           it, the header row above a 1px border. The title

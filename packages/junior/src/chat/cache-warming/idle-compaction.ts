@@ -9,7 +9,7 @@ import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { swapPreparedCompactionOnIdle } from "@/chat/services/context-compaction-swap";
-import { compat__withIdleConversation } from "./compat__idle-conversation";
+import { compat__withIdleThread } from "./compat__idle-thread";
 import type { IdleCompactionChoice, IdleCompactionChoiceResult } from "./model";
 
 /**
@@ -94,7 +94,7 @@ export async function compactOnIdle(
     // Run from taking it, so a returning Turn reads the full history or the
     // compacted one, never history that changes under it.
     let chosen: IdleCompactionChoiceResult | undefined;
-    const result = await compat__withIdleConversation(
+    const result = await compat__withIdleThread(
       input.app,
       { state: input.app.state, conversationId: input.conversationId },
       (fence, write) =>

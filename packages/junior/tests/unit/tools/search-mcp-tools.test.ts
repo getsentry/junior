@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 describe("searchMcpTools", () => {
   function buildManager() {
@@ -57,30 +58,19 @@ describe("searchMcpTools", () => {
     };
   }
 
-  it("returns focused MCP descriptors with input and output schemas", async () => {
+  it("returns the full input schema for the top match and previews for the rest", async () => {
     const manager = buildManager();
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
 
     const result = (await searchMcpTools.execute!(
-      { query: "issue title", max_results: 1 },
+      { query: "issue title projects" },
       {},
     )) as {
-      query: string | null;
-      provider: string | null;
       total_active_tools: number;
       returned_tools: number;
       execution_tool: string;
-      available_providers: Array<{
-        provider: string;
-        description: string;
-        active: boolean;
-      }>;
-      tools: Array<{
-        tool_name: string;
-        input_schema: Record<string, unknown>;
-        output_schema?: Record<string, unknown>;
-        annotations?: Record<string, unknown>;
-      }>;
+      available_providers: unknown[];
+      tools: unknown[];
     };
 
     expect(result).toMatchObject({ execution_tool: "callMcpTool" });
@@ -93,39 +83,69 @@ describe("searchMcpTools", () => {
       available_providers: result.available_providers,
       tools: result.tools,
     });
-    expect(result.tools).toHaveLength(1);
-    expect(result.tools[0]).toMatchObject({
-      tool_name: "mcp__demo__create_issue",
-      input_schema: {
-        properties: {
-          title: { type: "string", description: "Issue title" },
-          labels: {
-            type: "array",
-            items: { type: "string" },
-            description: "Issue labels",
+    // The provider output schema and annotations stay out of the result.
+    expect(result.tools).toEqual([
+      {
+        tool_name: "mcp__demo__create_issue",
+        mcp_tool_name: "create_issue",
+        provider: "demo",
+        description: "Create an issue",
+        input_schema: {
+          type: "object",
+          properties: {
+            title: { type: "string", description: "Issue title" },
+            labels: {
+              type: "array",
+              items: { type: "string" },
+              description: "Issue labels",
+            },
+            metadata: {
+              type: "object",
+              description: "Issue metadata",
+            },
           },
-          metadata: {
-            type: "object",
-            description: "Issue metadata",
-          },
+          required: ["title"],
         },
-        required: ["title"],
       },
-      output_schema: {
-        properties: { id: { type: "string" } },
+      {
+        tool_name: "mcp__demo__list_projects",
+        mcp_tool_name: "list_projects",
+        provider: "demo",
+        description: "List projects",
+        params: "No arguments.",
       },
-      annotations: { destructiveHint: true },
-    });
+    ]);
   });
 
-  it("lists active provider tools without a query", async () => {
+  it("matches parameter names and descriptions, not schema keywords", async () => {
+    const searchMcpTools = createSearchMcpToolsTool(
+      buildManager(),
+      createToolState(),
+    );
+
+    const byParameter = (await searchMcpTools.execute!(
+      { query: "labels" },
+      {},
+    )) as { tools: Array<{ tool_name: string }> };
+    const byKeyword = (await searchMcpTools.execute!(
+      { query: "required" },
+      {},
+    )) as { tools: Array<{ tool_name: string }> };
+
+    expect(byParameter.tools.map((tool) => tool.tool_name)).toEqual([
+      "mcp__demo__create_issue",
+    ]);
+    expect(byKeyword.tools).toEqual([]);
+  });
+
+  it("lists active provider tools without a query as previews", async () => {
     const manager = buildManager();
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
     // The description reads the catalog once; the search itself must not.
     manager.getAvailableProviderCatalog.mockClear();
 
     const result = (await searchMcpTools.execute!(
-      { provider: "demo", max_results: 10 },
+      { provider: "demo", intent: "list demo tools", max_results: 10 },
       {},
     )) as {
       query: string | null;
@@ -139,18 +159,15 @@ describe("searchMcpTools", () => {
       tools: [
         {
           tool_name: "mcp__demo__create_issue",
-          input_schema: {
-            required: ["title"],
-          },
+          params: "title: string, labels?: string[], metadata?: object",
         },
         {
           tool_name: "mcp__demo__list_projects",
-          input_schema: {
-            properties: {},
-          },
+          params: "No arguments.",
         },
       ],
     });
+    expect(result.tools[0]).not.toHaveProperty("input_schema");
     expect(manager.getActiveToolCatalog).toHaveBeenCalledWith({
       provider: "demo",
     });
@@ -159,7 +176,7 @@ describe("searchMcpTools", () => {
 
   it("returns configured provider matches without connecting when provider is omitted", async () => {
     const manager = buildManager();
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
 
     const result = (await searchMcpTools.execute!(
       { query: "linear", max_results: 10 },
@@ -188,7 +205,7 @@ describe("searchMcpTools", () => {
     const manager = buildManager();
     manager.activateProvider.mockResolvedValue(false);
     manager.getActiveToolCatalog.mockReturnValue([]);
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
 
     // A display name finds the provider whose name or description has it.
     await expect(
@@ -215,7 +232,10 @@ describe("searchMcpTools", () => {
   });
 
   it("requires an intent with a provider", () => {
-    const searchMcpTools = createSearchMcpToolsTool(buildManager());
+    const searchMcpTools = createSearchMcpToolsTool(
+      buildManager(),
+      createToolState(),
+    );
 
     expect(() =>
       searchMcpTools.prepareArguments({ provider: "demo", query: "issue" }),
@@ -232,7 +252,10 @@ describe("searchMcpTools", () => {
   });
 
   it("names every configured provider in its description", () => {
-    const searchMcpTools = createSearchMcpToolsTool(buildManager());
+    const searchMcpTools = createSearchMcpToolsTool(
+      buildManager(),
+      createToolState(),
+    );
 
     expect(searchMcpTools.description).toContain(
       "Configured providers:\n- demo: Demo provider\n- linear: Linear issues",

@@ -8,13 +8,13 @@ import type {
   MessageAgentInput,
   SpawnAgent,
 } from "@/chat/agent/types";
-import { findChildAgentConversationId } from "@/chat/child-agents/bindings";
-import { readChildConversationSender } from "@/chat/child-agents/child-input";
+import { findChildAgentThreadId } from "@/chat/child-agents/bindings";
+import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import type { ChildTurnInbox } from "@/chat/child-agents/create";
 import { PARENT_AGENT_TARGET } from "@/chat/child-agents/types";
 import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
-import { enqueueAutomatedInput } from "@/conversations/session-stop";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import { enqueueAutomatedInput } from "@/threads/session-stop";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import { wakeCoreInput, writeCoreParentMessage } from "./ingress";
 
@@ -67,11 +67,11 @@ async function agentMessageTarget(
   input: MessageAgentInput,
 ): Promise<string | undefined> {
   if (input.to === PARENT_AGENT_TARGET) {
-    return (await readChildConversationSender(app, senderConversationId))
+    return (await readChildThreadSender(app, senderConversationId))
       ?.parentConversationId;
   }
   return (
-    (await findChildAgentConversationId(app, {
+    (await findChildAgentThreadId(app, {
       parentConversationId: senderConversationId,
       target: input.to,
     })) ?? input.to
@@ -102,7 +102,7 @@ export async function compat__enqueueUpdateOnMain(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   message: InboundMessage,
-  queue: ConversationWorkQueue,
+  queue: ThreadWorkQueue,
 ): Promise<void> {
   await enqueueAutomatedInput(app, {
     message,

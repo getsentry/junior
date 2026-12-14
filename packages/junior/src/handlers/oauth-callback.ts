@@ -7,7 +7,7 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 
 import {
   formatProviderLabel,
@@ -18,7 +18,7 @@ import {
 // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
 import { postSlackMessage } from "@/chat/slack/outbound";
 
-import { logWarn, runBestEffort } from "@/chat/logging";
+import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
@@ -37,11 +37,15 @@ import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import {
   recordAuthenticationLinked,
   recordAuthorizationCompleted,
-} from "@/conversations/projection";
-import { getConversationPendingAuth } from "@/chat/services/pending-auth";
+} from "@/threads/projection";
+import { getThreadPendingAuth } from "@/chat/services/pending-auth";
 import { escapeHtml } from "@/api/html";
+import {
+  getDashboardSettingsLink,
+  getDashboardThreadLink,
+} from "@/chat/dashboard-link";
 import type { WaitUntilFn } from "@/handlers/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   wakeAuthorizedTurn,
   wakePausedTurn,
@@ -59,7 +63,7 @@ import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
-import { deleteWebAuthorization } from "@/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/threads/web-authorization";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
@@ -69,7 +73,7 @@ interface OAuthCallbackOptions {
   /** Plugin catalog that owns the provider's OAuth config. */
   catalog: AppContext["catalog"];
   /** Queue used to wake parked turns after authorization completes. */
-  conversationWorkQueue?: ConversationWorkQueue;
+  conversationWorkQueue?: ThreadWorkQueue;
   /** Continues the core Turn that waits on the sign-in, if any. */
   engineCtx?: HostEngineContext;
 }
@@ -185,10 +189,10 @@ async function wakeAuthorizedPluginTurn(
     !stored.destination
   )
     return;
-  const conversation = coerceThreadConversationState(
+  const conversation = coerceThreadState(
     await getPersistedThreadState(app, stored.resumeConversationId),
   );
-  const pendingAuth = getConversationPendingAuth({
+  const pendingAuth = getThreadPendingAuth({
     conversation,
     kind: "plugin",
     provider: stored.provider,
@@ -441,6 +445,17 @@ export async function GET(
     ...parsedTokenResponse,
     ...(account ? { account } : undefined),
   });
+  // Junior now holds this person's token. The provider account id and scope
+  // let a reviewer match the grant to the provider's own audit log.
+  logAudit("oauth.callback.completed", {
+    "user.id": stored.userId,
+    "app.actor.type": "user",
+    "app.actor.id": stored.userId,
+    "app.credential.provider": provider,
+    "app.credential.provider_account_id": account?.id,
+    "app.credential.scope": parsedTokenResponse.scope,
+    "gen_ai.conversation.id": stored.resumeConversationId,
+  });
   const linkActor = stored.actor;
   if (
     account &&
@@ -602,22 +617,39 @@ export async function GET(
   const { botName } = options;
   const continuesOnWeb =
     resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
-  const statusMessage =
-    stored.destination?.platform === "local" && !resumesWebTurn
+  // Web Turns also have a local Destination.
+  const nextStep = continuesOnWeb
+    ? `Your request is continuing in ${botName}.`
+    : stored.destination?.platform === "local" && stored.source?.kind !== "web"
       ? `Your request is continuing in the local ${botName} client.`
-      : continuesOnWeb
-        ? `Your request is continuing in ${botName}.`
-        : resumesAgentTurn || resumesCoreTurn
-          ? "Your request is being processed in Slack."
-          : `Your ${providerLabel} account is connected.`;
+      : resumesAgentTurn || resumesCoreTurn
+        ? "Your request is being processed in Slack."
+        : undefined;
+  const accountMessage = account?.label
+    ? `Connected as ${account.label}.`
+    : nextStep
+      ? undefined
+      : `Your ${providerLabel} account is connected.`;
+  const statusMessage = [accountMessage, nextStep]
+    .filter((part) => part !== undefined)
+    .join(" ");
   const footerMessage =
     stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`
       : "You can close this tab and return to Slack.";
+  const webConversationId =
+    stored.source?.kind === "web"
+      ? (coreTurn?.conversationId ?? stored.resumeConversationId)
+      : undefined;
+  const returnUrl = webConversationId
+    ? getDashboardThreadLink(app, webConversationId)
+    : webActor
+      ? getDashboardSettingsLink(app)
+      : undefined;
   return htmlCallbackResponse(
     escapeHtml(`${providerLabel} account connected`),
     escapeHtml(statusMessage),
     200,
-    { botName, footerMessage: escapeHtml(footerMessage) },
+    { botName, footerMessage: escapeHtml(footerMessage), returnUrl },
   );
 }

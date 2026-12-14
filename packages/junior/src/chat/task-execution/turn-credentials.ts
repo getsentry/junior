@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { readConversationLineage } from "@/conversations/lineage";
+import { readThreadLineage } from "@/threads/lineage";
 import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
 
 /**
@@ -23,7 +23,7 @@ export async function verifiedTimerWatchSubject(
     watchConversationId !== conversationId &&
     !(
       fromParent &&
-      (await readConversationLineage(app, conversationId)).some(
+      (await readThreadLineage(app, conversationId)).some(
         (entry) => entry.conversationId === watchConversationId,
       )
     )

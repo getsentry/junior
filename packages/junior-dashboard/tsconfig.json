@@ -51,6 +51,8 @@
     "e2e/conversation-participants.spec.ts",
     "e2e/conversation-rename.spec.ts",
     "e2e/spaces.spec.ts",
+    "e2e/artifact-comments.spec.ts",
+    "e2e/artifact-preview-panel.spec.ts",
     "e2e/highlighted-code.ts",
     "e2e/inbox/**/*.ts",
     "e2e/clipboard.ts",
@@ -75,6 +77,7 @@
     "e2e/long-press.ts",
     "e2e/long-transcript-fixture.ts",
     "e2e/page-load-error.spec.ts",
+    "e2e/update-available.spec.ts",
     "playwright.config.ts",
     "tsdown.client.config.ts"
   ]

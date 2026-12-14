@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { SpaceRefReport } from "@sentry/junior/api/schema";
 
-import { ConversationIcon } from "../conversations/ConversationIcon";
+import { ThreadIcon } from "../threads/ThreadIcon";
 import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { spacePath } from "./spaceRoutes";
@@ -20,11 +20,7 @@ export function SpaceChip(props: {
       )}
       to={spacePath(props.space.id)}
     >
-      <ConversationIcon
-        iconId={props.space.id}
-        name={props.space.name}
-        size="sm"
-      />
+      <ThreadIcon iconId={props.space.id} name={props.space.name} size="sm" />
       <span className={fadeOverflowClass} ref={fadeWhenOverflowing}>
         {props.space.name}
       </span>

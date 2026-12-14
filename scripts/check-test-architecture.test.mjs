@@ -107,7 +107,7 @@ test("rejects direct agent dispatch worker composition", () => {
     checkIntegrationTestArchitecture([
       integrationTest(
         [
-          "const worker = createAgentDispatchConversationWorker(options);",
+          "const worker = createAgentDispatchThreadWorker(options);",
           "const route = createAgentDispatchWorkRouter({ dispatchWorker: worker });",
         ].join("\n"),
       ),
@@ -210,7 +210,7 @@ test("allows the empty SQL fixture only in migration contract tests", () => {
     checkDatabaseTestFixtures([
       integrationTest(
         'import { createEmptyJuniorSqlFixture } from "../fixtures/sql";\nawait createEmptyJuniorSqlFixture();',
-        "packages/junior/tests/integration/conversation-sql.test.ts",
+        "packages/junior/tests/integration/thread-sql.test.ts",
       ),
     ]),
     [],
@@ -542,7 +542,7 @@ test("rejects a new kind branch outside kind-behavior.ts", () => {
     checkAgentTestArchitecture(
       [
         source("packages/junior/src/chat/new.ts", branch),
-        source("packages/junior/src/conversations/kind-behavior.ts", branch),
+        source("packages/junior/src/threads/kind-behavior.ts", branch),
         source(
           "packages/junior/src/chat/old.ts",
           "run.dispatch?.declaresResult",

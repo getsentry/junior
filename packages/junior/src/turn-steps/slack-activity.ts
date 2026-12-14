@@ -52,7 +52,7 @@ export async function recordSlackActivity(
   const { slackChannel } = newest;
   await app.stores.conversations.recordActivity({
     // As main's Turn record (chat/task-execution/turn-cursor.ts
-    // recordConversationActivityMetadata): only the first Actor becomes the
+    // recordThreadActivityMetadata): only the first Actor becomes the
     // root Actor.
     ...(newest.actor.platform === "slack"
       ? { actor: toStoredSlackActor(newest.actor) }

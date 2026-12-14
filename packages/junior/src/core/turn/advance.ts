@@ -62,7 +62,7 @@ import { runStep, type ReportStep, type StepRequest } from "@/core/turn/step";
 import { announceWait, expireWaits } from "@/core/turn/wait";
 import { whileLeased } from "@/core/turn/lease-watch";
 import { publishWake } from "@/core/turn/wake";
-import { readEventCursor } from "@/conversation-events/store";
+import { readEventCursor } from "@/thread-events/store";
 
 /**
  * How long before its lease ends an invocation stops its step: the time it
@@ -109,7 +109,7 @@ type HostStepRequest = StepRequest<PromptMessage> & {
   baseSystemPrompt: string;
 };
 
-/** What the host gives `advanceConversation` to run its steps. */
+/** What the host gives `advanceThread` to run its steps. */
 export type AdvanceTurnOptions = {
   /** Decide which waiting inputs wait, drop or take a Turn, at each pass. */
   placement: PlacementRules;
@@ -149,7 +149,7 @@ export type AdvanceTurnOptions = {
    */
   maxModelAttempts: number;
   /**
-   * The longest time that one `advanceConversation` call runs steps. Its
+   * The longest time that one `advanceThread` call runs steps. Its
    * deadline is this long after it starts, or `STEP_DEADLINE_BUFFER_MS`
    * before its lease ends when that comes first.
    */
@@ -226,7 +226,7 @@ export type WakeBounds = StepWake & { deadlineAtMs: number };
  * yields to a new wake when less than `MIN_STEP_BUDGET_MS` is left before
  * the deadline.
  */
-export async function advanceConversation(
+export async function advanceThread(
   ctx: Pick<
     EngineContext,
     | "executor"

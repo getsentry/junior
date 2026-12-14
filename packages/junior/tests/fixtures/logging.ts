@@ -1,6 +1,5 @@
 import { configureSync, getConfig, type Config } from "@logtape/logtape";
 import { beforeEach } from "vitest";
-import { logContextStorage } from "@/chat/log-context";
 import { createLogConfig, type EmittedLogRecord } from "@/chat/logging";
 
 /** The test config also holds the records, so a later setup run finds them. */
@@ -46,12 +45,8 @@ export function useLogRecords(): readonly EmittedLogRecord[] {
 }
 
 // Each configure adds a process exit listener, so files that share a worker
-// reuse the config while it binds this module graph's log context.
-const existing = getConfig();
-if (
-  !isTestLogConfig(existing) ||
-  existing.contextLocalStorage !== logContextStorage
-) {
+// reuse the config.
+if (!isTestLogConfig(getConfig())) {
   configureTestLogging();
 }
 

@@ -6,11 +6,11 @@ import {
 } from "@junior-evals/fixture/inputs";
 import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { completedMcpToolCalls } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
 
-function turnStates(conversation: Conversation) {
+function turnStates(conversation: Thread) {
   return conversation.turns.map((turn) => turn.status);
 }
 

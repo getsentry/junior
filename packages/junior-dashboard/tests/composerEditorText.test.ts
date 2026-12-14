@@ -1,15 +1,15 @@
 import { $getRoot, $isElementNode, createEditor } from "lexical";
 import { expect, it } from "vitest";
 
-import { ComposerMarkerNode } from "../src/client/conversations/composer-editor/ComposerMarkerNode";
-import { ComposerMentionNode } from "../src/client/conversations/composer-editor/ComposerMentionNode";
-import { ComposerReferenceNode } from "../src/client/conversations/composer-editor/ComposerReferenceNode";
+import { ComposerMarkerNode } from "../src/client/threads/composer-editor/ComposerMarkerNode";
+import { ComposerMentionNode } from "../src/client/threads/composer-editor/ComposerMentionNode";
+import { ComposerReferenceNode } from "../src/client/threads/composer-editor/ComposerReferenceNode";
 import {
   $readComposerText,
   $writeComposerText,
   type ComposerLookup,
-} from "../src/client/conversations/composer-editor/composerEditorText";
-import { $styleComposerDraft } from "../src/client/conversations/composer-editor/composerLiveMarkdown";
+} from "../src/client/threads/composer-editor/composerEditorText";
+import { $styleComposerDraft } from "../src/client/threads/composer-editor/composerLiveMarkdown";
 
 const ORIGIN = "https://junior.example.com";
 const lookup: ComposerLookup = {

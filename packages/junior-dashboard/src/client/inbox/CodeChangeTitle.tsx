@@ -12,7 +12,7 @@ import {
 } from "../components/ui/tooltip";
 import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
-import { GitHubMark } from "../conversations/GitHubMark";
+import { GitHubMark } from "../threads/GitHubMark";
 import { AskKindIcon } from "./askKind";
 import type { CodeChangeHead } from "./codeChangeHead";
 import { ROW_ACTION_BUTTON_CLASS } from "./RowHoverActions";

@@ -5,7 +5,7 @@ import {
   slackChannelMessageEvent,
   type SlackChannelMessageAuthor,
 } from "@/chat/slack/channel-message-events";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { SlackInboundEvent } from "./slack-payload";
 
 /**
@@ -30,7 +30,7 @@ export async function ingestChannelMessage(
   args: {
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     teamId?: string | undefined;
   },
 ): Promise<void> {

@@ -7,7 +7,7 @@ import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmatio
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { isToolResultMessage } from "@/chat/pi/transcript";
-import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
+import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 import { nextEmptyOutputContinuation } from "@/chat/services/empty-output-continuation";
 import type { SilentEndContinuation } from "@/core/tool";
 
@@ -49,9 +49,7 @@ function askKey(messages: readonly PiMessage[]): string | undefined {
 // writes once.
 function summaryKey(messages: PiMessage[]): string {
   const index = messages
-    .map((message, at) =>
-      hasCompactedConversationContext([message]) ? at : -1,
-    )
+    .map((message, at) => (hasCompactedThreadContext([message]) ? at : -1))
     .reduce((last, at) => Math.max(last, at), -1);
   return `summary:${index}`;
 }

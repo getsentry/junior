@@ -8,9 +8,9 @@ import { Link } from "react-router";
 
 import { useActorOpenCodeChanges, useDashboardCoreData } from "../api";
 import { ListedChangeSize } from "../components/ChangeSize";
-import { SidebarAnnotationIcon } from "../conversations/ConversationMeta";
-import { IdleText, lastActivity } from "../conversations/codeChangeIdle";
-import { conversationPath } from "../conversations/conversationRoutes";
+import { SidebarAnnotationIcon } from "../threads/ThreadMeta";
+import { IdleText, lastActivity } from "../threads/codeChangeIdle";
+import { threadPath } from "../threads/threadRoutes";
 import {
   type ListedObject,
   useListedObjects,
@@ -307,7 +307,7 @@ export function PullRequestStack(props: {
           to={
             stack.kind === "automation"
               ? automationPath(stack.id)
-              : conversationPath(stack.id)
+              : threadPath(stack.id)
           }
         >
           <span className={fadeOverflowClass} ref={fadeWhenOverflowing}>

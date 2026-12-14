@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  commitMessages,
-  loadConversationProjection,
-} from "@/conversations/projection";
+import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { estimateReplacementTokens } from "@/chat/services/context-compaction-tokens";
@@ -158,7 +155,7 @@ describe("compaction with a caller's write", () => {
     // Main's write commits the same plan as its next History version.
     const written = await writeCompactionPlan(testApp(), conversationId, plan!);
     expect(written.compacted).toBe(true);
-    const projection = await loadConversationProjection(testApp(), {
+    const projection = await loadThreadProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual(
@@ -271,7 +268,7 @@ describe("compaction with a caller's write", () => {
         plan!,
         "summary",
       );
-      const projection = await loadConversationProjection(testApp(), {
+      const projection = await loadThreadProjection(testApp(), {
         conversationId,
       });
       expect(projection.messages).toEqual(
@@ -336,7 +333,7 @@ describe("compaction with a caller's write", () => {
       plan!,
       "swap",
     );
-    const projection = await loadConversationProjection(testApp(), {
+    const projection = await loadThreadProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual([...messages, instruction]);

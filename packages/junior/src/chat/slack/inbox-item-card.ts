@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { Button, KnownBlock, ModalView } from "@slack/types";
 import * as z from "zod";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardInboxItemLink,
   getDashboardInboxItemSnoozeLink,
 } from "@/chat/dashboard-link";
@@ -98,7 +98,7 @@ function relatedText(
     const href = safeLinkUrl(
       entry.url ??
         (entry.conversationId
-          ? getDashboardConversationLink(app, entry.conversationId)
+          ? getDashboardThreadLink(app, entry.conversationId)
           : undefined),
     );
     const key = href ?? entry.label;

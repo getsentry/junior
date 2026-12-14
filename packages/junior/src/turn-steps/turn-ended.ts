@@ -3,13 +3,13 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { abandonPendingReplies } from "@/delivery/abandon-replies";
-import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnEndedWork } from "@/core/turn/ended";
 import { findTurnInputs } from "@/core/turn/inbox";
 import {
   DELIVERY_SEND_WINDOW_MS,
-  deliverConversation,
+  deliverThread,
   type Delivery,
 } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
@@ -24,9 +24,9 @@ import { recordRunBlock } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { compat__afterCoreTurnEnds } from "./compat__main-exclusion";
-import { inConversationLogContext } from "./step-telemetry";
+import { inThreadLogContext } from "./step-telemetry";
 import { publishTurnSettled } from "./turn-settled";
 
 /**
@@ -106,18 +106,18 @@ export function turnEndedConsumer(
     | "state"
     | "stores"
   >,
-  conversationWorkQueue: ConversationWorkQueue,
+  conversationWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
     readTurnEndedWork(
       engineCtx,
-      inConversationLogContext(async (message, _metadata, { finalAttempt }) => {
+      inThreadLogContext(async (message, _metadata, { finalAttempt }) => {
         let failed: { error: unknown } | undefined;
         let noticed = false;
         try {
           await recordTurnMetrics(engineCtx, message);
-          await deliverConversation(
+          await deliverThread(
             app,
             engineCtx,
             message.conversationId,

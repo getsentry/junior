@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { mentionTokenAt } from "../src/client/conversations/composerMentionToken";
+import { mentionTokenAt } from "../src/client/threads/composerMentionToken";
 
 // `|` marks the caret.
 const at = (text: string) => {

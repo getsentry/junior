@@ -13,7 +13,7 @@ const testApp = useAppContext({
 const PNG_BYTES = Buffer.from([
   137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 1,
 ]);
-const CONVERSATION_ID = "slack:C123:1718123456.000000";
+const THREAD_ID = "slack:C123:1718123456.000000";
 
 function workspace(data: Buffer | null): SandboxWorkspace {
   return {
@@ -82,7 +82,7 @@ describe("publishImage tool", () => {
     const imageStorage = createMemoryAttachmentStorage();
     const db = memoryDb();
     const tool = createPublishImageTool(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       storage: imageStorage,
       workspace: workspace(PNG_BYTES),
@@ -101,7 +101,7 @@ describe("publishImage tool", () => {
     expect(imageStorage.objects.has(`artifacts/${filename}`)).toBe(true);
     const row = [...db.rows.values()][0];
     expect(row).toMatchObject({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       deleteRequestedAt: null,
       storageKey: `artifacts/${filename}`,
       visibility: "public",
@@ -112,7 +112,7 @@ describe("publishImage tool", () => {
 
   it("rejects a missing file as input error", async () => {
     const tool = createPublishImageTool(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
       workspace: workspace(null),
@@ -128,7 +128,7 @@ describe("publishImage tool", () => {
 
   it("rejects unsupported image bytes as input error", async () => {
     const tool = createPublishImageTool(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
       workspace: workspace(Buffer.from("not-an-image")),
@@ -150,7 +150,7 @@ describe("publishImage tool", () => {
       }),
     };
     const tool = createPublishImageTool(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db: memoryDb(),
       storage: imageStorage,
       workspace: workspace(PNG_BYTES),

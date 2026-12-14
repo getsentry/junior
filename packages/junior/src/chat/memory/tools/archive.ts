@@ -33,7 +33,6 @@ export const memoryArchiveTool = definePluginTool({
   },
   description:
     "Forget one active memory visible in the current context. Use only ids or short id prefixes returned by listMemories or searchMemories. Never remove memories by hidden Actor, provider, scope, or subject ids.",
-  executionMode: "sequential",
   inputSchema: archiveMemoryInputSchema,
   // Only people in the organization read memories.
   guardian: async (): Promise<GuardianResult> => ({

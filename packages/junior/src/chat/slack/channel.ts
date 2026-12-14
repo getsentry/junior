@@ -142,7 +142,7 @@ export async function listSlackThreadReplies(
   return replies.slice(0, targetLimit);
 }
 
-export interface SlackConversationInfo {
+export interface SlackChannelInfo {
   id: SlackChannelId;
   name?: string;
   topic?: string;
@@ -158,15 +158,15 @@ export interface SlackConversationInfo {
 }
 
 /** Return whether anyone in the workspace can read the conversation. */
-export function isPublicSlackChannel(info: SlackConversationInfo): boolean {
+export function isPublicSlackChannel(info: SlackChannelInfo): boolean {
   return info.isChannel && !info.isPrivate && !info.isIm && !info.isMpim;
 }
 
 /** Load conversation metadata used for cross-channel read access checks. */
-export async function getConversationInfo(
+export async function getThreadInfo(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
-): Promise<SlackConversationInfo> {
+): Promise<SlackChannelInfo> {
   const client = getSlackClient(app);
   const response = await withSlackRetries(
     () =>
@@ -225,7 +225,7 @@ export async function joinPublicChannel(
 const MAX_MEMBER_PAGES = 5;
 
 /** Return whether a Slack user is a member of a channel, DM, or group DM. */
-export async function isConversationMember(
+export async function isThreadMember(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
   userId: string,

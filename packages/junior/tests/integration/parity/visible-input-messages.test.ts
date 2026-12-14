@@ -6,8 +6,8 @@ import { isEventMessage } from "@/api/schema";
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { readConversationEventPage } from "@/conversations/event-page";
-import { juniorConversationEvents } from "@/db/schema";
+import { readThreadEventPage } from "@/threads/event-page";
+import { juniorThreadEvents } from "@/db/schema";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -144,13 +144,13 @@ async function storedMessages() {
   const rows = await testApp()
     .sql.db()
     .select({
-      actorIdentityId: juniorConversationEvents.actorIdentityId,
-      conversationId: juniorConversationEvents.conversationId,
-      payload: juniorConversationEvents.payload,
+      actorIdentityId: juniorThreadEvents.actorIdentityId,
+      conversationId: juniorThreadEvents.conversationId,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.type, "message"))
-    .orderBy(asc(juniorConversationEvents.seq));
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.type, "message"))
+    .orderBy(asc(juniorThreadEvents.seq));
   return rows.flatMap(({ actorIdentityId, conversationId, payload }) => {
     if (payload["role"] !== "user") return [];
     const meta = (payload["meta"] ?? {}) as Record<string, unknown>;
@@ -244,7 +244,7 @@ describe.each(ENGINES)(
         await settle(fixture);
 
         const rootId = fixture.conversationId(THREAD_TS);
-        const page = await readConversationEventPage(testApp(), {
+        const page = await readThreadEventPage(testApp(), {
           canExposePayload: true,
           conversationId: rootId,
           limit: 200,

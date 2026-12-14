@@ -5,9 +5,9 @@ import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
   juniorAutomations,
-  juniorConversations,
+  juniorThreads,
 } from "@/db/schema";
-import { readConversationAccessFromSql } from "@/conversations/access";
+import { readThreadAccessFromSql } from "@/threads/access";
 import type { CodeChangeStack } from "../schema/code";
 
 /**
@@ -30,11 +30,11 @@ export async function readCodeChangeStacks(
       ? []
       : await db
           .select({
-            conversationId: juniorConversations.conversationId,
-            createdAt: juniorConversations.createdAt,
+            conversationId: juniorThreads.conversationId,
+            createdAt: juniorThreads.createdAt,
           })
-          .from(juniorConversations)
-          .where(inArray(juniorConversations.conversationId, linkedIds))
+          .from(juniorThreads)
+          .where(inArray(juniorThreads.conversationId, linkedIds))
     ).map((row) => [row.conversationId, row.createdAt.getTime()]),
   );
   const firstIds = new Map(
@@ -47,7 +47,7 @@ export async function readCodeChangeStacks(
       return first ? [[change.id, first] as const] : [];
     }),
   );
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     db,
     [...new Set(firstIds.values())],
     viewer,
@@ -70,22 +70,22 @@ export async function readCodeChangeStacks(
             automationKind: juniorAutomations.kind,
             automationTask: sql<unknown>`${juniorAutomations.record}->'task'`,
             automationTitle: juniorAutomations.title,
-            conversationId: juniorConversations.conversationId,
-            title: juniorConversations.title,
+            conversationId: juniorThreads.conversationId,
+            title: juniorThreads.title,
           })
-          .from(juniorConversations)
+          .from(juniorThreads)
           .leftJoin(
             juniorAutomationRuns,
             eq(
               juniorAutomationRuns.conversationId,
-              juniorConversations.conversationId,
+              juniorThreads.conversationId,
             ),
           )
           .leftJoin(
             juniorAutomations,
             eq(juniorAutomations.id, juniorAutomationRuns.automationId),
           )
-          .where(inArray(juniorConversations.conversationId, rootIds));
+          .where(inArray(juniorThreads.conversationId, rootIds));
   const stackOfRoot = new Map(
     roots.map((root): [string, CodeChangeStack] => [
       root.conversationId,

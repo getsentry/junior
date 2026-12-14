@@ -12,8 +12,8 @@
 import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
-import { forkConversationResponseSchema } from "@/api/schema";
-import { createConversationId } from "@/conversations/web-input";
+import { startQuickQuestionResponseSchema } from "@/api/schema";
+import { createThreadId } from "@/threads/web-input";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
@@ -27,14 +27,14 @@ import {
   createViewerApi,
   jsonRequest,
   postWebMessage,
-  readConversationSpace,
-  createLeadConversation,
+  readThreadSpace,
+  createLeadThread,
 } from "./dashboard-requests";
 import { fixtureId } from "./ids";
 import { actOnWebInboxItem } from "./inbox";
 import { automationRequest, isAutomationInput } from "./automation-request";
 import { installWebReplay } from "./web";
-import type { CallOptions, Conversation, RunAgent, TurnProgress } from "./call";
+import type { CallOptions, Thread, RunAgent, TurnProgress } from "./call";
 import type {
   AutomationInput,
   HistoryReply,
@@ -50,7 +50,7 @@ import {
   OTHER_WEB_VIEWER_EMAIL,
   WEB_VIEWER_EMAIL,
   webViewerActor,
-  type LoadedConversation,
+  type LoadedThread,
 } from "./history";
 import type { VisibleMessage } from "./judge";
 import { createInProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
@@ -62,7 +62,7 @@ import {
   readCallEvents,
   readFailedCallRun,
   type ReportCall,
-  readConversationDetail,
+  readThreadDetail,
   readWatchIds,
   participantSlackUserIds,
   slackCallReplies,
@@ -116,10 +116,10 @@ export interface FixtureTestContext {
  * of the call. It takes no input until the automation posts; then it is the
  * Slack thread of the first post.
  */
-type AutomationConversation = { conversationId: string; surface: "automation" };
+type AutomationThread = { conversationId: string; surface: "automation" };
 
 /** What the fixture knows about one Conversation of the test. */
-type ConversationRecord = (LoadedConversation | AutomationConversation) & {
+type ThreadRecord = (LoadedThread | AutomationThread) & {
   /** Key of the request that creates a web Conversation. */
   idempotencyKey: string;
   /** Whether an input or loaded history created the Conversation. */
@@ -345,7 +345,7 @@ export async function createFixtureAgent(
    * Conversation, and the first Slack mention is the thread root.
    */
   const sendInput = async (
-    record: ConversationRecord,
+    record: ThreadRecord,
     input: Input,
   ): Promise<void> => {
     if (record.surface === "automation") {
@@ -496,10 +496,10 @@ export async function createFixtureAgent(
   const newConversation = async (
     first: MessageInput | InboxItemActionInput,
     history: CallOptions["history"],
-  ): Promise<ConversationRecord> => {
+  ): Promise<ThreadRecord> => {
     if (first.kind === "web_message" && first.lead) {
       return newRecord({
-        conversationId: await createLeadConversation(
+        conversationId: await createLeadThread(
           api,
           WEB_VIEWER_EMAIL,
           first.spaceInstructions,
@@ -514,7 +514,7 @@ export async function createFixtureAgent(
       // from the Conversation id.
       const idempotencyKey = fixtureId("web-conversation", 32);
       return newRecord({
-        conversationId: createConversationId({
+        conversationId: createThreadId({
           actorEmail: WEB_VIEWER_EMAIL,
           idempotencyKey,
         }),
@@ -559,11 +559,11 @@ export async function createFixtureAgent(
   };
 
   const newRecord = (
-    loaded: (LoadedConversation | AutomationConversation) & {
+    loaded: (LoadedThread | AutomationThread) & {
       idempotencyKey?: string;
     },
     viewerEmail = WEB_VIEWER_EMAIL,
-  ): ConversationRecord => {
+  ): ThreadRecord => {
     knownConversationIds.add(loaded.conversationId);
     return {
       ...loaded,
@@ -581,10 +581,10 @@ export async function createFixtureAgent(
    * due automation started.
    */
   const call = async (
-    target: ConversationRecord | (() => ConversationRecord),
+    target: ThreadRecord | (() => ThreadRecord),
     send: () => Promise<void>,
     options: CallOptions,
-  ): Promise<Conversation> => {
+  ): Promise<Thread> => {
     const slackCallIndex = readCapturedSlackApiCalls().length;
     const slackPostIndex = slack.posts().length;
     let sentInputs = 0;
@@ -637,7 +637,7 @@ export async function createFixtureAgent(
         const { turns } = readCallEvents({
           afterSeq: BEFORE_FIRST_EVENT,
           conversationId,
-          detail: await readConversationDetail(
+          detail: await readThreadDetail(
             api,
             conversationId,
             target.viewerEmail,
@@ -686,7 +686,7 @@ export async function createFixtureAgent(
       slack.setReplyHook(undefined);
     }
     const record = typeof target === "function" ? target() : target;
-    const detail = await readConversationDetail(
+    const detail = await readThreadDetail(
       api,
       record.conversationId,
       record.viewerEmail,
@@ -785,10 +785,10 @@ export async function createFixtureAgent(
 
   /** Load history, then send the inputs as one call. */
   const converse = async (
-    record: ConversationRecord,
+    record: ThreadRecord,
     input: Input | Input[],
     options: CallOptions,
-  ): Promise<Conversation> => {
+  ): Promise<Thread> => {
     if (hasHistory(options.history)) {
       if (record.surface === "automation") {
         throw new Error("A Conversation from an automation takes no history");
@@ -826,10 +826,10 @@ export async function createFixtureAgent(
   };
 
   const quickQuestion = async (
-    record: ConversationRecord,
+    record: ThreadRecord,
     askedReply: Reply | HistoryReply,
     quote: string,
-  ): Promise<Conversation> => {
+  ): Promise<Thread> => {
     const messageId =
       "messageId" in askedReply
         ? askedReply.messageId
@@ -838,11 +838,11 @@ export async function createFixtureAgent(
       throw new Error("quickQuestion() needs a reply from this test");
     }
     const response = await api.request(
-      `/api/conversations/${encodeURIComponent(record.conversationId)}/forks`,
+      `/api/threads/${encodeURIComponent(record.conversationId)}/quick-questions`,
       jsonRequest(record.viewerEmail, {
         idempotencyKey: fixtureId("fork", 32),
         messageId,
-        quickQuestion: { quote },
+        quote,
       }),
     );
     if (response.status !== 200) {
@@ -850,9 +850,11 @@ export async function createFixtureAgent(
         `Quick question returned ${response.status}: ${await response.text()}`,
       );
     }
-    const forked = forkConversationResponseSchema.parse(await response.json());
+    const forked = startQuickQuestionResponseSchema.parse(
+      await response.json(),
+    );
     // The person who asks owns the Quick question.
-    return await openWebConversation(forked.conversationId, record.viewerEmail);
+    return await openWebConversation(forked.threadId, record.viewerEmail);
   };
 
   /**
@@ -863,14 +865,10 @@ export async function createFixtureAgent(
   const openWebConversation = async (
     conversationId: string,
     viewerEmail: string,
-  ): Promise<Conversation> => {
+  ): Promise<Thread> => {
     const record = newRecord({ conversationId, surface: "web" }, viewerEmail);
     record.started = true;
-    const detail = await readConversationDetail(
-      api,
-      conversationId,
-      viewerEmail,
-    );
+    const detail = await readThreadDetail(api, conversationId, viewerEmail);
     const copied = readCallEvents({
       afterSeq: BEFORE_FIRST_EVENT,
       conversationId,
@@ -905,12 +903,12 @@ export async function createFixtureAgent(
   };
 
   const conversationResult = (
-    record: ConversationRecord,
+    record: ThreadRecord,
     result: Omit<
-      Conversation,
+      Thread,
       "child" | "continue" | "conversationId" | "quickQuestion"
     >,
-  ): Conversation => ({
+  ): Thread => ({
     conversationId: record.conversationId,
     ...result,
     continue: (input, options = {}) =>
@@ -927,7 +925,7 @@ export async function createFixtureAgent(
   const runAutomation = async (
     input: AutomationInput,
     options: CallOptions,
-  ): Promise<Conversation> => {
+  ): Promise<Thread> => {
     const sentIndex = workConversationIds().length;
     return await call(
       () => {
@@ -991,6 +989,6 @@ export async function createFixtureAgent(
     redeploy,
     createOtherSpace,
     readConversationSpace: (conversationId) =>
-      readConversationSpace(api, WEB_VIEWER_EMAIL, conversationId),
+      readThreadSpace(api, WEB_VIEWER_EMAIL, conversationId),
   };
 }

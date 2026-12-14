@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConversationRunMetrics } from "@/conversations/metrics";
+import { readThreadRunMetrics } from "@/threads/metrics";
 import type { EngineQueue } from "@/core/engine-context";
 import { stopTurns } from "@/core/turn/schedule";
 import { sweepTurns } from "@/core/turn/sweep";
@@ -26,7 +26,7 @@ import type { AppContext } from "@/app/context";
 // that send fails, the host's Turn-ended consumer must still run for the
 // Turn: its metrics, main's end event and the close of its open sign-ins.
 
-const conversationMessageSchema = z.looseObject({ conversationId: z.string() });
+const threadMessageSchema = z.looseObject({ conversationId: z.string() });
 
 // The app with the eval OAuth provider, which resetSignInTest builds.
 let app: AppContext;
@@ -82,7 +82,7 @@ function sweepContext() {
     wakeTopic: harness.engineCtx.queue.wakeTopic,
     createCallback: (consumer) => harness.queue.createCallback(consumer),
     send: async (topic, payload, options) => {
-      const parsed = conversationMessageSchema.safeParse(payload);
+      const parsed = threadMessageSchema.safeParse(payload);
       if (parsed.data?.conversationId !== harness.conversationId) {
         return {};
       }
@@ -114,7 +114,7 @@ async function recover(turnId: string): Promise<void> {
 /** Asserts that the host's Turn-ended consumer ran for the Turn. */
 async function expectTurnEndedHandled(turnId: string): Promise<void> {
   await expect(
-    readConversationRunMetrics(harness.engineCtx.executor, {
+    readThreadRunMetrics(harness.engineCtx.executor, {
       conversationId: harness.conversationId,
       runId: turnId,
     }),

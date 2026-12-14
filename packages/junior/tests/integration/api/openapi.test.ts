@@ -54,8 +54,8 @@ describe("OpenAPI document", () => {
     ).toContainEqual(expect.objectContaining({ name: "limit", in: "query" }));
     expect(
       Object.keys(
-        document.paths["/api/conversations/{conversationId}"]!["patch"]!
-          .requestBody!.content["application/json"].schema.properties,
+        document.paths["/api/threads/{threadId}"]!["patch"]!.requestBody!
+          .content["application/json"].schema.properties,
       ),
     ).toEqual(["title", "spaceId", "spaceRoot", "spaceName", "deliveryPaused"]);
   });

@@ -22,11 +22,8 @@ for (const match of octicons.matchAll(
 
 const marks = {};
 for (const [name, file] of [
-  ["slack", "packages/junior-dashboard/src/client/conversations/SlackMark.tsx"],
-  [
-    "github",
-    "packages/junior-dashboard/src/client/conversations/GitHubMark.tsx",
-  ],
+  ["slack", "packages/junior-dashboard/src/client/threads/SlackMark.tsx"],
+  ["github", "packages/junior-dashboard/src/client/threads/GitHubMark.tsx"],
 ]) {
   const source = read(file);
   const [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(source);
@@ -71,15 +68,18 @@ const LUCIDE = [
   "hash",
   "history",
   "info",
+  "keyboard",
   "layers",
   "lightbulb",
   "link",
   "loader-circle",
   "lock-keyhole",
+  "maximize-2",
   "menu",
   "message-square",
   "message-square-text",
   "mic",
+  "minimize-2",
   "monitor",
   "moon",
   "panel-right",

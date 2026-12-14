@@ -14,7 +14,8 @@ import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import type { WaitUntilFn } from "@/handlers/types";
 import {
   emptyResponse,
   invalidRequestMessage,
@@ -29,7 +30,9 @@ import { requireViewer, type Viewer } from "./viewer";
 export interface OperationServices {
   app: AppContext;
   attachmentStorage: AttachmentStorage;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
+  /** Keeps background work alive after a response. */
+  waitUntil: WaitUntilFn;
 }
 
 /** The hints that an operation gives MCP clients about its effects. */
@@ -149,8 +152,6 @@ export interface AgentOverrides<
   viewer(context: ToolRuntimeContext): Promise<TViewer>;
   /** `review` sends each call to Guardian before it runs. */
   approvalMode?: AnyToolDefinition["approvalMode"];
-  /** `sequential` runs the call alone in its step. */
-  executionMode?: AnyToolDefinition["executionMode"];
   /** Describe one call for Guardian from stored records. */
   guardian?(
     input: z.output<TOverrideInput>,

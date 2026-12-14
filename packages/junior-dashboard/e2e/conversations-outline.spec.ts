@@ -4,7 +4,7 @@ import {
   EVENT_COUNT,
   MAX_MOUNTED_ROWS,
   MEMORY_CAPTURE_SEQ,
-  mockLongConversation,
+  mockLongThread,
   mountedRows,
   row,
   scrollbarHidden,
@@ -14,14 +14,14 @@ import {
 test("jumps to a far message from the outline", async ({ page, dashboard }) => {
   // The outline shows beside a transcript that fills its column too.
   await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
+  const transcript = page.getByLabel("Thread transcript");
   const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
+    name: "Thread outline",
   });
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
@@ -70,16 +70,16 @@ test("scrolls with the outline instead of the scrollbar", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ height: 900, width: 1920 });
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
   await page.goto(`${dashboard.baseURL}/settings#scroll-conversations-with`);
   await page.getByRole("radio", { name: "Outline" }).click();
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
+  const transcript = page.getByLabel("Thread transcript");
   const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
+    name: "Thread outline",
   });
   await expect(outline.getByRole("button")).toHaveCount(EVENT_COUNT / 2 - 1);
   await expect.poll(() => scrollbarHidden(transcript)).toBe(true);
@@ -139,16 +139,16 @@ test("shows a far message at once while its page loads", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ height: 900, width: 1920 });
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
   await page.goto(`${dashboard.baseURL}/settings#scroll-conversations-with`);
   await page.getByRole("radio", { name: "Outline" }).click();
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
+  const transcript = page.getByLabel("Thread transcript");
   const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
+    name: "Thread outline",
   });
   await expect(outline).toHaveAttribute("data-replaces-scrollbar", "");
   // No page read lands until the end.
@@ -200,14 +200,14 @@ test("holds read events, so a near jump reads only the events it lacks", async (
 }) => {
   await page.setViewportSize(desktop);
   const rowMarks = await recordRowMarks(page);
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
+  const transcript = page.getByLabel("Thread transcript");
   const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
+    name: "Thread outline",
   });
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
@@ -270,7 +270,7 @@ test("drags the outline through messages whose pages load slowly", async ({
   await page.setViewportSize({ height: 900, width: 1920 });
   // Person messages lie far apart, so each item is on a page that is not
   // loaded, and each page takes a while to load.
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
     personEvery: 25,
@@ -278,9 +278,9 @@ test("drags the outline through messages whose pages load slowly", async ({
   mock.readDelayMs = 500;
   await page.goto(`${dashboard.baseURL}/settings#scroll-conversations-with`);
   await page.getByRole("radio", { name: "Outline" }).click();
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
+    name: "Thread outline",
   });
   const outlineItem = (seq: number) =>
     outline.getByRole("button", { name: `Transcript message ${seq} with` });
@@ -316,7 +316,7 @@ test("drags the outline through messages whose pages load slowly", async ({
     await expect(
       page
         .locator(`[data-outline-stand-in="${seq}"]`)
-        .or(row(page.getByLabel("Conversation transcript"), seq)),
+        .or(row(page.getByLabel("Thread transcript"), seq)),
     ).toBeVisible();
     await expect.poll(activeSeq).toBe(seq);
   }
@@ -331,7 +331,7 @@ test("drags the outline through messages whose pages load slowly", async ({
   );
   await expect(
     page
-      .getByLabel("Conversation transcript")
+      .getByLabel("Thread transcript")
       .locator(`[data-transcript-seq="${startSeq - 1_000}"]`),
   ).toBeInViewport();
 });
@@ -341,13 +341,13 @@ test("points at the outline item under a still pointer while the list scrolls", 
   dashboard,
 }) => {
   await page.setViewportSize({ height: 900, width: 1920 });
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
+    name: "Thread outline",
   });
   await expect(outline.getByRole("button")).toHaveCount(EVENT_COUNT / 2 - 1);
   // The list scrolls to the active item near its end, so a wheel up has
@@ -371,15 +371,15 @@ test("points at the outline item under the pointer with a larger font size", asy
   dashboard,
 }) => {
   await page.setViewportSize({ height: 900, width: 2560 });
-  const mock = await mockLongConversation(page, {
+  const mock = await mockLongThread(page, {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   // A browser font size or a text-only zoom changes rem.
   await page.addStyleTag({ content: "html { font-size: 20px; }" });
   const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
+    name: "Thread outline",
   });
   await expect(outline.getByRole("button")).toHaveCount(EVENT_COUNT / 2 - 1);
   const item = outline.getByRole("button", {

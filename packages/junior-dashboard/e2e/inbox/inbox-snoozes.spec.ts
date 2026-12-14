@@ -40,7 +40,7 @@ test.describe("new UI", () => {
     // A lone card snoozes its own item. The server keeps the snooze and
     // wakes the item at its time.
     expect((await created).postDataJSON()).toEqual({
-      conversationId: rollout.rootConversationId,
+      conversationId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       wakeAt: expect.any(String),
     });
@@ -137,8 +137,8 @@ test.describe("new UI", () => {
     const notice = {
       ...releaseNotes,
       owner: { id: rollout.owner.id, kind: "conversation" },
-      conversationIds: [rollout.owner.id],
-      rootConversationId: rollout.rootConversationId,
+      threadIds: [rollout.owner.id],
+      rootThreadId: rollout.rootThreadId,
     };
     await mockInboxItems(page, { open: [rollout, notice] });
     await page.goto(`${dashboard.baseURL}/inbox`);
@@ -154,7 +154,7 @@ test.describe("new UI", () => {
     await todo.getByRole("button", { exact: true, name: "Snooze" }).click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
     expect((await created).request().postDataJSON()).toEqual({
-      conversationId: rollout.rootConversationId,
+      conversationId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       wakeAt: expect.any(String),
     });
@@ -173,7 +173,7 @@ test.describe("new UI", () => {
     );
     await page.getByRole("button", { name: "Wake" }).click();
     expect((await deleted).request().postDataJSON()).toEqual({
-      conversationId: rollout.rootConversationId,
+      conversationId: rollout.rootThreadId,
       inboxItemId: rollout.id,
     });
     await expect(page.getByText("Nothing snoozed")).toBeVisible();
@@ -231,7 +231,7 @@ test.describe("new UI", () => {
     const linked = {
       ...license,
       owner: { id: "slack:CLINK:1770030000.000100", kind: "conversation" },
-      conversationIds: ["slack:CLINK:1770030000.000100", pinReview.owner.id],
+      threadIds: ["slack:CLINK:1770030000.000100", pinReview.owner.id],
       id: "item-linked-release",
       title: "Approve the release window",
     };
@@ -259,7 +259,7 @@ test.describe("new UI", () => {
       await route.fallback();
     });
     await todo
-      .locator(`li[data-inbox-stack$="${pinReview.rootConversationId}"]`)
+      .locator(`li[data-inbox-stack$="${pinReview.rootThreadId}"]`)
       .getByRole("button", { name: /^Snooze \d+ items in this stack$/ })
       .click();
     await page.getByRole("button", { name: "Tomorrow" }).click();

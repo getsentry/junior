@@ -8,13 +8,13 @@ import { placeInputs } from "@/core/turn/schedule";
 import { claimTurn, createTurn, releaseTurn } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
@@ -89,8 +89,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     });
     await fixture.sql
       .db()
-      .insert(juniorConversations)
-      .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+      .insert(juniorThreads)
+      .values(buildJuniorSqlThread({ conversationId: CONVERSATION_ID }));
     sent = [];
     // The queue is the external edge, so the test takes its sends.
     vi.spyOn(testApp().queue, "send").mockImplementation(

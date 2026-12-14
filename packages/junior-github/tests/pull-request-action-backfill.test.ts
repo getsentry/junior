@@ -46,7 +46,7 @@ describe("next action backfill", () => {
       // need no GitHub read.
       for (let number = 1; number <= 50; number += 1) {
         fixture.codeIndex.seed({
-          conversationIds: [],
+          threadIds: [],
           number,
           openedAt: new Date("2026-07-01T12:00:00.000Z"),
           providerId: String(number),
@@ -166,7 +166,7 @@ describe("next action backfill", () => {
       // has no row for it, so no webhook can hold its check.
       const at = new Date("2026-07-01T12:00:00.000Z");
       fixture.codeIndex.seed({
-        conversationIds: ["slack:C123:1712345.0001"],
+        threadIds: ["slack:C123:1712345.0001"],
         number: 946,
         openedAt: at,
         providerId: "1001",

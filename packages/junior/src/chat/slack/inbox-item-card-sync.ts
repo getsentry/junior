@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
-import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
+import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { runBestEffort } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import {
@@ -11,7 +11,7 @@ import {
   type InboxItem,
 } from "@/inbox/store";
 import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
-import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
+import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   deleteSlackMessage,
@@ -81,7 +81,7 @@ async function resolveCardSlackThread(
   // An Automation run can own a Slack thread with an id that is not a Slack
   // thread id, and a child agent shares the thread of its parent. So the
   // thread comes from the Conversation routing.
-  const routing = await resolveConversationRouting(app, { conversationId });
+  const routing = await resolveThreadRouting(app, { conversationId });
   const destination = routing?.destination;
   if (destination?.platform !== "slack") return undefined;
   const thread = resolveSlackReplyTarget({
@@ -135,7 +135,7 @@ async function postCard(
  * Return the Conversation that a card click acts for: the Conversation that
  * gets Slack input in the card thread, the same as for a typed reply.
  */
-export async function resolveSlackInboxItemCardConversationId(
+export async function resolveSlackInboxItemCardThreadId(
   app: Pick<AppContext, "stores">,
   card: {
     channelId: string;
@@ -231,10 +231,7 @@ export async function syncInboxItemSlackCards(
           // still changes in place, so it does not show a stale state.
           const missing = (
             await mapBounded(uncarded, async (slackThread) =>
-              (await isConversationDeliveryPaused(
-                app,
-                slackThread.conversationId,
-              ))
+              (await isThreadDeliveryPaused(app, slackThread.conversationId))
                 ? []
                 : [slackThread],
             )

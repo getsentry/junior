@@ -14,10 +14,10 @@ import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import {
   SLACK_BOT_USER_ID,
   SLACK_SIGNING_SECRET,
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
-} from "../conversation-work";
+} from "../thread-work";
 import { slackEventsApiEnvelope } from "./factories/events";
 import { createSlackWebhookTestClient } from "./webhook-client";
 import { resetTestEnv } from "../stub-env";
@@ -101,10 +101,7 @@ export async function addItem(
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(
-      app,
-      createConversationWorkQueueTestAdapter,
-    ),
+    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
   );
   const added = (await (tool as any).execute(
     (tool as any).prepareArguments(input),
@@ -136,10 +133,7 @@ export async function updateItem(
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(
-      app,
-      createConversationWorkQueueTestAdapter,
-    ),
+    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
   );
   return (await (tool as any).execute(input, {})) as {
     item: { assignees: string[]; conversation_ids: string[]; id: string };
@@ -203,7 +197,7 @@ export function inboxItemCardHarness(
     },
   });
   const state = appContext.state;
-  const queue = createConversationWorkQueueTestAdapter();
+  const queue = createThreadWorkQueueTestAdapter();
   const slackAdapter = createSlackAdapterFixture();
   const client = createSlackWebhookTestClient({
     signingSecret: SLACK_SIGNING_SECRET,
@@ -300,7 +294,7 @@ export function inboxItemCardHarness(
       }),
     );
     return await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(THREAD)}/messages`,
+      `http://localhost/api/threads/${encodeURIComponent(THREAD)}/messages`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },

@@ -10,7 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { juniorConversationEvents } from "./conversation-events";
+import { juniorThreadEvents } from "./thread-events";
 import { timestamptz } from "./timestamps";
 import type { TurnDestination } from "./turn-inbox";
 import { juniorTurns } from "./turns";
@@ -56,8 +56,8 @@ export const juniorTurnOutbox = pgTable(
       name: "junior_turn_outbox_event_fk",
       columns: [table.conversationId, table.eventSeq],
       foreignColumns: [
-        juniorConversationEvents.conversationId,
-        juniorConversationEvents.seq,
+        juniorThreadEvents.conversationId,
+        juniorThreadEvents.seq,
       ],
     }).onDelete("cascade"),
     check(

@@ -10,7 +10,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import * as acp from "@agentclientprotocol/sdk";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
-import type { AcpConversations } from "./conversations";
+import type { AcpThreads } from "./threads";
 import {
   acpAuthMethod,
   ACP_AUTH_METHOD_ID,
@@ -53,7 +53,7 @@ import type { AcpState } from "./state";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
 const ACP_SESSION_ID_HEADER = "Acp-Session-Id";
-const ACP_CONVERSATION_PREFIX = "local:acp:";
+const ACP_THREAD_PREFIX = "local:acp:";
 const ACP_EVENT_STREAM_MIME_TYPE = "text/event-stream";
 const ACP_JSON_MIME_TYPE = "application/json";
 const MAX_PROMPT_TEXT_LENGTH = 32_000;
@@ -61,7 +61,7 @@ const MAX_PROMPT_TEXT_LENGTH = 32_000;
 /** Dependencies for the serverless-safe remote ACP HTTP handler. */
 type AcpHttpHandlerOptions = {
   browserAuth?: { agentName: string; baseURL?: string | undefined };
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   onError?: ReportAcpError;
   state: AcpState;
   version: string;
@@ -269,7 +269,7 @@ function emptyResponse(status: number): Response {
 async function createSession(args: {
   call: AcpCall;
   connection: AcpConnection;
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   requestKey: string;
   user: User;
 }): Promise<string> {
@@ -278,7 +278,7 @@ async function createSession(args: {
     args.call.params,
   );
   rejectUnsupportedMcpServers(params.mcpServers);
-  const sessionId = `${ACP_CONVERSATION_PREFIX}${stableHex(
+  const sessionId = `${ACP_THREAD_PREFIX}${stableHex(
     `${args.connection.nonce}:${args.requestKey}`,
   )}`;
   await args.conversations.create({
@@ -292,7 +292,7 @@ async function createSession(args: {
 async function acceptPrompt(args: {
   call: AcpCall;
   connection: AcpConnection;
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   requestId: acp.JsonRpcId;
   requestKey: string;
   user: User;
@@ -332,7 +332,7 @@ async function acceptPrompt(args: {
 async function createRequestReceipt(args: {
   call: AcpCall & { id: acp.JsonRpcId };
   connection: AcpConnection;
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   requestKey: string;
   user: User;
 }): Promise<AcpRequestReceipt> {
@@ -388,7 +388,7 @@ async function createRequestReceipt(args: {
 /** Handle a session/cancel notification through durable Turn control. */
 async function handleCancelNotification(args: {
   call: AcpCall;
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   user: User;
 }): Promise<void> {
   const params = parseParams<CancelParams>(

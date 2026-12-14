@@ -6,7 +6,7 @@ import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
@@ -28,10 +28,10 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 const stopAcks = (fixture: Fixture) =>
   fixture.slackPosts(THREAD_TS).filter((text) => text === SLACK_STOP_ACK);
 
-const startedTurns = (events: ConversationEvent[]) =>
+const startedTurns = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_started");
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);

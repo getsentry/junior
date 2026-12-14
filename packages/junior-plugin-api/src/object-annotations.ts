@@ -55,7 +55,7 @@ export const objectSubjectSchema = z
   .strict();
 export type ObjectSubject = z.output<typeof objectSubjectSchema>;
 
-/** What a Conversation did to the object of an Annotation. */
+/** What a Thread did to the object of an Annotation. */
 export const annotationActionSchema = z.enum(["created", "changed"]);
 export type AnnotationAction = z.output<typeof annotationActionSchema>;
 
@@ -140,7 +140,7 @@ export type SavedObjectAnnotation = z.output<
 
 /**
  * One object that a tool or hook created or changed, to save as an
- * Annotation of the Conversation.
+ * Annotation of the Thread.
  */
 export const annotatedObjectSchema = savedObjectAnnotationSchema.safeExtend({
   action: annotationActionSchema,

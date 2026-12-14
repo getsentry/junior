@@ -15,9 +15,9 @@ import { createTestChatRuntime } from "../../fixtures/chat-runtime";
 import { resetAssistantTitleProjectionForTests } from "@/chat/slack/assistant-thread/title";
 import { neverRunAgentRunner } from "../../fixtures/agent-runner";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../../fixtures/thread-work";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { useAppContext } from "../../fixtures/app-context";
@@ -29,7 +29,7 @@ const ORIGINAL_AI_GATEWAY_API_KEY = process.env["AI_GATEWAY_API_KEY"];
 
 function createRuntime(
   args: {
-    queue?: ConversationWorkQueueTestAdapter;
+    queue?: ThreadWorkQueueTestAdapter;
     services?: JuniorRuntimeServiceOverrides;
   } = {},
 ) {
@@ -138,7 +138,7 @@ describe("bot handlers (integration)", () => {
       source: createSlackSourceForTest("C9TIMEDUP"),
       piMessages: turnPiMessages("please keep working"),
     });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const { slackRuntime } = createRuntime({
       queue,
       services: {
@@ -190,7 +190,7 @@ describe("bot handlers (integration)", () => {
       source: createSlackSourceForTest("C9TIMEFAIL"),
       piMessages: turnPiMessages("please keep working"),
     });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     queue.rejectSends();
     const { slackRuntime } = createRuntime({
       queue,

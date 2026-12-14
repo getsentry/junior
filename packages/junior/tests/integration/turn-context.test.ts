@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { addConversationNote } from "@/conversations/notes";
+import { addThreadNote } from "@/threads/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
@@ -96,7 +96,7 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -200,7 +200,7 @@ describe("the Turn context of a core Turn", () => {
       leaseMs: ONE_STEP_LEASE_MS,
     });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -233,7 +233,7 @@ describe("the Turn context of a core Turn", () => {
       .update(juniorTurns)
       .set({ state: "failed", endedAt: sql`now()` })
       .where(eq(juniorTurns.id, first.turnId));
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),

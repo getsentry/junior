@@ -14,8 +14,8 @@ import {
   readEventCursor,
   unseenEvents,
   type EventCursor,
-} from "@/conversation-events/store";
-import { markSearchableEvents } from "@/conversation-events/search-watermark";
+} from "@/thread-events/store";
+import { markSearchableEvents } from "@/thread-events/search-watermark";
 import type { JuniorSqlDatabase } from "@/db/db";
 
 /**
@@ -40,7 +40,7 @@ export type NewAgentHistoryItem = {
 /**
  * Appends the agent history items that one Turn writes, in order, at the
  * current History version. Skips an item whose idempotency key is already
- * stored. Call it under `withConversationEventLock`.
+ * stored. Call it under `withThreadEventLock`.
  */
 export async function appendAgentHistory(
   executor: JuniorSqlDatabase,
@@ -72,7 +72,7 @@ export async function appendAgentHistory(
 /**
  * Appends the host events that one Turn stores with its prompt, in order, at
  * the current History version. Skips an event whose idempotency key is
- * already stored. Call it under `withConversationEventLock`.
+ * already stored. Call it under `withThreadEventLock`.
  */
 export async function appendHostEvents(
   executor: JuniorSqlDatabase,
@@ -93,7 +93,7 @@ export async function appendHostEvents(
 /**
  * Appends a Turn's agent history items, then the host events of its prompt,
  * as one write. Every commit that stores a prompt uses it, so the events go
- * wherever the prompt goes. Call it under `withConversationEventLock`.
+ * wherever the prompt goes. Call it under `withThreadEventLock`.
  */
 export async function appendTurnHistory(
   executor: JuniorSqlDatabase,
@@ -108,7 +108,7 @@ export async function appendTurnHistory(
 
 /**
  * Stores a History replacement that one Turn writes, as the first event of
- * the version after `cursor`'s. Call it under `withConversationEventLock`,
+ * the version after `cursor`'s. Call it under `withThreadEventLock`,
  * with the cursor read under the same lock.
  */
 export async function replaceAgentHistory(

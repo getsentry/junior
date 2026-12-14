@@ -9,7 +9,7 @@ import {
 } from "../fixtures/anthropic-stream";
 import { connectedState } from "@/chat/cache-warming/request";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
-import { commitMessages } from "@/conversations/projection";
+import { commitMessages } from "@/threads/projection";
 import { createAgent } from "../fixtures/agent";
 import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
@@ -20,7 +20,7 @@ import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { inboxItemListSchema } from "@/api/schema";
-import { juniorConversationParticipants } from "@/db/schema";
+import { juniorThreadParticipants } from "@/db/schema";
 import { changeTodos, setTodoStatusByUser } from "@/chat/todos/store";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -259,7 +259,7 @@ describe("model message history", () => {
     // are in the database, so a fresh session reads the same ones.
     const self = { conversationId: agent.conversationId() };
     const person = await signedInViewer(testApp(), "person@example.com");
-    await testApp().sql.db().insert(juniorConversationParticipants).values({
+    await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
       rootConversationId: agent.conversationId(),
       userId: person.id,

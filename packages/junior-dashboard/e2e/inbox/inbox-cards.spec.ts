@@ -16,10 +16,10 @@ test.describe("new UI", () => {
     const unknown = "https://example.com/no-card";
     // The feed lists the links from this row's messages.
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
+        for (const row of feed.threads) {
           if (row.displayTitle === "Investigate checkout latency") {
             row.links = [person, unknown];
           }
@@ -254,7 +254,7 @@ test.describe("new UI", () => {
 
   // The mock's busy row: 90 pull requests and 12 images, 3 in the feed.
   const BUSY = "Inbox comfortable rows pass";
-  const BUSY_DETAIL = "/api/conversations/slack%3ACQA456%3A1770028800.000800";
+  const BUSY_DETAIL = "/api/threads/slack%3ACQA456%3A1770028800.000800";
 
   async function openConversations(page: Page, baseURL: string) {
     await page.addInitScript(() =>

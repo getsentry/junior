@@ -42,7 +42,7 @@ const inputSchema = z
       .boolean()
       .optional()
       .describe(
-        "True when the comment asks the person who asked for this pull request to answer or decide. Also asks them for a review on GitHub, so the pull request waits on them in their Inbox. Omit it otherwise.",
+        "True when the comment asks the person who asked for this pull request to answer or decide. Also asks them for a review on GitHub, so the pull request waits on them. Omit it otherwise.",
       ),
   })
   .strict();

@@ -3,7 +3,7 @@ import type { StateAdapter } from "chat";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun, SpawnAgentInput } from "@/chat/agent/types";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { slackSpawnInput } from "./child-agents";
 import { slackParentRun, type Harness } from "./thread-input";
 
@@ -53,7 +53,7 @@ export async function message(
 export async function mailboxTexts(harness: Harness, conversationId: string) {
   return (
     (
-      await getConversationWorkState({ conversationId, state: harness.state })
+      await getThreadWorkState({ conversationId, state: harness.state })
     )?.messages.map((entry) => entry.input.text) ?? []
   );
 }

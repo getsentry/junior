@@ -1,16 +1,24 @@
+import { escapeHtml } from "@/api/html";
+
 /**
  * Build pre-escaped callback HTML with the shared response security policy,
- * branded with `botName`.
+ * branded with `botName`. A `returnUrl` replaces the footer text with a link
+ * back, since an installed web app has no tab to close.
  */
 export function htmlCallbackResponse(
   title: string,
   message: string,
   status: number,
-  options: { botName: string; footerMessage?: string | undefined },
+  options: {
+    botName: string;
+    footerMessage?: string | undefined;
+    returnUrl?: string | undefined;
+  },
 ): Response {
-  const footerMessage =
-    options.footerMessage ??
-    `You can close this tab and return to ${options.botName}.`;
+  const footer = options.returnUrl
+    ? `<a class="return" href="${escapeHtml(options.returnUrl)}">Return to ${options.botName}</a>`
+    : (options.footerMessage ??
+      `You can close this tab and return to ${options.botName}.`);
   const isSuccess = status >= 200 && status < 300;
   const statusClass = isSuccess ? "success" : "error";
   const statusIcon = isSuccess ? "" : "!";
@@ -127,6 +135,17 @@ export function htmlCallbackResponse(
       line-height: 1.5;
     }
 
+    .return {
+      display: inline-block;
+      padding: 12px 20px;
+      color: var(--canvas);
+      background: var(--accent);
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
     @media (prefers-color-scheme: dark) {
       :root {
         --canvas: #15121a;
@@ -155,7 +174,7 @@ export function htmlCallbackResponse(
     <div class="status ${statusClass}" aria-hidden="true">${statusIcon}</div>
     <h1>${title}</h1>
     <p class="message">${message}</p>
-    <p class="footer">${footerMessage}</p>
+    <p class="footer">${footer}</p>
   </main>
 </body>
 </html>`;

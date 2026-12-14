@@ -1,4 +1,4 @@
-import type { ConversationMetricDay } from "@sentry/junior/api/schema";
+import type { ThreadMetricDay } from "@sentry/junior/api/schema";
 
 export const CACHE_INPUT_SERIES = [
   {
@@ -15,7 +15,7 @@ export const CACHE_INPUT_SERIES = [
 ] as const;
 
 export type CacheInput = Pick<
-  ConversationMetricDay,
+  ThreadMetricDay,
   "cachedInputTokens" | "cacheCreationTokens" | "inputTokens"
 >;
 
@@ -40,17 +40,17 @@ export function formatCacheShare(
 }
 
 /** Distinguish unused periods from periods with missing input counters. */
-export function hasCacheActivity(day: ConversationMetricDay): boolean {
+export function hasCacheActivity(day: ThreadMetricDay): boolean {
   return (
     CACHE_INPUT_SERIES.some(({ key }) => day[key] !== undefined) ||
     (day.tokens ?? 0) > 0 ||
     day.durationMs > 0 ||
-    day.conversations > 0
+    day.threads > 0
   );
 }
 
 /** Sum reported values but suppress shares when an active period lacks a field. */
-export function summarizeCacheInput(days: ConversationMetricDay[]) {
+export function summarizeCacheInput(days: ThreadMetricDay[]) {
   const active = days.filter(hasCacheActivity);
   const input: CacheInput = {};
   for (const { key } of CACHE_INPUT_SERIES) {

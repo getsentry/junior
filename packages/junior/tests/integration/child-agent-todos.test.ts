@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changeTodos, listTodos } from "@/chat/todos/store";
-import {
-  slackSpawnInput,
-  slackParentConversationId,
-} from "../fixtures/child-agents";
+import { slackSpawnInput, slackParentThreadId } from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
 import {
   createHarness,
@@ -29,7 +26,7 @@ describe("To-dos of child agents", () => {
       actor: slackSpawnInput.actor,
       conversationStore: harness.conversationStore,
       idempotencyKey,
-      parentConversationId: slackParentConversationId,
+      parentConversationId: slackParentThreadId,
       queue: harness.queue,
       state: harness.state,
       ...input,
@@ -59,7 +56,7 @@ describe("To-dos of child agents", () => {
           remove: [],
           update: [],
         },
-        conversationId: slackParentConversationId,
+        conversationId: slackParentThreadId,
         nowMs: Date.now(),
       });
 
@@ -79,7 +76,7 @@ describe("To-dos of child agents", () => {
       await harness.drain(childId);
 
       await expect(
-        listTodos(testApp(), testApp().sql, slackParentConversationId),
+        listTodos(testApp(), testApp().sql, slackParentThreadId),
       ).resolves.toEqual([
         expect.objectContaining({ title: "Check the deploy", status: "open" }),
       ]);

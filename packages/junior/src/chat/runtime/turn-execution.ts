@@ -1,11 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { AgentRun } from "@/chat/agent/types";
-import { parentResultActor } from "@/conversations/kind-behavior";
+import { parentResultActor } from "@/threads/kind-behavior";
 import type {
-  CompleteConversationTurnInput,
-  ConversationTurnLifecycle,
-  FailConversationTurnInput,
-} from "@/conversations/turn-lifecycle";
+  CompleteThreadTurnInput,
+  ThreadTurnLifecycle,
+  FailThreadTurnInput,
+} from "@/threads/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
@@ -15,16 +15,16 @@ import type { AgentRunResult } from "@/chat/services/turn-result";
 /** How a Turn ends after its result is saved. */
 export type SavedTurnResult =
   | {
-      answer?: CompleteConversationTurnInput["answer"];
+      answer?: CompleteThreadTurnInput["answer"];
       finishedAtMs?: number;
-      outcome: CompleteConversationTurnInput["outcome"];
+      outcome: CompleteThreadTurnInput["outcome"];
     }
   | {
       eventId?: string;
       finishedAtMs?: number;
-      failureCode: FailConversationTurnInput["failureCode"];
-      failureReason?: FailConversationTurnInput["failureReason"];
-      failureText?: FailConversationTurnInput["failureText"];
+      failureCode: FailThreadTurnInput["failureCode"];
+      failureReason?: FailThreadTurnInput["failureReason"];
+      failureText?: FailThreadTurnInput["failureText"];
       outcome: "failed";
     };
 
@@ -54,7 +54,7 @@ export async function executeTurn(
   agentRunner: AgentRunner,
   run: AgentRun,
   saveResult: (result: AgentRunResult) => Promise<SavedTurnResult>,
-  lifecycle: ConversationTurnLifecycle,
+  lifecycle: ThreadTurnLifecycle,
 ): Promise<TurnExecutionOutcome> {
   let outcome: AgentRunOutcome;
   try {
@@ -78,7 +78,7 @@ export async function executeTurn(
 // Record the terminal lifecycle event of a Turn from its saved result. The
 // update of a child's Turn reaches its starter as the Turn's Actor.
 async function finishTurn(
-  lifecycle: ConversationTurnLifecycle,
+  lifecycle: ThreadTurnLifecycle,
   run: AgentRun,
   saved: SavedTurnResult,
   result: AgentRunResult,

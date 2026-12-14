@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readCacheWarmingSavings } from "@/api/cache-warming/savings";
-import { readConversationStatsFromSql } from "@/conversations/stats.query";
+import { readThreadStatsFromSql } from "@/threads/stats.query";
 import { readPeopleListFromSql } from "@/people/list.query";
 import { readPersonalSpendFromSql } from "@/people/spend.query";
 import { recordWarmupCost } from "@/chat/cache-warming/savings";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { turnActorIdentityId } from "./people/fixture";
@@ -109,7 +109,7 @@ describe("money totals in micro-USD", () => {
       const people = await readPeopleListFromSql(testApp().sql.db());
       expect(people.people[0]?.windows[7].costUsd).toBe(expected);
 
-      const stats = await readConversationStatsFromSql(testApp());
+      const stats = await readThreadStatsFromSql(testApp());
       expect(
         microUsdTotal(stats.metricDays.map((day) => day.costUsd ?? 0)),
       ).toBe(expected);

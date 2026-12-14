@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
-import { uploadFilesToConversation } from "@/chat/slack/outbound";
+import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
+import { uploadFilesToThread } from "@/chat/slack/outbound";
 import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
@@ -48,7 +48,7 @@ export function createSlackSendFilesTool(
       }
       // Read the pause at send time: a person can detach while this Turn
       // runs.
-      if (await isConversationDeliveryPaused(app, conversationId)) {
+      if (await isThreadDeliveryPaused(app, conversationId)) {
         if (!attachments) {
           throw new ToolInputError(
             "This conversation is detached from Slack, so files cannot be sent to it. No change to the call can fix this in this Turn.",
@@ -56,7 +56,7 @@ export function createSlackSendFilesTool(
         }
         return;
       }
-      await uploadFilesToConversation(app, {
+      await uploadFilesToThread(app, {
         channelId,
         files: files.map((file) => ({
           data: file.data,

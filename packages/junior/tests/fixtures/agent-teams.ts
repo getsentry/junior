@@ -51,6 +51,35 @@ export const calls = (
   toolCalls,
 });
 
+/**
+ * One model step that calls each tool with no arguments: the `direct` ones
+ * by name and the `deferred` ones through executeTool.
+ */
+export const callEach = (
+  direct: readonly string[],
+  deferred: readonly string[] = [],
+) =>
+  calls(
+    ...direct.map((name) => ({ name, arguments: {} })),
+    ...deferred.map((name) => ({
+      name: "executeTool",
+      arguments: { tool_name: name, arguments: {} },
+    })),
+  );
+
+const DISABLED_RESULT =
+  /^(\S+) is disabled in this Turn\. ([\s\S]*) Do not call it again in this Turn\.$/;
+
+/** The tools that a prompt's last tool results refuse, with each reason. */
+export function disabledResults(prompt: AgentPrompt | undefined) {
+  return Object.fromEntries(
+    toolResults(prompt).flatMap((text) => {
+      const match = DISABLED_RESULT.exec(text);
+      return match ? [[match[1]!, match[2]!]] : [];
+    }),
+  );
+}
+
 // Main also runs a Turn for each child's result, which has the steps left.
 export const SPARE_STEPS = ["Noted.", "Noted.", "Noted."];
 

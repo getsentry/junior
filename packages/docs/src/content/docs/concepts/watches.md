@@ -4,7 +4,7 @@ description: Follow plugin events temporarily, or turn them into durable automat
 type: conceptual
 summary: Choose a temporary watch for updates or an event automation for automation.
 prerequisites:
-  - /concepts/conversations/
+  - /concepts/threads/
 related:
   - /concepts/automations/
   - /concepts/code-changes/
@@ -15,7 +15,7 @@ Plugins can publish events for resources such as issues, pull requests, and depl
 
 ## Choose a Watch or Automation
 
-- **Watch** for “watch this” or “tell me when”. Use it when you want temporary, thread-bound updates in the current conversation.
+- **Watch** for “watch this” or “tell me when”. Use it when you want temporary updates in the current Thread.
 - **Event automation** for “whenever this happens, do this”. Use it when you want durable automation that stays attached to a Slack channel or DM.
 
 An install can also create a temporary subscription after a successful provider action, or add short [event guidance](/concepts/skills-and-plugins/just-in-time-steering/) in `plugins.ts`. That install policy is separate from a user-authored watch or event automation. See the [GitHub plugin](/extend/github-plugin/) for a concrete example.
@@ -49,7 +49,7 @@ The dashboard does not show watches and timers, because they need nobody's atten
 ## Limits
 
 - Watches default to 14 days and cannot exceed 30 days.
-- Event data cannot change conversation visibility or credential access.
+- Event data cannot change Thread visibility or credential access.
 - App guidance cannot grant credentials, expand an instruction, or bypass action review.
 - Duplicate provider deliveries should not create duplicate work.
 - Events currently require single-workspace Slack mode.

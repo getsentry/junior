@@ -1,8 +1,8 @@
 // The dashboard metrics of a core Turn: the time its steps ran, tokens and
 // cost, with the Turn as the Run. People spend reads the Turn's person from
 // these rows.
-import { replaceConversationMetrics } from "@/conversations/metrics";
-import { withConversationMutationLock } from "@/conversations/sql/store";
+import { replaceThreadMetrics } from "@/threads/metrics";
+import { withThreadMutationLock } from "@/threads/sql/store";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnActor } from "@/core/turn/inbox";
@@ -45,8 +45,8 @@ export async function recordTurnMetrics(
   const { startedAt, endedAt } = turn;
   // Each write sums every Run of the Conversation into its totals, so Turns
   // that end at once take turns, as main's Run writes do.
-  await withConversationMutationLock(ctx.executor, message.conversationId, () =>
-    replaceConversationMetrics(ctx.executor, {
+  await withThreadMutationLock(ctx.executor, message.conversationId, () =>
+    replaceThreadMetrics(ctx.executor, {
       actorIdentityId,
       conversationId: message.conversationId,
       runId: message.turnId,

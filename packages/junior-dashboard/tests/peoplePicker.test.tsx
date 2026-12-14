@@ -44,7 +44,7 @@ describe("PeoplePicker", () => {
           label="Invite people"
           memberLabel="Participant"
           onCancel={() => {}}
-          target={{ conversationId: "conversation-1" }}
+          target={{ threadId: "conversation-1" }}
         />
       </QueryClientProvider>,
     );

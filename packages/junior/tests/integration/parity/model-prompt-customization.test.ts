@@ -34,7 +34,7 @@ describe.each(ENGINES)(
 
         expect(saved.status).toBe(200);
         expect(alice).toContain(
-          "</disabled-tools>\n\n<user-customization>\nKeep replies &lt;short&gt; &amp; dry.\n</user-customization>\n\n<context>",
+          "\n\n<user-customization>\nKeep replies &lt;short&gt; &amp; dry.\n</user-customization>\n\n<context>",
         );
         expect(bob).not.toContain("<user-customization>");
       });

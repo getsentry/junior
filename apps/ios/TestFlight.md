@@ -2,17 +2,18 @@
 
 ## Betas
 
-Each change to `apps/ios` that lands on `main` runs
-`.github/workflows/ios-beta.yml`. It uploads a signed build to TestFlight for
-the internal group. To make a beta of a branch, add the `trigger-ios-beta`
-label to its pull request.
+Each server release runs `.github/workflows/ios-beta.yml` on the release
+tag. Prereleases do not. It uploads a signed build to TestFlight for the
+internal group. To make a beta of a branch, add the `trigger-ios-beta` label
+to its pull request, or run the workflow from the Actions tab.
 
 - **Version:** the latest server release tag, such as `0.333.0`. TestFlight
   sets the build number. Betas keep the same version until the next server
   release.
 - **What to Test:** the beta's `Upcoming` section as the in-app changelog
   shows it, in plain text without emoji, then a `Commit <sha>` line.
-  TestFlight rejects emoji in these notes. A promotion reads that line.
+  TestFlight rejects emoji in these notes. `junior-changelog promote` reads
+  that line.
 - **In-app changelog:** the beta adds the same commits as an `Upcoming`
   section to the root `CHANGELOG.md` that the app bundles. Craft writes the
   released sections at each server release, from the pull request titles.
@@ -26,23 +27,19 @@ a `ci(ios)` pull request that changes only a workflow does not.
 
 ## Promote to External Testers
 
-In `apps/ios`, `make promote BUILD=59` runs
-`.github/workflows/ios-promote.yml` with `gh`. Add `DRY_RUN=1` to only print
-the notes in the run log. The workflow:
+Ask Junior to promote a build, such as "promote TestFlight build 59". Junior:
 
-1. Finds the build and the newest other build in External Testers.
-2. Sets the build's "What to Test" to what the app's What's New shows a
-   tester who updates from the other build: the `Upcoming` section, then
-   each release after the other build's version, by category. It reads the
+1. Downloads the build's `testflight-notes-<build>` artifact from its
+   `ios-beta.yml` run. The beta lane writes it when it uploads the build: what
+   the app's What's New shows a tester who updates from the newest build in
+   External Testers at that time. That is the `Upcoming` section, then each
+   release after that build's version, by category. It comes from the
    changelog that the build bundles, so the text matches the app. The notes
-   have no `Commit` line. Without an earlier external build, it lists the
-   `Upcoming` section only. If the build's notes have no `Commit` line, for
-   example after a promotion that stopped after it set them, it keeps them.
-3. Gives the build to External Testers, which submits it for Beta App
-   Review. The first build of each version gets a full review.
+   have no `Commit` line. Without an external build, they list the `Upcoming`
+   section only. The artifact expires after 90 days.
+2. Calls `appStoreConnect_promoteBuild` with those notes and the External
+   Testers group. The tool sets the notes, gives the build to the group,
+   submits it for Beta App Review, and checks that the build is in the group.
+   The first build of each version gets a full review.
 
 A build has one "What to Test" text, which every group sees.
-
-The workflow runs on Linux. `junior-changelog` (`Packages/JuniorKit`)
-depends only on `ChangelogFormat`, which uses only Foundation. Keep it that
-way.

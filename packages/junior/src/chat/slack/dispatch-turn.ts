@@ -7,7 +7,7 @@ import type {
 } from "@/chat/agent-dispatch/types";
 import type { DispatchRecord } from "@/chat/agent-dispatch/types";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchInputMessageId,
   getDispatchTurnId,
 } from "@/chat/agent-dispatch/store";
@@ -50,7 +50,7 @@ export function createSlackDispatchTurnRunner(
   ): Promise<DispatchTurnResult | undefined> {
     const state = app.state;
     await state.connect();
-    const conversationId = getDispatchConversationId(dispatch);
+    const conversationId = getDispatchThreadId(dispatch);
     const adapter = options.getSlackAdapter();
     // Thread.id is the Slack thread on every path. A top-level post has no
     // thread yet, so it gets the channel-level id.

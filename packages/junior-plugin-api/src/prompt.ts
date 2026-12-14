@@ -12,7 +12,7 @@ import type {
   User,
 } from "./context";
 import type { PluginState } from "./state";
-import type { PluginConversationEvents } from "./conversation-events";
+import type { PluginThreadEvents } from "./thread-events";
 
 const promptContextKindSchema = z
   .string()
@@ -90,7 +90,7 @@ export type PromptHistoryContext = PromptContext & {
 export interface PromptHistory {
   /**
    * When this history started: the time of the last History replacement.
-   * Undefined when it holds the whole Conversation.
+   * Undefined when it holds the whole Thread.
    */
   startedAtMs?: number;
   /** This plugin's prompt contexts in this history, oldest first. */
@@ -110,11 +110,11 @@ export type PromptHistoryMessage =
 
 /** Runtime facts available while building plugin user prompt context. */
 export type UserPromptContext = Pick<PluginContext, "db" | "log" | "plugin"> & {
-  conversationId?: string;
+  threadId?: string;
   destination: Destination;
   embedder: PluginEmbedder;
-  /** Conversation-bound event writer when the prompt belongs to a durable turn. */
-  events?: PluginConversationEvents;
+  /** Thread-bound event writer when the prompt belongs to a durable turn. */
+  events?: PluginThreadEvents;
   model: PluginModel;
   /** Host reranker bound to the configured reranking model. */
   reranker: PluginReranker;
@@ -124,11 +124,11 @@ export type UserPromptContext = Pick<PluginContext, "db" | "log" | "plugin"> & {
    * non-finite values.
    */
   setSpanAttributes(attributes: Record<string, number>): void;
-  /** Location associated with this Conversation. */
+  /** Location associated with this Thread. */
   locationId?: string | undefined;
   /**
    * Read the model history that this prompt replays, such as to skip context
-   * that the model still has. Undefined when the prompt has no Conversation.
+   * that the model still has. Undefined when the prompt has no Thread.
    */
   loadHistory?(): Promise<PromptHistory>;
   /**

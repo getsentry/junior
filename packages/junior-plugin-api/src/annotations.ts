@@ -23,7 +23,7 @@ const httpUrlSchema = z
   .refine(usesHttpProtocol, "URL must use HTTP or HTTPS.");
 
 /**
- * Link an object to a Conversation by its link alone, such as a link that a
+ * Link an object to a Thread by its link alone, such as a link that a
  * person attached. Junior stores no title for it: the title would show to
  * readers who cannot open the object. Its card reads the object live.
  */
@@ -36,15 +36,15 @@ export const resourceLinkAnnotationSchema = z
   })
   .strict();
 
-/** Core-known annotation shapes that plugins may attach to a conversation. */
-export const conversationAnnotationInputSchema = z.discriminatedUnion("kind", [
+/** Core-known annotation shapes that plugins may attach to a Thread. */
+export const threadAnnotationInputSchema = z.discriminatedUnion("kind", [
   resourceLinkAnnotationSchema,
   savedObjectAnnotationSchema,
 ]);
-export type ConversationAnnotationInput = z.output<
-  typeof conversationAnnotationInputSchema
+export type ThreadAnnotationInput = z.output<
+  typeof threadAnnotationInputSchema
 >;
-export type ConversationAnnotation = ConversationAnnotationInput & {
+export type ThreadAnnotation = ThreadAnnotationInput & {
   plugin: string;
   createdAt: string;
   updatedAt: string;
@@ -80,9 +80,9 @@ export const liveAnnotationSchema = z
 export type LiveAnnotation = z.output<typeof liveAnnotationSchema>;
 
 export interface PluginAnnotations {
-  upsert(annotation: ConversationAnnotationInput): Promise<void>;
-  remove(kind: ConversationAnnotationInput["kind"], key: string): Promise<void>;
-  list(): Promise<ConversationAnnotation[]>;
+  upsert(annotation: ThreadAnnotationInput): Promise<void>;
+  remove(kind: ThreadAnnotationInput["kind"], key: string): Promise<void>;
+  list(): Promise<ThreadAnnotation[]>;
 }
 
 /**
@@ -100,8 +100,8 @@ export interface AnnotationPrefix {
   url: string;
 }
 
-export interface PluginConversationAnnotations {
-  forConversation(conversationId: string): PluginAnnotations;
+export interface PluginThreadAnnotations {
+  forThread(threadId: string): PluginAnnotations;
   /**
    * List the keys of this plugin's Annotations in key order after `after`,
    * at most `limit`. With `named`, list the keys whose Annotations name a
@@ -125,7 +125,7 @@ export interface PluginConversationAnnotations {
    * Tell Junior that the provider moved objects of this plugin, such as by
    * a repository rename. A key that starts with `from.key` and a link that
    * starts with `from.url` (without case) get the `to` prefix. An Annotation
-   * keeps its key when its Conversation already has one with the new key.
+   * keeps its key when its Thread already has one with the new key.
    */
   objectsMoved(move: {
     from: AnnotationPrefix;
@@ -133,14 +133,14 @@ export interface PluginConversationAnnotations {
   }): Promise<void>;
   /**
    * Tell Junior that the provider changed one object, such as a merge.
-   * Junior marks each Conversation that annotates the object as changed, so
+   * Junior marks each Thread that annotates the object as changed, so
    * an open page reads its live card again. It writes no Annotation. Call
    * it only when the object changed, not for each event about it.
    */
   objectChanged(subject: ObjectSubject): Promise<void>;
 }
 
-export const conversationSidebarIconSchema = z.enum([
+export const threadSidebarIconSchema = z.enum([
   "circle-dot",
   "circle-dashed",
   "circle-x",
@@ -150,15 +150,15 @@ export const conversationSidebarIconSchema = z.enum([
 ]);
 
 /**
- * One linked object on a Conversation row. `label` is the short chip text.
+ * One linked object on a Thread row. `label` is the short chip text.
  * `title` and `url` are the saved object's own, for rows with room for a
  * card; leave them out when the plugin has not saved them. `imageUrl` is a
  * public image that previews the object, such as the first screenshot of a
  * code change.
  */
-export const conversationSidebarAnnotationSchema = z
+export const threadSidebarAnnotationSchema = z
   .object({
-    icon: conversationSidebarIconSchema.optional(),
+    icon: threadSidebarIconSchema.optional(),
     objectType: objectTypeSchema.optional(),
     status: z.string().trim().min(1).max(100).optional(),
     key: z.string().trim().min(1).max(256),
@@ -168,20 +168,20 @@ export const conversationSidebarAnnotationSchema = z
     imageUrl: httpUrlSchema.optional(),
   })
   .strict();
-export type ConversationSidebarAnnotation = z.output<
-  typeof conversationSidebarAnnotationSchema
+export type ThreadSidebarAnnotation = z.output<
+  typeof threadSidebarAnnotationSchema
 >;
 
-export interface ConversationSidebarHookContext extends PluginContext {
+export interface ThreadSidebarHookContext extends PluginContext {
   /**
    * The annotations of this plugin as the viewer sees them, keyed by
-   * candidate conversation.
+   * candidate Thread.
    */
-  annotationsByConversationId: Record<string, LiveAnnotation[]>;
-  conversationIds: string[];
+  annotationsByThreadId: Record<string, LiveAnnotation[]>;
+  threadIds: string[];
 }
 
-export interface ConversationSidebarResult {
+export interface ThreadSidebarResult {
   /** Sidebar annotations in display order. Put the newest annotation first. */
-  annotationsByConversationId: Record<string, ConversationSidebarAnnotation[]>;
+  annotationsByThreadId: Record<string, ThreadSidebarAnnotation[]>;
 }

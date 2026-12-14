@@ -24,8 +24,8 @@ import {
   agentTurnCostUsd,
   type AgentTurnUsage,
 } from "@/usage";
-import { withConversationEventLock } from "@/conversation-events/lock";
-import { readEventCursor } from "@/conversation-events/store";
+import { withThreadEventLock } from "@/thread-events/lock";
+import { readEventCursor } from "@/thread-events/store";
 import type { HistoryReplacement } from "@/core/history/items";
 import { appendTurnHistory, replaceAgentHistory } from "@/core/history/write";
 import type { EngineContext } from "@/core/engine-context";
@@ -535,7 +535,7 @@ export async function claimTurn(
   // Under the lock, the state before the claim is the one the claim sees.
   // Only an expired lease lets a claim take a running Turn.
   const claimed = await executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.conversationId, async () => {
       const [before] = await executor
         .db()
         .select({ state: juniorTurns.state })
@@ -614,7 +614,7 @@ export async function commitStep(
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.conversationId, async () => {
       const next = {
         ...nextStep,
         ...(await discardedUsageUpdate({ executor }, turn, discarded)),
@@ -790,7 +790,7 @@ export async function commitHistoryReplacement(
   historyVersion: number,
 ): Promise<"continue" | "requeued" | "superseded" | undefined> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.conversationId, async () => {
       const cursor = await readEventCursor(executor, turn.conversationId);
       const current = cursor.historyVersion === historyVersion;
       const superseded = await isSuperseded({ executor }, turn.turnId);
@@ -880,7 +880,7 @@ export async function releaseTurn(
   }: { discarded?: AgentTurnUsage | undefined; delayMs?: number } = {},
 ): Promise<TurnState | undefined> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, lease.conversationId, async () => {
+    withThreadEventLock(executor, lease.conversationId, async () => {
       const released = {
         ...(await discardedUsageUpdate({ executor }, lease, discarded)),
         ...LEASE_ENDED,

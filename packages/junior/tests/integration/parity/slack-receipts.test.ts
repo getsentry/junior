@@ -6,7 +6,7 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
@@ -52,7 +52,7 @@ const MODEL_FAILS = {
   error: { status: 400, message: "Invalid request" },
 };
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);

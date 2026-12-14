@@ -3,7 +3,7 @@ import {
   type UserPromptContribution,
   type Actor,
   type Identity,
-  type PluginConversationEvents,
+  type PluginThreadEvents,
   type PluginLogger,
   type PluginReranker,
   type PromptHistory,
@@ -39,7 +39,7 @@ export interface MemoryRecallContext {
   conversationId?: string;
   db: MemoryDb;
   embedder?: MemoryEmbeddingProvider;
-  events?: PluginConversationEvents | undefined;
+  events?: PluginThreadEvents | undefined;
   loadHistory?: (() => Promise<PromptHistory>) | undefined;
   log: PluginLogger;
   locationId?: string;
@@ -156,7 +156,7 @@ function renderMemoryPrompt(memories: RecalledMemory[]): string {
 }
 
 async function emitRecallOutcome(args: {
-  events?: PluginConversationEvents | undefined;
+  events?: PluginThreadEvents | undefined;
   memories: string[];
 }): Promise<void> {
   await args.events?.emit(memoriesRecalledEvent({ memories: args.memories }));

@@ -38,6 +38,7 @@ const readTools = [
   "notion-list-recent-pages",
   "notion-list-page-backlinks",
   "notion-get-file-download-urls",
+  "notion-get-file-content",
   "notion-download-attachment",
 ];
 

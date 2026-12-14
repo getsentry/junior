@@ -1,16 +1,16 @@
 import { pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 
 export const juniorAgentBindings = pgTable(
   "junior_agent_bindings",
   {
     parentConversationId: text("parent_conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId),
+      .references(() => juniorThreads.conversationId),
     name: text("name").notNull(),
     childConversationId: text("child_conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId),
+      .references(() => juniorThreads.conversationId),
   },
   (table) => [
     primaryKey({

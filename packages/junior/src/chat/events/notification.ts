@@ -4,7 +4,7 @@ import {
   eventTaskFactsSchema,
   type EventTaskFacts,
 } from "@/chat/events/watch-creator";
-import { enqueueAutomatedInput } from "@/conversations/session-stop";
+import { enqueueAutomatedInput } from "@/threads/session-stop";
 import {
   renderTaskBatchInput,
   renderTaskInput,
@@ -12,10 +12,10 @@ import {
   type TaskBatchEvent,
 } from "@/chat/task-input";
 import type {
-  ConversationMessageEvent,
-  ConversationMessageMeta,
-} from "@/chat/state/conversation";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+  ThreadMessageEvent,
+  ThreadMessageMeta,
+} from "@/chat/state/thread";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { RuntimeInstructionInput } from "@/chat/agent/types";
 import type {
   AppendAndEnqueueInboundMessageResult,
@@ -35,7 +35,7 @@ import {
   type CredentialSubject,
 } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { addConversationNote } from "@/conversations/notes";
+import { addThreadNote } from "@/threads/notes";
 import { eventInboundMessageId } from "@/chat/events/inbound-message-id";
 import {
   isEventMailboxMetadata,
@@ -252,7 +252,7 @@ export function renderEventBatchInputs(
 }
 
 /** Return the conversation message entry for one Event input. */
-function messageEvent(message: InboundMessage): ConversationMessageEvent[] {
+function messageEvent(message: InboundMessage): ThreadMessageEvent[] {
   const metadata = message.input.metadata;
   if (!isEventMailboxMetadata(metadata)) return [];
   const label = readEventTaskFacts(message)?.facts.about;
@@ -284,7 +284,7 @@ function messageEvent(message: InboundMessage): ConversationMessageEvent[] {
 export function eventBatchMessageMeta(
   messages: readonly InboundMessage[],
 ): Pick<
-  ConversationMessageMeta,
+  ThreadMessageMeta,
   | "eventIdentifier"
   | "eventNamespace"
   | "eventObjectType"
@@ -417,7 +417,7 @@ export async function addQuietEventNote(
   },
 ): Promise<void> {
   const { event, subscription } = args;
-  await addConversationNote(app, {
+  await addThreadNote(app, {
     conversationId: subscription.conversationId,
     createdAtMs: event.occurredAtMs,
     key: `quiet_event:${subscription.id}:${event.eventKey}`,
@@ -461,7 +461,7 @@ export async function enqueueEventNotification(
     event: EventNotification;
     /** Mentions resolved from the Event people. */
     people?: readonly string[] | undefined;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     subscription: Watch;
     state?: StateAdapter | undefined;
   },

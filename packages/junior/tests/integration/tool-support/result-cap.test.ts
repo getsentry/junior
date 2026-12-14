@@ -22,6 +22,7 @@ import {
 } from "@/chat/tool-support/result-cap";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 const testApp = useAppContext();
 
@@ -45,16 +46,16 @@ const definitions = {
   }),
 } as Record<string, AnyToolDefinition>;
 
-const CONVERSATION_ID = "local:test:result-cap";
+const THREAD_ID = "local:test:result-cap";
 
 /** MCP calls need action review. Guardian's model is faked to allow them. */
 const allowAll = () =>
   createToolActionReview({
     context: {
       actor: { platform: "local", userId: "local-user" },
-      conversationId: CONVERSATION_ID,
-      ...guardianAppDeps(testApp(), CONVERSATION_ID),
-      source: createLocalSource(CONVERSATION_ID),
+      conversationId: THREAD_ID,
+      ...guardianAppDeps(testApp(), THREAD_ID),
+      source: createLocalSource(THREAD_ID),
       userIntent: () => "Read the docs page.",
     },
     onFatal: () => undefined,
@@ -148,7 +149,7 @@ async function bigMcpTool(): Promise<{
   ]);
   expect(await manager.activateProvider("docs")).toBe(true);
   return {
-    callMcpTool: createCallMcpToolTool(manager),
+    callMcpTool: createCallMcpToolTool(manager, createToolState()),
     close: () => manager.close(),
   };
 }

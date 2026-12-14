@@ -7,7 +7,10 @@ import {
   type SpaceVisibilityReport,
 } from "@sentry/junior/api/schema";
 
+import { getDashboardAgentName } from "../agentName";
+import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -53,8 +56,8 @@ const VISIBILITIES: [SpaceVisibilityReport, string, string][] = [
 
 /**
  * Create a Space and open it, or edit `space`. Both ask for a name and
- * optional instructions. Only a new Space asks who can read it, because a
- * Space keeps the visibility it was created with.
+ * optional instructions. Only a new Space asks who can read it and offers the
+ * experimental Coordinator, a Lead root, because a Space keeps both.
  */
 export function SpaceFormDialog(props: {
   onClose(): void;
@@ -65,6 +68,8 @@ export function SpaceFormDialog(props: {
   const instructionsId = useId();
   const instructionsHelpId = useId();
   const visibilityId = useId();
+  const leadId = useId();
+  const leadHelpId = useId();
   const errorId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const sheet = useSheet(props.onClose, nameRef);
@@ -76,6 +81,7 @@ export function SpaceFormDialog(props: {
   const [name, setName] = useState(space?.name ?? "");
   const [instructions, setInstructions] = useState(space?.instructions ?? "");
   const [visibility, setVisibility] = useState<SpaceVisibilityReport>("public");
+  const [lead, setLead] = useState(false);
   const changes = {
     instructions: instructions.trim() || null,
     name: name.trim(),
@@ -95,7 +101,7 @@ export function SpaceFormDialog(props: {
       return;
     }
     create.mutate(
-      { ...changes, visibility },
+      { ...changes, kind: lead ? "lead" : "thread", visibility },
       {
         onSuccess: (created) => {
           sheet.close();
@@ -184,6 +190,26 @@ export function SpaceFormDialog(props: {
                 ))}
               </RadioGroup>
             </FieldSet>
+          )}
+          {space ? null : (
+            <Field orientation="horizontal">
+              <Checkbox
+                aria-describedby={leadHelpId}
+                checked={lead}
+                disabled={save.isPending}
+                id={leadId}
+                onCheckedChange={setLead}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor={leadId}>
+                  Coordinator <Badge variant="outline">Experimental</Badge>
+                </FieldLabel>
+                <FieldDescription id={leadHelpId}>
+                  {getDashboardAgentName()} splits the work into Threads and
+                  checks each result, instead of doing it here.
+                </FieldDescription>
+              </FieldContent>
+            </Field>
           )}
           <FieldError id={errorId}>{error}</FieldError>
           <DialogFooter>

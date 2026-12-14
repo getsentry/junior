@@ -4,7 +4,8 @@ import {
   findProseSkillReferences,
   findSkillReferences,
   skillTokenAt,
-} from "../src/client/conversations/skillReferences";
+  slashSkillTokenAt,
+} from "../src/client/threads/skillReferences";
 
 // `|` marks the caret.
 const at = (text: string) => {
@@ -26,6 +27,20 @@ it("finds a skill query with one space between words", () => {
     end: 13,
     query: "review p",
   });
+});
+
+it("finds a slash skill query only at the start or after a space", () => {
+  const slashAt = (text: string) => {
+    const caret = text.indexOf("|");
+    return slashSkillTokenAt(
+      text.slice(0, caret) + text.slice(caret + 1),
+      caret,
+    );
+  };
+  expect(slashAt("/|")).toEqual({ start: 0, end: 1, query: "" });
+  expect(slashAt("run /rev|")).toEqual({ start: 4, end: 8, query: "rev" });
+  expect(slashAt("a/b|")).toBeUndefined();
+  expect(slashAt("https://x.com/rev|")).toBeUndefined();
 });
 
 it("skips a dollar after a word or outside a query", () => {

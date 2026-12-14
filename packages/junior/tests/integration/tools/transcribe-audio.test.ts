@@ -22,8 +22,8 @@ import { useLogRecords } from "../../fixtures/logging";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:C-transcribe-audio:1";
-const OTHER_CONVERSATION_ID = "slack:D-transcribe-audio:other";
+const THREAD_ID = "slack:C-transcribe-audio:1";
+const OTHER_THREAD_ID = "slack:D-transcribe-audio:other";
 const TRANSCRIPTION_MODEL_URL =
   "https://ai-gateway.vercel.sh/v4/ai/transcription-model";
 // A bearer credential in production. It must stay inside the tool call.
@@ -149,7 +149,7 @@ function signedStorage() {
       mimeType: string;
     }) =>
       await storeAttachment({
-        conversationId: file.conversationId ?? CONVERSATION_ID,
+        conversationId: file.conversationId ?? THREAD_ID,
         db: testApp().sql,
         file: {
           data: Buffer.from("audio bytes"),
@@ -160,7 +160,7 @@ function signedStorage() {
       }),
     storeLargeSlackFile: async () =>
       await storeAttachment({
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         db: testApp().sql,
         file: {
           bytes: 30 * MIB,
@@ -174,7 +174,7 @@ function signedStorage() {
   };
 }
 
-async function recordConversation(conversationId: string): Promise<void> {
+async function recordThread(conversationId: string): Promise<void> {
   await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: "CAUDIO", platform: "slack", teamId: "TAUDIO" },
@@ -191,9 +191,9 @@ function createTool(
   readAttachmentSource?: ReadAttachmentSource,
 ) {
   return createTranscribeAudioTool(testApp(), {
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     db: testApp().sql,
-    modelCost: { conversationId: CONVERSATION_ID },
+    modelCost: { conversationId: THREAD_ID },
     modelId: "elevenlabs/scribe-v2",
     ...(readAttachmentSource ? { readAttachmentSource } : undefined),
     storage,
@@ -205,7 +205,7 @@ describe("transcribeAudio tool", () => {
   const logs = useLogRecords();
 
   beforeEach(async () => {
-    await recordConversation(CONVERSATION_ID);
+    await recordThread(THREAD_ID);
   });
 
   afterEach(async () => {
@@ -258,7 +258,7 @@ describe("transcribeAudio tool", () => {
     expect(workspace.files).toEqual(
       new Map([[transcriptPath, `${transcript}\n`]]),
     );
-    const { events } = await testApp().stores.events.query(CONVERSATION_ID, {
+    const { events } = await testApp().stores.events.query(THREAD_ID, {
       limit: 10,
       types: ["structured_event"],
     });
@@ -382,7 +382,7 @@ describe("transcribeAudio tool", () => {
   it("refuses attachments that it cannot transcribe before it signs a URL", async () => {
     // Private, in another tree and at another Destination.
     await testApp().stores.conversations.recordActivity({
-      conversationId: OTHER_CONVERSATION_ID,
+      conversationId: OTHER_THREAD_ID,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TAUDIO" },
       nowMs: 1,
       source: "slack",
@@ -390,7 +390,7 @@ describe("transcribeAudio tool", () => {
     });
     const files = signedStorage();
     const elsewhere = await files.store({
-      conversationId: OTHER_CONVERSATION_ID,
+      conversationId: OTHER_THREAD_ID,
       filename: "elsewhere.m4a",
       mimeType: "audio/mp4",
     });

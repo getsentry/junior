@@ -24,7 +24,7 @@ import { evalTurnEngine } from "./engine";
 import type { RunAgent } from "./call";
 
 export type { AppContext } from "@/app/context";
-export type { CallOptions, Conversation, RunAgent, TurnProgress } from "./call";
+export type { CallOptions, Thread, RunAgent, TurnProgress } from "./call";
 export type { Reply, ToolCall, Turn, TurnStatus } from "./results";
 
 declare module "vitest" {

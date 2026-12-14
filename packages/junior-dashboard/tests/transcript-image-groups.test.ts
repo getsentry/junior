@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { transcriptImageGroups } from "../src/client/conversations/TranscriptAttachment";
+import { transcriptImageGroups } from "../src/client/threads/TranscriptAttachment";
 import type { TranscriptViewMessage } from "../src/client/types";
 
 function image(id: string) {

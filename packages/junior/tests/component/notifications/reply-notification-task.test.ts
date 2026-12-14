@@ -20,9 +20,9 @@ import type { JuniorApiEnv } from "@/api/route";
 import { notificationSettingsSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createSlackActor } from "@/chat/actor";
-import { CONVERSATION_METADATA_TASK } from "@/conversations/metadata/task";
-import { webActorFromUser } from "@/conversations/web-input";
-import { recordConversationParticipant } from "@/conversations/sql/participants";
+import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
+import { webActorFromUser } from "@/threads/web-input";
+import { recordThreadParticipant } from "@/threads/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
@@ -33,7 +33,7 @@ import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { juniorInboxItems } from "@/db/schema";
 import { useConfig } from "../../fixtures/config";
-import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../../fixtures/thread-work";
 import { dndInfoOk } from "../../fixtures/slack/factories/api";
 import {
   getCapturedSlackApiCalls,
@@ -112,7 +112,7 @@ async function viewerMessagesApp() {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
-      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
+      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -124,7 +124,7 @@ async function postFollowUp(conversationId: string, idempotencyKey: string) {
   const response = await (
     await viewerMessagesApp()
   ).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
     {
       method: "POST",
       body: JSON.stringify({ idempotencyKey, message: "Why?" }),
@@ -135,10 +135,10 @@ async function postFollowUp(conversationId: string, idempotencyKey: string) {
 }
 
 /** Report the viewer's read position, as the dashboard does. */
-async function readConversation(conversationId: string, lastReadSeq: number) {
+async function readThread(conversationId: string, lastReadSeq: number) {
   const app = await viewerApp();
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/read-position`,
     {
       method: "PUT",
       body: JSON.stringify({ lastReadSeq }),
@@ -205,7 +205,7 @@ async function actOnItem(id: string, action: "dismiss") {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
+      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
     }),
   );
   const response = await app.request(
@@ -324,7 +324,7 @@ async function completeDashboardTurn(
     { conversationId, sessionId: turnId },
     async (message) => {
       // The Conversation metadata task is out of scope here.
-      if (message.plugin === CONVERSATION_METADATA_TASK.plugin) return;
+      if (message.plugin === THREAD_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
       await processPluginTask(message, { app: app });
     },
@@ -438,7 +438,7 @@ describe("reply notification task", () => {
       conversationId,
     });
     // The starter takes part in the private Conversation, so they can read it.
-    await recordConversationParticipant(testApp().sql, {
+    await recordThreadParticipant(testApp().sql, {
       actorIdentityId: (await resolveActorIdentityId(
         testApp(),
         testApp().sql,
@@ -491,9 +491,9 @@ describe("reply notification task", () => {
     });
 
     // A read that stops before the latest reply leaves the notice open.
-    await readConversation(conversationId, 0);
+    await readThread(conversationId, 0);
     expect((await replyNotices(conversationId))[0]?.status).toBe("open");
-    await readConversation(conversationId, Number.MAX_SAFE_INTEGER);
+    await readThread(conversationId, Number.MAX_SAFE_INTEGER);
     expect((await replyNotices(conversationId))[0]).toMatchObject({
       closeReason: "Read",
       status: "done",
@@ -524,7 +524,7 @@ describe("reply notification task", () => {
     // A starter who reads the reply before its task runs gets no notice and
     // no push.
     await completeDashboardTurn(testApp(), "A bad migration.", undefined, {
-      beforeTasks: (id) => readConversation(id, Number.MAX_SAFE_INTEGER),
+      beforeTasks: (id) => readThread(id, Number.MAX_SAFE_INTEGER),
       conversationId,
       earlierReplies: [
         "The deploy started.",

@@ -27,7 +27,7 @@ export const GITHUB_CONFLICT_RESUME = "resume";
 // belongs to the Conversation where a person asked Junior to open the pull
 // request: only that opener row has both columns set.
 const pullRequestOwner: PluginInboxSubjectOwner = {
-  conversationId: "conversation_id",
+  threadId: "conversation_id",
   subjectId: "pull_request_id",
   table: "junior_github_pull_request_requesters",
 };

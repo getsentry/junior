@@ -1,17 +1,14 @@
 import type { AppContext } from "@/app/context-types";
-import { isHeldInputMessage } from "@/conversations/held-input";
-import { loadThreadContextCursor } from "@/conversations/thread-context";
-import { isEventConversationMessage } from "@/chat/events/actor";
+import { isHeldInputMessage } from "@/threads/held-input";
+import { loadThreadContextCursor } from "@/threads/thread-context";
+import { isEventThreadMessage } from "@/chat/events/actor";
 import { authorAttrs, renderThreadContext } from "@/chat/input-tags";
 import { setSpanAttributes } from "@/chat/logging";
 import {
-  conversationAuthorDisplayName,
-  renderConversationMessageLine,
-} from "@/chat/services/conversation-memory";
-import type {
-  ConversationMessage,
-  ThreadConversationState,
-} from "@/chat/state/conversation";
+  threadAuthorDisplayName,
+  renderThreadMessageLine,
+} from "@/chat/services/thread-memory";
+import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { indentTagLines, renderTag } from "@sentry/junior-plugin-api";
 
 // Thread context holds the Messages of a Slack thread that did not mention
@@ -28,7 +25,7 @@ const THREAD_CONTEXT_OMITTED_NOTE =
   "Older Messages of this thread are not shown. Find them with a searchConversationEvents query, then read them with readConversationEvent.";
 
 // A take or a dismiss is not a decision, so it never reaches the model.
-function isTakeOrDismissOnly(message: ConversationMessage): boolean {
+function isTakeOrDismissOnly(message: ThreadMessage): boolean {
   const changes = message.meta?.reviewItemChanges;
   return Boolean(
     changes?.length &&
@@ -47,8 +44,8 @@ function capMessageText(text: string): string {
 }
 
 function renderThreadContextMessage(
-  message: ConversationMessage,
-  conversation: ThreadConversationState,
+  message: ThreadMessage,
+  conversation: ThreadState,
   index: number,
   assistantName: string,
 ): string {
@@ -61,12 +58,12 @@ function renderThreadContextMessage(
         role: message.role,
         ...authorAttrs({
           authorId: message.author?.userId,
-          authorName: conversationAuthorDisplayName(message, assistantName),
+          authorName: threadAuthorDisplayName(message, assistantName),
         }),
         slack_ts: message.meta?.slackTs,
       },
       [
-        renderConversationMessageLine(
+        renderThreadMessageLine(
           message,
           assistantName,
           conversation,
@@ -80,11 +77,11 @@ function renderThreadContextMessage(
 
 // A Message that the agent history does not hold: no mention, no Event, and
 // not Turn input. Backfilled Messages have no mention, so they count.
-function isUntaggedThreadMessage(message: ConversationMessage): boolean {
+function isUntaggedThreadMessage(message: ThreadMessage): boolean {
   return (
     message.role === "user" &&
     !message.meta?.explicitMention &&
-    !isEventConversationMessage(message)
+    !isEventThreadMessage(message)
   );
 }
 
@@ -104,8 +101,8 @@ interface ThreadContextBlock {
  * new. Without history, show the latest. Either way, the newest Messages stay
  * under one hard size cap, so the block cannot grow with the thread.
  */
-export function buildConversationContext(
-  conversation: ThreadConversationState,
+export function buildThreadContext(
+  conversation: ThreadState,
   options: {
     /** The bot name, for assistant Messages with no author name. */
     assistantName: string;
@@ -185,7 +182,7 @@ export async function buildTurnThreadContext(
   app: Pick<AppContext, "stores">,
   args: {
     assistantName: string;
-    conversation: ThreadConversationState;
+    conversation: ThreadState;
     conversationId: string;
     /** Turn input Messages, which the prompt already holds. */
     excludeMessageIds: readonly string[];
@@ -199,7 +196,7 @@ export async function buildTurnThreadContext(
         turnId: args.turnId,
       })
     : undefined;
-  const block = buildConversationContext(args.conversation, {
+  const block = buildThreadContext(args.conversation, {
     assistantName: args.assistantName,
     excludeMessageIds: args.excludeMessageIds,
     ...(args.hasHistory ? { history: { afterSeq } } : undefined),

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useLocation } from "react-router";
 
-import { useConversationStatsData } from "../../api";
+import { useThreadStatsData } from "../../api";
 import {
   SystemOverviewRouteLoading,
   SystemRouteLoading,
@@ -18,7 +18,7 @@ const SystemPage = lazy(() =>
 export function SystemRoute() {
   // The query starts while the page chunk loads. The Suspense boundary lets
   // this route commit, which starts it.
-  useConversationStatsData({
+  useThreadStatsData({
     enabled: normalizeSystemPath(useLocation().pathname) === "/system",
   });
   return (

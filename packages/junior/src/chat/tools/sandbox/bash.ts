@@ -9,10 +9,8 @@ export const bashToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // No approvalMode, so Guardian does not review bash commands. Review of
-  // every command (getsentry/junior#3602) asked too often on routine
-  // Sandbox work. Restore `approvalMode: "auto"` once
-  // evals/guardian/sandbox-commands.eval.ts allows that work reliably.
+  // No approvalMode: Guardian reviews it through `ALWAYS_REVIEWED_TOOLS`.
+  // The Sandbox runs one command at a time (`takeBashTurn`).
   description:
     "Run a bash command inside the isolated sandbox workspace. Use this for repository inspection/execution tasks that need shell access. Do not use for network-sensitive or destructive actions unless explicitly required.",
   inputSchema: z.object({
@@ -35,9 +33,6 @@ export const bashToolDefinition = zodToolDefinition({
       .optional(),
   }),
   outputSchema: juniorToolOutputSchema,
-  // Egress auth signals are per egress session. The sandbox runs one bash
-  // command at a time so each command reads only its own signals.
-  executionMode: "sequential",
 });
 
 /** Create the sandbox shell tool definition exposed to the agent. */

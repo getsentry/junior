@@ -18,8 +18,8 @@ import {
   hasInboxSnoozeMatch,
 } from "@/inbox/snoozes/triggers";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/fan-out";
 
 // Each Watch check reads the state adapter. Bound the reads for a webhook
@@ -55,7 +55,7 @@ export function createEventAppPublisher(
   >,
   args: {
     conversationWork: () => {
-      queue?: ConversationWorkQueue;
+      queue?: ThreadWorkQueue;
       state?: StateAdapter | undefined;
     };
   },
@@ -124,7 +124,7 @@ export function createEventAppPublisher(
     },
     async publish(event) {
       const work = args.conversationWork();
-      const queue = work.queue ?? createVercelConversationWorkQueue(app);
+      const queue = work.queue ?? createVercelThreadWorkQueue(app);
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       await Promise.all([
         ingestEvent(app, event, {

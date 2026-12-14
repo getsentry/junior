@@ -19,7 +19,7 @@ import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { SlackActionError } from "@/chat/slack/client";
 import {
   buildDeterministicTurnId,
-  getConversationTurnBoundaryError,
+  getThreadTurnBoundaryError,
   isCooperativeTurnYieldError,
   isTurnInputDeferredError,
   isTurnInputCommitLostError,
@@ -66,8 +66,8 @@ import {
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import {
   createTurnLifecycle,
-  type FailConversationTurnInput,
-} from "@/conversations/turn-lifecycle";
+  type FailThreadTurnInput,
+} from "@/threads/turn-lifecycle";
 import { mapBounded } from "@/fan-out";
 
 export interface AssistantLifecycleEvent {
@@ -413,7 +413,7 @@ export function createSlackTurnRuntime<
   const failConversationTurn = async (args: {
     conversationId: string;
     eventId: string;
-    failureCode: FailConversationTurnInput["failureCode"];
+    failureCode: FailThreadTurnInput["failureCode"];
     message: Message;
   }): Promise<void> => {
     await turnLifecycle.fail({
@@ -614,7 +614,7 @@ export function createSlackTurnRuntime<
       });
     }
     // Mark the inbound mailbox messages as consumed even though we are not
-    // replying. Without this, completeConversationWork sees pendingMessages > 0
+    // replying. Without this, completeThreadWork sees pendingMessages > 0
     // and re-enqueues indefinitely — an infinite loop for every skipped message.
     await args.ack?.();
   };
@@ -843,7 +843,7 @@ export function createSlackTurnRuntime<
           channelId: getChannelId(slackThread, message),
           runId: getRunId(slackThread, message),
         });
-        const classifiedFailure = getConversationTurnBoundaryError(error);
+        const classifiedFailure = getThreadTurnBoundaryError(error);
         const failureCause = classifiedFailure?.cause ?? error;
         if (shouldRethrowTurnControlError(failureCause)) {
           throw failureCause;
@@ -1232,7 +1232,7 @@ export function createSlackTurnRuntime<
           channelId: getChannelId(slackThread, message),
           runId: getRunId(slackThread, message),
         });
-        const classifiedFailure = getConversationTurnBoundaryError(error);
+        const classifiedFailure = getThreadTurnBoundaryError(error);
         const failureCause = classifiedFailure?.cause ?? error;
         if (shouldRethrowTurnControlError(failureCause)) {
           throw failureCause;

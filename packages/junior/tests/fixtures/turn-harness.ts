@@ -18,9 +18,9 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/conversations/location";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import type { Location } from "@/threads/location";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { findInputTurn } from "@/core/turn/inbox";
@@ -31,7 +31,7 @@ import {
   STEP_DEADLINE_BUFFER_MS,
 } from "@/core/turn/advance";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorDestinations,
   juniorIdentities,
   juniorTurnInbox,
@@ -63,14 +63,14 @@ import {
   createRecordingDelivery,
   type RecordedSend,
 } from "./recording-delivery";
-import { buildJuniorSqlConversation, createJuniorSqlFixture } from "./sql";
+import { buildJuniorSqlThread, createJuniorSqlFixture } from "./sql";
 import {
   engineLogger,
   turnEndRecorder,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -92,7 +92,7 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
     {
       executor: appContext.sql,
       app,
-      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
     },
     app.config.bot,
   );
@@ -225,12 +225,10 @@ export type TurnHarness = {
   turn: (turnId: string) => Promise<typeof juniorTurns.$inferSelect>;
   /** The stored history events of the Conversation, oldest first. */
   events: () => ReturnType<
-    ReturnType<typeof createSqlConversationEventStore>["loadCurrentHistory"]
+    ReturnType<typeof createSqlThreadEventStore>["loadCurrentHistory"]
   >;
   /** The Conversation history as the model reads it. */
-  history: () => Promise<
-    ReturnType<typeof projectConversationEvents>["messages"]
-  >;
+  history: () => Promise<ReturnType<typeof projectThreadEvents>["messages"]>;
   /** Stores another person's Identity, whose inputs take their own Turns. */
   addActor: () => Promise<string>;
   /**
@@ -299,8 +297,8 @@ export async function createTurnHarness(
   }
   async function addParent() {
     const parentConversationId = `parent:${randomUUID()}`;
-    await db.insert(juniorConversations).values(
-      buildJuniorSqlConversation({
+    await db.insert(juniorThreads).values(
+      buildJuniorSqlThread({
         conversationId: parentConversationId,
         kind: "thread",
         destination: null,
@@ -308,9 +306,9 @@ export async function createTurnHarness(
       }),
     );
     await db
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ parentConversationId, rootConversationId: parentConversationId })
-      .where(eq(juniorConversations.conversationId, conversationId));
+      .where(eq(juniorThreads.conversationId, conversationId));
     return parentConversationId;
   }
   const actorIdentityId = await addActor();
@@ -330,10 +328,10 @@ export async function createTurnHarness(
       visibility: "unknown",
     })
     .onConflictDoNothing();
-  await db.insert(juniorConversations).values(
+  await db.insert(juniorThreads).values(
     // No legacy destination or actor, as main's Conversation store writes
     // a row, so its reads, such as Guardian's, accept it.
-    buildJuniorSqlConversation({
+    buildJuniorSqlThread({
       conversationId,
       location,
       kind: "thread",
@@ -370,7 +368,7 @@ export async function createTurnHarness(
       ),
       attachmentStorage,
       delivery: recording.delivery,
-      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
     }),
   );
   queue.mount(
@@ -379,7 +377,7 @@ export async function createTurnHarness(
       engineCtx,
       recording.delivery,
       app,
-      createVercelConversationWorkQueue(app),
+      createVercelThreadWorkQueue(app),
     ),
   );
   queue.mount(
@@ -399,7 +397,7 @@ export async function createTurnHarness(
       engineCtx,
       recording.delivery,
       app.config.bot.name,
-      createVercelConversationWorkQueue(app),
+      createVercelThreadWorkQueue(app),
     ),
   );
 
@@ -543,7 +541,7 @@ export async function createTurnHarness(
   }
 
   const events = () =>
-    createSqlConversationEventStore(fixture.sql, app.state).loadCurrentHistory(
+    createSqlThreadEventStore(fixture.sql, app.state).loadCurrentHistory(
       conversationId,
     );
 
@@ -561,7 +559,7 @@ export async function createTurnHarness(
     advanceTime,
     turn,
     events,
-    history: async () => projectConversationEvents(await events()).messages,
+    history: async () => projectThreadEvents(await events()).messages,
     addActor,
     addParent,
     destination: slackDestination,

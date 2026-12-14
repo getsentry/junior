@@ -1,6 +1,6 @@
 // The host code that core runs around the tool calls of a core Turn step.
 import type { AppContext } from "@/app/context-types";
-import { recordToolExecutionStarted } from "@/conversations/projection";
+import { recordToolExecutionStarted } from "@/threads/projection";
 import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";

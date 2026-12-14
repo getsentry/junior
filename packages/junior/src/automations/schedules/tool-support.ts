@@ -10,7 +10,7 @@ import {
 } from "@/automations/result";
 import type {
   ScheduledAutomation,
-  ScheduledAutomationConversationAccess,
+  ScheduledAutomationThreadAccess,
 } from "./types";
 import { automationTaskSchema } from "@/automations/task";
 
@@ -49,10 +49,10 @@ export const compactTaskResultSchema = z
  * Return the access class of a Destination. A DM is direct and a group DM is
  * a group. A channel keeps the visibility of the Conversation.
  */
-export function getConversationAccess(
+export function getThreadAccess(
   destination: AutomationDestination,
   visibility: "public" | "private" | undefined,
-): ScheduledAutomationConversationAccess {
+): ScheduledAutomationThreadAccess {
   if (destination.channelId.startsWith("D")) {
     return { audience: "direct", visibility: "private" };
   }

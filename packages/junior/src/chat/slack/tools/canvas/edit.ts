@@ -67,7 +67,6 @@ export const slackCanvasEditToolDefinition = zodToolDefinition({
   description:
     "Edit a Slack canvas with exact markdown replacements. Returns a diff.",
   prepareArguments: prepareCanvasEditArguments,
-  executionMode: "sequential",
   inputSchema: z.object({
     canvas: slackCanvasRefParam,
     edits: z

@@ -5,17 +5,17 @@
 // reads the Turn's first inputs, so its own consumer owns it.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { logException, logWarn } from "@/chat/logging";
 import type { QueueConsumer } from "@/queue/contract";
 import {
-  resolveConversationTitle,
-  scheduleConversationTitle,
-} from "@/chat/services/conversation-title";
+  resolveThreadTitle,
+  scheduleThreadTitle,
+} from "@/chat/services/thread-title";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
 import { isDmChannel } from "@/chat/slack/client";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -110,10 +110,10 @@ async function syncAssistantThreadTitle(
 ): Promise<void> {
   const source = await findTurnRequesterSource({ executor }, { turnId });
   if (source?.kind !== "slack" || !source.threadTs) return;
-  const conversation = coerceThreadConversationState(undefined);
-  await hydrateConversationMessages(app, { conversation, conversationId });
-  scheduleConversationTitle(app, { conversation, conversationId });
-  const title = await resolveConversationTitle(app, { conversationId });
+  const conversation = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, { conversation, conversationId });
+  scheduleThreadTitle(app, { conversation, conversationId });
+  const title = await resolveThreadTitle(app, { conversationId });
   if (!title) return;
   const { channelId, teamId, threadTs } = source;
   await runWithSlackInstallation(app, {

@@ -1,10 +1,10 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
-import { touchConversationDetail } from "@/conversations/sql/detail-version";
+import { touchThreadDetail } from "@/threads/sql/detail-version";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
 import { inboxItemPlugin } from "./access";
 import { leaveInboxItem } from "./deliveries";
-import { ownerConversationId, type InboxItem } from "./store";
+import { ownerThreadId, type InboxItem } from "./store";
 
 /**
  * Return whether the item's assignees hold roles on its object: its plugin
@@ -73,8 +73,8 @@ export async function leavePluginInboxItem(
           eq(juniorInboxItemAssignees.userId, userId),
         ),
       );
-    const owner = ownerConversationId(item);
-    await touchConversationDetail(tx, owner ? [owner] : []);
+    const owner = ownerThreadId(item);
+    await touchThreadDetail(tx, owner ? [owner] : []);
     return "left";
   });
   if (outcome === "left") {

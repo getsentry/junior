@@ -32,7 +32,6 @@ export function updateWorkspaceToolDefinition(
     guardian: ({ id }) => ({
       target: { ref: `Workspace ${id}`, audience: "internal" },
     }),
-    executionMode: "sequential",
     annotations: {
       destructiveHint: true,
       idempotentHint: true,

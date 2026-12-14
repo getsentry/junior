@@ -10,7 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { MailboxDelivery } from "@/core/turn/place";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";
 import { timestamptz } from "./timestamps";
 import { juniorTurns } from "./turns";
@@ -88,7 +88,7 @@ export const juniorTurnInbox = pgTable(
     foreignKey({
       name: "junior_turn_inbox_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorConversations.conversationId],
+      foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
     check(
       "junior_turn_inbox_payload_check",

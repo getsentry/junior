@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, isNotNull } from "drizzle-orm";
-import { juniorAgentBindings, juniorConversations } from "@/db/schema";
+import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { agentBindingSchema, type AgentBinding } from "./types";
 
 function bindingFromRow(
@@ -38,7 +38,7 @@ export async function getAgentBinding(
  * Find a direct child agent of one parent by name or child Conversation id.
  * Each child agent stores its agent config.
  */
-export async function findChildAgentConversationId(
+export async function findChildAgentThreadId(
   app: Pick<AppContext, "sql">,
   args: {
     parentConversationId: string;
@@ -54,13 +54,13 @@ export async function findChildAgentConversationId(
   }
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorConversations.conversationId })
-    .from(juniorConversations)
+    .select({ conversationId: juniorThreads.conversationId })
+    .from(juniorThreads)
     .where(
       and(
-        eq(juniorConversations.parentConversationId, args.parentConversationId),
-        eq(juniorConversations.conversationId, args.target),
-        isNotNull(juniorConversations.agentConfig),
+        eq(juniorThreads.parentConversationId, args.parentConversationId),
+        eq(juniorThreads.conversationId, args.target),
+        isNotNull(juniorThreads.agentConfig),
       ),
     )
     .limit(1);

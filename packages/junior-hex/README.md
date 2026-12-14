@@ -8,8 +8,9 @@ pnpm add @sentry/junior @sentry/junior-hex
 
 ```ts
 import { defineJuniorPlugins } from "@sentry/junior";
+import { hexPlugin } from "@sentry/junior-hex";
 
-export const plugins = defineJuniorPlugins(["@sentry/junior-hex"]);
+export const plugins = defineJuniorPlugins([hexPlugin()]);
 ```
 
 Setup and configuration: https://junior.sentry.dev/extend/hex-plugin/

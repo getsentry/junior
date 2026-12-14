@@ -7,10 +7,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import {
-  canAccessConversation,
-  readConversationAccessFromSql,
-} from "@/conversations/access";
+import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import type { Actor } from "@/chat/actor";
@@ -23,9 +20,9 @@ import {
   TOP_LEVEL_AGENT_USE,
   TOP_LEVEL_AGENT_WRITER,
 } from "@/chat/input-tags";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
-import { enqueueAutomatedInput } from "@/conversations/session-stop";
+import { enqueueAutomatedInput } from "@/threads/session-stop";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
@@ -64,7 +61,7 @@ async function requireTopLevelAgentAccess(
   if (!target || target.parentConversationId) {
     throw notReachable;
   }
-  const access = await readConversationAccessFromSql(app.sql.db(), [
+  const access = await readThreadAccessFromSql(app.sql.db(), [
     args.senderConversationId,
     args.to,
   ]);
@@ -73,7 +70,7 @@ async function requireTopLevelAgentAccess(
   if (
     !sender ||
     !receiver ||
-    !canAccessConversation({ requester: sender, target: receiver })
+    !canAccessThread({ requester: sender, target: receiver })
   ) {
     throw notReachable;
   }
@@ -187,7 +184,7 @@ export async function enqueueTopLevelAgentMessage(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: TopLevelAgentMessage & {
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {

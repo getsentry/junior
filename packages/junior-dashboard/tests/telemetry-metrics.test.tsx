@@ -8,7 +8,7 @@ import {
   DurationMetric,
   TokenMetric,
   ToolCallsMetric,
-} from "../src/client/conversations/TelemetryMetrics";
+} from "../src/client/threads/TelemetryMetrics";
 import { renderInDocument } from "./render-in-document";
 
 const shimmerClass = /class="[^"]*\bshimmer\b/;
@@ -127,7 +127,7 @@ describe("CostMetric", () => {
       ),
     );
     expect(html).toContain("this agent $0.1900");
-    expect(html).toContain("3 child conversations $0.1100");
+    expect(html).toContain("3 child threads $0.1100");
   });
 
   it("lists the largest models and operations, then rolls up the rest", async () => {

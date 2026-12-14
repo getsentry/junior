@@ -7,16 +7,16 @@ import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { eq, max } from "drizzle-orm";
 import {
-  acceptedConversationMessageSchema,
-  conversationDetailReportSchema,
-  conversationEventPageSchema,
+  acceptedThreadMessageSchema,
+  threadDetailReportSchema,
+  threadEventPageSchema,
 } from "@/api/schema";
 import {
-  cancelConversationPendingMessagesResponseSchema,
-  conversationPendingMessagesReportSchema,
-} from "@/conversations/schema/pending-messages";
-import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+  cancelThreadPendingMessagesResponseSchema,
+  threadPendingMessagesReportSchema,
+} from "@/threads/schema/pending-messages";
+import { juniorThreadReadPositions } from "@/db/schema/thread-read-positions";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 import { useAppContext } from "../../fixtures/app-context";
 import {
   calculateContextCompactionTriggerTokens,
@@ -74,19 +74,19 @@ async function webPost(fixture: Fixture, path: string, body: unknown) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
 async function pendingReport(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(`${path}/queued-messages`, {
     method: "GET",
   });
-  return conversationPendingMessagesReportSchema.parse(await response.json());
+  return threadPendingMessagesReportSchema.parse(await response.json());
 }
 
-async function conversationStatus(fixture: Fixture, path: string) {
+async function threadStatus(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(path, { method: "GET" });
-  return conversationDetailReportSchema.parse(await response.json()).status;
+  return threadDetailReportSchema.parse(await response.json()).status;
 }
 
 describe.each(ENGINES)(
@@ -169,13 +169,13 @@ describe.each(ENGINES)(
       it("marks a web message read when its retry after a flip loses its wake", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
         fixture.model.reply("FIRST-DONE", "AGAIN-DONE");
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await fixture.drain();
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
         const again = { idempotencyKey: "again", message: "WEB-AGAIN" };
         await webPost(fixture, `${path}/messages`, again);
         // The reply comes after the read position that the send moved.
@@ -194,20 +194,13 @@ describe.each(ENGINES)(
 
         const db = testApp().sql.db();
         const [read] = await db
-          .select({ lastReadSeq: juniorConversationReadPositions.lastReadSeq })
-          .from(juniorConversationReadPositions)
-          .where(
-            eq(
-              juniorConversationReadPositions.conversationId,
-              first.conversationId,
-            ),
-          );
+          .select({ lastReadSeq: juniorThreadReadPositions.lastReadSeq })
+          .from(juniorThreadReadPositions)
+          .where(eq(juniorThreadReadPositions.conversationId, first.threadId));
         const [last] = await db
-          .select({ seq: max(juniorConversationEvents.seq) })
-          .from(juniorConversationEvents)
-          .where(
-            eq(juniorConversationEvents.conversationId, first.conversationId),
-          );
+          .select({ seq: max(juniorThreadEvents.seq) })
+          .from(juniorThreadEvents)
+          .where(eq(juniorThreadEvents.conversationId, first.threadId));
         expect(read?.lastReadSeq).toBe(last?.seq);
         expect(fixture.model.agentRequests()).toBe(2);
       });
@@ -359,13 +352,13 @@ describe.each(ENGINES)(
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
         fixture.model.reply(step, "FIRST-DONE");
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await step.requested;
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
         const old = await webPost(fixture, `${path}/messages`, {
           idempotencyKey: "old",
           message: "WEB-OLD",
@@ -377,7 +370,7 @@ describe.each(ENGINES)(
           message: "WEB-NEW",
         });
         const pending = await pendingReport(fixture, path);
-        const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
+        const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(`${path}/queued-messages`, {
               method: "DELETE",
@@ -414,13 +407,13 @@ describe.each(ENGINES)(
         });
         const step = heldReply("FIRST-DONE");
         fixture.model.reply(step);
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await step.requested;
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
 
         fixture.flipEngine();
         const later = await webPost(fixture, `${path}/messages`, {
@@ -432,7 +425,7 @@ describe.each(ENGINES)(
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ inboundMessageIds: [later.messageId] }),
         });
-        const status = await conversationStatus(fixture, path);
+        const status = await threadStatus(fixture, path);
         step.release();
         await fixture.drain();
 
@@ -460,7 +453,7 @@ describe.each(ENGINES)(
 
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.conversationId(THREAD_TS),
           transcript: [
             { role: "user", text: "is the deploy done?" },
             { role: "assistant", text: "The deploy finished." },
@@ -572,8 +565,8 @@ describe.each(ENGINES)(
         expect(JSON.stringify(prompts.at(-1)!.messages)).toContain(
           '\\"excerpt\\":\\"PLAN-READY',
         );
-        const path = `/api/conversations/${encodeURIComponent(conversationId)}`;
-        const page = conversationEventPageSchema.parse(
+        const path = `/api/threads/${encodeURIComponent(conversationId)}`;
+        const page = threadEventPageSchema.parse(
           await (
             await fixture.webRequest(`${path}/events?event=0&limit=100`, {
               method: "GET",

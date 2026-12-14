@@ -18,11 +18,11 @@ test.describe("new UI", { tag: "@new" }, () => {
   async function summaryWithLinks(page: Page, baseURL: string) {
     const thread = `${baseURL}/conversations/${encodeURIComponent(THREAD)}`;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         if (route.request().method() !== "GET") return route.fallback();
         const body = await mockFeedPage(route);
-        const conversations = body.conversations.map((conversation) =>
+        const threads = body.threads.map((conversation) =>
           conversation.displayTitle === TITLE
             ? {
                 ...conversation,
@@ -30,7 +30,7 @@ test.describe("new UI", { tag: "@new" }, () => {
               }
             : conversation,
         );
-        await route.fulfill({ json: { ...body, conversations } });
+        await route.fulfill({ json: { ...body, threads } });
       },
     );
   }
@@ -39,7 +39,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await summaryWithLinks(page, baseURL);
     await page.goto(`${baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("listitem")
       .filter({ has: page.getByRole("link", { exact: true, name: TITLE }) })
       .first();

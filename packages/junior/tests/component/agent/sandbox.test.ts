@@ -43,6 +43,7 @@ function options(
   overrides: Partial<AgentSandboxOptions> = {},
 ): AgentSandboxOptions {
   return {
+    actorCommandEnv: async () => ({}),
     skills: [],
     traceContext: {},
     prepareSandbox: vi.fn(),

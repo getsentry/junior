@@ -26,7 +26,7 @@ import type {
   ReviewRequest,
 } from "@/chat/guardian/guardian";
 import type {
-  RootConversation,
+  RootThread,
   ScriptCallStatus,
   ToolActionDecision,
   ToolActionEvidence,
@@ -53,7 +53,7 @@ import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";
-import { logException, withSpan } from "@/chat/logging";
+import { logException, logInfo, withSpan } from "@/chat/logging";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 /** Core-owned context used to prepare one exact action for Guardian. */
@@ -72,7 +72,7 @@ export interface ToolActionReviewContext {
   userIntent?: () => string;
   evidence?: () => ToolActionEvidence;
   /** Read the Run's own Conversation when an action needs review. */
-  rootConversation?: () => Promise<RootConversation>;
+  rootConversation?: () => Promise<RootThread>;
   /** The Watch that started the Turn. */
   watch?: TurnWatch | undefined;
   /** The repositories of the active Workspace, for `guardian.context`. */
@@ -296,7 +296,7 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  rootConversation: RootConversation | undefined,
+  rootConversation: RootThread | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
 ): ToolActionProposal {
@@ -592,6 +592,23 @@ function unavailableStep(error: unknown): ReviewStep {
   };
 }
 
+// One event per recorded decision, so a log search sees what Guardian
+// allowed, asked about, or denied, and for whom from the bound context. The
+// reason is model text that can quote the conversation, so it stays out.
+function logActionReviewed(
+  proposal: ToolActionProposal,
+  toolCallId: string,
+  decision: Review,
+): void {
+  logInfo("guardian.action_review.completed", {
+    "app.guardian.decision": decision.decision,
+    "app.guardian.rule": decision.rule,
+    "gen_ai.tool.name": proposal.tool.name,
+    "gen_ai.tool.call.id": toolCallId,
+    "app.plugin.name": proposal.tool.identity?.plugin,
+  });
+}
+
 /** Create the review path that prepares actions and enforces decisions. */
 export function createToolActionReview(options: {
   context: ToolActionReviewContext;
@@ -742,6 +759,7 @@ export function createToolActionReview(options: {
         } catch (error) {
           return unavailableStep(error);
         }
+        logActionReviewed(entry.proposal, actions[index]!.toolCallId, decision);
         return { kind: "reviewed", decision, proposal: entry.proposal };
       },
       MAX_CONCURRENT_PREPARATIONS,

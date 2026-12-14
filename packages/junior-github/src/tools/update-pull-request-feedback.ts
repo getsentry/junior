@@ -37,6 +37,10 @@ import {
 } from "../pull-request-review-again.js";
 import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
 import {
+  findReviewThread,
+  resolveReviewThread,
+} from "../pull-request-review-threads.js";
+import {
   linkedGitHubLogin,
   requesterPerson,
 } from "../tool-support/attribution.js";
@@ -76,6 +80,12 @@ const inputSchema = z
       .describe(
         'Feedback outcome. "addressed" (+1): you made the change, answered it, or agree and wait on the reviewer to confirm or choose. "declined" (-1), which reviewers read as disagreement: you push back or defer the change to later work.',
       ),
+    waiting_on_reviewer: z
+      .boolean()
+      .optional()
+      .describe(
+        "Set true when you asked the reviewer a question, or wait on them to confirm or choose. The thread of an inline review comment then stays open.",
+      ),
   })
   .strict();
 
@@ -101,14 +111,15 @@ const reactionSchema = z.object({
 });
 
 /**
- * Return the issue or pull request number of one comment in `repo`, and its
- * author. A conversation comment is an issue comment, so its issue can be a
- * plain issue.
+ * Return the issue or pull request number of one comment in `repo`, its
+ * author, and for an inline review comment the first comment of its thread.
+ * A conversation comment is an issue comment, so its issue can be a plain
+ * issue.
  */
 async function readComment(
   egress: PluginEgress,
   input: PullRequestCommentRef,
-): Promise<{ author?: string; number: string }> {
+): Promise<{ author?: string; number: string; threadRootId?: number }> {
   const commentResponse = await githubApi(egress, {
     operation: "github.pull.comment.get",
     path: pullRequestCommentPath(input),
@@ -125,6 +136,7 @@ async function readComment(
   }
   const comment = z
     .object({
+      in_reply_to_id: z.number().nullish(),
       issue_url: z.string().optional(),
       pull_request_url: z.string().optional(),
       user: z
@@ -144,7 +156,14 @@ async function readComment(
     throw new Error("GitHub comment did not name its issue or pull request.");
   }
   const author = comment.success ? comment.data.user?.login : undefined;
-  return { ...(author ? { author } : undefined), number };
+  const inReplyTo = comment.success ? comment.data.in_reply_to_id : undefined;
+  return {
+    ...(author ? { author } : undefined),
+    number,
+    ...(input.commentKind === "review"
+      ? { threadRootId: inReplyTo ?? input.commentId }
+      : undefined),
+  };
 }
 
 /**
@@ -214,6 +233,8 @@ interface BotReaction {
  */
 interface FeedbackReactions {
   author?: string;
+  /** The first comment of an inline review comment's thread. */
+  threadRootId?: number;
   list(): Promise<GitHubApiResponse>;
   botReactions(body: unknown): BotReaction[];
   remove(reaction: BotReaction): Promise<GitHubApiResponse>;
@@ -234,6 +255,9 @@ async function commentReactions(
   const path = pullRequestCommentReactionsPath(input);
   return {
     ...(comment.author ? { author: comment.author } : undefined),
+    ...(comment.threadRootId === undefined
+      ? undefined
+      : { threadRootId: comment.threadRootId }),
     list: () =>
       githubApi(egress, {
         operation: "github.pull.comment-reaction.list",
@@ -493,6 +517,47 @@ async function requestReviewer(
   return false;
 }
 
+/**
+ * Resolve the review thread of an addressed inline comment. The reaction is
+ * already set, so a failure is logged and does not fail the tool.
+ */
+async function resolveAddressedThread(
+  ctx: Pick<FeedbackContext, "egress" | "log">,
+  input: {
+    name: string;
+    owner: string;
+    pullRequest: number;
+    threadRootId: number;
+  },
+): Promise<void> {
+  const fields = {
+    number: input.pullRequest,
+    repo: `${input.owner}/${input.name}`,
+  };
+  try {
+    const thread = await findReviewThread(ctx.egress, {
+      name: input.name,
+      number: input.pullRequest,
+      owner: input.owner,
+      rootCommentId: input.threadRootId,
+    });
+    if (!thread) {
+      ctx.log.warn(
+        "github.pull_request.resolve_thread_after_feedback.not_found",
+        fields,
+      );
+      return;
+    }
+    if (thread.isResolved) return;
+    await resolveReviewThread(ctx.egress, fields.repo, thread.id);
+  } catch (error) {
+    ctx.log.warn("github.pull_request.resolve_thread_after_feedback.failed", {
+      ...fields,
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
+  }
+}
+
 // GraphQL reports errors with HTTP 200, so a failed reply can be `ok`.
 function failed(response: GitHubApiResponse): boolean {
   const errors = (response.body as { errors?: unknown } | null | undefined)
@@ -503,6 +568,7 @@ function failed(response: GitHubApiResponse): boolean {
 /**
  * Set Junior's feedback reaction on a pull request comment or review body.
  * Replace only state reactions Junior previously added to the same comment.
+ * Resolve the thread of an addressed inline comment that is done.
  * When the comments of a change request are all marked, ask its reviewer to
  * review again.
  */
@@ -517,7 +583,7 @@ export function createGitHubUpdatePullRequestFeedbackTool(
       readOnlyHint: false,
     },
     description:
-      "Set your outcome reaction on GitHub pull request feedback: addressed (+1) or declined (-1). Call it after you act on or reply to the feedback. Replaces only your prior status reaction on that comment. When every comment of the author's latest change request, or of the requester's latest comment-only reviews, is marked and the required checks pass, asks the author to review again. Only works on pull requests the bot authored.",
+      "Set your outcome reaction on GitHub pull request feedback: addressed (+1) or declined (-1). Call it after you act on or reply to the feedback. Replaces only your prior status reaction on that comment. Marking an inline review comment addressed also resolves its thread. When every comment of the author's latest change request, or of the requester's latest comment-only reviews, is marked and the required checks pass, asks the author to review again. Only works on pull requests the bot authored.",
     exposure: "direct",
     // Marking feedback on this work's own pull request is upkeep of it. Its
     // ask to review again goes to the reviewer who left the feedback.
@@ -538,6 +604,7 @@ export function createGitHubUpdatePullRequestFeedbackTool(
         comment_kind: commentKind,
         pull_request: pullRequest,
         status,
+        waiting_on_reviewer: waitingOnReviewer,
       } = parsedInput.data;
       const repo = parseRepo(parsedInput.data.repo);
       const botUserId = botUserIdFromEmail(botEmail);
@@ -603,6 +670,19 @@ export function createGitHubUpdatePullRequestFeedbackTool(
             `GitHub reaction creation failed with HTTP ${createResponse.status}: ${githubErrorMessage(createPayload)}`,
           );
         }
+      }
+      // An open thread shows the reviewer that the comment is not done.
+      if (
+        status === "addressed" &&
+        !waitingOnReviewer &&
+        reactions.threadRootId !== undefined
+      ) {
+        await resolveAddressedThread(ctx, {
+          name: repo.name,
+          owner: repo.owner,
+          pullRequest,
+          threadRootId: reactions.threadRootId,
+        });
       }
       if (reactions.author) {
         await askForReviewAgain(ctx, {

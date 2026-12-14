@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, or, sql } from "drizzle-orm";
-import { publishAgentUpdate } from "@/conversations/watch-events";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { publishAgentUpdate } from "@/threads/watch-events";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/fan-out";
 import {
   PluginInboxItemOwnerError,
@@ -10,7 +10,7 @@ import {
   type PluginInboxItems,
   type PluginReviewNotice,
 } from "@sentry/junior-plugin-api";
-import { readConversationAccessFromSql } from "@/conversations/access";
+import { readThreadAccessFromSql } from "@/threads/access";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema";
@@ -19,7 +19,7 @@ import {
   getOpenInboxItemBySubject,
   insertInboxItem,
   listInboxItemsBySubject,
-  ownerConversationId,
+  ownerThreadId,
   updateInboxItemContent,
   type InboxItem,
   type InboxItemContent,
@@ -56,7 +56,7 @@ async function assigneeUsers(
       if (!user) return [];
       if (roles) return [{ identityId, userId: user.id }];
       const access = (
-        await readConversationAccessFromSql(db, [conversationId], user)
+        await readThreadAccessFromSql(db, [conversationId], user)
       ).get(conversationId);
       return access?.isParticipant ? [{ identityId, userId: user.id }] : [];
     },
@@ -111,7 +111,7 @@ function requireOwner(
   item: Pick<InboxItem, "id" | "owner">,
   conversationId: string,
 ): void {
-  if (ownerConversationId(item) !== conversationId) {
+  if (ownerThreadId(item) !== conversationId) {
     throw new PluginInboxItemOwnerError(
       `Inbox item ${item.id} belongs to another Conversation than ${conversationId}`,
     );
@@ -388,7 +388,7 @@ export function createPluginInboxItems(
           conversationId,
           { type: "waiting", inboxItemId: changed.itemId },
           {
-            queue: createVercelConversationWorkQueue(app),
+            queue: createVercelThreadWorkQueue(app),
             update: async () => ({ status: "waiting", text: waitText }),
           },
         );

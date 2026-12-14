@@ -20,6 +20,7 @@ function createAuth(allowedDomains: string[]) {
     googleClientId: "google-client",
     googleClientSecret: "google-secret",
     secret: "0123456789abcdef0123456789abcdef",
+    sessionMaxAgeSeconds: 8 * 60 * 60,
     trustedOrigins: [],
   });
 }

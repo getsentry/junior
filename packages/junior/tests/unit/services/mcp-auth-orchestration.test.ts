@@ -10,7 +10,7 @@ import { StateBackedMcpOAuthClientProvider } from "@/chat/mcp/oauth-provider";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import {
   getTurnRecord,
   upsertTurnRecord,
@@ -306,7 +306,7 @@ describe("createMcpAuthOrchestration", () => {
     queueSlackApiError("conversations.open", { error: "user_not_found" });
     const abortAgent = vi.fn();
     const recordPendingAuth = vi.fn();
-    const previousPendingAuth: ConversationPendingAuthState = {
+    const previousPendingAuth: ThreadPendingAuthState = {
       authSessionId: "auth_old",
       kind: "mcp",
       provider: PROVIDER,

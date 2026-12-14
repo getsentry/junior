@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorTurnOutbox } from "@/db/schema";
-import { deliverConversation } from "@/delivery/deliver";
+import { deliverThread } from "@/delivery/deliver";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { useAppContext } from "../fixtures/app-context";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createRecordingDelivery } from "../fixtures/recording-delivery";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   stepWith,
   startTurnEngine,
   type TurnEngine,
@@ -64,7 +64,7 @@ describe("Turn delivery with a test step", () => {
         engine.engineCtx,
         recording.delivery,
         testApp(),
-        createVercelConversationWorkQueue(testApp()),
+        createVercelThreadWorkQueue(testApp()),
       ),
     );
   });
@@ -99,13 +99,13 @@ describe("Turn delivery with a test step", () => {
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "queued",
     });
-    await deliverConversation(
+    await deliverThread(
       testApp(),
       engine.engineCtx,
-      CONVERSATION_ID,
+      THREAD_ID,
       recording.delivery,
       testApp().config.bot.name,
-      createVercelConversationWorkQueue(testApp()),
+      createVercelThreadWorkQueue(testApp()),
     );
     expect(recording.sends()).toEqual([
       { text: "Three.", destination: DESTINATION },
@@ -120,9 +120,7 @@ describe("Turn delivery with a test step", () => {
       { text: "Three.", destination: DESTINATION },
       { text: "None failed.", destination: DESTINATION },
     ]);
-    await expect(
-      readOutbox(engine.engineCtx, CONVERSATION_ID),
-    ).resolves.toEqual([
+    await expect(readOutbox(engine.engineCtx, THREAD_ID)).resolves.toEqual([
       expect.objectContaining({ turnId, state: "sent", attempts: 0 }),
       expect.objectContaining({ turnId, state: "sent", attempts: 0 }),
     ]);
@@ -131,14 +129,14 @@ describe("Turn delivery with a test step", () => {
   it("keeps a running Turn's row to a Watch pending until the Turn ends", async () => {
     await engine.addTestInput("How many Turns?", DESTINATION);
     await advanceStepMissingInput("Three.");
-    const [replyRow] = await readOutbox(engine.engineCtx, CONVERSATION_ID);
+    const [replyRow] = await readOutbox(engine.engineCtx, THREAD_ID);
     const watchRowId = randomUUID();
     await engine.engineCtx.executor
       .db()
       .insert(juniorTurnOutbox)
       .values({
         id: watchRowId,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         turnId,
         eventSeq: replyRow!.eventSeq,
         destination: watchDestination("watch-1"),
@@ -146,17 +144,17 @@ describe("Turn delivery with a test step", () => {
         state: "pending",
       });
     const watchRow = async () =>
-      (await readOutbox(engine.engineCtx, CONVERSATION_ID)).find(
+      (await readOutbox(engine.engineCtx, THREAD_ID)).find(
         (row) => row.id === watchRowId,
       );
 
-    await deliverConversation(
+    await deliverThread(
       testApp(),
       engine.engineCtx,
-      CONVERSATION_ID,
+      THREAD_ID,
       recording.delivery,
       testApp().config.bot.name,
-      createVercelConversationWorkQueue(testApp()),
+      createVercelThreadWorkQueue(testApp()),
     );
     expect(recording.sends()).toEqual([
       { text: "Three.", destination: DESTINATION },

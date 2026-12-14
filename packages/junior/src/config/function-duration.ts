@@ -11,7 +11,7 @@ export const MIN_AGENT_TURN_TIMEOUT_MS = 10 * 1000;
  */
 export const FUNCTION_TIMEOUT_BUFFER_SECONDS = 20;
 /** Additional buffer that makes conversation work yield before the hard request deadline. */
-const CONVERSATION_WORK_SOFT_YIELD_BUFFER_SECONDS = 40;
+const THREAD_WORK_SOFT_YIELD_BUFFER_SECONDS = 40;
 
 /** Max duration of the Vercel function, in seconds. */
 export const functionMaxDurationSecondsSchema = z
@@ -28,12 +28,11 @@ export function resolveMaxTurnTimeoutMs(
 }
 
 /** When conversation work yields, so it stops before the request deadline. */
-export function resolveConversationWorkSoftYieldAfterMs(
+export function resolveThreadWorkSoftYieldAfterMs(
   functionMaxDurationSeconds: number,
 ): number {
   return Math.max(
     MIN_AGENT_TURN_TIMEOUT_MS,
-    (functionMaxDurationSeconds - CONVERSATION_WORK_SOFT_YIELD_BUFFER_SECONDS) *
-      1000,
+    (functionMaxDurationSeconds - THREAD_WORK_SOFT_YIELD_BUFFER_SECONDS) * 1000,
   );
 }

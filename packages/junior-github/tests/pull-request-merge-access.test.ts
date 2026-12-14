@@ -2,16 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGitHubFixture } from "./github-db";
 import {
   SUBJECT,
-  checkSuiteCompleted,
   mockGitHub,
-  pullRequestAction,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  pullRequestAction,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 // Only a requester with write access to the repository can merge, so only
 // they get a merge ask.

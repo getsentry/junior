@@ -1,7 +1,7 @@
-import { readConversationDetail } from "@/conversations/detail";
+import { readThreadDetail } from "@/threads/detail";
 import { signedInViewer, testViewer } from "../fixtures/user";
 import { getSpaceRoot } from "@/spaces/root";
-import { setConversationSpace } from "@/spaces/conversations";
+import { setThreadSpace } from "@/spaces/threads";
 import { createSpace } from "@/spaces/store";
 import {
   defineJuniorPlugin,
@@ -20,12 +20,12 @@ import { defineJuniorPlugins } from "@/app";
 import * as z from "zod";
 import {
   createPluginAnnotations,
-  listConversationAnnotations,
+  listThreadAnnotations,
 } from "@/chat/plugins/annotations";
-import { juniorConversationAnnotations } from "@/db/schema";
-import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { juniorThreadAnnotations } from "@/db/schema";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
 import { sendSlackReply } from "@/chat/slack/reply";
-import { createConversationWebHarness } from "../fixtures/conversation";
+import { createThreadWebHarness } from "../fixtures/thread";
 import { mockGuardianAllows } from "../fixtures/guardian-model";
 import {
   GITHUB_API,
@@ -170,7 +170,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       basePath: "/ops",
     },
   });
-  const harness = await createConversationWebHarness(
+  const harness = await createThreadWebHarness(
     patched,
     createModelStream([
       {
@@ -244,10 +244,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   }
 
   // The Annotation stores no state: the card reads it live.
-  const stored = await listConversationAnnotations(
-    patched.sql.db(),
-    conversationId,
-  );
+  const stored = await listThreadAnnotations(patched.sql.db(), conversationId);
   expect(stored).toMatchObject([{ ...annotation, plugin: "objects" }]);
   expect(JSON.stringify(stored)).not.toMatch(/draft|status|label|facts/);
   // The row names the object by its subject. A later change keeps
@@ -256,12 +253,12 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     patched.sql
       .db()
       .select({
-        action: juniorConversationAnnotations.action,
-        subjectId: juniorConversationAnnotations.subjectId,
-        subjectKind: juniorConversationAnnotations.subjectKind,
+        action: juniorThreadAnnotations.action,
+        subjectId: juniorThreadAnnotations.subjectId,
+        subjectKind: juniorThreadAnnotations.subjectKind,
       })
-      .from(juniorConversationAnnotations)
-      .where(eq(juniorConversationAnnotations.conversationId, conversationId)),
+      .from(juniorThreadAnnotations)
+      .where(eq(juniorThreadAnnotations.conversationId, conversationId)),
   ).resolves.toEqual([
     { action: "created", subjectId: "1", subjectKind: "objects:change" },
   ]);
@@ -516,7 +513,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   // cache, so the page shows the stored title, the label, and the link,
   // also with the provider down.
   liveStatus = undefined;
-  const detail = await readConversationDetail(withDashboard, conversationId, {
+  const detail = await readThreadDetail(withDashboard, conversationId, {
     viewer: testViewer(harness.actor.email),
   });
   expect(detail?.annotations).toEqual([
@@ -526,6 +523,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       label: "repo#1",
       objectType: "code_change",
       plugin: "objects",
+      subject: { id: "1", kind: "change" },
       title: annotation.title,
       url: annotation.url,
       createdAt: expect.any(String),
@@ -685,7 +683,7 @@ it("reads each delivered card once with the access of the person who started the
     });
     const lead = await getSpaceRoot(appContext, space.id);
     await expect(
-      setConversationSpace(
+      setThreadSpace(
         appContext,
         conversationId,
         { rootConversationId: lead.conversationId, spaceId: space.id },
@@ -699,7 +697,7 @@ it("reads each delivered card once with the access of the person who started the
     ]);
     // Delivery stores nothing: the Annotation keeps what the tool saved.
     await expect(
-      listConversationAnnotations(appContext.sql.db(), conversationId),
+      listThreadAnnotations(appContext.sql.db(), conversationId),
     ).resolves.toMatchObject([{ title: saved.title }]);
   } finally {
     vi.unstubAllEnvs();

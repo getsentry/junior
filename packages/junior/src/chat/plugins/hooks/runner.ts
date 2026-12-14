@@ -9,7 +9,7 @@ import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
   assertToolChangesObjects,
   saveObjectAnnotations,
-} from "@/conversations/annotation-results";
+} from "@/threads/annotation-results";
 import { logInfo, logWarn } from "@/chat/logging";
 import {
   runAfterToolExecuteHooks,
@@ -28,8 +28,8 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner } from "@/conversations/work-owner";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { resolveWorkOwner } from "@/threads/work-owner";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
 import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
@@ -90,6 +90,8 @@ export interface PluginHookRunner {
   ): Promise<Record<string, unknown>>;
   afterToolExecute(input: AfterToolHookInput): Promise<ToolResultNudge[]>;
   beforeToolExecute(input: ToolHookInput): Promise<ToolHookResult>;
+  /** The env that plugins set for a command run for the Actor. */
+  commandEnv(): Promise<Record<string, string>>;
   prepareSandbox(workspace: SandboxWorkspace): Promise<void>;
   prepareWorkspace(
     workspace: SandboxWorkspace,
@@ -159,18 +161,16 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardConversationLink(
-        app,
-        tool.conversationId,
-      );
+      const conversationUrl = getDashboardThreadLink(app, tool.conversationId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
         async () =>
           await hook({
             ...basePluginContext(app, plugin),
+            agentName: app.config.bot.name,
             ...(conversationUrl
-              ? { conversationLink: { url: conversationUrl } }
+              ? { threadLink: { url: conversationUrl } }
               : undefined),
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {
@@ -211,7 +211,7 @@ export function createPluginHookRunner(
           const result = await hook({
             ...basePluginContext(app, plugin),
             ...(tool.conversationId
-              ? { conversationId: tool.conversationId }
+              ? { threadId: tool.conversationId }
               : undefined),
             ...(annotations ? { annotations } : undefined),
             result: {
@@ -328,6 +328,39 @@ export function createPluginHookRunner(
         );
       }
     },
+    async commandEnv() {
+      const env: Record<string, string> = {};
+      const actors = input.actors?.() ?? (input.actor ? [input.actor] : []);
+      for (const plugin of loaded) {
+        const hook = plugin.hooks?.commandEnv;
+        if (!hook) continue;
+        // oxlint-disable-next-line no-await-in-loop -- A later plugin can read what an earlier one set.
+        await withPluginHookSpan(
+          plugin.manifest.name,
+          "commandEnv",
+          async () =>
+            await hook({
+              ...basePluginContext(app, plugin),
+              actor: input.actor,
+              actors,
+              juniorRoot: SANDBOX_JUNIOR_ROOT,
+              users: {
+                resolveActor: async () =>
+                  input.actor
+                    ? await readActorIdentity(app, input.actor)
+                    : undefined,
+              },
+              env: {
+                get: (key) => env[key],
+                set(key, value) {
+                  env[key] = value;
+                },
+              },
+            }),
+        );
+      }
+      return env;
+    },
     async beforeToolExecute(tool) {
       const env: Record<string, string> = {};
       let nextInput = { ...tool.input };
@@ -378,8 +411,10 @@ export function createPluginHookRunner(
                 deny(reason) {
                   blocked = new PluginToolDeniedError(reason);
                 },
-                redirect(message) {
-                  blocked = new ToolInputError(message);
+                redirect(message, options) {
+                  blocked = new ToolInputError(message, {
+                    reason: options?.reason ?? "plugin_redirect",
+                  });
                 },
                 replaceInput(input) {
                   replacement = input;

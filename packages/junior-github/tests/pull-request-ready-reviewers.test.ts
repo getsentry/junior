@@ -1,7 +1,8 @@
+import { readGitHubDraftChoice } from "../src/pull-request-requesters/draft-choices";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import type {
-  PluginConversationInboxItems,
+  PluginThreadInboxItems,
   PluginRoute,
   PluginState,
 } from "@sentry/junior-plugin-api";
@@ -86,8 +87,8 @@ function route(
   options: { state?: PluginState; warnings?: string[] } = {},
 ): PluginRoute {
   // The next-action item has its own tests.
-  const inboxItems: PluginConversationInboxItems = {
-    forConversation() {
+  const inboxItems: PluginThreadInboxItems = {
+    forThread() {
       return {
         async upsert() {},
         async close() {
@@ -106,7 +107,7 @@ function route(
       async update() {},
     },
     annotations: {
-      forConversation() {
+      forThread() {
         return {
           async upsert() {},
           async remove() {},
@@ -127,6 +128,8 @@ function route(
     plugin: { name: "github" },
     inboxItems,
     state: options.state ?? memoryState(),
+    // The ready webhook starts the next-action sync, which has its own tests.
+    tasks: { async start() {} },
     // The requester linked the GitHub account `Requester`.
     users: {
       readIdentity: async (identityId: string) =>
@@ -182,6 +185,7 @@ describe("review request when a draft is ready", () => {
     fixture: GitHubFixture,
     state: PluginState,
     reviewers?: string[],
+    keepDraft = false,
   ): Promise<string[]> {
     const operations: string[] = [];
     const tool = bindPluginTool(
@@ -189,7 +193,7 @@ describe("review request when a draft is ready", () => {
       {
         actor: { platform: "slack", teamId: "T1", userId: "U1" },
         codeChanges: fixture.codeIndex.codeChanges,
-        conversationId: CONVERSATION_ID,
+        threadId: CONVERSATION_ID,
         db: fixture.db(),
         destination: { platform: "local", conversationId: CONVERSATION_ID },
         egress: {
@@ -225,6 +229,7 @@ describe("review request when a draft is ready", () => {
         repo: "getsentry/junior",
         title: pullRequest.title,
         ...(reviewers ? { reviewers } : undefined),
+        ...(keepDraft ? { when_checks_pass: "keep_draft" } : undefined),
       },
       { toolCallId: `call-${reviewers?.join("-") ?? "requester"}` },
     );
@@ -403,6 +408,22 @@ describe("review request when a draft is ready", () => {
 
       await route(fixture, { state }).handler(readyForReview());
       expect(requests).toEqual([{ reviewers: ["octocat"] }]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("saves the requester's choice for a new draft", async () => {
+    const fixture = await createGitHubFixture();
+    try {
+      const state = memoryState();
+      await createDraft(fixture, state, undefined, true);
+      expect(
+        await readGitHubDraftChoice(state, {
+          number: 946,
+          repositoryFullName: "getsentry/junior",
+        }),
+      ).toBe("keep_draft");
     } finally {
       await fixture.close();
     }

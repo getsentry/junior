@@ -1,7 +1,7 @@
 // What the Conversation API shows for a Turn that failed, on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const ALICE = "alice@example.com";
@@ -26,9 +26,9 @@ describe.each(ENGINES)(
           text: "",
           error: { status: 400, message: "MODEL-REFUSED" },
         });
-        const accepted = acceptedConversationMessageSchema.parse(
+        const accepted = acceptedThreadMessageSchema.parse(
           await (
-            await fixture.dashboardRequest(ALICE, "/api/conversations", {
+            await fixture.dashboardRequest(ALICE, "/api/threads", {
               ...POST_JSON,
               body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
             })
@@ -36,7 +36,7 @@ describe.each(ENGINES)(
         );
         await fixture.drain();
 
-        const path = `/api/conversations/${accepted.conversationId}`;
+        const path = `/api/threads/${accepted.threadId}`;
         const page = eventPageSchema.parse(
           await (
             await fixture.dashboardRequest(
@@ -78,12 +78,12 @@ describe.each(ENGINES)(
             await (
               await fixture.dashboardRequest(
                 ALICE,
-                `/api/conversations/${conversationId}`,
+                `/api/threads/${conversationId}`,
               )
             ).json(),
           ).status;
         const post = async (path: string, body: Record<string, string>) =>
-          acceptedConversationMessageSchema.parse(
+          acceptedThreadMessageSchema.parse(
             await (
               await fixture.dashboardRequest(ALICE, path, {
                 ...POST_JSON,
@@ -93,7 +93,7 @@ describe.each(ENGINES)(
           );
         let conversationId = "";
         await fixture.together(async () => {
-          ({ conversationId } = await post("/api/conversations", {
+          ({ threadId: conversationId } = await post("/api/threads", {
             idempotencyKey: "web-1",
             message: "Hi.",
           }));
@@ -103,7 +103,7 @@ describe.each(ENGINES)(
         expect(await status(conversationId)).toBe("failed");
 
         await post(
-          `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+          `/api/threads/${encodeURIComponent(conversationId)}/messages`,
           {
             idempotencyKey: "web-2",
             message: "Again.",

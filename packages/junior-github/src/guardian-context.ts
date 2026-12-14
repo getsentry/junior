@@ -90,11 +90,11 @@ async function pullRequestCallContext(
   const parsed = pullRequestInputSchema.safeParse(input);
   const repo = parsed.success ? repository(parsed.data.repo) : undefined;
   if (!parsed.success || !repo) return [];
-  const conversationIds = await ctx.conversationIds();
+  const conversationIds = await ctx.threadIds();
   if (conversationIds.length === 0) return [];
   const number = parsed.data.pull_request;
   const changes = await ctx.codeChanges.list({
-    conversationIds,
+    threadIds: conversationIds,
     state: "open",
     repository: { name: repo.ref, numbers: [number] },
   });
@@ -113,10 +113,10 @@ export async function githubGuardianContext(
     return await pullRequestCallContext(call.input, ctx);
   }
   if (!call) return [];
-  const conversationIds = await ctx.conversationIds();
+  const conversationIds = await ctx.threadIds();
   const [changes, workspaceRepos] = await Promise.all([
     conversationIds.length > 0
-      ? ctx.codeChanges.list({ conversationIds, state: "open" })
+      ? ctx.codeChanges.list({ threadIds: conversationIds, state: "open" })
       : Promise.resolve([]),
     call.tool === "bash" ? ctx.workspaceRepos() : Promise.resolve([]),
   ]);

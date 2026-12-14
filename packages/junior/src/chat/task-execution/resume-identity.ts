@@ -10,11 +10,8 @@ import {
   credentialContextForActor,
   type CredentialContext,
 } from "@/chat/credentials/context";
-import {
-  isEventConversationMessage,
-  EVENT_SYSTEM_ACTOR,
-} from "@/chat/events/actor";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { isEventThreadMessage, EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 
 /**
  * Best-effort Slack user actor for resume. Never throws (issue #727). It
@@ -30,7 +27,7 @@ async function resolveSlackResumeUserActor(
   },
 ): Promise<SlackActor | undefined> {
   try {
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       state: app.state,
       conversationId: args.conversationId,
     });
@@ -101,7 +98,7 @@ export async function resolveResumeExecutionIdentity(
   }
 
   let actor: Actor | undefined = args.actor ?? routing?.actor;
-  if (!actor && isEventConversationMessage(args.userMessage)) {
+  if (!actor && isEventThreadMessage(args.userMessage)) {
     actor = EVENT_SYSTEM_ACTOR;
   }
   if (!actor && args.userMessage.author?.userId) {

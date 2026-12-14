@@ -6,8 +6,8 @@
  */
 import {
   PluginInboxItemOwnerError,
-  type PluginConversationAnnotations,
-  type PluginConversationInboxItems,
+  type PluginThreadAnnotations,
+  type PluginThreadInboxItems,
   type PluginLogger,
 } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
@@ -103,15 +103,13 @@ export function normalizeGitHubIssueItemEvent(args: {
  * every stored card.
  */
 async function issueOwner(
-  annotations: PluginConversationAnnotations,
+  annotations: PluginThreadAnnotations,
   event: GitHubIssueItemEvent,
 ): Promise<string | undefined> {
   const saved = await pLimit(FOOTER_READ_CONCURRENCY).map(
     event.conversationIds,
     async (conversationId) => {
-      const card = (
-        await annotations.forConversation(conversationId).list()
-      ).find(
+      const card = (await annotations.forThread(conversationId).list()).find(
         (annotation) =>
           annotation.kind === "object" &&
           annotation.subject?.kind === GITHUB_INBOX_SUBJECTS.issue &&
@@ -137,12 +135,12 @@ async function issueOwner(
 }
 
 interface SyncArgs {
-  annotations: PluginConversationAnnotations;
+  annotations: PluginThreadAnnotations;
   event: GitHubIssueItemEvent;
   findLinkedIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
 }
 
 /** Show the item of an issue that Junior created, after an `issues` webhook. */
@@ -172,7 +170,7 @@ async function showIssueItem(args: SyncArgs): Promise<void> {
   // has no owner, so it gets no item.
   const owner = await issueOwner(args.annotations, event);
   if (!owner) return;
-  const items = args.inboxItems.forConversation(owner);
+  const items = args.inboxItems.forThread(owner);
   const subject = issueSubject(event.issueId);
   if (!event.open) {
     await items.close({

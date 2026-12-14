@@ -15,7 +15,7 @@ import {
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
-import { juniorAttachments, juniorConversations } from "@/db/schema";
+import { juniorAttachments, juniorThreads } from "@/db/schema";
 import { localWorkspace } from "../../fixtures/local-workspace";
 import { filesInfoOk } from "../../fixtures/slack/factories/api";
 import {
@@ -29,7 +29,7 @@ import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:C-load-attachment:1";
+const THREAD_ID = "slack:C-load-attachment:1";
 const MIB = 1024 * 1024;
 
 /** `count` distinct one-MiB chunks. */
@@ -59,7 +59,7 @@ async function recordLargeSlackFile(args: {
   storage: ReturnType<typeof createMemoryAttachmentStorage>;
 }) {
   return await storeAttachment({
-    conversationId: args.conversationId ?? CONVERSATION_ID,
+    conversationId: args.conversationId ?? THREAD_ID,
     db: args.db,
     file: {
       bytes: 30 * MIB,
@@ -72,9 +72,9 @@ async function recordLargeSlackFile(args: {
   });
 }
 
-async function recordConversation(): Promise<void> {
+async function recordThread(): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     destination: { channelId: "CLOAD", platform: "slack", teamId: "TLOAD" },
     nowMs: 1,
     source: "slack",
@@ -97,9 +97,9 @@ describe("loadAttachment tool", () => {
   it("restores a stored attachment to the sandbox", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const stored = await storeAttachment({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       file: {
         data: Buffer.from("hello image"),
@@ -109,7 +109,7 @@ describe("loadAttachment tool", () => {
       storage,
     });
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       storage,
       workspace: localWorkspace(root),
@@ -135,20 +135,20 @@ describe("loadAttachment tool", () => {
   it("writes a large attachment to the sandbox in bounded parts", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const data = Buffer.alloc(20 * MIB);
     for (let offset = 0; offset < data.byteLength; offset += MIB) {
       data[offset] = offset / MIB;
     }
     const stored = await storeAttachment({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       file: { data, filename: "trace.bin", mimeType: "application/zip" },
       storage,
     });
     const workspace = localWorkspace(root);
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       storage,
       workspace,
@@ -179,10 +179,10 @@ describe("loadAttachment tool", () => {
   it("keeps the loaded copy and removes parts when a reload ends early", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const data = Buffer.alloc(20 * MIB, 1);
     const stored = await storeAttachment({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       file: { data, filename: "trace.bin", mimeType: "application/zip" },
       storage,
@@ -200,13 +200,13 @@ describe("loadAttachment tool", () => {
     };
     const workspace = localWorkspace(root);
     const loaded = await createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       storage,
       workspace,
     }).execute?.({ attachment_id: stored.id }, {});
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       storage: shortReadStorage,
       workspace,
@@ -230,7 +230,7 @@ describe("loadAttachment tool", () => {
   it("stores a large Slack file on its first load and reads storage after", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const stored = await recordLargeSlackFile({
       db,
       fileId: "F0STANDUP",
@@ -248,7 +248,7 @@ describe("loadAttachment tool", () => {
     queueSlackPrivateFileDownload({ body: chunkedBody(20) });
     const workspace = localWorkspace(root);
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
@@ -307,7 +307,7 @@ describe("loadAttachment tool", () => {
       },
     };
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const stored = await recordLargeSlackFile({
       db,
       fileId: "F0RACE",
@@ -329,7 +329,7 @@ describe("loadAttachment tool", () => {
     try {
       const load = (workspaceRoot: string) =>
         createLoadAttachmentTool({
-          conversationId: CONVERSATION_ID,
+          conversationId: THREAD_ID,
           db,
           readAttachmentSource: slackAttachmentSourceReader(testApp()),
           storage,
@@ -355,16 +355,16 @@ describe("loadAttachment tool", () => {
     {
       name: "purge-marked",
       purge: async (db: JuniorSqlExecutor) =>
-        await requestAttachmentDeletion(db, [CONVERSATION_ID], 2),
+        await requestAttachmentDeletion(db, [THREAD_ID], 2),
     },
     {
       name: "in a purged conversation",
       purge: async (db: JuniorSqlExecutor) => {
         await db
           .db()
-          .update(juniorConversations)
+          .update(juniorThreads)
           .set({ transcriptPurgedAt: new Date(2) })
-          .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
+          .where(eq(juniorThreads.conversationId, THREAD_ID));
       },
     },
   ])(
@@ -381,7 +381,7 @@ describe("loadAttachment tool", () => {
           await purge(db);
         },
       };
-      await recordConversation();
+      await recordThread();
       const stored = await recordLargeSlackFile({
         db,
         fileId: "F0PURGED",
@@ -396,7 +396,7 @@ describe("loadAttachment tool", () => {
       });
       queueSlackPrivateFileDownload({ body: chunkedBody(1) });
       const tool = createLoadAttachmentTool({
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         db,
         readAttachmentSource: slackAttachmentSourceReader(testApp()),
         storage,
@@ -424,7 +424,7 @@ describe("loadAttachment tool", () => {
   it("refuses a Slack file over the file limit before it downloads it", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const stored = await recordLargeSlackFile({
       db,
       fileId: "F0GREW",
@@ -440,7 +440,7 @@ describe("loadAttachment tool", () => {
     });
     const workspace = localWorkspace(root);
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
@@ -457,7 +457,7 @@ describe("loadAttachment tool", () => {
   it("reports a deleted Slack file as a tool error", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const stored = await recordLargeSlackFile({
       db,
       fileId: "F0GONE",
@@ -465,7 +465,7 @@ describe("loadAttachment tool", () => {
     });
     const workspace = localWorkspace(root);
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
@@ -545,7 +545,7 @@ describe("loadAttachment tool", () => {
   it("starts a Slack download only from a row this conversation can read", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     // Private, in another tree and at another Destination.
     const otherConversationId = "slack:D-load-attachment:other";
     await testApp().stores.conversations.recordActivity({
@@ -563,7 +563,7 @@ describe("loadAttachment tool", () => {
       storage,
     });
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
@@ -588,9 +588,9 @@ describe("loadAttachment tool", () => {
   it("refuses an attachment over the file limit before it reads storage", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const stored = await storeAttachment({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       file: {
         data: Buffer.from("huge"),
@@ -607,7 +607,7 @@ describe("loadAttachment tool", () => {
     const get = vi.spyOn(storage, "get");
     const workspace = localWorkspace(root);
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       storage,
       workspace,
@@ -623,9 +623,9 @@ describe("loadAttachment tool", () => {
   it("fails instead of writing a truncated file when storage returns fewer bytes than expected", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    await recordConversation();
+    await recordThread();
     const stored = await storeAttachment({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       file: {
         data: Buffer.from("hello image"),
@@ -648,7 +648,7 @@ describe("loadAttachment tool", () => {
     };
     const workspace = localWorkspace(root);
     const tool = createLoadAttachmentTool({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db,
       storage: emptyReadStorage,
       workspace,

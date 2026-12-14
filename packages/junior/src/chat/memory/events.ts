@@ -1,4 +1,4 @@
-import { defineConversationEvent } from "@sentry/junior-plugin-api";
+import { defineThreadEvent } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { RETIRE_REASONS, type RetireReason } from "./lifecycle";
 import { MEMORY_KINDS, MEMORY_SCOPES } from "./types";
@@ -111,7 +111,7 @@ function renderCapturedMemories(event: {
 }
 
 /** Previous stored memory-capture event shape retained for transcript rendering. */
-export const memoriesCapturedEventV1 = defineConversationEvent({
+export const memoriesCapturedEventV1 = defineThreadEvent({
   name: "memories_captured",
   version: 1,
   schema: legacyCapturedMemoriesSchema,
@@ -119,7 +119,7 @@ export const memoriesCapturedEventV1 = defineConversationEvent({
 });
 
 /** Previous stored memory-capture event shape retained for transcript rendering. */
-export const memoriesCapturedEventV2 = defineConversationEvent({
+export const memoriesCapturedEventV2 = defineThreadEvent({
   name: "memories_captured",
   version: 2,
   schema: capturedMemoriesSchema,
@@ -131,7 +131,7 @@ export const memoriesCapturedEventV2 = defineConversationEvent({
  * the memories it captured and the ones that its evidence retired. The event
  * lives in the evidence Conversation and Turn, so it is the audit trail.
  */
-export const memoriesCapturedEvent = defineConversationEvent({
+export const memoriesCapturedEvent = defineThreadEvent({
   name: "memories_captured",
   version: 3,
   schema: capturedMemoriesV3Schema,
@@ -139,7 +139,7 @@ export const memoriesCapturedEvent = defineConversationEvent({
 });
 
 /** Durable outcome emitted after one completed automatic recall attempt. */
-export const memoriesRecalledEvent = defineConversationEvent({
+export const memoriesRecalledEvent = defineThreadEvent({
   name: "memories_recalled",
   version: 1,
   schema: recalledMemoriesSchema,

@@ -2,8 +2,8 @@ import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
-import { juniorConversations } from "@/db/schema";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { juniorThreads } from "@/db/schema";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import {
@@ -43,9 +43,9 @@ async function automationHarness(tools = hostTurnTools(testApp())) {
   harness = await createTurnHarness(testApp(), { tools });
   await harness.engineCtx.executor
     .db()
-    .update(juniorConversations)
+    .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
   return harness;
 }
 
@@ -180,7 +180,7 @@ describe("main's answer tools on core Turns", () => {
         {
           executor: testApp().sql,
           app,
-          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
@@ -218,7 +218,7 @@ describe("main's answer tools on core Turns", () => {
         {
           executor: testApp().sql,
           app,
-          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),

@@ -12,12 +12,12 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { listThreadAnnotations } from "@/chat/plugins/annotations";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { getEventAutomation } from "@/automations/events/store";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -508,7 +508,7 @@ describe("event automation management", () => {
       loadPendingMessageCards(appContext, conversationId),
     ).resolves.toEqual([]);
     await expect(
-      listConversationAnnotations(appContext.sql.db(), conversationId),
+      listThreadAnnotations(appContext.sql.db(), conversationId),
     ).resolves.toMatchObject([
       { key: created.automation.id, objectType: "automation" },
     ]);

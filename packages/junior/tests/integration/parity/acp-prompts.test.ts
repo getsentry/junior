@@ -1,7 +1,7 @@
 // An ACP session runs one prompt at a time: a prompt while the Conversation
 // has open work is refused, and a retry of the open prompt is not.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createAcpConversations } from "@/api/acp/conversations";
+import { createAcpThreads } from "@/api/acp/threads";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -9,7 +9,7 @@ import {
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { useAppContext } from "../../fixtures/app-context";
 import { patchConfig } from "../../fixtures/config";
-import { createConversationFixture } from "../../fixtures/conversation";
+import { createThreadFixture } from "../../fixtures/thread";
 import { ENGINES } from "../../fixtures/engine";
 import { signedInViewer } from "../../fixtures/user";
 
@@ -34,8 +34,8 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
         queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
       });
       const { actor, conversationStore, queue, state } =
-        await createConversationFixture(configured);
-      const conversations = createAcpConversations(configured, {
+        await createThreadFixture(configured);
+      const conversations = createAcpThreads(configured, {
         sql: configured.sql,
         conversationStore,
         coreTurns: createEngineContext(configured),

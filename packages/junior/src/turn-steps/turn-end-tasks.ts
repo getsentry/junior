@@ -5,12 +5,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import type { QueueConsumer } from "@/queue/contract";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import {
-  scheduleConversationTitle,
-  settleConversationTitleWork,
-} from "@/chat/services/conversation-title";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+  scheduleThreadTitle,
+  settleThreadTitleWork,
+} from "@/chat/services/thread-title";
+import { coerceThreadState } from "@/chat/state/thread";
 import { runTurnEndTasks } from "@/chat/task-execution/turn-end-tasks";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
@@ -23,8 +23,8 @@ import {
 } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "./engine-context";
 import { findTurnRequester, findTurnRequesterSource } from "./requester";
-import { findRootConversationId, requesterLogContext } from "./step-telemetry";
-import { readTurnConversation } from "./turn-behavior";
+import { findRootThreadId, requesterLogContext } from "./step-telemetry";
+import { readTurnThread } from "./turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
 
 /**
@@ -67,9 +67,7 @@ async function runCoreTurnEndTasks(
     findTurnRequester({ app, executor: ctx.executor }, turn).catch(
       () => undefined,
     ),
-    findRootConversationId(ctx.executor, turn.conversationId).catch(
-      () => undefined,
-    ),
+    findRootThreadId(ctx.executor, turn.conversationId).catch(() => undefined),
   ]);
   await withLogContext(
     {
@@ -90,9 +88,9 @@ async function runEndedTurnTasks(
 ): Promise<void> {
   // Main starts the title once a Turn's messages are stored, before its
   // session tasks run, so a reply notice can show it.
-  await writeConversationTitle(app, turn.conversationId);
+  await writeThreadTitle(app, turn.conversationId);
   const source = await findTurnRequesterSource(ctx, turn);
-  const { behavior } = await readTurnConversation(ctx, turn, { source });
+  const { behavior } = await readTurnThread(ctx, turn, { source });
   await runTurnEndTasks({
     app,
     behavior,
@@ -109,12 +107,12 @@ async function runEndedTurnTasks(
  * Starts the Conversation's title from its stored Messages, as main does
  * once it stores them, and waits for it. Main writes a title only once.
  */
-export async function writeConversationTitle(
-  app: Parameters<typeof scheduleConversationTitle>[0],
+export async function writeThreadTitle(
+  app: Parameters<typeof scheduleThreadTitle>[0],
   conversationId: string,
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(undefined);
-  await hydrateConversationMessages(app, { conversation, conversationId });
-  scheduleConversationTitle(app, { conversation, conversationId });
-  await settleConversationTitleWork(app, conversationId);
+  const conversation = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, { conversation, conversationId });
+  scheduleThreadTitle(app, { conversation, conversationId });
+  await settleThreadTitleWork(app, conversationId);
 }

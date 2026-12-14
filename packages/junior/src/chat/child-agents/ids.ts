@@ -31,7 +31,7 @@ function taskKey(parentConversationId: string, idempotencyKey: string) {
  * Return the stable child identity for one spawn, with a name or without.
  * The spawn's idempotency key names it, so a replay finds the same child.
  */
-export function getSpawnedChildConversationId(
+export function getSpawnedChildThreadId(
   parentConversationId: string,
   idempotencyKey: string,
 ): string {

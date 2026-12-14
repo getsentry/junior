@@ -16,7 +16,6 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
   guardian: ({ id }) => ({
     target: { ref: `Workspace ${id}`, audience: "internal" },
   }),
-  executionMode: "sequential",
   annotations: {
     destructiveHint: true,
     idempotentHint: true,

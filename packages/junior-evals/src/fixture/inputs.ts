@@ -83,7 +83,7 @@ export interface AppHomeUnlinkInput {
   provider: string;
 }
 
-/** A dashboard message through `POST /api/conversations`. */
+/** A dashboard message through `POST /api/threads`. */
 export interface WebMessageInput {
   kind: "web_message";
   /** Files that the person added to the message. */

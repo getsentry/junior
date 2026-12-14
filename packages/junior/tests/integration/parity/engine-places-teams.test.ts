@@ -177,7 +177,7 @@ describe.each(ENGINES)(
           ...SPARE_STEPS,
         );
 
-        const started = await fixture.webRequest("/api/conversations", {
+        const started = await fixture.webRequest("/api/threads", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -187,8 +187,8 @@ describe.each(ENGINES)(
             uploadIds: [],
           }),
         });
-        const { conversationId } = (await started.json()) as {
-          conversationId: string;
+        const { threadId: conversationId } = (await started.json()) as {
+          threadId: string;
         };
         await settle(fixture);
 
@@ -241,7 +241,11 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await second.requested;
-        await fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS });
+        // Slack's stop is handled after its ack. Release the held steps only
+        // once the stop is stored, so each Turn's next step check sees it.
+        await fixture.settleNewWork(() =>
+          fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS }),
+        );
         first.release();
         second.release();
         await settle(fixture);

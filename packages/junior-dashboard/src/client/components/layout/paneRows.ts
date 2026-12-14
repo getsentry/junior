@@ -6,7 +6,7 @@ import {
   parseInboxView,
   type InboxView,
 } from "../../inbox/inboxModel";
-import { COMPOSER_PATH } from "../../conversations/conversationRoutes";
+import { COMPOSER_PATH } from "../../threads/threadRoutes";
 import type { DashboardHeaderNavItem } from "../../shell/components/layout/DashboardHeader";
 import { NAV_PAGES } from "../../navPages";
 import { isSpacePath } from "../../spaces/spaceRoutes";
@@ -18,7 +18,7 @@ import { isSpacePath } from "../../spaces/spaceRoutes";
 export type PaneRow = InboxView | "automations" | "code" | (string & {});
 
 /** The list that opened a Conversation: an Inbox view, or Code. */
-export type ConversationOrigin = InboxView | "code";
+export type ThreadOrigin = InboxView | "code";
 
 /** A row shows the page, or the list that opened it. */
 export type PaneRowMark = "page" | "origin";
@@ -45,9 +45,8 @@ export function returnPathLabel(path: string): string {
 }
 
 /** True for a row that can open a Conversation and stay its origin. */
-export const isConversationOrigin = (
-  row: PaneRow | undefined,
-): row is ConversationOrigin => row === "code" || isInboxView(row);
+export const isThreadOrigin = (row: PaneRow | undefined): row is ThreadOrigin =>
+  row === "code" || isInboxView(row);
 
 /**
  * True for the old Automations bundle links, `/?view=automations` and
@@ -82,7 +81,7 @@ export function paneDestinationForPath(
 export function paneRowForPath(
   location: { pathname: string; search: string },
   navItems: readonly DashboardHeaderNavItem[],
-  origin: ConversationOrigin | undefined,
+  origin: ThreadOrigin | undefined,
 ): PaneRow | undefined {
   const { pathname } = location;
   if (isOldAutomationsPath(location)) return "automations";

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { ingestEvent } from "@/chat/events/ingest";
 import { takeDueTimerWatches } from "@/chat/events/store";
 
@@ -18,7 +18,7 @@ export async function runTimerWatchHeartbeat(
   >,
   args: {
     nowMs: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
   },
 ): Promise<void> {
   const errors: unknown[] = [];

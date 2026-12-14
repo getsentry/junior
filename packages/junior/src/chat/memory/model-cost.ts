@@ -1,6 +1,6 @@
 import type {
-  PluginConversationEventCostDay,
-  PluginConversationEventStats,
+  PluginThreadEventCostDay,
+  PluginThreadEventStats,
 } from "@sentry/junior-plugin-api";
 import { pluginModelCostEventNames } from "@sentry/junior-plugin-api";
 
@@ -24,9 +24,9 @@ export const recallCostFlow: MemoryCostFlow = {
 };
 
 function withModelCost(
-  eventDays: PluginConversationEventCostDay[],
-  modelDays: PluginConversationEventCostDay[],
-): PluginConversationEventCostDay[] {
+  eventDays: PluginThreadEventCostDay[],
+  modelDays: PluginThreadEventCostDay[],
+): PluginThreadEventCostDay[] {
   // Junior records the model cost of each call. Memory events stored before
   // that carry their own cost, so add both.
   return eventDays.map((day, index) => ({
@@ -37,10 +37,10 @@ function withModelCost(
 
 /** Read daily run counts and model cost of one memory flow. */
 export async function memoryCostsByDay(
-  stats: PluginConversationEventStats,
+  stats: PluginThreadEventStats,
   flow: MemoryCostFlow,
   days: 7 | 30 | 90,
-): Promise<PluginConversationEventCostDay[]> {
+): Promise<PluginThreadEventCostDay[]> {
   const [eventDays, modelDays] = await Promise.all([
     stats.costsByDay({ days, eventName: flow.eventName }),
     stats.costsByDay({
@@ -53,10 +53,10 @@ export async function memoryCostsByDay(
 
 /** Read hourly run counts and model cost of one memory flow. */
 export async function memoryCostsByHour(
-  stats: PluginConversationEventStats,
+  stats: PluginThreadEventStats,
   flow: MemoryCostFlow,
   hours: number,
-): Promise<PluginConversationEventCostDay[]> {
+): Promise<PluginThreadEventCostDay[]> {
   const [eventHours, modelHours] = await Promise.all([
     stats.costsByHour({ eventName: flow.eventName, hours }),
     stats.costsByHour({

@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createLocalSource,
   defineJuniorPlugin,

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { listEnter } from "../src/client/conversations/composer-editor/composerMarkdownLists";
-import { parseMarkdownLines } from "../src/client/conversations/composer-editor/composerMarkdownSyntax";
+import { listEnter } from "../src/client/threads/composer-editor/composerMarkdownLists";
+import { parseMarkdownLines } from "../src/client/threads/composer-editor/composerMarkdownSyntax";
 
 // The number each line renders with, or undefined.
 function numbers(lines: string[]) {

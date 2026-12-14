@@ -118,7 +118,7 @@ describe.each(ENGINES)("configuration on %s", { timeout: 30_000 }, (engine) => {
       );
       // The dashboard starts each Conversation in the Space.
       const startInSpace = async (message: string) =>
-        await fixture.webRequest("/api/conversations", {
+        await fixture.webRequest("/api/threads", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({

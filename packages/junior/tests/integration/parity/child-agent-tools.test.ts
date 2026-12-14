@@ -5,7 +5,9 @@ import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
+  callEach,
   calls,
+  disabledResults,
   executeTool,
   listAgents,
   promptWith,
@@ -30,7 +32,7 @@ const updateTodos = (args: Parameters<typeof calls>[0]["arguments"]) =>
 async function todosOf(fixture: Fixture, conversationId: string) {
   const body = (await (
     await fixture.webRequest(
-      `/api/conversations/${encodeURIComponent(conversationId)}/todos`,
+      `/api/threads/${encodeURIComponent(conversationId)}/todos`,
       {},
     )
   ).json()) as {
@@ -200,15 +202,15 @@ describe.each(ENGINES)(
         expect(await todosOf(fixture, rootId)).toEqual([
           expect.objectContaining({ status: "open" }),
         ]);
-        const child = `/api/conversations/${encodeURIComponent(childId)}`;
+        const child = `/api/threads/${encodeURIComponent(childId)}`;
         const { lastSeenAt } = await (
           await fixture.webRequest(child, {})
         ).json();
-        await fixture.webRequest("/api/conversations/archive", {
+        await fixture.webRequest("/api/threads/archive", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            conversations: [{ conversationId: childId, lastSeenAt }],
+            threads: [{ threadId: childId, lastSeenAt }],
           }),
         });
         fixture.model.replyIn(
@@ -301,12 +303,39 @@ describe.each(ENGINES)(
 
     describe("product-features:inbox-child-agent-cannot-use-inbox", () => {
       it("disables the Inbox tools in a child's Turn and names reportBlocked", async () => {
-        const { fixture } = await childWithTimer(engine);
-
-        const child = promptWith(fixture.model.agentPrompts(), "TASK-TIMER")!;
-        expect(messageTexts(child).join("\n")).toContain(
-          "- `askUserQuestion`, `searchInboxItems`, `updateInboxItem`: A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.",
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.replyIn(
+          "TASK-INBOX",
+          callEach(
+            ["askUserQuestion"],
+            ["searchInboxItems", "updateInboxItem"],
+          ),
+          "CHILD-DONE",
+          ...SPARE_STEPS,
         );
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-INBOX." })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.webMessage({ text: PERSON_TEXT });
+        await fixture.drain();
+
+        const refused = fixture.model
+          .agentPrompts()
+          .filter(
+            (prompt) =>
+              promptWith([prompt], "TASK-INBOX") &&
+              !promptWith([prompt], PERSON_TEXT),
+          )
+          .map(disabledResults);
+        const reason =
+          "A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.";
+        expect(refused).toContainEqual({
+          askUserQuestion: reason,
+          searchInboxItems: reason,
+          updateInboxItem: reason,
+        });
       });
     });
   },

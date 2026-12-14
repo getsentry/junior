@@ -8,7 +8,7 @@ import { waitForOutlineRead } from "./harness";
 // teammate; the other two are for the viewer alone.
 const THREE_QUESTIONS_ID = "internal:questions-qa";
 
-async function openConversation(page: Page, baseURL: string) {
+async function openThread(page: Page, baseURL: string) {
   await page.goto(
     `${baseURL}/conversations/${encodeURIComponent(THREE_QUESTIONS_ID)}`,
   );
@@ -17,7 +17,7 @@ async function openConversation(page: Page, baseURL: string) {
 /**
  * Reload the Conversation, and wait for the outline that each visit reads.
  */
-async function reloadConversation(page: Page) {
+async function reloadThread(page: Page) {
   const outlineRead = waitForOutlineRead(page, THREE_QUESTIONS_ID);
   await page.reload();
   await outlineRead;
@@ -47,7 +47,7 @@ for (const view of [desktop, mobile]) {
   }) => {
     await page.setViewportSize(view);
     const phone = view === mobile;
-    await openConversation(page, dashboard.baseURL);
+    await openThread(page, dashboard.baseURL);
     // A phone shows each card as one line, so the short transcript fits on
     // the screen there and needs no pill.
     if (!phone) {
@@ -85,7 +85,7 @@ test("Dismiss closes a shared question for everyone", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const shared = card(page, "Handle the negative invoices");
   await shared.scrollIntoViewIfNeeded();
   await shared.getByRole("button", { name: "Dismiss" }).click();
@@ -93,7 +93,7 @@ test("Dismiss closes a shared question for everyone", async ({
   await expect(
     shared.getByRole("button", { name: "Send", exact: true }),
   ).toHaveCount(0);
-  await reloadConversation(page);
+  await reloadThread(page);
   await expect(
     page.getByRole("button", { name: "2 questions waiting" }),
   ).toBeVisible();

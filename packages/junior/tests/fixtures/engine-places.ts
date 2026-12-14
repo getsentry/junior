@@ -6,7 +6,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import {
-  juniorConversationEvents,
+  juniorThreadEvents,
   juniorSpaceConfigurations,
   juniorTurns,
 } from "@/db/schema";
@@ -71,15 +71,15 @@ export async function turnEngines(
 ): Promise<Engine[]> {
   const db = app.sql.db();
   const started = await db
-    .select({ payload: juniorConversationEvents.payload })
-    .from(juniorConversationEvents)
+    .select({ payload: juniorThreadEvents.payload })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "turn_started"),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.type, "turn_started"),
       ),
     )
-    .orderBy(asc(juniorConversationEvents.seq));
+    .orderBy(asc(juniorThreadEvents.seq));
   const core = new Set(
     (
       await db

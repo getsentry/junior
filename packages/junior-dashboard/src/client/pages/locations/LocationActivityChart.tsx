@@ -2,7 +2,7 @@ import {
   type TimeRangeBucketUnit,
   timeRangeBucketAverageUnit,
 } from "../../components/controls/TimeRangeSelector";
-import type { DailyConversationActivity } from "@sentry/junior/api/schema";
+import type { DailyThreadActivity } from "@sentry/junior/api/schema";
 
 import { Bar, BarChart, CartesianGrid } from "recharts";
 import {
@@ -23,22 +23,22 @@ import { formatActivityChartAverage } from "../../format";
 export function LocationActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 
-  days: DailyConversationActivity[];
+  days: DailyThreadActivity[];
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
 
-  const values = props.days.map((day) => day.conversations);
+  const values = props.days.map((day) => day.threads);
   const maximum = Math.max(1, ...values);
   const average = activityChartAverage(values);
 
   return (
     <Card>
       <CardHeader
-        description="Daily persisted conversations for this location."
-        title="Conversation activity"
+        description="Daily persisted threads for this location."
+        title="Thread activity"
         trailing={
           <ChartLegend
-            ariaLabel="Conversation activity period"
+            ariaLabel="Thread activity period"
             inline
             items={[
               {
@@ -53,7 +53,7 @@ export function LocationActivityChart(props: {
       <div className="px-2 py-3 sm:px-4 sm:py-4">
         <ChartContainer className="aspect-auto h-60 w-full" config={{}}>
           <BarChart
-            aria-label="Daily conversations for this location"
+            aria-label="Daily threads for this location"
             data={props.days}
             margin={activityChartMargin}
             role="img"
@@ -74,8 +74,8 @@ export function LocationActivityChart(props: {
             <ChartTooltip
               content={
                 <ActivityChartTooltipContent
-                  rows={(day: DailyConversationActivity) => [
-                    ["conversations", day.conversations],
+                  rows={(day: DailyThreadActivity) => [
+                    ["threads", day.threads],
                     ["active", day.active],
                     ["failed", day.failed],
                   ]}
@@ -83,7 +83,7 @@ export function LocationActivityChart(props: {
               }
             />
             <Bar
-              dataKey="conversations"
+              dataKey="threads"
               fill="url(#location-bars)"
               fillOpacity={0.9}
               isAnimationActive={false}

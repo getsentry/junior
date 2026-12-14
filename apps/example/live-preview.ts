@@ -18,8 +18,7 @@
  * The live deployment accepts personal tokens only for GET and HEAD, so live
  * data is read-only.
  */
-import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
-import { JUNIOR_VERSION } from "@sentry/junior/version";
+import { THREAD_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { exampleDashboardAuthRequired } from "./dashboard.ts";
 
 /** An app that serves requests, such as the `app` that `createApp()` returns. */
@@ -31,7 +30,7 @@ const LIVE_PARAM = "live";
 const DEMO_PARAM = "demo";
 const TOKEN_COOKIE = "junior_live_token";
 const AUTH_PATH = "/api/auth";
-const VERSION_HEADER = "x-junior-version";
+const BUILD_HEADER = "x-junior-dashboard-build";
 // Response headers that describe the upstream transfer, not the body that
 // this server sends. `fetch` already decoded the body.
 const DROPPED_RESPONSE_HEADERS = [
@@ -44,7 +43,7 @@ const FORWARDED_REQUEST_HEADERS = [
   "accept",
   "if-none-match",
   "range",
-  CONVERSATION_DETAIL_VERSION_HEADER,
+  THREAD_DETAIL_VERSION_HEADER,
 ];
 
 function escapeHtml(value: string): string {
@@ -129,17 +128,11 @@ async function proxyRequest(
   }
   const responseHeaders = new Headers(upstream.headers);
   for (const name of DROPPED_RESPONSE_HEADERS) responseHeaders.delete(name);
-  // The client shows a "dashboard changed" banner when the server version is
-  // not its own. The live deployment runs a different version on purpose.
-  responseHeaders.set(VERSION_HEADER, JUNIOR_VERSION);
-  let body: BodyInit | null = upstream.body;
-  if (url.pathname === "/api/config" && upstream.ok) {
-    body = JSON.stringify({
-      ...(await upstream.json()),
-      version: JUNIOR_VERSION,
-    });
-  }
-  return new Response(body, {
+  // The client shows a "dashboard changed" banner when the server's client
+  // build is not its own. The live deployment runs a different build on
+  // purpose.
+  responseHeaders.delete(BUILD_HEADER);
+  return new Response(upstream.body, {
     headers: responseHeaders,
     status: upstream.status,
     statusText: upstream.statusText,

@@ -3,10 +3,15 @@ import * as z from "zod";
 import { nestedArgumentsErrorMap } from "@/chat/tool-support/dispatcher-envelope";
 import type { TSchema } from "@sinclair/typebox";
 import {
+  disabledToolMessage,
   isTypeBoxInputSchema,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
+import {
+  isToolInputError,
+  ToolInputError,
+} from "@/chat/tool-support/tool-input-error";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
 import {
   findToolNameHint,
@@ -80,6 +85,30 @@ function schemaErrorText(schema: TSchema, value: unknown): string {
   return `${firstError.path || "/"} ${firstError.message}`;
 }
 
+// A dispatched call's model may not have seen the tool's schema, so a
+// mismatch names every param: the summary that searchTools shows.
+function schemaMismatchError(
+  message: string,
+  definition: AnyToolDefinition,
+  cause?: unknown,
+): ToolInputError {
+  return new ToolInputError(
+    `${message.replace(/\.$/, "")}. Expected arguments: ${summarizeInputSchema(definition.inputSchema)}`,
+    { cause, reason: "schema_mismatch" },
+  );
+}
+
+// Whether a throw from `prepareArguments` is the schema parse failure that
+// `zodTool` and `definePluginTool` throw. Zod's `instanceof` also matches an
+// error from another copy of Zod, such as the plugin API's.
+function isSchemaParseError(error: unknown): error is Error {
+  return (
+    isToolInputError(error) &&
+    error instanceof Error &&
+    error.cause instanceof z.ZodError
+  );
+}
+
 /** Parse an executeTool envelope and resolve the catalog tool that it names. */
 export function resolveCatalogToolCall(
   input: unknown,
@@ -114,15 +143,30 @@ export function prepareCatalogToolCall(
   call: CatalogToolCall,
   dispatcherName = "executeTool",
 ): CatalogToolCall {
-  const prepared = call.definition.prepareArguments
-    ? call.definition.prepareArguments(call.arguments)
-    : call.arguments;
+  // A disabled tool's call fails before its arguments are checked.
+  if (call.definition.disabledReason) {
+    throw new ToolInputError(
+      disabledToolMessage(call.toolName, call.definition.disabledReason),
+    );
+  }
+  let prepared: unknown;
+  try {
+    prepared = call.definition.prepareArguments
+      ? call.definition.prepareArguments(call.arguments)
+      : call.arguments;
+  } catch (error) {
+    if (isSchemaParseError(error)) {
+      throw schemaMismatchError(error.message, call.definition, error);
+    }
+    throw error;
+  }
   if (
     isTypeBoxInputSchema(call.definition.inputSchema) &&
     !Value.Check(call.definition.inputSchema, prepared)
   ) {
-    throw new ToolInputError(
+    throw schemaMismatchError(
       `${dispatcherName} arguments do not match schema for ${call.toolName}: ${schemaErrorText(call.definition.inputSchema, prepared)}`,
+      call.definition,
     );
   }
   if (!prepared || typeof prepared !== "object" || Array.isArray(prepared)) {

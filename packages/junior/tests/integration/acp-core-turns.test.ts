@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createAcpConversations } from "@/api/acp/conversations";
+import { createAcpThreads } from "@/api/acp/threads";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -13,12 +13,12 @@ import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import type { Delivery } from "@/delivery/deliver";
 import { patchConfig } from "../fixtures/config";
-import { createConversationFixture } from "../fixtures/conversation";
+import { createThreadFixture } from "../fixtures/thread";
 import { fakeModelClient } from "../fixtures/model-stream";
 import { staticTools, withStepClient } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const NO_DESTINATION: Delivery = {
   send: async () => {
@@ -46,8 +46,8 @@ describe("ACP prompts on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture(configured);
-    const conversations = createAcpConversations(configured, {
+      await createThreadFixture(configured);
+    const conversations = createAcpThreads(configured, {
       sql: configured.sql,
       conversationStore,
       coreTurns: createEngineContext(configured),
@@ -95,7 +95,7 @@ describe("ACP prompts on the core Turn engine", () => {
           bot: configured.config.bot,
           tools: withStepClient(staticTools([])),
           delivery: NO_DESTINATION,
-          compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
+          compat__mainWorkQueue: createVercelThreadWorkQueue(configured),
         }),
       ],
       [
@@ -104,7 +104,7 @@ describe("ACP prompts on the core Turn engine", () => {
           engineCtx,
           NO_DESTINATION,
           configured,
-          createVercelConversationWorkQueue(configured),
+          createVercelThreadWorkQueue(configured),
         ),
       ],
     ]);
@@ -134,8 +134,8 @@ describe("ACP prompts on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture(configured);
-    const conversations = createAcpConversations(configured, {
+      await createThreadFixture(configured);
+    const conversations = createAcpThreads(configured, {
       sql: configured.sql,
       conversationStore,
       coreTurns: createEngineContext(configured),
@@ -181,9 +181,9 @@ describe("ACP prompts on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture(configured);
+      await createThreadFixture(configured);
     const engineCtx = createEngineContext(configured);
-    const conversations = createAcpConversations(configured, {
+    const conversations = createAcpThreads(configured, {
       sql: configured.sql,
       conversationStore,
       coreTurns: engineCtx,

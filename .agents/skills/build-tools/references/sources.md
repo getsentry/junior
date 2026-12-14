@@ -12,6 +12,7 @@ Fetched 2026-10-29. Research and summaries: getsentry/junior#2364.
 - Anthropic: [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices), [Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations), [Mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages), [claude.ai system prompts](https://platform.claude.com/docs/en/release-notes/system-prompts/claude-fable-5-1).
 - Claude Code 2.1.312 binary: static sections first, then per-session context.
 - Anthropic [Prompting best practices, "Give Claude a role"](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#give-claude-a-role) (fetched 2026-11-26): a role in the system prompt focuses behavior. A Lead's identity header states its role.
+- Anthropic [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) (fetched 2026-12-10): a lead agent's brief needs an objective, an output format, sources, and clear boundaries, or subagents duplicate work, and the lead's prompt sets how much effort each kind of request gets. A Lead's brief names what nearby Threads own, and a Lead reads for itself when at most 5 tool calls settle a question.
 
 ## Tags, untrusted text, and IDs
 

@@ -8,29 +8,26 @@
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Message, Thread as SlackThread } from "chat";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import type {
-  ConversationMessage,
-  ThreadConversationState,
-} from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
+import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { setSpanAttributes } from "@/chat/logging";
 import { getSlackThreadTs } from "@/chat/runtime/slack-message";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
-  estimateConversationMessagesTokens,
-  normalizeConversationText,
-  trimConversationMessages,
-  upsertConversationMessage,
-} from "@/chat/services/conversation-memory";
-import { buildConversationContext } from "@/chat/slack/thread-context";
+  estimateThreadMessagesTokens,
+  normalizeThreadText,
+  trimThreadMessages,
+  upsertThreadMessage,
+} from "@/chat/services/thread-memory";
+import { buildThreadContext } from "@/chat/slack/thread-context";
 import {
   hasPendingImageHydration,
   hasPotentialImageAttachment,
   isVisionEnabled,
 } from "@/chat/slack/vision-context";
 import {
-  loadConversationVisionCache,
-  persistConversationVisionCache,
+  loadThreadVisionCache,
+  persistThreadVisionCache,
 } from "@/chat/slack/vision-cache";
 import {
   getLocationConfigurationService,
@@ -38,25 +35,25 @@ import {
   getPersistedThreadState,
 } from "@/chat/runtime/thread-state";
 import {
-  hydrateConversationMessages,
-  persistConversationMessages,
-  persistConversationMessageWindow,
-} from "@/conversations/messages";
-import { loadThreadContextTrimFloor } from "@/conversations/thread-context";
+  hydrateThreadMessages,
+  persistThreadMessages,
+  persistThreadMessageWindow,
+} from "@/threads/messages";
+import { loadThreadContextTrimFloor } from "@/threads/thread-context";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { parseContent } from "@/chat/slack/message/content";
 import type {
   PrepareTurnStateInput,
   TurnContext,
 } from "@/chat/runtime/turn-input";
-import { toConversationMessage } from "@/chat/runtime/conversation-message";
+import { toThreadMessage } from "@/chat/runtime/thread-message";
 
 const BACKFILL_MESSAGE_LIMIT = 80;
 
 export interface PreparedTurnState {
   configuration?: Record<string, unknown>;
   locationConfiguration?: LocationConfigurationService;
-  conversation: ThreadConversationState;
+  conversation: ThreadState;
   /** Latest thread Messages for reply decisions. A Turn prompt builds its own. */
   conversationContext?: string | undefined;
   sandboxRef?: SandboxRef | undefined;
@@ -66,7 +63,7 @@ export interface PreparedTurnState {
 
 export interface PrepareTurnStateDeps {
   hydrateConversationVisionContext: (
-    conversation: ThreadConversationState,
+    conversation: ThreadState,
     context: TurnContext & { threadTs?: string | undefined },
   ) => Promise<void>;
   resolveBackfillMessageActors: (
@@ -81,7 +78,7 @@ export interface PrepareTurnStateDeps {
 }
 
 function getBackfillText(entry: Message): string | undefined {
-  const text = normalizeConversationText(parseContent(entry).text);
+  const text = normalizeThreadText(parseContent(entry).text);
   return text || undefined;
 }
 
@@ -92,7 +89,7 @@ function getBackfillText(entry: Message): string | undefined {
 export async function fetchSlackThreadBackfill(
   messages: AsyncIterable<Message>,
   resolveMessageActors: (messages: Message[]) => Promise<void>,
-): Promise<ConversationMessage[]> {
+): Promise<ThreadMessage[]> {
   const fetched: Message[] = [];
   try {
     for await (const entry of messages) {
@@ -108,7 +105,7 @@ export async function fetchSlackThreadBackfill(
   await resolveMessageActors(oldestFirst);
   return oldestFirst.flatMap((entry) => {
     const text = getBackfillText(entry);
-    return text ? [toConversationMessage({ entry, text })] : [];
+    return text ? [toThreadMessage({ entry, text })] : [];
   });
 }
 
@@ -116,9 +113,9 @@ export async function fetchSlackThreadBackfill(
  * Seed durable conversation memory before the current turn so routing and
  * trimming can reason over a thread even when no prior app state exists.
  */
-async function seedConversationBackfill(
+async function seedThreadBackfill(
   slackThread: SlackThread,
-  conversation: ThreadConversationState,
+  conversation: ThreadState,
   currentTurn: {
     messageId: string;
     messageCreatedAtMs: number;
@@ -151,7 +148,7 @@ async function seedConversationBackfill(
     for (const entry of fromRecent) {
       const text = getBackfillText(entry);
       if (text) {
-        seeded.push(toConversationMessage({ entry, text }));
+        seeded.push(toThreadMessage({ entry, text }));
       }
     }
     source = "recent_messages";
@@ -171,7 +168,7 @@ async function seedConversationBackfill(
     ) {
       continue;
     }
-    upsertConversationMessage(conversation, message);
+    upsertThreadMessage(conversation, message);
   }
 
   return source;
@@ -198,14 +195,11 @@ export function createPrepareTurnState(
     const { conversationId } = args.context;
     const existingState = await getPersistedThreadState(app, conversationId);
     const sandboxRef = getPersistedSandboxState(existingState);
-    const conversation = coerceThreadConversationState(existingState);
+    const conversation = coerceThreadState(existingState);
     if (isVisionEnabled(deps.bot)) {
-      conversation.vision = await loadConversationVisionCache(
-        app,
-        conversationId,
-      );
+      conversation.vision = await loadThreadVisionCache(app, conversationId);
     }
-    await hydrateConversationMessages(app, { conversation, conversationId });
+    await hydrateThreadMessages(app, { conversation, conversationId });
     const locationConfiguration =
       args.locationConfiguration ??
       getLocationConfigurationService(app, args.destination);
@@ -213,7 +207,7 @@ export function createPrepareTurnState(
 
     const backfillSource = args.skipBackfill
       ? undefined
-      : await seedConversationBackfill(
+      : await seedThreadBackfill(
           args.slackThread,
           conversation,
           {
@@ -224,15 +218,15 @@ export function createPrepareTurnState(
             deps.resolveBackfillMessageActors(messages, args.destination),
         );
     for (const queued of args.queuedMessages ?? []) {
-      const queuedMessage = toConversationMessage({
+      const queuedMessage = toThreadMessage({
         entry: queued.message,
         explicitMention: queued.explicitMention,
         text: queued.userText,
       });
-      upsertConversationMessage(conversation, queuedMessage);
+      upsertThreadMessage(conversation, queuedMessage);
     }
 
-    const incomingUserMessage = toConversationMessage({
+    const incomingUserMessage = toThreadMessage({
       entry: args.message,
       explicitMention: args.explicitMention,
       text: args.text.userText,
@@ -241,7 +235,7 @@ export function createPrepareTurnState(
       (entry) => entry.id === incomingUserMessage.id && entry.meta?.replied,
     );
 
-    const userMessageId = upsertConversationMessage(
+    const userMessageId = upsertThreadMessage(
       conversation,
       incomingUserMessage,
     );
@@ -266,41 +260,37 @@ export function createPrepareTurnState(
         runId: args.context.runId,
         threadTs: getSlackThreadTs(args.message),
       });
-      await persistConversationVisionCache(
-        app,
-        conversationId,
-        conversation.vision,
-      );
+      await persistThreadVisionCache(app, conversationId, conversation.vision);
     }
 
     // Record the visible transcript after vision hydration (so the current
     // turn's messages capture their image-context meta) but before trimming
     // drops older Messages, so every live message reaches SQL at least once.
-    await persistConversationMessages(app, { conversation, conversationId });
+    await persistThreadMessages(app, { conversation, conversationId });
     // Reload so every Message has its seq. The Turn saves the highest seq
     // as its thread context cursor.
-    await hydrateConversationMessages(app, { conversation, conversationId });
+    await hydrateThreadMessages(app, { conversation, conversationId });
 
     if (
-      (await trimConversationMessages(conversation, deps.bot, () =>
+      (await trimThreadMessages(conversation, deps.bot, () =>
         loadThreadContextTrimFloor(app, conversationId),
       )) &&
       conversation.historyFromSeq !== undefined
     ) {
-      await persistConversationMessageWindow(app, {
+      await persistThreadMessageWindow(app, {
         conversationId,
         historyFromSeq: conversation.historyFromSeq,
       });
     }
 
-    const conversationContext = buildConversationContext(conversation, {
+    const conversationContext = buildThreadContext(conversation, {
       assistantName: deps.bot.name,
       excludeMessageIds: [userMessageId],
     }).text;
 
     setSpanAttributes({
       "app.backfill_source": backfillSource ?? "none",
-      "app.context_tokens_estimated": estimateConversationMessagesTokens(
+      "app.context_tokens_estimated": estimateThreadMessagesTokens(
         conversation,
         deps.bot.name,
       ),

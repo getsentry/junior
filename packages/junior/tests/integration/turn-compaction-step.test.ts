@@ -1,24 +1,24 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { contextProvenance } from "@/conversations/provenance";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { contextProvenance } from "@/threads/provenance";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import {
   insertHistoryReplacementRow,
   readEventCursor,
-} from "@/conversation-events/store";
-import { withConversationEventLock } from "@/conversation-events/lock";
+} from "@/thread-events/store";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { encodeAgentHistoryPayload } from "@/core/history/rows";
 import type { ModelCallRequest } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { createTurn, supersedeTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
-import { juniorConversationEvents, juniorTurns } from "@/db/schema";
+import { juniorThreadEvents, juniorTurns } from "@/db/schema";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MAX_ATTEMPTS,
   messageTurnId,
   stepWith,
@@ -92,11 +92,11 @@ async function replacementRows() {
   return await engine.fixture.sql
     .db()
     .select()
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, CONVERSATION_ID),
-        eq(juniorConversationEvents.type, "compaction"),
+        eq(juniorThreadEvents.conversationId, THREAD_ID),
+        eq(juniorThreadEvents.type, "compaction"),
       ),
     );
 }
@@ -111,16 +111,16 @@ describe("a compacted core step", () => {
       sections: { skills: "<skills>a</skills>" },
       timestamp: 0,
     };
-    await createSqlConversationEventStore(
-      engine.fixture.sql,
-      testApp().state,
-    ).append(CONVERSATION_ID, [
-      {
-        data: historyItemFromPiMessage(skills, contextProvenance),
-        idempotencyKey: "skills",
-        createdAtMs: Date.now(),
-      },
-    ]);
+    await createSqlThreadEventStore(engine.fixture.sql, testApp().state).append(
+      THREAD_ID,
+      [
+        {
+          data: historyItemFromPiMessage(skills, contextProvenance),
+          idempotencyKey: "skills",
+          createdAtMs: Date.now(),
+        },
+      ],
+    );
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
     const seen: ModelCallRequest[] = [];
@@ -198,10 +198,10 @@ describe("a compacted core step", () => {
       ...stepWith(testApp(), []),
       beforeModelCall: async () => {
         calls += 1;
-        await createSqlConversationEventStore(
+        await createSqlThreadEventStore(
           engine.fixture.sql,
           testApp().state,
-        ).replaceHistory(CONVERSATION_ID, summary("Other summary."));
+        ).replaceHistory(THREAD_ID, summary("Other summary."));
         return replaced("Earlier work.");
       },
     });
@@ -235,7 +235,7 @@ describe("a compacted core step", () => {
   it("ends the Turn as failed when every replacement of the step conflicts", async () => {
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
-    const events = createSqlConversationEventStore(
+    const events = createSqlThreadEventStore(
       engine.fixture.sql,
       testApp().state,
     );
@@ -251,11 +251,8 @@ describe("a compacted core step", () => {
         }
         // Another writer replaces the history and adds an item after it, so
         // each run of the step compacts again and conflicts again.
-        await events.replaceHistory(
-          CONVERSATION_ID,
-          summary(`Other ${calls}.`),
-        );
-        await events.append(CONVERSATION_ID, [
+        await events.replaceHistory(THREAD_ID, summary(`Other ${calls}.`));
+        await events.append(THREAD_ID, [
           {
             data: historyItemFromPiMessage(
               {
@@ -292,7 +289,7 @@ describe("a compacted core step", () => {
       // A Turn that supersedes this one arrives while the host compacts.
       beforeModelCall: async () => {
         await createTurn(engine.engineCtx, {
-          conversationId: CONVERSATION_ID,
+          conversationId: THREAD_ID,
           priority: TURN_PRIORITY.supersede,
         });
         await supersedeTurn(engine.engineCtx, engine.turnId);
@@ -341,7 +338,7 @@ describe("a compacted core step", () => {
     // Model handoff is retired, so only a stored row can start a version.
     const { executor } = engine.engineCtx;
     await executor.transaction(() =>
-      withConversationEventLock(executor, CONVERSATION_ID, async () => {
+      withThreadEventLock(executor, THREAD_ID, async () => {
         const data = {
           type: "handoff" as const,
           modelProfile: "handoff",
@@ -361,8 +358,8 @@ describe("a compacted core step", () => {
         };
         await insertHistoryReplacementRow(
           executor,
-          CONVERSATION_ID,
-          await readEventCursor(executor, CONVERSATION_ID),
+          THREAD_ID,
+          await readEventCursor(executor, THREAD_ID),
           {
             type: data.type,
             ...encodeAgentHistoryPayload(data),

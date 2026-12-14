@@ -3,7 +3,7 @@
  * Annotations get the new name in their keys and links, so search by the
  * new name or link finds them.
  */
-import type { PluginConversationAnnotations } from "@sentry/junior-plugin-api";
+import type { PluginThreadAnnotations } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { githubRepositoryMove } from "../annotations.js";
 
@@ -56,7 +56,7 @@ function movedRepository(
  * name. Return whether the webhook moved one.
  */
 export async function moveGitHubRepositoryAnnotations(
-  annotations: PluginConversationAnnotations,
+  annotations: PluginThreadAnnotations,
   body: unknown,
 ): Promise<boolean> {
   const moved = movedRepository(body);

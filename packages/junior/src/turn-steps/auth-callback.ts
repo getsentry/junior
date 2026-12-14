@@ -5,9 +5,9 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
-import type { AuthorizationKind } from "@/conversations/history";
-import { recordAuthorizationCompleted } from "@/conversations/projection";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import type { AuthorizationKind } from "@/threads/history";
+import { recordAuthorizationCompleted } from "@/threads/projection";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
@@ -91,7 +91,7 @@ async function readSignIn(
   { conversationId, turnId }: CoreTurnLink,
   { kind, provider, userId, authSessionId }: SignInTarget,
 ) {
-  const events = await createSqlConversationEventStore(
+  const events = await createSqlThreadEventStore(
     ctx.executor,
     ctx.state,
   ).loadEventsOfType(conversationId, "authorization_requested");

@@ -1,4 +1,4 @@
-import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
 import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
 import { promoteHttpRouteName } from "@/chat/sentry-route-name";
@@ -214,7 +214,7 @@ function shouldScrubPayloads(attributes: AttributeMap): boolean {
   if (!hasPayloadAttributes(attributes)) {
     return false;
   }
-  return getCurrentConversationPrivacy() !== "public";
+  return getCurrentThreadPrivacy() !== "public";
 }
 
 function scrubPayloadAttributes(attributes: AttributeMap | undefined): void {

@@ -36,8 +36,8 @@ import { getMessageTs } from "@/chat/runtime/slack-message";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type {
-  ConversationWorkerContext,
-  ConversationWorkerResult,
+  ThreadWorkerContext,
+  ThreadWorkerResult,
 } from "@/chat/task-execution/worker";
 import {
   runWithSlackInstallation,
@@ -71,8 +71,8 @@ import { mapBounded } from "@/fan-out";
 import {
   parseSlackMetadata,
   serializedSlackThreadSchema,
-  type SlackConversationMessageMetadata,
-  type SlackConversationRoute,
+  type SlackMessageMetadata,
+  type SlackMessageRoute,
 } from "@/chat/task-execution/slack-metadata";
 
 // Slack authors that one backfill looks up at once.
@@ -100,7 +100,7 @@ interface SlackInboxTurnRuntime {
   ): Promise<void>;
 }
 
-export interface CreateSlackConversationWorkerOptions {
+export interface CreateSlackThreadWorkerOptions {
   getSlackAdapter: () => SlackAdapter;
   runNextPausedTurn: (
     conversationId: string,
@@ -178,7 +178,7 @@ function compareInboundMessages(
   );
 }
 
-function routeForRecords(records: InboundMessage[]): SlackConversationRoute {
+function routeForRecords(records: InboundMessage[]): SlackMessageRoute {
   return records.some((record) => {
     const metadata = parseSlackMetadata(record.input.metadata);
     if (!metadata) {
@@ -308,7 +308,7 @@ function getPendingRecords(
 }
 
 /** Build the worker run function for queued Slack conversation work. */
-export function createSlackConversationWorker(
+export function createSlackThreadWorker(
   app: Pick<
     AppContext,
     | "catalog"
@@ -322,8 +322,8 @@ export function createSlackConversationWorker(
     | "stores"
     | "gatewayProviderCopies"
   >,
-  options: CreateSlackConversationWorkerOptions,
-): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {
+  options: CreateSlackThreadWorkerOptions,
+): (context: ThreadWorkerContext) => Promise<ThreadWorkerResult> {
   return async (context) => {
     const adapter = options.getSlackAdapter();
     const state = options.state;
@@ -370,10 +370,10 @@ export function createSlackConversationWorker(
         });
       } catch (error) {
         if (isCooperativeTurnYieldError(error)) {
-          return { status: "yielded" } satisfies ConversationWorkerResult;
+          return { status: "yielded" } satisfies ThreadWorkerResult;
         }
         if (isTurnInputCommitLostError(error)) {
-          return { status: "lost_lease" } satisfies ConversationWorkerResult;
+          return { status: "lost_lease" } satisfies ThreadWorkerResult;
         }
         throw error;
       }
@@ -510,13 +510,13 @@ export function createSlackConversationWorker(
           }
         } catch (error) {
           if (isTurnInputDeferredError(error)) {
-            return { status: "deferred" } satisfies ConversationWorkerResult;
+            return { status: "deferred" } satisfies ThreadWorkerResult;
           }
           if (isCooperativeTurnYieldError(error)) {
-            return { status: "yielded" } satisfies ConversationWorkerResult;
+            return { status: "yielded" } satisfies ThreadWorkerResult;
           }
           if (isTurnInputCommitLostError(error)) {
-            return { status: "lost_lease" } satisfies ConversationWorkerResult;
+            return { status: "lost_lease" } satisfies ThreadWorkerResult;
           }
           throw error;
         }
@@ -558,7 +558,7 @@ export function buildSlackInboundMessage(
     message: Message;
     receivedAtMs: number;
     reviewItemChange?: InboxItemChangeRecord | undefined;
-    route: SlackConversationRoute;
+    route: SlackMessageRoute;
     slackThread: SlackThreadImpl;
   },
 ): InboundMessage {
@@ -619,7 +619,7 @@ export function buildSlackInboundMessage(
               ),
             }
           : undefined),
-      } satisfies SlackConversationMessageMetadata,
+      } satisfies SlackMessageMetadata,
     },
     traceContext: getActiveTraceContext(),
   };

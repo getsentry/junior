@@ -12,7 +12,7 @@ import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { juniorConversationAnnotations } from "@/db/schema";
+import { juniorThreadAnnotations } from "@/db/schema";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -207,10 +207,8 @@ describe.each(ENGINES)(
         const rows = await testApp()
           .sql.db()
           .select()
-          .from(juniorConversationAnnotations)
-          .where(
-            eq(juniorConversationAnnotations.conversationId, conversationId),
-          );
+          .from(juniorThreadAnnotations)
+          .where(eq(juniorThreadAnnotations.conversationId, conversationId));
         // A later change keeps `created`: the Conversation created it.
         expect(rows).toMatchObject([
           {

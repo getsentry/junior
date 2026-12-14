@@ -48,7 +48,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(result).toEqual({
-          conversationId: expect.stringMatching(/^local:web:/),
+          threadId: expect.stringMatching(/^local:web:/),
           status: "created",
         });
         expect(again).toEqual({ ...result, status: "already_exists" });
@@ -57,8 +57,8 @@ describe.each(ENGINES)(
         expect(messageTexts(prompts[0]!).join("\n")).toContain(
           "Look at demo issue 7.",
         );
-        const { conversationId } = z
-          .object({ conversationId: z.string() })
+        const { threadId: conversationId } = z
+          .object({ threadId: z.string() })
           .parse(result);
         const replies = (await fixture.events(conversationId)).flatMap(
           (event) =>

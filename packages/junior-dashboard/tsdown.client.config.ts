@@ -51,10 +51,10 @@ const EDITOR_CHUNK_URL = "__junior_composer_editor_chunk_url__";
  */
 function editorChunkUrlPlugin(): Rolldown.Plugin {
   const urlModule = path.resolve(
-    "src/client/conversations/composer-editor/editorChunkUrl.ts",
+    "src/client/threads/composer-editor/editorChunkUrl.ts",
   );
   const editorModule = path.resolve(
-    "src/client/conversations/composer-editor/ComposerEditor.tsx",
+    "src/client/threads/composer-editor/ComposerEditor.tsx",
   );
   return {
     name: "junior-dashboard-editor-chunk-url",

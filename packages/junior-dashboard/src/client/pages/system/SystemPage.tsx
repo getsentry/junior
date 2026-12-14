@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { Navigate, useLocation } from "react-router";
 
 import { getDashboardAgentName } from "../../agentName";
-import { useConversationStatsData, useSystemPluginsData } from "../../api";
+import { useThreadStatsData, useSystemPluginsData } from "../../api";
 import { LoadingView } from "../../components/LoadingView";
 import type { TimeRangeDays } from "../../components/controls/TimeRangeSelector";
 
@@ -122,7 +122,7 @@ function OverviewSystemPage(props: {
   onRangeChange(value: TimeRangeDays): void;
   range: TimeRangeDays;
 }) {
-  const stats = useConversationStatsData();
+  const stats = useThreadStatsData();
   return (
     <>
       <PageHeader

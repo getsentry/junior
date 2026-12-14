@@ -3,13 +3,13 @@ import { defineRule } from "@oxlint/plugins";
 import type { Context, ESTree } from "@oxlint/plugins";
 
 // Tables that the Conversation detail report reads. Keep this list in sync
-// with `readConversationDetail`. The status reads Inbox items.
+// with `readThreadDetail`. The status reads Inbox items.
 const detailTables = new Set([
   "juniorAttachments",
-  "juniorConversationAnnotations",
-  "juniorConversationEvents",
-  "juniorConversationParticipants",
-  "juniorConversations",
+  "juniorThreadAnnotations",
+  "juniorThreadEvents",
+  "juniorThreadParticipants",
+  "juniorThreads",
   "juniorInboxItems",
 ]);
 const detailTableNames = [
@@ -21,8 +21,8 @@ const detailTableNames = [
   "junior_inbox_items",
 ];
 const writeMethods = new Set(["delete", "insert", "update"]);
-const touchFunction = "touchConversationDetail";
-const touchCte = "conversationDetailTouch";
+const touchFunction = "touchThreadDetail";
+const touchCte = "threadDetailTouch";
 const versionKey = "detailVersion";
 const rawWritePrefix = /\b(?:insert\s+into|update|delete\s+from)\s*"?$/i;
 const rawWriteNamed = new RegExp(
@@ -135,7 +135,7 @@ function builderCalls(
   return calls;
 }
 
-/** Report whether a write is built on `db.with(conversationDetailTouch(...))`. */
+/** Report whether a write is built on `db.with(threadDetailTouch(...))`. */
 function carriesTouchCte(call: ESTree.CallExpression): boolean {
   const builder =
     call.callee.type === "MemberExpression" ? call.callee.object : null;
@@ -152,7 +152,7 @@ function carriesTouchCte(call: ESTree.CallExpression): boolean {
 }
 
 /**
- * A `juniorConversations` write that advances `detailVersion` itself needs no
+ * A `juniorThreads` write that advances `detailVersion` itself needs no
  * separate touch. A plain insert creates a row whose version starts at zero,
  * and detail reads count the rows of a subtree.
  */
@@ -189,7 +189,7 @@ export const touchConversationDetailRule = defineRule({
     },
     messages: {
       missingTouch:
-        "This write changes the Conversation detail report. Build it on `db.with(conversationDetailTouch(db, ids))`, call `touchConversationDetail` after it in the same function, or set `detailVersion` on a `juniorConversations` write. Otherwise open detail pages keep serving the old report.",
+        "This write changes the Conversation detail report. Build it on `db.with(threadDetailTouch(db, ids))`, call `touchThreadDetail` after it in the same function, or set `detailVersion` on a `juniorThreads` write. Otherwise open detail pages keep serving the old report.",
     },
   },
   create(context) {
@@ -219,7 +219,7 @@ export const touchConversationDetailRule = defineRule({
         if (!detailTables.has(table.name)) return;
         if (carriesTouchCte(node)) return;
         if (
-          table.name === "juniorConversations" &&
+          table.name === "juniorThreads" &&
           conversationWriteBumpsItself(context, method, node)
         ) {
           return;

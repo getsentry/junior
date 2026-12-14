@@ -18,7 +18,7 @@ import {
 import { syncAutomationAlert } from "@/automations/alert-items";
 import type { JuniorDatabase } from "@/db/db";
 import { logWarn } from "@/chat/logging";
-import { conversationCostOf } from "./run-cost";
+import { threadCostOf } from "./run-cost";
 import { microUsdToUsd } from "@/db/micro-usd";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import {
@@ -26,7 +26,7 @@ import {
   automationTaskSchema,
 } from "@/automations/task";
 import { agentTurnCostUsd, agentTurnTotalTokens } from "@/usage";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
   juniorAutomationRuns,
@@ -99,7 +99,7 @@ export function emptyAutomationRunWindows(): AutomationRunWindows {
 
 export type AutomationExecutionRecord = {
   automationVersion?: number;
-  conversationId?: string;
+  threadId?: string;
   costUsd?: number;
   credentialMode?: "creator" | "system";
   durationMs?: number;
@@ -139,8 +139,8 @@ function emptyStatusDay(date: string): AutomationExecutionStatusDay {
  * dispatch can end before it creates its Conversation, and the run's
  * `conversation_id` is a foreign key.
  */
-export function existingConversationId(conversationId: string): SQL {
-  return sql`(select ${juniorConversations.conversationId} from ${juniorConversations} where ${juniorConversations.conversationId} = ${conversationId})`;
+export function existingThreadId(conversationId: string): SQL {
+  return sql`(select ${juniorThreads.conversationId} from ${juniorThreads} where ${juniorThreads.conversationId} = ${conversationId})`;
 }
 
 /**
@@ -149,7 +149,7 @@ export function existingConversationId(conversationId: string): SQL {
  * through this link, so an item that the run adds is the Automation's at
  * once. A run that is linked already keeps its link.
  */
-export async function linkAutomationRunConversation(
+export async function linkAutomationRunThread(
   app: Pick<AppContext, "sql">,
   args: {
     conversationId: string;
@@ -159,7 +159,7 @@ export async function linkAutomationRunConversation(
   await app.sql
     .db()
     .update(juniorAutomationRuns)
-    .set({ conversationId: existingConversationId(args.conversationId) })
+    .set({ conversationId: existingThreadId(args.conversationId) })
     .where(
       and(
         eq(juniorAutomationRuns.id, args.runId),
@@ -222,10 +222,10 @@ export async function recordAutomationExecution(
           id: options.executionId,
           automationId,
           conversationId: options.conversationId
-            ? existingConversationId(options.conversationId)
+            ? existingThreadId(options.conversationId)
             : null,
           costMicroUsd: options.conversationId
-            ? conversationCostOf(options.conversationId)
+            ? threadCostOf(options.conversationId)
             : null,
           ...outcome,
         })
@@ -234,7 +234,7 @@ export async function recordAutomationExecution(
           set: {
             ...outcome,
             conversationId: sql`coalesce(${juniorAutomationRuns.conversationId}, excluded.conversation_id)`,
-            costMicroUsd: conversationCostOf(
+            costMicroUsd: threadCostOf(
               sql`coalesce(${juniorAutomationRuns.conversationId}, excluded.conversation_id)`,
             ),
           },
@@ -340,13 +340,13 @@ export async function readAutomationRowStats(
   const recent = db
     .select({
       conversationId: juniorAutomationRuns.conversationId,
-      durationMs: juniorConversations.durationMs,
+      durationMs: juniorThreads.durationMs,
       executedAtMs: juniorAutomationRuns.completedAtMs,
       executionId: juniorAutomationRuns.id,
       status: juniorAutomationRuns.status,
     })
     .from(juniorAutomationRuns)
-    .leftJoin(juniorConversations, executionConversation())
+    .leftJoin(juniorThreads, executionThread())
     .where(
       and(
         isExecution(),
@@ -408,7 +408,7 @@ function positiveDuration(value: number | null): number | undefined {
 }
 
 /** Load the Automation run linked to one conversation, if any. */
-export async function readAutomationExecutionByConversationId(
+export async function readAutomationExecutionByThreadId(
   app: Pick<AppContext, "sql">,
   args: {
     conversationId: string;
@@ -440,7 +440,7 @@ export async function readAutomationExecutionByConversationId(
  * line of the instruction. Titled conversations and conversations without a
  * linked Automation are absent from the result.
  */
-export async function readAutomationTitlesByConversationId(
+export async function readAutomationTitlesByThreadId(
   app: Pick<AppContext, "sql">,
   conversations: ReadonlyArray<{
     conversationId: string;
@@ -491,7 +491,7 @@ export async function readAutomationExecutions(
     .db()
     .select(executionColumns)
     .from(juniorAutomationRuns)
-    .leftJoin(juniorConversations, executionConversation())
+    .leftJoin(juniorThreads, executionThread())
     .leftJoin(juniorAutomationVersions, executionVersion())
     .where(
       and(
@@ -540,7 +540,7 @@ export async function readAutomationRuns(
       juniorAutomations,
       eq(juniorAutomations.id, juniorAutomationRuns.automationId),
     )
-    .leftJoin(juniorConversations, executionConversation())
+    .leftJoin(juniorThreads, executionThread())
     .leftJoin(juniorAutomationVersions, executionVersion())
     .where(
       and(
@@ -567,22 +567,19 @@ const executionColumns = {
   credentialMode: sql<
     string | null
   >`${juniorAutomationVersions.definition}->>'credentialMode'`,
-  durationMs: juniorConversations.durationMs,
+  durationMs: juniorThreads.durationMs,
   errorMessage: juniorAutomationRuns.errorMessage,
   executedAtMs: juniorAutomationRuns.completedAtMs,
   executionId: juniorAutomationRuns.id,
   scheduledForMs: juniorAutomationRuns.scheduledForMs,
   startedAtMs: juniorAutomationRuns.startedAtMs,
   status: juniorAutomationRuns.status,
-  title: juniorConversations.title,
-  usage: juniorConversations.usage,
+  title: juniorThreads.title,
+  usage: juniorThreads.usage,
 };
 
-function executionConversation(): SQL {
-  return eq(
-    juniorConversations.conversationId,
-    juniorAutomationRuns.conversationId,
-  );
+function executionThread(): SQL {
+  return eq(juniorThreads.conversationId, juniorAutomationRuns.conversationId);
 }
 
 function executionVersion(): SQL {
@@ -627,9 +624,7 @@ function mapAutomationExecutionRecord(row: {
     ...(row.automationVersion !== null
       ? { automationVersion: row.automationVersion }
       : undefined),
-    ...(row.conversationId
-      ? { conversationId: row.conversationId }
-      : undefined),
+    ...(row.conversationId ? { threadId: row.conversationId } : undefined),
     ...(costUsd !== undefined ? { costUsd } : undefined),
     ...(row.credentialMode === "creator" || row.credentialMode === "system"
       ? { credentialMode: row.credentialMode }

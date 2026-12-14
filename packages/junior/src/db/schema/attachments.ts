@@ -7,7 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 
 /**
@@ -23,7 +23,7 @@ export const juniorAttachments = pgTable(
     kind: text("kind").notNull().default("file"),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
     /** Service that stores the file bytes. */

@@ -1,7 +1,7 @@
 # Mobile
 
 The Junior app for iPhone and iPad. It is for the Inbox and
-Conversations: you see what waits on you and what Junior did, and you
+Threads: you see what waits on you and what Junior did, and you
 work with Junior. For admin work, you use the dashboard. The app uses
 the layouts and gestures that people know from iOS. On iPad, a list
 shows beside the open item. On iPhone Duo, the list and the open item
@@ -11,7 +11,7 @@ show on the two sides of the fold.
 
 - The Inbox comes first. It shows what waits on you, and you can act on
   it in the app.
-- You can do all that you do with an agent: start a Conversation, read
+- You can do all that you do with an agent: start a Thread, read
   it, reply, answer its questions, and stop its work.
 - The app does not do all that the dashboard does. Admin work, such as
   the System and Admin pages, stays in the dashboard. The app shows only
@@ -19,7 +19,7 @@ show on the two sides of the fold.
 - The transcript shows the messages. The model's reasoning and its tool
   calls stay in the dashboard.
 - For an action that the app has no screen for, you ask Junior in the
-  Conversation, and Junior does it with its tools. The app does not add a
+  Thread, and Junior does it with its tools. The app does not add a
   screen for each action.
 - You can write while you are offline or while the server is down. The app
   keeps your drafts until you send them.

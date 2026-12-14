@@ -8,7 +8,8 @@
       "body": "Check the preview before the deploy goes out.",
       "assignees": ["Dashboard User"],
       "canAct": true,
-      "conversationIds": [],
+      "needsViewer": true,
+      "threadIds": [],
       "createdAt": "2026-08-07T11:54:00.000Z",
       "updatedAt": "2026-08-07T11:54:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-todo-preview-deploy"
@@ -22,7 +23,8 @@
       "question": "Roll out payments-v42 to every region?",
       "assignees": ["Dashboard User"],
       "canAct": true,
-      "conversationIds": ["internal:question-qa"],
+      "needsViewer": true,
+      "threadIds": ["internal:question-qa"],
       "createdAt": "2026-08-07T11:34:00.000Z",
       "updatedAt": "2026-08-07T11:34:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-rollout"
@@ -36,7 +38,8 @@
       "question": "What should happen to the 12 negative invoices?",
       "assignees": ["Dashboard User"],
       "canAct": true,
-      "conversationIds": ["internal:questions-qa"],
+      "needsViewer": true,
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:20:00.000Z",
       "updatedAt": "2026-08-07T11:20:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-migration-negative"
@@ -50,7 +53,8 @@
       "question": "Which tables go in the first batch?",
       "assignees": ["Dashboard User"],
       "canAct": true,
-      "conversationIds": ["internal:questions-qa"],
+      "needsViewer": true,
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:19:00.000Z",
       "updatedAt": "2026-08-07T11:19:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-migration-tables"
@@ -64,7 +68,8 @@
       "question": "When should the billing migration run?",
       "assignees": ["Dashboard User"],
       "canAct": true,
-      "conversationIds": ["internal:questions-qa"],
+      "needsViewer": true,
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:18:00.000Z",
       "updatedAt": "2026-08-07T11:18:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-migration-window"
@@ -77,7 +82,8 @@
       "body": "I mean the empty, loading, and failed transcript states.",
       "assignees": ["Dashboard User"],
       "canAct": true,
-      "conversationIds": ["internal:dashboard-qa"],
+      "needsViewer": false,
+      "threadIds": ["internal:dashboard-qa"],
       "createdAt": "2026-08-07T07:00:58.000Z",
       "updatedAt": "2026-08-07T07:01:09.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-reply-dashboard-qa"

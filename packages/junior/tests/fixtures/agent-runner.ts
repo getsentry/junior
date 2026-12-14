@@ -1,4 +1,4 @@
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
 import { type AppContext } from "@/app/context";
 import { executeAgentRun } from "@/chat/agent";
 import {

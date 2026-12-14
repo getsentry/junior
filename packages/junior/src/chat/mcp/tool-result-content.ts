@@ -37,6 +37,38 @@ function summarizeResourcePart(part: {
   ].join("\n");
 }
 
+/** One binary file that an MCP result embeds, such as a PDF. */
+export interface McpResultFile {
+  uri: string;
+  mimeType?: string;
+  /** The file bytes as base64. */
+  blob: string;
+}
+
+/**
+ * The binary resources of an MCP result. Agent tool content has no part for
+ * them, so callers that can keep the bytes, such as in the Sandbox, read
+ * them here.
+ */
+export function mcpResultFiles(
+  result: PluginMcpToolCallResult,
+): McpResultFile[] {
+  if ("toolResult" in result) return [];
+  return result.content.flatMap((part) =>
+    part.type === "resource" && "blob" in part.resource
+      ? [
+          {
+            uri: part.resource.uri,
+            blob: part.resource.blob,
+            ...(part.resource.mimeType
+              ? { mimeType: part.resource.mimeType }
+              : undefined),
+          },
+        ]
+      : [],
+  );
+}
+
 /** The text and image parts of an MCP result, as agent tool content. */
 export function toAgentToolContent(
   result: PluginMcpToolCallResult,

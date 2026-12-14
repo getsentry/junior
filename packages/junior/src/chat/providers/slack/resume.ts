@@ -7,8 +7,8 @@
  * consistent.
  */
 import type { AppContext } from "@/app/context-types";
-import { loadPendingMessageCards } from "@/conversations/pending-cards";
-import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
+import { resolveThreadConfiguration } from "@/chat/configuration/thread";
 import { configValueSchema } from "@/chat/configuration/types";
 import type {
   ConfigValue,
@@ -24,10 +24,7 @@ import {
   finishedRunReply,
   runDispatchOutcome,
 } from "@/automations/dispatch-result";
-import {
-  deliversFinalText,
-  postsRunNotices,
-} from "@/conversations/kind-behavior";
+import { deliversFinalText, postsRunNotices } from "@/threads/kind-behavior";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { AgentRunError, type ExecuteTurn } from "@/chat/runtime/turn-execution";
@@ -48,8 +45,8 @@ import {
   getAgentTurnDiagnosticsAttributes,
   requireTurnFailureEventId,
 } from "@/chat/services/turn-failure-response";
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
-import type { ConversationTurnFailureCode } from "@/conversations/history";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import type { ThreadTurnFailureCode } from "@/threads/history";
 import {
   recordTurnSummary,
   saveTurnCheckpoint,
@@ -75,19 +72,19 @@ import {
   isTurnInputCommitLostError,
 } from "@/chat/runtime/turn";
 import { buildTurnErrorResponse } from "@/chat/services/turn-limit";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/conversations/messages";
-import { commitAcceptedReply } from "@/conversations/projection";
+import { coerceThreadState } from "@/chat/state/thread";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { commitAcceptedReply } from "@/threads/projection";
 import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
 import {
-  markConversationMessage,
+  markThreadMessage,
   recordDeliveredAssistantMessage,
   turnHasReply,
-} from "@/chat/services/conversation-memory";
+} from "@/chat/services/thread-memory";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 
@@ -226,7 +223,7 @@ function getResumeLogContext(args: ResumeSlackTurnArgs): LogContext {
 type ResumeFailure = {
   error: unknown;
   eventName: "slack.resume.turn.failed" | "slack.resume.pause_handler.failed";
-  failureCode: ConversationTurnFailureCode;
+  failureCode: ThreadTurnFailureCode;
   resume: ResumeSlackTurnArgs;
 };
 
@@ -426,7 +423,7 @@ async function resumeSlackTurnInContext(
   let shouldScheduleCompletedPluginTasks = false;
   let postDeliveryCommitError: unknown;
   const turnLifecycle = createTurnLifecycle(args.app);
-  let failureCode: ConversationTurnFailureCode = "agent_run_failed";
+  let failureCode: ThreadTurnFailureCode = "agent_run_failed";
   let runArgs = args;
   try {
     const preparedArgs = await args.beforeStart?.();
@@ -483,9 +480,7 @@ async function resumeSlackTurnInContext(
     const conversationId = runArgs.conversationId;
     const visibleConversationId = args.conversationId;
     const sessionId = runArgs.turnId;
-    let deliveryConversation:
-      | ReturnType<typeof coerceThreadConversationState>
-      | undefined;
+    let deliveryConversation: ReturnType<typeof coerceThreadState> | undefined;
     /** Load the resumed conversation once for ordered delivery recording. */
     const getDeliveryConversation = async () => {
       if (deliveryConversation) {
@@ -503,8 +498,8 @@ async function resumeSlackTurnInContext(
         args.app,
         visibleConversationId,
       );
-      const conversation = coerceThreadConversationState(persistedState);
-      await hydrateConversationMessages(args.app, {
+      const conversation = coerceThreadState(persistedState);
+      await hydrateThreadMessages(args.app, {
         conversation,
         conversationId,
       });
@@ -530,7 +525,7 @@ async function resumeSlackTurnInContext(
       const cards = await loadPendingMessageCards(args.app, conversationId);
       const deliveryState = await getDeliveryConversation();
       // Plugin reply formatting reads the configuration that the Run did.
-      const configuration = await resolveConversationConfiguration(args.app, {
+      const configuration = await resolveThreadConfiguration(args.app, {
         configuration: savedRun.environment?.configuration,
         conversationId,
         locationConfiguration: savedRun.environment?.locationConfiguration,
@@ -591,7 +586,7 @@ async function resumeSlackTurnInContext(
         userMessageId: deliveryState.userMessageId,
       });
       if (messageTs) {
-        markConversationMessage(deliveryState.conversation, recordedMessageId, {
+        markThreadMessage(deliveryState.conversation, recordedMessageId, {
           slackTs: messageTs,
         });
       }

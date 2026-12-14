@@ -6,7 +6,7 @@
 import {
   loadConnectedMcpProviders,
   recordMcpProviderConnected,
-} from "@/conversations/projection";
+} from "@/threads/projection";
 import {
   credentialAuditAttributes,
   credentialAuditSource,
@@ -21,7 +21,7 @@ import {
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import {
   createMcpAuthOrchestration,
@@ -74,7 +74,7 @@ export function openTurnMcp(
     signIn,
   }: {
     pluginHooks: Pick<PluginHookRunner, "beforeMcpTool" | "afterMcpTool">;
-    conversationPrivacy: ConversationPrivacy | undefined;
+    conversationPrivacy: ThreadPrivacy | undefined;
     signIn: McpSignIn | undefined;
   },
 ): TurnMcp {

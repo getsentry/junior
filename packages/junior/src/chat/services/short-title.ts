@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { completeText, ConversationModelCost } from "@/chat/core-model";
+import type { completeText, ThreadModelCost } from "@/chat/core-model";
 import { logWarn } from "@/chat/logging";
 
 export const SHORT_TITLE_MAX_LENGTH = 60;
@@ -71,7 +71,7 @@ export async function generateShortTitle(
   args: {
     completeText: typeof completeText;
     context?: string[] | undefined;
-    cost: ConversationModelCost;
+    cost: ThreadModelCost;
     kind: ShortTitleKind;
     /** The bot's `fastModelId`. */
     modelId: string;
@@ -139,7 +139,7 @@ export async function resolveTaskTitle(
   >,
   args: {
     completeText: typeof completeText;
-    cost: ConversationModelCost;
+    cost: ThreadModelCost;
     instruction: string;
     /** The bot's `fastModelId`. */
     modelId: string;

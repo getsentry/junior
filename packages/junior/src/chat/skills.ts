@@ -17,6 +17,8 @@ const SKILL_NAME_RE = /^[a-z0-9-]+$/;
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_COMPATIBILITY_LENGTH = 500;
+/** Most catalog tools that one skill's `metadata.tools` may list. */
+const MAX_SKILL_TOOLS = 6;
 
 export interface ParsedSkillFile {
   name: string;
@@ -26,6 +28,8 @@ export interface ParsedSkillFile {
   compatibility?: string;
   license?: string;
   allowedTools?: string[];
+  /** Catalog tool names from `metadata.tools`. */
+  tools?: string[];
   disableModelInvocation?: boolean;
 }
 
@@ -193,6 +197,21 @@ export function parseSkillFile(
   }
 
   const allowedTools = parseTokenList(result.data["allowed-tools"]);
+  const listedTools = result.data.metadata?.["tools"];
+  if (listedTools !== undefined && typeof listedTools !== "string") {
+    return {
+      ok: false,
+      error:
+        'Frontmatter field "metadata.tools" must be a space-separated string when present',
+    };
+  }
+  const tools = parseTokenList(listedTools);
+  if (tools && tools.length > MAX_SKILL_TOOLS) {
+    return {
+      ok: false,
+      error: `metadata.tools must list at most ${MAX_SKILL_TOOLS} tools`,
+    };
+  }
   const disableModelInvocation =
     result.data["disable-model-invocation"] === true;
 
@@ -212,6 +231,7 @@ export function parseSkillFile(
         ? { license: result.data.license }
         : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
+      ...(tools ? { tools } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
     },
   };
@@ -229,6 +249,11 @@ export interface SkillMetadata {
   skillPath: string;
   pluginProvider?: string | undefined;
   allowedTools?: string[] | undefined;
+  /**
+   * Catalog tools whose schemas `loadSkill` returns, from `metadata.tools`.
+   * They grant nothing: the Turn must already have each one.
+   */
+  tools?: string[] | undefined;
   disableModelInvocation?: boolean;
   /** Names that SKILL.md writes as skill references, such as `$name`. */
   references?: string[] | undefined;
@@ -414,7 +439,7 @@ async function readSkillDirectory(
       return null;
     }
 
-    const { name, description, allowedTools } = parsed.skill;
+    const { name, description, allowedTools, tools } = parsed.skill;
     // Read `agents/openai.yaml` only when the frontmatter leaves the skill
     // model-invocable.
     const disableModelInvocation =
@@ -429,6 +454,7 @@ async function readSkillDirectory(
       skillPath: skillDir,
       ...(plugin ? { pluginProvider: plugin.manifest.name } : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
+      ...(tools ? { tools } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
       ...(references.length > 0 ? { references } : undefined),
     };

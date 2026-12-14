@@ -10,7 +10,7 @@ import type {
 import {
   completeText,
   generateImages,
-  type ConversationModelCost,
+  type ThreadModelCost,
 } from "@/chat/core-model";
 import { logInfo, logWarn } from "@/chat/logging";
 import { readDeploymentPersonality } from "@/chat/system-prompt";
@@ -74,7 +74,7 @@ async function enrichImagePrompt(
     | "stores"
   >,
   rawPrompt: string,
-  cost: ConversationModelCost,
+  cost: ThreadModelCost,
   modelId: string,
 ): Promise<string> {
   const system = enrichmentSystemPrompt(readDeploymentPersonality(app));
@@ -205,7 +205,7 @@ export function createImageGenerateTool(
     enrichmentModelId: string;
     modelId: string;
     canSendFilesToActiveConversation?: boolean;
-    modelCost: ConversationModelCost;
+    modelCost: ThreadModelCost;
     sandbox: SandboxWorkspace;
   },
   deps: ImageGenerateToolDeps = {},

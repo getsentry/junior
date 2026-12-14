@@ -246,7 +246,7 @@ function resolveSlackToken(app: Pick<AppContext, "config">): string {
 }
 
 /** Normalize Junior Slack references to native Slack conversation IDs. */
-export function normalizeSlackConversationId(
+export function normalizeSlackChannelId(
   channelId: string | undefined,
 ): SlackChannelId | undefined {
   return parseSlackChannelReferenceId(channelId);
@@ -647,7 +647,7 @@ export function getSlackClient(
  * - D: direct message (1:1)
  */
 export function isDmChannel(channelId: string): boolean {
-  const normalized = normalizeSlackConversationId(channelId);
+  const normalized = normalizeSlackChannelId(channelId);
   return Boolean(normalized && normalized.startsWith("D"));
 }
 
@@ -655,10 +655,8 @@ export function isDmChannel(channelId: string): boolean {
  * Conversation-scoped Slack contexts backed by a concrete conversation ID.
  * Includes channels/groups/DMs (C/G/D).
  */
-export function isConversationScopedChannel(
-  channelId: string | undefined,
-): boolean {
-  const normalized = normalizeSlackConversationId(channelId);
+export function isThreadScopedChannel(channelId: string | undefined): boolean {
+  const normalized = normalizeSlackChannelId(channelId);
   if (!normalized) return false;
   return (
     normalized.startsWith("C") ||
@@ -667,8 +665,8 @@ export function isConversationScopedChannel(
   );
 }
 
-export function isConversationChannel(channelId: string | undefined): boolean {
-  const normalized = normalizeSlackConversationId(channelId);
+export function isThreadChannel(channelId: string | undefined): boolean {
+  const normalized = normalizeSlackChannelId(channelId);
   if (!normalized) return false;
   return normalized.startsWith("C") || normalized.startsWith("G");
 }

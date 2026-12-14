@@ -20,13 +20,13 @@ import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 const series = [
   {
     color: "var(--color-cyan-400)",
-    dataKey: "publicConversations",
+    dataKey: "publicThreads",
     key: "public",
     label: "public",
   },
   {
     color: "var(--color-amber-400)",
-    dataKey: "privateConversations",
+    dataKey: "privateThreads",
     key: "private",
     label: "private",
   },
@@ -42,14 +42,11 @@ export function LocationDirectoryActivityChart(props: {
   days: LocationActivityDayReport[];
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
-  const perBucket = `Conversations per ${timeRangeBucketPerLabel(bucketUnit)}`;
+  const perBucket = `Threads per ${timeRangeBucketPerLabel(bucketUnit)}`;
 
   const maximum = Math.max(
     1,
-    ...props.days.flatMap((day) => [
-      day.privateConversations,
-      day.publicConversations,
-    ]),
+    ...props.days.flatMap((day) => [day.privateThreads, day.publicThreads]),
   );
   return (
     <Card>
@@ -58,7 +55,7 @@ export function LocationDirectoryActivityChart(props: {
         title={perBucket}
         trailing={
           <ChartLegend
-            ariaLabel="Conversation visibility legend"
+            ariaLabel="Thread visibility legend"
             inline
             items={series}
           />

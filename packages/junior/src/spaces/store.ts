@@ -20,17 +20,15 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { isPublicConversation } from "@/conversations/sql/privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import { isPublicThread } from "@/threads/sql/privacy";
 import { makeSpaceRoot } from "@/spaces/space-root";
-import { setConversationTitle } from "@/conversations/sql/title";
+import type { SpaceKind } from "./schema/space";
+import { setThreadTitle } from "@/threads/sql/title";
+import { recordWebThreadActivity, webActorFromUser } from "@/threads/web-input";
 import {
-  recordWebConversationActivity,
-  webActorFromUser,
-} from "@/conversations/web-input";
-import {
-  juniorConversationParticipants,
-  juniorConversations,
+  juniorThreadParticipants,
+  juniorThreads,
   juniorSpaces,
 } from "@/db/schema";
 import { subqueries } from "@/db/subqueries";
@@ -40,7 +38,7 @@ export interface Space {
   id: string;
   name: string;
   instructions: string | null;
-  visibility: ConversationPrivacy;
+  visibility: ThreadPrivacy;
   createdAt: Date;
   updatedAt: Date;
   archivedAt: Date | null;
@@ -57,8 +55,8 @@ export interface SpaceListFilter {
   archived: boolean;
 }
 
-const spaceRoot = alias(juniorConversations, "space_root");
-const participants = juniorConversationParticipants;
+const spaceRoot = alias(juniorThreads, "space_root");
+const participants = juniorThreadParticipants;
 
 // Members are the root's joined Participants, as `viewerMembership`.
 function memberCountSql() {
@@ -103,7 +101,7 @@ async function selectSpaces(
       // A Space's name, visibility, and archive are its root's.
       name: sql<string>`coalesce(${spaceRoot.title}, '')`,
       instructions: juniorSpaces.instructions,
-      visibility: sql<ConversationPrivacy>`coalesce(${spaceRoot.visibility}, 'private')`,
+      visibility: sql<ThreadPrivacy>`coalesce(${spaceRoot.visibility}, 'private')`,
       createdAt: juniorSpaces.createdAt,
       updatedAt: juniorSpaces.updatedAt,
       archivedAt: spaceRoot.archivedAt,
@@ -119,10 +117,7 @@ async function selectSpaces(
     .where(
       and(
         where,
-        or(
-          isPublicConversation(spaceRoot),
-          exists(viewerMembership(viewerUserId)),
-        ),
+        or(isPublicThread(spaceRoot), exists(viewerMembership(viewerUserId))),
       ),
     )
     .orderBy(asc(spaceRoot.title), asc(juniorSpaces.id));
@@ -164,9 +159,9 @@ export async function readSpace(
 }
 
 /**
- * Create a Space and its root Conversation, a `thread`. The root holds the
- * Space's name and visibility. The creator is the root's first Actor, so
- * they are its first Participant and the Space's first member.
+ * Create a Space and its root Conversation, a `thread` or a Lead. The root
+ * holds the Space's name and visibility. The creator is the root's first
+ * Actor, so they are its first Participant and the Space's first member.
  */
 export async function createSpace(
   app: Pick<AppContext, "sql" | "stores">,
@@ -174,14 +169,15 @@ export async function createSpace(
     creator: Pick<User, "displayName" | "email" | "id">;
     name: string;
     instructions: string | null;
-    visibility: ConversationPrivacy;
+    visibility: ThreadPrivacy;
+    kind?: SpaceKind;
   },
 ): Promise<Space> {
   const conversationId = `local:web:${randomUUID()}`;
   // One transaction, so a failed request leaves neither a root with no Space
   // nor a Space with no root.
   const id = await app.sql.transaction(async () => {
-    await recordWebConversationActivity(app, {
+    await recordWebThreadActivity(app, {
       actor: webActorFromUser(args.creator),
       conversationId,
       nowMs: Date.now(),
@@ -192,6 +188,7 @@ export async function createSpace(
       conversationId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
+      kind: args.kind,
     });
   });
   const space = id ? await readSpace(app, args.creator.id, id) : undefined;
@@ -218,11 +215,11 @@ export async function updateSpace(
     if (changes.name !== undefined) {
       const [root] = await executor
         .db()
-        .select({ id: juniorConversations.conversationId })
-        .from(juniorConversations)
-        .where(eq(juniorConversations.spaceId, spaceId))
+        .select({ id: juniorThreads.conversationId })
+        .from(juniorThreads)
+        .where(eq(juniorThreads.spaceId, spaceId))
         .limit(1);
-      if (root) await setConversationTitle(executor, root.id, changes.name);
+      if (root) await setThreadTitle(executor, root.id, changes.name);
     }
     await executor
       .db()

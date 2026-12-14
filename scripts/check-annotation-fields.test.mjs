@@ -8,12 +8,12 @@ import {
 } from "./check-annotation-fields.mjs";
 
 test("reads the Annotation columns of the schema source", () => {
-  const source = `export const juniorConversationAnnotations = pgTable(
+  const source = `export const juniorThreadAnnotations = pgTable(
   "junior_conversation_annotations",
   {
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.id, { onDelete: "cascade" }),
+      .references(() => juniorThreads.id, { onDelete: "cascade" }),
     title: text("title"),
   },
   (table) => [index("x").on(table.title)],
@@ -43,7 +43,7 @@ test("reports a dropped field that source reads from the stored JSON", () => {
     [
       "sql`${annotations.annotation}->>'title'`;",
       "sql`annotation_json->>'status'`;",
-      "sql`${juniorConversationAnnotations.annotation}->'facts'`;",
+      "sql`${juniorThreadAnnotations.annotation}->'facts'`;",
     ].join("\n"),
   );
   assert.equal(errors.length, 2);

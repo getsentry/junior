@@ -30,7 +30,15 @@ describe("withSpan", () => {
           {
             modelId: "openai/gpt-4o-mini",
           },
-          async () => {},
+          async () => {
+            await withSpan(
+              "chat anthropic/claude-haiku-4.5",
+              "gen_ai.chat",
+              {},
+              async () => {},
+              { "gen_ai.request.model": "anthropic/claude-haiku-4.5" },
+            );
+          },
         );
       },
     );
@@ -41,7 +49,11 @@ describe("withSpan", () => {
     const inner = endedSpan("chat.route_execution_profile")?.attributes;
     expect(inner?.["gen_ai.conversation.id"]).toBe("thread_123");
     expect(inner?.["app.run.id"]).toBe("run_123");
-    expect(inner?.["gen_ai.request.model"]).toBeUndefined();
+    expect(inner?.["gen_ai.request.model"]).toBe("openai/gpt-4o-mini");
+    // A span's own attribute wins over the bound one.
+    expect(endedSpan("gen_ai.chat")?.attributes?.["gen_ai.request.model"]).toBe(
+      "anthropic/claude-haiku-4.5",
+    );
   });
 
   it("normalizes Pi toolUse finish reasons on span attributes", async () => {

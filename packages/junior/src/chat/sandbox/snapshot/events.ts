@@ -30,11 +30,9 @@ export function workspaceSnapshotEvents(): EventRegistrationInput {
       },
     ],
     events: {
-      [WORKSPACE_SNAPSHOT_READY_EVENT]: {
-        reach: "resource",
-        guidance:
-          "Call switchWorkspace again with the same Workspace name. Do not create another watch when switchWorkspace already returned a subscription.",
-      },
+      // The Turn of a pending switch's ready Event switches before the model
+      // reads it (`workspaces/pending-switch.ts`).
+      [WORKSPACE_SNAPSHOT_READY_EVENT]: { reach: "resource" },
       [WORKSPACE_SNAPSHOT_FAILED_EVENT]: {
         reach: "resource",
         guidance:

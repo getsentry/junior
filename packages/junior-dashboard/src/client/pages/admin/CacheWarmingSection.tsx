@@ -56,8 +56,8 @@ export function CacheWarmingSection() {
       />
       <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
         When too many warmups of a provider miss the cache, warming of that
-        provider pauses for every conversation. Turn it back on when the
-        provider has recovered.
+        provider pauses for every thread. Turn it back on when the provider has
+        recovered.
       </p>
       {displayedError ? (
         <InlineError className={listFailed ? undefined : "mb-4"}>

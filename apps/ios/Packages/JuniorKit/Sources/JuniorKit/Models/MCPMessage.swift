@@ -9,12 +9,24 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   /// `user` or `assistant`.
   public var role: String
   public var author: String?
+  /// The author's profile photo: a path on the server that takes the bearer token.
+  public var authorAvatarUrl: String?
   public var text: String
   public var attachments: [Attachment]?
+  /// Objects that the message shows as cards, each one an entry of the
+  /// Conversation's `linkedWork`.
+  public var cards: [MessageCardRef]?
   /// How many Events delivered this message, such as Watch Events. Absent
   /// for chat messages.
   public var events: Int?
 
   public var id: Int { seq }
   public var isAssistant: Bool { role == "assistant" }
+}
+
+/// A message card's object (`mcpMessageSchema.cards`): the `plugin` and `key`
+/// of a `linkedWork` entry.
+public struct MessageCardRef: Decodable, Sendable, Hashable {
+  public var plugin: String
+  public var key: String
 }

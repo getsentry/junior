@@ -5,6 +5,7 @@ public struct PendingMessage: Decodable, Sendable, Hashable, Identifiable {
   public var messageId: String
   public var createdAt: Timestamp
   public var author: String?
+  public var authorAvatarUrl: String?
   public var text: String
   public var attachments: [Attachment]?
   /// `defer` waits for the running Turn; `interrupt` joins it.

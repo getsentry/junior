@@ -1,6 +1,6 @@
 import { FileText } from "lucide-react";
-import { conversationAttachmentUrl } from "../conversations/TranscriptAttachment";
-import type { ConversationMedia } from "./useConversationImages";
+import { threadAttachmentUrl } from "../threads/TranscriptAttachment";
+import type { ThreadMedia } from "./useThreadImages";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 
 /**
@@ -8,10 +8,7 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
  * comfortable Inbox row. Each opens the stored file in a new tab. Images
  * show in the row's image strip.
  */
-export function InboxFiles(props: {
-  conversationId: string;
-  files: ConversationMedia[];
-}) {
+export function InboxFiles(props: { threadId: string; files: ThreadMedia[] }) {
   return (
     <div
       aria-label="Files"
@@ -21,7 +18,7 @@ export function InboxFiles(props: {
       {props.files.map((file) => (
         <a
           className="flex min-w-0 max-w-60 items-center gap-1.5 rounded-sm font-sans text-xs text-dashboard-text-muted no-underline hover:text-dashboard-text hover:underline focus-visible:outline-2 focus-visible:outline-dashboard-focus"
-          href={conversationAttachmentUrl(props.conversationId, file.id)}
+          href={threadAttachmentUrl(props.threadId, file.id)}
           key={`${file.id}\n${file.filename}`}
           rel="noreferrer"
           target="_blank"

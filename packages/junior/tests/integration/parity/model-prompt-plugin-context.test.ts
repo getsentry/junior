@@ -102,7 +102,7 @@ describe.each(ENGINES)(
         const { contexts } = await runTurns(engine);
 
         expect(contexts[0]![0]).toContain(
-          `${HEADER_LINE}\n\n${pluginContext("Recalled 1: deploys go to us-east.")}\n\n<disabled-tools>`,
+          `${HEADER_LINE}\n\n${pluginContext("Recalled 1: deploys go to us-east.")}\n\n`,
         );
       });
     });

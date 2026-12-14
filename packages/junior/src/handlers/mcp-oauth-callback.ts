@@ -8,7 +8,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { acquireActiveLock } from "@/chat/state/locks";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 
 import {
   deleteMcpAuthSession,
@@ -19,30 +19,31 @@ import {
 } from "@/chat/mcp/auth-store";
 import { finalizeMcpAuthorization } from "@/chat/mcp/oauth";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
-import { logException } from "@/chat/logging";
+import { logAudit, logException } from "@/chat/logging";
 
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
-import { getConversationPendingAuth } from "@/chat/services/pending-auth";
+import { getThreadPendingAuth } from "@/chat/services/pending-auth";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import {
   recordAuthenticationLinked,
   recordAuthorizationCompleted,
-} from "@/conversations/projection";
+} from "@/threads/projection";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   wakeAuthorizedTurn,
   wakePausedTurn,
 } from "@/chat/task-execution/turn-wake";
 
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import type { WaitUntilFn } from "@/handlers/types";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
-import { deleteWebAuthorization } from "@/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/threads/web-authorization";
 import {
   readSignInAttempt,
   resumeSignInTurn,
@@ -93,7 +94,7 @@ interface McpOAuthCallbackOptions {
   /** The bot name, which brands the callback page. */
   botName: string;
   /** Queue used to wake parked turns after authorization completes. */
-  conversationWorkQueue?: ConversationWorkQueue;
+  conversationWorkQueue?: ThreadWorkQueue;
   /** Continues a core Turn that waits on the sign-in. */
   engineCtx?: HostEngineContext;
 }
@@ -108,7 +109,7 @@ class McpOAuthAttemptExpiredError extends Error {
 function htmlResponse(
   botName: string,
   kind: keyof ReturnType<typeof callbackPages>,
-  options?: { local?: boolean },
+  options?: { local?: boolean; returnUrl?: string | undefined },
 ): Response {
   const pages = callbackPages(botName);
   const page =
@@ -125,6 +126,7 @@ function htmlResponse(
   return htmlCallbackResponse(page.title, page.message, page.status, {
     botName,
     footerMessage,
+    returnUrl: options?.returnUrl,
   });
 }
 
@@ -134,7 +136,7 @@ async function wakeAuthorizedMcpTurn(
   args: {
     authSession: McpAuthSessionState;
     provider: string;
-    queue?: ConversationWorkQueue | undefined;
+    queue?: ThreadWorkQueue | undefined;
   },
 ): Promise<void> {
   const { authSession, provider } = args;
@@ -189,14 +191,14 @@ async function readMcpAuthorizationAttempt(
       },
     );
   }
-  const conversationId = mcpConversationId(authSession);
+  const conversationId = mcpThreadId(authSession);
   if (!conversationId) {
     return "expired";
   }
 
   const currentState = await getPersistedThreadState(app, conversationId);
-  const conversation = coerceThreadConversationState(currentState);
-  const pendingAuth = getConversationPendingAuth({
+  const conversation = coerceThreadState(currentState);
+  const pendingAuth = getThreadPendingAuth({
     conversation,
     kind: "mcp",
     provider,
@@ -222,9 +224,7 @@ function coreEngineContext(
   return engineCtx;
 }
 
-function mcpConversationId(
-  authSession: McpAuthSessionState,
-): string | undefined {
+function mcpThreadId(authSession: McpAuthSessionState): string | undefined {
   if (authSession.coreTurn) {
     return authSession.coreTurn.conversationId;
   }
@@ -248,7 +248,7 @@ async function runCurrentMcpCredentialMutation<T>(
   mutation: () => Promise<T>,
   engineCtx: HostEngineContext | undefined,
 ): Promise<T> {
-  const conversationId = mcpConversationId(authSession);
+  const conversationId = mcpThreadId(authSession);
   if (!conversationId) {
     throw new McpOAuthAttemptExpiredError();
   }
@@ -394,6 +394,14 @@ export async function GET(
           options.engineCtx,
         ),
     );
+    // Junior now holds this person's MCP token for the provider.
+    logAudit("mcp.oauth_callback.completed", {
+      "user.id": authSession.userId,
+      "app.actor.type": "user",
+      "app.actor.id": authSession.userId,
+      "app.credential.provider": provider,
+      "gen_ai.conversation.id": authSession.conversationId,
+    });
     let providerLabel: string | undefined;
     try {
       providerLabel = formatProviderLabel(app, provider);
@@ -493,10 +501,18 @@ export async function GET(
       });
     }
 
+    const returnUrl =
+      authSession.source?.kind === "web"
+        ? getDashboardThreadLink(
+            app,
+            coreTurn?.conversationId ?? authSession.conversationId,
+          )
+        : undefined;
     if (attempt === "ended") {
-      return htmlResponse(options.botName, "connected");
+      return htmlResponse(options.botName, "connected", { returnUrl });
     }
     return htmlResponse(options.botName, "success", {
+      returnUrl,
       // Web roots keep a local destination for conversation-only delivery.
       // Only the CLI path should get the local-client success copy.
       local:

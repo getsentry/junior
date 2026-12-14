@@ -1,4 +1,4 @@
-import type { ConversationMetricDay } from "@sentry/junior/api/schema";
+import type { ThreadMetricDay } from "@sentry/junior/api/schema";
 import { ChevronRight } from "lucide-react";
 import { formatCompactNumber } from "../../format";
 import type { TimeRangeBucketUnit } from "../controls/TimeRangeSelector";
@@ -21,7 +21,7 @@ import { dashboardDisclosureChevronClass } from "../../styles";
 
 /** Identify the largest cache writes within the page's selected time window. */
 export function CacheWrites(props: {
-  days: ConversationMetricDay[];
+  days: ThreadMetricDay[];
   bucketUnit: TimeRangeBucketUnit;
 }) {
   const ranked = props.days

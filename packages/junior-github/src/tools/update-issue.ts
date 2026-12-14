@@ -127,11 +127,11 @@ export const gitHubUpdateIssueTool = definePluginTool({
     _options,
     ctx: {
       actor?: Actor | undefined;
-      conversationId?: string | undefined;
+      threadId?: string | undefined;
       egress: PluginEgress;
       log: PluginLogger;
       events: ToolRegistrationHookContext["events"];
-      conversationLink?: { url: string };
+      threadLink?: { url: string };
       resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
       source?: Source | undefined;
     },
@@ -177,8 +177,8 @@ export const gitHubUpdateIssueTool = definePluginTool({
                 requester,
                 currentBody,
               ),
-              nonEmptyString(ctx.conversationId, "conversationId"),
-              ctx.conversationLink?.url,
+              nonEmptyString(ctx.threadId, "threadId"),
+              ctx.threadLink?.url,
               currentBody,
             ),
           }

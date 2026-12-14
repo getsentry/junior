@@ -2,7 +2,7 @@
 // sum of its model calls, with the calls that a retry dropped.
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { juniorConversationMetrics } from "@/db/schema";
+import { juniorThreadMetrics } from "@/db/schema";
 import {
   REFUSAL_FALLBACK_MODEL,
   type AgentPrompt,
@@ -33,12 +33,12 @@ async function runMetrics(conversationId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
-      runId: juniorConversationMetrics.runId,
-      metric: juniorConversationMetrics.metric,
-      value: juniorConversationMetrics.value,
+      runId: juniorThreadMetrics.runId,
+      metric: juniorThreadMetrics.metric,
+      value: juniorThreadMetrics.value,
     })
-    .from(juniorConversationMetrics)
-    .where(eq(juniorConversationMetrics.conversationId, conversationId));
+    .from(juniorThreadMetrics)
+    .where(eq(juniorThreadMetrics.conversationId, conversationId));
   expect(new Set(rows.map(({ runId }) => runId)).size).toBe(1);
   return Object.fromEntries(rows.map(({ metric, value }) => [metric, value]));
 }

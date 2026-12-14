@@ -6,7 +6,7 @@ import { cn } from "./styles";
 import {
   buildSearchDecorations,
   useTranscriptSearch,
-} from "./conversations/transcriptSearch";
+} from "./threads/transcriptSearch";
 
 declare const shikiHtmlBrand: unique symbol;
 

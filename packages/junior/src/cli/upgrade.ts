@@ -4,7 +4,7 @@
  * It applies core and enabled-plugin Drizzle migrations through one owned
  * executor; legacy state conversion belongs to the required bridge release.
  */
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import {
   buildInboxItemHeads,
   emptyInboxItemHeads,

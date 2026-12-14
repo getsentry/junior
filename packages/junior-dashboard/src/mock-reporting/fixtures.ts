@@ -7,17 +7,17 @@ import type {
   ActorProfileReport,
   ActorSummaryReport,
   ActorWindowMetrics,
-  ConversationChildAgentsReport,
-  ConversationDetailReport,
-  ConversationEventPage,
-  ConversationFeed,
-  ConversationFeedItem,
-  ConversationPendingMessagesReport,
-  ConversationReportEvent,
-  ConversationReportEventData,
-  ConversationStatsItem,
-  ConversationStatsReport,
-  ConversationSummaryReport,
+  ThreadChildAgentsReport,
+  ThreadDetailReport,
+  ThreadEventPage,
+  ThreadFeed,
+  ThreadFeedItem,
+  ThreadPendingMessagesReport,
+  ThreadReportEvent,
+  ThreadReportEventData,
+  ThreadStatsItem,
+  ThreadStatsReport,
+  ThreadSummaryReport,
   CodeOverviewReport,
   CodePersonReport,
   LocationDetailReport,
@@ -45,13 +45,10 @@ import {
 } from "./agent-messages";
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
-import { mockQuestionConversations } from "./question-conversations";
-import { mockWatchEventConversation } from "./watch-event-conversation";
-import {
-  isUnlistedMockConversation,
-  mockLeadSpaceId,
-  withMockSends,
-} from "./sends";
+import { mockQuestionThreads } from "./question-threads";
+import { mockObjectCardsThread } from "./object-cards-thread";
+import { mockWatchEventThread } from "./watch-event-thread";
+import { isUnlistedMockThread, mockLeadSpaceId, withMockSends } from "./sends";
 
 /** The body of the mock release pull request, as GitHub returns it. */
 export const PIN_PULL_REQUEST_DESCRIPTION = [
@@ -218,7 +215,7 @@ export function readMockCodeOverview(nowMs = NOW_MS): CodeOverviewReport {
   };
 }
 
-export const ACTIVE_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
+export const ACTIVE_THREAD_ID = "slack:CQA123:1770003600.000200";
 // Mock text links to dashboard pages on this origin.
 const MOCK_DASHBOARD_ORIGIN = "https://junior.example.com";
 /**
@@ -232,12 +229,12 @@ export const CHECKOUT_PREVIEW_IMAGE_URL = `${MOCK_DASHBOARD_ORIGIN}/api/images/c
  * them. Fixtures name them on a placeholder origin that does not exist.
  */
 export function withMockImageOrigin(
-  feed: ConversationFeed,
+  feed: ThreadFeed,
   origin: string,
-): ConversationFeed {
+): ThreadFeed {
   return {
     ...feed,
-    conversations: feed.conversations.map((conversation) => ({
+    threads: feed.threads.map((conversation) => ({
       ...conversation,
       sidebarAnnotations: conversation.sidebarAnnotations?.map((annotation) =>
         annotation.imageUrl?.startsWith(`${MOCK_DASHBOARD_ORIGIN}/`)
@@ -250,21 +247,21 @@ export function withMockImageOrigin(
     })),
   };
 }
-const INCIDENT_CONVERSATION_ID = "slack:CQA123:1770000000.000100";
-const PRIVATE_CONVERSATION_ID = "slack:DQA123:1770007200.000300";
-const SANDBOX_CONVERSATION_ID = "slack:CQA999:1770010800.000400";
-const FAILED_CONVERSATION_ID = "slack:CQA777:1770014400.000500";
-const LONG_CONVERSATION_ID = "slack:CQA456:1770021600.000600";
-const MANY_TURNS_CONVERSATION_ID = "slack:CQA456:1770025200.000700";
-const BUSY_CONVERSATION_ID = "slack:CQA456:1770028800.000800";
-const SENTAUR_CONVERSATION_ID = "slack:CQA456:1770028800.000900";
+const INCIDENT_THREAD_ID = "slack:CQA123:1770000000.000100";
+const PRIVATE_THREAD_ID = "slack:DQA123:1770007200.000300";
+const SANDBOX_THREAD_ID = "slack:CQA999:1770010800.000400";
+const FAILED_THREAD_ID = "slack:CQA777:1770014400.000500";
+const LONG_THREAD_ID = "slack:CQA456:1770021600.000600";
+const MANY_TURNS_THREAD_ID = "slack:CQA456:1770025200.000700";
+const BUSY_THREAD_ID = "slack:CQA456:1770028800.000800";
+const SENTAUR_THREAD_ID = "slack:CQA456:1770028800.000900";
 const SENTAUR_RUNS_THREAD_ID = "slack:CQA456:1770028800.000901";
 const SENTAUR_LOGS_THREAD_ID = "slack:CQA456:1770028800.000902";
-const SCHEDULER_CONVERSATION_ID = "scheduler:daily-ops-digest";
+const SCHEDULER_THREAD_ID = "scheduler:daily-ops-digest";
 /** Event automation run. Its trigger message id equals the conversation id. */
-const EVENT_AUTOMATION_RUN_CONVERSATION_ID = "agent-dispatch:event-1";
-export const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
-export const ARCHIVED_CONVERSATION_ID = "internal:archived-restore-qa";
+const EVENT_AUTOMATION_RUN_THREAD_ID = "agent-dispatch:event-1";
+export const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
+export const ARCHIVED_THREAD_ID = "internal:archived-restore-qa";
 export const DASHBOARD_QA_PLAN_ID = "junior:internal:dashboard-qa:advisor-plan";
 const DASHBOARD_QA_REVIEW_ID = "junior:internal:dashboard-qa:advisor-review";
 /** A Slack thread outside the QA tree that messages the QA agent. */
@@ -278,7 +275,7 @@ export const DASHBOARD_QA_ARCHIVED_THREAD_ID =
 export const DASHBOARD_QA_NESTED_THREAD_ID =
   "junior:internal:dashboard-qa:thread:nested";
 /** Process-local pins so the Pinned section can be exercised in visual QA. */
-const mockPinnedConversationIds = new Set<string>();
+const mockPinnedThreadIds = new Set<string>();
 /** Process-local Pinned order from drag reorders. */
 const mockPinPositions = new Map<string, number>();
 
@@ -286,27 +283,27 @@ const mockPinPositions = new Map<string, number>();
 const mockTitles = new Map<string, string>();
 
 /** Process-local auto-archive choices for mock visual QA. */
-const mockAutoArchiveByConversationId = new Map<string, boolean>();
+const mockAutoArchiveByThreadId = new Map<string, boolean>();
 
 /** Process-local Leaves for mock visual QA. */
-const mockLeftConversationIds = new Set<string>();
+const mockLeftThreadIds = new Set<string>();
 
 /** Process-local Joins of public roots for mock visual QA. */
-const mockJoinedConversationIds = new Set<string>();
+const mockJoinedThreadIds = new Set<string>();
 
 /** Process-local Slack detaches for mock visual QA. */
-const mockDeliveryPausedConversationIds = new Set<string>();
+const mockDeliveryPausedThreadIds = new Set<string>();
 
 /** Process-local archives. Like the API, an archive applies to everyone. */
 const initialMockArchives: [string, string][] = [
-  [ARCHIVED_CONVERSATION_ID, iso(NOW_MS, -3 * 24 * 60 * 60_000)],
+  [ARCHIVED_THREAD_ID, iso(NOW_MS, -3 * 24 * 60 * 60_000)],
   [DASHBOARD_QA_ARCHIVED_THREAD_ID, iso(NOW_MS, -2 * 60 * 60_000)],
 ];
 const mockArchivedAt = new Map(initialMockArchives);
 let mockArchiveCount = 0;
 
 /** Process-local Slack channels from Continue in Slack. */
-const mockSlackChannelByConversationId = new Map<
+const mockSlackChannelByThreadId = new Map<
   string,
   { channel: string; channelName: string }
 >();
@@ -315,18 +312,18 @@ const mockSlackChannelByConversationId = new Map<
  * Restore process-local archive, pin, and auto-archive state so
  * tests sharing a worker do not leak state.
  */
-export function resetMockConversationViewerState(): void {
-  mockPinnedConversationIds.clear();
+export function resetMockThreadViewerState(): void {
+  mockPinnedThreadIds.clear();
   mockPinPositions.clear();
   mockTitles.clear();
-  mockAutoArchiveByConversationId.clear();
-  mockLeftConversationIds.clear();
-  mockJoinedConversationIds.clear();
-  mockDeliveryPausedConversationIds.clear();
+  mockAutoArchiveByThreadId.clear();
+  mockLeftThreadIds.clear();
+  mockJoinedThreadIds.clear();
+  mockDeliveryPausedThreadIds.clear();
   mockArchivedAt.clear();
   mockArchiveCount = 0;
   for (const [id, at] of initialMockArchives) mockArchivedAt.set(id, at);
-  mockSlackChannelByConversationId.clear();
+  mockSlackChannelByThreadId.clear();
 }
 
 /**
@@ -334,10 +331,10 @@ export function resetMockConversationViewerState(): void {
  * one conversation. Like the API, a child reports the pin of its root.
  */
 function withMockViewerState<
-  T extends { conversationId: string; displayTitle: string; status: string },
+  T extends { threadId: string; displayTitle: string; status: string },
 >(
   report: T & { archivedAt?: string | null | undefined },
-  pinConversationId = report.conversationId,
+  pinConversationId = report.threadId,
 ): T & {
   archivedAt: string | undefined;
   pinnedAt: string | null;
@@ -346,9 +343,9 @@ function withMockViewerState<
   const pinPosition = mockPinPositions.get(pinConversationId);
   return {
     ...report,
-    displayTitle: mockTitles.get(report.conversationId) ?? report.displayTitle,
-    archivedAt: mockArchivedAt.get(report.conversationId),
-    pinnedAt: mockPinnedConversationIds.has(pinConversationId) ? NOW : null,
+    displayTitle: mockTitles.get(report.threadId) ?? report.displayTitle,
+    archivedAt: mockArchivedAt.get(report.threadId),
+    pinnedAt: mockPinnedThreadIds.has(pinConversationId) ? NOW : null,
     ...(pinPosition === undefined ? undefined : { pinPosition }),
   };
 }
@@ -366,8 +363,8 @@ function iso(nowMs: number, offsetMs = 0): string {
   return new Date(nowMs + offsetMs).toISOString();
 }
 
-function sentryConversationUrl(conversationId: string): string {
-  return `https://sentry.example.com/organizations/acme/explore/conversations/${encodeURIComponent(conversationId)}/`;
+function sentryThreadUrl(threadId: string): string {
+  return `https://sentry.example.com/organizations/acme/explore/conversations/${encodeURIComponent(threadId)}/`;
 }
 
 function slackLocationUrl(channelId: string, threadTs: string): string {
@@ -379,14 +376,14 @@ function slackLocationUrl(channelId: string, threadTs: string): string {
 function reportEvent(
   seq: number,
   createdAt: string,
-  data: ConversationReportEventData,
-  metadata?: Pick<ConversationReportEvent, "mentions" | "model" | "modelCall">,
-): ConversationReportEvent {
+  data: ThreadReportEventData,
+  metadata?: Pick<ThreadReportEvent, "mentions" | "model" | "modelCall">,
+): ThreadReportEvent {
   return { seq, createdAt, data, ...metadata };
 }
 
 type DetailOptions = Omit<
-  ConversationDetailReport,
+  ThreadDetailReport,
   | "cumulativeDurationMs"
   | "displayTitle"
   | "eventHistory"
@@ -405,23 +402,20 @@ type DetailOptions = Omit<
   /** Defaults to a running Turn on `working`. */
   turnActive?: boolean;
   displayTitle: string;
-  eventHistory?: ConversationDetailReport["eventHistory"];
-  events: ConversationReportEvent[];
+  eventHistory?: ThreadDetailReport["eventHistory"];
+  events: ThreadReportEvent[];
   isParticipant?: boolean;
-  kind?: ConversationDetailReport["kind"];
+  kind?: ThreadDetailReport["kind"];
   lastProgressAt?: string;
   lastSeenAt?: string;
   startedAt: string;
-  status?: ConversationDetailReport["status"];
-  surface?: ConversationDetailReport["surface"];
+  status?: ThreadDetailReport["status"];
+  surface?: ThreadDetailReport["surface"];
 };
 
-type MockConversation = ConversationDetailReport;
+type MockThread = ThreadDetailReport;
 
-function detail(
-  nowMs: number,
-  options: DetailOptions,
-): ConversationDetailReport {
+function detail(nowMs: number, options: DetailOptions): ThreadDetailReport {
   return {
     ...options,
     cumulativeDurationMs: options.cumulativeDurationMs ?? 0,
@@ -439,7 +433,7 @@ function detail(
 
 function mockSummary(
   kind: "live" | "expired",
-): Pick<ConversationDetailReport, "summary"> {
+): Pick<ThreadDetailReport, "summary"> {
   return kind === "live"
     ? {
         summary:
@@ -451,10 +445,10 @@ function mockSummary(
       };
 }
 
-function activeConversation(nowMs: number): ConversationDetailReport {
+function activeThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -6 * 60_000);
   return detail(nowMs, {
-    conversationId: ACTIVE_CONVERSATION_ID,
+    threadId: ACTIVE_THREAD_ID,
     displayTitle: "Investigate checkout latency",
     ...mockSummary("live"),
     // Visual QA needs the composer + pending mailbox stack attached above it.
@@ -565,7 +559,7 @@ function activeConversation(nowMs: number): ConversationDetailReport {
         usage: usage(0.041),
       },
     ],
-    sentryConversationUrl: sentryConversationUrl(ACTIVE_CONVERSATION_ID),
+    sentryConversationUrl: sentryThreadUrl(ACTIVE_THREAD_ID),
     locationUrl: slackLocationUrl("CQA123", "1770003600.000200"),
     events: [
       reportEvent(0, startedAt, {
@@ -780,10 +774,10 @@ function activeConversation(nowMs: number): ConversationDetailReport {
         content: {
           conversations: [
             {
-              conversationId: DASHBOARD_QA_THREAD_ID,
+              threadId: DASHBOARD_QA_THREAD_ID,
               participants: { names: ["you", "Riley Chen"], others: 1 },
               root: {
-                conversationId: DASHBOARD_QA_CONVERSATION_ID,
+                threadId: DASHBOARD_QA_ROOT_THREAD_ID,
                 title: "Dashboard QA",
               },
               status: "needs_input",
@@ -799,11 +793,11 @@ function activeConversation(nowMs: number): ConversationDetailReport {
   });
 }
 
-function dashboardQaConversation(nowMs: number): ConversationDetailReport {
+function dashboardQaThread(nowMs: number): ThreadDetailReport {
   // Finished work stays in Today even when it was active in the last 24 hours.
   const startedAt = iso(nowMs, -5 * 60 * 60_000);
   return detail(nowMs, {
-    conversationId: DASHBOARD_QA_CONVERSATION_ID,
+    threadId: DASHBOARD_QA_ROOT_THREAD_ID,
     displayTitle: "Dashboard QA edge cases",
     startedAt,
     lastSeenAt: iso(nowMs, -4 * 60 * 60_000),
@@ -968,7 +962,7 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         type: "subagent",
         startedSeq: 3,
         startedAt: iso(Date.parse(startedAt), 4_000),
-        childConversationId: DASHBOARD_QA_PLAN_ID,
+        childThreadId: DASHBOARD_QA_PLAN_ID,
         childKind: "task",
         subagentKind: "agent",
         agentName: "planner",
@@ -981,7 +975,7 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         type: "subagent",
         startedSeq: 3,
         startedAt: iso(Date.parse(startedAt), 4_000),
-        childConversationId: DASHBOARD_QA_PLAN_ID,
+        childThreadId: DASHBOARD_QA_PLAN_ID,
         childKind: "task",
         subagentKind: "agent",
         agentName: "planner",
@@ -1007,7 +1001,7 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         type: "subagent",
         startedSeq: 6,
         startedAt: iso(Date.parse(startedAt), 25_000),
-        childConversationId: DASHBOARD_QA_REVIEW_ID,
+        childThreadId: DASHBOARD_QA_REVIEW_ID,
         childKind: "task",
         subagentKind: "agent",
         agentName: "reviewer",
@@ -1017,7 +1011,7 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         type: "subagent",
         startedSeq: 6,
         startedAt: iso(Date.parse(startedAt), 25_000),
-        childConversationId: DASHBOARD_QA_REVIEW_ID,
+        childThreadId: DASHBOARD_QA_REVIEW_ID,
         childKind: "task",
         subagentKind: "agent",
         agentName: "reviewer",
@@ -1269,7 +1263,7 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         type: "subagent",
         startedSeq: 23,
         startedAt: iso(Date.parse(startedAt), 90_000),
-        childConversationId: DASHBOARD_QA_THREAD_ID,
+        childThreadId: DASHBOARD_QA_THREAD_ID,
         childKind: "thread",
         subagentKind: "agent",
         task: "Check pinned row order with the person who reported it.",
@@ -1280,7 +1274,7 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         type: "subagent",
         startedSeq: 24,
         startedAt: iso(Date.parse(startedAt), 92_000),
-        childConversationId: DASHBOARD_QA_ARCHIVED_THREAD_ID,
+        childThreadId: DASHBOARD_QA_ARCHIVED_THREAD_ID,
         childKind: "thread",
         subagentKind: "agent",
         task: "Compare the sidebar badges with the design.",
@@ -1299,7 +1293,7 @@ Run targeted tests before broad suites, and keep durable explanations beside the
 function dashboardQaAgentMessages(
   startedAt: string,
   firstSeq: number,
-): ConversationReportEvent[] {
+): ThreadReportEvent[] {
   const at = (offsetMs: number) => iso(Date.parse(startedAt), offsetMs);
   const [plannerSending, plannerSent] = mockSentAgentMessage({
     toolCallId: "qa-message-planner",
@@ -1307,12 +1301,12 @@ function dashboardQaAgentMessages(
     startedSeq: firstSeq,
     to: "planner",
     text: "Also check that the plan keeps the pinned row order after a hard reload.",
-    result: { conversationId: DASHBOARD_QA_PLAN_ID, delivery: "started" },
+    result: { threadId: DASHBOARD_QA_PLAN_ID, delivery: "started" },
   });
   const plannerReply = mockReceivedAgentMessage({
     messageId: "qa-planner-message",
     sender: {
-      conversationId: DASHBOARD_QA_PLAN_ID,
+      threadId: DASHBOARD_QA_PLAN_ID,
       name: "planner",
       source: "child_agent",
       title: "Review the dashboard plan",
@@ -1334,7 +1328,7 @@ function dashboardQaAgentMessages(
       "",
       "Tell me when the review is done, or if you get blocked again.",
     ].join("\n"),
-    result: { conversationId: DASHBOARD_QA_REVIEW_ID, delivery: "started" },
+    result: { threadId: DASHBOARD_QA_REVIEW_ID, delivery: "started" },
   });
   const [unknownSending, unknownRefused] = mockSentAgentMessage({
     toolCallId: "qa-message-unknown",
@@ -1350,12 +1344,12 @@ function dashboardQaAgentMessages(
   // A top-level agent outside this tree messages it for a person. The API
   // names that Conversation and the person, and the reply goes back.
   const peer = {
-    conversationId: DASHBOARD_QA_PEER_ID,
+    threadId: DASHBOARD_QA_PEER_ID,
     title: "Guardian false positive on a direct ask",
   };
   const peerMessage = mockReceivedAgentMessage({
     messageId: "qa-peer-message",
-    sender: { conversationId: DASHBOARD_QA_PEER_ID, source: "top_level_agent" },
+    sender: { threadId: DASHBOARD_QA_PEER_ID, source: "top_level_agent" },
     text: "New Guardian false positive to look at. It asked for approval although the person asked for the work directly.",
   });
   const [peerSending, peerSent] = mockSentAgentMessage({
@@ -1364,12 +1358,12 @@ function dashboardQaAgentMessages(
     startedSeq: firstSeq + 8,
     to: DASHBOARD_QA_PEER_ID,
     text: "Found it: the review-by-default rule fired before the direct-ask check.",
-    result: { conversationId: DASHBOARD_QA_PEER_ID, delivery: "queued" },
+    result: { threadId: DASHBOARD_QA_PEER_ID, delivery: "queued" },
   });
   const events: [
     number,
-    ConversationReportEvent["data"],
-    ConversationReportEvent["agentMessagePeers"]?,
+    ThreadReportEvent["data"],
+    ThreadReportEvent["agentMessagePeers"]?,
   ][] = [
     [94_000, plannerSending],
     [95_000, plannerSent],
@@ -1392,19 +1386,19 @@ function dashboardQaAgentMessages(
   }));
 }
 
-function advisorConversation(
+function advisorThread(
   nowMs: number,
-  conversationId: string,
+  threadId: string,
   text: string,
   metrics: Pick<
-    ConversationDetailReport,
+    ThreadDetailReport,
     "childAgentTotals" | "cumulativeDurationMs" | "cumulativeUsage"
   >,
-  parentConversationId = DASHBOARD_QA_CONVERSATION_ID,
-): MockConversation {
+  parentThreadId = DASHBOARD_QA_ROOT_THREAD_ID,
+): MockThread {
   const startedAt = iso(nowMs, -10 * 60_000);
   const conversation = detail(nowMs, {
-    conversationId,
+    threadId,
     displayTitle: "Advisor review",
     // The viewer takes part, so QA shows that a Task still has no composer.
     isParticipant: true,
@@ -1418,14 +1412,14 @@ function advisorConversation(
     events: [
       reportEvent(0, startedAt, {
         type: "message",
-        messageId: `${conversationId}:input`,
+        messageId: `${threadId}:input`,
         role: "user",
         fromParentAgent: true,
         text,
       }),
       reportEvent(1, iso(Date.parse(startedAt), 18_000), {
         type: "message",
-        messageId: `${conversationId}:output`,
+        messageId: `${threadId}:output`,
         role: "assistant",
         text: "Review complete; no blocking issues found.",
       }),
@@ -1434,8 +1428,8 @@ function advisorConversation(
   return {
     ...conversation,
     kind: "task",
-    parentConversationId,
-    archivedAt: mockArchivedAt.get(conversationId) ?? null,
+    parentThreadId: parentThreadId,
+    archivedAt: mockArchivedAt.get(threadId) ?? null,
   };
 }
 
@@ -1443,23 +1437,23 @@ function advisorConversation(
  * A Thread in the dashboard QA tree. The parent agent starts its first Turn,
  * and a person starts the next one.
  */
-function threadConversation(
+function mockChildThread(
   nowMs: number,
-  conversationId: string,
+  threadId: string,
   displayTitle: string,
   text: string,
   offsetMs: number,
-  parentConversationId = DASHBOARD_QA_CONVERSATION_ID,
-): MockConversation {
+  parentThreadId = DASHBOARD_QA_ROOT_THREAD_ID,
+): MockThread {
   const startedAt = iso(nowMs, offsetMs);
   return detail(nowMs, {
-    conversationId,
+    threadId,
     displayTitle,
     kind: "thread",
     // The viewer takes part, so QA shows that a person can message a Thread.
     isParticipant: true,
-    parentConversationId,
-    archivedAt: mockArchivedAt.get(conversationId) ?? null,
+    parentThreadId: parentThreadId,
+    archivedAt: mockArchivedAt.get(threadId) ?? null,
     actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
     startedAt,
     lastSeenAt: iso(Date.parse(startedAt), 30_000),
@@ -1468,27 +1462,27 @@ function threadConversation(
     events: [
       reportEvent(0, startedAt, {
         type: "message",
-        messageId: `${conversationId}:input`,
+        messageId: `${threadId}:input`,
         role: "user",
         fromParentAgent: true,
         text,
       }),
       reportEvent(1, iso(Date.parse(startedAt), 12_000), {
         type: "message",
-        messageId: `${conversationId}:output`,
+        messageId: `${threadId}:output`,
         role: "assistant",
         text: "Done. No differences found.",
       }),
       reportEvent(2, iso(Date.parse(startedAt), 20_000), {
         type: "message",
-        messageId: `${conversationId}:follow-up`,
+        messageId: `${threadId}:follow-up`,
         role: "user",
         actorIdentity: actor("taylor@example.com", "Taylor Chen", "taylor"),
         text: "Can you check it with a cold cache too?",
       }),
       reportEvent(3, iso(Date.parse(startedAt), 30_000), {
         type: "message",
-        messageId: `${conversationId}:follow-up-output`,
+        messageId: `${threadId}:follow-up-output`,
         role: "assistant",
         text: "Checked with a cold cache. The order still holds.",
       }),
@@ -1500,8 +1494,8 @@ function threadConversation(
  * Attach files to a Thread's follow-up message, so the composer can mention
  * files that are already in the Conversation.
  */
-function withFollowUpFiles(conversation: MockConversation): MockConversation {
-  const followUp = `${conversation.conversationId}:follow-up`;
+function withFollowUpFiles(conversation: MockThread): MockThread {
+  const followUp = `${conversation.threadId}:follow-up`;
   return {
     ...conversation,
     events: conversation.events.map((event) =>
@@ -1535,17 +1529,17 @@ function withFollowUpFiles(conversation: MockConversation): MockConversation {
  * Add a Watch Event that reached a child after its last reply. No person
  * wrote it, so the input names the Event and not the child's Actor.
  */
-function withChildWatchEvent(conversation: MockConversation): MockConversation {
+function withChildWatchEvent(conversation: MockThread): MockThread {
   const last = conversation.events.at(-1)!;
   const at = iso(Date.parse(last.createdAt), 60_000);
-  const { conversationId } = conversation;
+  const { threadId } = conversation;
   return {
     ...conversation,
     events: [
       ...conversation.events,
       reportEvent(last.seq + 1, at, {
         type: "message",
-        messageId: `${conversationId}:watch-event`,
+        messageId: `${threadId}:watch-event`,
         role: "user",
         fromParentAgent: true,
         eventType: "pull_request.checks.failed",
@@ -1557,7 +1551,7 @@ function withChildWatchEvent(conversation: MockConversation): MockConversation {
       }),
       reportEvent(last.seq + 2, iso(Date.parse(at), 20_000), {
         type: "message",
-        messageId: `${conversationId}:watch-output`,
+        messageId: `${threadId}:watch-output`,
         role: "assistant",
         text: "The failed check was a flaky runner, so I re-ran it.",
       }),
@@ -1565,9 +1559,9 @@ function withChildWatchEvent(conversation: MockConversation): MockConversation {
   };
 }
 
-function longConversation(nowMs: number): ConversationDetailReport {
+function longThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -92 * 60_000);
-  const events: ConversationReportEvent[] = [
+  const events: ThreadReportEvent[] = [
     reportEvent(1, startedAt, {
       type: "message",
       messageId: "release-user",
@@ -1646,7 +1640,7 @@ function longConversation(nowMs: number): ConversationDetailReport {
           "https://github.com/getsentry/payments/pull/91",
           "",
           // No Annotations: the API resolves these dashboard links.
-          `Deployment is ready. Next, ${MOCK_DASHBOARD_ORIGIN}/people/dev%40example.com picks up ${MOCK_DASHBOARD_ORIGIN}/conversations/${encodeURIComponent(ACTIVE_CONVERSATION_ID)}.`,
+          `Deployment is ready. Next, ${MOCK_DASHBOARD_ORIGIN}/people/dev%40example.com picks up ${MOCK_DASHBOARD_ORIGIN}/conversations/${encodeURIComponent(ACTIVE_THREAD_ID)}.`,
           "Track it in https://docs.google.com/document/d/1MockReleaseChecklist_0123456789/edit before https://www.google.com/calendar/event?eid=cmVsNDJnb25vZ28ganVuaW9yQGV4YW1wbGUuY29t",
           "Metrics are in https://drive.google.com/file/d/1MockReleaseMetricsPdf_0123456789/view, and the assets are in https://drive.google.com/drive/folders/1MockReleaseAssets_0123456789",
           "Morgan asked to hold the deploy: https://acme.slack.com/archives/CQA456/p1770021700000100",
@@ -1698,7 +1692,7 @@ function longConversation(nowMs: number): ConversationDetailReport {
     ),
   );
   return detail(nowMs, {
-    conversationId: LONG_CONVERSATION_ID,
+    threadId: LONG_THREAD_ID,
     displayTitle: "Package release and self-update",
     startedAt,
     lastSeenAt: iso(nowMs, -81 * 60_000),
@@ -1798,7 +1792,7 @@ function longConversation(nowMs: number): ConversationDetailReport {
     ],
     cumulativeDurationMs: 552_761,
     cumulativeUsage: usage(0.18),
-    previousCursor: `mock:before:${LONG_CONVERSATION_ID}`,
+    previousCursor: `mock:before:${LONG_THREAD_ID}`,
     modelUsage: [
       {
         modelId: "anthropic/claude-sonnet-4-5",
@@ -1823,10 +1817,10 @@ function longConversation(nowMs: number): ConversationDetailReport {
   });
 }
 
-function incidentConversation(nowMs: number): ConversationDetailReport {
+function incidentThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -44 * 60_000);
   return detail(nowMs, {
-    conversationId: INCIDENT_CONVERSATION_ID,
+    threadId: INCIDENT_THREAD_ID,
     displayTitle: "Checkout latency triage",
     ...mockSummary("expired"),
     // Composer QA types here, and only a Participant has a composer.
@@ -1894,10 +1888,10 @@ function incidentConversation(nowMs: number): ConversationDetailReport {
   });
 }
 
-function privateConversation(nowMs: number): ConversationDetailReport {
+function privateThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -24 * 60_000);
   return detail(nowMs, {
-    conversationId: PRIVATE_CONVERSATION_ID,
+    threadId: PRIVATE_THREAD_ID,
     displayTitle: "Direct Message",
     startedAt,
     lastSeenAt: iso(nowMs, -21 * 60_000),
@@ -1962,10 +1956,10 @@ function privateConversation(nowMs: number): ConversationDetailReport {
   });
 }
 
-function failedConversation(nowMs: number): ConversationDetailReport {
+function failedThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -36 * 60_000);
   return detail(nowMs, {
-    conversationId: FAILED_CONVERSATION_ID,
+    threadId: FAILED_THREAD_ID,
     displayTitle: "Deployment investigation failed",
     startedAt,
     lastSeenAt: iso(nowMs, -35 * 60_000),
@@ -2003,7 +1997,7 @@ function failedConversation(nowMs: number): ConversationDetailReport {
 }
 
 /** A Conversation longer than its detail page, for the outline. */
-function manyTurnsConversation(nowMs: number): ConversationDetailReport {
+function manyTurnsThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -26 * 60 * 60_000);
   const topics = [
     "the checkout error budget",
@@ -2013,7 +2007,7 @@ function manyTurnsConversation(nowMs: number): ConversationDetailReport {
     "the on-call handoff notes",
   ];
   return detail(nowMs, {
-    conversationId: MANY_TURNS_CONVERSATION_ID,
+    threadId: MANY_TURNS_THREAD_ID,
     displayTitle: "Quarterly reliability review",
     // A public root that the viewer has not joined, for Join QA.
     visibility: "public",
@@ -2028,11 +2022,10 @@ function manyTurnsConversation(nowMs: number): ConversationDetailReport {
     ],
     // Two people ask, so the outline previews show who asked each question.
     authors: {
-      "many-turns-jordan": actor(
-        "jordan@example.com",
-        "Jordan Blake",
-        "jordan",
-      ),
+      "many-turns-jordan": {
+        ...actor("jordan@example.com", "Jordan Blake", "jordan"),
+        avatarUrl: "/api/people/avatars/mock-jordan",
+      },
       "many-turns-riley": actor("riley@sentry.io", "Riley Park", "riley"),
     },
     events: Array.from({ length: 24 }, (_, turn) => [
@@ -2077,18 +2070,19 @@ function manyTurnsConversation(nowMs: number): ConversationDetailReport {
   });
 }
 
-function simpleConversation(
+function simpleThread(
   nowMs: number,
   options: {
-    conversationId: string;
+    threadId: string;
     displayTitle: string;
     surface: "internal" | "scheduler" | "slack";
     channel?: string;
-    sourceTask?: ConversationDetailReport["sourceTask"];
+    kind?: ThreadDetailReport["kind"];
+    sourceTask?: ThreadDetailReport["sourceTask"];
     archivedAt?: string;
-    status?: ConversationDetailReport["status"];
+    status?: ThreadDetailReport["status"];
   },
-): ConversationDetailReport {
+): ThreadDetailReport {
   // Finished work stays in Today even when it was active in the last 24 hours.
   const startedAt = iso(nowMs, -5 * 60 * 60_000);
   return detail(nowMs, {
@@ -2101,7 +2095,7 @@ function simpleConversation(
     events: [
       reportEvent(0, startedAt, {
         type: "message",
-        messageId: `${options.conversationId}:message`,
+        messageId: `${options.threadId}:message`,
         role: "assistant",
         text: "Scheduled operation completed successfully.",
       }),
@@ -2122,7 +2116,7 @@ const BUSY_TOPICS = [
  * A Conversation with about 90 pull requests and a dozen images, so its
  * Inbox row shows the linked-work cap, "+N more" and the image strip.
  */
-function busyConversation(nowMs: number): ConversationDetailReport {
+function busyThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -30 * 60 * 60_000);
   const images = (from: number) =>
     Array.from({ length: 6 }, (_, index) => ({
@@ -2135,7 +2129,7 @@ function busyConversation(nowMs: number): ConversationDetailReport {
   const repos = ["sentry", "sentry", "sentry", "sentry", "relay", "snuba"];
   const statuses = ["open", "draft", "merged", "merged", "closed", "merged"];
   return detail(nowMs, {
-    conversationId: BUSY_CONVERSATION_ID,
+    threadId: BUSY_THREAD_ID,
     displayTitle: "Inbox comfortable rows pass",
     startedAt,
     lastSeenAt: iso(nowMs, -29 * 60 * 60_000),
@@ -2222,7 +2216,7 @@ const SENTAUR_PULL_REQUESTS = [
 ] as const;
 
 type SidebarAnnotation = NonNullable<
-  ConversationDetailReport["sidebarAnnotations"]
+  ThreadDetailReport["sidebarAnnotations"]
 >[number];
 
 const SENTAUR_ISSUE_TITLES = [
@@ -2237,10 +2231,10 @@ const SENTAUR_ISSUE_TITLES = [
  * without titles, a running outcome and Threads. Its Inbox row shows one
  * cap across every kind of linked work.
  */
-function sentaurConversation(nowMs: number): ConversationDetailReport {
+function sentaurThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -26 * 60 * 60_000);
   return detail(nowMs, {
-    conversationId: SENTAUR_CONVERSATION_ID,
+    threadId: SENTAUR_THREAD_ID,
     displayTitle: "Triage Sentaur GoCD deployment failures",
     startedAt,
     lastSeenAt: iso(nowMs, -25 * 60 * 60_000),
@@ -2326,12 +2320,12 @@ const HISTORY_TOPICS = [
  * Older finished conversations from the last 80 days. They fill more than one
  * feed page, so the conversation list loads pages as the reader scrolls.
  */
-function historyConversations(nowMs: number): ConversationDetailReport[] {
+function historyThreads(nowMs: number): ThreadDetailReport[] {
   return Array.from({ length: 64 }, (_, index) => {
-    const conversationId = `internal:history-${index + 1}`;
+    const threadId = `internal:history-${index + 1}`;
     const startedAt = iso(nowMs, -(2 + index * 1.2) * 24 * 60 * 60_000);
     return detail(nowMs, {
-      conversationId,
+      threadId,
       displayTitle: `${HISTORY_TOPICS[index % HISTORY_TOPICS.length]} ${index + 1}`,
       actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
       cumulativeDurationMs: 8_000,
@@ -2339,7 +2333,7 @@ function historyConversations(nowMs: number): ConversationDetailReport[] {
       events: [
         reportEvent(0, startedAt, {
           type: "message",
-          messageId: `${conversationId}:message`,
+          messageId: `${threadId}:message`,
           role: "assistant",
           text: "Done.",
         }),
@@ -2355,14 +2349,13 @@ const MOCK_MENTION_MORGAN: ActorIdentity = {
   slackUserName: "morgan",
 };
 
-function eventAutomationRunConversation(
-  nowMs: number,
-): ConversationDetailReport {
+function eventAutomationRunThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -3 * 60 * 60_000);
   const at = (offsetMs: number) => iso(Date.parse(startedAt), offsetMs);
   return detail(nowMs, {
-    conversationId: EVENT_AUTOMATION_RUN_CONVERSATION_ID,
+    threadId: EVENT_AUTOMATION_RUN_THREAD_ID,
     displayTitle: "Closed issue summary",
+    kind: "automation",
     surface: "internal",
     startedAt,
     lastSeenAt: at(14_000),
@@ -2373,7 +2366,7 @@ function eventAutomationRunConversation(
       kind: "event",
       label: "Summarize the closed issue",
       title: "Closed issue summary",
-      triggerMessageId: EVENT_AUTOMATION_RUN_CONVERSATION_ID,
+      triggerMessageId: EVENT_AUTOMATION_RUN_THREAD_ID,
       triggerLabel: "Linear issue ACME-42 closed",
       credentialMode: "creator",
       credentialUser: "Alex Rivera",
@@ -2384,7 +2377,7 @@ function eventAutomationRunConversation(
         startedAt,
         {
           type: "message",
-          messageId: EVENT_AUTOMATION_RUN_CONVERSATION_ID,
+          messageId: EVENT_AUTOMATION_RUN_THREAD_ID,
           role: "user",
           // Dispatch input is authored by the dispatch owner, not a person.
           actorIdentity: {
@@ -2407,14 +2400,14 @@ function eventAutomationRunConversation(
         type: "turn_lifecycle",
         turnId: "dispatch:event-1",
         state: "started",
-        inputMessageIds: [EVENT_AUTOMATION_RUN_CONVERSATION_ID],
+        inputMessageIds: [EVENT_AUTOMATION_RUN_THREAD_ID],
       }),
       reportEvent(
         2,
         at(13_000),
         {
           type: "message",
-          messageId: `${EVENT_AUTOMATION_RUN_CONVERSATION_ID}:reply`,
+          messageId: `${EVENT_AUTOMATION_RUN_THREAD_ID}:reply`,
           role: "assistant",
           text: "<@U123> ACME-42 is closed. The saved-card checkout failure was fixed by the token refresh change and verified in production. cc <@U456> and <@U999> in <#C42|proj-checkout>.",
         },
@@ -2453,19 +2446,18 @@ function usage(cost: number) {
 }
 
 /** Fixture Conversations with the mock sends of this process. */
-function mockConversations(nowMs: number): MockConversation[] {
-  return withMockSends(fixtureConversations(nowMs));
+function mockThreads(nowMs: number): MockThread[] {
+  return withMockSends(fixtureThreads(nowMs));
 }
 
-function fixtureConversations(nowMs: number): MockConversation[] {
+function fixtureThreads(nowMs: number): MockThread[] {
   return [
-    activeConversation(nowMs),
-    ...mockQuestionConversations(nowMs).map((options) =>
-      detail(nowMs, options),
-    ),
-    dashboardQaConversation(nowMs),
-    detail(nowMs, mockWatchEventConversation(nowMs)),
-    advisorConversation(
+    activeThread(nowMs),
+    ...mockQuestionThreads(nowMs).map((options) => detail(nowMs, options)),
+    dashboardQaThread(nowMs),
+    detail(nowMs, mockWatchEventThread(nowMs)),
+    detail(nowMs, mockObjectCardsThread(nowMs)),
+    advisorThread(
       nowMs,
       DASHBOARD_QA_PLAN_ID,
       "Review the dashboard plan before editing.",
@@ -2488,7 +2480,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
         },
       },
     ),
-    advisorConversation(
+    advisorThread(
       nowMs,
       DASHBOARD_QA_PLAN_CHECK_ID,
       "Check one claim in the dashboard plan.",
@@ -2502,7 +2494,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
       },
       DASHBOARD_QA_PLAN_ID,
     ),
-    advisorConversation(
+    advisorThread(
       nowMs,
       DASHBOARD_QA_REVIEW_ID,
       "Review the implementation after the first advisor pass.",
@@ -2518,7 +2510,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     {
       ...withChildWatchEvent(
         withFollowUpFiles(
-          threadConversation(
+          mockChildThread(
             nowMs,
             DASHBOARD_QA_THREAD_ID,
             "Check pinned row order",
@@ -2531,7 +2523,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
       childAgentTotals: { count: 1, cumulativeDurationMs: 12_000 },
     },
     {
-      ...threadConversation(
+      ...mockChildThread(
         nowMs,
         DASHBOARD_QA_NESTED_THREAD_ID,
         "Recheck pin order in Safari",
@@ -2542,47 +2534,48 @@ function fixtureConversations(nowMs: number): MockConversation[] {
       // QA shows a Thread whose Inbox item waits on a person.
       status: "needs_input" as const,
     },
-    threadConversation(
+    mockChildThread(
       nowMs,
       DASHBOARD_QA_ARCHIVED_THREAD_ID,
       "Compare sidebar badges",
       "Compare the sidebar badges with the design.",
       -3.5 * 60 * 60_000,
     ),
-    longConversation(nowMs),
-    manyTurnsConversation(nowMs),
-    busyConversation(nowMs),
-    sentaurConversation(nowMs),
-    threadConversation(
+    longThread(nowMs),
+    manyTurnsThread(nowMs),
+    busyThread(nowMs),
+    sentaurThread(nowMs),
+    mockChildThread(
       nowMs,
       SENTAUR_RUNS_THREAD_ID,
       "Check the last ten Sentaur pipeline runs",
       "Check the last ten Sentaur pipeline runs for lost agents.",
       -25.5 * 60 * 60_000,
-      SENTAUR_CONVERSATION_ID,
+      SENTAUR_THREAD_ID,
     ),
-    threadConversation(
+    mockChildThread(
       nowMs,
       SENTAUR_LOGS_THREAD_ID,
       "Read the canary agent logs",
       "Read the GoCD agent logs from the failed canary stages.",
       -25.4 * 60 * 60_000,
-      SENTAUR_CONVERSATION_ID,
+      SENTAUR_THREAD_ID,
     ),
-    incidentConversation(nowMs),
-    privateConversation(nowMs),
-    failedConversation(nowMs),
-    simpleConversation(nowMs, {
-      conversationId: SANDBOX_CONVERSATION_ID,
+    incidentThread(nowMs),
+    privateThread(nowMs),
+    failedThread(nowMs),
+    simpleThread(nowMs, {
+      threadId: SANDBOX_THREAD_ID,
       displayTitle: "Sandbox validation",
       surface: "slack",
       channel: "CQA999",
       // A root whose Inbox item waits on a person.
       status: "needs_input",
     }),
-    simpleConversation(nowMs, {
-      conversationId: SCHEDULER_CONVERSATION_ID,
+    simpleThread(nowMs, {
+      threadId: SCHEDULER_THREAD_ID,
       displayTitle: "Daily operations digest",
+      kind: "automation",
       surface: "scheduler",
       sourceTask: {
         id: "scheduled-1",
@@ -2592,19 +2585,17 @@ function fixtureConversations(nowMs: number): MockConversation[] {
         title: "Weekly project summary",
       },
     }),
-    eventAutomationRunConversation(nowMs),
-    simpleConversation(nowMs, {
-      conversationId: ARCHIVED_CONVERSATION_ID,
+    eventAutomationRunThread(nowMs),
+    simpleThread(nowMs, {
+      threadId: ARCHIVED_THREAD_ID,
       displayTitle: "Archived restore target",
       surface: "internal",
     }),
-    ...historyConversations(nowMs),
+    ...historyThreads(nowMs),
   ];
 }
 
-function summaryFromConversation(
-  conversation: MockConversation,
-): ConversationSummaryReport {
+function summaryFromThread(conversation: MockThread): ThreadSummaryReport {
   const activityEvent =
     [...conversation.events]
       .reverse()
@@ -2633,8 +2624,7 @@ function summaryFromConversation(
     authors: _authors,
     eventHistory: _eventHistory,
     events: _events,
-    forkedFromConversationId: _forkedFromConversationId,
-    forkedFromTitle: _forkedFromTitle,
+    forkedFrom: _forkedFrom,
     forks: _forks,
     generatedAt: _generatedAt,
     modelUsage: _modelUsage,
@@ -2667,31 +2657,29 @@ function summaryFromConversation(
  * ancestor. Returns undefined when an ancestor child is archived.
  */
 function mockThreadPlacement(
-  byId: ReadonlyMap<string, MockConversation>,
-  thread: MockConversation,
+  byId: ReadonlyMap<string, MockThread>,
+  thread: MockThread,
 ): string | undefined {
   let placement: string | undefined;
   for (
-    let ancestor = byId.get(thread.parentConversationId ?? "");
+    let ancestor = byId.get(thread.parentThreadId ?? "");
     ancestor;
-    ancestor = byId.get(ancestor.parentConversationId ?? "")
+    ancestor = byId.get(ancestor.parentThreadId ?? "")
   ) {
-    if (!ancestor.parentConversationId) {
-      return placement ?? ancestor.conversationId;
+    if (!ancestor.parentThreadId) {
+      return placement ?? ancestor.threadId;
     }
     if (ancestor.archivedAt) return undefined;
-    if (ancestor.kind === "thread") placement ??= ancestor.conversationId;
+    if (ancestor.kind === "thread") placement ??= ancestor.threadId;
   }
   return undefined;
 }
 
 /** Group shown mock Threads by where they nest. */
 /** A feed row: the summary with its newest files and links. */
-function feedItemFromConversation(
-  conversation: MockConversation,
-): ConversationFeedItem {
+function feedItemFromThread(conversation: MockThread): ThreadFeedItem {
   return {
-    ...summaryFromConversation(conversation),
+    ...summaryFromThread(conversation),
     ...mockMenuFlags(conversation),
     media: mockFeedMedia(conversation),
     links: mockFeedLinks(conversation),
@@ -2704,43 +2692,39 @@ function feedItemFromConversation(
  */
 function mockMenuFlags(
   conversation: Pick<
-    MockConversation,
-    "channel" | "conversationId" | "isParticipant" | "parentConversationId"
+    MockThread,
+    "channel" | "threadId" | "isParticipant" | "parentThreadId"
   >,
-): Pick<ConversationSummaryReport, "canContinueInSlack" | "deliveryPaused"> {
-  const { conversationId } = conversation;
-  const movedChannel = mockSlackChannelByConversationId.get(conversationId);
+): Pick<ThreadSummaryReport, "canContinueInSlack" | "deliveryPaused"> {
+  const { threadId } = conversation;
+  const movedChannel = mockSlackChannelByThreadId.get(threadId);
   const channel = movedChannel?.channel ?? conversation.channel;
   return {
     // Stands in for a public dashboard conversation.
-    ...(conversationId === DASHBOARD_QA_CONVERSATION_ID && !movedChannel
+    ...(threadId === DASHBOARD_QA_ROOT_THREAD_ID && !movedChannel
       ? { canContinueInSlack: true as const }
       : undefined),
-    ...((conversation.isParticipant ||
-      mockJoinedConversationIds.has(conversationId)) &&
-    !conversation.parentConversationId &&
+    ...((conversation.isParticipant || mockJoinedThreadIds.has(threadId)) &&
+    !conversation.parentThreadId &&
     channel
       ? {
-          deliveryPaused: mockDeliveryPausedConversationIds.has(conversationId),
+          deliveryPaused: mockDeliveryPausedThreadIds.has(threadId),
         }
       : undefined),
   };
 }
 
 function mockThreadsByPlacement(
-  conversations: readonly MockConversation[],
-): Map<string, ConversationFeedItem[]> {
+  conversations: readonly MockThread[],
+): Map<string, ThreadFeedItem[]> {
   const byId = new Map(
-    conversations.map((conversation) => [
-      conversation.conversationId,
-      conversation,
-    ]),
+    conversations.map((conversation) => [conversation.threadId, conversation]),
   );
-  const threadsByPlacement = new Map<string, ConversationFeedItem[]>();
+  const threadsByPlacement = new Map<string, ThreadFeedItem[]>();
   for (const thread of conversations) {
     if (
       thread.kind !== "thread" ||
-      !thread.parentConversationId ||
+      !thread.parentThreadId ||
       thread.archivedAt
     ) {
       continue;
@@ -2749,7 +2733,7 @@ function mockThreadsByPlacement(
     if (!placement) continue;
     threadsByPlacement.set(placement, [
       ...(threadsByPlacement.get(placement) ?? []),
-      feedItemFromConversation(thread),
+      feedItemFromThread(thread),
     ]);
   }
   return threadsByPlacement;
@@ -2759,66 +2743,71 @@ function mockThreadsByPlacement(
  * Match the API feed: roots only, each with its shown Threads nested under
  * their nearest shown ancestor.
  */
-function mockConversationFeed(nowMs: number): ConversationFeed {
-  const conversations = mockConversations(nowMs);
+function mockThreadFeed(nowMs: number): ThreadFeed {
+  const conversations = mockThreads(nowMs);
   const threadsByPlacement = mockThreadsByPlacement(conversations);
-  const nest = (item: ConversationFeedItem): ConversationFeedItem => {
-    const threads = threadsByPlacement.get(item.conversationId);
+  const nest = (item: ThreadFeedItem): ThreadFeedItem => {
+    const threads = threadsByPlacement.get(item.threadId);
     return threads ? { ...item, threads: threads.map(nest) } : item;
   };
   return {
     source: "conversation_index",
     generatedAt: iso(nowMs),
-    conversations: conversations
+    threads: conversations
       .filter(
         (conversation) =>
-          conversation.kind === "thread" &&
-          !conversation.parentConversationId &&
-          !isUnlistedMockConversation(conversation.conversationId),
+          isMockRootKind(conversation.kind) &&
+          !conversation.parentThreadId &&
+          !isUnlistedMockThread(conversation.threadId),
       )
       .map((root) => {
-        const item = feedItemFromConversation(root);
+        const item = feedItemFromThread(root);
         return item.archivedAt ? item : nest(item);
       }),
   };
+}
+
+/** Like the API, an Automation run has no parent, so it is a root too. */
+function isMockRootKind(kind: ThreadDetailReport["kind"]): boolean {
+  return kind === "thread" || kind === "automation";
 }
 
 /**
  * The mock Space roots as feed rows. Only a search finds them, as in the
  * API.
  */
-export function readMockLeadFeedRows(): ConversationFeedItem[] {
-  return mockConversations(NOW_MS)
-    .filter((conversation) => mockLeadSpaceId(conversation.conversationId))
-    .map(feedItemFromConversation);
+export function readMockLeadFeedRows(): ThreadFeedItem[] {
+  return mockThreads(NOW_MS)
+    .filter((conversation) => mockLeadSpaceId(conversation.threadId))
+    .map(feedItemFromThread);
 }
 
 /**
  * Active root summaries used by mock aggregates and directories. Like the
  * feed, they leave out unlisted Conversations.
  */
-function activeMockSummaries(nowMs: number): ConversationSummaryReport[] {
-  return mockConversations(nowMs)
+function activeMockSummaries(nowMs: number): ThreadSummaryReport[] {
+  return mockThreads(nowMs)
     .filter(
       (conversation) =>
-        conversation.kind === "thread" &&
-        !conversation.parentConversationId &&
-        !isUnlistedMockConversation(conversation.conversationId),
+        isMockRootKind(conversation.kind) &&
+        !conversation.parentThreadId &&
+        !isUnlistedMockThread(conversation.threadId),
     )
-    .map(summaryFromConversation)
+    .map(summaryFromThread)
     .filter((summary) => !summary.archivedAt);
 }
 
 /** Root ids whose latest Turn failed, so their stored status is `failed`. */
 function mockTurnFailedIds(nowMs: number): Set<string> {
   const ids = new Set<string>();
-  for (const conversation of mockConversations(nowMs)) {
+  for (const conversation of mockThreads(nowMs)) {
     const latest = conversation.events
       .map((event) => event.data)
       .filter((data) => data.type === "turn_lifecycle")
       .at(-1);
     if (latest?.type === "turn_lifecycle" && latest.state === "failed") {
-      ids.add(conversation.conversationId);
+      ids.add(conversation.threadId);
     }
   }
   return ids;
@@ -2827,14 +2816,14 @@ function mockTurnFailedIds(nowMs: number): Set<string> {
 /** Count a running Turn as active and a failed latest Turn as failed. */
 function addTurnCounts(
   target: { active: number; failed: number },
-  summary: ConversationSummaryReport,
+  summary: ThreadSummaryReport,
   failedIds: Set<string>,
 ) {
   target.active += summary.turnActive ? 1 : 0;
-  target.failed += failedIds.has(summary.conversationId) ? 1 : 0;
+  target.failed += failedIds.has(summary.threadId) ? 1 : 0;
 }
 
-function summaryTokenTotal(summary: ConversationSummaryReport): number {
+function summaryTokenTotal(summary: ThreadSummaryReport): number {
   const usage = summary.cumulativeUsage;
   return (
     (usage?.inputTokens ?? 0) +
@@ -2844,17 +2833,17 @@ function summaryTokenTotal(summary: ConversationSummaryReport): number {
   );
 }
 
-function statsItem(label: string): ConversationStatsItem {
-  return { active: 0, conversations: 0, durationMs: 0, failed: 0, label };
+function statsItem(label: string): ThreadStatsItem {
+  return { active: 0, threads: 0, durationMs: 0, failed: 0, label };
 }
 
 function addSummary(
-  item: ConversationStatsItem,
-  summary: ConversationSummaryReport,
+  item: ThreadStatsItem,
+  summary: ThreadSummaryReport,
   failedIds: Set<string>,
 ) {
   addTurnCounts(item, summary, failedIds);
-  item.conversations += 1;
+  item.threads += 1;
   item.durationMs += summary.cumulativeDurationMs;
   const tokens = summaryTokenTotal(summary);
   if (tokens) item.tokens = (item.tokens ?? 0) + tokens;
@@ -2862,7 +2851,7 @@ function addSummary(
   if (cost !== undefined) item.costUsd = (item.costUsd ?? 0) + cost;
 }
 
-function locationLabel(summary: ConversationSummaryReport): string {
+function locationLabel(summary: ThreadSummaryReport): string {
   if (summary.channel?.startsWith("C")) {
     return summary.channelName ? `#${summary.channelName}` : "Public Channel";
   }
@@ -2895,7 +2884,7 @@ function windowBounds(nowMs: number) {
 
 /** Add two mock merged code changes, with split conversation cost. */
 function addMockMergedCodeChanges(
-  buckets: Map<string, ConversationStatsReport["metricDays"][number]>,
+  buckets: Map<string, ThreadStatsReport["metricDays"][number]>,
   nowMs: number,
   keyLength: number,
 ) {
@@ -2911,22 +2900,22 @@ function addMockMergedCodeChanges(
   }
 }
 
-function conversationMetricDays(
+function threadMetricDays(
   nowMs: number,
-  summaries: ConversationSummaryReport[],
-): ConversationStatsReport["metricDays"] {
-  const days = new Map<string, ConversationStatsReport["metricDays"][number]>();
+  summaries: ThreadSummaryReport[],
+): ThreadStatsReport["metricDays"] {
+  const days = new Map<string, ThreadStatsReport["metricDays"][number]>();
   for (let offset = 89; offset >= 0; offset -= 1) {
     const date = new Date(nowMs);
     date.setUTCHours(0, 0, 0, 0);
     date.setUTCDate(date.getUTCDate() - offset);
     const key = date.toISOString().slice(0, 10);
-    days.set(key, { conversations: 0, date: key, durationMs: 0 });
+    days.set(key, { threads: 0, date: key, durationMs: 0 });
   }
   for (const summary of summaries) {
     const day = days.get(summary.lastSeenAt.slice(0, 10));
     if (!day) continue;
-    day.conversations += 1;
+    day.threads += 1;
     day.durationMs += summary.cumulativeDurationMs;
     const tokens = summaryTokenTotal(summary);
     if (tokens) day.tokens = (day.tokens ?? 0) + tokens;
@@ -2950,8 +2939,8 @@ function conversationMetricDays(
 /** Split mock daily spend by verified person, from the same summaries. */
 function mockPersonSpendDays(
   nowMs: number,
-  summaries: ConversationSummaryReport[],
-): ConversationStatsReport["personSpendDays"] {
+  summaries: ThreadSummaryReport[],
+): ThreadStatsReport["personSpendDays"] {
   type Overhead = "automationCostUsd" | "eventCostUsd" | "otherCostUsd";
   const byDate = new Map<
     string,
@@ -2972,7 +2961,7 @@ function mockPersonSpendDays(
     const overhead: Overhead =
       summary.kind === "automation"
         ? "automationCostUsd"
-        : summary.parentConversationId
+        : summary.parentThreadId
           ? "eventCostUsd"
           : "otherCostUsd";
     if (email) day.people.set(email, (day.people.get(email) ?? 0) + costUsd);
@@ -3001,26 +2990,26 @@ function mockPersonSpendDays(
   });
 }
 
-function conversationMetricHours(
+function threadMetricHours(
   nowMs: number,
-  summaries: ConversationSummaryReport[],
-): NonNullable<ConversationStatsReport["metricHours"]> {
+  summaries: ThreadSummaryReport[],
+): NonNullable<ThreadStatsReport["metricHours"]> {
   const hours = new Map<
     string,
-    NonNullable<ConversationStatsReport["metricHours"]>[number]
+    NonNullable<ThreadStatsReport["metricHours"]>[number]
   >();
   const end = new Date(nowMs);
   end.setUTCMinutes(0, 0, 0);
   for (let offset = 7 * 24 - 1; offset >= 0; offset -= 1) {
     const date = new Date(end.getTime() - offset * 60 * 60 * 1_000);
     const key = date.toISOString().slice(0, 13);
-    hours.set(key, { conversations: 0, date: key, durationMs: 0 });
+    hours.set(key, { threads: 0, date: key, durationMs: 0 });
   }
   for (const summary of summaries) {
     const key = summary.lastSeenAt.slice(0, 13);
     const hour = hours.get(key);
     if (!hour) continue;
-    hour.conversations += 1;
+    hour.threads += 1;
     hour.durationMs += summary.cumulativeDurationMs;
     const tokens = summaryTokenTotal(summary);
     if (tokens) hour.tokens = (hour.tokens ?? 0) + tokens;
@@ -3042,7 +3031,7 @@ function conversationMetricHours(
   return [...hours.values()];
 }
 
-function mockGuardianStats(nowMs: number): ConversationStatsReport["guardian"] {
+function mockGuardianStats(nowMs: number): ThreadStatsReport["guardian"] {
   const metricDays = Array.from({ length: 90 }, (_, index) => {
     const date = new Date(nowMs);
     date.setUTCHours(0, 0, 0, 0);
@@ -3085,7 +3074,7 @@ function mockGuardianStats(nowMs: number): ConversationStatsReport["guardian"] {
     metricHours,
     (date) => ({ allow: 0, ask: 0, date, deny: 0, requests: 0 }),
   );
-  return metricDays.reduce<ConversationStatsReport["guardian"]>(
+  return metricDays.reduce<ThreadStatsReport["guardian"]>(
     (result, day) => ({
       allow: result.allow + day.allow,
       ask: result.ask + day.ask,
@@ -3112,17 +3101,17 @@ function mockGuardianStats(nowMs: number): ConversationStatsReport["guardian"] {
 const RECENT_ARCHIVE_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 /** Return the explicit canonical-event visual-QA feed, optionally scoped by actor. */
-export function readMockConversationFeed(
+export function readMockThreadFeed(
   actorEmail?: string,
   status: "active" | "archived" = "active",
-): ConversationFeed {
-  const feed = mockConversationFeed(NOW_MS);
+): ThreadFeed {
+  const feed = mockThreadFeed(NOW_MS);
   const recentArchiveCutoffMs = NOW_MS - RECENT_ARCHIVE_WINDOW_MS;
-  const conversations = feed.conversations
+  const conversations = feed.threads
     .filter((conversation) =>
       status === "archived"
         ? Boolean(conversation.archivedAt)
-        : !mockLeftConversationIds.has(conversation.conversationId) &&
+        : !mockLeftThreadIds.has(conversation.threadId) &&
           (!conversation.archivedAt ||
             Date.parse(conversation.archivedAt) >= recentArchiveCutoffMs),
     )
@@ -3135,7 +3124,7 @@ export function readMockConversationFeed(
   // As in the API, the viewer's active feed marks the roots they joined.
   return {
     ...feed,
-    conversations:
+    threads:
       status === "active" && !actorEmail
         ? conversations.map((conversation) =>
             conversation.isParticipant
@@ -3150,21 +3139,18 @@ export function readMockConversationFeed(
  * Archive or restore one mock conversation for local dashboard visual QA,
  * with the API's tree rules. Like the API, an archive applies to everyone.
  */
-export function setMockConversationArchived(
-  conversationId: string,
+export function setMockThreadArchived(
+  threadId: string,
   archived: boolean,
   applyToChildren = false,
 ): { archivedAt: string | null } | { error: string } | undefined {
-  const conversations = mockConversations(NOW_MS);
+  const conversations = mockThreads(NOW_MS);
   const conversation = conversations.find(
-    (candidate) => candidate.conversationId === conversationId,
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
   const parentOf = new Map(
-    conversations.map((item) => [
-      item.conversationId,
-      item.parentConversationId,
-    ]),
+    conversations.map((item) => [item.threadId, item.parentThreadId]),
   );
   // Nearest first.
   const ancestorsOf = (id: string) => {
@@ -3175,8 +3161,8 @@ export function setMockConversationArchived(
     return ancestors;
   };
   const descendantIds = conversations
-    .map((item) => item.conversationId)
-    .filter((id) => ancestorsOf(id).includes(conversationId));
+    .map((item) => item.threadId)
+    .filter((id) => ancestorsOf(id).includes(threadId));
   if (archived) {
     const unarchived = descendantIds.filter((id) => !mockArchivedAt.has(id));
     if (unarchived.length > 0 && !applyToChildren) {
@@ -3190,13 +3176,13 @@ export function setMockConversationArchived(
     // Like the API, one archive writes one time, so a restore can tell what
     // this archive wrote.
     const archivedAt = new Date(NOW_MS + ++mockArchiveCount).toISOString();
-    for (const id of [conversationId, ...unarchived]) {
+    for (const id of [threadId, ...unarchived]) {
       mockArchivedAt.set(id, archivedAt);
     }
     return { archivedAt };
   }
   // Name the topmost archived ancestor, like the API.
-  const archivedAncestorId = ancestorsOf(conversationId)
+  const archivedAncestorId = ancestorsOf(threadId)
     .reverse()
     .find((id) => mockArchivedAt.has(id));
   if (archivedAncestorId) {
@@ -3204,9 +3190,9 @@ export function setMockConversationArchived(
       error: `Conversation ${archivedAncestorId} above this one is archived. Restore it first.`,
     };
   }
-  const archivedAt = mockArchivedAt.get(conversationId);
+  const archivedAt = mockArchivedAt.get(threadId);
   for (const id of [
-    conversationId,
+    threadId,
     ...(applyToChildren && archivedAt
       ? descendantIds.filter(
           (descendantId) => mockArchivedAt.get(descendantId) === archivedAt,
@@ -3216,8 +3202,8 @@ export function setMockConversationArchived(
     mockArchivedAt.delete(id);
   }
   // Match the API: a manual root restore turns auto-archive off.
-  if (conversation.kind === "thread" && !conversation.parentConversationId) {
-    mockAutoArchiveByConversationId.set(conversationId, false);
+  if (conversation.kind === "thread" && !conversation.parentThreadId) {
+    mockAutoArchiveByThreadId.set(threadId, false);
   }
   return { archivedAt: null };
 }
@@ -3226,80 +3212,80 @@ export function setMockConversationArchived(
  * Pin or unpin one mock conversation for local dashboard visual QA. Like the
  * API, it refuses a child and names its root.
  */
-export function setMockConversationPinned(
-  conversationId: string,
+export function setMockThreadPinned(
+  threadId: string,
   pinned: boolean,
 ): { pinnedAt: string | null } | { error: string } | undefined {
-  const conversation = mockConversations(NOW_MS).find(
-    (candidate) => candidate.conversationId === conversationId,
+  const conversation = mockThreads(NOW_MS).find(
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
-  const rootId = mockAgentTree(conversation)?.[0]?.conversationId;
+  const rootId = mockAgentTree(conversation)?.[0]?.threadId;
   if (rootId) {
     return {
       error: `A child conversation cannot be pinned or unpinned. It uses its root's pin: ${rootId}.`,
     };
   }
   // Match the API: a new or removed pin has no place.
-  mockPinPositions.delete(conversationId);
+  mockPinPositions.delete(threadId);
   if (pinned) {
-    mockPinnedConversationIds.add(conversationId);
+    mockPinnedThreadIds.add(threadId);
     // Match the API: a pin also restores an archived conversation.
-    mockArchivedAt.delete(conversationId);
+    mockArchivedAt.delete(threadId);
   } else {
-    mockPinnedConversationIds.delete(conversationId);
+    mockPinnedThreadIds.delete(threadId);
   }
   return { pinnedAt: pinned ? NOW : null };
 }
 
 /** Rename one mock conversation for local dashboard visual QA. */
-export function setMockConversationTitle(
-  conversationId: string,
+export function setMockThreadTitle(
+  threadId: string,
   title: string,
 ): { title: string } | undefined {
-  const exists = mockConversations(NOW_MS).some(
-    (conversation) => conversation.conversationId === conversationId,
+  const exists = mockThreads(NOW_MS).some(
+    (conversation) => conversation.threadId === threadId,
   );
   if (!exists) return undefined;
-  mockTitles.set(conversationId, title);
+  mockTitles.set(threadId, title);
   return { title };
 }
 
 /** Save the mock Pinned order, like the pin-order API. */
-export function setMockPinOrder(conversationIds: string[]): {
-  conversationIds: string[];
+export function setMockPinOrder(threadIds: string[]): {
+  threadIds: string[];
 } {
-  const placed = conversationIds.flatMap((conversationId, index) => {
-    if (!mockPinnedConversationIds.has(conversationId)) return [];
-    mockPinPositions.set(conversationId, index);
-    return [conversationId];
+  const placed = threadIds.flatMap((threadId, index) => {
+    if (!mockPinnedThreadIds.has(threadId)) return [];
+    mockPinPositions.set(threadId, index);
+    return [threadId];
   });
-  return { conversationIds: placed };
+  return { threadIds: placed };
 }
 
 /** Archive every done mock conversation once, like the `done` filter. */
-export function archiveMockDoneConversations(): {
-  conversations: { archivedAt: string; conversationId: string }[];
+export function archiveMockDoneThreads(): {
+  threads: { archivedAt: string; threadId: string }[];
 } {
-  const conversations: { archivedAt: string; conversationId: string }[] = [];
-  for (const summary of mockConversationFeed(NOW_MS).conversations) {
+  const conversations: { archivedAt: string; threadId: string }[] = [];
+  for (const summary of mockThreadFeed(NOW_MS).threads) {
     if (
       summary.archivedAt ||
       summary.pinnedAt ||
       !summary.assignedWork ||
       summary.unfinishedWork ||
       !summary.finishedWorkAt ||
-      mockAutoArchiveByConversationId.get(summary.conversationId) === false
+      mockAutoArchiveByThreadId.get(summary.threadId) === false
     ) {
       continue;
     }
-    mockArchivedAt.set(summary.conversationId, NOW);
+    mockArchivedAt.set(summary.threadId, NOW);
     conversations.push({
       archivedAt: NOW,
-      conversationId: summary.conversationId,
+      threadId: summary.threadId,
     });
   }
-  return { conversations };
+  return { threads: conversations };
 }
 
 /**
@@ -3307,22 +3293,21 @@ export function archiveMockDoneConversations(): {
  * Leave drops the pin. The mock viewer is never the last joined Participant,
  * so it never archives.
  */
-export function setMockConversationJoined(
-  conversationId: string,
+export function setMockThreadJoined(
+  threadId: string,
   joined: boolean,
 ): { archivedAt: string | null; joined: boolean } | undefined {
-  const conversation = mockConversations(NOW_MS).find(
-    (candidate) => candidate.conversationId === conversationId,
+  const conversation = mockThreads(NOW_MS).find(
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
-  const rootId =
-    mockAgentTree(conversation)?.[0]?.conversationId ?? conversationId;
+  const rootId = mockAgentTree(conversation)?.[0]?.threadId ?? threadId;
   if (joined) {
-    mockLeftConversationIds.delete(rootId);
-    mockJoinedConversationIds.add(rootId);
+    mockLeftThreadIds.delete(rootId);
+    mockJoinedThreadIds.add(rootId);
   } else {
-    mockLeftConversationIds.add(rootId);
-    mockPinnedConversationIds.delete(rootId);
+    mockLeftThreadIds.add(rootId);
+    mockPinnedThreadIds.delete(rootId);
     mockPinPositions.delete(rootId);
   }
   return { archivedAt: mockArchivedAt.get(rootId) ?? null, joined };
@@ -3333,55 +3318,55 @@ export function setMockConversationJoined(
  * dashboard visual QA. Like the API, only a participant's root with a Slack
  * thread can change.
  */
-export function setMockConversationDeliveryPaused(
-  conversationId: string,
+export function setMockThreadDeliveryPaused(
+  threadId: string,
   paused: boolean,
 ): { paused: boolean } | { error: string } | undefined {
-  const detail = readMockConversationDetail(conversationId);
+  const detail = readMockThreadDetail(threadId);
   if (!detail?.isParticipant) return undefined;
   if (detail.deliveryPaused === undefined) {
     return { error: "Only a conversation with a Slack thread can detach." };
   }
   if (paused) {
-    mockDeliveryPausedConversationIds.add(conversationId);
+    mockDeliveryPausedThreadIds.add(threadId);
   } else {
-    mockDeliveryPausedConversationIds.delete(conversationId);
+    mockDeliveryPausedThreadIds.delete(threadId);
   }
   return { paused };
 }
 
 /** Save a mock auto-archive choice for local dashboard visual QA. */
-export function setMockConversationAutoArchive(
-  conversationId: string,
+export function setMockThreadAutoArchive(
+  threadId: string,
   autoArchive: boolean,
 ): { autoArchive: boolean } | undefined {
-  const exists = mockConversations(NOW_MS).some(
-    (conversation) => conversation.conversationId === conversationId,
+  const exists = mockThreads(NOW_MS).some(
+    (conversation) => conversation.threadId === threadId,
   );
   if (!exists) return undefined;
-  mockAutoArchiveByConversationId.set(conversationId, autoArchive);
+  mockAutoArchiveByThreadId.set(threadId, autoArchive);
   return { autoArchive };
 }
 
 /** Return accepted mailbox rows for local dashboard visual QA. */
-export function readMockConversationPendingMessages(
-  conversationId: string,
-): ConversationPendingMessagesReport | undefined {
-  const conversation = mockConversations(NOW_MS).find(
-    (candidate) => candidate.conversationId === conversationId,
+export function readMockThreadPendingMessages(
+  threadId: string,
+): ThreadPendingMessagesReport | undefined {
+  const conversation = mockThreads(NOW_MS).find(
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
 
   const nowMs = NOW_MS;
   const messages =
-    conversationId === ACTIVE_CONVERSATION_ID
+    threadId === ACTIVE_THREAD_ID
       ? [
           {
             actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
             createdAt: iso(nowMs, -8_000),
             delivery: "interrupt" as const,
-            inboundMessageId: `${conversationId}:pending-interrupt`,
-            messageId: `${conversationId}:pending-interrupt`,
+            inboundMessageId: `${threadId}:pending-interrupt`,
+            messageId: `${threadId}:pending-interrupt`,
             receivedAt: iso(nowMs, -7_500),
             role: "user" as const,
             source: "slack" as const,
@@ -3391,8 +3376,8 @@ export function readMockConversationPendingMessages(
             actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
             createdAt: iso(nowMs, -4_000),
             delivery: "defer" as const,
-            inboundMessageId: `${conversationId}:pending-defer`,
-            messageId: `${conversationId}:pending-defer`,
+            inboundMessageId: `${threadId}:pending-defer`,
+            messageId: `${threadId}:pending-defer`,
             receivedAt: iso(nowMs, -3_500),
             role: "user" as const,
             source: "web" as const,
@@ -3410,8 +3395,8 @@ export function readMockConversationPendingMessages(
             actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
             createdAt: iso(nowMs, -3_000),
             delivery: "defer" as const,
-            inboundMessageId: `${conversationId}:pending-third`,
-            messageId: `${conversationId}:pending-third`,
+            inboundMessageId: `${threadId}:pending-third`,
+            messageId: `${threadId}:pending-third`,
             receivedAt: iso(nowMs, -2_500),
             role: "user" as const,
             source: "web" as const,
@@ -3421,8 +3406,8 @@ export function readMockConversationPendingMessages(
             actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
             createdAt: iso(nowMs, -2_000),
             delivery: "defer" as const,
-            inboundMessageId: `${conversationId}:pending-fourth`,
-            messageId: `${conversationId}:pending-fourth`,
+            inboundMessageId: `${threadId}:pending-fourth`,
+            messageId: `${threadId}:pending-fourth`,
             receivedAt: iso(nowMs, -1_500),
             role: "user" as const,
             source: "web" as const,
@@ -3432,8 +3417,8 @@ export function readMockConversationPendingMessages(
             actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
             createdAt: iso(nowMs, -1_000),
             delivery: "defer" as const,
-            inboundMessageId: `${conversationId}:pending-fifth`,
-            messageId: `${conversationId}:pending-fifth`,
+            inboundMessageId: `${threadId}:pending-fifth`,
+            messageId: `${threadId}:pending-fifth`,
             receivedAt: iso(nowMs, -500),
             role: "user" as const,
             source: "web" as const,
@@ -3443,8 +3428,8 @@ export function readMockConversationPendingMessages(
             actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
             createdAt: iso(nowMs, -800),
             delivery: "defer" as const,
-            inboundMessageId: `${conversationId}:pending-sixth`,
-            messageId: `${conversationId}:pending-sixth`,
+            inboundMessageId: `${threadId}:pending-sixth`,
+            messageId: `${threadId}:pending-sixth`,
             receivedAt: iso(nowMs, -400),
             role: "user" as const,
             source: "web" as const,
@@ -3454,8 +3439,8 @@ export function readMockConversationPendingMessages(
             actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
             createdAt: iso(nowMs, -600),
             delivery: "defer" as const,
-            inboundMessageId: `${conversationId}:pending-seventh`,
-            messageId: `${conversationId}:pending-seventh`,
+            inboundMessageId: `${threadId}:pending-seventh`,
+            messageId: `${threadId}:pending-seventh`,
             receivedAt: iso(nowMs, -300),
             role: "user" as const,
             source: "web" as const,
@@ -3465,45 +3450,45 @@ export function readMockConversationPendingMessages(
       : [];
 
   return {
-    conversationId,
+    threadId,
     generatedAt: iso(nowMs),
     messages,
   };
 }
 
 /** Return the child agents of one mock Conversation, matching its transcript. */
-export function readMockConversationChildAgents(
-  conversationId: string,
-): ConversationChildAgentsReport | undefined {
-  const conversations = mockConversations(NOW_MS);
+export function readMockThreadChildAgents(
+  threadId: string,
+): ThreadChildAgentsReport | undefined {
+  const conversations = mockThreads(NOW_MS);
   const conversation = conversations.find(
-    (candidate) => candidate.conversationId === conversationId,
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
   const startedAtMs = NOW_MS - 5 * 60 * 60_000;
   // Match the API: each row has the usage of its child Conversation and of
   // that child's own subagents.
-  const childMetrics = (childConversationId: string) => {
+  const childMetrics = (childThreadId: string) => {
     const child = conversations.find(
-      (candidate) => candidate.conversationId === childConversationId,
+      (candidate) => candidate.threadId === childThreadId,
     )!;
     return {
       ...(child.childAgentTotals
         ? { childAgentTotals: child.childAgentTotals }
         : undefined),
-      archivedAt: mockArchivedAt.get(childConversationId) ?? null,
+      archivedAt: mockArchivedAt.get(childThreadId) ?? null,
       cumulativeDurationMs: child.cumulativeDurationMs,
       cumulativeUsage: child.cumulativeUsage,
       treeState: "done" as const,
       watching: false,
     };
   };
-  if (conversationId === DASHBOARD_QA_PLAN_ID) {
+  if (threadId === DASHBOARD_QA_PLAN_ID) {
     return {
       agents: [
         {
           ...childMetrics(DASHBOARD_QA_PLAN_CHECK_ID),
-          conversationId: DASHBOARD_QA_PLAN_CHECK_ID,
+          threadId: DASHBOARD_QA_PLAN_CHECK_ID,
           kind: "task",
           lastResult: "done",
           status: "idle",
@@ -3511,17 +3496,17 @@ export function readMockConversationChildAgents(
           updatedAt: iso(startedAtMs, 16_000),
         },
       ],
-      conversationId,
+      threadId,
     };
   }
   // Match the API: archived children stay in the report.
-  const thread = (childConversationId: string) => {
+  const thread = (childThreadId: string) => {
     const child = conversations.find(
-      (candidate) => candidate.conversationId === childConversationId,
+      (candidate) => candidate.threadId === childThreadId,
     )!;
     return {
-      ...childMetrics(childConversationId),
-      conversationId: childConversationId,
+      ...childMetrics(childThreadId),
+      threadId: childThreadId,
       kind: "thread",
       lastResult: "done",
       status: "idle",
@@ -3529,24 +3514,24 @@ export function readMockConversationChildAgents(
       updatedAt: child.lastProgressAt,
     } as const;
   };
-  if (conversationId === DASHBOARD_QA_THREAD_ID) {
+  if (threadId === DASHBOARD_QA_THREAD_ID) {
     return {
       agents: [thread(DASHBOARD_QA_NESTED_THREAD_ID)],
-      conversationId,
+      threadId,
     };
   }
   // Both Sentaur Threads have Inbox items that wait on the viewer.
-  if (conversationId === SENTAUR_CONVERSATION_ID) {
+  if (threadId === SENTAUR_THREAD_ID) {
     return {
       agents: [SENTAUR_RUNS_THREAD_ID, SENTAUR_LOGS_THREAD_ID].map((id) => ({
         ...thread(id),
         treeState: "needs_input" as const,
       })),
-      conversationId,
+      threadId,
     };
   }
-  if (conversationId !== DASHBOARD_QA_CONVERSATION_ID) {
-    return { agents: [], conversationId };
+  if (threadId !== DASHBOARD_QA_ROOT_THREAD_ID) {
+    return { agents: [], threadId };
   }
   return {
     agents: [
@@ -3554,7 +3539,7 @@ export function readMockConversationChildAgents(
       thread(DASHBOARD_QA_ARCHIVED_THREAD_ID),
       {
         ...childMetrics(DASHBOARD_QA_REVIEW_ID),
-        conversationId: DASHBOARD_QA_REVIEW_ID,
+        threadId: DASHBOARD_QA_REVIEW_ID,
         kind: "task",
         lastResult: "blocked",
         name: "reviewer",
@@ -3564,7 +3549,7 @@ export function readMockConversationChildAgents(
       },
       {
         ...childMetrics(DASHBOARD_QA_PLAN_ID),
-        conversationId: DASHBOARD_QA_PLAN_ID,
+        threadId: DASHBOARD_QA_PLAN_ID,
         kind: "task",
         lastResult: "done",
         status: "idle",
@@ -3572,7 +3557,7 @@ export function readMockConversationChildAgents(
         updatedAt: iso(startedAtMs, 20_000),
       },
     ],
-    conversationId,
+    threadId,
   };
 }
 
@@ -3587,63 +3572,63 @@ const MOCK_CHILD_AGENTS: Readonly<
 
 /** Build the agent tree of a mock child Conversation, like the API. */
 function mockAgentTree(
-  conversation: MockConversation,
-): ConversationDetailReport["agentTree"] {
-  if (!conversation.parentConversationId) return undefined;
-  const conversations = mockConversations(NOW_MS);
+  conversation: MockThread,
+): ThreadDetailReport["agentTree"] {
+  if (!conversation.parentThreadId) return undefined;
+  const conversations = mockThreads(NOW_MS);
   const chain = [conversation];
   let current = conversation;
-  while (current.parentConversationId) {
+  while (current.parentThreadId) {
     const parent = conversations.find(
-      (candidate) => candidate.conversationId === current.parentConversationId,
+      (candidate) => candidate.threadId === current.parentThreadId,
     );
     if (!parent) break;
     chain.unshift(parent);
     current = parent;
   }
   return chain.map((item) => {
-    if (!item.parentConversationId) {
+    if (!item.parentThreadId) {
       return {
-        conversationId: item.conversationId,
+        threadId: item.threadId,
         kind: "thread" as const,
         label: item.displayTitle,
       };
     }
-    const agent = readMockConversationChildAgents(
-      item.parentConversationId,
-    )?.agents.find((child) => child.conversationId === item.conversationId);
+    const agent = readMockThreadChildAgents(item.parentThreadId)?.agents.find(
+      (child) => child.threadId === item.threadId,
+    );
     return {
-      conversationId: item.conversationId,
+      threadId: item.threadId,
       kind: item.kind,
       label:
         agent?.title ??
         agent?.name ??
         (item.kind === "thread" ? "Thread" : "Task"),
-      ...MOCK_CHILD_AGENTS[item.conversationId],
+      ...MOCK_CHILD_AGENTS[item.threadId],
     };
   });
 }
 
 /** Return one canonical-event visual-QA conversation detail fixture. */
-export function readMockConversationDetail(
-  conversationId: string,
+export function readMockThreadDetail(
+  threadId: string,
   limit = 500,
-): ConversationDetailReport | undefined {
-  const conversation = mockConversations(NOW_MS).find(
-    (candidate) => candidate.conversationId === conversationId,
+): ThreadDetailReport | undefined {
+  const conversation = mockThreads(NOW_MS).find(
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
   const agentTree = mockAgentTree(conversation);
-  const rootId = agentTree?.[0]?.conversationId ?? conversationId;
+  const rootId = agentTree?.[0]?.threadId ?? threadId;
   const isParticipant =
-    conversation.isParticipant || mockJoinedConversationIds.has(rootId);
+    conversation.isParticipant || mockJoinedThreadIds.has(rootId);
   const detail = {
     ...conversation,
     ...(agentTree ? { agentTree } : undefined),
-    // Match the API: only readable root Conversations can be forked.
-    canFork:
-      !conversation.parentConversationId &&
-      !isUnlistedMockConversation(conversationId) &&
+    // Match the API: only readable root Conversations have Quick questions.
+    canAskQuickQuestion:
+      !conversation.parentThreadId &&
+      !isUnlistedMockThread(threadId) &&
       conversation.eventHistory.status !== "redacted",
     isParticipant,
     // Match the API: only a Participant may Invite.
@@ -3652,32 +3637,25 @@ export function readMockConversationDetail(
       : undefined),
     ...(isParticipant
       ? {
-          autoArchive:
-            mockAutoArchiveByConversationId.get(conversationId) ?? false,
-          joined: !mockLeftConversationIds.has(rootId),
+          autoArchive: mockAutoArchiveByThreadId.get(threadId) ?? false,
+          joined: !mockLeftThreadIds.has(rootId),
         }
       : // Match the API: a reader of a public root can Join it.
-        !conversation.parentConversationId &&
-          conversation.visibility === "public"
+        !conversation.parentThreadId && conversation.visibility === "public"
         ? { joined: false }
         : undefined),
   };
-  const withViewerState = withMockViewerState(
-    detail,
-    agentTree?.[0]?.conversationId,
-  );
-  const events = withViewerState.events.slice(
-    -mockPageLimit(conversationId, limit),
-  );
+  const withViewerState = withMockViewerState(detail, agentTree?.[0]?.threadId);
+  const events = withViewerState.events.slice(-mockPageLimit(threadId, limit));
   const bounded =
     events.length < withViewerState.events.length && events[0]
       ? {
           ...withViewerState,
           events,
-          previousCursor: mockBeforeCursor(conversationId, events[0].seq),
+          previousCursor: mockBeforeCursor(threadId, events[0].seq),
         }
       : withViewerState;
-  const movedChannel = mockSlackChannelByConversationId.get(conversationId);
+  const movedChannel = mockSlackChannelByThreadId.get(threadId);
   const withDelivery = {
     ...bounded,
     ...movedChannel,
@@ -3690,38 +3668,36 @@ export function readMockConversationDetail(
 }
 
 /** Move the mock dashboard conversation to a mock channel thread, once. */
-export function continueMockConversationInSlack(
-  conversationId: string,
+export function continueMockThreadInSlack(
+  threadId: string,
   locationId: string,
-):
-  | { channelName?: string; conversationId: string; locationUrl: string }
-  | undefined {
+): { channelName?: string; threadId: string; locationUrl: string } | undefined {
   const channel = locationId.replace(/^mock:/, "");
-  const detail = readMockConversationDetail(conversationId);
+  const detail = readMockThreadDetail(threadId);
   const location = readMockLocationDirectory().locations.find(
     (candidate) => candidate.id === locationId,
   );
   if (!detail?.canContinueInSlack || !location) return undefined;
   const channelName = location.label.replace(/^#/, "");
-  mockSlackChannelByConversationId.set(conversationId, {
+  mockSlackChannelByThreadId.set(threadId, {
     channel,
     channelName,
   });
   return {
     channelName,
-    conversationId,
+    threadId,
     locationUrl: `https://example.slack.com/archives/${channel}/p1770030000000100`,
   };
 }
 
 /** Return the deterministic older page used to exercise transcript pagination. */
-export function readMockConversationEvents(
-  conversationId: string,
+export function readMockThreadEvents(
+  threadId: string,
   before: string,
   limit = 500,
-): ConversationEventPage | undefined {
-  const conversation = mockConversations(NOW_MS).find(
-    (candidate) => candidate.conversationId === conversationId,
+): ThreadEventPage | undefined {
+  const conversation = mockThreads(NOW_MS).find(
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
   if (before === conversation.previousCursor) {
@@ -3732,18 +3708,18 @@ export function readMockConversationEvents(
     };
   }
 
-  const beforeSeq = parseMockBeforeCursor(conversationId, before);
+  const beforeSeq = parseMockBeforeCursor(threadId, before);
   if (beforeSeq === undefined) return undefined;
   const olderEvents = conversation.events.filter(
     (event) => event.seq < beforeSeq,
   );
-  const events = olderEvents.slice(-mockPageLimit(conversationId, limit));
+  const events = olderEvents.slice(-mockPageLimit(threadId, limit));
   return {
     events,
     eventHistory: conversation.eventHistory,
     generatedAt: NOW,
     ...(events.length < olderEvents.length && events[0]
-      ? { previousCursor: mockBeforeCursor(conversationId, events[0].seq) }
+      ? { previousCursor: mockBeforeCursor(threadId, events[0].seq) }
       : conversation.previousCursor
         ? { previousCursor: conversation.previousCursor }
         : {}),
@@ -3751,11 +3727,11 @@ export function readMockConversationEvents(
 }
 
 /** Return every event of a mock Conversation, with its earlier page. */
-export function readMockConversationAllEvents(
-  conversationId: string,
-): ConversationEventPage | undefined {
-  const conversation = mockConversations(NOW_MS).find(
-    (candidate) => candidate.conversationId === conversationId,
+export function readMockThreadAllEvents(
+  threadId: string,
+): ThreadEventPage | undefined {
+  const conversation = mockThreads(NOW_MS).find(
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
   return {
@@ -3767,13 +3743,13 @@ export function readMockConversationAllEvents(
 
 /** The fixed earlier page of a Conversation that has a previous cursor. */
 function mockEarlierEvents(
-  conversation: ConversationDetailReport,
-): ConversationReportEvent[] {
+  conversation: ThreadDetailReport,
+): ThreadReportEvent[] {
   if (!conversation.previousCursor) return [];
   return [
     reportEvent(0, iso(Date.parse(conversation.startedAt), -60_000), {
       type: "message",
-      messageId: `${conversation.conversationId}:earlier`,
+      messageId: `${conversation.threadId}:earlier`,
       role: "user",
       text: "Prepare the release and include the complete earlier context.",
     }),
@@ -3784,12 +3760,12 @@ function mockEarlierEvents(
  * Return the page around a linked event or Turn. Mock transcripts fit one
  * page, so it holds every event of the Conversation.
  */
-export function readMockConversationEventsAround(
-  conversationId: string,
+export function readMockThreadEventsAround(
+  threadId: string,
   link: { event: number } | { message: string } | { turn: string },
-): ConversationEventPage | "message-not-found" | "turn-not-found" | undefined {
-  const conversation = mockConversations(NOW_MS).find(
-    (candidate) => candidate.conversationId === conversationId,
+): ThreadEventPage | "message-not-found" | "turn-not-found" | undefined {
+  const conversation = mockThreads(NOW_MS).find(
+    (candidate) => candidate.threadId === threadId,
   );
   if (!conversation) return undefined;
   if (
@@ -3804,7 +3780,7 @@ export function readMockConversationEventsAround(
     return "turn-not-found";
   }
   const earlier = mockEarlierEvents(conversation);
-  const linked = ({ data, seq }: ConversationReportEvent) =>
+  const linked = ({ data, seq }: ThreadReportEvent) =>
     "event" in link
       ? seq === link.event
       : "message" in link &&
@@ -3838,30 +3814,30 @@ export function readMockConversationEventsAround(
  * Mock transcripts fit one page, except one that pages by 3 Turns, like the
  * API, so the outline lists messages that have not loaded.
  */
-function mockPageLimit(conversationId: string, limit: number): number {
-  if (conversationId === MANY_TURNS_CONVERSATION_ID) return Math.min(limit, 6);
+function mockPageLimit(threadId: string, limit: number): number {
+  if (threadId === MANY_TURNS_THREAD_ID) return Math.min(limit, 6);
   // One event a page, so the Inbox image strip reads several batches, and
   // the newest batch has no images.
-  if (conversationId === BUSY_CONVERSATION_ID) return Math.min(limit, 1);
+  if (threadId === BUSY_THREAD_ID) return Math.min(limit, 1);
   return limit;
 }
 
-function mockBeforeCursor(conversationId: string, seq: number): string {
-  return `mock:before:${encodeURIComponent(conversationId)}:${seq}`;
+function mockBeforeCursor(threadId: string, seq: number): string {
+  return `mock:before:${encodeURIComponent(threadId)}:${seq}`;
 }
 
 function parseMockBeforeCursor(
-  conversationId: string,
+  threadId: string,
   cursor: string,
 ): number | undefined {
-  const prefix = `mock:before:${encodeURIComponent(conversationId)}:`;
+  const prefix = `mock:before:${encodeURIComponent(threadId)}:`;
   if (!cursor.startsWith(prefix)) return undefined;
   const seq = Number(cursor.slice(prefix.length));
   return Number.isInteger(seq) && seq >= 0 ? seq : undefined;
 }
 
 /** Build mock dashboard stats from canonical-event mock conversations. */
-export function readMockConversationStats(): ConversationStatsReport {
+export function readMockThreadStats(): ThreadStatsReport {
   const nowMs = NOW_MS;
   const windowStartMs = statsWindowStartMs(nowMs);
   const summaries = activeMockSummaries(nowMs).filter((summary) => {
@@ -3871,15 +3847,15 @@ export function readMockConversationStats(): ConversationStatsReport {
   return {
     generatedAt: iso(nowMs),
     guardian: mockGuardianStats(nowMs),
-    metricDays: conversationMetricDays(nowMs, summaries),
+    metricDays: threadMetricDays(nowMs, summaries),
     ...(() => {
-      const metricHours = conversationMetricHours(nowMs, summaries);
+      const metricHours = threadMetricHours(nowMs, summaries);
       return {
         metricHours,
         metricSixHours: sumMockHoursIntoSixHours(
           nowMs,
           metricHours,
-          (date) => ({ conversations: 0, date, durationMs: 0 }),
+          (date) => ({ threads: 0, date, durationMs: 0 }),
         ),
       };
     })(),
@@ -3891,7 +3867,7 @@ export function readMockConversationStats(): ConversationStatsReport {
 
 function mockPeopleActivityDays(
   nowMs: number,
-  summaries: ConversationSummaryReport[],
+  summaries: ThreadSummaryReport[],
 ): PeopleActivityDayReport[] {
   const byDate = new Map<
     string,
@@ -3911,14 +3887,14 @@ function mockPeopleActivityDays(
   }
   return activityDates(nowMs, PEOPLE_ACTIVITY_DAYS).map((date) => ({
     activePeople: byDate.get(date)?.actors.size ?? 0,
-    conversations: byDate.get(date)?.conversations ?? 0,
+    threads: byDate.get(date)?.conversations ?? 0,
     date,
   }));
 }
 
 function mockPeopleActivityHours(
   nowMs: number,
-  summaries: ConversationSummaryReport[],
+  summaries: ThreadSummaryReport[],
 ): PeopleActivityDayReport[] {
   const byHour = new Map<
     string,
@@ -3938,14 +3914,14 @@ function mockPeopleActivityHours(
   }
   return trailingMetricHours(nowMs, (date) => ({
     activePeople: byHour.get(date)?.actors.size ?? 0,
-    conversations: byHour.get(date)?.conversations ?? 0,
+    threads: byHour.get(date)?.conversations ?? 0,
     date,
   }));
 }
 
 function mockPeopleActivitySixHours(
   nowMs: number,
-  summaries: ConversationSummaryReport[],
+  summaries: ThreadSummaryReport[],
 ): PeopleActivityDayReport[] {
   const bySix = new Map<
     string,
@@ -3972,7 +3948,7 @@ function mockPeopleActivitySixHours(
     const row = bySix.get(date);
     return {
       activePeople: row?.actors.size ?? 0,
-      conversations: row?.conversations ?? 0,
+      threads: row?.conversations ?? 0,
       date,
     };
   });
@@ -3980,7 +3956,7 @@ function mockPeopleActivitySixHours(
 
 function emptyMockWindowMetrics(): ActorWindowMetrics {
   return {
-    conversations: 0,
+    threads: 0,
     costUsd: 0,
     durationMs: 0,
     priorCostUsd: 0,
@@ -4017,7 +3993,7 @@ function mockWindowBounds(
 
 function mockActorWindows(
   nowMs: number,
-  summaries: ConversationSummaryReport[],
+  summaries: ThreadSummaryReport[],
 ): ActorDirectoryWindows {
   const windows = {
     1: emptyMockWindowMetrics(),
@@ -4033,7 +4009,7 @@ function mockActorWindows(
       const seenAt = Date.parse(summary.lastSeenAt);
       const cost = summary.cumulativeUsage?.cost?.total ?? 0;
       if (seenAt >= current.startMs && seenAt < current.endExclusiveMs) {
-        windows[range].conversations += 1;
+        windows[range].threads += 1;
         windows[range].costUsd += cost;
         windows[range].durationMs += summary.cumulativeDurationMs;
       }
@@ -4128,7 +4104,7 @@ export function readMockPeopleDirectory(): ActorDirectoryReport {
   const summaries = activeMockSummaries(nowMs);
   const byEmail = new Map<
     string,
-    ActorSummaryReport & { summaries: ConversationSummaryReport[] }
+    ActorSummaryReport & { summaries: ThreadSummaryReport[] }
   >();
   for (const summary of summaries) {
     const identity = summary.actorIdentity;
@@ -4189,17 +4165,17 @@ export function readMockPeopleProfile(
   const totals: ActorProfileReport["totals"] = {
     active: 0,
     activeDays: 0,
-    conversations: 0,
+    threads: 0,
     durationMs: 0,
     failed: 0,
   };
   const activeDates = new Set<string>();
   const sparseDays = new Map<string, ActorActivityDayReport>();
-  const locations = new Map<string, ConversationStatsItem>();
-  const surfaces = new Map<string, ConversationStatsItem>();
+  const locations = new Map<string, ThreadStatsItem>();
+  const surfaces = new Map<string, ThreadStatsItem>();
   for (const summary of summaries) {
     addTurnCounts(totals, summary, failedIds);
-    totals.conversations += 1;
+    totals.threads += 1;
     totals.durationMs += summary.cumulativeDurationMs;
     const tokens = summaryTokenTotal(summary);
     if (tokens) totals.tokens = (totals.tokens ?? 0) + tokens;
@@ -4208,13 +4184,13 @@ export function readMockPeopleProfile(
     activeDates.add(date);
     const day = sparseDays.get(date) ?? {
       active: 0,
-      conversations: 0,
+      threads: 0,
       date,
       durationMs: 0,
       failed: 0,
     };
     addTurnCounts(day, summary, failedIds);
-    day.conversations += 1;
+    day.threads += 1;
     day.durationMs += summary.cumulativeDurationMs;
     if (tokens) day.tokens = (day.tokens ?? 0) + tokens;
     const costUsd = summary.cumulativeUsage?.cost?.total;
@@ -4241,7 +4217,7 @@ export function readMockPeopleProfile(
     (date): ActorActivityDayReport =>
       sparseDays.get(date) ?? {
         active: 0,
-        conversations: 0,
+        threads: 0,
         date,
         durationMs: 0,
         failed: 0,
@@ -4253,7 +4229,7 @@ export function readMockPeopleProfile(
     locations: [...locations.values()].map(
       ({ costUsd: _costUsd, ...item }) => item,
     ),
-    recentConversations: summaries.map(
+    recentThreads: summaries.map(
       ({
         cumulativeUsage: _usage,
         sentryTraceUrl: _url,
@@ -4380,7 +4356,7 @@ export function readMockPeopleCode(
   // Code · Mine shows a stack of each.
   const checkout = {
     stack: {
-      id: ACTIVE_CONVERSATION_ID,
+      id: ACTIVE_THREAD_ID,
       kind: "conversation" as const,
       title: "Investigate checkout latency",
     },
@@ -4504,11 +4480,8 @@ export function readMockPersonalSpend(
 }
 
 /** Find conversation time bounds without relying on feed order. */
-export function conversationTimeBounds(
-  summaries: readonly [
-    ConversationSummaryReport,
-    ...ConversationSummaryReport[],
-  ],
+export function threadTimeBounds(
+  summaries: readonly [ThreadSummaryReport, ...ThreadSummaryReport[]],
 ): Pick<LocationSummaryReport, "firstSeenAt" | "lastSeenAt"> {
   let firstSeenAt = summaries[0].startedAt;
   let lastSeenAt = summaries[0].lastSeenAt;
@@ -4524,7 +4497,7 @@ export function conversationTimeBounds(
 }
 
 function publicLocation(
-  summaries: ConversationSummaryReport[],
+  summaries: ThreadSummaryReport[],
   channel: string,
   failedIds: Set<string>,
 ): LocationSummaryReport {
@@ -4532,13 +4505,15 @@ function publicLocation(
     (summary) => summary.channel === channel,
   );
   if (!first) throw new Error(`Missing mock summaries for ${channel}`);
-  const matching: [ConversationSummaryReport, ...ConversationSummaryReport[]] =
-    [first, ...rest];
+  const matching: [ThreadSummaryReport, ...ThreadSummaryReport[]] = [
+    first,
+    ...rest,
+  ];
   const item = statsItem(locationLabel(first));
   for (const summary of matching) {
     addSummary(item, summary, failedIds);
   }
-  const bounds = conversationTimeBounds(matching);
+  const bounds = threadTimeBounds(matching);
   return {
     ...item,
     ...bounds,
@@ -4573,12 +4548,12 @@ export function readMockLocationDirectory(): LocationDirectoryReport {
     const date = summary.lastSeenAt.slice(0, 10);
     const day = sparseActivity.get(date) ?? {
       date,
-      privateConversations: 0,
-      publicConversations: 0,
+      privateThreads: 0,
+      publicThreads: 0,
     };
-    if (isPublic) day.publicConversations += 1;
+    if (isPublic) day.publicThreads += 1;
     else {
-      day.privateConversations += 1;
+      day.privateThreads += 1;
       addSummary(privateActivity, summary, failedIds);
     }
     sparseActivity.set(date, day);
@@ -4587,8 +4562,8 @@ export function readMockLocationDirectory(): LocationDirectoryReport {
     (date): LocationActivityDayReport =>
       sparseActivity.get(date) ?? {
         date,
-        privateConversations: 0,
-        publicConversations: 0,
+        privateThreads: 0,
+        publicThreads: 0,
       },
   );
   return {
@@ -4612,7 +4587,7 @@ export function readMockLocationDetail(
   const directory = readMockLocationDirectory();
   const location = directory.locations.find((item) => item.id === locationId);
   if (!location) return undefined;
-  const recentConversations = activeMockSummaries(nowMs).filter(
+  const recentThreads = activeMockSummaries(nowMs).filter(
     (summary) => summary.channel === location.providerDestinationId,
   );
   const failedIds = mockTurnFailedIds(nowMs);
@@ -4621,7 +4596,7 @@ export function readMockLocationDetail(
     string,
     LocationDetailReport["activityDays"][number]
   >();
-  for (const summary of recentConversations) {
+  for (const summary of recentThreads) {
     const identity = summary.actorIdentity;
     const actorKey = identity?.email ?? identity?.slackUserId;
     if (identity && actorKey) {
@@ -4635,13 +4610,13 @@ export function readMockLocationDetail(
     const date = summary.lastSeenAt.slice(0, 10);
     const day = sparseDays.get(date) ?? {
       active: 0,
-      conversations: 0,
+      threads: 0,
       date,
       durationMs: 0,
       failed: 0,
     };
     addTurnCounts(day, summary, failedIds);
-    day.conversations += 1;
+    day.threads += 1;
     day.durationMs += summary.cumulativeDurationMs;
     const tokens = summaryTokenTotal(summary);
     if (tokens) day.tokens = (day.tokens ?? 0) + tokens;
@@ -4651,7 +4626,7 @@ export function readMockLocationDetail(
     (date): LocationDetailReport["activityDays"][number] =>
       sparseDays.get(date) ?? {
         active: 0,
-        conversations: 0,
+        threads: 0,
         date,
         durationMs: 0,
         failed: 0,
@@ -4662,11 +4637,10 @@ export function readMockLocationDetail(
     activityDays,
     actors: [...actorItems.values()].sort(
       (left, right) =>
-        right.conversations - left.conversations ||
-        left.label.localeCompare(right.label),
+        right.threads - left.threads || left.label.localeCompare(right.label),
     ),
     generatedAt: iso(nowMs),
-    recentConversations,
+    recentThreads,
     source: "conversation_index",
     windowEnd: `${activityDays.at(-1)!.date}T00:00:00.000Z`,
     windowStart: `${activityDays[0]!.date}T00:00:00.000Z`,
@@ -4707,7 +4681,7 @@ function mockTasks(): AutomationSummary[] {
         instruction: "Send the weekly project summary",
       },
       kind: "scheduled",
-      lastConversationId: "scheduler:daily-ops-digest",
+      lastThreadId: "scheduler:daily-ops-digest",
       lastRunAt: "2026-08-06T16:00:00.000Z",
       nextRunAt: "2026-08-10T16:00:00.000Z",
       credentialMode: "creator",
@@ -4749,7 +4723,7 @@ function mockTasks(): AutomationSummary[] {
           "Post the daily operations digest: open incidents, noisy alerts, and failed deploys.",
       },
       kind: "scheduled",
-      lastConversationId: "scheduler:daily-ops-digest",
+      lastThreadId: "scheduler:daily-ops-digest",
       lastRunAt: "2026-08-07T15:00:00.000Z",
       // A failed last run needs the owner.
       lastRunStatus: "failed",
@@ -4783,7 +4757,7 @@ function mockTasks(): AutomationSummary[] {
         instruction: "Cut a release if anything is pending since the last one.",
       },
       kind: "scheduled",
-      lastConversationId: "slack:CQA456:1770021600.000600",
+      lastThreadId: "slack:CQA456:1770021600.000600",
       lastRunAt: "2026-08-03T16:00:00.000Z",
       credentialMode: "creator",
       ownedByViewer: true,
@@ -4811,7 +4785,7 @@ function mockTasks(): AutomationSummary[] {
       id: "event-1",
       task: { kind: "instruction", instruction: "Summarize the closed issue" },
       kind: "event",
-      lastConversationId: "agent-dispatch:event-1",
+      lastThreadId: "agent-dispatch:event-1",
       lastRunAt: "2026-08-05T18:30:00.000Z",
       credentialMode: "creator",
       ownedByViewer: true,
@@ -4972,10 +4946,7 @@ export function readMockAutomationExecutions(
       startedAt: new Date(executedAtMs - (durationMs ?? 5_000)).toISOString(),
       ...(hasConversation
         ? {
-            conversationId:
-              index % 2 === 0
-                ? SCHEDULER_CONVERSATION_ID
-                : ACTIVE_CONVERSATION_ID,
+            threadId: index % 2 === 0 ? SCHEDULER_THREAD_ID : ACTIVE_THREAD_ID,
             title: titles[index % titles.length],
             ...(costUsd !== undefined ? { costUsd } : undefined),
             ...(durationMs !== undefined ? { durationMs } : undefined),

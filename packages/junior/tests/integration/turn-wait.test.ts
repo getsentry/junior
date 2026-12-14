@@ -5,8 +5,8 @@ import type { ToolDefinition } from "@/core/tool";
 import { stopTurns } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { clearWait } from "@/core/turn/wait";
-import { compat__cancelPendingMessages } from "@/conversations/compat__cancel-pending";
-import { juniorConversations, juniorTurnInbox } from "@/db/schema";
+import { compat__cancelPendingMessages } from "@/threads/compat__cancel-pending";
+import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -184,12 +184,12 @@ describe("a waiting Turn", () => {
     });
     const db = testApp().sql.db();
     const conversation = eq(
-      juniorConversations.conversationId,
+      juniorThreads.conversationId,
       harness.conversationId,
     );
     // As main, a wait that is not a sign-in leaves the Conversation working.
     await db
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ status: "working" })
       .where(conversation);
     await harness.send({
@@ -204,8 +204,8 @@ describe("a waiting Turn", () => {
 
     expect(cancelledInboundMessageIds).toHaveLength(1);
     const [row] = await db
-      .select({ status: juniorConversations.status })
-      .from(juniorConversations)
+      .select({ status: juniorThreads.status })
+      .from(juniorThreads)
       .where(conversation);
     expect(row).toEqual({ status: "working" });
   });

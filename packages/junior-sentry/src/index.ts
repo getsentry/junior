@@ -122,6 +122,10 @@ export function sentryPlugin(): PluginRegistration {
       name: "sentry",
       oauth: {
         authorizeEndpoint: "https://sentry.io/oauth/authorize/",
+        // Sentry skips its consent screen for an app that the user approved
+        // before. This shows it each time, with the signed-in user and
+        // Switch account, so the user sees which account they connect.
+        authorizeParams: { force_prompt: "1" },
         clientIdEnv: "SENTRY_CLIENT_ID",
         clientSecretEnv: "SENTRY_CLIENT_SECRET",
         scope:

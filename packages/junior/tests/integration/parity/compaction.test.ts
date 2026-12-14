@@ -113,7 +113,7 @@ const turnContextParts = (prompt: AgentPrompt) =>
 const summaryOrAnswer = (prompt: AgentPrompt) =>
   isSummaryRequest(prompt) ? `<summary>${SUMMARY}</summary>` : ANSWER;
 
-async function startConversation(engine: Engine, contextWindow: number) {
+async function startRootThread(engine: Engine, contextWindow: number) {
   vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(contextWindow));
   const fixture = await createEngineFixture({ engine });
   const mention = async (text: string, ts: string) => {
@@ -135,7 +135,7 @@ async function secondTurnAt(
     Awaited<ReturnType<typeof createEngineFixture>>["model"]["reply"]
   >
 ) {
-  const conversation = await startConversation(engine, LIMITS.contextWindow);
+  const conversation = await startRootThread(engine, LIMITS.contextWindow);
   const { fixture, mention } = conversation;
   fixture.model.reply({ text: historyAt(tokens) }, ...secondTurn);
   await mention(FIRST_ASK, THREAD_TS);
@@ -239,7 +239,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
 
   describe("model-prompt:agents-md-context", () => {
     it("keeps one copy of AGENTS.md after a summary", async () => {
-      const { fixture, mention, compactions } = await startConversation(
+      const { fixture, mention, compactions } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );
@@ -368,7 +368,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
 
   describe("model-prompt:active-compaction-between-model-calls", () => {
     it("summarizes between model calls and keeps the instruction once", async () => {
-      const { fixture, mention, compactions } = await startConversation(
+      const { fixture, mention, compactions } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );
@@ -402,7 +402,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     // is over the threshold. A 100k window keeps the slow-to-parse blob short.
     it("summarizes after a reply that steering came during, from that request's measured size", async () => {
       const { contextWindow, trigger, inputLimit } = limits(100_000);
-      const { fixture, mention, compactions } = await startConversation(
+      const { fixture, mention, compactions } = await startRootThread(
         engine,
         contextWindow,
       );
@@ -433,7 +433,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
 
   describe("model-prompt:background-job-stale-history", () => {
     it("writes no summary when a Turn replaces the History during the summary call", async () => {
-      const { fixture, mention, compactions } = await startConversation(
+      const { fixture, mention, compactions } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );
@@ -483,7 +483,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     const wide = limits(100_000);
     it("skips the summary when the kept instruction alone is above the target", async () => {
       const instructionTokens = Math.ceil(wide.target * 1.03);
-      const { fixture, mention, compactions } = await startConversation(
+      const { fixture, mention, compactions } = await startRootThread(
         engine,
         wide.contextWindow,
       );
@@ -511,7 +511,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
 
   describe("product-features:todos-compaction-snapshot", () => {
     it("lists the open To-dos in the summary request", async () => {
-      const { fixture, mention, compactions } = await startConversation(
+      const { fixture, mention, compactions } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );
@@ -548,7 +548,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   describe("model-prompt:background-summary-request", () => {
     /** The background compaction events of the Conversation, in order. */
     const backgroundFacts = async (
-      fixture: Awaited<ReturnType<typeof startConversation>>["fixture"],
+      fixture: Awaited<ReturnType<typeof startRootThread>>["fixture"],
     ) =>
       (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
         (event) =>
@@ -581,7 +581,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
 
     it("prepares a summary with the request's prefix after a Turn that starts on a History replacement with nothing after it", async () => {
-      const { fixture, mention } = await startConversation(
+      const { fixture, mention } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );
@@ -638,7 +638,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
 
     it("requests between model calls, after the tool results, once", async () => {
-      const { fixture, mention } = await startConversation(
+      const { fixture, mention } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );
@@ -676,7 +676,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
 
   describe("model-prompt:prepared-summary-swap", () => {
     it("swaps in a prepared summary at Turn start with no summary request", async () => {
-      const { fixture, mention, compactions } = await startConversation(
+      const { fixture, mention, compactions } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );
@@ -706,7 +706,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
 
   describe("model-prompt:running-summary-defer-or-wait", () => {
     it("waits at the input limit for a running summary and swaps it in", async () => {
-      const { fixture, mention } = await startConversation(
+      const { fixture, mention } = await startRootThread(
         engine,
         LIMITS.contextWindow,
       );

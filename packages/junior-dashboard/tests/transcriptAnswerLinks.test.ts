@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { transcriptAnswerLinks } from "../src/client/conversations/TranscriptAnswerLinks";
+import { transcriptAnswerLinks } from "../src/client/threads/TranscriptAnswerLinks";
 import {
   UNREAD_MARKER_KEY,
   type TranscriptListRow,
-} from "../src/client/conversations/transcriptListRows";
-import type { RenderedTranscriptEntry } from "../src/client/conversations/transcriptRenderModel";
+} from "../src/client/threads/transcriptListRows";
+import type { RenderedTranscriptEntry } from "../src/client/threads/transcriptRenderModel";
 
 // Each case passes only the entry fields it reads.
 // oxlint-disable-next-line anti-slop/no-object-parameters

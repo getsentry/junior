@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import type { Context } from "@earendil-works/pi-ai/compat";
-import { setConversationArchive } from "@/conversations/archive";
+import { setThreadArchive } from "@/threads/archive";
 import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import {
@@ -17,13 +17,13 @@ import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import {
   MINUTE,
-  conversationId,
-  workConversationId,
+  threadId,
+  workThreadId,
   childConversationId,
-  openWorkConversationId,
-  timerConversationId,
-  parentConversationId,
-  automationConversationId,
+  openWorkThreadId,
+  timerThreadId,
+  parentThreadId,
+  automationThreadId,
   model,
   context,
   finalReply,
@@ -57,13 +57,13 @@ describe("cache warming gap segments", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     for (const id of [
-      conversationId,
-      workConversationId,
+      threadId,
+      workThreadId,
       childConversationId,
-      openWorkConversationId,
-      timerConversationId,
-      parentConversationId,
-      automationConversationId,
+      openWorkThreadId,
+      timerThreadId,
+      parentThreadId,
+      automationThreadId,
     ]) {
       await testApp().state.delete(`junior:cache_warming:conversation:${id}`);
     }
@@ -88,16 +88,10 @@ describe("cache warming gap segments", () => {
     expect(await segmentGaps(testApp(), "user:1:none")).toEqual([]);
     // The Conversation's own gaps are kept per segment too.
     expect(
-      await segmentGaps(
-        testApp(),
-        `conversation:${conversationId}:system:1:none`,
-      ),
+      await segmentGaps(testApp(), `conversation:${threadId}:system:1:none`),
     ).toEqual([NO_REPLY_GAP_MS]);
     expect(
-      await segmentGaps(
-        testApp(),
-        `conversation:${conversationId}:user:2-3:none`,
-      ),
+      await segmentGaps(testApp(), `conversation:${threadId}:user:2-3:none`),
     ).toEqual([7 * MINUTE]);
   });
 
@@ -108,14 +102,14 @@ describe("cache warming gap segments", () => {
       const clearGaps = async () => {
         await testApp().state.delete("junior:cache_warming:gaps:system:1:none");
         await testApp().state.delete(
-          `junior:cache_warming:gaps:conversation:${conversationId}:system:1:none`,
+          `junior:cache_warming:gaps:conversation:${threadId}:system:1:none`,
         );
       };
       await clearGaps();
       try {
         await endTurnWithAnswerTool(testApp(), toolName, "automation");
         // A final response of an Automation run starts none either.
-        await endTurn(testApp(), false, conversationId, context, "automation");
+        await endTurn(testApp(), false, threadId, context, "automation");
         expect(sentCacheWarmups(testApp())).toEqual([]);
 
         await endTurnWithAnswerTool(testApp(), toolName, "child_agent");
@@ -140,7 +134,7 @@ describe("cache warming gap segments", () => {
     await endTurn(
       testApp(),
       true,
-      `${automationConversationId}:reply`,
+      `${automationThreadId}:reply`,
       context,
       "automation",
     );
@@ -153,8 +147,7 @@ describe("cache warming gap segments", () => {
     async (pending) => {
       vi.useFakeTimers({ toFake: ["Date"] });
       const state = testApp().state;
-      const id =
-        pending === "child" ? parentConversationId : automationConversationId;
+      const id = pending === "child" ? parentThreadId : automationThreadId;
       const watch =
         pending === "timer"
           ? await createTimerWatch(testApp(), {
@@ -210,7 +203,7 @@ describe("cache warming gap segments", () => {
     let work: { open: boolean; finishedAt: Record<string, string> } = {
       open: false,
       finishedAt: {
-        [workConversationId]: new Date(Date.now() - MINUTE).toISOString(),
+        [workThreadId]: new Date(Date.now() - MINUTE).toISOString(),
       },
     };
     const created = await createTestApp({
@@ -224,9 +217,9 @@ describe("cache warming gap segments", () => {
           },
           hooks: {
             unfinishedWork: () => ({
-              assignedConversationIds: [workConversationId],
-              conversationIds: work.open ? [workConversationId] : [],
-              finishedWorkAtByConversationId: work.finishedAt,
+              assignedThreadIds: [workThreadId],
+              threadIds: work.open ? [workThreadId] : [],
+              finishedWorkAtByThreadId: work.finishedAt,
             }),
           },
         }),
@@ -235,14 +228,14 @@ describe("cache warming gap segments", () => {
     const app: QueuedApp = { ...created.context, queue: queue() };
     const store = app.stores.conversations;
     await store.recordActivity({
-      conversationId: workConversationId,
-      destination: { platform: "local", conversationId: workConversationId },
+      conversationId: workThreadId,
+      destination: { platform: "local", conversationId: workThreadId },
       source: "internal",
     });
 
     // The pull request merged a minute before the Turn ended, and nobody
     // came back in the idle horizon.
-    await endTurn(app, false, workConversationId);
+    await endTurn(app, false, workThreadId);
     vi.advanceTimersByTime(56 * MINUTE);
     await runCacheWarmup(app, scheduledHorizon(app));
 
@@ -250,24 +243,24 @@ describe("cache warming gap segments", () => {
     // Its CI result starts a Turn 3 minutes after the Turn ended.
     work = { open: true, finishedAt: {} };
     const conversation = await store.get({
-      conversationId: workConversationId,
+      conversationId: workThreadId,
     });
-    await setConversationArchive(app, {
+    await setThreadArchive(app, {
       applyToChildren: false,
       archived: true,
-      conversationId: workConversationId,
+      conversationId: workThreadId,
       lastSeenAt: new Date(conversation!.lastActivityAtMs).toISOString(),
     });
-    await endTurn(app, false, workConversationId);
+    await endTurn(app, false, workThreadId);
     vi.advanceTimersByTime(3 * MINUTE);
-    await endTurn(app, false, workConversationId);
+    await endTurn(app, false, workThreadId);
     // A child that starts after the archive is not archived itself, like the
     // children of a root that auto-archive archived. It still counts as
     // archived.
     await store.createChild({
       childConversationId,
       kind: "task",
-      parentConversationId: workConversationId,
+      parentConversationId: workThreadId,
     });
     await endTurn(app, false, childConversationId);
     vi.advanceTimersByTime(2 * MINUTE);
@@ -291,9 +284,9 @@ describe("cache warming gap segments", () => {
           },
           hooks: {
             unfinishedWork: () => ({
-              assignedConversationIds: [openWorkConversationId],
-              conversationIds: [openWorkConversationId],
-              finishedWorkAtByConversationId: {},
+              assignedThreadIds: [openWorkThreadId],
+              threadIds: [openWorkThreadId],
+              finishedWorkAtByThreadId: {},
             }),
           },
         }),
@@ -302,10 +295,10 @@ describe("cache warming gap segments", () => {
     const app: QueuedApp = { ...created, queue: queue() };
     const { state } = app;
     await app.stores.conversations.recordActivity({
-      conversationId: openWorkConversationId,
+      conversationId: openWorkThreadId,
       destination: {
         platform: "local",
-        conversationId: openWorkConversationId,
+        conversationId: openWorkThreadId,
       },
       source: "internal",
     });
@@ -323,7 +316,7 @@ describe("cache warming gap segments", () => {
       mockTitleModel("", {
         onRequest: (request) => warmupRequests.push(request),
       });
-      await endTurn(app, true, openWorkConversationId);
+      await endTurn(app, true, openWorkThreadId);
       await runCacheWarmup(app, scheduledWarmup(app));
 
       expect(await segmentGaps(app, "user:1:open")).toEqual([]);
@@ -395,7 +388,7 @@ describe("cache warming gap segments", () => {
       // The person replies. The warmup comes due before the model call ends.
       const reply = createCacheWarmingRecorder(
         testApp(),
-        conversationId,
+        threadId,
         turnOf(true),
         definitionsKey,
       );
@@ -403,7 +396,7 @@ describe("cache warming gap segments", () => {
       await vi.waitFor(async () => {
         expect(
           await state.get(
-            `junior:cache_warming:snapshot:${conversationId}:${warmup.generation}`,
+            `junior:cache_warming:snapshot:${threadId}:${warmup.generation}`,
           ),
         ).toBeNull();
       });
@@ -413,7 +406,7 @@ describe("cache warming gap segments", () => {
       await reply.record(finalReply);
       expect(
         await state.get(
-          `junior:cache_warming:warmups:${conversationId}:${warmup.generation}`,
+          `junior:cache_warming:warmups:${threadId}:${warmup.generation}`,
         ),
       ).toBeNull();
     } finally {
@@ -446,7 +439,7 @@ describe("cache warming gap segments", () => {
     };
     try {
       await endTurn(failingWarmups, true);
-      expect(scheduledHorizon(app).conversationId).toBe(conversationId);
+      expect(scheduledHorizon(app).conversationId).toBe(threadId);
       expect(sentCacheWarmups(app).map((sent) => sent.message.kind)).toEqual([
         "horizon",
       ]);
@@ -467,7 +460,7 @@ describe("cache warming gap segments", () => {
     const randomImage = (bytes = 1024 * 1024) =>
       randomBytes(bytes).toString("base64");
     const imageKeyOf = (imageData: string) =>
-      `junior:cache_warming:image:${conversationId}:${createHash("sha256")
+      `junior:cache_warming:image:${threadId}:${createHash("sha256")
         .update(imageData)
         .digest("hex")}`;
     const data = randomImage();
@@ -497,7 +490,7 @@ describe("cache warming gap segments", () => {
       // The Turn sends its request to the model service, like a run does.
       const recorder = createCacheWarmingRecorder(
         testApp(),
-        conversationId,
+        threadId,
         turnOf(true),
         definitionsKey,
       );
@@ -521,21 +514,21 @@ describe("cache warming gap segments", () => {
       }
 
       // The next idle period lost its image, so its warmup sends nothing.
-      await endTurn(testApp(), true, conversationId, imageContext);
+      await endTurn(testApp(), true, threadId, imageContext);
       const next = scheduledWarmup(testApp());
       await state.delete(imageKey);
       await runCacheWarmup(testApp(), next);
       expect(requests).toHaveLength(2);
       expect(
         await state.get(
-          `junior:cache_warming:snapshot:${conversationId}:${next.generation}`,
+          `junior:cache_warming:snapshot:${threadId}:${next.generation}`,
         ),
       ).toBeNull();
 
       // Images over their limit store nothing, so the idle period gets no
       // warmup.
       const sentBefore = sentCacheWarmups(testApp()).length;
-      await endTurn(testApp(), true, conversationId, {
+      await endTurn(testApp(), true, threadId, {
         ...imageContext,
         messages: [
           ...imageContext.messages,
@@ -580,7 +573,7 @@ describe("cache warming gap segments", () => {
     const endTurnWith = async (cacheRead: number, turnContext = context) => {
       const recorder = createCacheWarmingRecorder(
         testApp(),
-        conversationId,
+        threadId,
         turnOf(true),
         definitionsKey,
       );
@@ -655,12 +648,12 @@ describe("cache warming gap segments", () => {
     ) => {
       const sentBefore = sentCacheWarmups(testApp()).length;
       await testApp().state.delete(
-        `junior:cache_warming:conversation:${conversationId}`,
+        `junior:cache_warming:conversation:${threadId}`,
       );
       const base = vi.fn();
       const recorder = createCacheWarmingRecorder(
         testApp(),
-        conversationId,
+        threadId,
         turnOf(true),
         definitionsKey,
       );

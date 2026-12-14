@@ -9,7 +9,7 @@ import {
 } from "@/delivery/compat__turn-ended";
 import { recordReplyFailed } from "@/delivery/reply-failed";
 import { deliveryStreamLockKey } from "@/delivery/retry";
-import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
+import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
 import { runAnswerReplyText } from "@/turn-steps/run-answer";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
@@ -92,12 +92,12 @@ async function abandonStream(
     );
   const events = await db
     .select()
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.conversationId, turn.conversationId),
         inArray(
-          juniorConversationEvents.seq,
+          juniorThreadEvents.seq,
           rows.map((row) => row.eventSeq),
         ),
       ),

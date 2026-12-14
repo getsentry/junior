@@ -24,8 +24,8 @@ import {
   setSpanAttributes,
   withSpan,
 } from "@/chat/logging";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { toGenAiPayloadMetadata } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import { toGenAiPayloadMetadata } from "@/chat/thread-privacy";
 import {
   serviceAccountAllows,
   serviceAccountOnly,
@@ -33,6 +33,7 @@ import {
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
+import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import {
   McpAuthorizationRequiredError,
@@ -46,9 +47,12 @@ import {
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
   McpToolError,
+  McpToolResultError,
 } from "./errors";
 import {
   boundMcpContent,
+  mcpResultFiles,
+  type McpResultFile,
   summarizeStructuredContent,
   toAgentToolContent,
   toModelVisibleMcpContent,
@@ -58,6 +62,25 @@ function normalizeMcpToolName(provider: string, toolName: string): string {
   // Raw MCP tool names are only provider-scoped. Prefix the provider for the
   // model-facing callable name so two active MCP providers cannot collide.
   return `mcp__${provider}__${toolName}`;
+}
+
+// One warning per activation, not per tool: a provider with dozens of
+// unannotated tools otherwise floods the logs on every turn.
+function logMissingToolAnnotations(
+  provider: string,
+  tools: PluginMcpListedTool[],
+): void {
+  const unannotated = tools.filter(
+    (tool) => missingToolAnnotationKeys(tool.annotations).length > 0,
+  );
+  if (unannotated.length === 0) {
+    return;
+  }
+  logWarn("mcp.tool_annotations.missing", {
+    "app.plugin.name": provider,
+    "app.tool.count": unannotated.length,
+    "app.tool.names": unannotated.map((tool) => tool.name),
+  });
 }
 
 function describeMcpTool(provider: string, tool: PluginMcpListedTool): string {
@@ -162,6 +185,8 @@ export interface ManagedMcpToolResult {
   /** Original provider content before model-visible result normalization. */
   providerContent?: Array<TextContent | ImageContent>;
   structuredContent?: unknown;
+  /** Binary resources of the result, which `content` only names. */
+  files?: McpResultFile[];
 }
 
 export interface ManagedMcpToolDescriptor {
@@ -183,7 +208,7 @@ export interface ManagedMcpTool extends ManagedMcpToolDescriptor {
     options?: {
       /** Agent-written purpose shown if this call needs user authorization. */
       authorizationIntent?: string;
-      conversationPrivacy?: ConversationPrivacy;
+      conversationPrivacy?: ThreadPrivacy;
       /** Cancels the provider request when the host preempts the call. */
       signal?: AbortSignal;
       toolCallId?: string;
@@ -278,6 +303,7 @@ export class McpToolManager {
       const listedTools = this.filterListedTools(plugin, serverTools);
       this.assertWrappedToolsAvailable(plugin, listedTools);
       const tools = this.filterServiceAccountOnlyTools(plugin, listedTools);
+      logMissingToolAnnotations(provider, tools);
       this.toolsByProvider.set(
         provider,
         tools.map((tool) => this.toManagedTool(plugin, client, tool)),
@@ -510,14 +536,6 @@ export class McpToolManager {
     // result schema: Junior's wrappers, such as `callMcpTool`, own theirs.
     const outputSchema = toOptionalRecord(tool.outputSchema);
     const annotations = tool.annotations;
-    const missingAnnotationKeys = missingToolAnnotationKeys(annotations);
-    if (missingAnnotationKeys.length > 0) {
-      logWarn("mcp.tool_annotations.missing", {
-        "app.plugin.name": plugin.manifest.name,
-        "gen_ai.tool.name": tool.name,
-        "app.tool.missing_annotations": missingAnnotationKeys.join(","),
-      });
-    }
     return {
       name: normalizeMcpToolName(plugin.manifest.name, tool.name),
       description: describeMcpTool(plugin.manifest.name, tool),
@@ -583,7 +601,7 @@ export class McpToolManager {
                 options?.signal,
               );
               if ("isError" in result && result.isError) {
-                throw new McpToolError(extractMcpErrorMessage(result));
+                throw new McpToolResultError(extractMcpErrorMessage(result));
               }
               this.logToolCallAudit(plugin, tool.name, {
                 "gen_ai.tool.name": managedToolName,
@@ -606,12 +624,14 @@ export class McpToolManager {
               const providerContent = boundMcpContent(
                 toAgentToolContent(result),
               );
+              const files = mcpResultFiles(result);
               const successResult = {
                 content: toModelVisibleMcpContent(result),
                 providerContent,
                 ...(result.structuredContent !== undefined
                   ? { structuredContent: result.structuredContent }
                   : undefined),
+                ...(files.length > 0 ? { files } : undefined),
               };
               const cards = await this.options.onToolSuccess?.({
                 arguments: resolvedArgs,
@@ -657,6 +677,7 @@ export class McpToolManager {
                 ...baseAttributes,
                 ...getMcpProviderErrorAttributes(error),
                 "error.type": getMcpAwareErrorType(error, "mcp_tool_error"),
+                "app.tool_error.reason": toolErrorReason(error),
                 "exception.message": getMcpAwareTelemetryMessage(
                   error,
                   conversationPrivacy,
@@ -829,7 +850,7 @@ function toOptionalRecord(value: unknown): Record<string, unknown> | undefined {
 
 function serializeMcpPayload(
   payload: unknown,
-  privacy: ConversationPrivacy,
+  privacy: ThreadPrivacy,
   options: { privateMetadata?: boolean } = {},
 ): string | undefined {
   if (privacy !== "private") {

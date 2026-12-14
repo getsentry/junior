@@ -4,22 +4,22 @@
 // lifecycle events. This writes them when a core Turn reads inputs, with main's
 // shapes and idempotency keys.
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { compat__recordCoreProgress } from "@/conversations/sql/compat__core-work";
-import { nextDetailVersion } from "@/conversations/sql/detail-version";
-import { juniorConversations } from "@/db/schema";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { projectConversationMessages } from "@/conversations/message-projection";
-import { turnStartedKey } from "@/conversations/turn-keys";
-import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/conversation-message";
+import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
+import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { juniorThreads } from "@/db/schema";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { projectThreadMessages } from "@/threads/message-projection";
+import { turnStartedKey } from "@/threads/turn-keys";
+import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/thread-message";
 import {
-  latestConversationMessageSeq,
-  normalizeConversationText,
-} from "@/chat/services/conversation-memory";
+  latestThreadMessageSeq,
+  normalizeThreadText,
+} from "@/chat/services/thread-memory";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { parentMessageSender } from "@/conversations/kind-behavior";
+import { parentMessageSender } from "@/threads/kind-behavior";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { inputSource } from "./input-source";
 import { compat__personMessageId } from "./compat__message-id";
@@ -43,7 +43,7 @@ export async function compat__writeInputMessages(
   // unreplied. `message_handled` records the reply.
   const first = await readsFirstTurnInputs({ executor }, turn, inputs);
   await executor.transaction(() =>
-    createSqlConversationEventStore(executor, state).append(
+    createSqlThreadEventStore(executor, state).append(
       turn.conversationId,
       inputs.map((input, index) =>
         compat__inputMessageEvent(input, first && index === 0),
@@ -81,7 +81,7 @@ export async function compat__writeTurnStarted(
     },
   };
   await executor.transaction(async () => {
-    await createSqlConversationEventStore(executor, state).append(
+    await createSqlThreadEventStore(executor, state).append(
       turn.conversationId,
       [started],
     );
@@ -106,24 +106,24 @@ async function compat__setChildActor(
   }
   await executor
     .db()
-    .update(juniorConversations)
+    .update(juniorThreads)
     .set({
       actorIdentityId: input.actorIdentityId,
       detailVersion: nextDetailVersion,
     })
     .where(
       and(
-        eq(juniorConversations.conversationId, conversationId),
-        isNotNull(juniorConversations.parentConversationId),
-        isNull(juniorConversations.actorIdentityId),
+        eq(juniorThreads.conversationId, conversationId),
+        isNotNull(juniorThreads.parentConversationId),
+        isNull(juniorThreads.actorIdentityId),
       ),
     );
 }
 
 // Main saves a Message's text with normalized line ends, and a Slack
-// message with no text as `toConversationMessage`'s placeholder.
+// message with no text as `toThreadMessage`'s placeholder.
 function compat__visibleText(payload: TurnInputPayload): string {
-  const text = normalizeConversationText(payload.text);
+  const text = normalizeThreadText(payload.text);
   return text || (payload.slackChannel ? NON_TEXT_MESSAGE_TEXT : text);
 }
 
@@ -167,7 +167,7 @@ export function compat__inputMessageEvent(
 }
 
 // An input written before `compat__message` has only main's meta, or none.
-// As main's `toConversationMessage`, a bot's message names no author until
+// As main's `toThreadMessage`, a bot's message names no author until
 // it gets its own bot Identity (getsentry/junior#2439).
 function compat__queuedMessage(
   input: Pick<UnreadInput, "actorIdentityId">,
@@ -188,7 +188,7 @@ function compat__queuedMessage(
 // As main's parent batch Message, the child model's input with the parent's
 // own words as its request text.
 function compat__parentMessageText(payload: TurnInputPayload): string {
-  return normalizeConversationText(
+  return normalizeThreadText(
     parentTaskText({
       agentType: payload.parentMessage?.agentType,
       fork: payload.parentMessage?.fork,
@@ -210,12 +210,12 @@ async function threadContextCursor(
       .filter((input) => inputSource(input.source).kind !== "slack")
       .map(compat__personMessageId),
   );
-  const history = await createSqlConversationEventStore(
+  const history = await createSqlThreadEventStore(
     executor,
     state,
   ).loadMessageHistory(conversationId);
-  const seq = latestConversationMessageSeq({
-    messages: projectConversationMessages(history).filter(
+  const seq = latestThreadMessageSeq({
+    messages: projectThreadMessages(history).filter(
       (message) => !later.has(message.id),
     ),
   });

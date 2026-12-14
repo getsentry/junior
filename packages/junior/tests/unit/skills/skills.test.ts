@@ -142,7 +142,7 @@ describe("skills", () => {
     ).toEqual(many.slice(0, 6).map((skill) => skill.name));
   });
 
-  it("parses $skill inside Automation task input and Slack code", () => {
+  it("parses $skill inside Automation task input and Slack italics", () => {
     // A scheduled run's text starts with the instruction inside its tag.
     expect(
       parseSkillInvocations(
@@ -150,14 +150,23 @@ describe("skills", () => {
         stubSkills,
       ),
     ).toEqual(["weather-lookup"]);
-    expect(
-      parseSkillInvocations("run `$brief` github: octocat", stubSkills),
-    ).toEqual(["brief"]);
     expect(parseSkillInvocations("costs US$brief", stubSkills)).toEqual([]);
     // Slack italics wrap the reference in `_`.
     expect(parseSkillInvocations("run _$brief_ now", stubSkills)).toEqual([
       "brief",
     ]);
+  });
+
+  it("ignores references in Markdown code", () => {
+    expect(
+      parseSkillInvocations("run `$brief` github: octocat", stubSkills),
+    ).toEqual([]);
+    expect(
+      parseSkillInvocations(
+        "use $sum\n```\n$brief and /weather-lookup\n```",
+        stubSkills,
+      ),
+    ).toEqual(["sum"]);
   });
 
   it("ignores environment variables and paths", () => {

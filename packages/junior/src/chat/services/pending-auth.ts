@@ -1,9 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { AuthorizationPauseKind } from "@/chat/services/auth-pause";
-import type {
-  ConversationPendingAuthState,
-  ThreadConversationState,
-} from "@/chat/state/conversation";
+import type { ThreadPendingAuthState, ThreadState } from "@/chat/state/thread";
 import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
 
 // A fresh private auth link is worth reissuing after ~10 minutes: long enough
@@ -17,7 +14,7 @@ const AUTH_LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
 export function canReusePendingAuthLink(args: {
   kind: AuthorizationPauseKind;
   nowMs?: number;
-  pendingAuth?: ConversationPendingAuthState | undefined;
+  pendingAuth?: ThreadPendingAuthState | undefined;
   provider: string;
   actorId: string;
   scope?: string;
@@ -40,27 +37,27 @@ export function canReusePendingAuthLink(args: {
 }
 
 /** Return the exact pending authorization target for one actor and provider. */
-export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+export function getThreadPendingAuth(args: {
+  conversation: ThreadState;
   kind: "mcp";
   provider: string;
   actorId: string;
   scope?: string;
-}): Extract<ConversationPendingAuthState, { kind: "mcp" }> | undefined;
-export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+}): Extract<ThreadPendingAuthState, { kind: "mcp" }> | undefined;
+export function getThreadPendingAuth(args: {
+  conversation: ThreadState;
   kind: "plugin";
   provider: string;
   actorId: string;
   scope?: string;
-}): Extract<ConversationPendingAuthState, { kind: "plugin" }> | undefined;
-export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+}): Extract<ThreadPendingAuthState, { kind: "plugin" }> | undefined;
+export function getThreadPendingAuth(args: {
+  conversation: ThreadState;
   kind: AuthorizationPauseKind;
   provider: string;
   actorId: string;
   scope?: string;
-}): ConversationPendingAuthState | undefined {
+}): ThreadPendingAuthState | undefined {
   const pendingAuth = args.conversation.processing.pendingAuth;
   if (!pendingAuth) {
     return undefined;
@@ -77,7 +74,7 @@ export function getConversationPendingAuth(args: {
 }
 
 export function clearPendingAuth(
-  conversation: ThreadConversationState,
+  conversation: ThreadState,
   sessionId?: string,
 ): void {
   if (!conversation.processing.pendingAuth) {
@@ -97,8 +94,8 @@ export async function abandonReplacedPendingAuth(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string | undefined;
-    previousPendingAuth: ConversationPendingAuthState | undefined;
-    nextPendingAuth: ConversationPendingAuthState;
+    previousPendingAuth: ThreadPendingAuthState | undefined;
+    nextPendingAuth: ThreadPendingAuthState;
   },
 ): Promise<void> {
   if (

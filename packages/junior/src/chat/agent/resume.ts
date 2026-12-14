@@ -7,7 +7,7 @@ import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/core/model/pi-messages";
-import type { ConversationMessageProvenance } from "@/conversations/provenance";
+import type { ThreadMessageProvenance } from "@/threads/provenance";
 import {
   CooperativeTurnYieldError,
   TurnInputCommitLostError,
@@ -44,7 +44,7 @@ import {
   isTurnExecutionLimitExceededError,
 } from "@/chat/services/turn-limit";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { TurnStart } from "@/conversations/turn-lifecycle";
+import type { TurnStart } from "@/threads/turn-lifecycle";
 import { isTurnMessage } from "@/chat/task-execution/turn-membership";
 
 interface ResumeStateArgs {
@@ -282,7 +282,7 @@ export function createResumeState(
     },
     async persistSafeBoundary(
       messages: PiMessage[],
-      trailingMessageProvenance?: ConversationMessageProvenance[],
+      trailingMessageProvenance?: ThreadMessageProvenance[],
     ): Promise<boolean> {
       const saved = await saveTurnCheckpoint(app, {
         mode: "running",
@@ -310,7 +310,7 @@ export function createResumeState(
     },
     async requireDurableInputCheckpoint(
       messages: PiMessage[],
-      trailingMessageProvenance?: ConversationMessageProvenance[],
+      trailingMessageProvenance?: ThreadMessageProvenance[],
     ): Promise<boolean> {
       const persisted = await this.persistSafeBoundary(
         messages,

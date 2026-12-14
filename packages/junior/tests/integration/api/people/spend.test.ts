@@ -9,17 +9,10 @@ import {
 } from "@/api/schema";
 import { readPersonalSpendFromSql } from "@/people/spend.query";
 import type { StoredSlackActor, WebActor } from "@/chat/actor";
-import { createSqlStore } from "@/conversations/sql/store";
+import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import {
-  createConversationId,
-  recordWebConversationActivity,
-} from "@/conversations/web-input";
-import {
-  juniorConversations,
-  juniorIdentities,
-  juniorUsers,
-} from "@/db/schema";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
+import { juniorThreads, juniorIdentities, juniorUsers } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { seedPeople, turnActorIdentityId } from "./fixture";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -219,7 +212,7 @@ describe("personal spend API", () => {
 
     try {
       await seedPeople(testApp(), fixture);
-      const webConversationId = createConversationId({
+      const webConversationId = createThreadId({
         actorEmail: "alice@example.com",
         idempotencyKey: "web-spend",
       });
@@ -229,7 +222,7 @@ describe("personal spend API", () => {
         platform: "web",
         userId: "alice@example.com",
       } satisfies WebActor;
-      await recordWebConversationActivity(testApp(), {
+      await recordWebThreadActivity(testApp(), {
         actor: webAlice,
         conversationId: webConversationId,
         conversationStore: store,
@@ -265,7 +258,7 @@ describe("personal spend API", () => {
         updatedAt: now,
         userId: alice!.id,
       });
-      await fixture.sql.db().insert(juniorConversations).values({
+      await fixture.sql.db().insert(juniorThreads).values({
         actorIdentityId: "system-identity",
         conversationId: "local:system-spend",
         createdAt: now,

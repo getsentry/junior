@@ -1,5 +1,5 @@
 import { isConnectableProvider, startConnection } from "../accounts";
-import { webActorFromUser } from "@/conversations/web-input";
+import { webActorFromUser } from "@/threads/web-input";
 import { throwApiError } from "@/api/http";
 import { defineOperation } from "@/api/operation";
 import {

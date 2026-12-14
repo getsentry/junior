@@ -10,13 +10,13 @@ import {
   type Event,
   type EventData,
   type EventPublisher,
-  type SlackConversationLink,
+  type SlackFooterLink,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
-import { createPluginConversationEventReader } from "@/chat/plugins/conversation-event-reader";
-import { createPluginConversationEventStats } from "@/chat/plugins/conversation-event-stats";
+import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
+import { createPluginThreadEventReader } from "@/chat/plugins/thread-event-reader";
+import { createPluginThreadEventStats } from "@/chat/plugins/thread-event-stats";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { createPluginState } from "@/chat/plugins/state";
 import { createPluginHttpCache } from "@/chat/plugins/http-cache";
@@ -28,8 +28,8 @@ import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { createPluginWebMessages } from "@/conversations/plugin-messages";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import { createPluginWebMessages } from "@/threads/plugin-messages";
 import { getRegistrations } from "./registry";
 
 export interface PluginRouteRegistration extends PluginRoute {
@@ -207,19 +207,19 @@ export function getPluginRoutes(options: {
         dispatchForIdentity: (dispatchOptions) =>
           options.dispatchForIdentity(pluginName, dispatchOptions),
       },
-      annotations: createPluginConversationAnnotations({
+      annotations: createPluginThreadAnnotations({
         db: () => options.app.sql.db(),
         plugin: pluginName,
       }),
       codeChanges: createPluginCodeChanges(options.app, pluginName),
-      conversationChanges: createPluginConversationChanges(options.app, {
+      threadChanges: createPluginThreadChanges(options.app, {
         plugin: pluginName,
         show: options.showInboxItem ?? (async () => {}),
       }),
       httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(options.app, pluginName),
       inboxItems: {
-        forConversation: (conversationId) =>
+        forThread: (conversationId) =>
           createPluginInboxItems(options.app, {
             conversationId,
             plugin: pluginName,
@@ -287,7 +287,7 @@ export function getPluginRoutes(options: {
 /** Collect authenticated product API route apps of plugins and core features. */
 export function getPluginApiRoutes(
   app: Parameters<typeof createPluginWebMessages>[0],
-  queue: () => ConversationWorkQueue,
+  queue: () => ThreadWorkQueue,
 ): PluginApiRouteRegistration[] {
   const routes: PluginApiRouteRegistration[] = [];
   const messages = createPluginWebMessages(app, queue);
@@ -300,8 +300,8 @@ export function getPluginApiRoutes(
     }
     const routeApp = hook({
       ...basePluginContext(app, plugin),
-      conversationEvents: createPluginConversationEventReader(app, plugin),
-      eventStats: createPluginConversationEventStats(app, plugin),
+      threadEvents: createPluginThreadEventReader(app, plugin),
+      eventStats: createPluginThreadEventStats(app, plugin),
       messages,
       users: { resolve: (email) => resolveViewerUser(app, email) },
     });
@@ -329,9 +329,9 @@ export function getPluginApiRoutes(
 }
 
 /** Return only absolute HTTP(S) URLs that Slack can render as footer links. */
-function trustedSlackConversationUrl(
+function trustedSlackFooterUrl(
   pluginName: string,
-  link: SlackConversationLink | undefined,
+  link: SlackFooterLink | undefined,
 ): string | undefined {
   const url = typeof link?.url === "string" ? link.url.trim() : "";
   if (!url) {
@@ -343,35 +343,35 @@ function trustedSlackConversationUrl(
     parsed = new URL(url);
   } catch (error) {
     throw new Error(
-      `Plugin "${pluginName}" slackConversationLink must return an absolute http(s) URL`,
+      `Plugin "${pluginName}" slackFooterLink must return an absolute http(s) URL`,
       { cause: error },
     );
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(
-      `Plugin "${pluginName}" slackConversationLink must return an absolute http(s) URL`,
+      `Plugin "${pluginName}" slackFooterLink must return an absolute http(s) URL`,
     );
   }
   return parsed.toString();
 }
 
-/** Resolve the first plugin conversation URL for finalized Slack footers. */
-export function getPluginSlackConversationLink(
+/** Resolve the first plugin footer URL for finalized Slack replies. */
+export function getPluginSlackFooterLink(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
-): SlackConversationLink | undefined {
+): SlackFooterLink | undefined {
   for (const plugin of app.plugins) {
     const pluginName = plugin.manifest.name;
-    const hook = plugin.hooks?.slackConversationLink;
+    const hook = plugin.hooks?.slackFooterLink;
     if (!hook) {
       continue;
     }
     const link = hook({
       ...basePluginContext(app, plugin),
-      conversationId,
+      threadId: conversationId,
     });
-    const url = trustedSlackConversationUrl(pluginName, link);
+    const url = trustedSlackFooterUrl(pluginName, link);
     if (url) {
       return { url };
     }

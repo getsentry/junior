@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { recordCodeChange } from "@/chat/code/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import {
   actionFromGuardian,
   guardianContext,
@@ -14,7 +14,7 @@ const testApp = useAppContext();
 const ROOT = "slack:C123:123.456";
 
 const ownPullRequest = {
-  conversationIds: [ROOT],
+  threadIds: [ROOT],
   number: 691,
   openedAt: new Date("2026-01-01T00:00:00Z"),
   providerId: "9001",
@@ -47,7 +47,7 @@ describe("Guardian call facts", () => {
       conversationIds: async () => conversationIds,
     });
     const changes = await ctx.codeChanges.list({
-      conversationIds: await ctx.conversationIds(),
+      threadIds: await ctx.threadIds(),
       repository: { name: "getsentry/junior", numbers: [number] },
     });
     return changes.length > 0;

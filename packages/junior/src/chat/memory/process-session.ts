@@ -6,7 +6,7 @@ import {
   type PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { isPersonSource } from "@/conversations/kind-behavior";
+import { isPersonSource } from "@/threads/kind-behavior";
 import {
   createMemoryStore,
   parseMemoryRow,
@@ -122,7 +122,7 @@ function isRunActorInstruction(entry: PluginRunTranscriptEntry): boolean {
 }
 
 /** A cited entry is valid public conversation evidence for shared knowledge. */
-function isConversationEvidence(entry: PluginRunTranscriptEntry): boolean {
+function isThreadEvidence(entry: PluginRunTranscriptEntry): boolean {
   if (entry.type === "toolResult") {
     return !entry.isError && Boolean(entry.text?.trim());
   }
@@ -196,7 +196,7 @@ function routeExtractedMemory(
     return cited.entries.every(isRunActorInstruction) ? "user" : "drop";
   }
   return cited.entries.every(
-    (entry) => isRunActorInstruction(entry) || isConversationEvidence(entry),
+    (entry) => isRunActorInstruction(entry) || isThreadEvidence(entry),
   )
     ? "conversation"
     : "drop";
@@ -324,7 +324,7 @@ export async function processMemorySession(
   }
 
   const runtimeContext = memoryRuntimeContextSchema.parse({
-    conversationId: run.conversationId,
+    conversationId: run.threadId,
     ...(run.locationId ? { locationId: run.locationId } : undefined),
     ...(run.actor ? { actor: run.actor } : undefined),
     source: run.source,

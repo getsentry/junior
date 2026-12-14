@@ -36,7 +36,7 @@ describe.each(ENGINES)(
         const conversationId = fixture.conversationId(THREAD_TS);
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
-          conversationId,
+          threadId: conversationId,
           actor: { platform: "slack", userName: "testuser" },
           source: { kind: "slack", threadTs: fixture.slackTs(THREAD_TS) },
           transcript: [

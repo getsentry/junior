@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
-import { failFirstConversationWrite } from "../../fixtures/conversation-write-fault";
+import { failFirstThreadWrite } from "../../fixtures/thread-write-fault";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
 
@@ -88,7 +88,7 @@ describe.each(ENGINES)(
         fixture.model.reply(REPLY);
         // The dispatch is saved, and its Conversation write fails before the
         // input is appended.
-        await failFirstConversationWrite(
+        await failFirstThreadWrite(
           testApp().sql,
           `new.conversation_id like 'agent-dispatch:%'`,
         );

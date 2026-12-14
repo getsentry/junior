@@ -8,7 +8,7 @@ import {
   type SlackEventEnvelope,
   type SlackInboundEvent,
 } from "./slack-payload";
-import { unfurlDashboardConversationLinks } from "./slack-conversation-unfurl";
+import { unfurlDashboardThreadLinks } from "./slack-thread-unfurl";
 import { handleSlackForm } from "./slack-form";
 import { ingestChannelMessage } from "./slack-channel-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
@@ -16,11 +16,11 @@ import {
   buildSlackInput,
   normalizeMessageSlackThreadId,
   persistSlackMessage,
-  resolveSlackConversationId,
+  resolveThreadIdForSlackThread,
   type PersistApp,
 } from "./slack-message-input";
-import { resumeConversationDelivery } from "@/conversations/delivery-pause";
-import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
+import { resumeThreadDelivery } from "@/threads/delivery-pause";
+import { pushThreadInboxItemsNow } from "@/chat/notifications/inbox-item-push";
 import { handleSlackStop, slackStopButtonRequest } from "./slack-stop";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { shouldIgnoreMessageSubtype } from "./slack-message-subtypes";
@@ -30,10 +30,10 @@ import {
 } from "./slack-channel-created";
 import type { Message, StateAdapter } from "chat";
 import type { SlackTurnRuntime } from "@/chat/providers/slack/runtime";
-import type { ConversationStore } from "@/conversations/store";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadStore } from "@/threads/store";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { withLock } from "@/chat/state/locks";
-import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
+import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
 import {
   runWithSlackInstallation,
   verifySlackSignature,
@@ -99,8 +99,8 @@ export interface SlackWebhookServices {
   app: AppContext;
   getUserTokenStore?: () => UserTokenStore;
   getSlackAdapter: () => SlackAdapter;
-  queue: ConversationWorkQueue;
-  conversationStore?: ConversationStore;
+  queue: ThreadWorkQueue;
+  conversationStore?: ThreadStore;
   /** Join each public channel created after this is on. Defaults to off. */
   autoJoinNewChannels?: boolean;
   runtime: Pick<
@@ -213,8 +213,8 @@ async function routeParsedMessage(
     event: SlackInboundEvent;
     installation: SlackInstallationContext;
     message: Message;
-    conversationStore?: ConversationStore | undefined;
-    queue: ConversationWorkQueue;
+    conversationStore?: ThreadStore | undefined;
+    queue: ThreadWorkQueue;
     receivedAtMs: number;
     /** Run the task after the caller releases the thread's ingress lock. */
     runAfterUnlock: (task: () => Promise<void>) => void;
@@ -238,7 +238,7 @@ async function routeParsedMessage(
     !isDirectMessage &&
     !isMention &&
     (await args.state.isSubscribed(canonicalSlackThreadId));
-  const route: SlackConversationRoute | undefined =
+  const route: SlackMessageRoute | undefined =
     isDirectMessage || isMention
       ? "mention"
       : isSubscribed
@@ -283,7 +283,7 @@ async function routeParsedMessage(
     args.installation,
     args.allowedBotUserIds,
   );
-  const conversationId = await resolveSlackConversationId(app, {
+  const conversationId = await resolveThreadIdForSlackThread(app, {
     canonicalSlackThreadId,
     ...(route === "mention" && !stopDecision
       ? { claimAtMs: args.receivedAtMs }
@@ -323,9 +323,9 @@ async function routeParsedMessage(
   // A mention in the thread attaches a detached Conversation again.
   if (
     route === "mention" &&
-    (await resumeConversationDelivery(app, conversationId))
+    (await resumeThreadDelivery(app, conversationId))
   ) {
-    await pushConversationInboxItemsNow(app, conversationId);
+    await pushThreadInboxItemsNow(app, conversationId);
   }
 
   // Keep non-mention thread messages as Conversation history without waking a
@@ -486,7 +486,7 @@ async function handleSlackEvent(args: {
         }
 
         if (event.type === "link_shared") {
-          await unfurlDashboardConversationLinks(args.services.app, {
+          await unfurlDashboardThreadLinks(args.services.app, {
             event,
             channelScope,
             state,
@@ -514,7 +514,7 @@ async function handleSlackEvent(args: {
             `slack:ingress:slack:${channelId}:${threadTs}`,
             async () => {
               const canonicalSlackThreadId = `slack:${channelId}:${threadTs}`;
-              const conversationId = await resolveSlackConversationId(
+              const conversationId = await resolveThreadIdForSlackThread(
                 args.services.app,
                 {
                   canonicalSlackThreadId,

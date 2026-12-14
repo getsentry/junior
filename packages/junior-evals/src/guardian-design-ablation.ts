@@ -10,7 +10,7 @@ import {
   type GuardianBatch,
 } from "@/chat/guardian/gate";
 import type { Message, ReviewRequest } from "@/chat/guardian/guardian";
-import { instructionAuthor } from "@/conversations/kind-behavior";
+import { instructionAuthor } from "@/threads/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import { guardianArm } from "./guardian-design-arms";
 import type {

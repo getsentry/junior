@@ -18,7 +18,7 @@ import {
 import { hasAssigneeRoles } from "@/inbox/plugin-dismiss";
 import { readRelatedReviewWork, type RelatedReviewWork } from "@/inbox/related";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
-import { ownerConversationId, type InboxItem } from "@/inbox/store";
+import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readViewerInboxSnoozes,
@@ -28,7 +28,7 @@ import {
 } from "@/inbox/snoozes/store";
 import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
 import { readLinkObjectType } from "@/api/objects/resolve";
-import type { ActorIdentity } from "@/conversations/schema/conversation";
+import type { ActorIdentity } from "@/threads/schema/thread";
 import type {
   InboxSnoozeWake,
   InboxViewerSnooze,
@@ -167,7 +167,7 @@ function inboxItemPayload(
   views: ReadonlyMap<string, InboxSubjectView>,
   hidden: ReadonlySet<string>,
 ): InboxItemPayload {
-  const owner = ownerConversationId(item);
+  const owner = ownerThreadId(item);
   // The viewer sees the item but not its Conversation, so the payload names
   // no Conversation, Turn, or tree.
   const conversationHidden = owner !== undefined && hidden.has(owner);
@@ -191,7 +191,7 @@ function inboxItemPayload(
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
       !hasAssigneeRoles(app, item),
-    conversationIds: conversationHidden ? [] : item.conversationIds,
+    threadIds: conversationHidden ? [] : item.conversationIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
@@ -202,7 +202,7 @@ function inboxItemPayload(
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
     ...(conversationId
-      ? { rootConversationId: root?.rootConversationId ?? conversationId }
+      ? { rootThreadId: root?.rootConversationId ?? conversationId }
       : undefined),
     ...(item.answer ? { answer: item.answer } : undefined),
     ...(item.answeredBy ? { answeredBy: item.answeredBy } : undefined),
@@ -217,8 +217,7 @@ function inboxItemPayload(
     ...(item.closedAt ? { closedAt: item.closedAt.toISOString() } : undefined),
     ...(item.closedBy ? { closedBy: item.closedBy } : undefined),
     ...(mentions.length > 0 ? { mentions: [...mentions] } : undefined),
-    ...(related &&
-    (related.items.length > 0 || related.conversationIds.length > 0)
+    ...(related && (related.items.length > 0 || related.threadIds.length > 0)
       ? { related }
       : undefined),
     // A notice's request holds only related links. Its card shows them.

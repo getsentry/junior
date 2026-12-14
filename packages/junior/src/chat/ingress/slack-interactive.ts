@@ -12,7 +12,7 @@ import {
   parseSlackInboxItemClick,
   SLACK_INBOX_ITEM_VIEW_ID,
 } from "@/chat/slack/inbox-item-card";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   handleSlackInboxItemClick,
   handleSlackInboxItemSubmission,
@@ -20,7 +20,7 @@ import {
 import {
   handleSlackContinueHereClick,
   SLACK_CONTINUE_HERE_ACTION_ID,
-} from "./slack-conversation-unfurl";
+} from "./slack-thread-unfurl";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import type { SlackInteractivePayload } from "./slack-payload";
 
@@ -110,7 +110,7 @@ export async function handleSlackInteractivePayload(
       message: Message,
       facts?: SlackInteractionInputFacts,
     ) => Promise<void>;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state: StateAdapter;
     userTokenStore: UserTokenStore;
   },

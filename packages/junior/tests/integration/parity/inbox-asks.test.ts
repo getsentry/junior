@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { pauseConversationDelivery } from "@/conversations/delivery-pause";
+import { pauseThreadDelivery } from "@/threads/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { insertInboxItem } from "@/inbox/store";
@@ -440,7 +440,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
       await fixture.mention({ text: "Ask me later.", ts: "root" });
       await fixture.drain();
       const conversationId = fixture.conversationId("root");
-      await pauseConversationDelivery(testApp(), conversationId);
+      await pauseThreadDelivery(testApp(), conversationId);
 
       fixture.model.reply(ASK, NO_REPLY);
       await fixture.timerFires({ conversationId, intent: "Ask now." });

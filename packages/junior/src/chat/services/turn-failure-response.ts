@@ -1,4 +1,4 @@
-import type { ConversationTurnFailureReason } from "@/conversations/history";
+import type { ThreadTurnFailureReason } from "@/threads/history";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { formatSentryEventReference } from "@/chat/sentry-links";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
@@ -67,7 +67,7 @@ function getExecutionFailureReason(reply: {
 /** Return a fixed reason label for a failed model turn. */
 export function getTurnFailureReason(
   reply: AgentRunResult,
-): ConversationTurnFailureReason | undefined {
+): ThreadTurnFailureReason | undefined {
   if (reply.diagnostics.outcome === "success") {
     return undefined;
   }
@@ -184,7 +184,7 @@ export function buildProviderFailureResponse(
 /** Sanitized failure fallback plus its optional captured event ID. */
 export interface FinalizedTurnFailure {
   eventId?: string;
-  failureReason?: ConversationTurnFailureReason;
+  failureReason?: ThreadTurnFailureReason;
   reply: AgentRunResult;
 }
 
@@ -221,7 +221,7 @@ export function captureTurnFailure(
  */
 function runProviderError(
   reply: AgentRunResult,
-  failureReason: ConversationTurnFailureReason | undefined,
+  failureReason: ThreadTurnFailureReason | undefined,
 ): unknown {
   if (
     failureReason === "empty_output" &&

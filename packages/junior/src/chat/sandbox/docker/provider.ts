@@ -3,6 +3,7 @@ import { DockerApiError, dockerRequest } from "@/chat/sandbox/docker/api";
 import {
   createContainer,
   getContainer,
+  keepContainerRunningUntil,
   newSandboxName,
   removeContainer,
 } from "@/chat/sandbox/docker/container";
@@ -186,13 +187,8 @@ async function deleteWorkspaceSnapshotBuilders(
 
 // Docker sandboxes are for local development. They install only these tools,
 // so the snapshot stays small and builds fast. The agent installs other tools
-// when it needs them. `spal-release` adds the repository for `ripgrep`.
-const DOCKER_SNAPSHOT_PACKAGES = new Set([
-  "spal-release",
-  "ripgrep",
-  "gh",
-  "jq",
-]);
+// when it needs them.
+const DOCKER_SNAPSHOT_PACKAGES = new Set(["ripgrep", "gh", "jq"]);
 
 /**
  * Keep only the small Docker base from the declared runtime dependencies.
@@ -222,6 +218,8 @@ export function createDockerSandboxProvider(
     errors: dockerSandboxErrors,
     createSession: (input) => createSession(app, input),
     getSession: (input) => getSession(app, input),
+    keepRunningUntil: (input) =>
+      keepContainerRunningUntil(app, input.name, input.untilMs),
     createWorkspaceSnapshotBuilder: (input) =>
       createWorkspaceSnapshotBuilder(app, input),
     getWorkspaceSnapshotBuilder: (name, signal) =>

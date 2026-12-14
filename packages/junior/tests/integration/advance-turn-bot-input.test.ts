@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { http, HttpResponse } from "msw";
 import { createSlackActor } from "@/chat/actor";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
+import { readRootThread } from "@/chat/child-agents/root-thread";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
@@ -14,12 +14,12 @@ import {
   appendCoreInboundMessages,
 } from "@/turn-steps/ingress";
 import { setModelReplies } from "../fixtures/ai-emulator";
-import { createSlackAdapterFixture } from "../fixtures/conversation-work";
+import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTestMessage } from "../fixtures/slack-harness";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
-import { conversationsRepliesPage } from "../fixtures/slack/factories/api";
+import { threadsRepliesPage } from "../fixtures/slack/factories/api";
 import { mswServer } from "../msw/server";
 
 const testApp = useAppContext();
@@ -74,7 +74,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     // The thread holds only the bot's message.
     mswServer.use(
       http.post("https://slack.com/api/conversations.replies", () =>
-        HttpResponse.json(conversationsRepliesPage({ messages: [] })),
+        HttpResponse.json(threadsRepliesPage({ messages: [] })),
       ),
     );
     const bot = createSlackActor(teamId, "UBOT", null);
@@ -126,7 +126,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     expect(stored?.data).not.toHaveProperty("authorIdentityId");
     // The bot is the Turn's Actor, but its own request never authorizes.
     await expect(
-      readRootConversation(testApp(), {
+      readRootThread(testApp(), {
         actor: bot,
         conversationId: harness.conversationId,
       }),
@@ -146,7 +146,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     ]);
     mswServer.use(
       http.post("https://slack.com/api/conversations.replies", () =>
-        HttpResponse.json(conversationsRepliesPage({ messages: [] })),
+        HttpResponse.json(threadsRepliesPage({ messages: [] })),
       ),
     );
     const { threadTs } = harness.location;

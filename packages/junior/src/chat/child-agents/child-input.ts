@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/conversations/kind-behavior";
+import { isPersonInput } from "@/threads/kind-behavior";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import type { ConversationMessageMeta } from "@/chat/state/conversation";
+import type { ThreadMessageMeta } from "@/chat/state/thread";
 import type { InboundMessage } from "@/chat/task-execution/store";
-import { juniorAgentBindings, juniorConversations } from "@/db/schema";
+import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { hasParentMessageAuthor } from "./parent-message";
 import { readParentMessage, type ParentMessage } from "./parent-message-input";
 import {
@@ -16,7 +16,7 @@ import {
 } from "./result-event-type";
 import type { ChildAgentSender } from "./types";
 
-const parent = alias(juniorConversations, "parent");
+const parent = alias(juniorThreads, "parent");
 
 /**
  * One reply or message that a child agent sent to its parent. `senderId` is
@@ -84,10 +84,7 @@ export function isStopResult(message: {
  */
 export function isChildAgentEvent(
   meta:
-    | Pick<
-        ConversationMessageMeta,
-        "eventNamespace" | "eventType" | "eventWatchId"
-      >
+    | Pick<ThreadMessageMeta, "eventNamespace" | "eventType" | "eventWatchId">
     | undefined,
 ): boolean {
   return Boolean(
@@ -175,18 +172,18 @@ export async function readChildInputDropFacts(
     childIds.size > 0
       ? db
           .select({
-            conversationId: juniorConversations.conversationId,
+            conversationId: juniorThreads.conversationId,
             parentConversationId: parent.conversationId,
-            stoppedAt: juniorConversations.stoppedAt,
+            stoppedAt: juniorThreads.stoppedAt,
           })
-          .from(juniorConversations)
+          .from(juniorThreads)
           .innerJoin(
             parent,
-            eq(parent.conversationId, juniorConversations.parentConversationId),
+            eq(parent.conversationId, juniorThreads.parentConversationId),
           )
           .where(
             and(
-              inArray(juniorConversations.conversationId, [...childIds]),
+              inArray(juniorThreads.conversationId, [...childIds]),
               inArray(parent.conversationId, [...parentIds]),
             ),
           )
@@ -194,11 +191,11 @@ export async function readChildInputDropFacts(
     senderIds.size > 0
       ? db
           .select({
-            conversationId: juniorConversations.conversationId,
-            stoppedAt: juniorConversations.stoppedAt,
+            conversationId: juniorThreads.conversationId,
+            stoppedAt: juniorThreads.stoppedAt,
           })
-          .from(juniorConversations)
-          .where(inArray(juniorConversations.conversationId, [...senderIds]))
+          .from(juniorThreads)
+          .where(inArray(juniorThreads.conversationId, [...senderIds]))
       : [],
   ]);
   return {
@@ -255,7 +252,7 @@ export function isDroppedChildInput(
  * Read the sender of one child Conversation from its parent edge and its
  * binding. A Conversation without a parent has none.
  */
-export async function readChildConversationSender(
+export async function readChildThreadSender(
   app: Pick<AppContext, "sql">,
   childConversationId: string,
 ): Promise<ChildAgentSender | undefined> {
@@ -265,21 +262,18 @@ export async function readChildConversationSender(
       agentName: juniorAgentBindings.name,
       parentConversationId: parent.conversationId,
       grandparentConversationId: parent.parentConversationId,
-      title: juniorConversations.title,
+      title: juniorThreads.title,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
       parent,
-      eq(parent.conversationId, juniorConversations.parentConversationId),
+      eq(parent.conversationId, juniorThreads.parentConversationId),
     )
     .leftJoin(
       juniorAgentBindings,
-      eq(
-        juniorAgentBindings.childConversationId,
-        juniorConversations.conversationId,
-      ),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
     )
-    .where(eq(juniorConversations.conversationId, childConversationId));
+    .where(eq(juniorThreads.conversationId, childConversationId));
   return row
     ? {
         ...(row.agentName ? { agentName: row.agentName } : undefined),
@@ -302,7 +296,7 @@ export async function getChildAgentInputSender(
   message: InboundMessage,
   input: ChildAgentInput,
 ): Promise<ChildAgentSender | undefined> {
-  const sender = await readChildConversationSender(app, input.senderId);
+  const sender = await readChildThreadSender(app, input.senderId);
   return sender?.parentConversationId === message.conversationId
     ? sender
     : undefined;

@@ -63,9 +63,8 @@ describe("McpToolManager telemetry", () => {
         level: "warn",
         attributes: expect.objectContaining({
           "app.plugin.name": "demo",
-          "gen_ai.tool.name": "inspect",
-          "app.tool.missing_annotations":
-            "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
+          "app.tool.count": 1,
+          "app.tool.names": ["inspect"],
         }),
       }),
     );

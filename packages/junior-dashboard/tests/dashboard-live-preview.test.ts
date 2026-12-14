@@ -10,7 +10,6 @@ import {
   expect,
   it,
 } from "vitest";
-import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { createDashboardApp } from "../src/app";
 // The wrapper belongs to the example app, so no Junior package ships it.
 // It runs here, against the real dashboard app.
@@ -42,13 +41,14 @@ beforeAll(async () => {
       return;
     }
     if (request.url === "/api/moved") {
-      response.writeHead(302, { location: "/api/conversations" });
+      response.writeHead(302, { location: "/api/threads" });
       response.end();
       return;
     }
     response.writeHead(200, {
       "content-type": "application/json",
       "set-cookie": "live=1",
+      "x-junior-dashboard-build": "dashboard-live0000.js",
     });
     response.end(JSON.stringify({ url: request.url }));
   });
@@ -174,7 +174,7 @@ describe("dashboard live preview", () => {
     const app = dashboard(appContext);
 
     const api = await app.fetch(
-      new Request("http://preview/api/conversations?q=deploy", {
+      new Request("http://preview/api/threads?q=deploy", {
         headers: {
           cookie: `preview=1; junior_live_token=${TOKEN}`,
           "x-junior-detail-version": "v1",
@@ -186,9 +186,10 @@ describe("dashboard live preview", () => {
     );
     const html = await page.text();
 
-    expect(await api.json()).toEqual({ url: "/api/conversations?q=deploy" });
+    expect(await api.json()).toEqual({ url: "/api/threads?q=deploy" });
     expect(api.headers.get("set-cookie")).toBeNull();
-    expect(api.headers.get("x-junior-version")).toBe(JUNIOR_VERSION);
+    // The live build differs on purpose, so the page must not see it.
+    expect(api.headers.get("x-junior-dashboard-build")).toBeNull();
     expect(liveRequests[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
     // Forward only the token, not the cookie that holds it.
     expect(liveRequests[0]?.headers.cookie).toBeUndefined();
@@ -205,7 +206,7 @@ describe("dashboard live preview", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ url: "/api/conversations" });
+    expect(await response.json()).toEqual({ url: "/api/threads" });
     expect(liveRequests[1]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
   });
 
@@ -213,7 +214,7 @@ describe("dashboard live preview", () => {
     const app = dashboard(appContext);
 
     const response = await app.fetch(
-      new Request("http://preview/api/conversations", {
+      new Request("http://preview/api/threads", {
         body: "{}",
         headers: withToken(TOKEN),
         method: "POST",

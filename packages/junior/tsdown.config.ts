@@ -14,6 +14,7 @@ export default defineConfig({
     "cli/snapshot-create": "src/cli/snapshot-create.ts",
     api: "src/api.ts",
     "api/schema": "src/api/schema.ts",
+    "artifacts-proxy": "src/artifacts-proxy.ts",
     import: "src/import.ts",
     instrumentation: "src/instrumentation.ts",
     nitro: "src/nitro.ts",

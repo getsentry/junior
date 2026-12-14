@@ -31,7 +31,8 @@ export type WaitingInput = {
 /**
  * What the host's rules decide for one waiting input. `place` lets it take
  * a Turn now, after the inputs of a lower `rank`. `hold` keeps it waiting
- * and wakes the Conversation at `until`. `drop` ends it.
+ * and wakes the Conversation at `until`, which each placement must give
+ * again for the same hold: the wake's key is that time. `drop` ends it.
  */
 export type PlacementDecision =
   | { kind: "place"; rank: number }

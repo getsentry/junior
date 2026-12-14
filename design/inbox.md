@@ -1,8 +1,8 @@
 # Inbox
 
 The Inbox is where work waits for a person. An Inbox item points at one
-subject, such as a question that Junior asked in a Conversation, a
-Conversation message that a person must read, a To-do, a pull request, or
+subject, such as a question that Junior asked in a Thread, a
+Thread message that a person must read, a To-do, a pull request, or
 an Automation. The subject owns its content, its owner and its links. The
 item adds only who must act and whether it is open. Each subject kind has
 its own renderer. [Inbox stacks](./inbox-stacks.md) owns how the dashboard
@@ -18,7 +18,7 @@ groups and acts on its rows.
   that Junior owns are not items.
   Whether Junior starts new work for the requester, such as a Thread that
   implements an issue it filed, is the requester's decision, not an offer.
-- A notice is a Conversation message that a person must read or act on,
+- A notice is a Thread message that a person must read or act on,
   such as a reply or a blocked Automation. It says what to do and never
   asks. It can link to other objects, such as a pull request.
 - A task for a person is a To-do assigned to them. They see it with their
@@ -40,15 +40,15 @@ groups and acts on its rows.
   that wait on the viewer, one per ask. The type counts add up to All, and
   All is the Inbox count. A type with nothing waiting hides, but All always
   shows.
-- The Conversation filters use the state that the row shows: Needs you
+- The Thread filters use the state that the row shows: Needs you
   when an Inbox item in the tree waits on the viewer, then Working, then
   Watching. Done is the rest.
-- Pinned, a tab of the same control, shows only the rows of the viewer's pinned Conversations.
+- Pinned, a tab of the same control, shows only the rows of the viewer's pinned Threads.
   Pins have no section of their own: a pin stays in its place, with a pin
   marker.
 - The filters stay in the URL, so a reload or a link keeps them. They fit
   one row, also on a phone.
-- A question never blocks its Conversation. It shows as a card in the
+- A question never blocks its Thread. It shows as a card in the
   transcript where Junior asked it. Nothing docks over the message box, and
   nothing takes the focus. A typed message still answers it.
 - While a waiting card is not in full view, a "N questions waiting" pill
@@ -83,11 +83,11 @@ groups and acts on its rows.
 - An item with no assignee is up for grabs. Anyone who can see it can take
   it or answer it.
 - With no assignees named, the item goes to the person in the Turn, else
-  the Automation creator, else the Conversation's active Participants.
-- A Slack thread that its Conversation detached from gets no new item card.
+  the Automation creator, else the Thread's active Participants.
+- A Slack thread that its Thread detached from gets no new item card.
 - An Inbox item stores its subject, a `{ kind, id }` pair, its owner, and
   the fields that every item uses: assignees, status, and who closed it
-  and when. The owner is the Conversation, or the Automation of an alert,
+  and when. The owner is the Thread, or the Automation of an alert,
   that the subject names when the item is added. It never changes, also
   when the subject later names another owner, such as when a pull
   request's opener changes or the Annotation that named the owner goes.
@@ -99,28 +99,28 @@ groups and acts on its rows.
   is no dedupe key. A plugin kind starts with the plugin name. When the ask
   about the same object changes, such as from review to merge, the same
   item shows the new ask.
-- A question belongs to the Conversation where Junior asked it, and holds
+- A question belongs to the Thread where Junior asked it, and holds
   its title, body, form, and answer, with who answered it and when.
   Related links that older questions stored still show on the card, but
   they never decide the card or add related work to another item.
-- Only the Conversation or the plugin that added an item can change it,
+- Only the Thread or the plugin that added an item can change it,
   and only within the assignee rules.
 - A plugin's subject kind can define actions, such as Keep fixing on a
   merge conflict fix that did not land. Each shows as a button on the
   kind's open items. A click closes the item as done, the item records the
   action, and the plugin does the work. It starts no Turn.
 - An item is visible to whoever can see its subject's owner. An item from
-  a public Conversation is visible to the whole workspace. Everyone means
+  a public Thread is visible to the whole workspace. Everyone means
   the people who can see the item's owner.
 - A person whose role on a provider object puts them on its item sees the
-  item and the object, but not its owner Conversation unless they can see
+  item and the object, but not its owner Thread unless they can see
   it.
-- The owner of a plugin item is a Conversation that the plugin names. For
+- The owner of a plugin item is a Thread that the plugin names. For
   each of its subject kinds, the plugin maps a subject id to that
-  Conversation from its own records, and Junior reads the owner through
+  Thread from its own records, and Junior reads the owner through
   that map when the item is added, and the item stores it.
-- An Automation is a definition, and each of its runs is a Conversation. A
-  question that a run asks belongs to that run's Conversation, like any
+- An Automation is a definition, and each of its runs is a Thread. A
+  question that a run asks belongs to that run's Thread, like any
   question. A later run of the same Automation sees the open questions of
   its earlier runs, with their ids, and changes one by its id.
 - An Automation alert, such as a failed run, belongs to the Automation
@@ -133,10 +133,10 @@ groups and acts on its rows.
   the Automation recovers: it is active, its last run succeeded, and its
   trigger is available. A pause is no recovery.
 - A To-do for a person is an open action for that person alone, in the
-  stack of its Conversation. Its title and notes follow the To-do. Only the
-  assignee sees it, and only while they can see the Conversation's private
+  stack of its Thread. Its title and notes follow the To-do. Only the
+  assignee sees it, and only while they can see the Thread's private
   content. No other person and no agent sees or changes it. The
-  Conversation waits on the assignee alone; its shared status does not
+  Thread waits on the assignee alone; its shared status does not
   change.
 - Done or Dismiss closes a "To do for you" item: Done marks the To-do
   done, and Dismiss drops it. Neither starts a Turn: the agent sees the
@@ -150,11 +150,11 @@ groups and acts on its rows.
   Only the person whose snooze woke sees it. It goes when they open the
   item from the Inbox, act on it, or snooze it again. A Wake that they
   pick, and a trigger that resolves the item, show nothing.
-- A reply in a dashboard Conversation is a notice for its starter,
-  unless an open action in that Conversation already waits on them or a
+- A reply in a dashboard Thread is a notice for its starter,
+  unless an open action in that Thread already waits on them or a
   provider Event, such as a pull request review, started the Turn. The
   notice closes when the starter reads the reply or answers an item in
-  that Conversation. A Slack thread already tells people, so a Slack
+  that Thread. A Slack thread already tells people, so a Slack
   reply adds no notice.
 - Slack and the dashboard ask for the same things. The dashboard can show
   more detail, but not more asks.
@@ -167,25 +167,25 @@ groups and acts on its rows.
   to a User who is still away in Slack after a short wait, and an answer,
   a dismiss, or a reply in that time stops it.
 - Auto-archive never hides work that waits for a person. It skips a
-  Conversation while it or a child has an open action, an open To-do
+  Thread while it or a child has an open action, an open To-do
   for a person, or an answer that its starter has not read.
 
 ## Gaps
 
-- An agent in any public Conversation can change or close a public item
-  that an agent added. This breaks "only the Conversation or the plugin that
+- An agent in any public Thread can change or close a public item
+  that an agent added. This breaks "only the Thread or the plugin that
   added an item can change it".
 - An alert for a blocked Automation, or for a trigger that is not
   available, is an action that asks no question, not a notice. It counts
   as needing the creator. This breaks "a notice tells a person about
   something that they must fix" and "there is one way to ask a person".
-- The "Needs you" list of Conversations also shows actions for Everyone
+- The "Needs you" list of Threads also shows actions for Everyone
   and actions with no assignees. This breaks "'Needs you' means one thing".
 - A "To do for you" item has no Slack card. In Slack, the person learns of
   the To-do only from the reply. This breaks "its assignees see it in the
   Inbox and in its linked Slack threads".
 - Junior adds a "To do for you" item only when its To-do changes. A person
-  who can see the Conversation only after that gets no item until the
+  who can see the Thread only after that gets no item until the
   To-do changes again. This breaks "a task for a person is a To-do
   assigned to them. They see it with their other asks".
 - A typed message leaves a question for Everyone, or a question with no
@@ -195,9 +195,9 @@ groups and acts on its rows.
   card for it. For a blocked Automation, Slack gets a DM with no card. For a
   failed run or a trigger that is not available, Slack gets nothing. This
   breaks "Slack and the dashboard ask for the same things".
-- When automatic updates stop at the limit of automated Turns in a row, the
-  notice that asks the person to send a message is a plain Slack reply,
-  with no Inbox item. A dashboard Conversation gets nothing. This breaks
+- When automatic updates stop at the limit of automated Turns, the notice
+  that asks the person to send a message is a plain Slack reply, with no
+  Inbox item. A dashboard Thread gets nothing. This breaks
   "there is one way to ask a person" and "Slack and the dashboard ask for
   the same things".
 - An Automation alert is an action for its creator, but it sends no push.

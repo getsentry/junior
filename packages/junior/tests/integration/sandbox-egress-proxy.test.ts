@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -429,6 +429,28 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.text()).resolves.toBe("ok");
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives credentials only to the hosts that a sandbox names", async () => {
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      modules.app,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const policy = buildVercelNetworkPolicy(modules.app, {
+      credentialHosts: [PROVIDER_HOST],
+      credentialToken,
+    });
+    expect(forwardUrlFor(policy, PROVIDER_HOST)).toBe(
+      `${BASE_URL}/api/internal/sandbox-egress/${credentialToken}`,
+    );
+    // The provider's other domain gets no credentials.
+    expect(() => forwardUrlFor(policy, `git.${PROVIDER_HOST}`)).toThrow(
+      `Missing forwardURL for git.${PROVIDER_HOST}`,
+    );
   });
 
   it("fails a stalled upstream at its deadline instead of waiting on it", async () => {

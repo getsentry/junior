@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type {
-  ConversationAnnotationInput,
-  ConversationChangeBatch,
+  ThreadAnnotationInput,
+  ThreadChangeBatch,
   EventInput,
   EventPublisher,
   GuardianContext,
@@ -102,7 +102,7 @@ export function guardianContext(
         return options.own ? [{} as never] : [];
       },
     },
-    async conversationIds() {
+    async threadIds() {
       return ["conversation-1"];
     },
   };
@@ -170,12 +170,12 @@ export function createPluginHarness(
 ) {
   const recorded = {
     annotations: [] as Array<{
-      annotation: ConversationAnnotationInput;
+      annotation: ThreadAnnotationInput;
       conversationId: string;
     }>,
     /** Batches of annotation and Inbox item changes, in order. */
-    batches: [] as ConversationChangeBatch[],
-    /** Objects that a heartbeat said changed, so open pages read them again. */
+    batches: [] as ThreadChangeBatch[],
+    /** Objects that a heartbeat or task changed, so pages read them again. */
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
@@ -196,15 +196,16 @@ export function createPluginHarness(
     }>,
   };
   /**
-   * Whether any Watch gets comments, conflicts, and conflict fixes on 946,
-   * and whether the Conversation that asked for 946 has its own conflict
-   * Watch.
+   * Whether any Watch gets comments, conflicts, and conflict fixes on the
+   * watched pull requests, and whether the Conversation that asked for 946
+   * has its own conflict Watch.
    */
   const watches = {
     comments: true,
     conflicts: true,
     fixes: false,
     ownConflicts: true,
+    pullRequests: ["getsentry/junior#946"],
   };
   /** Inbox and publish calls that fail before one succeeds. */
   const failures = { publish: 0, upsert: 0 };
@@ -237,7 +238,7 @@ export function createPluginHarness(
     async hasMatch(candidates) {
       return candidates.some(
         (event) =>
-          event.identifier === "getsentry/junior#946" &&
+          watches.pullRequests.includes(event.identifier) &&
           (event.eventType === "pull_request.merge_conflict"
             ? watches.conflicts
             : event.eventType === "pull_request.merge_conflict.resolved"
@@ -254,7 +255,7 @@ export function createPluginHarness(
     },
   };
   const inboxItems: HeartbeatHookContext["inboxItems"] = {
-    forConversation(conversationId) {
+    forThread(conversationId) {
       return {
         async history(subject) {
           return (items.get(subjectKey(subject)) ?? []).map(
@@ -319,7 +320,7 @@ export function createPluginHarness(
       async nameObject() {},
       async objectsMoved() {},
       async objectChanged() {},
-      forConversation() {
+      forThread() {
         return {
           async upsert() {},
           async remove() {},
@@ -335,7 +336,7 @@ export function createPluginHarness(
       cache,
       codeChanges,
       httpCache: passThroughHttpCache,
-      conversationChanges: conversationChangesThrough({
+      threadChanges: conversationChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),
@@ -370,7 +371,7 @@ export function createPluginHarness(
       async objectChanged(subject) {
         recorded.changedObjects.push(subject);
       },
-      forConversation(conversationId) {
+      forThread(conversationId) {
         return {
           async upsert(annotation) {
             recorded.annotations.push({ annotation, conversationId });
@@ -387,7 +388,7 @@ export function createPluginHarness(
       annotations,
       cache,
       codeChanges,
-      conversationChanges: conversationChangesThrough({
+      threadChanges: conversationChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),
@@ -422,15 +423,17 @@ export function createPluginHarness(
       if (!task?.payload) throw new Error(`No started task ${started.name}`);
       await task.run({
         annotations: {
-          forConversation: unused,
+          forThread: unused,
           listObjects: async () => [],
           nameObject: unused,
-          objectChanged: unused,
+          async objectChanged(subject) {
+            recorded.changedObjects.push(subject);
+          },
           objectsMoved: async () => {},
         },
         cache,
         codeChanges,
-        conversationChanges: { apply: unused },
+        threadChanges: { apply: unused },
         db: fixture.db(),
         events,
         inboxItems,
@@ -460,7 +463,7 @@ export function createPluginHarness(
    */
   async function act(input: {
     action: string;
-    conversationId: string;
+    threadId: string;
     itemId: string;
     nowMs: number;
     subject: { id: string; kind: string };
@@ -487,7 +490,7 @@ export function createPluginHarness(
         // Only the Conversation's own Watch counts, not `hasMatch`.
         async watching({ eventType, identifier }) {
           return (
-            input.conversationId === "slack:C1:1.0" &&
+            input.threadId === "slack:C1:1.0" &&
             identifier === "getsentry/junior#946" &&
             eventType === "pull_request.merge_conflict" &&
             watches.ownConflicts

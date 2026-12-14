@@ -3,7 +3,7 @@
 // person's Conversation, and a steer of a queued message.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { steerConversationPendingMessagesResponseSchema } from "@/api/schema";
+import { steerThreadPendingMessagesResponseSchema } from "@/api/schema";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -18,13 +18,13 @@ import {
 } from "../../fixtures/mcp-http";
 
 const accepted = z.object({
-  conversationId: z.string(),
+  threadId: z.string(),
   cursor: z.string(),
   messageId: z.string(),
 });
 
 /** A Conversation that an MCP client started, whose first Turn waits. */
-async function runningConversation(engine: Engine) {
+async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({
     allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     dashboardUrl: MCP_TEST_ORIGIN,
@@ -36,7 +36,7 @@ async function runningConversation(engine: Engine) {
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE", "NEXT-DONE");
-  const created = await call("createConversation", {
+  const created = await call("createThread", {
     idempotencyKey: "first",
     message: "MCP-FIRST",
   });
@@ -44,7 +44,7 @@ async function runningConversation(engine: Engine) {
   return {
     call,
     created,
-    conversationId: accepted.parse(created.structuredContent).conversationId,
+    threadId: accepted.parse(created.structuredContent).threadId,
     fixture,
     release: step.release,
   };
@@ -63,15 +63,15 @@ function promptsWith(
 describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
   describe("intake:mcp-create-conversation", () => {
     it("starts a Conversation with the message and dedupes a retry", async () => {
-      const { call, created, conversationId, fixture, release } =
-        await runningConversation(engine);
-      const retried = await call("createConversation", {
+      const { call, created, threadId, fixture, release } =
+        await runningThread(engine);
+      const retried = await call("createThread", {
         idempotencyKey: "first",
         message: "MCP-FIRST",
       });
       release();
       await fixture.drain();
-      const read = await call("getConversation", { conversationId });
+      const read = await call("getThread", { threadId });
 
       const pendingMessages = [
         {
@@ -83,7 +83,7 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
         },
       ];
       expect(created.structuredContent).toEqual({
-        conversationId,
+        threadId,
         cursor: expect.any(String),
         messageId: expect.any(String),
         pendingMessages,
@@ -98,7 +98,7 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
       });
       expect(promptsWith(fixture, "MCP-FIRST")).toEqual([true, true]);
       expect(read.structuredContent).toMatchObject({
-        conversation: { status: "done", surface: "api", turnActive: false },
+        thread: { status: "done", surface: "api", turnActive: false },
         lastReply: { role: "assistant", text: "FIRST-DONE" },
         pendingMessages: [],
       });
@@ -107,11 +107,10 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
 
   describe("intake:mcp-send-message", () => {
     it("reports another person's Conversation as not found", async () => {
-      const { conversationId, fixture, release } =
-        await runningConversation(engine);
+      const { threadId, fixture, release } = await runningThread(engine);
       const other = await fixture.mcpClient(OTHER_WEB_VIEWER_EMAIL);
       const sent = await other("sendMessage", {
-        conversationId,
+        threadId,
         message: "MCP-STRANGER",
       });
       release();
@@ -119,17 +118,17 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
 
       expect(sent).toMatchObject({
         isError: true,
-        content: [{ type: "text", text: "Conversation not found." }],
+        content: [{ type: "text", text: "Thread not found." }],
       });
       expect(promptsWith(fixture, "MCP-STRANGER")).toEqual([false, false]);
     });
 
     describe("turn-lifecycle:mcp-send-defer-default", () => {
       it("waits for the running Turn by default", async () => {
-        const { call, conversationId, fixture, release } =
-          await runningConversation(engine);
+        const { call, threadId, fixture, release } =
+          await runningThread(engine);
         const sent = await call("sendMessage", {
-          conversationId,
+          threadId,
           message: "MCP-DEFER",
         });
         release();
@@ -144,10 +143,10 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
       });
 
       it("joins the running Turn at its next step with delivery interrupt", async () => {
-        const { call, conversationId, fixture, release } =
-          await runningConversation(engine);
+        const { call, threadId, fixture, release } =
+          await runningThread(engine);
         const sent = await call("sendMessage", {
-          conversationId,
+          threadId,
           delivery: "interrupt",
           message: "MCP-JOIN",
         });
@@ -164,19 +163,18 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
 
   describe("turn-lifecycle:steer-queued", () => {
     it("lets only the author steer a queued message into the running Turn", async () => {
-      const { call, conversationId, fixture, release } =
-        await runningConversation(engine);
+      const { call, threadId, fixture, release } = await runningThread(engine);
       const { messageId } = accepted.parse(
         (
           await call("sendMessage", {
-            conversationId,
+            threadId,
             message: "MCP-STEERED",
           })
         ).structuredContent,
       );
       const steer = (viewerEmail: string) =>
         fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages/steer`,
+          `/api/threads/${encodeURIComponent(threadId)}/queued-messages/steer`,
           {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -186,7 +184,7 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
         );
 
       await expect(steer(OTHER_WEB_VIEWER_EMAIL)).rejects.toThrow(/403/);
-      const steered = steerConversationPendingMessagesResponseSchema.parse(
+      const steered = steerThreadPendingMessagesResponseSchema.parse(
         await (await steer(MCP_TEST_VIEWER)).json(),
       );
       release();

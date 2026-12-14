@@ -3,11 +3,8 @@ import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
-import {
-  commitMessages,
-  loadConversationProjection,
-} from "@/conversations/projection";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { commitMessages, loadThreadProjection } from "@/threads/projection";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
@@ -99,7 +96,7 @@ async function endIdleTurn(conversationId: string) {
   }
   onTestFinished(() => app.state.delete(GAPS_KEY));
   // Main commits the History that it read, plus its new messages.
-  const { messages } = await loadConversationProjection(app, {
+  const { messages } = await loadThreadProjection(app, {
     conversationId,
   });
   const committed = await commitMessages(app, {
@@ -131,7 +128,7 @@ async function endIdleTurn(conversationId: string) {
       }).idleNeedsPendingWork,
       engine: "core",
     },
-    { platform: "local", mode: "conversation" },
+    { platform: "local" },
   );
   const context = {
     systemPrompt: "Answer the person.",
@@ -178,7 +175,7 @@ async function runWarmup(conversationId: string) {
   return { before, after, requests };
 }
 
-// Backends that wait on the advisory lock `withConversationEventLock` takes,
+// Backends that wait on the advisory lock `withThreadEventLock` takes,
 // `pg_advisory_xact_lock(hashtext(name))`: one bigint key, low 32 bits in
 // `objid`.
 async function lockWaiters(lockName: string): Promise<number> {
@@ -209,7 +206,7 @@ async function waitForLockWaiter(lockName: string, settled: () => boolean) {
 
 const historyText = async (conversationId: string) =>
   JSON.stringify(
-    (await loadConversationProjection(testApp(), { conversationId })).messages,
+    (await loadThreadProjection(testApp(), { conversationId })).messages,
   );
 
 // Main's idle check sees only main's Runs. A swap under a core Turn would

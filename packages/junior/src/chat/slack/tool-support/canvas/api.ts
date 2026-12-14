@@ -4,8 +4,8 @@ import {
   downloadPrivateSlackFile,
   getFilePermalink,
   getSlackClient,
-  isConversationScopedChannel,
-  normalizeSlackConversationId,
+  isThreadScopedChannel,
+  normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
 import { extractCanvasId } from "@/chat/slack/canvas-references";
@@ -46,7 +46,7 @@ export async function createCanvas(
   input: CanvasCreateInput,
 ): Promise<{ canvasId: string; permalink?: string | undefined }> {
   const client = getSlackClient(app);
-  const normalizedChannelId = normalizeSlackConversationId(input.channelId);
+  const normalizedChannelId = normalizeSlackChannelId(input.channelId);
   const channelPrefix = normalizedChannelId?.slice(0, 1) ?? "none";
   const normalizedContent = normalizeCanvasMarkdown(input.markdown);
 
@@ -88,7 +88,7 @@ export async function createCanvas(
   // explicit access is granted. Best-effort grant write access to the active
   // conversation (C/G/D) so the humans in the channel or DM can actually see
   // and edit the canvas the bot just produced.
-  if (normalizedChannelId && isConversationScopedChannel(normalizedChannelId)) {
+  if (normalizedChannelId && isThreadScopedChannel(normalizedChannelId)) {
     await grantChannelCanvasAccess(app, result.canvas_id, normalizedChannelId);
   }
 

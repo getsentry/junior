@@ -102,7 +102,7 @@ export function getAgentContextInputLimitTokens(
 }
 
 /** Resolve the visible conversation compaction threshold for the auxiliary model. */
-export function getConversationContextCompactionTriggerTokens(
+export function getThreadContextCompactionTriggerTokens(
   bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId">,
 ): number {
   return calculateContextCompactionTriggerTokens(

@@ -5,11 +5,8 @@ import type { PaneNewAction } from "../../components/layout/PaneNav";
 import {
   restoreStoredDraftText,
   takeStoredDraftText,
-} from "../../conversations/ConversationComposer";
-import {
-  FOCUS_REPLY_STATE,
-  COMPOSER_PATH,
-} from "../../conversations/conversationRoutes";
+} from "../../threads/ThreadComposer";
+import { FOCUS_REPLY_STATE, COMPOSER_PATH } from "../../threads/threadRoutes";
 import { automationPath } from "../../format";
 
 const NEW_AUTOMATION_PROMPT = "Set up an automation that ";

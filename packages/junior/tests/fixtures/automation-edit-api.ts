@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { automationEditSchema } from "@/automations/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createEventAutomation } from "@/automations/events/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";

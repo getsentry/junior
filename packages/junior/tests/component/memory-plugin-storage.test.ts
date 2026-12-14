@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -8,13 +8,13 @@ import { defineJuniorPlugins } from "@/plugins";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { readConversationAuxiliaryCostsFromSql } from "@/conversations/auxiliary-costs";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { readThreadAuxiliaryCostsFromSql } from "@/threads/auxiliary-costs";
+import { migrateSchema } from "@/threads/sql/migrations";
 import {
-  createConversationId,
-  recordWebConversationActivity,
+  createThreadId,
+  recordWebThreadActivity,
   webActorFromUser,
-} from "@/conversations/web-input";
+} from "@/threads/web-input";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
@@ -68,7 +68,7 @@ async function migrateGithubSchema(
   ]);
 }
 
-async function recordPrivateConversation(args: {
+async function recordPrivateThread(args: {
   channelId: string;
   conversationId: string;
   email: string;
@@ -142,7 +142,9 @@ function memoryToolsFor(args: {
   });
 }
 
-describe("packaged plugin migrations", () => {
+// Each test migrates an empty database through every core migration. That
+// takes about 2 s on a CI runner and more than 5 s when the runner is busy.
+describe("packaged plugin migrations", { timeout: 15_000 }, () => {
   it("adopts exact legacy migration hashes without replaying them", async () => {
     const fixture = await createEmptyJuniorSqlFixture();
     const migrations = readMigrationFiles({
@@ -266,7 +268,7 @@ WHERE table_name = 'junior_github_pull_requests'
     } finally {
       await fixture.close();
     }
-  }, 15_000);
+  });
 
   it("reports core and nonempty plugin migration journals", async () => {
     // Upgrade opens its own connection to `DATABASE_URL`.
@@ -343,7 +345,7 @@ WHERE setdatabase = 0
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
       await fixture.close();
     }
-  }, 15_000);
+  });
 });
 
 describe("memory host wiring", () => {
@@ -351,7 +353,7 @@ describe("memory host wiring", () => {
     const sql = testApp().sql;
     const db = sql.db() as MemoryDb;
     const viewerConversationId = "slack:D123:1718800001.000000";
-    const viewer = await recordPrivateConversation({
+    const viewer = await recordPrivateThread({
       channelId: "D123",
       conversationId: viewerConversationId,
       email: "memory-viewer@example.com",
@@ -416,11 +418,11 @@ describe("memory host wiring", () => {
       email: "memory-viewer@example.com",
       id: viewer.user.id,
     });
-    const webConversationId = createConversationId({
+    const webConversationId = createThreadId({
       actorEmail: "memory-viewer@example.com",
       idempotencyKey: "web-memory",
     });
-    await recordWebConversationActivity(testApp(), {
+    await recordWebThreadActivity(testApp(), {
       actor: webActor,
       conversationId: webConversationId,
       conversationStore: testApp().stores.conversations,
@@ -477,7 +479,7 @@ describe("memory host wiring", () => {
 
       visibility: "public",
     });
-    const userContext = await recordPrivateConversation({
+    const userContext = await recordPrivateThread({
       channelId: "C123",
       conversationId,
       email: "tool-viewer@example.com",
@@ -554,7 +556,7 @@ describe("memory host wiring", () => {
     });
     // Junior records the query embedding cost. Memory does not report it.
     await expect(
-      readConversationAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
+      readThreadAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
         conversationId,
       ]),
     ).resolves.toEqual(

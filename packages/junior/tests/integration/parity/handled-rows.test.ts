@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
 
 // Each visible Message row and `message_handled` row, by role or Message.
-function messageRows(events: ConversationEvent[]): string[] {
+function messageRows(events: ThreadEvent[]): string[] {
   const user = events.find(
     (event) => event.type === "message" && event.payload["role"] === "user",
   )?.payload["messageId"];

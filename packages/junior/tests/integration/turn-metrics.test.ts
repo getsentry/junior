@@ -1,14 +1,10 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConversationRunMetrics } from "@/conversations/metrics";
+import { readThreadRunMetrics } from "@/threads/metrics";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { stopTurns } from "@/core/turn/schedule";
 import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
-import {
-  juniorConversationMetrics,
-  juniorTurnInbox,
-  juniorTurns,
-} from "@/db/schema";
+import { juniorThreadMetrics, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   replyCutOff,
   setModelReplies,
@@ -46,7 +42,7 @@ function reply(text: string) {
 }
 
 function runMetrics(turnId: string) {
-  return readConversationRunMetrics(harness.engineCtx.executor, {
+  return readThreadRunMetrics(harness.engineCtx.executor, {
     conversationId: harness.conversationId,
     runId: turnId,
   });
@@ -57,9 +53,9 @@ function metricRows() {
   return harness.engineCtx.executor
     .db()
     .select()
-    .from(juniorConversationMetrics)
-    .where(eq(juniorConversationMetrics.conversationId, harness.conversationId))
-    .orderBy(juniorConversationMetrics.metric);
+    .from(juniorThreadMetrics)
+    .where(eq(juniorThreadMetrics.conversationId, harness.conversationId))
+    .orderBy(juniorThreadMetrics.metric);
 }
 
 async function actorOf(turnId: string) {

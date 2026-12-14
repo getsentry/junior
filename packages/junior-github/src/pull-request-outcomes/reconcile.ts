@@ -15,8 +15,8 @@ import type {
   EventPublisher,
   ObjectSubject,
   PluginCache,
-  PluginConversationChanges,
-  PluginConversationInboxItems,
+  PluginThreadChanges,
+  PluginThreadInboxItems,
   PluginCodeChanges,
   PluginLogger,
   PluginState,
@@ -95,7 +95,7 @@ interface ReconcileArgs {
   botEmail?: string | undefined;
   cache: PluginCache;
   codeChanges: PluginCodeChanges;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   db: GitHubDb;
   events: EventPublisher;
   /** Read the commits of one pull request, for the people of a merge. */
@@ -112,7 +112,7 @@ interface ReconcileArgs {
   }): Promise<unknown>;
   log: Pick<PluginLogger, "error" | "warn">;
   nowMs: number;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /** Marks the Conversations that annotate a changed object as changed. */
   objectChanged(subject: ObjectSubject): Promise<void>;
   state: PluginState;
@@ -250,7 +250,7 @@ async function reconcilePullRequest(
   await closeCachedPullRequest(args, nameWithOwner, pullRequest);
   await applyGitHubPullRequestOutcome({
     codeChanges: args.codeChanges,
-    conversationChanges: args.conversationChanges,
+    threadChanges: args.threadChanges,
     db: args.db,
     log: args.log,
     outcome,

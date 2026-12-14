@@ -9,7 +9,7 @@ const CHANGED = "Target the release/3.0 branch in every pull request.";
 
 const spaceSchema = z.object({
   id: z.string(),
-  rootConversationId: z.string(),
+  rootThreadId: z.string(),
 });
 
 describe.each(ENGINES)(
@@ -36,7 +36,7 @@ describe.each(ENGINES)(
             })
           ).json(),
         );
-        const conversationId = space.rootConversationId;
+        const conversationId = space.rootThreadId;
         const turn = async (text: string) => {
           await fixture.webMessage({ text, conversationId });
           await fixture.drain();

@@ -25,7 +25,6 @@
   ],
   "ignorePatterns": [
     "**/dist/**",
-    "**/coverage/**",
     "**/.vercel/**",
     "**/.output/**",
     "**/.nitro/**",
@@ -149,6 +148,7 @@
         "packages/junior/src/cli/**",
         "packages/junior/src/instrumentation.ts",
         "packages/junior/src/nitro.ts",
+        "packages/junior/src/artifacts-proxy.ts",
         "packages/junior/src/build/**",
         "packages/junior/src/env/files.ts"
       ],
@@ -246,6 +246,7 @@
     {
       "files": [
         "packages/junior/src/api/html.ts",
+        "packages/junior/src/artifacts/preview-page.ts",
         "packages/junior/src/api/acp/authorization-page.ts",
         "packages/junior/src/api/mcp/oauth/consent-page.ts",
         "packages/junior/src/api/mcp/oauth/page.ts",

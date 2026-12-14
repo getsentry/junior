@@ -4,11 +4,8 @@ import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
-import {
-  commitMessages,
-  loadConversationProjection,
-} from "@/conversations/projection";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { commitMessages, loadThreadProjection } from "@/threads/projection";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
@@ -208,7 +205,7 @@ async function runFirstWarmup(
 
 const historyText = async (conversationId: string) =>
   JSON.stringify(
-    (await loadConversationProjection(testApp(), { conversationId })).messages,
+    (await loadThreadProjection(testApp(), { conversationId })).messages,
   );
 
 describe("cache warming compaction on idle", () => {

@@ -43,7 +43,7 @@ export function CodeSummaryCards(props: {
         value={formatDuration(summary.medianMergeTimeMs) || "—"}
       />
       <StatCard
-        detail="Conversation cost for changes opened in the last 30 days"
+        detail="Thread cost for changes opened in the last 30 days"
         icon={Coins}
         label="Cost"
         value={formatCodeCost(summary.costUsd)}

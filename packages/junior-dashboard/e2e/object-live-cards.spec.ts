@@ -4,7 +4,7 @@ import { mockObjectLinks } from "./mock-reports";
 
 // The mock release Conversation saves Annotations for these pull requests,
 // and its last reply links to them.
-const CONVERSATION_ID = "slack:CQA456:1770021600.000600";
+const THREAD_ID = "slack:CQA456:1770021600.000600";
 const PULL_TITLE = "Pin the release train to payments 4.2";
 const PAGE_TITLE = "Sign in to GitHub";
 // The mock web page card that the signed-out page copies.
@@ -39,7 +39,7 @@ test("a live web page card does not replace a saved pull request card", async ({
     },
   );
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
   );
   // The live card of the web page comes in the same response.
   await expect(

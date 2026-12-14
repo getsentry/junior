@@ -11,7 +11,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { readUserAvatarUrls } from "@/chat/identities/avatar";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversationParticipants,
+  juniorThreadParticipants,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
@@ -135,7 +135,7 @@ function memberSql(
   target: UserSearchTarget,
   userId: AnyColumn,
 ): SQL<boolean> {
-  const participants = juniorConversationParticipants;
+  const participants = juniorThreadParticipants;
   return sql<boolean>`${exists(
     db
       .select({ userId: participants.userId })

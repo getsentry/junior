@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   contextProvenance,
   instructionProvenanceFor,
-} from "@/conversations/provenance";
+} from "@/threads/provenance";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
 import {
@@ -31,11 +31,7 @@ import { TurnFailedError } from "@/core/turn/failure";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
-import {
-  juniorConversationEvents,
-  juniorIdentities,
-  juniorTurns,
-} from "@/db/schema";
+import { juniorThreadEvents, juniorIdentities, juniorTurns } from "@/db/schema";
 import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -44,7 +40,7 @@ import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import { useAppContext } from "../fixtures/app-context";
 import { ACTOR } from "../fixtures/turn-harness";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MODEL,
   PLACE_EVERY_INPUT,
   sendCallReply,
@@ -113,7 +109,7 @@ function windowAt(
 
 /** Two earlier Turns: each ask, a short reply and then a long one. */
 async function commitEarlierTurns(
-  conversationId = CONVERSATION_ID,
+  conversationId = THREAD_ID,
 ): Promise<PiMessage[]> {
   const now = Date.now();
   const messages: PiMessage[] = [
@@ -173,9 +169,9 @@ async function compactionEvents() {
   return await engine.fixture.sql
     .db()
     .select()
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID))
-    .orderBy(desc(juniorConversationEvents.seq))
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.conversationId, THREAD_ID))
+    .orderBy(desc(juniorThreadEvents.seq))
     .then((rows) => rows.filter((row) => row.type === "compaction"));
 }
 
@@ -332,10 +328,10 @@ describe("core Turn compaction", () => {
     const earlier = await commitEarlierTurns();
     const history = await loadAgentHistory(
       { executor: engine.fixture.sql },
-      CONVERSATION_ID,
+      THREAD_ID,
       new Set(),
     );
-    await testApp().stores.events.append(CONVERSATION_ID, [
+    await testApp().stores.events.append(THREAD_ID, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -378,7 +374,7 @@ describe("core Turn compaction", () => {
       user(FIRST_ASK, Date.now()),
       { ...text(LONG_TEXT), timestamp: Date.now() } as PiMessage,
     ];
-    await testApp().stores.events.replaceHistory(CONVERSATION_ID, {
+    await testApp().stores.events.replaceHistory(THREAD_ID, {
       createdAtMs: Date.now(),
       data: {
         type: "compaction",
@@ -462,14 +458,14 @@ describe("core Turn compaction", () => {
     const earlier = await commitEarlierTurns(SOURCE_ID);
     const [last] = await testApp()
       .sql.db()
-      .select({ seq: juniorConversationEvents.seq })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.conversationId, SOURCE_ID))
-      .orderBy(desc(juniorConversationEvents.seq))
+      .select({ seq: juniorThreadEvents.seq })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.conversationId, SOURCE_ID))
+      .orderBy(desc(juniorThreadEvents.seq))
       .limit(1);
     await appendHistoryBase(
       engine.fixture.sql,
-      CONVERSATION_ID,
+      THREAD_ID,
       {
         sourceConversationId: SOURCE_ID,
         historyVersion: 0,
@@ -579,9 +575,9 @@ describe("core Turn background summary request", () => {
     const events = await engine.fixture.sql
       .db()
       .select()
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID))
-      .orderBy(asc(juniorConversationEvents.seq));
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.conversationId, THREAD_ID))
+      .orderBy(asc(juniorThreadEvents.seq));
     return events.filter(
       (event) =>
         event.type === "compaction_requested" ||
@@ -861,7 +857,7 @@ describe("core Turn background summary request", () => {
       client: {
         complete: async (request, signal) => {
           await appendInput(engine.engineCtx, {
-            conversationId: CONVERSATION_ID,
+            conversationId: THREAD_ID,
             actorIdentityId: OTHER,
             groupKey: turnGroupKey(OTHER, source),
             payload: { text: "Something else." },
@@ -872,11 +868,7 @@ describe("core Turn background summary request", () => {
             destinationKey: null,
             delivery: "interrupt",
           });
-          await placeInputs(
-            engine.engineCtx,
-            CONVERSATION_ID,
-            PLACE_EVERY_INPUT,
-          );
+          await placeInputs(engine.engineCtx, THREAD_ID, PLACE_EVERY_INPUT);
           return await superseding.client!.complete(request, signal);
         },
       },

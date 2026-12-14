@@ -5,8 +5,10 @@ import type { SpaceReport } from "./schema/space";
 
 /** Write one Space as the API reports it. */
 export function spaceReport(space: Space): SpaceReport {
+  const { rootConversationId, ...rest } = space;
   return {
-    ...space,
+    ...rest,
+    rootThreadId: rootConversationId,
     createdAt: space.createdAt.toISOString(),
     updatedAt: space.updatedAt.toISOString(),
     archivedAt: space.archivedAt?.toISOString() ?? null,

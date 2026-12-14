@@ -2,13 +2,13 @@ import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import { objectPresentation } from "@sentry/junior-plugin-api";
 import { objectToneClass } from "../components/ObjectIcon";
 import { cn } from "../styles";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { AskKindIcon } from "./askKind";
 import { inboxItemKind } from "./inboxModel";
 import { itemNeedsViewer } from "./inboxItemFormat";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 
-type Annotation = NonNullable<Conversation["sidebarAnnotations"]>[number];
+type Annotation = NonNullable<Thread["sidebarAnnotations"]>[number];
 
 const PLURALS: Record<string, string> = {
   Approval: "Approvals",

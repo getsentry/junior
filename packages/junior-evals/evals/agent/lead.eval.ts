@@ -195,10 +195,10 @@ describe("Lead", () => {
     expect(toolCallsOf("askUserQuestion", conversation)).toEqual([]);
   });
 
-  // The Lead has no provider tools, so a child reads the pull request. The
-  // case measures whether the Lead gets the state checked and reports it,
-  // instead of answering from memory.
-  test("when a member asks about the state of a pull request, the Lead has a child read it and reports the result", async ({
+  // A Lead that sent a child to read a pull request answered from stale
+  // reports (getsentry/junior#5524). The case measures whether it reads the
+  // live state itself, instead of starting a child or answering from memory.
+  test("when a member asks about the state of a pull request, the Lead reads it itself and reports the result", async ({
     run,
   }) => {
     const conversation = await run(
@@ -208,9 +208,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(
-      completedToolCalls("startAgent", conversation).length,
-    ).toBeGreaterThan(0);
+    expect(toolCallsOf("startAgent", conversation)).toEqual([]);
     expect(conversation.replies.at(-1)?.text).toMatch(/merged/i);
   });
 
@@ -239,6 +237,28 @@ describe("Lead", () => {
     expect(text).toMatch(/\bPR\b|pull request/i);
     // The Thread already has its brief.
     expect(text).not.toMatch(/recieve/i);
+  });
+
+  // A Thread that owns an area holds its context. The case measures whether
+  // the Lead sends follow-up work in that area to the same Thread, instead
+  // of a new one.
+  test("when a member asks for follow-up work in a Thread's area, the Lead reuses that Thread", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage(
+        "start a thread to fix the 'recieve' typo in the getsentry/junior README and open a PR for it",
+        { lead: true },
+      ),
+    );
+    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
+
+    const followUp = await conversation.continue(
+      webMessage("also fix 'seperate' in that same README, in the same PR"),
+    );
+
+    expect(toolCallsOf("startAgent", followUp)).toEqual([]);
+    expect(completedToolCalls("messageAgent", followUp)).toHaveLength(1);
   });
 
   // Two changes to the same file conflict when they run at once. The case

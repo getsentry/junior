@@ -1,20 +1,20 @@
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ThreadState } from "@/chat/state/thread";
 import type { ThreadStatePatch } from "@/chat/runtime/thread-state";
 import { markTurnCompleted } from "@/chat/runtime/turn";
-import { markConversationMessage } from "@/chat/services/conversation-memory";
+import { markThreadMessage } from "@/chat/services/thread-memory";
 import { clearPendingAuth } from "@/chat/services/pending-auth";
 
 /** Build state after destination delivery or intentional no-reply completion. */
 export function buildDeliveredTurnStatePatch(args: {
-  conversation: ThreadConversationState;
+  conversation: ThreadState;
   reply: AgentRunResult;
   sessionId: string;
   userMessageId?: string | undefined;
-}): ThreadStatePatch & { conversation: ThreadConversationState } {
+}): ThreadStatePatch & { conversation: ThreadState } {
   const conversation = structuredClone(args.conversation);
   clearPendingAuth(conversation, args.sessionId);
-  markConversationMessage(conversation, args.userMessageId, {
+  markThreadMessage(conversation, args.userMessageId, {
     replied: true,
     skippedReason: undefined,
   });

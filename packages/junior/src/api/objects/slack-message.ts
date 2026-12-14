@@ -15,10 +15,10 @@ import { logWarn } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   getChannelMessage,
-  getConversationInfo,
-  isConversationMember,
+  getThreadInfo,
+  isThreadMember,
   isPublicSlackChannel,
-  type SlackConversationInfo,
+  type SlackChannelInfo,
 } from "@/chat/slack/channel";
 import { SlackActionError } from "@/chat/slack/client";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
@@ -46,7 +46,7 @@ function isHiddenError(error: unknown): boolean {
   return error instanceof SlackActionError && HIDDEN_ERRORS.has(error.code);
 }
 
-function channelLabel(info: SlackConversationInfo): string {
+function channelLabel(info: SlackChannelInfo): string {
   if (info.isIm) return "Direct message";
   if (info.isMpim) return "Group message";
   return info.name ? `#${info.name}` : "Slack channel";
@@ -63,9 +63,9 @@ async function readMessageCard(
   },
 ): Promise<ObjectAnnotation | undefined> {
   const { channelId, messageTs, threadTs } = args.reference;
-  let info: SlackConversationInfo;
+  let info: SlackChannelInfo;
   try {
-    info = await getConversationInfo(app, channelId);
+    info = await getThreadInfo(app, channelId);
   } catch (error) {
     if (isHiddenError(error)) return undefined;
     throw error;
@@ -79,7 +79,7 @@ async function readMessageCard(
       false;
   if (
     !openToViewer &&
-    !(await isConversationMember(app, channelId, args.slackUserId))
+    !(await isThreadMember(app, channelId, args.slackUserId))
   ) {
     return undefined;
   }

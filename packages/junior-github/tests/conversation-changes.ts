@@ -1,7 +1,7 @@
 import type {
-  ConversationChangeBatch,
-  PluginConversationChanges,
-  PluginConversationInboxItems,
+  ThreadChangeBatch,
+  PluginThreadChanges,
+  PluginThreadInboxItems,
 } from "@sentry/junior-plugin-api";
 
 /**
@@ -12,18 +12,16 @@ import type {
  * checks no item closes.
  */
 export function conversationChangesThrough(stores: {
-  batches?: ConversationChangeBatch[];
-  inboxItems?: PluginConversationInboxItems;
-}): PluginConversationChanges {
+  batches?: ThreadChangeBatch[];
+  inboxItems?: PluginThreadInboxItems;
+}): PluginThreadChanges {
   return {
     async apply(batch) {
       stores.batches?.push(batch);
       const { inboxItems } = stores;
       if (!inboxItems) return;
       for (const entry of batch.inboxItems ?? []) {
-        await inboxItems
-          .forConversation(entry.conversationId)
-          .close(entry.close);
+        await inboxItems.forThread(entry.threadId).close(entry.close);
       }
     },
   };

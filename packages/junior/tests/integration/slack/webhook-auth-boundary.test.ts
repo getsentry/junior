@@ -1,17 +1,17 @@
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   slackEnvelope,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { SUITE_EXPERIMENTAL } from "../../fixtures/suite-experimental";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -63,7 +63,7 @@ describe("Slack webhook auth boundary", () => {
       const threadTs = "1712345.0001";
       const slackThreadId = `slack:${channel}:${threadTs}`;
       await state.subscribe(slackThreadId);
-      const queue = createConversationWorkQueueTestAdapter();
+      const queue = createThreadWorkQueueTestAdapter();
       const adapter = createSlackAdapterFixture();
       const envelope = slackEventsApiEnvelope({
         channel,
@@ -97,7 +97,7 @@ describe("Slack webhook auth boundary", () => {
       expect(rejected.status).toBe(200);
       expect(queue.queuedMessages()).toEqual([]);
       expect(
-        await getConversationWorkState({
+        await getThreadWorkState({
           conversationId: slackThreadId,
           state,
         }),
@@ -131,7 +131,7 @@ describe("Slack webhook auth boundary", () => {
     const state = createMemoryState();
     await state.connect();
     const adapter = createSlackAdapterFixture();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const threadTs = "1712345.0001";
     const slackThreadId = `slack:C123:${threadTs}`;
     await state.subscribe(slackThreadId);
@@ -174,7 +174,7 @@ describe("Slack webhook auth boundary", () => {
       });
       expect(response.status).toBe(200);
       expect(queue.queuedMessages()).toHaveLength(accepted ? 1 : 0);
-      const work = await getConversationWorkState({
+      const work = await getThreadWorkState({
         conversationId: slackThreadId,
         state,
       });
@@ -189,7 +189,7 @@ describe("Slack webhook auth boundary", () => {
     const state = createMemoryState();
     await state.connect();
     const adapter = createSlackAdapterFixture();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const services = {
       app: testApp(),
       getSlackAdapter: () => adapter,
@@ -273,7 +273,7 @@ describe("Slack webhook auth boundary", () => {
   });
 
   it("lets only Slack authors on the allowed domains or allowed bots start a Turn", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const slack = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
@@ -337,7 +337,7 @@ describe("Slack webhook auth boundary", () => {
   });
 
   it("trusts a bot only when the app lists it, also without allowed domains", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const slack = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
@@ -390,7 +390,7 @@ describe("Slack webhook auth boundary", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const adapter = createSlackAdapterFixture();
     const envelope = slackEnvelope({});
     const response = await handleSlackWebhook({
@@ -416,7 +416,7 @@ describe("Slack webhook auth boundary", () => {
   it("preserves rich message fields through validation and durable handoff", async () => {
     const state = createMemoryState();
     const adapter = createSlackAdapterFixture();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const envelope = slackEnvelope({
       eventType: "message",
       channel: "D123",
@@ -471,7 +471,7 @@ describe("Slack webhook auth boundary", () => {
     });
     expect(response.status).toBe(200);
     expect(queue.queuedMessages()).toHaveLength(1);
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: "slack:D123:1712345.0001",
       state,
     });
@@ -493,7 +493,7 @@ describe("Slack webhook auth boundary", () => {
     const client = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const waitUntil = client.waitUntil();
     const adapter = createJuniorSlackAdapter({
       botToken: "xoxb-test-token",

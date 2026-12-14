@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNeonJuniorSqlExecutor } from "@/db/neon";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { ErrorEvent } from "undici";
 import { useLogRecords } from "../../fixtures/logging";
 import { mswServer } from "../../msw/server";
@@ -126,8 +126,8 @@ describe("Neon pool overflow", () => {
         executor.query<{ transport: string }>("select $1::text", ["b"]),
         executor
           .db()
-          .select({ transport: juniorConversations.conversationId })
-          .from(juniorConversations),
+          .select({ transport: juniorThreads.conversationId })
+          .from(juniorThreads),
       ]);
     const results = await burst();
 

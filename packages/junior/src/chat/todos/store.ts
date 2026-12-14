@@ -12,15 +12,15 @@ import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import {
   juniorAgentBindings,
-  juniorConversations,
+  juniorThreads,
   juniorTodos,
   juniorTodoVersionSeq,
   juniorUsers,
 } from "@/db/schema";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import { getConversationWorkState } from "@/chat/task-execution/store";
-import { touchConversationDetail } from "@/conversations/sql/detail-version";
+import { getThreadWorkState } from "@/chat/task-execution/store";
+import { touchThreadDetail } from "@/threads/sql/detail-version";
 import { mapBounded } from "@/fan-out";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -256,7 +256,7 @@ export async function changeTodos(
       requireOpenTodosFit(before, todos);
       await sync(args.nowMs);
       // Open detail views of the Conversation reload the To-dos on this bump.
-      await touchConversationDetail(db, [conversationId]);
+      await touchThreadDetail(db, [conversationId]);
       return {
         todos: changedIds.flatMap(
           (id) => todos.find((todo) => todo.id === id) ?? [],
@@ -316,7 +316,7 @@ export async function setTodoStatusByUser(
         .returning({ id: juniorTodos.id });
       if (updated.length === 0) return undefined;
       await sync(args.nowMs);
-      await touchConversationDetail(db, [conversationId]);
+      await touchThreadDetail(db, [conversationId]);
       const todos = await readTodos(db, conversationId);
       return todos.find((todo) => todo.id === args.id);
     },
@@ -358,7 +358,7 @@ async function closeChildTodos(
       );
   }
   /* oxlint-enable no-await-in-loop */
-  await touchConversationDetail(db, [args.conversationId]);
+  await touchThreadDetail(db, [args.conversationId]);
   return (await readTodos(db, args.conversationId)).filter((todo) =>
     ids.includes(todo.id),
   );
@@ -470,7 +470,7 @@ async function readChildStops(
           ]
         : [],
   );
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     state: app.state,
     conversationId,
   });
@@ -500,15 +500,15 @@ async function readChildArchives(
 ): Promise<ChildWorkEnd[]> {
   const rows = await db
     .select({
-      archivedAt: juniorConversations.archivedAt,
-      childConversationId: juniorConversations.conversationId,
+      archivedAt: juniorThreads.archivedAt,
+      childConversationId: juniorThreads.conversationId,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .where(
       and(
-        eq(juniorConversations.parentConversationId, conversationId),
-        inArray(juniorConversations.conversationId, [...childConversationIds]),
-        isNotNull(juniorConversations.archivedAt),
+        eq(juniorThreads.parentConversationId, conversationId),
+        inArray(juniorThreads.conversationId, [...childConversationIds]),
+        isNotNull(juniorThreads.archivedAt),
       ),
     );
   return rows.flatMap(({ archivedAt, childConversationId }) =>

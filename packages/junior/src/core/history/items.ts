@@ -97,6 +97,19 @@ export const historyBaseDataSchema = z
     // purge deletes events.
     historyVersion: z.number().int().nonnegative(),
     throughSeq: z.number().int().nonnegative(),
+    // Results for the open tool calls of the last inherited message, such as
+    // a fork child's startAgent call. Readers add them after that message.
+    toolResults: z
+      .array(
+        z
+          .object({
+            toolCallId: z.string().min(1),
+            toolName: z.string().min(1),
+            text: z.string(),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict();
 

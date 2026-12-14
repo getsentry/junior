@@ -8,6 +8,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   gt,
   inArray,
   isNull,
@@ -24,7 +25,7 @@ import type { MailboxDelivery, WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 import type {
   TurnDestination,
   TurnInputTraceContext,
@@ -215,7 +216,7 @@ export async function findOpenInputKeys(
  * in the last `staleMs`, whose wake can still be on its way. A wake for such
  * a Conversation was lost.
  */
-export async function findUnplacedConversations(
+export async function findUnplacedThreads(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },
 ): Promise<Array<{ conversationId: string; stalledMs: number }>> {
@@ -397,14 +398,11 @@ export async function findInputsReadBefore(
     .select({ source: juniorTurnInbox.source })
     .from(juniorTurnInbox)
     .innerJoin(
-      juniorConversationEvents,
+      juniorThreadEvents,
       and(
+        eq(juniorThreadEvents.conversationId, juniorTurnInbox.conversationId),
         eq(
-          juniorConversationEvents.conversationId,
-          juniorTurnInbox.conversationId,
-        ),
-        eq(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
         ),
       ),
@@ -412,7 +410,7 @@ export async function findInputsReadBefore(
     .where(
       and(
         eq(juniorTurnInbox.turnId, args.turnId),
-        lt(juniorConversationEvents.seq, args.seq),
+        lt(juniorThreadEvents.seq, args.seq),
       ),
     )
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
@@ -451,15 +449,12 @@ function notRead({ executor }: Pick<EngineContext, "executor">) {
   const readEvent = executor
     .db()
     .select({ one: sql`1` })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
+        eq(juniorThreadEvents.conversationId, juniorTurnInbox.conversationId),
         eq(
-          juniorConversationEvents.conversationId,
-          juniorTurnInbox.conversationId,
-        ),
-        eq(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
         ),
       ),
@@ -498,6 +493,28 @@ export async function mergeUnclaimedInputPayload(
     );
 }
 
+// Matches the rows that a Turn still reads: each one that did not drop, that
+// no history event has read, and that waits or belongs to an open Turn. A
+// Turn that ended never reads the inputs left on it, such as a stopped or
+// superseded Turn's, so none of them is pending.
+function awaitsRead({ executor }: Pick<EngineContext, "executor">) {
+  const openTurn = executor
+    .db()
+    .select({ one: sql`1` })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.id, juniorTurnInbox.turnId),
+        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+      ),
+    );
+  return and(
+    isNull(juniorTurnInbox.droppedAt),
+    notRead({ executor }),
+    or(isNull(juniorTurnInbox.turnId), exists(openTurn)),
+  );
+}
+
 // Matches the rows of a Turn that no history event has read.
 function unreadOf(
   { executor }: Pick<EngineContext, "executor">,
@@ -507,9 +524,9 @@ function unreadOf(
 }
 
 /**
- * Whether a Conversation has an input that `where` matches, that did not
- * drop, and that no history event has read: a Turn of the Conversation
- * still reads it, whether it waits, is held, or has its Turn.
+ * Whether a Conversation has an input that `where` matches and that a Turn
+ * still reads: it did not drop, no history event read it, and it waits, is
+ * held, or belongs to an open Turn.
  */
 export async function hasUnreadInput(
   { executor }: Pick<EngineContext, "executor">,
@@ -523,8 +540,7 @@ export async function hasUnreadInput(
     .where(
       and(
         eq(juniorTurnInbox.conversationId, conversationId),
-        isNull(juniorTurnInbox.droppedAt),
-        notRead({ executor }),
+        awaitsRead({ executor }),
         where,
       ),
     )
@@ -555,9 +571,9 @@ const sourcedUnreadColumns = {
 };
 
 /**
- * Finds a Conversation's inputs that `where` matches, that did not drop, and
- * that no history event has read, oldest first: each one that waits, is
- * held, or has a Turn that has not read it yet.
+ * Finds a Conversation's inputs that `where` matches and that a Turn still
+ * reads, oldest first: each one that did not drop, that no history event
+ * read, and that waits, is held, or belongs to an open Turn.
  */
 export async function findUnreadInputsWhere(
   { executor }: Pick<EngineContext, "executor">,
@@ -571,8 +587,7 @@ export async function findUnreadInputsWhere(
     .where(
       and(
         eq(juniorTurnInbox.conversationId, conversationId),
-        isNull(juniorTurnInbox.droppedAt),
-        notRead({ executor }),
+        awaitsRead({ executor }),
         where,
       ),
     )

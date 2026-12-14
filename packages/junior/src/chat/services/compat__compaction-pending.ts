@@ -2,7 +2,7 @@
 // instruction, in a compaction's replacement. A core Turn commits them
 // after the replacement, so the shared plan leaves them out. Delete this
 // with main's agent loop.
-import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
+import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import type {
   CompactionPlan,
@@ -31,7 +31,7 @@ function pendingIndex(
   }
   // Mid-Turn, the steering comes before the new summary.
   const summaryIndex = plan.entries.findIndex((entry) =>
-    hasCompactedConversationContext([entry.message]),
+    hasCompactedThreadContext([entry.message]),
   );
   if (summaryIndex === -1) {
     throw new Error("A summary's compaction plan has no summary");

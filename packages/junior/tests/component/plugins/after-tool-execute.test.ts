@@ -19,7 +19,7 @@ useDatabase();
 const testApp = useAppContext();
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
-const CONVERSATION_ID = "slack:C1:1700000000.000100";
+const THREAD_ID = "slack:C1:1700000000.000100";
 const TURN_ID = "turn-1";
 
 async function insertWorkspace() {
@@ -76,7 +76,7 @@ function editTool(
       agentHooks: createPluginHookRunner(app, {
         toolRun: {
           models: app.config.bot,
-          conversationId: CONVERSATION_ID,
+          conversationId: THREAD_ID,
           turnId: TURN_ID,
           sandbox: () => ({
             workspace: sandboxWorkspace,
@@ -276,7 +276,7 @@ describe("afterToolExecute plugin hooks", () => {
         agentHooks: createPluginHookRunner(created.context, {
           toolRun: {
             models: created.context.config.bot,
-            conversationId: CONVERSATION_ID,
+            conversationId: THREAD_ID,
             turnId: TURN_ID,
             sandbox: () => ({
               workspace: fakeSandbox(""),

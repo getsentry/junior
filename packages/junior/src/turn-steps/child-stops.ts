@@ -5,8 +5,8 @@ import type { Actor } from "@sentry/junior-plugin-api";
 import { and, inArray, isNotNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { parentResultActor } from "@/conversations/kind-behavior";
-import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { parentResultActor } from "@/threads/kind-behavior";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import {
   findSourcedWaitingInputs,
   findUnreadInputsWhere,
@@ -40,7 +40,7 @@ export async function findCutWorkActor(
   // A saved stop already cut each waiting Event, which placement drops, as
   // main's saved stop keeps a later stop from reporting the same work.
   const stopped =
-    (await getConversationStoppedAtMs(app, conversationId)) !== undefined;
+    (await getThreadStoppedAtMs(app, conversationId)) !== undefined;
   const waiting = (
     await findSourcedWaitingInputs({ executor }, conversationId)
   ).filter((input) => !stopped || inputSource(input.source).kind !== "event");

@@ -4,23 +4,23 @@ import { automationToolContext } from "@/automations/tool-access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { juniorAutomations } from "@/db/schema/automations";
 import { context, execute } from "../../fixtures/event-automations";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   SLACK_BOT_USER_ID,
   slackEnvelope,
   slackWebhookRequest,
-  type ConversationWorkQueueTestAdapter,
-} from "../../fixtures/conversation-work";
+  type ThreadWorkQueueTestAdapter,
+} from "../../fixtures/thread-work";
 import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -44,7 +44,7 @@ vi.hoisted(() => {
 const TEAM_ID = "T123";
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 
 function trigger(match?: Record<string, string | string[]>) {
   return {
@@ -124,7 +124,7 @@ describe("Slack channel-message automations", () => {
     resetSlackApiMockState();
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
@@ -231,7 +231,7 @@ describe("Slack channel-message automations", () => {
     expect(
       queue.sentRecords().map((record) => record.conversationId),
     ).not.toContain("slack:C123:1712345.0004");
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: runConversationId,
       state: testApp().state,
     });

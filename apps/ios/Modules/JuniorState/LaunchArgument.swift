@@ -17,6 +17,11 @@ public enum LaunchArgument: String, CaseIterable, Sendable {
   /// Do not open the first-launch onboarding (`VoiceOnboarding`). The UI
   /// tests pass it unless a test removes it.
   case skipOnboarding = "JuniorSkipOnboarding"
+  /// Debug builds: type a long draft into each composer that opens, a word
+  /// at a time, to show how the composer grows without dictating.
+  case typeDraft = "JuniorTypeDraft"
+  /// Open Ask Junior at launch, as the Action button does.
+  case askJunior = "JuniorAskJunior"
 
   /// The flag to put in `launchArguments`.
   public var flag: String { "-\(rawValue)" }

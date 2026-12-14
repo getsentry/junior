@@ -5,10 +5,10 @@ import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
-import { CONVERSATION_WORK_STALE_ENQUEUE_MS } from "@/chat/task-execution/state";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
+import { THREAD_WORK_STALE_ENQUEUE_MS } from "@/chat/task-execution/state";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
-import { juniorConversationEvents, juniorTurns } from "@/db/schema";
+import { juniorThreadEvents, juniorTurns } from "@/db/schema";
 import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { failTurnWrites } from "../../fixtures/turn-write-fault";
@@ -50,9 +50,9 @@ async function startedTurns() {
   const db = testApp().sql.db();
   const started = (
     await db
-      .select({ payload: juniorConversationEvents.payload })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.type, "turn_started"))
+      .select({ payload: juniorThreadEvents.payload })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.type, "turn_started"))
   ).map(({ payload }) => String(payload["turnId"]));
   const core = new Set(
     (await db.select({ id: juniorTurns.id }).from(juniorTurns)).map(
@@ -75,10 +75,10 @@ async function turnEnds(fixture: EngineFixture, conversationId: string) {
 /** The dashboard's connect prompt of the Conversation. */
 async function authorization(fixture: EngineFixture, conversationId: string) {
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
     { method: "GET" },
   );
-  return conversationPendingMessagesReportSchema.parse(await response.json())
+  return threadPendingMessagesReportSchema.parse(await response.json())
     .authorization;
 }
 
@@ -158,7 +158,7 @@ describe.each(ENGINES)(
         // The heartbeat finds main's work that waits, and core's queue
         // delivers its failed wake again.
         await fault.release();
-        await fixture.advanceTime(CONVERSATION_WORK_STALE_ENQUEUE_MS / 1000);
+        await fixture.advanceTime(THREAD_WORK_STALE_ENQUEUE_MS / 1000);
         await fixture.heartbeat();
         await fixture.drain();
 

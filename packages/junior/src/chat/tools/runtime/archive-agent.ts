@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { setConversationArchive } from "@/conversations/archive";
+import { setThreadArchive } from "@/threads/archive";
 import type { AppContext } from "@/app/context-types";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
@@ -74,7 +74,7 @@ export function createArchiveAgentTool(
           `${childConversationId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
         );
       }
-      const result = await setConversationArchive(app, {
+      const result = await setThreadArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
         conversationId: childConversationId,

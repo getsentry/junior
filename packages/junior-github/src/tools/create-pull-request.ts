@@ -26,6 +26,10 @@ import {
 } from "../tool-support/related-work.js";
 import * as z from "zod";
 import { appendGitHubFooter } from "../conversation-footer.js";
+import { GitHubRequestError } from "../credential-support.js";
+import { loadDefaultBranch } from "../default-branch.js";
+import type { GitHubInstallationEnv } from "../webhooks/installation-requests.js";
+import { publishSandboxImages } from "../tool-support/sandbox-images.js";
 import {
   gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscribable,
@@ -41,6 +45,7 @@ import {
 } from "../tool-support/attribution.js";
 import type { GitHubDb } from "../db/database.js";
 import { saveGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
+import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestOpener } from "../pull-request-requesters/store.js";
 import {
@@ -75,6 +80,12 @@ class GitHubPullRequestCreateRejectedError extends Error {
 const BODY_DESCRIPTION = `Pull request body. ${PULL_REQUEST_BODY_RULES}`;
 const REVIEWERS_DESCRIPTION =
   "People to ask for a review: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set it only when the person names a reviewer. Without it, the tool asks the requester. A draft is asked once ready.";
+const BASE_DESCRIPTION =
+  "Base branch. Without it, the tool uses the repository's default branch.";
+const DRAFT_DESCRIPTION =
+  "Open the pull request as a draft. Default true. Set false only when the requester asks for a ready PR.";
+const WHEN_CHECKS_PASS_DESCRIPTION =
+  "Draft only, when the requester chose it: what happens once required checks pass. mark_ready: mark it ready, even when CODEOWNERS or AGENTS.md would hold it. keep_draft: keep it a draft, even after they approve.";
 const ASSIGNEES_DESCRIPTION =
   "People to assign: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set this only when the person or instruction names who to assign. Without it, the tool assigns the requester's linked GitHub account.";
 
@@ -89,9 +100,11 @@ const createPullRequestInputSchema = Type.Object(
     head: Type.String({
       description: "Head branch or owner:branch ref.",
     }),
-    base: Type.String({
-      description: "Base branch.",
-    }),
+    base: Type.Optional(
+      Type.String({
+        description: BASE_DESCRIPTION,
+      }),
+    ),
     body: Type.Optional(
       Type.String({
         description: BODY_DESCRIPTION,
@@ -99,7 +112,12 @@ const createPullRequestInputSchema = Type.Object(
     ),
     draft: Type.Optional(
       Type.Boolean({
-        description: "Whether to open the pull request as a draft.",
+        description: DRAFT_DESCRIPTION,
+      }),
+    ),
+    when_checks_pass: Type.Optional(
+      Type.Union([Type.Literal("keep_draft"), Type.Literal("mark_ready")], {
+        description: WHEN_CHECKS_PASS_DESCRIPTION,
       }),
     ),
     reviewers: Type.Optional(
@@ -124,11 +142,12 @@ const createPullRequestToolInputSchema = z
     repo: z.string().describe('Repository in "owner/name" format.'),
     title: z.string().describe("Pull request title."),
     head: z.string().describe("Head branch or owner:branch ref."),
-    base: z.string().describe("Base branch."),
+    base: z.string().describe(BASE_DESCRIPTION).optional(),
     body: z.string().describe(BODY_DESCRIPTION).optional(),
-    draft: z
-      .boolean()
-      .describe("Whether to open the pull request as a draft.")
+    draft: z.boolean().describe(DRAFT_DESCRIPTION).optional(),
+    when_checks_pass: z
+      .enum(["keep_draft", "mark_ready"])
+      .describe(WHEN_CHECKS_PASS_DESCRIPTION)
       .optional(),
     reviewers: z
       .array(z.string())
@@ -216,8 +235,9 @@ const gitHubPullRequestOutputSchema = pluginToolOutputSchema.merge(
 function parseCreatePullRequestInput(
   input: unknown,
 ): CreateGitHubPullRequestInput {
+  let parsed: CreateGitHubPullRequestInput;
   try {
-    return Value.Parse(createPullRequestInputSchema, input);
+    parsed = Value.Parse(createPullRequestInputSchema, input);
   } catch (error) {
     throw new PluginToolInputError(
       "Invalid GitHub createPullRequest input. Check the arguments against the tool schema and call it again.",
@@ -225,6 +245,40 @@ function parseCreatePullRequestInput(
         cause: error,
       },
     );
+  }
+  if (parsed.when_checks_pass && !parsed.draft) {
+    throw new PluginToolInputError(
+      "when_checks_pass needs draft true. Set draft true, or omit when_checks_pass.",
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Use the repository's default branch when the call names no base. The push
+ * policy reads the same cached value before each push, so this rarely calls
+ * GitHub.
+ */
+async function resolveBase(
+  ctx: ToolRegistrationHookContext,
+  env: GitHubInstallationEnv,
+  input: CreateGitHubPullRequestInput,
+): Promise<string> {
+  if (input.base !== undefined) return input.base;
+  const repo = parseRepo(input.repo);
+  try {
+    return await loadDefaultBranch(env, ctx.cache, repo);
+  } catch (error) {
+    if (
+      error instanceof GitHubRequestError &&
+      (error.status === 404 || error.status === 422)
+    ) {
+      throw new PluginToolInputError(
+        `GitHub could not read the default branch of ${repo.ref} (HTTP ${error.status}). Check repo, or pass base.`,
+        { cause: error },
+      );
+    }
+    throw error;
   }
 }
 
@@ -346,8 +400,8 @@ async function recordCreatedCodeChange(
   await ctx.codeChanges.record(codeChange);
   // `record` skips a change that a newer webhook already wrote, so the link
   // is its own write.
-  await ctx.codeChanges.associateConversations({
-    conversationIds: [conversationId],
+  await ctx.codeChanges.associateThreads({
+    threadIds: [conversationId],
     providerId: codeChange.providerId,
   });
 }
@@ -550,21 +604,22 @@ function namedLogins(
 }
 
 /**
- * Save the reviewers named for a draft, so the ready_for_review webhook asks
- * them. With nothing saved, that webhook asks the requester.
+ * Save what the person asked for a draft: the reviewers that the
+ * ready_for_review webhook asks, and what happens once its checks pass. With no
+ * saved reviewers, that webhook asks the requester.
  */
-async function saveNamedDraftReviewers(
+async function saveDraftRequests(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
   number: number,
 ): Promise<void> {
+  if (!input.draft) return;
+  const target = { number, repositoryFullName: parseRepo(input.repo).ref };
+  if (input.when_checks_pass) {
+    await setGitHubDraftChoice(ctx.state, target, input.when_checks_pass);
+  }
   const named = namedLogins(input.reviewers, "reviewer");
-  if (!input.draft || !named) return;
-  await saveGitHubDraftReviewers(
-    ctx.state,
-    { number, repositoryFullName: parseRepo(input.repo).ref },
-    named,
-  );
+  if (named) await saveGitHubDraftReviewers(ctx.state, target, named);
 }
 
 /**
@@ -582,7 +637,7 @@ async function requestPullRequestReviewers(
   const repo = parseRepo(input.repo);
   try {
     if (input.draft) {
-      await saveNamedDraftReviewers(ctx, input, result.number);
+      await saveDraftRequests(ctx, input, result.number);
       return;
     }
     const requesterLogin = linkedGitHubLogin(requesterPerson(requester)?.user);
@@ -669,12 +724,11 @@ async function gitHubPullRequestStructuredResult(
       ...(stack ? { stack } : undefined),
     };
   }
-  const watch = gitHubPullRequestCreateWatch(subscriptionConfig, {
-    draft: input.draft === true,
-  });
   try {
     const subscription = await ctx.events.subscribe({
-      ...watch,
+      ...gitHubPullRequestCreateWatch(subscriptionConfig, {
+        draft: input.draft === true,
+      }),
       resource: base.subscribable,
     });
     // Quiet Events stay suggested, so the agent can still watch a close
@@ -712,6 +766,8 @@ async function gitHubPullRequestStructuredResult(
 
 /** Own PR creation so provider writes use host egress and the footer stays deterministic. */
 export function createGitHubPullRequestTool(
+  /** Reads the default branch when the call names no base. */
+  installationEnv: GitHubInstallationEnv,
   subscriptionConfig?: GitHubPullRequestSubscriptionConfig,
   /** Set when the description check experiment is on. */
   descriptionChecks = false,
@@ -742,11 +798,17 @@ export function createGitHubPullRequestTool(
         ctx.users.replaceSlackMentions(text, "github"),
         resolveNamedPeople(ctx, { assignees, reviewers }),
       ]);
-      const parsedInput = parseCreatePullRequestInput({
-        ...githubText,
-        ...people,
-      });
-      const conversationId = runtimeId(ctx.conversationId, "conversationId");
+      // After the people lookup, so an unknown person publishes no image.
+      const parsedInput = parseCreatePullRequestInput(
+        await publishSandboxImages(ctx, {
+          ...githubText,
+          ...people,
+          // A ready PR asks its reviewers at once. A draft asks them only
+          // once its required checks pass.
+          draft: githubText.draft ?? true,
+        }),
+      );
+      const conversationId = runtimeId(ctx.threadId, "threadId");
       const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
       const key = `createPullRequest:${conversationId}:${toolCallId}`;
       const attempt = await ctx.state.withLock(
@@ -763,8 +825,8 @@ export function createGitHubPullRequestTool(
               conversationId,
               identityId: requesterPerson(requester)?.identity?.id,
             });
-            // The same stop can drop the reviewers named for a draft.
-            await saveNamedDraftReviewers(ctx, completedInput, state.number);
+            // The same stop can drop what the person asked for a draft.
+            await saveDraftRequests(ctx, completedInput, state.number);
             const completedResult = {
               id: state.pullRequestId,
               number: state.number,
@@ -791,16 +853,20 @@ export function createGitHubPullRequestTool(
             );
           }
           const identityId = requesterPerson(requester)?.identity?.id;
+          const createInput = {
+            ...parsedInput,
+            base: await resolveBase(ctx, installationEnv, parsedInput),
+          };
           const request = createGitHubPullRequestRequest(
             conversationId,
-            parsedInput,
+            createInput,
             requester,
-            ctx.conversationLink?.url,
+            ctx.threadLink?.url,
           );
           const pendingState: CreatePullRequestState = {
             status: "pending",
             createdAtMs: Date.now(),
-            input: parsedInput,
+            input: createInput,
           };
           await ctx.state.set(
             key,

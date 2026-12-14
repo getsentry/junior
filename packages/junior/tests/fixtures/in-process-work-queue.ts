@@ -15,24 +15,24 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type {
-  ConversationQueueMessage,
-  ConversationQueueSendOptions,
-  ConversationQueueSendResult,
-  ConversationWorkQueue,
+  ThreadQueueMessage,
+  ThreadQueueSendOptions,
+  ThreadQueueSendResult,
+  ThreadWorkQueue,
 } from "@/chat/task-execution/queue";
 
 type Consume = (
-  message: ConversationQueueMessage,
+  message: ThreadQueueMessage,
   delivery: { messageId: string },
 ) => Promise<void>;
 
 /** Queue that the fixture gives to `createApp({ conversationWorkQueue })`. */
-export interface InProcessWorkQueue extends ConversationWorkQueue {
+export interface InProcessWorkQueue extends ThreadWorkQueue {
   /**
    * Bind the worker of an app. Each `createApp()` call binds its own worker,
    * and later deliveries run on the last one, as after a deploy.
    */
-  connect(consume: Consume): ConversationWorkQueue;
+  connect(consume: Consume): ThreadWorkQueue;
   /** Deliveries that are waiting for their delay or running. */
   pending(): Promise<void>[];
   /** Pending deliveries, except those that wait for the clock to move. */
@@ -101,7 +101,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   let requeueHook: ((conversationId: string) => Promise<void>) | undefined;
 
   const deliver = (
-    message: ConversationQueueMessage,
+    message: ThreadQueueMessage,
     messageId: string,
     delayMs: number,
     sender: { early: boolean } | undefined,
@@ -163,9 +163,9 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   let rejectNext = false;
   const queue: InProcessWorkQueue = {
     async send(
-      message: ConversationQueueMessage,
-      options?: ConversationQueueSendOptions,
-    ): Promise<ConversationQueueSendResult> {
+      message: ThreadQueueMessage,
+      options?: ThreadQueueSendOptions,
+    ): Promise<ThreadQueueSendResult> {
       if (rejectNext) {
         rejectNext = false;
         throw new Error("The queue refused the message");

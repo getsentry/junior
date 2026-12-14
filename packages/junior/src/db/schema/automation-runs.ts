@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { juniorAutomationVersions } from "./automation-versions";
 import { juniorAutomations } from "./automations";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 
 /** Lifecycle of one Automation run. */
 export type AutomationRunStatus =
@@ -41,7 +41,7 @@ export const juniorAutomationRuns = pgTable(
       .references(() => juniorAutomations.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .unique()
-      .references(() => juniorConversations.conversationId),
+      .references(() => juniorThreads.conversationId),
     status: text("status").$type<AutomationRunStatus>().notNull(),
     automationVersion: integer("automation_version"),
     // Only Scheduled automation runs set these four columns.

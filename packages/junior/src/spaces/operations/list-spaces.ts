@@ -1,5 +1,5 @@
 import { defineOperation, readAnnotations } from "@/api/operation";
-import { readConversationRollUps } from "@/conversations/tree-state";
+import { readThreadRollUps } from "@/threads/tree-state";
 import { spaceReport } from "../access";
 import { spaceListQuerySchema, spaceListSchema } from "../schema/space";
 import { listSpaces } from "../store";
@@ -15,7 +15,7 @@ export const listSpacesOperation = defineOperation({
   run: async (viewer, query, { app }) => {
     const spaces = await listSpaces(app, viewer.id, query);
     // A Space shows the roll-up of its root's tree.
-    const trees = await readConversationRollUps(
+    const trees = await readThreadRollUps(
       app.sql.db(),
       spaces.map((space) => space.rootConversationId),
     );

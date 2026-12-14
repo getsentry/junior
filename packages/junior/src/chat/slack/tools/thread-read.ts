@@ -40,7 +40,7 @@ interface SlackThreadReadAttachmentDeps {
  * A thread that an automation run started is bound to the run's Conversation.
  * Other threads use `slack:<channel>:<threadTs>`. Return both when both exist.
  */
-async function findSlackThreadConversationIds(
+async function findThreadIdsForSlackThread(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     channelId: SlackChannelId;
@@ -258,7 +258,7 @@ export function createSlackThreadReadTool(
       const messages = replies.map((reply) =>
         slackMessageFields(reply, attachmentIdsBySlackFileId),
       );
-      const conversationIds = await findSlackThreadConversationIds(app, {
+      const conversationIds = await findThreadIdsForSlackThread(app, {
         channelId,
         teamId: context.teamId,
         threadTs: resolvedThreadTs,

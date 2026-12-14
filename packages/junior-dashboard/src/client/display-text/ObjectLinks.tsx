@@ -1,5 +1,5 @@
 import type {
-  ConversationDetailReport,
+  ThreadDetailReport,
   OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
 import { objectPresentation } from "@sentry/junior-plugin-api";
@@ -13,11 +13,11 @@ import {
 
 import { HoverPreview } from "../components/ui/hover-preview";
 import { ObjectIcon } from "../components/ObjectIcon";
-import { ObjectCard } from "../conversations/ObjectCard";
+import { ObjectCard } from "../threads/ObjectCard";
 import {
   ObjectPreviewsContext,
   objectPreviewsFromAnnotations,
-} from "../conversations/objectPreviews";
+} from "../threads/objectPreviews";
 import {
   knownObjectsFromAnnotations,
   objectUrlKey,
@@ -38,7 +38,7 @@ const KnownObjectsContext = createContext<KnownObjects>(new Map());
  * Annotation of this Conversation, until the link's live card resolves.
  */
 export function KnownObjectsProvider(props: {
-  annotations: ConversationDetailReport["annotations"];
+  annotations: ThreadDetailReport["annotations"];
   /**
    * More saved objects, such as an Inbox row's linked work, for the links
    * that no Annotation names.

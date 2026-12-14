@@ -9,7 +9,7 @@ type SentrySpan = Parameters<
 // The core app calls the dashboard app, and the dashboard app calls plugin
 // apps, through `fetch()`. The Hono integration renames the request span as
 // each app returns, so the outermost app wins: a dashboard request is
-// `GET /api/conversations/*` and sandbox egress is `GET /*`. This attribute
+// `GET /api/threads/*` and sandbox egress is `GET /*`. This attribute
 // keeps the inner route until `promoteHttpRouteName` restores it on the sent
 // segment and removes it.
 const HTTP_ROUTE_ATTRIBUTE = "app.http.route";

@@ -76,16 +76,25 @@ export function resolveSandboxEgressProviderForHost(
 export function buildSandboxEgressNetworkPolicy(
   app: Pick<AppContext, "catalog">,
   input?: {
+    /** Only these hosts get credentials. Without it, every provider's do. */
+    credentialHosts?: readonly string[] | undefined;
     credentialToken?: string;
     traceConfig?: SandboxEgressTracePropagationConfig | undefined;
     traceHeaders?: TracePropagationHeaders | undefined;
   },
 ): Exclude<SandboxNetworkPolicy, "allow-all"> {
   const credentialToken = input?.credentialToken;
+  const credentialHosts = input?.credentialHosts;
   const credentialDomains = credentialToken
-    ? [...new Set(providerEntries(app).flatMap((entry) => entry.domains))].sort(
-        (left, right) => left.localeCompare(right),
-      )
+    ? [...new Set(providerEntries(app).flatMap((entry) => entry.domains))]
+        .filter(
+          (domain) =>
+            !credentialHosts ||
+            credentialHosts.some((host) =>
+              matchesSandboxEgressDomain(host, domain),
+            ),
+        )
+        .sort((left, right) => left.localeCompare(right))
     : [];
   const traceHeaders = Object.fromEntries(
     Object.entries(input?.traceHeaders ?? {}).filter(

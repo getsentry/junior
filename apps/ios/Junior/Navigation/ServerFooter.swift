@@ -6,6 +6,7 @@ import SwiftUI
 struct ServerFooter: View {
   let host: String
   let version: String?
+  let checked: String?
   let changelogBadge: Bool
   let openChangelog: () -> Void
 
@@ -15,6 +16,9 @@ struct ServerFooter: View {
         Text(host).type(.xs, .semibold).foregroundStyle(Tokens.text)
         if let version {
           Text("junior version \(version)").type(.xs).foregroundStyle(Tokens.textMuted)
+        }
+        if let checked {
+          Text("checked \(checked)").type(.xs).foregroundStyle(Tokens.textMuted)
         }
         Text("iOS app \(AppBuild.current.label)").type(.xs).foregroundStyle(Tokens.textMuted)
       }

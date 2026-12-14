@@ -5,10 +5,7 @@ import type { AppState } from "@/chat/state/adapter";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { failFirstEventInsert } from "../fixtures/event-insert-fault";
-import {
-  createEngineFixture,
-  type ConversationEvent,
-} from "../fixtures/engine";
+import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
 
 const testApp = useAppContext();
 
@@ -16,7 +13,7 @@ const THREAD_TS = "1712345.000100";
 const ASK = "check the deploy";
 const STEER = "actually check the other service";
 
-const turnEnds = (events: ConversationEvent[]) =>
+const turnEnds = (events: ThreadEvent[]) =>
   events.flatMap((event) =>
     event.type === "turn_completed"
       ? [`${event.payload["turnId"]}:${event.payload["outcome"]}`]

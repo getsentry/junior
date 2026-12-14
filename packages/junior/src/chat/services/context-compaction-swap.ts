@@ -8,15 +8,12 @@
 import type { AppContext } from "@/app/context-types";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import type {
-  ConversationEvent,
-  HistoryReplacementResult,
-} from "@/conversations/history";
-import { loadConversationProjection } from "@/conversations/projection";
+import type { ThreadEvent, HistoryReplacementResult } from "@/threads/history";
+import { loadThreadProjection } from "@/threads/projection";
 import {
   contextProvenance,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import { setSpanAttributes } from "@/chat/logging";
 import { loadLatestBackgroundCompaction } from "@/chat/services/background-compaction";
 import { historyItemFromPiMessage } from "@/core/history/items";
@@ -61,7 +58,7 @@ type LatestBackgroundCompaction = NonNullable<
 >;
 
 type PreparedCompaction = Extract<
-  ConversationEvent["data"],
+  ThreadEvent["data"],
   { type: "compaction_prepared"; outcome: "ready" }
 >;
 
@@ -78,7 +75,7 @@ type DiscardReason =
 
 interface ReplacementEntry {
   message: PiMessage;
-  provenance: ConversationMessageProvenance;
+  provenance: ThreadMessageProvenance;
   sourceEventSeq?: number | undefined;
 }
 
@@ -265,7 +262,7 @@ async function swapPreparedCompaction(
       {
         estimatedTokens,
         historyVersion,
-        projection: await loadConversationProjection(args.app, {
+        projection: await loadThreadProjection(args.app, {
           conversationId: args.conversationId,
         }),
         triggerTokens,
@@ -317,7 +314,7 @@ export async function swapPreparedCompactionOnIdle(args: {
     if (prepared.historyVersion !== latest.historyVersion) {
       return discard("history_version_changed");
     }
-    const projection = await loadConversationProjection(args.app, {
+    const projection = await loadThreadProjection(args.app, {
       conversationId: args.conversationId,
     });
     return await applyPreparedSummary(

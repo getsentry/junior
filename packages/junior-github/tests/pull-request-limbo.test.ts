@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGitHubFixture } from "./github-db";
 import { createPluginHarness } from "./plugin-harness";
 import {
-  checkSuiteCompleted,
   mockGitHub,
-  pullRequestAction,
   requesterUsers,
   route,
   seedJuniorPullRequest,
@@ -12,6 +10,10 @@ import {
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  pullRequestAction,
+} from "./pull-request-webhooks";
 
 // A ready Junior pull request that asks nothing of its requester is in
 // limbo, and Junior asks for the requester's review on GitHub.

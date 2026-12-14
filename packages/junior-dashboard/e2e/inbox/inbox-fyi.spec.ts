@@ -15,7 +15,7 @@ import { mockFeedPage } from "../mock-reports";
 
 // A dashboard Conversation's reply notice. It stores a short preview; its
 // Turn's message holds the reply in full.
-const replyConversationId = "local:web:reply-notice-qa";
+const replyThreadId = "local:web:reply-notice-qa";
 const replyTurnId = "turn-reply-notice";
 const replyNotice = {
   addedByTurnId: replyTurnId,
@@ -25,13 +25,13 @@ const replyNotice = {
   canAct: true,
   canAnswer: true,
   canTake: false,
-  conversationIds: [replyConversationId],
+  threadIds: [replyThreadId],
   createdAt: "2026-08-07T09:40:00.000Z",
   id: "item-reply-notice",
   kind: "notice" as const,
-  owner: { id: replyConversationId, kind: "conversation" },
-  subject: { kind: "reply", id: replyConversationId },
-  rootConversationId: replyConversationId,
+  owner: { id: replyThreadId, kind: "conversation" },
+  subject: { kind: "reply", id: replyThreadId },
+  rootThreadId: replyThreadId,
   status: "open" as const,
   title: "Roll back payments-v42",
   updatedAt: "2026-08-07T09:40:00.000Z",
@@ -54,7 +54,7 @@ async function mockReplyTurn(page: Page, options: { fail?: boolean } = {}) {
     seq,
   });
   await page.route(
-    `**/api/conversations/${encodeURIComponent(replyConversationId)}/events?*`,
+    `**/api/threads/${encodeURIComponent(replyThreadId)}/events?*`,
     (route) => {
       if (options.fail) return route.fulfill({ status: 500 });
       return route.fulfill({
@@ -353,16 +353,15 @@ test.describe("new UI", () => {
     page,
   }) => {
     // A pin keeps its Conversation in place. It does not keep its notices.
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       return route.fulfill({
         json: {
           ...feed,
-          conversations: feed.conversations.map(
-            (conversation: { conversationId: string }) =>
-              conversation.conversationId === releaseNotes.rootConversationId
-                ? { ...conversation, pinnedAt: "2026-08-07T10:00:00.000Z" }
-                : conversation,
+          threads: feed.threads.map((conversation: { threadId: string }) =>
+            conversation.threadId === releaseNotes.rootThreadId
+              ? { ...conversation, pinnedAt: "2026-08-07T10:00:00.000Z" }
+              : conversation,
           ),
         },
       });
@@ -407,12 +406,12 @@ test.describe("new UI", () => {
       await expect(more).toHaveAttribute("aria-expanded", "false");
       // The one Conversation link is the card's main action. It opens the
       // reply.
-      const open = card.getByRole("link", { name: "Open conversation" });
+      const open = card.getByRole("link", { name: "Open thread" });
       await expect(open).toHaveCount(1);
-      await expect(open).toHaveText("Conversation");
+      await expect(open).toHaveText("Thread");
       await expect(open).toHaveAttribute(
         "href",
-        `/conversations/${encodeURIComponent(replyConversationId)}?message=m-reply`,
+        `/conversations/${encodeURIComponent(replyThreadId)}?message=m-reply`,
       );
       await expect(card.getByRole("button", { name: "Snooze" })).toBeVisible();
       await screenshot(page, "inbox-reply-notice", {
@@ -441,10 +440,10 @@ test.describe("new UI", () => {
       .getByRole("region", { name: replyNotice.title, exact: true });
     await expect(card).toContainText(replyNotice.body);
     await expect(
-      card.getByRole("link", { name: "Open conversation" }),
+      card.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
-      `/conversations/${encodeURIComponent(replyConversationId)}?ask=${replyNotice.id}`,
+      `/conversations/${encodeURIComponent(replyThreadId)}?ask=${replyNotice.id}`,
     );
   });
 });

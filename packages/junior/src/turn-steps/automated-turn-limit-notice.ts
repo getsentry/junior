@@ -3,10 +3,10 @@
 // sends it after the Turn's replies, as main posts it after its reply.
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { appendAutomatedTurnLimitNotice } from "@/conversations/automated-turn-limit";
+import { appendAutomatedTurnLimitNotice } from "@/threads/automated-turn-limit";
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversations, juniorTurns } from "@/db/schema";
+import { juniorThreads, juniorTurns } from "@/db/schema";
 import { settledTurnReplies } from "@/delivery/turn-replies";
 import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
@@ -33,10 +33,10 @@ export async function noticeAutomatedTurnLimit(
     })
     .from(juniorTurns)
     .innerJoin(
-      juniorConversations,
+      juniorThreads,
       and(
-        eq(juniorConversations.conversationId, juniorTurns.conversationId),
-        eq(juniorConversations.automatedTurnLimitAt, juniorTurns.endedAt),
+        eq(juniorThreads.conversationId, juniorTurns.conversationId),
+        eq(juniorThreads.automatedTurnLimitAt, juniorTurns.endedAt),
       ),
     )
     .where(eq(juniorTurns.id, turnId))
@@ -49,7 +49,6 @@ export async function noticeAutomatedTurnLimit(
   await settledTurnReplies(ctx, turnId);
   const notice = await appendAutomatedTurnLimitNotice(app, {
     conversationId: held.conversationId,
-    maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
     nowMs: held.endedAt.getTime(),
     turnId,
   });

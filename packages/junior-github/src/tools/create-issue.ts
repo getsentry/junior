@@ -332,7 +332,7 @@ export const gitHubIssueTool = definePluginTool({
     ctx: ToolRegistrationHookContext,
   ) {
     const parsedInput = parseCreateIssueInput(input);
-    const conversationId = runtimeId(ctx.conversationId, "conversationId");
+    const conversationId = runtimeId(ctx.threadId, "threadId");
     const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
     const key = `createIssue:${conversationId}:${toolCallId}`;
     const attempt = await ctx.state.withLock(
@@ -362,7 +362,7 @@ export const gitHubIssueTool = definePluginTool({
           conversationId,
           parsedInput,
           ctx,
-          ctx.conversationLink?.url,
+          ctx.threadLink?.url,
         );
         const pendingState: CreateIssueState = {
           status: "pending",

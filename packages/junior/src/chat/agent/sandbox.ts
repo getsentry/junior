@@ -22,7 +22,11 @@ import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
-import { createSandbox, type SandboxTools } from "@/chat/sandbox/sandbox";
+import {
+  createSandbox,
+  type SandboxAccess,
+  type SandboxTools,
+} from "@/chat/sandbox/sandbox";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
 import type { Workspace } from "@/workspaces/types";
@@ -31,6 +35,8 @@ import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 
 export interface AgentSandboxOptions {
+  /** Env that the plugins' `commandEnv` hooks set for the Turn's Actor. */
+  actorCommandEnv(): Promise<Record<string, string>>;
   sandboxRef?: SandboxRef | undefined;
   /** Replace a session near the provider's cap before any work. */
   rotateOldSession?: boolean | undefined;
@@ -57,7 +63,11 @@ export interface AgentSandboxOptions {
 
 export interface AgentSandbox {
   /** Resolve the AGENTS.md bundle for the selected repository directory. */
-  captureRepositoryInstructions(): Promise<RepositoryInstructions | undefined>;
+  captureRepositoryInstructions(
+    signal?: AbortSignal,
+  ): Promise<RepositoryInstructions | undefined>;
+  /** See `SandboxAccess.runActorCommand`. */
+  runActorCommand: SandboxAccess["runActorCommand"];
   readonly tools: SandboxTools;
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
@@ -176,6 +186,7 @@ export function createAgentSandbox(
   options: AgentSandboxOptions,
 ): AgentSandbox {
   const sandbox = createSandbox(app, {
+    actorCommandEnv: options.actorCommandEnv,
     sandboxRef: options.sandboxRef,
     rotateOldSession: options.rotateOldSession,
     workspace: options.workspace,
@@ -200,6 +211,7 @@ export function createAgentSandbox(
 
   return {
     captureRepositoryInstructions: sandbox.captureRepositoryInstructions,
+    runActorCommand: sandbox.runActorCommand,
     workspace: sandbox.workspace,
     sandboxRef: sandbox.sandboxRef,
     switchWorkspace: sandbox.switchWorkspace,

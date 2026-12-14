@@ -6,7 +6,7 @@ import {
   fakeModelClient,
 } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MAX_ATTEMPTS,
   MODEL,
   sendCallReply,
@@ -117,7 +117,7 @@ describe("advanceTurn when a step fails", () => {
     expect(engine.sentWakes()).toBe(MAX_ATTEMPTS - 1);
     expect(reports.at(-1)).toEqual({
       kind: "attempts_exhausted",
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       turnId,
       attempts: MAX_ATTEMPTS,
     });

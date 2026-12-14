@@ -2,7 +2,7 @@ import type { AppContext, AppPaths } from "@/app/context-types";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { CredentialBroker } from "@/chat/credentials/broker";
-import { logInfo, logWarn, setSpanAttributes } from "@/chat/logging";
+import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { parseInlinePluginManifest, parsePluginManifest } from "./manifest";
 import { createOAuthBearerBroker } from "./auth/oauth-bearer-broker";
 import { createApiHeadersBroker } from "./auth/api-headers-broker";
@@ -46,8 +46,6 @@ interface PluginCatalogSource {
 interface PluginCatalogRuntimeState {
   paths: Pick<AppPaths, "cwd" | "pluginRoots">;
   loadedPluginState?: LoadedPluginState;
-  /** Plugins already logged, so a reload logs only new ones. */
-  loggedPluginNames: Set<string>;
   pluginConfig?: PluginCatalogConfig | undefined;
 }
 
@@ -449,29 +447,6 @@ function buildLoadedPluginState(
   return state;
 }
 
-function logLoadedPlugins(
-  state: LoadedPluginState,
-  loggedPluginNames: Set<string>,
-): void {
-  for (const plugin of [...state.pluginDefinitions].sort((left, right) =>
-    left.manifest.name.localeCompare(right.manifest.name),
-  )) {
-    if (loggedPluginNames.has(plugin.manifest.name)) {
-      continue;
-    }
-    loggedPluginNames.add(plugin.manifest.name);
-    logInfo("plugin.manifest.loaded", {
-      "app.plugin.name": plugin.manifest.name,
-      "app.plugin.config_key_count": plugin.manifest.configKeys.length,
-      "app.plugin.has_mcp": Boolean(plugin.manifest.mcp),
-      "file.directory": plugin.dir,
-      ...(plugin.skillsDir
-        ? { "app.file.skill_directory": plugin.skillsDir }
-        : undefined),
-    });
-  }
-}
-
 function ensurePluginsLoaded(
   runtime: PluginCatalogRuntimeState,
 ): LoadedPluginState {
@@ -486,7 +461,6 @@ function ensurePluginsLoaded(
     runtime.paths.cwd,
   );
   runtime.loadedPluginState = state;
-  logLoadedPlugins(state, runtime.loggedPluginNames);
   return state;
 }
 
@@ -497,10 +471,7 @@ function ensurePluginsLoaded(
 export function createPluginCatalogRuntime(
   paths: Pick<AppPaths, "cwd" | "pluginRoots">,
 ): PluginCatalogRuntime {
-  const runtime: PluginCatalogRuntimeState = {
-    paths,
-    loggedPluginNames: new Set(),
-  };
+  const runtime: PluginCatalogRuntimeState = { paths };
   return {
     setConfig(config) {
       const previousConfig = clonePluginCatalogConfig(runtime.pluginConfig);

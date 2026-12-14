@@ -5,13 +5,13 @@
 import { useCallback, useMemo } from "react";
 import { useMutationState } from "@tanstack/react-query";
 import type {
-  ConversationQuestion,
-  ConversationQuestionsReport,
+  ThreadQuestion,
+  ThreadQuestionsReport,
   InboxItemPayload,
 } from "@sentry/junior/api/schema";
 
 import { useDashboardCoreData } from "../api";
-import type { ConversationSnapshot } from "../conversations/queries";
+import type { ThreadSnapshot } from "../threads/queries";
 import {
   closesItem,
   INBOX_ITEM_ACTION_KEY,
@@ -90,9 +90,9 @@ export function useClosingInboxItem(item: InboxItemPayload): InboxItemPayload {
 }
 
 function closedQuestion(
-  question: ConversationQuestion,
+  question: ThreadQuestion,
   action: InboxItemActionState,
-): ConversationQuestion {
+): ThreadQuestion {
   const closedAt =
     action.result?.item.closedAt ?? new Date(action.submittedAt).toISOString();
   return {
@@ -111,19 +111,18 @@ function closedQuestion(
  * Return a `select` for one Conversation's questions read that shows each
  * question that a viewer's action closes as closed, until the read has it.
  */
-export function useClosingQuestions(conversationId: string | undefined) {
+export function useClosingQuestions(threadId: string | undefined) {
   const actions = useViewerItemActions();
   const closing = useMemo(
     () =>
       actions.filter(
         (action) =>
-          showsClosed(action) &&
-          action.question?.conversationId === conversationId,
+          showsClosed(action) && action.question?.threadId === threadId,
       ),
-    [actions, conversationId],
+    [actions, threadId],
   );
   return useCallback(
-    <T extends ConversationQuestionsReport>(report: T): T => {
+    <T extends ThreadQuestionsReport>(report: T): T => {
       if (closing.length === 0) return report;
       return {
         ...report,
@@ -165,13 +164,11 @@ export function useFailedInboxItemAction(id: string) {
  * answers, and a Turn takes it out only after the Turn starts.
  */
 export function useAnswerAwaitsTurn(
-  conversationId: string,
-  snapshot:
-    | Pick<ConversationSnapshot, "mailbox" | "mailboxReadAtMs">
-    | undefined,
+  threadId: string,
+  snapshot: Pick<ThreadSnapshot, "mailbox" | "mailboxReadAtMs"> | undefined,
 ): boolean {
   return useViewerItemActions().some((action) => {
-    if (!action.turnConversationIds?.includes(conversationId)) return false;
+    if (!action.turnConversationIds?.includes(threadId)) return false;
     if (action.status === "pending") return true;
     if (action.status !== "success" || !action.result) return false;
     return (

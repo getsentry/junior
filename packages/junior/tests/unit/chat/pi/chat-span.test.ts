@@ -15,7 +15,7 @@ import {
   withChatRequestTelemetry,
   withChatSpanAttributes,
 } from "@/chat/pi/chat-span";
-import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
+import { runWithThreadPrivacy } from "@/chat/thread-privacy";
 import { COMPACTION_SUMMARY_PREFIX } from "@/chat/services/context-compaction-marker";
 import * as Sentry from "@/chat/sentry";
 import { useSentryCapture } from "../../../fixtures/sentry";
@@ -401,17 +401,15 @@ describe("withChatSpanAttributes", () => {
 describe("shouldRecordChatContent", () => {
   it("records content only in a public Conversation", () => {
     expect(shouldRecordChatContent()).toBe(false);
-    expect(runWithConversationPrivacy("private", shouldRecordChatContent)).toBe(
+    expect(runWithThreadPrivacy("private", shouldRecordChatContent)).toBe(
       false,
     );
-    expect(runWithConversationPrivacy("public", shouldRecordChatContent)).toBe(
-      true,
-    );
+    expect(runWithThreadPrivacy("public", shouldRecordChatContent)).toBe(true);
   });
 
   it("records no content for a request that drops it", () => {
     expect(
-      runWithConversationPrivacy("public", () =>
+      runWithThreadPrivacy("public", () =>
         withChatRequestTelemetry(
           { messageAttributeMode: "metadata" },
           shouldRecordChatContent,

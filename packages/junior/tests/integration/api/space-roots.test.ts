@@ -3,21 +3,21 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  conversationDetailReportSchema,
-  updateConversationResponseSchema,
+  threadDetailReportSchema,
+  updateThreadResponseSchema,
   spaceSchema,
 } from "@/api/schema";
-import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
+import { createSetThreadSpaceRootTool } from "@/chat/tools/set-thread-space-root";
 import {
   apiFor,
   request,
   send,
-  startConversation,
+  startRootThread,
   startThread,
 } from "../../fixtures/spaces-api";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
 const testApp = useAppContext();
@@ -26,10 +26,10 @@ async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
     app,
     "GET",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
   );
   expect(response.status).toBe(200);
-  return conversationDetailReportSchema.parse(await response.json());
+  return threadDetailReportSchema.parse(await response.json());
 }
 
 async function setSpaceRoot(
@@ -40,21 +40,21 @@ async function setSpaceRoot(
   return await request(
     app,
     "PATCH",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
     { spaceRoot: body.spaceRoot, spaceName: body.name },
   );
 }
 
 async function spaceOf(response: Response) {
   expect(response.status).toBe(200);
-  return updateConversationResponseSchema.parse(await response.json()).space;
+  return updateThreadResponseSchema.parse(await response.json()).space;
 }
 
 describe("Space roots API", () => {
   it("makes a root Conversation a Space and turns the Space back", async () => {
     const ana = apiFor(testApp(), "space-root-ana@example.com");
     const bo = apiFor(testApp(), "space-root-bo@example.com");
-    const root = await startConversation(ana, "root-to-space");
+    const root = await startRootThread(ana, "root-to-space");
     const thread = await startThread(
       testApp(),
       root,
@@ -79,7 +79,7 @@ describe("Space roots API", () => {
     );
     expect(report).toMatchObject({
       memberCount: 1,
-      rootConversationId: root,
+      rootThreadId: root,
       viewerIsMember: true,
       visibility: "public",
     });
@@ -90,15 +90,12 @@ describe("Space roots API", () => {
 
     // It works as any Space: other work moves in, and members set its
     // instructions.
-    const other = await startConversation(ana, "moved-into-new-space");
+    const other = await startRootThread(ana, "moved-into-new-space");
     expect(
       (
-        await request(
-          ana,
-          "PATCH",
-          `/conversations/${encodeURIComponent(other)}`,
-          { spaceId: space!.id },
-        )
+        await request(ana, "PATCH", `/threads/${encodeURIComponent(other)}`, {
+          spaceId: space!.id,
+        })
       ).status,
     ).toBe(200);
     expect(
@@ -125,7 +122,7 @@ describe("Space roots API", () => {
     expect((await detail(ana, root)).space).toBeNull();
     expect((await detail(ana, thread)).space).toBeNull();
     expect(await detail(ana, other)).toMatchObject({
-      parentConversationId: root,
+      parentThreadId: root,
       space: null,
     });
     expect(
@@ -135,7 +132,7 @@ describe("Space roots API", () => {
 
   it("names a new Space and keeps a private root's Space private", async () => {
     const ana = apiFor(testApp(), "space-root-private@example.com");
-    const root = await startConversation(ana, "private-root", {
+    const root = await startRootThread(ana, "private-root", {
       visibility: "private",
     });
     const space = await spaceOf(
@@ -148,23 +145,23 @@ describe("Space roots API", () => {
     ).toMatchObject({ name: "Payroll", visibility: "private" });
 
     // An older writer can leave a root's kind null, and it reads as a thread.
-    const legacy = await startConversation(ana, "legacy-root");
+    const legacy = await startRootThread(ana, "legacy-root");
     await testApp()
       .sql.db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ kind: null })
-      .where(eq(juniorConversations.conversationId, legacy));
+      .where(eq(juniorThreads.conversationId, legacy));
     expect(
       await spaceOf(await setSpaceRoot(ana, legacy, { spaceRoot: true })),
     ).toMatchObject({ name: "legacy-root" });
 
-    const archived = await startConversation(ana, "archived-root");
+    const archived = await startRootThread(ana, "archived-root");
     expect(
       (
-        await request(ana, "POST", "/conversations/archive", {
-          conversations: [
+        await request(ana, "POST", "/threads/archive", {
+          threads: [
             {
-              conversationId: archived,
+              threadId: archived,
               lastSeenAt: (await detail(ana, archived)).lastSeenAt,
             },
           ],
@@ -180,13 +177,13 @@ describe("Space roots API", () => {
     const email = "space-root-tool@example.com";
     const ana = apiFor(testApp(), email);
     const user = await signedInViewer(testApp(), email);
-    const root = await startConversation(ana, "tool-root");
+    const root = await startRootThread(ana, "tool-root");
     const thread = await startThread(testApp(), root, "local:space-root-tool");
     const call = (
       input: { conversation_id?: string; space_root: boolean },
       from = root,
     ) =>
-      createSetConversationSpaceRootTool({
+      createSetThreadSpaceRootTool({
         app: testApp(),
         conversationId: from,
         resolveActorIdentity: async () => ({

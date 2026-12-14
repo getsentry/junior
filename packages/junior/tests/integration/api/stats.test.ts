@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import { statsReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { incrementStat } from "@/stats";
+import { getStatsOperation } from "@/api/system/operations";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { context, execute } from "../../fixtures/event-automations";
+import { linkSlackUser } from "../../fixtures/slack-user";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -65,6 +70,38 @@ describe("stats API", () => {
           },
         ],
       });
+
+      // The agent tool returns one entry per counter, as the requester.
+      await linkSlackUser(testApp(), "viewer@example.com", "UVIEWER");
+      const statsTool = (slackUserId: string) =>
+        createAgentOperationTool(
+          getStatsOperation,
+          context(testApp(), slackUserId, "C123", "public", undefined, "T123"),
+        );
+      expect(await execute(statsTool("UVIEWER"), {})).toEqual({
+        window_start: "2026-04-30",
+        window_end: "2026-07-28",
+        counters: [
+          {
+            namespace: "github",
+            metric: "skill_load",
+            name: "review-pr",
+            total: 1,
+            by_date: { "2026-07-27": 1 },
+          },
+          {
+            namespace: "junior",
+            metric: "skill_load",
+            name: "junior-qa",
+            total: 2,
+            by_date: { "2026-07-28": 2 },
+          },
+        ],
+      });
+      // REST needs a signed-in User, so a person with none reads nothing.
+      await expect(execute(statsTool("UNOBODY"), {})).rejects.toBeInstanceOf(
+        ToolInputError,
+      );
     } finally {
       await fixture.close();
     }

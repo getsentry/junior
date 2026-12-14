@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextProvenance } from "@/conversations/provenance";
+import { contextProvenance } from "@/threads/provenance";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { promptHistoryEntries } from "@/core/turn/history-entries";
 

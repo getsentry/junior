@@ -20,10 +20,3 @@ xcodegen:
 .PHONY: xcode
 xcode: xcodegen
 	open Junior.xcodeproj
-
-# Send TestFlight build BUILD to External Testers with .github/workflows/ios-promote.yml.
-# DRY_RUN=1 only prints the notes. Example: make promote BUILD=59
-.PHONY: promote
-promote:
-	@test -n "$(BUILD)" || { echo "usage: make promote BUILD=<number> [DRY_RUN=1]" >&2; exit 2; }
-	gh workflow run ios-promote.yml --repo getsentry/junior -f build="$(BUILD)" -f dry_run=$(if $(DRY_RUN),true,false)

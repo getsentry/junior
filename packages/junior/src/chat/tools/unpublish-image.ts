@@ -36,7 +36,6 @@ export function createUnpublishImageTool(args: {
       target: { ref: `public image ${ref}`, audience: "world" },
     }),
     describeProposal: ({ ref }) => `Unpublish public image ${ref}.`,
-    executionMode: "sequential",
     inputSchema: z
       .object({
         ref: z

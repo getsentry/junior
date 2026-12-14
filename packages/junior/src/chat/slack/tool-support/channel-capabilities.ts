@@ -1,7 +1,4 @@
-import {
-  isConversationChannel,
-  isConversationScopedChannel,
-} from "@/chat/slack/client";
+import { isThreadChannel, isThreadScopedChannel } from "@/chat/slack/client";
 
 /** Declared capabilities of the current channel context. */
 export interface ChannelCapabilities {
@@ -20,9 +17,9 @@ export function resolveChannelCapabilities(
   channelId: string | undefined,
 ): ChannelCapabilities {
   return {
-    canCreateCanvas: isConversationScopedChannel(channelId),
-    canSendFiles: isConversationScopedChannel(channelId),
-    canPostToChannel: isConversationChannel(channelId),
-    canAddReactions: isConversationScopedChannel(channelId),
+    canCreateCanvas: isThreadScopedChannel(channelId),
+    canSendFiles: isThreadScopedChannel(channelId),
+    canPostToChannel: isThreadChannel(channelId),
+    canAddReactions: isThreadScopedChannel(channelId),
   };
 }

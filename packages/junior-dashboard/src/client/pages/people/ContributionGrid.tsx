@@ -15,7 +15,7 @@ import { cn } from "../../styles";
 import { formatDuration, formatTime } from "../../time";
 
 type ContributionDay = {
-  conversations: number;
+  threads: number;
   costUsd?: number | undefined;
   date: string;
   durationMs: number;
@@ -24,7 +24,7 @@ type ContributionDay = {
 
 /** Render a calendar grid for daily conversation activity. */
 export function ContributionGrid(props: { days: ContributionDay[] }) {
-  const max = Math.max(1, ...props.days.map((day) => day.conversations));
+  const max = Math.max(1, ...props.days.map((day) => day.threads));
   const weeks: Array<Array<ContributionDay | null>> = [];
   const leadingDays = props.days[0]
     ? new Date(`${props.days[0].date}T00:00:00Z`).getUTCDay()
@@ -78,7 +78,7 @@ export function ContributionGrid(props: { days: ContributionDay[] }) {
           ))}
         </div>
         <div
-          aria-label={`Daily ${getDashboardAgentName()} conversation activity`}
+          aria-label={`Daily ${getDashboardAgentName()} thread activity`}
           className="grid w-full grid-flow-col grid-rows-7 gap-1"
           role="list"
           style={{
@@ -92,11 +92,11 @@ export function ContributionGrid(props: { days: ContributionDay[] }) {
                   <TooltipTrigger
                     render={
                       <span
-                        aria-label={`${day.date}: ${day.conversations} conversations, ${activityRuntime(day)}, ${formatCostSummary({ total: day.costUsd ?? 0 })} spend, ${formatCompactNumber(day.tokens ?? 0)} tokens`}
+                        aria-label={`${day.date}: ${day.threads} threads, ${activityRuntime(day)}, ${formatCostSummary({ total: day.costUsd ?? 0 })} spend, ${formatCompactNumber(day.tokens ?? 0)} tokens`}
                         className={cn(
                           "size-3 border border-dashboard-overlay outline-none focus-visible:ring-2 focus-visible:ring-dashboard-focus",
                           contributionLevelClass(
-                            contributionLevel(day.conversations, max),
+                            contributionLevel(day.threads, max),
                           ),
                         )}
                         role="listitem"
@@ -108,7 +108,7 @@ export function ContributionGrid(props: { days: ContributionDay[] }) {
                     <TooltipTitle>{formatDate(day.date)}</TooltipTitle>
                     <ActivityTooltipRows
                       rows={[
-                        ["conversations", day.conversations],
+                        ["threads", day.threads],
                         ["runtime", activityRuntime(day)],
                         [
                           "spend",
@@ -158,6 +158,6 @@ function formatDate(date: string): string {
 }
 
 function activityRuntime(day: ContributionDay): string {
-  if (day.durationMs <= 0 && day.conversations > 0) return "unknown";
+  if (day.durationMs <= 0 && day.threads > 0) return "unknown";
   return formatDuration(day.durationMs);
 }

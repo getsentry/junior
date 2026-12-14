@@ -10,7 +10,7 @@ import {
 } from "../fixtures/ai-emulator";
 import { installGateway } from "../fixtures/ai-gateway";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { conversationsRepliesPage } from "../fixtures/slack/factories/api";
+import { threadsRepliesPage } from "../fixtures/slack/factories/api";
 import { createTestMessage } from "../fixtures/slack-harness";
 import {
   createTurnHarness,
@@ -186,7 +186,7 @@ describe("the thread context of a core Turn", () => {
       { type: "image", mimeType: "image/png", name: "deploy.png" },
     ]);
     queueSlackApiResponse("conversations.replies", {
-      body: conversationsRepliesPage({
+      body: threadsRepliesPage({
         threadTs,
         messages: [
           {

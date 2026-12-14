@@ -5,21 +5,21 @@ import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import { enqueueAutomatedInput } from "@/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/conversations/stop-state";
-import { parentResultActor } from "@/conversations/kind-behavior";
-import { workerLostTurnUpdate } from "@/conversations/turn-update";
-import { publishAgentUpdate } from "@/conversations/watch-events";
+import { enqueueAutomatedInput } from "@/threads/session-stop";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
+import { parentResultActor } from "@/threads/kind-behavior";
+import { workerLostTurnUpdate } from "@/threads/turn-update";
+import { publishAgentUpdate } from "@/threads/watch-events";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import type { InboundMessageSender } from "@/chat/task-execution/message-sender";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
-  getConversationWorkState,
+  getThreadWorkState,
   type InboundMessage,
   type RenderInboundText,
 } from "@/chat/task-execution/store";
-import { readChildConversationSender } from "./child-input";
+import { readChildThreadSender } from "./child-input";
 import { resultAuthorId } from "./sender-actors";
 import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
 import { listChildMessages, type ChildMessage } from "./child-message";
@@ -144,7 +144,7 @@ async function readParentChildMessages(
   parentConversationId: string,
   state: StateAdapter,
 ): Promise<ChildMessage[]> {
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     conversationId: parentConversationId,
     state,
   });
@@ -242,7 +242,7 @@ export async function enqueueAgentMessageToParent(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: AgentMessageToParent & {
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
@@ -354,7 +354,7 @@ export async function enqueueStarterUpdate(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: StarterUpdate & {
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
@@ -372,7 +372,7 @@ export async function enqueueStarterUpdate(
       // stopped sender's reply is dropped here. The `stopped` result
       // reports that stop, so it stays.
       status !== "stopped" &&
-      (await getConversationStoppedAtMs(app, senderId)) !== undefined
+      (await getThreadStoppedAtMs(app, senderId)) !== undefined
         ? undefined
         : stillWorks
           ? message.input.text
@@ -407,7 +407,7 @@ export async function starterUpdateInput(
   );
   if (
     args.update.status !== "stopped" &&
-    (await getConversationStoppedAtMs(app, senderId)) !== undefined
+    (await getThreadStoppedAtMs(app, senderId)) !== undefined
   ) {
     return undefined;
   }
@@ -430,7 +430,7 @@ export function createEndStoppedChildWork(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   options: {
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
   },
 ): (
   conversationId: string,
@@ -442,7 +442,7 @@ export function createEndStoppedChildWork(
       includeWaiting: true,
     });
     const conversation = await app.stores.conversations.get({ conversationId });
-    const sender = await readChildConversationSender(app, conversationId);
+    const sender = await readChildThreadSender(app, conversationId);
     if (!conversation || !sender) {
       return;
     }
@@ -452,7 +452,7 @@ export function createEndStoppedChildWork(
     // Turn id comes from its record or, before the first save, from its
     // input, which is still pending.
     // `inboundMessageIds` also holds the input of earlier Turns.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       state: app.state,
       conversationId,
     });

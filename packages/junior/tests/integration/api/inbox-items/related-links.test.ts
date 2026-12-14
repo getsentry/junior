@@ -16,10 +16,10 @@ import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import { actorAs, ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../../../fixtures/conversation";
-import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+  createThreadFixture,
+  type ThreadFixture,
+} from "../../../fixtures/thread";
+import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { useAppContext } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
 
@@ -65,10 +65,7 @@ async function slackConversation(
 }
 
 const services = () =>
-  createSlackInboxItemToolServices(
-    testApp(),
-    createConversationWorkQueueTestAdapter,
-  );
+  createSlackInboxItemToolServices(testApp(), createThreadWorkQueueTestAdapter);
 
 function context(conversationId: string) {
   return {
@@ -142,7 +139,7 @@ async function legacyItem(
   }))!;
 }
 
-function api(app: AppContext, fixture: ConversationFixture, viewer: User) {
+function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
   const api = new Hono<{ Variables: JuniorApiVariables }>();
   api.use("*", async (request, next) => {
     request.set("viewer", viewer);
@@ -161,7 +158,7 @@ function api(app: AppContext, fixture: ConversationFixture, viewer: User) {
 
 describe("inbox item related links", () => {
   it("shows a question's related links and the open work it links", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     for (const id of [
       ROLLOUT_ID,
       LATENCY_ID,
@@ -250,7 +247,7 @@ describe("inbox item related links", () => {
       kind: "question",
     });
     expect(rollout.related).toEqual({
-      conversationIds: [ROLLBACK_ID],
+      threadIds: [ROLLBACK_ID],
       items: [{ id: hold.item.id, title: "Hold the payments-v42 deploy" }],
     });
     // The single read has the same related work.
@@ -280,7 +277,7 @@ describe("inbox item related links", () => {
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    const fixture = await createConversationFixture(created.context);
+    const fixture = await createThreadFixture(created.context);
     await slackConversation(created.context, ROLLOUT_ID, "CPUB", "public");
     const ana = await user(created.context, "ana@example.com");
     const links = [{ label: "The pull request", url: PR_URL }];
@@ -323,12 +320,12 @@ describe("inbox item related links", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const app = created.context;
-    const fixture = await createConversationFixture(app);
+    const fixture = await createThreadFixture(app);
     await slackConversation(app, ROLLOUT_ID, "CPUB", "public");
     const ana = await user(app, "ana@example.com");
     const now = Date.parse("2026-10-01T12:00:00.000Z");
     await recordCodeChange(app.sql.db(), "github", {
-      conversationIds: [],
+      threadIds: [],
       number: 57,
       openedAt: new Date(now),
       providerId: "pr-57",
@@ -378,7 +375,7 @@ describe("inbox item related links", () => {
   });
 
   it("keeps a quiet Conversation's related work next to a busy one on the page", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     for (const id of [ROLLOUT_ID, LATENCY_ID, BUSY_ID]) {
       await slackConversation(testApp(), id, "CPUB", "public");
     }

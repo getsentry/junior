@@ -1,13 +1,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { nextDetailVersion } from "@/conversations/sql/detail-version";
+import { nextDetailVersion } from "@/threads/sql/detail-version";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorInboxItemDeliveries,
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
-import { inboxItemOwnerConversationId } from "./owner";
+import { inboxItemOwnerThreadId } from "./owner";
 import type { InboxItem, InboxItemAssignee } from "./store";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 import type { UserInputAnswer } from "./user-input-request";
@@ -59,7 +59,7 @@ export async function closeInboxItem(
       )
       .returning({
         id: juniorInboxItems.id,
-        ownerConversationId: inboxItemOwnerConversationId().as(
+        ownerConversationId: inboxItemOwnerThreadId().as(
           "owner_conversation_id",
         ),
         subjectId: juniorInboxItems.subjectId,
@@ -108,15 +108,15 @@ export async function closeInboxItem(
   );
   const detail = db.$with("closed_inbox_item_detail").as(
     db
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ detailVersion: nextDetailVersion })
       .where(
         inArray(
-          juniorConversations.conversationId,
+          juniorThreads.conversationId,
           db.select({ id: closed.ownerConversationId }).from(closed),
         ),
       )
-      .returning({ conversationId: juniorConversations.conversationId }),
+      .returning({ conversationId: juniorThreads.conversationId }),
   );
   const rows = await db
     .with(closed, question, pushes, detail)

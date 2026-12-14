@@ -10,7 +10,7 @@ import {
   completedToolCalls,
   loadedSkillNames,
 } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 /** The connected Sentry account of the default Slack person. */
 const sentryCredential = {
@@ -22,7 +22,7 @@ const sentryCredential = {
 };
 
 /** Completed Sentry CLI commands that list the issues of getsentry. */
-function issueListCommands(conversation: Conversation) {
+function issueListCommands(conversation: Thread) {
   return completedToolCalls("bash", conversation).filter((call) =>
     /\bsentry\s+(issue list|api organizations\/getsentry\/issues\/)/.test(
       String((call.input as { command?: unknown } | undefined)?.command),

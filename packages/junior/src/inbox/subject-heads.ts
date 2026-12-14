@@ -20,10 +20,10 @@ import {
 import type { JuniorDatabase, JuniorSqlMigrationExecutor } from "@/db/db";
 import {
   juniorAutomations,
-  juniorConversationAnnotations,
+  juniorThreadAnnotations,
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversations,
+  juniorThreads,
   juniorInboxItemHeads,
   juniorInboxItems,
   juniorTodos,
@@ -60,7 +60,7 @@ function titled(title: SQL | AnyPgColumn, fallback: SQL | string): SQL {
 
 // The title of the Annotation that owns the item, as in `owner.ts`.
 function ownerAnnotationTitle(): SQL {
-  const annotations = juniorConversationAnnotations;
+  const annotations = juniorThreadAnnotations;
   return scalar(
     subqueries
       .select({ title: annotations.title })
@@ -168,9 +168,9 @@ function coreKindHeads(): KindHead[] {
     );
   const replyTitle = scalar(
     subqueries
-      .select({ title: juniorConversations.title })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, items.subjectId)),
+      .select({ title: juniorThreads.title })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, items.subjectId)),
   );
   return [
     { kind: INBOX_SUBJECT_KINDS.todo, name: titled(todoTitle, "To-do") },

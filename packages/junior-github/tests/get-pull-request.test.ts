@@ -1,4 +1,4 @@
-import type { PluginConversationMatch } from "@sentry/junior-plugin-api";
+import type { PluginThreadMatch } from "@sentry/junior-plugin-api";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it } from "vitest";
 import { gitHubGetPullRequestTool } from "../src/tools/get-pull-request";
@@ -131,17 +131,17 @@ describe("getPullRequest", () => {
 
   it("lists other conversations on the pull request", async () => {
     const searches: unknown[] = [];
-    let matches: PluginConversationMatch[] = [
+    let matches: PluginThreadMatch[] = [
       {
-        conversationId: "agent:child",
-        rootConversationId: "slack:C1:1700000000.100000",
+        threadId: "agent:child",
+        rootThreadId: "slack:C1:1700000000.100000",
         status: "working",
         summary: "x".repeat(400),
         title: "Fix the flaky test",
         updatedAt: "2026-09-01T12:00:00.000Z",
       },
       {
-        conversationId: "slack:C2:1700000000.100000",
+        threadId: "slack:C2:1700000000.100000",
         status: "idle",
         updatedAt: "2026-09-25T12:00:00.000Z",
       },
@@ -153,7 +153,7 @@ describe("getPullRequest", () => {
       checksResponse({ contexts: [] }),
     ]);
     const tool = bindPluginTool(gitHubGetPullRequestTool, {
-      conversations: {
+      threads: {
         async search(input) {
           searches.push(input);
           return matches;
@@ -246,114 +246,6 @@ describe("getPullRequest", () => {
       operationName: "PullRequestChecks",
       variables: { name: "junior", number: 691, owner: "getsentry" },
     });
-  });
-
-  it("returns the code owners that marking a draft ready asks", async () => {
-    const draft = pullRequestResponse();
-    const codeOwners = (
-      files: string[],
-      hasNextPage: boolean,
-      root: string | null = null,
-    ) => ({
-      body: {
-        data: {
-          repository: {
-            github: null,
-            root: root === null ? null : { text: root },
-            docs: null,
-            agents:
-              root === null ? null : { text: "Always open PRs as draft." },
-            pullRequest: {
-              files: {
-                nodes: files.map((path) => ({ path })),
-                pageInfo: {
-                  endCursor: hasNextPage ? "page-2" : null,
-                  hasNextPage,
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-    const { adapter, tool } = toolContext(true, [
-      { body: { ...draft.body, draft: true } },
-      checksResponse({ contexts: [] }),
-      codeOwners(
-        ["docs/guide.txt", "docs/generated/api.txt"],
-        true,
-        [
-          "# Everything else",
-          "*  @getsentry/owners",
-          "/docs/ @getsentry/docs",
-          "/docs/generated/",
-          "*.md @alice # changelog owner",
-        ].join("\n"),
-      ),
-      codeOwners(["CHANGELOG.md"], false),
-    ]);
-
-    const result = await tool.execute?.(
-      { repo: "getsentry/junior", pull_request: 691 },
-      { toolCallId: "get-draft-code-owners" },
-    );
-
-    // The last matching rule wins, and a rule with no owners clears them.
-    expect(result).toMatchObject({
-      agents_md: "Always open PRs as draft.",
-      code_owners: ["@alice", "@getsentry/docs"],
-      draft: true,
-    });
-    const pages = await Promise.all(
-      adapter
-        .requests()
-        .slice(2)
-        .map((request) => request.request.clone().json()),
-    );
-    expect(pages).toMatchObject([
-      {
-        operationName: "PullRequestDraftReadiness",
-        variables: {
-          after: null,
-          agentsExpression: "main:AGENTS.md",
-          githubExpression: "main:.github/CODEOWNERS",
-          number: 691,
-        },
-      },
-      { variables: { after: "page-2" } },
-    ]);
-  });
-
-  it("fails when GitHub does not list the changed files of a draft with code owners", async () => {
-    const draft = pullRequestResponse();
-    const { tool } = toolContext(true, [
-      { body: { ...draft.body, draft: true } },
-      checksResponse({ contexts: [] }),
-      {
-        body: {
-          data: {
-            repository: {
-              github: { text: "* @getsentry/owners" },
-              root: null,
-              docs: null,
-              agents: null,
-              pullRequest: { files: null },
-            },
-          },
-        },
-      },
-    ]);
-
-    // No files must not read as no code owners, or the draft would be
-    // marked ready and ask them.
-    await expect(
-      tool.execute?.(
-        { repo: "getsentry/junior", pull_request: 691 },
-        { toolCallId: "get-draft-without-files" },
-      ),
-    ).rejects.toThrow(
-      "GitHub did not list the changed files of the pull request",
-    );
   });
 
   it.each([

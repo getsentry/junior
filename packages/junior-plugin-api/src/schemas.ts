@@ -1,8 +1,8 @@
 import * as z from "zod";
 
 const slackTeamIdSchema = z.string().regex(/^T[A-Z0-9]+$/);
-const slackConversationIdSchema = z.string().regex(/^(C|G|D)[A-Z0-9]+$/);
-const localConversationIdSchema = z
+const slackChannelIdSchema = z.string().regex(/^(C|G|D)[A-Z0-9]+$/);
+const localThreadIdSchema = z
   .string()
   .regex(/^local:[a-z0-9_-]+:[a-z0-9][a-z0-9_-]*$/);
 /** Exact non-blank actor user id that rejects the sentinel "unknown". */
@@ -30,12 +30,12 @@ const baseLocationSchema = z
   })
   .strict();
 
-/** Complete Slack Location associated with a Conversation. */
+/** Complete Slack Location associated with a Thread. */
 export const slackLocationSchema = baseLocationSchema
   .extend({
     provider: z.literal("slack"),
     teamId: slackTeamIdSchema,
-    channelId: slackConversationIdSchema,
+    channelId: slackChannelIdSchema,
     threadTs: exactNonBlankStringSchema.optional(),
   })
   .strict();
@@ -58,7 +58,7 @@ const slackAddressSchema = z
   .object({
     platform: z.literal("slack"),
     teamId: slackTeamIdSchema.describe("Slack workspace ID, such as T123."),
-    channelId: slackConversationIdSchema.describe(
+    channelId: slackChannelIdSchema.describe(
       "Slack channel or DM ID, such as C123 or D123.",
     ),
     threadTs: exactNonBlankStringSchema
@@ -74,7 +74,7 @@ export const slackDestinationSchema = slackAddressSchema;
 export const localDestinationSchema = z
   .object({
     platform: z.literal("local"),
-    conversationId: localConversationIdSchema,
+    conversationId: localThreadIdSchema,
   })
   .strict();
 
@@ -111,7 +111,7 @@ export const slackSourceSchema = z
   .object({
     kind: z.literal("slack"),
     teamId: slackTeamIdSchema,
-    channelId: slackConversationIdSchema,
+    channelId: slackChannelIdSchema,
     visibility: sourceVisibilitySchema,
     messageTs: nonBlankStringSchema.optional(),
     threadTs: nonBlankStringSchema.optional(),
@@ -123,7 +123,7 @@ export const localSourceSchema = z
   .object({
     kind: z.literal("local"),
     visibility: z.literal("private"),
-    conversationId: localConversationIdSchema,
+    conversationId: localThreadIdSchema,
   })
   .strict();
 
@@ -179,7 +179,7 @@ export const pluginDispatchSourceSchema = z
 export const parentMessageSourceSchema = z
   .object({
     kind: z.literal("parent_message"),
-    // The parent Conversation that sent it. Sources that main stored omit it.
+    // The parent Thread that sent it. Sources that main stored omit it.
     parentConversationId: exactNonBlankStringSchema.optional(),
   })
   .strict();
@@ -396,7 +396,7 @@ const identityDispatchFields = {
 
 /**
  * Plugin request to start work for one person. `input` becomes that person's
- * first Message in a new public Conversation, so it must be what they asked
+ * first Message in a new public Thread, so it must be what they asked
  * for, not text that someone else wrote. Name the person by exactly one of:
  *
  * - `subjectId`: the provider account id that the OAuth account-linking flow

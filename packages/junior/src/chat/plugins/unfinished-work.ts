@@ -1,15 +1,15 @@
 import type { AppContext } from "@/app/context-types";
 import {
-  type ConversationTreeNode,
-  readConversationTrees,
-} from "@/conversations/sql/conversation-tree";
+  type ThreadTreeNode,
+  readThreadTrees,
+} from "@/threads/sql/thread-tree";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { logWarn } from "@/chat/logging";
 import { mapBounded } from "@/fan-out";
 
-export type ConversationWork = {
+export type ThreadWork = {
   assignedIds: string[];
   /**
    * A plugin hook failed, so missing work may be unreported. Feed Priority
@@ -21,7 +21,7 @@ export type ConversationWork = {
   unfinishedIds: string[];
 };
 
-export type ConversationDoneInput = {
+export type ThreadDoneInput = {
   assignedWork?: boolean;
   finishedWorkAt?: string | undefined;
   lastUserMessageAt?: string | undefined;
@@ -35,8 +35,8 @@ export type ConversationDoneInput = {
  * to wait for, so it counts as done here; cache warming needs reported work
  * and checks `assignedWork` itself.
  */
-export function isConversationWorkDone(
-  conversation: ConversationDoneInput,
+export function isThreadWorkDone(
+  conversation: ThreadDoneInput,
   cutoffMs: number,
 ): boolean {
   if (conversation.unfinishedWork) return false;
@@ -56,7 +56,7 @@ export function isConversationWorkDone(
  */
 function workOwners(
   conversationIds: string[],
-  tree: ReadonlyMap<string, ConversationTreeNode>,
+  tree: ReadonlyMap<string, ThreadTreeNode>,
 ): Map<string, string> {
   const owners = new Map(conversationIds.map((id) => [id, id]));
   for (const child of tree.values()) {
@@ -73,11 +73,11 @@ function workOwners(
  * combines these signals with conversation activity on the host. A caller
  * that already read the trees of the candidates passes them as `tree`.
  */
-export async function listConversationWork(
+export async function listThreadWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationIds: string[],
-  tree?: ReadonlyMap<string, ConversationTreeNode>,
-): Promise<ConversationWork> {
+  tree?: ReadonlyMap<string, ThreadTreeNode>,
+): Promise<ThreadWork> {
   if (conversationIds.length === 0) {
     return {
       assignedIds: [],
@@ -88,7 +88,7 @@ export async function listConversationWork(
   }
   const owners = workOwners(
     conversationIds,
-    tree ?? (await readConversationTrees(app.sql.db(), conversationIds)),
+    tree ?? (await readThreadTrees(app.sql.db(), conversationIds)),
   );
   const queriedIds = [...owners.keys()];
   const assigned = new Set<string>();
@@ -102,24 +102,24 @@ export async function listConversationWork(
     try {
       const result = await hook({
         codeChanges: createPluginCodeChanges(app, plugin.manifest.name),
-        conversationIds: queriedIds,
+        threadIds: queriedIds,
         db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
         cache: createPluginCache(app, plugin.manifest.name),
       });
-      for (const workId of result.conversationIds) {
+      for (const workId of result.threadIds) {
         const conversationId = owners.get(workId);
         if (!conversationId) continue;
         unfinished.add(conversationId);
         assigned.add(conversationId);
       }
-      for (const workId of result.assignedConversationIds ?? []) {
+      for (const workId of result.assignedThreadIds ?? []) {
         const conversationId = owners.get(workId);
         if (conversationId) assigned.add(conversationId);
       }
       for (const [workId, finishedAt] of Object.entries(
-        result.finishedWorkAtByConversationId ?? {},
+        result.finishedWorkAtByThreadId ?? {},
       )) {
         const conversationId = owners.get(workId);
         if (!conversationId) continue;
@@ -163,5 +163,5 @@ export async function listUnfinishedWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationIds: string[],
 ): Promise<string[]> {
-  return (await listConversationWork(app, conversationIds)).unfinishedIds;
+  return (await listThreadWork(app, conversationIds)).unfinishedIds;
 }

@@ -5,7 +5,7 @@
  * who wrote each message from the Run's Source and the author labels of the
  * root Conversation, never from what the text says.
  */
-import { instructionAuthor } from "@/conversations/kind-behavior";
+import { instructionAuthor } from "@/threads/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import type { Message } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
@@ -111,7 +111,7 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const personLineFollows =
     !context.watch && author === "person" && !shown && !!context.userIntent;
   // In a Run that a parent agent started, the root's `user` lines are the
-  // parent's briefs (`readRootConversation`).
+  // parent's briefs (`readRootThread`).
   const rootBriefs = context.source.kind === "parent_message";
   for (const [index, message] of root.entries()) {
     // Guardian reads the agent's text only as the question that the

@@ -1,6 +1,6 @@
 import {
   annotationCard,
-  type ConversationDetailReport,
+  type ThreadDetailReport,
   type OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
 
@@ -33,7 +33,7 @@ export function objectUrlKey(url: string): string | undefined {
  * URL wins, so the newest saved one shows.
  */
 export function knownObjectsFromAnnotations(
-  annotations: ConversationDetailReport["annotations"],
+  annotations: ThreadDetailReport["annotations"],
 ): KnownObjects {
   const objects = new Map<string, OwnedObjectAnnotation>();
   for (const annotation of annotations ?? []) {

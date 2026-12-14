@@ -9,7 +9,7 @@ import * as acp from "@agentclientprotocol/sdk";
 import { userSchema, type User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
-import type { AcpConversations } from "./conversations";
+import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { sleep } from "./sleep";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
@@ -343,7 +343,7 @@ type EmitAcpMessage = (message: acp.AnyMessage) => Promise<boolean>;
 
 /** Replay durable Conversation Messages as ACP session updates. */
 async function streamSessionReplay(args: {
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   emit: EmitAcpMessage;
   sessionId: string;
   signal: AbortSignal;
@@ -583,7 +583,7 @@ function errorMessage(
 
 /** Emit assistant Messages and the final response for one durable Turn. */
 async function streamPrompt(args: {
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   connectionId: string;
   emit: EmitAcpMessage;
   output: AcpPromptStreamOutput;
@@ -663,7 +663,7 @@ function serializeSseKeepAlive(): Uint8Array {
 
 /** Open one connection or session SSE reader backed by shared state. */
 export async function openAcpSse(args: {
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;
   requestSignal: AbortSignal;
@@ -691,7 +691,7 @@ export async function openAcpSse(args: {
 
 /** Keep one SSE body alive while it consumes durable stream items in order. */
 function createSseBody(args: {
-  conversations: AcpConversations;
+  conversations: AcpThreads;
   lock: AcpLock;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;

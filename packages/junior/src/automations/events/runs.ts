@@ -1,14 +1,14 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import {
-  existingConversationId,
+  existingThreadId,
   recordAutomationExecution,
 } from "@/automations/execution-stats";
-import { conversationCostOf } from "@/automations/run-cost";
+import { threadCostOf } from "@/automations/run-cost";
 import { automationVersionOf } from "@/automations/versions";
 import type { EventAutomation } from "@/automations/events/types";
 import type { JuniorDatabase } from "@/db/db";
@@ -26,16 +26,16 @@ export async function recordEventAutomationRunStarted(
   db: JuniorDatabase,
   args: { automation: EventAutomation; dispatchId: string; nowMs: number },
 ): Promise<void> {
-  const conversationId = getDispatchConversationId({ id: args.dispatchId });
+  const conversationId = getDispatchThreadId({ id: args.dispatchId });
   await db
     .insert(juniorAutomationRuns)
     .values({
       id: args.dispatchId,
       automationId: args.automation.id,
       automationVersion: automationVersionOf(args.automation),
-      conversationId: existingConversationId(conversationId),
+      conversationId: existingThreadId(conversationId),
       // The dispatch can write usage before this row exists.
-      costMicroUsd: conversationCostOf(conversationId),
+      costMicroUsd: threadCostOf(conversationId),
       startedAtMs: args.nowMs,
       status: "running",
     })
@@ -89,7 +89,7 @@ export async function settleEventAutomationRuns(
     }
     // oxlint-disable-next-line no-await-in-loop -- Record runs in order, so an Automation's latest run is recorded last.
     await recordAutomationExecution(app, run.automationId, {
-      conversationId: getDispatchConversationId({ id: run.id }),
+      conversationId: getDispatchThreadId({ id: run.id }),
       errorMessage: dispatch
         ? dispatch.errorMessage
         : "Event automation dispatch record is missing.",

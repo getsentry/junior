@@ -1,6 +1,6 @@
 import { eq, getTableName, isNotNull, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn, type PgTable } from "drizzle-orm/pg-core";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { subqueries } from "@/db/subqueries";
 
 /**
@@ -33,7 +33,7 @@ export function rootSpaceIdSql(
   ))`;
 }
 
-const spaceRoot = alias(juniorConversations, "space_root_ids");
+const spaceRoot = alias(juniorThreads, "space_root_ids");
 
 /**
  * The id of a Space's root, as a subquery. Its children are the Space's

@@ -1,22 +1,22 @@
 import type { AppContext } from "@/app/context-types";
-import { conversationExecutionStatusSql } from "@/conversations/sql/status";
+import { threadExecutionStatusSql } from "@/threads/sql/status";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
 import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDashboardPersonLink } from "@/chat/dashboard-link";
-import { conversationStatusColumn } from "@/conversations/sql/stored-status";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
 import { createCache } from "@/chat/state/cache";
 import {
-  juniorConversationMetrics,
-  juniorConversations,
+  juniorThreadMetrics,
+  juniorThreads,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
 import { readPersonMergedChanges } from "@/api/code/overview";
-import { readConversationAccessFromSql } from "@/conversations/access";
-import { summaryFromRow } from "@/conversations/reporting";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { summaryFromRow } from "@/threads/reporting";
 import { resolvePersonLink } from "@/api/objects/person";
 import {
   PERSON_CARD_RECENT_LIMIT,
@@ -39,30 +39,27 @@ const CARD_TTL_MS = 60_000;
 function personCardTurns(db: JuniorDatabase, email: string, since: Date) {
   return db
     .select({
-      occurredAt: juniorConversationMetrics.occurredAt,
+      occurredAt: juniorThreadMetrics.occurredAt,
       rootConversationId: sql<string>`coalesce(
-        ${juniorConversations.rootConversationId},
-        ${juniorConversations.conversationId}
+        ${juniorThreads.rootConversationId},
+        ${juniorThreads.conversationId}
       )`.as("card_root_conversation_id"),
     })
-    .from(juniorConversationMetrics)
+    .from(juniorThreadMetrics)
     .innerJoin(
-      juniorConversations,
-      eq(
-        juniorConversations.conversationId,
-        juniorConversationMetrics.conversationId,
-      ),
+      juniorThreads,
+      eq(juniorThreads.conversationId, juniorThreadMetrics.conversationId),
     )
     .innerJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversationMetrics.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreadMetrics.actorIdentityId),
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(
       and(
         verifiedActorWhere(email),
-        eq(juniorConversationMetrics.metric, "duration_ms"),
-        gte(juniorConversationMetrics.occurredAt, since),
+        eq(juniorThreadMetrics.metric, "duration_ms"),
+        gte(juniorThreadMetrics.occurredAt, since),
       ),
     )
     .as("person_card_turns");
@@ -89,39 +86,36 @@ async function readPersonActivity(
     .as("person_card_roots");
   const recentRows = await db
     .select({
-      archivedAt: juniorConversations.archivedAt,
-      channelName: juniorConversations.channelName,
-      conversationId: juniorConversations.conversationId,
-      createdAt: juniorConversations.createdAt,
-      durationMs: juniorConversations.durationMs,
-      executionStatus: conversationExecutionStatusSql(juniorConversations),
-      executionUpdatedAt: juniorConversations.executionUpdatedAt,
-      kind: juniorConversations.kind,
-      lastActivityAt: juniorConversations.lastActivityAt,
+      archivedAt: juniorThreads.archivedAt,
+      channelName: juniorThreads.channelName,
+      conversationId: juniorThreads.conversationId,
+      createdAt: juniorThreads.createdAt,
+      durationMs: juniorThreads.durationMs,
+      executionStatus: threadExecutionStatusSql(juniorThreads),
+      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      kind: juniorThreads.kind,
+      lastActivityAt: juniorThreads.lastActivityAt,
       lastTurnAt: sql`${lastTurns.lastTurnAt}`.mapWith(
-        juniorConversationMetrics.occurredAt,
+        juniorThreadMetrics.occurredAt,
       ),
-      parentConversationId: juniorConversations.parentConversationId,
-      source: juniorConversations.source,
-      status: conversationStatusColumn(juniorConversations),
-      stoppedAt: juniorConversations.stoppedAt,
-      title: juniorConversations.title,
-      updatedAt: juniorConversations.updatedAt,
-      usage: juniorConversations.usage,
+      parentConversationId: juniorThreads.parentConversationId,
+      source: juniorThreads.source,
+      status: threadStatusColumn(juniorThreads),
+      stoppedAt: juniorThreads.stoppedAt,
+      title: juniorThreads.title,
+      updatedAt: juniorThreads.updatedAt,
+      usage: juniorThreads.usage,
     })
     .from(lastTurns)
     .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, lastTurns.rootConversationId),
+      juniorThreads,
+      eq(juniorThreads.conversationId, lastTurns.rootConversationId),
     )
-    .orderBy(
-      desc(lastTurns.lastTurnAt),
-      asc(juniorConversations.conversationId),
-    )
+    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.conversationId))
     .limit(RECENT_CANDIDATES);
   // The card names only Conversations that the viewer may read: public
   // ones, and private ones that they take part in.
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     db,
     recentRows.map((row) => row.conversationId),
     viewer,
@@ -143,7 +137,7 @@ async function readPersonActivity(
       );
       return [
         {
-          conversationId: row.conversationId,
+          threadId: row.conversationId,
           lastTurnAt: lastTurnAt.toISOString(),
           title: summary.displayTitle,
         },
@@ -156,7 +150,7 @@ async function readPersonActivity(
     ...(lastActiveAt
       ? { lastActiveAt: lastActiveAt.toISOString() }
       : undefined),
-    recentConversations,
+    recentThreads: recentConversations,
   };
 }
 
@@ -176,7 +170,7 @@ export async function readPersonCard(
   const normalizedEmail = normalizeEmail(email);
   if (!normalizedEmail) {
     return {
-      activity: { recentConversations: [] },
+      activity: { recentThreads: [] },
       mergedChanges: [],
     };
   }

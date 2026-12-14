@@ -53,7 +53,7 @@ const BLEND_PSEUDOCOUNT = 20;
  * this slow predicts returns better than both a faster weight and no
  * Conversation weight at all.
  */
-const CONVERSATION_BLEND_PSEUDOCOUNT = 100;
+const THREAD_BLEND_PSEUDOCOUNT = 100;
 
 /**
  * Gaps that a decision needs in total, from the Conversation, its segment,
@@ -352,7 +352,7 @@ function returnCurve(
     segments.reduceRight((prior, own) =>
       blendHistograms(own, prior, BLEND_PSEUDOCOUNT),
     ),
-    CONVERSATION_BLEND_PSEUDOCOUNT,
+    THREAD_BLEND_PSEUDOCOUNT,
   );
   return {
     histogram,

@@ -68,7 +68,11 @@ const enabledProvidersSchema = z.array(z.string());
 // read only the provider options that this module extends.
 const messagesBodySchema = z.looseObject({
   providerOptions: z
-    .looseObject({ gateway: z.looseObject({}).optional() })
+    .looseObject({
+      gateway: z
+        .looseObject({ only: z.array(z.string()).optional() })
+        .optional(),
+    })
     .optional(),
 });
 const modelEndpointsSchema = z.object({
@@ -163,7 +167,8 @@ async function gatewayOnlyForModel(
   return gatewayOnlyProviders(enabled, served);
 }
 
-function withGatewayOnly(payload: unknown, only: string[]) {
+/** Set the AI Gateway `only` list of a Messages request body. */
+export function withGatewayOnly(payload: unknown, only: string[]) {
   const body = messagesBodySchema.parse(payload);
   return {
     ...body,
@@ -174,10 +179,20 @@ function withGatewayOnly(payload: unknown, only: string[]) {
   };
 }
 
+// The enabled providers in the caller's own `only` list. When the caller
+// sent none of them, the enabled providers.
+function onlyWithinEnabled(payload: unknown, enabled: string[]): string[] {
+  const requested =
+    messagesBodySchema.parse(payload).providerOptions?.gateway?.only;
+  const kept = requested?.filter((provider) => enabled.includes(provider));
+  return kept?.length ? kept : enabled;
+}
+
 /**
  * Wrap a Pi Messages stream so each request body carries the `only` list of
  * the enabled providers that `app` stores. AI Gateway reads it from
- * `providerOptions.gateway.only` in the Messages API body.
+ * `providerOptions.gateway.only` in the Messages API body. A caller's own
+ * `only` list keeps only its enabled providers.
  */
 export function withEnabledGatewayProviders<
   TModel extends Pick<Model<"anthropic-messages">, "id">,
@@ -196,8 +211,11 @@ export function withEnabledGatewayProviders<
       Object.assign({}, options, {
         onPayload: async (payload: unknown, payloadModel: Model<Api>) => {
           const replaced = await options?.onPayload?.(payload, payloadModel);
-          const only = await gatewayOnlyForModel(app, model.id);
-          return only ? withGatewayOnly(replaced ?? payload, only) : replaced;
+          const body = replaced ?? payload;
+          const enabled = await gatewayOnlyForModel(app, model.id);
+          return enabled
+            ? withGatewayOnly(body, onlyWithinEnabled(body, enabled))
+            : replaced;
         },
       }),
     );

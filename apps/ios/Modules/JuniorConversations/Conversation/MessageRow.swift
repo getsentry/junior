@@ -9,6 +9,7 @@ import SwiftUI
 struct MessageRow: View {
   @Environment(AppModel.self) private var app
   @Environment(\.sendReplyRating) private var sendReplyRating
+  @Environment(\.knownObjects) private var knownObjects
   let conversationId: String
   let message: MCPMessage
   /// Parsed body, when the caller keeps a cache; parsed here otherwise.
@@ -29,6 +30,7 @@ struct MessageRow: View {
             TagChip(label: name, maxWidth: 220) { Icon("file-text", size: 12).foregroundStyle(Tokens.textMuted) }
           }
         }
+        ForEach(knownObjects.cards(message.cards)) { work in ObjectRow(work) }
         if !message.text.isEmpty || messageLink != nil || ratingSender != nil {
           actions
         }
@@ -69,7 +71,11 @@ struct MessageRow: View {
   }
 
   @ViewBuilder private var avatar: some View {
-    if message.isAssistant { Avatar(kind: .agent) } else { Avatar(kind: .person(message.author)) }
+    if message.isAssistant {
+      Avatar(kind: .agent)
+    } else {
+      Avatar(kind: .person(message.author, photo: message.authorAvatarUrl))
+    }
   }
 
   private var header: some View {
