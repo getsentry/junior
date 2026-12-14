@@ -64,11 +64,12 @@ function issueText(
 
 /**
  * Trusted data on every issue event. `issueIdentifier` and `teamKey` are
- * uppercase, the same form as identifiers.
+ * uppercase, the same form as identifiers. It leaves out Linear's UUID: an
+ * agent copies a field named `issueId` into `save_comment`, and Guardian
+ * reads the team only from a key such as `PY-12`.
  */
 const issueEventDataSchema = z
   .object({
-    issueId: z.string().min(1),
     issueIdentifier: z.string().min(1).toUpperCase(),
     teamKey: z.string().min(1).toUpperCase(),
     url: z.url(),
@@ -112,7 +113,6 @@ export function normalizeLinearEvents(input: {
     occurredAtMs: occurredAtMs(parsed.data),
     trustedSummary: `${issueResource.label} was created.`,
     data: issueEventDataSchema.parse({
-      issueId: issue.id,
       issueIdentifier: issue.identifier,
       teamKey,
       url: issue.url,
