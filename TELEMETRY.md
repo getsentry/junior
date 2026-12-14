@@ -64,6 +64,13 @@ attributes. Nested logs and spans inherit them.
   `app.github.repository`.
 - `mcp.tool_call.completed` (audit) is each successful MCP tool call.
   `app.credential.account` is `service_account` or `actor`.
+- `oauth.callback.completed` and `mcp.oauth_callback.completed` (audit): a
+  person connected an account, and Junior now holds their token. The plugin
+  flow adds `app.credential.provider_account_id` and `app.credential.scope`.
+  `dashboard.credential.unlinked` (audit) is a disconnect.
+- `guardian.action_review.completed` is each recorded Guardian decision, with
+  `app.guardian.decision`, `app.guardian.rule`, `gen_ai.tool.name`, and
+  `gen_ai.tool.call.id`. It keeps no reason text.
 
 ## Domains
 

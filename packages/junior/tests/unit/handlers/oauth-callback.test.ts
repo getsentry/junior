@@ -61,6 +61,7 @@ import type { AppContext } from "@/app/context-types";
 import { useAppContext } from "../../fixtures/app-context";
 import { patchConfig } from "../../fixtures/config";
 import { useDatabase } from "../../fixtures/sql";
+import { useLogRecords } from "../../fixtures/logging";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
 
@@ -72,6 +73,7 @@ const testWaitUntil: WaitUntilFn = (task) => {
 
 let catalog: AppContext["catalog"];
 
+const records = useLogRecords();
 const testApp = useAppContext({
   env: {
     EXAMPLE_CLIENT_ID: "example-client-id",
@@ -405,6 +407,17 @@ describe("oauth callback handler", () => {
     expect(stored.accessToken).toBe("new-access-token");
     expect(stored.refreshToken).toBe("new-refresh-token");
     expect(stored.scope).toBe("event:read org:read project:read team:read");
+    const event = records.find(
+      (record) => record.eventName === "oauth.callback.completed",
+    );
+    expect(event?.attributes).toMatchObject({
+      "app.log.audit": true,
+      "user.id": "U456",
+      "app.actor.id": "U456",
+      "app.credential.provider": "sentry",
+      "app.credential.scope": "event:read org:read project:read team:read",
+    });
+    expect(JSON.stringify(event)).not.toContain("new-access-token");
   });
 
   it("uses basic auth and json body for token exchange without expires_in", async () => {

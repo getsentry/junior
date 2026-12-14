@@ -18,7 +18,7 @@ import {
 // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
 import { postSlackMessage } from "@/chat/slack/outbound";
 
-import { logWarn, runBestEffort } from "@/chat/logging";
+import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
@@ -444,6 +444,23 @@ export async function GET(
   await userTokenStore.set(stored.userId, provider, {
     ...parsedTokenResponse,
     ...(account ? { account } : undefined),
+  });
+  // Junior now holds this person's token. The provider account id and scope
+  // let a reviewer match the grant to the provider's own audit log.
+  logAudit("oauth.callback.completed", {
+    "user.id": stored.userId,
+    "app.actor.type": "user",
+    "app.actor.id": stored.userId,
+    "app.credential.provider": provider,
+    ...(account
+      ? { "app.credential.provider_account_id": account.id }
+      : undefined),
+    ...(parsedTokenResponse.scope
+      ? { "app.credential.scope": parsedTokenResponse.scope }
+      : undefined),
+    ...(stored.resumeConversationId
+      ? { "gen_ai.conversation.id": stored.resumeConversationId }
+      : undefined),
   });
   const linkActor = stored.actor;
   if (
