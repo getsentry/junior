@@ -1,3 +1,4 @@
+import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type {
   SandboxFileStream,
   SandboxSession,
@@ -17,6 +18,9 @@ export async function replaceFileFromStream(
     const moved = await session.runCommand({
       cmd: "mv",
       args: ["-f", "--", partial, file.path],
+      // A relative path is relative to the workspace, as in
+      // `writeFileStream`, and not to the image's default directory.
+      cwd: SANDBOX_WORKSPACE_ROOT,
     });
     if (moved.exitCode !== 0) {
       throw new Error(
@@ -27,7 +31,11 @@ export async function replaceFileFromStream(
     // The write failure is the one to report, so the cleanup result is
     // ignored.
     await session
-      .runCommand({ cmd: "rm", args: ["-f", "--", partial] })
+      .runCommand({
+        cmd: "rm",
+        args: ["-f", "--", partial],
+        cwd: SANDBOX_WORKSPACE_ROOT,
+      })
       .catch(() => undefined);
     throw error;
   }
