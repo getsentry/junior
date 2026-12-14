@@ -2,6 +2,7 @@
 // the mention runs as its own Turn, as its author.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -14,6 +15,7 @@ import {
 } from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.004100";
+const FOLLOW_UP_TS = "1712345.004150";
 const OTHER_TS = "1712345.004200";
 const OTHER_USER = "U0OTHER";
 
@@ -61,6 +63,13 @@ describe.each(ENGINES)(
         fixture.model.reply(step, "OTHER-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await step.requested;
+        // The author's follow-up joins the running Turn, which never reads
+        // it, so it ends unanswered with that Turn.
+        await fixture.mention({
+          text: "OWN-FOLLOW-UP",
+          ts: FOLLOW_UP_TS,
+          threadTs: THREAD_TS,
+        });
         await fixture.slackEvent({
           type: "app_mention",
           user: OTHER_USER,
@@ -72,6 +81,14 @@ describe.each(ENGINES)(
         });
         step.release();
         await fixture.drain();
+        const queued = threadPendingMessagesReportSchema.parse(
+          await (
+            await fixture.webRequest(
+              `/api/threads/${encodeURIComponent(fixture.conversationId(THREAD_TS))}/queued-messages`,
+              { method: "GET" },
+            )
+          ).json(),
+        );
 
         const events = await fixture.events(fixture.conversationId(THREAD_TS));
         expect(
@@ -95,6 +112,7 @@ describe.each(ENGINES)(
           }),
         ]);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["OTHER-DONE"]);
+        expect(queued.messages).toEqual([]);
         // The step's tool call ran before the Turn ended, so the next Turn
         // reads its real result.
         expect(toolResults(fixture.model.agentPrompts()[1]!.messages)).toEqual([

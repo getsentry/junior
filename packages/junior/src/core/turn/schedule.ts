@@ -12,11 +12,9 @@ import { randomUUID } from "node:crypto";
 import {
   and,
   eq,
-  exists,
   inArray,
   isNull,
   notExists,
-  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -425,24 +423,10 @@ export async function dropUnclaimedInputsWhere(
   const { executor } = ctx;
   const { inputs, emptied } = await executor.transaction(() =>
     withThreadEventLock(executor, conversationId, async () => {
-      const openTurn = executor
-        .db()
-        .select({ one: sql`1` })
-        .from(juniorTurns)
-        .where(
-          and(
-            eq(juniorTurns.id, juniorTurnInbox.turnId),
-            inArray(juniorTurns.state, ["queued", "running", "waiting"]),
-          ),
-        );
       const found = await findUnreadInputsWhere(
         { executor },
         conversationId,
-        and(
-          where,
-          isNull(juniorTurnInbox.attemptedAt),
-          or(isNull(juniorTurnInbox.turnId), exists(openTurn)),
-        ),
+        and(where, isNull(juniorTurnInbox.attemptedAt)),
       );
       if (found.length === 0) {
         return { inputs: found, emptied: [] };
