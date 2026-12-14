@@ -6,9 +6,10 @@ import {
 } from "@/threads/kind-behavior";
 import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/spaces/root";
-import { runBestEffort } from "@/chat/logging";
-import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { postSlackMovedNotice } from "@/chat/slack/detach-notice";
+import {
+  postSlackMovedNotice,
+  postSlackThreadNotice,
+} from "@/chat/slack/detach-notice";
 import { readSpaceRefs, setThreadSpace } from "@/spaces/threads";
 import { makeSpaceRoot, removeSpaceFromRoot } from "@/spaces/space-root";
 import { readSpace, type Space } from "@/spaces/store";
@@ -99,18 +100,12 @@ export async function setThreadSpaceForViewer(
   }
   const location = conversation.location;
   if (location?.provider === "slack") {
-    // Best-effort: the move is saved and dropped the Location, so a retry
-    // would not post again.
-    await runBestEffort(
-      () =>
-        runWithSlackInstallation(app, {
-          adapter: app.slackAdapter(),
-          installation: { teamId: location.teamId },
-          task: () => postSlackMovedNotice(app, { conversationId, location }),
-        }),
-      "conversation.moved_notice.failed",
-      { "app.conversation.id": conversationId },
-    );
+    await postSlackThreadNotice(app, {
+      conversationId,
+      failureEvent: "conversation.moved_notice.failed",
+      location,
+      post: () => postSlackMovedNotice(app, { conversationId, location }),
+    });
   }
   return response;
 }

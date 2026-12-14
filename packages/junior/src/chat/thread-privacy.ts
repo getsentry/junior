@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { logWarn } from "@/chat/logging";
 
-// TODO(dcramer): Rename ConversationPrivacy to ConversationVisibility after
+// TODO(dcramer): Rename ThreadPrivacy to ConversationVisibility after
 // all readers use Conversation visibility instead of legacy Destination rows.
 export type ThreadPrivacy = "public" | "private";
 type TraceAttributeValue = string | number | boolean | string[];

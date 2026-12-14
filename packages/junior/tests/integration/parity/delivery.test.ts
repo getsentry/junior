@@ -64,6 +64,32 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("delivery:detach-suppresses-event-replies", () => {
+    it("keeps a running Turn's reply out of a thread it was detached from", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const reply = heldReply("Here's the plan.");
+      fixture.model.reply(reply);
+      await fixture.mention({ text: "plan the theme work", ts: THREAD_TS });
+      await reply.requested;
+
+      // The person who mentioned Junior detaches it from the dashboard.
+      await fixture.dashboardRequest(
+        "testuser@example.com",
+        `/api/threads/${encodeURIComponent(fixture.conversationId(THREAD_TS))}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ deliveryPaused: true }),
+        },
+      );
+      reply.release();
+      await fixture.drain();
+
+      // Only the detach notice is in the thread.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringContaining("detached this conversation from Slack"),
+      ]);
+    });
+
     it("keeps a timer Event's reply in the transcript of a detached Conversation", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("I'll check the deploy in an hour.");

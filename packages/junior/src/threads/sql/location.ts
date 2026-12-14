@@ -131,6 +131,9 @@ export async function setFirstThreadLocation(
       location,
       destinationId: location.id,
       ...(args.channelName ? { channelName: args.channelName } : undefined),
+      // A pause belongs to the Location that a published root left. A new
+      // Location starts with delivery on.
+      deliveryPausedAt: null,
       detailVersion: nextDetailVersion,
     })
     .where(

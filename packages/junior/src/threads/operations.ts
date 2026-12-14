@@ -18,6 +18,7 @@ import { listThreadWatchesOperation } from "./operations/list-thread-watches";
 import { listQueuedMessagesOperation } from "./operations/list-queued-messages";
 import { markThreadReadOperation } from "./operations/mark-thread-read";
 import { pinThreadOperation } from "./operations/pin-thread";
+import { publishThreadOperation } from "./operations/publish-thread";
 import { reorderPinnedThreadsOperation } from "./operations/reorder-pinned-threads";
 import { sendThreadMessageOperation } from "./operations/send-thread-message";
 import { setThreadAutoArchiveOperation } from "./operations/set-thread-auto-archive";
@@ -42,6 +43,7 @@ export const threadOperations: readonly SignedInOperation[] = [
   listThreadQuestionsOperation,
   listThreadWatchesOperation,
   listQueuedMessagesOperation,
+  publishThreadOperation,
   reorderPinnedThreadsOperation,
   sendThreadMessageOperation,
   startQuickQuestionOperation,

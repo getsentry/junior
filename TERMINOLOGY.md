@@ -22,7 +22,9 @@ Canonical words for Junior code and docs. One concept, one word.
   "Conversation".
 - **Visibility**: `public` or `private`, stored on each Thread. Anyone
   can read a public Thread. Only its Participants can read a private
-  one. Every Thread in a tree has its root's visibility.
+  one. Every Thread in a tree has its root's visibility. A
+  Participant can publish a private root, which makes its tree public and
+  drops its Location. Nothing makes a Thread private again.
 - **Space root**: the root Thread of a Space, of any kind. Each Space
   has one. The Space's other Threads are its child agents.
 - **Lead**: a root Thread of kind `lead`. It finds, starts, and steers

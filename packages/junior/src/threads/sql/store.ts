@@ -61,6 +61,7 @@ import {
   requiredMsFromDate,
   sourceFromValue,
 } from "./row-decode";
+import { keepWhenStoredLocal } from "./final-destination";
 import {
   copiesRootVisibility,
   isTopLevel,
@@ -279,54 +280,51 @@ export class SqlStore implements ThreadStore {
     title?: string;
   }): Promise<void> {
     const nowMs = args.nowMs ?? now();
-    await this.withConversationMutation(args.parentConversationId, async () => {
-      await this.withConversationMutation(
-        args.childConversationId,
-        async () => {
-          const existing = await this.get({
-            conversationId: args.childConversationId,
-          });
-          if (existing) {
-            if (existing.parentConversationId !== args.parentConversationId) {
-              throw new Error(
-                `Conversation parent changed for ${args.childConversationId}`,
-              );
-            }
-            if (existing.kind !== args.kind) {
-              throw new Error(
-                `Conversation kind changed for ${args.childConversationId}`,
-              );
-            }
-            return;
-          }
-          const parentRow = await this.readConversationRow(
-            args.parentConversationId,
-          );
-          if (!parentRow) {
+    await this.withThreadMutation(args.parentConversationId, async () => {
+      await this.withThreadMutation(args.childConversationId, async () => {
+        const existing = await this.get({
+          conversationId: args.childConversationId,
+        });
+        if (existing) {
+          if (existing.parentConversationId !== args.parentConversationId) {
             throw new Error(
-              `Conversation parent is missing for ${args.childConversationId}`,
+              `Conversation parent changed for ${args.childConversationId}`,
             );
           }
-          // A child stores its parent's Destination row and Location, so it
-          // reads its Location from its own row, the same as a root.
-          const { location } = threadFromRow(parentRow);
-          const child: Thread = {
-            ...emptyThread({
-              conversationId: args.childConversationId,
-              nowMs,
-              source: args.source,
-            }),
-            kind: args.kind,
-            parentConversationId: args.parentConversationId,
-            ...(location ? { location } : undefined),
-            ...(args.title ? { title: args.title } : undefined),
-          };
-          await this.upsertConversation({
-            conversation: child,
-            destinationId: parentRow.conversation.destinationId ?? undefined,
-          });
-        },
-      );
+          if (existing.kind !== args.kind) {
+            throw new Error(
+              `Conversation kind changed for ${args.childConversationId}`,
+            );
+          }
+          return;
+        }
+        const parentRow = await this.readConversationRow(
+          args.parentConversationId,
+        );
+        if (!parentRow) {
+          throw new Error(
+            `Conversation parent is missing for ${args.childConversationId}`,
+          );
+        }
+        // A child stores its parent's Destination row and Location, so it
+        // reads its Location from its own row, the same as a root.
+        const { location } = threadFromRow(parentRow);
+        const child: Thread = {
+          ...emptyThread({
+            conversationId: args.childConversationId,
+            nowMs,
+            source: args.source,
+          }),
+          kind: args.kind,
+          parentConversationId: args.parentConversationId,
+          ...(location ? { location } : undefined),
+          ...(args.title ? { title: args.title } : undefined),
+        };
+        await this.upsertConversation({
+          conversation: child,
+          destinationId: parentRow.conversation.destinationId ?? undefined,
+        });
+      });
     });
   }
 
@@ -361,7 +359,7 @@ export class SqlStore implements ThreadStore {
     const nowMs = args.nowMs ?? now();
     const activityAtMs = args.activityAtMs ?? nowMs;
     const sessionSource = normalizeSessionSource(args.sessionSource);
-    await this.withConversationMutation(args.conversationId, async () => {
+    await this.withThreadMutation(args.conversationId, async () => {
       const stored = await this.readConversationRow(args.conversationId);
       const existing = stored ? threadFromRow(stored) : undefined;
       if (args.destination) {
@@ -426,7 +424,7 @@ export class SqlStore implements ThreadStore {
     if (args.metrics && !args.execution.runId) {
       throw new Error("Conversation Run metrics require a Run id");
     }
-    await this.withConversationMutation(args.conversationId, async () => {
+    await this.withThreadMutation(args.conversationId, async () => {
       const existingRow = await this.readConversationRow(args.conversationId);
       const existing = existingRow ? threadFromRow(existingRow) : undefined;
       // Execution dual-write updates existing rows or creates roots that already
@@ -663,7 +661,7 @@ export class SqlStore implements ThreadStore {
   }
 
   /** Serialize all durable mutations for one conversation inside a SQL transaction. */
-  private async withConversationMutation<T>(
+  private async withThreadMutation<T>(
     conversationId: string,
     callback: () => Promise<T>,
   ): Promise<T> {
@@ -844,13 +842,22 @@ export class SqlStore implements ThreadStore {
           // Origin source is set-once so dashboard continues cannot rewrite a Slack root.
           source: sql`coalesce(${juniorThreads.source}, excluded.source)`,
           sessionSource: sql`coalesce(${juniorThreads.sessionSource}, excluded.source_json)`,
-          location: sql`coalesce(excluded.location_json, ${juniorThreads.location})`,
-          destinationId: sql`coalesce(excluded.destination_id, ${juniorThreads.destinationId})`,
+          location: keepWhenStoredLocal(
+            sql`coalesce(excluded.location_json, ${juniorThreads.location})`,
+            juniorThreads.location,
+          ),
+          destinationId: keepWhenStoredLocal(
+            sql`coalesce(excluded.destination_id, ${juniorThreads.destinationId})`,
+            juniorThreads.destinationId,
+          ),
           // Keep the stored Identity. A human reply cannot replace a system root.
           actorIdentityId: sql`coalesce(${juniorThreads.actorIdentityId}, excluded.actor_identity_id)`,
           creatorIdentityId: sql`coalesce(excluded.creator_identity_id, ${juniorThreads.creatorIdentityId})`,
           credentialSubjectIdentityId: sql`coalesce(excluded.credential_subject_identity_id, ${juniorThreads.credentialSubjectIdentityId})`,
-          channelName: sql`coalesce(excluded.channel_name, ${juniorThreads.channelName})`,
+          channelName: keepWhenStoredLocal(
+            sql`coalesce(excluded.channel_name, ${juniorThreads.channelName})`,
+            juniorThreads.channelName,
+          ),
           title: sql`coalesce(excluded.title, ${juniorThreads.title})`,
           createdAt: sql`least(${juniorThreads.createdAt}, excluded.created_at)`,
           lastActivityAt: sql`greatest(${juniorThreads.lastActivityAt}, excluded.last_activity_at)`,

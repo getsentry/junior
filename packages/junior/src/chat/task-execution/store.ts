@@ -35,6 +35,7 @@ export {
   hasRunnableThreadWork,
   isFinalAttempt,
   isInvalidThreadRecordError,
+  moveThreadToFinalDestination,
   moveIdleThreadDestination,
   releaseInboundMessage,
   withIdleThread,

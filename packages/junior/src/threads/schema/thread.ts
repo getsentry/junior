@@ -876,6 +876,8 @@ export const threadDetailReportSchema = threadSummaryReportSchema
     canAskQuickQuestion: z.boolean().optional(),
     /** The viewer can Invite a person to this conversation. */
     canInvite: z.literal(true).optional(),
+    /** The viewer can make this private root public. It is one-way. */
+    canPublish: z.literal(true).optional(),
     /** How far the signed-in viewer has read. Absent until they read. */
     readPosition: threadReadPositionSchema.optional(),
     /**
