@@ -30,8 +30,6 @@ function writeInstructions(agentName: string): string {
   return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads and automations, and read your inbox items. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
-const MCP_SERVER_VERSION_HEADER = "x-junior-version";
-
 function createMcpServer(
   context: McpToolContext,
   scopes: readonly McpScope[],
@@ -67,9 +65,7 @@ export async function handleMcpServerRequest(
   });
   await server.connect(transport);
   try {
-    const response = await transport.handleRequest(request);
-    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
-    return response;
+    return await transport.handleRequest(request);
   } finally {
     await server.close();
   }
