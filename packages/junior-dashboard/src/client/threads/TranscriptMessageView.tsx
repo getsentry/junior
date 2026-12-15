@@ -23,7 +23,7 @@ import { cn } from "../styles";
 import { TranscriptMessageShell } from "./TranscriptMessageShell";
 import type { ThreadTranscript, TranscriptViewMessage } from "../types";
 import { shouldCopyRawTranscript } from "./transcriptCopy";
-import { messageRawText } from "./transcriptRenderModel";
+import { messageCardsAfterText, messageRawText } from "./transcriptRenderModel";
 import { TranscriptMessageHeading } from "./TranscriptHeadingRow";
 import { RedactedMarker } from "./TranscriptRedacted";
 import { SourceMark } from "./SourceMark";
@@ -116,7 +116,7 @@ export const TranscriptMessageView = memo(
         {props.message.files?.length ? (
           <TranscriptLocalFiles files={props.message.files} />
         ) : null}
-        {props.message.cards?.map((card) => {
+        {messageCardsAfterText(props.message).map((card) => {
           switch (card.kind) {
             case "object":
               return (

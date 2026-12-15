@@ -4,10 +4,12 @@ import {
   messageCardText,
 } from "@sentry/junior/api/schema";
 import type {
+  MessageCard,
   ThreadTurnFailureCode,
   ThreadTurnFailureReason,
 } from "@sentry/junior/api/schema";
 
+import { textHasStandaloneUrl } from "../display-text/DisplayText";
 import type {
   TranscriptViewAttachmentsDeliveredPart,
   TranscriptViewContextEventPart,
@@ -254,6 +256,24 @@ export function groupTranscriptMessages(
   }
 
   return entries;
+}
+
+/**
+ * Return the cards that a message shows after its text. The text already
+ * shows the card of a URL that stands alone in a paragraph.
+ */
+export function messageCardsAfterText(
+  message: TranscriptViewMessage,
+): MessageCard[] {
+  const text = message.parts
+    .flatMap((part) => (part.type === "text" ? [part.text ?? ""] : []))
+    .join("\n\n");
+  return (message.cards ?? []).filter(
+    (card) =>
+      card.kind !== "object" ||
+      !card.url ||
+      !textHasStandaloneUrl(text, card.url),
+  );
 }
 
 /** Build the plain-text clipboard/raw view for one canonical message. */
