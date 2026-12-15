@@ -1,10 +1,9 @@
 /**
  * Git push policy for GitHub smart HTTP.
  *
- * Junior pushes as the App. It never changes the default branch or a ref
- * outside `refs/heads/`, and a `jr/` branch that ends in a Conversation's id
- * takes pushes only from that Conversation's work. GitHub rulesets guard
- * other protected branches.
+ * Junior pushes as the App, never to the default branch or outside
+ * `refs/heads/`. Branch ids are enforced here so Guardian can trust a name.
+ * GitHub rulesets guard other protected branches.
  */
 import {
   EgressPolicyDenied,
@@ -13,7 +12,7 @@ import {
   type PluginGitPush,
   type PluginGitPushUnreadableReason,
 } from "@sentry/junior-plugin-api";
-import { branchId, refBranchId } from "./branch-names.js";
+import { branchId, branchSuffix, refBranchId } from "./branch-names.js";
 import type { GitHubRepository } from "./credential-support.js";
 import { loadDefaultBranch } from "./default-branch.js";
 import type { GitHubInstallationEnv } from "./webhooks/installation-requests.js";
@@ -37,16 +36,18 @@ function deny(
 }
 
 /**
- * Refuse a Git push that changes the default branch, a ref outside
- * `refs/heads/`, or a `jr/` branch that ends in the id of a Conversation
- * outside the work. Returns the audit attributes for an allowed push.
+ * Refuse a push to the default branch, a ref outside `refs/heads/`, a branch
+ * with another work's id, or a new branch without this work's id. Returns
+ * the audit attributes for an allowed push.
  */
 export async function assertGitHubPushAllowed(input: {
   cache: PluginCache;
   env: GitHubInstallationEnv;
   gitPush: PluginGitPush | undefined;
   repository: GitHubRepository;
-  /** The Threads of the work that pushes. Without it, no prefix is its own. */
+  /** The Thread that pushes. Without it, no Turn pushes, so any name goes. */
+  threadId: string | undefined;
+  /** The Threads of the work that pushes. Without it, no id is its own. */
   threadIds: (() => Promise<string[]>) | undefined;
 }): Promise<PluginAuditAttributes> {
   if (!input.gitPush) {
@@ -65,6 +66,20 @@ export async function assertGitHubPushAllowed(input: {
     );
   }
   const owned = refs.filter((ref) => refBranchId(ref) !== undefined);
+  const unnamed = input.threadId
+    ? updates.filter(
+        (update) => update.creates && refBranchId(update.ref) === undefined,
+      )
+    : [];
+  const nameHint = input.threadId
+    ? `Name the branch jr/<topic>${branchSuffix(input.threadId)}.`
+    : "";
+  if (unnamed.length > 0) {
+    deny(
+      `The runtime refused ${unnamed.map((update) => update.ref).join(", ")}: a new branch must end in this Conversation's id. ${nameHint}`,
+      { auditAttributes: { "app.github.refs": refs } },
+    );
+  }
   if (owned.length > 0) {
     const ids = new Set(
       (input.threadIds ? await input.threadIds() : []).map(branchId),
@@ -72,7 +87,7 @@ export async function assertGitHubPushAllowed(input: {
     const foreign = owned.filter((ref) => !ids.has(refBranchId(ref) ?? ""));
     if (foreign.length > 0) {
       deny(
-        `The runtime refused ${foreign.join(", ")}: each ends in the id of another Conversation's work. Name the branch jr/<topic>$GITHUB_BRANCH_SUFFIX.`,
+        `The runtime refused ${foreign.join(", ")}: each ends in the id of another Conversation's work. ${nameHint}`.trimEnd(),
         { auditAttributes: { "app.github.refs": refs } },
       );
     }

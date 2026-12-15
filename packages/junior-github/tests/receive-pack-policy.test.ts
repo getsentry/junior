@@ -13,8 +13,12 @@ import { mswServer } from "./msw";
 const PUSH_URL = "https://github.com/getsentry/junior.git/git-receive-pack";
 const ORIGINAL_ENV = process.env;
 
-function update(ref: string, deletes = false): PluginGitRefUpdate {
-  return { deletes, ref };
+function update(
+  ref: string,
+  deletes = false,
+  creates = false,
+): PluginGitRefUpdate {
+  return { creates, deletes, ref };
 }
 
 function commands(...updates: PluginGitRefUpdate[]): PluginGitPush {
@@ -70,6 +74,7 @@ async function grantForPush(
     ...(threadIds ? { threadIds: async () => threadIds } : undefined),
     request: {
       ...(gitPush ? { gitPush } : undefined),
+      ...(threadIds?.[0] ? { threadId: threadIds[0] } : undefined),
       method: "POST",
       url: PUSH_URL,
     },
@@ -156,12 +161,37 @@ describe("GitHub Git push policy", () => {
     });
   });
 
-  it("allows a push to a branch that ends in the id of a Thread in the work", async () => {
+  it("allows a new branch that ends in the id of a Thread in the work", async () => {
     mockRepository();
     const ref = `refs/heads/jr/fix-flake${branchSuffix("agent:child")}`;
+    const grant = await grantForPush(
+      commands(update(ref, false, true)),
+      memoryCache(),
+      ["slack:C1:1.0", "agent:child"],
+    );
+
+    expect(grant?.auditAttributes?.["app.github.refs"]).toEqual([ref]);
+  });
+
+  it("refuses a new branch without the work's id and names the branch to use", async () => {
+    const lookups = mockRepository();
+    const error = await denial(
+      commands(update("refs/heads/fix/retry-flake", false, true)),
+      ["slack:C1:1.0"],
+    );
+
+    expect(error.name).toBe("EgressPolicyDenied");
+    expect(error.message).toContain(
+      `The runtime refused refs/heads/fix/retry-flake: a new branch must end in this Conversation's id. Name the branch jr/<topic>${branchSuffix("slack:C1:1.0")}.`,
+    );
+    expect(lookups).toEqual([]);
+  });
+
+  it("leaves a push to an existing branch without the work's id to Guardian", async () => {
+    mockRepository();
+    const ref = "refs/heads/someone/fix";
     const grant = await grantForPush(commands(update(ref)), memoryCache(), [
       "slack:C1:1.0",
-      "agent:child",
     ]);
 
     expect(grant?.auditAttributes?.["app.github.refs"]).toEqual([ref]);

@@ -12,8 +12,11 @@ function pkt(line: string): string {
   return `${length.toString(16).padStart(4, "0")}${line}`;
 }
 
-function command(ref: string, input?: { caps?: string; newId?: string }) {
-  const line = `${OLD_ID} ${input?.newId ?? NEW_ID} ${ref}`;
+function command(
+  ref: string,
+  input?: { caps?: string; newId?: string; oldId?: string },
+) {
+  const line = `${input?.oldId ?? OLD_ID} ${input?.newId ?? NEW_ID} ${ref}`;
   return pkt(input?.caps ? `${line}\0${input.caps}` : line);
 }
 
@@ -42,8 +45,8 @@ describe("readGitPush", () => {
     ).toEqual({
       kind: "commands",
       updates: [
-        { deletes: false, ref: "refs/heads/feat/x" },
-        { deletes: false, ref: "refs/heads/main" },
+        { creates: false, deletes: false, ref: "refs/heads/feat/x" },
+        { creates: false, deletes: false, ref: "refs/heads/main" },
       ],
     });
   });
@@ -61,16 +64,19 @@ describe("readGitPush", () => {
     });
   });
 
-  it("marks a delete and decodes UTF-8 ref names", () => {
+  it("marks a create and a delete, and decodes UTF-8 ref names", () => {
     expect(
       readGitPush(
         body(
-          `${command("refs/heads/fix/café", { caps: "delete-refs", newId: ZERO_ID })}${FLUSH}`,
+          `${command("refs/heads/jr/new", { caps: "delete-refs", oldId: ZERO_ID })}${command("refs/heads/fix/café", { newId: ZERO_ID })}${FLUSH}`,
         ),
       ),
-    ).toMatchObject({
+    ).toEqual({
       kind: "commands",
-      updates: [{ deletes: true, ref: "refs/heads/fix/café" }],
+      updates: [
+        { creates: true, deletes: false, ref: "refs/heads/jr/new" },
+        { creates: false, deletes: true, ref: "refs/heads/fix/café" },
+      ],
     });
   });
 

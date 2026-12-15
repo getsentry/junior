@@ -171,6 +171,8 @@ export type PluginGrant = z.output<typeof pluginGrantSchema>;
 
 /** One ref update command in a Git push. */
 export interface PluginGitRefUpdate {
+  /** True when the push creates the ref: its old object id is all zeros. */
+  creates: boolean;
   /** True when the push deletes the ref: its new object id is all zeros. */
   deletes: boolean;
   /** Full ref name, such as `refs/heads/main`. */

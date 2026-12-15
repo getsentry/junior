@@ -729,6 +729,7 @@ async function selectGitHubGrant(
           env,
           gitPush: ctx.request.gitPush,
           repository,
+          threadId: ctx.request.threadId,
           threadIds: ctx.threadIds,
         }),
       };

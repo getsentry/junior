@@ -21,7 +21,7 @@ A **code change** is a change that Junior proposes to a repository, such as a Gi
 ## Intent
 
 - Every code change ends in a pull request. Junior never pushes to the default branch.
-- Each Conversation ends its branch names with its own id, such as `jr/fix-flaky-test-0a1b2c`. Junior pushes to them without asking, and no other Conversation can push to them. A push to any other branch needs a request.
+- Every branch that Junior creates ends in its Conversation's id, such as `jr/fix-flaky-test-0a1b2c`. Junior refuses any other name for a new branch. Junior pushes to its own branches without asking, and no other Conversation can push to them. A push to any other branch needs a request.
 - Junior never merges. A person does.
 - The requester reviews first, before code owners or other teammates.
 - Junior fixes failed checks, merge conflicts, and review feedback without a message. It posts only when a person must decide or act.

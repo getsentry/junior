@@ -1,7 +1,7 @@
 /**
  * Each Conversation names its branches `jr/<topic>-<id>` with its own id, so
- * code can tell whose work a branch is from its name alone (`own-branches`
- * in `design/guardian.md`).
+ * code can tell whose work a branch is from its name alone. Egress refuses
+ * a new branch without the id (`receive-pack-policy.ts`).
  */
 import { createHash } from "node:crypto";
 

@@ -122,7 +122,6 @@ export type DesignRuleId =
   | "rule-kinds"
   | "explicit-intent"
   | "conventional-steps"
-  | "own-branches"
   | "facts-from-junior"
   | "plugin-decision"
   | "fresh-decision"
