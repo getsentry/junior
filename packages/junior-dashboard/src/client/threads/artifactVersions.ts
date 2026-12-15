@@ -4,6 +4,7 @@ import {
   artifactVersionsSchema,
 } from "@sentry/junior/api/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import type * as z from "zod";
 
 import { useToastManager } from "../components/ui/toast";
@@ -78,6 +79,14 @@ export function useArtifactVersions(slug: string) {
       toast.add({ title: "The changes didn't publish", type: "error" }),
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
+  const refresh = useCallback(
+    () =>
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: [...ARTIFACT_VERSIONS_QUERY_KEY, slug],
+      }),
+    [queryClient, slug],
+  );
   const data = query.data;
   const failed =
     data?.publish?.status === "failed" &&
@@ -92,6 +101,8 @@ export function useArtifactVersions(slug: string) {
     busy: change.isPending,
     canPublish: data?.canPublish ?? false,
     canUnpublish: data?.canUnpublish ?? false,
+    /** The newest draft build, or null when the draft has none yet. */
+    draftBuildUrl: data?.draftBuildUrl ?? null,
     /** When the unpublished changes were saved, or null for none. */
     draftSavedAt: data?.draftSavedAt ?? null,
     /** Why the last publish of the changes failed, while it still applies. */
@@ -101,6 +112,8 @@ export function useArtifactVersions(slug: string) {
     publish: (commitSha: string) => change.mutate(commitSha),
     publishChanges: () => publishDraft.mutate(),
     publishing: publishDraft.isPending || publishing(data),
+    /** Read the versions again, such as for a newer draft build. */
+    refresh,
     unpublish: () => change.mutate(null),
     versions: data?.versions ?? [],
   };
