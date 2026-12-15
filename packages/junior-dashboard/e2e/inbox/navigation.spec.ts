@@ -135,8 +135,6 @@ test.describe("new UI", () => {
     await page.getByRole("menuitem", { name: "Memories" }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/memories`);
 
-    // The longest way back shortens; the area's name and the count stay,
-    // and the keyboard reaches both links.
     const pane = page.getByRole("navigation", {
       exact: true,
       name: "Memories",
