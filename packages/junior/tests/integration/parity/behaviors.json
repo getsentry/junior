@@ -14985,14 +14985,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 79,
+        "line": 80,
         "name": "makes one Automation when its worker dies after the create and the call runs again",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 121,
+        "line": 122,
         "name": "makes an Automation for each of two separate create calls",
         "path": "switchable"
       }
@@ -16371,20 +16371,27 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 141,
+        "line": 142,
         "name": "creates a canvas once when a later step repeats the create with its keys in another order",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
-        "line": 179,
+        "line": 180,
+        "name": "creates a canvas once when a later step repeats a create with a body larger than an index row",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/tool-replays.test.ts",
+        "line": 213,
         "name": "adds list items once when a later step repeats the add",
         "path": "switchable"
       }
     ],
     "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Make a repeated `sendFiles` in one Turn upload once, like main, with per-Turn results stored durably.\"",
-    "note": "Covered on both engines in tool-replays.test.ts:141 and :179: a slackCanvasCreate that a later step repeats with its keys in another order, and a repeated slackListAddItems, return the first result with deduplicated: true, and Slack gets one create. Main keeps the operation results in memory for its run (src/chat/tool-support/create-tools.ts:125; src/chat/agent/tools.ts:685). Core loads them for each step from junior_turn_operation_results (src/turn-steps/operation-results.ts:15-40). tools-guardian:send-files-idempotent covers sendFiles."
+    "note": "Covered on both engines in tool-replays.test.ts:142, :180 and :213: a slackCanvasCreate that a later step repeats with its keys in another order or with a body larger than a Postgres index row, and a repeated slackListAddItems, return the first result with deduplicated: true, and Slack gets one create. Main keeps the operation results in memory for its run (src/chat/tool-support/create-tools.ts:125; src/chat/agent/tools.ts:685). Core loads them for each step from junior_turn_operation_results, by a hash of the operation key (src/turn-steps/operation-results.ts). tools-guardian:send-files-idempotent covers sendFiles."
   },
   {
     "id": "tools-guardian:ordinary-work-runs",
