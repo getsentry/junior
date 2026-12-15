@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** How a new event repeats. */
 export const repeatSchema = z
   .object({
     frequency: z
@@ -29,7 +28,6 @@ export const repeatSchema = z
 
 type Repeat = z.infer<typeof repeatSchema>;
 
-/** Build the Google recurrence rule for a repeating event. */
 export function recurrenceRule(repeat: Repeat): string {
   const parts =
     repeat.frequency === "weekdays"

@@ -14,7 +14,6 @@ import {
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** List a page of the runs of one Automation. */
 export const listAutomationRunsOperation = defineOperation({
   name: "listAutomationRuns",
   description:

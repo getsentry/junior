@@ -57,9 +57,9 @@ export const plugins = defineJuniorPlugins([sentryPlugin()]);
 
 ```ts title="nitro.config.ts"
 import { defineConfig } from "nitro";
-import { juniorNitro, withSentryConfig } from "@sentry/junior/nitro";
+import { juniorNitro } from "@sentry/junior/nitro";
 
-const config = defineConfig({
+export default defineConfig({
   modules: [
     juniorNitro({
       plugins: "./plugins",
@@ -69,12 +69,6 @@ const config = defineConfig({
     "/**": { handler: "./server.ts" },
   },
 });
-
-export default withSentryConfig(config, {
-  authToken: process.env.SENTRY_AUTH_TOKEN,
-  org: process.env.SENTRY_ORG,
-  project: process.env.SENTRY_PROJECT,
-});
 ```
 
 `juniorNitro()` bundles the bot name, the plugin set, the dashboard options,
@@ -83,11 +77,11 @@ that bundles your server. To give `createApp()` a different build, pass
 `build`. Without a build, such as in `nitro dev`, each Turn builds its system
 prompt from the plugins and the files in `app/`.
 
-`withSentryConfig` uploads source maps to Sentry when the build has
-`SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. Import it from
-`@sentry/junior/nitro`. Do not add `@sentry/nitro` or `@sentry/node` to your
-app. Junior pins their versions, and a different version cannot use the Sentry
-client that `initSentry()` creates.
+`juniorNitro()` also sets up Sentry. It uploads source maps to Sentry when the
+build has `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. Do not add
+`@sentry/node` or `sentryNitro()` to your app. Junior pins the Sentry SDK
+version, and a different version cannot use the Sentry client that
+`initSentry()` creates.
 
 Your app owns the `nitro` dependency. `@sentry/junior` lists the Nitro versions
 that it supports as a peer dependency. Use one of those versions. If your

@@ -1,5 +1,3 @@
-// The `shell-quote` index types patch the global `Array#join` type; this
-// subpath has the parser without that.
 import type { AppContext } from "@/app/context-types";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
@@ -7,7 +5,6 @@ import { readThreadSpaceConfiguration } from "@/spaces/configuration";
 
 type JrRpcDeps = {
   locationConfiguration?: LocationConfigurationService | undefined;
-  /** The Conversation whose Space configuration the reads include. */
   conversationId?: string | undefined;
 };
 
@@ -38,11 +35,6 @@ type ConfigRow = {
   source?: string | undefined;
 };
 
-/**
- * Read the configuration that the Conversation sets: its Slack channel's
- * and its Space's. A key that both set lists twice, and the Space's value
- * wins, the same as when a Turn resolves its configuration.
- */
 async function readConfigRows(
   app: Pick<AppContext, "sql">,
   deps: JrRpcDeps,
@@ -124,7 +116,6 @@ async function handleConfigCommand(
         exitCode: 2,
       });
     }
-    // The Space's rows come first, so its value wins.
     const row = rows.find((entry) => entry.key === key);
     return commandResult({
       stdout: row ? { ok: true, ...row } : { ok: true, key, found: false },
@@ -158,7 +149,6 @@ async function handleConfigCommand(
   });
 }
 
-/** List installed plugin metadata that is useful to agent tool selection. */
 async function handlePluginsCommand(
   app: Pick<AppContext, "catalog">,
   args: string[],
@@ -216,7 +206,6 @@ async function runJrRpc(
 
 type JrRpcToken = parse.ParseEntry | { op: "var"; key: string };
 
-/** Write a token back as command text, for the rejection message. */
 function tokenText(token: JrRpcToken): string {
   if (typeof token === "string") return token;
   if ("comment" in token) return `#${token.comment}`;
@@ -225,30 +214,21 @@ function tokenText(token: JrRpcToken): string {
   return token.op;
 }
 
-/**
- * Find the first part of a jr-rpc command line that a shell would expand or
- * run: `$VAR`, `$(...)`, a backtick, a glob, a comment, or an operator. An
- * operator or comment takes the rest of the line with it, because that rest
- * is the other command or the redirect target.
- */
 function findShellPart(
   command: string,
   tokens: JrRpcToken[],
 ): string | undefined {
-  // shell-quote keeps backticks as literal text.
   const backtick = /`[^`]*`?/.exec(command);
   if (backtick) return backtick[0];
   const index = tokens.findIndex((token) => typeof token !== "string");
   const token = tokens[index];
   if (token === undefined || typeof token === "string") return undefined;
   if ("op" in token && (token.op === "var" || token.op === "glob")) {
-    // shell-quote splits `$(id)` into an empty variable and `(`, `id`, `)`.
     if (token.op === "var" && !token.key) {
       return /\$\([^)]*\)?/.exec(command)?.[0] ?? "$(";
     }
     return tokenText(token);
   }
-  // A file descriptor number before a redirect belongs to it, as in `2>&1`.
   const previous = tokens[index - 1];
   const start =
     index > 1 && typeof previous === "string" && /^\d+$/.test(previous)
@@ -280,12 +260,8 @@ function toolCommandResult(
   };
 }
 
-// `jr-rpc` exists only in this runtime shell, not in the sandbox. A command
-// that runs it after another shell step would reach the sandbox and fail with
-// "command not found".
 const CHAINED_JR_RPC_PATTERN = /(?:&&|\|\||[;|\n])\s*jr-rpc(?:\s|$)/;
 
-/** Run a standalone `jr-rpc` bash command, or reject one chained after other shell steps. */
 export async function maybeExecuteJrRpcCustomCommand(
   app: Pick<AppContext, "catalog" | "sql">,
   command: string,
@@ -325,7 +301,6 @@ export async function maybeExecuteJrRpcCustomCommand(
       }),
     };
   }
-  // The env function makes `$VAR` and `$(...)` tokens instead of text.
   const tokens: JrRpcToken[] = parse(normalized, (key) => ({
     op: "var",
     key,

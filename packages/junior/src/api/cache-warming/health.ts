@@ -15,7 +15,6 @@ import type { CacheHealthReport } from "../schema/cache-warming";
 
 type CacheHealthWindow = "24h" | "7d";
 type CacheHealthData = Extract<CacheHealthReport, { status: "ok" }>;
-// The part of the report that comes from Sentry, and is shared for a minute.
 type SentryHealth = Omit<CacheHealthData, "breakers">;
 
 const HOUR_MS = 60 * 60 * 1_000;
@@ -24,14 +23,9 @@ const WINDOWS = {
   "24h": { ms: 24 * HOUR_MS, interval: "1h" },
   "7d": { ms: WEEK_MS, interval: "6h" },
 } as const;
-// Page loads within this time share one answer. Sentry rate limits its
-// events API, so loads must not each read it.
 const FRESH_MS = 60_000;
-// A rate limited read serves an answer up to this old, marked stale.
 const STALE_MS = 60 * 60 * 1_000;
-// Sentry allows few events reads at once per org.
 const READ_CONCURRENCY = 2;
-// How long a page load waits for another load's refresh to finish.
 const REFRESH_WAIT_MS = 15_000;
 
 const cacheKey = (window: CacheHealthWindow) =>
@@ -51,7 +45,6 @@ const timeseriesSchema = z.object({
   ),
 });
 
-// Agent loop calls have no prompt name. Warmups and other model calls do.
 const agentCalls = (modelId: string) =>
   `span.op:gen_ai.chat !has:gen_ai.prompt.name gen_ai.request.model:"${modelId}"`;
 const FULL_REWRITE =
@@ -64,8 +57,6 @@ const CALL_AGGREGATES = [
 const IDLE_PERIOD_METRIC =
   "cache_warming.idle_period.saved_usd,distribution,none";
 const BREAKER_METRIC = "sum(value,cache_warming.breaker,counter,none)";
-// Sentry resolves an untyped custom attribute as a string and rejects
-// `sum(app.cost.total_usd)` with a 400, so the cost names its type.
 const WARMUP_COST = "sum(tags[app.cost.total_usd,number])";
 
 const count = (value: unknown) =>
@@ -80,7 +71,6 @@ const bucketKey = (ms: number) => new Date(ms).toISOString().slice(0, 13);
 
 type Read = () => Promise<SentryTelemetryResponse<unknown>>;
 
-// The Sentry reads of one window, in the order that `healthData` reads them.
 function windowReads(
   telemetry: SentryTelemetry,
   window: CacheHealthWindow,
@@ -159,7 +149,6 @@ function windowReads(
   ];
 }
 
-// The values of one axis of a timeseries read, by bucket start.
 function series(body: unknown, axis: string): Map<number, number | null> {
   const values =
     timeseriesSchema.parse(body).timeSeries.find((item) => item.yAxis === axis)
@@ -227,7 +216,6 @@ function breakerEventTotals(body: unknown): CacheHealthData["breakerEvents"] {
   return { opened: events("opened"), closed: events("closed") };
 }
 
-// Build the report from the Sentry answers of `windowReads`.
 function healthData(
   window: CacheHealthWindow,
   modelId: string,
@@ -260,8 +248,6 @@ function healthData(
   };
 }
 
-// Read one window from Sentry. A read that Sentry rate limited or denied
-// stops the report.
 async function readWindow(
   telemetry: SentryTelemetry,
   window: CacheHealthWindow,
@@ -272,7 +258,6 @@ async function readWindow(
   const answers = await mapBounded(
     windowReads(telemetry, window, modelId, nowMs),
     async (read) => {
-      // Once Sentry refuses one read, the rest would spend quota for nothing.
       if (stopped) return stopped;
       const answer = await read();
       if (answer.status !== "ok") stopped ??= answer;
@@ -288,18 +273,15 @@ async function readWindow(
   return healthData(window, modelId, bodies, nowMs);
 }
 
-/** The models that warming keeps a prompt cache for. */
 export type WarmedModels = Pick<
   BotConfig,
   "modelId" | "refusalFallbackModelId"
 >;
 
-/** Report whether warming is paused for each provider of the warmed models. */
 export async function warmedBreakerStates(
   app: Pick<AppContext, "config" | "state">,
   models: WarmedModels,
 ) {
-  // Only the agent model and its refusal fallback are warmed.
   return await breakerStates(await connectedState(app), [
     models.modelId,
     ...(models.refusalFallbackModelId ? [models.refusalFallbackModelId] : []),
@@ -309,8 +291,6 @@ export async function warmedBreakerStates(
 const isFresh = (health: SentryHealth, nowMs: number) =>
   nowMs - Date.parse(health.fetchedAt) < FRESH_MS;
 
-// Read the window again unless another load just did. When Sentry rate
-// limits the read, the last answer is served, marked stale.
 async function refreshWindow(
   state: Awaited<ReturnType<typeof connectedState>>,
   telemetry: SentryTelemetry,
@@ -331,13 +311,6 @@ async function refreshWindow(
   return read;
 }
 
-/**
- * Read the cache health of the last 24 hours or 7 days from Junior's own
- * Sentry telemetry. Page loads within a minute share one answer through the
- * state adapter, and one load at a time refreshes it. When Sentry rate limits
- * a read, an answer up to an hour old is served, marked stale. The breaker
- * state is always live.
- */
 export async function readCacheHealth(
   app: Pick<AppContext, "config" | "state">,
   window: CacheHealthWindow,
@@ -363,11 +336,8 @@ export async function readCacheHealth(
     if (refresh.acquired) {
       health = refresh.value;
     } else if (cached) {
-      // Another load's refresh is still running. Serve the old answer
-      // rather than read Sentry again.
       health = { ...cached, stale: true };
     } else {
-      // Reading Sentry here too would bring back the overlapping reads.
       health = { status: "busy" };
     }
   }

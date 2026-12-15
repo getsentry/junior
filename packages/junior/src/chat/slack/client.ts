@@ -10,8 +10,6 @@ import { untilAborted } from "@sentry/junior-plugin-api";
 import { sleep } from "@/chat/sleep";
 import type { AppContext } from "@/app/context-types";
 
-// Slack canvas/list methods are not exposed by the current chat adapter public API,
-// so this module owns direct Web API calls for artifact actions.
 export type SlackActionErrorCode =
   | "missing_token"
   | "missing_scope"
@@ -39,7 +37,6 @@ export class SlackActionError extends Error {
   detail?: string | undefined;
   detailLine?: number | undefined;
   detailRule?: string | undefined;
-  /** Network error code, such as `ECONNABORTED`, when no Slack response arrived. */
   networkCode?: string | undefined;
 
   constructor(
@@ -79,25 +76,9 @@ export class SlackActionError extends Error {
 interface SlackRetryContext {
   action?: string;
   attributes?: Record<string, string | number | boolean>;
-  /**
-   * Whether repeating the operation cannot produce a duplicate user-visible
-   * effect (reads, deletes, reactions). Request timeouts are ambiguous — Slack
-   * may have accepted the write — so they are only retried when the caller
-   * marks the operation idempotent. Defaults to false (never risk a duplicate
-   * post).
-   */
   idempotent?: boolean;
-  /**
-   * Ends the wait for the action, with no more retries. An attempt that is
-   * already sent goes on.
-   */
   signal?: AbortSignal | undefined;
-  /**
-   * Error codes that the caller handles as success, such as `already_reacted`.
-   * They still throw, but they do not log `slack.action.failed`.
-   */
   expectedErrorCodes?: readonly SlackActionErrorCode[];
-  /** Extra attributes forwarded onto the per-attempt Sentry span. */
   spanAttributes?: Record<string, string | number | boolean>;
 }
 
@@ -125,7 +106,6 @@ function serializeSlackErrorData(data: unknown): string | undefined {
   }
 }
 
-/** Extract a header value by case-insensitive name from a raw headers object. */
 export function getHeaderString(
   headers: unknown,
   name: string,
@@ -184,20 +164,10 @@ function parseSlackCanvasDetail(detail: unknown): {
   return parsed;
 }
 
-/**
- * Ambient destination-installation token for Slack outbound calls, bound by
- * installation-scoped entry points so writes carry the destination
- * workspace's credentials instead of the process-global env token.
- */
 const installationTokenStorage = new AsyncLocalStorage<{ token: string }>();
 
 const clientsByToken = new Map<string, WebClient>();
 
-/**
- * Bind a workspace installation token for all Slack Web API calls inside
- * `fn`, so multi-workspace outbound writes use the destination workspace's
- * credentials rather than the env fallback token.
- */
 export function runWithSlackInstallationToken<T>(
   token: string,
   fn: () => T,
@@ -212,20 +182,12 @@ export function runWithSlackInstallationToken<T>(
   return installationTokenStorage.run({ token: trimmed }, fn);
 }
 
-/**
- * Token precedence: ambient installation token, then env token, then a hard
- * failure for team-scoped calls — a call scoped to one workspace must never
- * silently fall through to another workspace's credentials.
- */
 function resolveSlackToken(app: Pick<AppContext, "config">): string {
   const ambientToken = installationTokenStorage.getStore()?.token;
   if (ambientToken) {
     return ambientToken;
   }
 
-  // The env token mirrors the Slack adapter's single-workspace mode: when a
-  // default bot token is configured, installation-scoped entry points do not
-  // bind a per-team token because the env token is the workspace's token.
   const envToken = app.config.slack.botToken;
   if (envToken) {
     return envToken;
@@ -245,20 +207,12 @@ function resolveSlackToken(app: Pick<AppContext, "config">): string {
   );
 }
 
-/** Normalize Junior Slack references to native Slack conversation IDs. */
 export function normalizeSlackChannelId(
   channelId: string | undefined,
 ): SlackChannelId | undefined {
   return parseSlackChannelReferenceId(channelId);
 }
 
-/**
- * Return the per-token cached WebClient. `withSlackRetries` owns retry
- * classification for this boundary: the WebClient's built-in policy would
- * re-post timed-out writes (a duplicate-message hazard) and sleep for the
- * full unbounded Retry-After inside the request, so both internal behaviors
- * are disabled here.
- */
 function getClient(app: Pick<AppContext, "config">): WebClient {
   const token = resolveSlackToken(app);
   let cached = clientsByToken.get(token);
@@ -372,13 +326,9 @@ function mapSlackError(error: unknown): SlackActionError {
   return new SlackActionError(message, "internal_error", baseOptions);
 }
 
-// Retry pauses are bounded so a hostile or huge Retry-After header cannot eat
-// the remaining serverless execution slice during final delivery.
 const MAX_RETRY_DELAY_MS = 10_000;
 const MAX_TOTAL_RETRY_DELAY_MS = 20_000;
 
-// Connection-phase failures: the request is known not to have reached Slack,
-// so retrying can never duplicate a write.
 const CONNECTION_ERROR_CODES = new Set([
   "ECONNREFUSED",
   "ECONNRESET",
@@ -386,8 +336,6 @@ const CONNECTION_ERROR_CODES = new Set([
   "EAI_AGAIN",
 ]);
 
-// Timeouts are ambiguous: Slack may have accepted the request before the
-// deadline elapsed, so these are only retried for idempotent operations.
 const TIMEOUT_ERROR_CODES = new Set([
   "ETIMEDOUT",
   "ECONNABORTED",
@@ -423,7 +371,6 @@ function findNetworkErrorCode(error: unknown, depth = 0): string | undefined {
   );
 }
 
-/** Report whether a Slack call failed because its request deadline elapsed. */
 export function isSlackRequestTimeout(error: unknown): boolean {
   const networkCode =
     error instanceof SlackActionError
@@ -439,12 +386,6 @@ function hasSocketHangUpMessage(error: unknown): boolean {
   );
 }
 
-/**
- * Classify a failed Slack call for retry: rate limits, Slack 5xx, and
- * connection-phase failures are always retryable; timeouts are retried only
- * for idempotent operations because Slack may already have accepted the
- * request.
- */
 function classifySlackRetry(
   raw: unknown,
   mapped: SlackActionError,
@@ -462,23 +403,12 @@ function classifySlackRetry(
   if (networkCode && TIMEOUT_ERROR_CODES.has(networkCode)) {
     return "timeout";
   }
-  // A hang-up before any response was received never reached Slack's API
-  // layer, so it is safe to retry alongside other connection-phase failures.
   if (hasSocketHangUpMessage(raw)) {
     return "connection";
   }
   return "none";
 }
 
-/**
- * Run a Slack Web API call with bounded retries so transient platform
- * failures do not surface as turn failures, while non-idempotent posts are
- * never re-sent when Slack may already have accepted them.
- *
- * Retry classes: rate limits (bounded Retry-After), connection-phase network
- * failures, and Slack 5xx responses always retry; request timeouts retry only
- * when the caller marks the operation `idempotent`.
- */
 export async function withSlackRetries<T>(
   task: () => Promise<T>,
   maxAttempts = 3,
@@ -604,7 +534,6 @@ export async function withSlackRetries<T>(
         remainingDelayBudgetMs,
       );
       totalDelayMs += delayMs;
-      // The wait ended before the retry, so the caller gets this failure.
       await sleep(delayMs, context.signal).catch(() => {
         throw mapped;
       });
@@ -618,13 +547,6 @@ export async function withSlackRetries<T>(
   );
 }
 
-/**
- * Slack Web API client for the current destination workspace: the ambient
- * installation token when one is bound, otherwise the env bot token for
- * single-workspace deployments. Fails instead of falling back when the call
- * is workspace-scoped and no installation token can be resolved, so a write
- * never goes out with another workspace's credentials.
- */
 export function getSlackClient(
   app: Pick<AppContext, "config">,
   options?: { timeoutMs: number },
@@ -639,22 +561,11 @@ export function getSlackClient(
   return getClient(app);
 }
 
-/**
- * Slack channel ID prefixes:
- * - C: channel — modern private channels also use C, so the prefix never
- *   proves a channel is public
- * - G: legacy private channel / group DM
- * - D: direct message (1:1)
- */
 export function isDmChannel(channelId: string): boolean {
   const normalized = normalizeSlackChannelId(channelId);
   return Boolean(normalized && normalized.startsWith("D"));
 }
 
-/**
- * Conversation-scoped Slack contexts backed by a concrete conversation ID.
- * Includes channels/groups/DMs (C/G/D).
- */
 export function isThreadScopedChannel(channelId: string | undefined): boolean {
   const normalized = normalizeSlackChannelId(channelId);
   if (!normalized) return false;
@@ -692,12 +603,6 @@ export async function getFilePermalink(
   return response.file?.permalink;
 }
 
-/**
- * Read the private download URL and size of one Slack file.
- *
- * Return undefined when Slack no longer has the file, or keeps only a
- * tombstone without a download URL.
- */
 export async function readPrivateSlackFile(
   app: Pick<AppContext, "config">,
   fileId: string,
@@ -735,8 +640,6 @@ async function fetchPrivateSlackFile(
   app: Pick<AppContext, "config">,
   url: string,
 ): Promise<Response> {
-  // Private file URLs are workspace-scoped, so downloads use the same
-  // destination-installation token resolution as Web API calls.
   const token = resolveSlackToken(app);
 
   const response = await fetch(url, {
@@ -756,7 +659,6 @@ async function fetchPrivateSlackFile(
   return response;
 }
 
-/** Download a small private Slack file into memory. */
 export async function downloadPrivateSlackFile(
   app: Pick<AppContext, "config">,
   url: string,
@@ -765,7 +667,6 @@ export async function downloadPrivateSlackFile(
   return Buffer.from(await response.arrayBuffer());
 }
 
-/** Open a private Slack file as a stream, so a large file is never held whole. */
 export async function streamPrivateSlackFile(
   app: Pick<AppContext, "config">,
   url: string,

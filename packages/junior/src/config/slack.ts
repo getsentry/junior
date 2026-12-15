@@ -1,4 +1,3 @@
-// The Slack group: the Slack app credentials and reaction emojis.
 import * as z from "zod";
 import { toOptionalTrimmed } from "@/chat/optional-string";
 import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
@@ -7,8 +6,6 @@ import { optionCheck, type Env } from "@/config/fields";
 const DEFAULT_PROCESSING_REACTION_EMOJI = "eyes";
 const DEFAULT_COMPLETED_REACTION_EMOJI = "white_check_mark";
 
-// Only createApp options set the reaction emojis. A blank one keeps the
-// default.
 function reactionEmoji(option: string, defaultEmoji: string) {
   return z
     .string()
@@ -31,7 +28,6 @@ function reactionEmoji(option: string, defaultEmoji: string) {
     .default(defaultEmoji);
 }
 
-/** The Slack app credentials and reaction emojis. */
 export const slackSchema = z
   .strictObject({
     botToken: z.string().optional(),
@@ -49,7 +45,6 @@ export const slackSchema = z
   })
   .prefault({});
 
-/** Env var that sets each Slack field, for error messages. */
 export const slackEnvNames: Record<string, string> = {
   "slack.botToken": "SLACK_BOT_TOKEN",
   "slack.clientId": "SLACK_CLIENT_ID",
@@ -57,7 +52,6 @@ export const slackEnvNames: Record<string, string> = {
   "slack.signingSecret": "SLACK_SIGNING_SECRET",
 };
 
-/** Read the Slack group from env. */
 export function readSlackEnv(env: Env) {
   return {
     botToken:

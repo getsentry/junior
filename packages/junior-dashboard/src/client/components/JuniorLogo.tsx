@@ -2,11 +2,6 @@ import juniorAvatarUrl from "../../assets/junior-avatar.webp";
 import { cn } from "../styles";
 import { toolbarControlBoxClass } from "./ui/button";
 
-/**
- * Render Junior's official avatar treatment used by the dashboard shell.
- * `sm` fills one toolbar control box, so it lines up with the buttons
- * beside it, such as in the pane's top row.
- */
 export function JuniorLogo(props: { size?: "sm" }) {
   if (props.size === "sm")
     return (

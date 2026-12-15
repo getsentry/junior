@@ -14,7 +14,6 @@ export const agentDispatchTestDestination = {
   channelId: "C123",
 } as const;
 
-/** Create a durable dispatch record for integration tests. */
 export async function createAgentDispatchTestRecord(
   app: AppContext,
   idempotencyKey: string,

@@ -7,7 +7,6 @@ import { DirectoryRowsSkeleton } from "./DirectoryRowsSkeleton";
 const directoryGridClass =
   "grid-cols-[minmax(14rem,1fr)_repeat(2,minmax(5rem,auto))_minmax(8rem,auto)]";
 
-/** Lay out directory search and sort controls above a result table. */
 export function DirectoryToolbar(props: {
   children: ReactNode;
   columnsClassName: string;
@@ -24,7 +23,6 @@ export function DirectoryToolbar(props: {
   );
 }
 
-/** Render the shared loading, empty, heading, and row structure for directories. */
 export function DirectoryTable(props: {
   ariaLabel: string;
   children: ReactNode;
@@ -58,7 +56,6 @@ export function DirectoryTable(props: {
   );
 }
 
-/** Render one linked directory result with the shared responsive grid. */
 export function DirectoryRow(props: { children: ReactNode; to: string }) {
   return (
     <Link
@@ -73,7 +70,6 @@ export function DirectoryRow(props: { children: ReactNode; to: string }) {
   );
 }
 
-/** Render the leading icon, title, and supporting text for a directory row. */
 export function DirectoryIdentity(props: {
   description?: ReactNode;
   icon: ReactNode;

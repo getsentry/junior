@@ -25,11 +25,6 @@ export const GITHUB_DEPLOYMENT_SUGGESTED_EVENTS = [
   "deployment.error",
 ];
 
-/**
- * Trusted deployment values that watches and event automations can match.
- * Every deployment event sets them; the repository resource type also has
- * events that do not.
- */
 export const GITHUB_DEPLOYMENT_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   ...gitHubRepoMatchFields(GITHUB_DEPLOYMENT_EVENTS),
   ...gitHubCommitMatchFields(GITHUB_DEPLOYMENT_EVENTS),
@@ -58,13 +53,11 @@ export const GITHUB_DEPLOYMENT_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   },
 });
 
-/** The identifier shape that `gitHubDeploymentSourceResource` builds. */
 export const GITHUB_DEPLOYMENT_SOURCE_IDENTIFIER = {
   format: "deployment-source:owner/repo[:environment]:<full-commit-sha>",
   pattern: String.raw`^deployment-source:[^\s/:#]+\/[^\s/:#]+(?::[^\s:]+)?:[0-9a-f]+$`,
 };
 
-/** Build the stable deployment-source identity shared by tools and webhooks. */
 export function gitHubDeploymentSourceResource(input: {
   commitSha: string;
   environment?: string | undefined;
@@ -82,12 +75,7 @@ export function gitHubDeploymentSourceResource(input: {
   };
 }
 
-/**
- * Describe a deployment source that a conversation can watch.
- * Return undefined when the host cannot create Watches.
- */
 export function gitHubDeploymentSourceSubscribable(input: {
-  /** `ctx.events.canSubscribe` from the tool context. */
   canSubscribe: boolean;
   commitSha: string;
   environment?: string | undefined;

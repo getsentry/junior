@@ -1,9 +1,3 @@
-/**
- * Inline head script that starts the Inbox list read on `/inbox` and `/`,
- * which redirects there, while the browser still downloads the client. It
- * follows the contract of `threadOpenScript`, and must ask for the
- * exact path of the `useBuildInboxData` To do read.
- */
 export function inboxOpenScript(basePath: string): string {
   return `(function () {
   var base = ${JSON.stringify(basePath)};

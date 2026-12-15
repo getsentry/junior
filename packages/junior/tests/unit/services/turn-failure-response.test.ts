@@ -169,7 +169,6 @@ describe("finalizeFailedTurnReply", () => {
     },
   );
 
-  // Each way an upstream model failure reaches a failed run.
   it.each([
     {
       name: "agent model outage",

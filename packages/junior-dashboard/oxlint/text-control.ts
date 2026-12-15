@@ -1,7 +1,6 @@
 import { defineRule, eslintCompatPlugin } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-/** Input types that are not text boxes, so Ctrl+Enter has nothing to send. */
 const NON_TEXT_INPUT_TYPES = new Set([
   "button",
   "checkbox",
@@ -15,7 +14,6 @@ const NON_TEXT_INPUT_TYPES = new Set([
   "submit",
 ]);
 
-/** Return the literal `type` of an `<input>`, `""` when it has none, or undefined when it is dynamic. */
 function inputType(node: ESTree.JSXOpeningElement): string | undefined {
   const attribute = node.attributes.find(
     (item) =>
@@ -38,10 +36,6 @@ function inputType(node: ESTree.JSXOpeningElement): string | undefined {
   return undefined;
 }
 
-/**
- * Keep dashboard text boxes on `Input`, `Textarea`, or `BareTextarea` from
- * `components/ui`, which send their form on Ctrl+Enter or Cmd+Enter.
- */
 export const noRawTextControlRule = defineRule({
   meta: {
     type: "problem",
@@ -78,7 +72,6 @@ export const noRawTextControlRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rules that keep text boxes on the shared text controls. */
 export default eslintCompatPlugin({
   meta: { name: "text-control" },
   rules: { "no-raw-text-control": noRawTextControlRule },

@@ -14,15 +14,12 @@ function propertyList(schema: JsonSchema): string {
   return Object.entries(properties)
     .map(([name, value]) => {
       const property = asSchema(value);
-      // zod lists `.default()` fields as required, but a caller may omit them.
       const optional = !required.has(name) || "default" in property;
       return `${name}${optional ? "?" : ""}: ${schemaType(property)}`;
     })
     .join(", ");
 }
 
-// Render one JSON Schema node as a short TypeScript-like type. Keywords that
-// this does not know, such as `$ref` or `allOf`, render as `unknown`.
 function schemaType(schema: JsonSchema): string {
   if ("const" in schema) {
     return JSON.stringify(schema["const"]);
@@ -52,13 +49,7 @@ function schemaType(schema: JsonSchema): string {
     .join(" | ");
 }
 
-/**
- * Summarize a tool input schema as `name: type` pairs, with `?` on optional
- * params, so a search result can show how to call a tool without its full
- * schema.
- */
 export function summarizeInputSchema(schema: Record<string, unknown>): string {
-  // A root union, such as `z.union([...])`, has variants and no properties.
   if (!schema["properties"] && (schema["anyOf"] ?? schema["oneOf"])) {
     return schemaType(schema);
   }

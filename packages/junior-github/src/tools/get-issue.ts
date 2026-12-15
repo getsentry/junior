@@ -19,8 +19,6 @@ import {
 } from "../tool-support/attribution.js";
 import { githubApi, parseRepo, repoPath } from "../tool-support/github-api.js";
 
-// Only reads of an issue the requester does not own get this note, so the
-// claim step appears when it can still change something.
 const CLAIM_NOTE =
   "If you start work on this issue, first claim it with github_updateIssue and assign_requester: true.";
 
@@ -71,10 +69,6 @@ const providerIssueSchema = z.object({
   user: z.object({ login: z.string() }).nullish(),
 });
 
-/**
- * Read one GitHub issue. Sandbox issue reads are routed here so the result can
- * tell the agent to claim an issue that the requester does not own yet.
- */
 export const gitHubGetIssueTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -108,7 +102,6 @@ export const gitHubGetIssueTool = definePluginTool({
     ]);
     if (!response.ok) {
       const message = `GitHub issue lookup failed with HTTP ${response.status}`;
-      // Missing issue/repo is model-repairable. Auth, rate limit, and 5xx stay system errors.
       if (response.status === 404) {
         throw new PluginToolInputError(
           `${message}. Check repo and issue. If they are correct, the GitHub App cannot see the repository.`,
@@ -117,7 +110,6 @@ export const gitHubGetIssueTool = definePluginTool({
       throw new Error(message);
     }
     const issue = providerIssueSchema.parse(response.body);
-    // A transferred issue redirects to its new repository.
     const repoRef = issueRepoRef(issue.repository_url) ?? repo.ref;
     const login = linkedGitHubLogin(
       requesterPerson(requester)?.user,

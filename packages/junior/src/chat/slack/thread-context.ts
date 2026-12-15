@@ -11,20 +11,13 @@ import {
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { indentTagLines, renderTag } from "@sentry/junior-plugin-api";
 
-// Thread context holds the Messages of a Slack thread that did not mention
-// Junior, so the agent history does not hold them.
-
-// Most characters of one Message. A longer Message is cut and marked, so the
-// model knows to read it in full.
 const CONTEXT_MAX_MESSAGE_CHARS = 8_000;
 const TRUNCATED_MESSAGE_NOTE =
   " [truncated: read the full Message with slackThreadRead]";
-// Hard cap on the rendered thread context, newest Messages first.
 const THREAD_CONTEXT_MAX_CHARS = 60_000;
 const THREAD_CONTEXT_OMITTED_NOTE =
-  "Older Messages of this thread are not shown. Find them with a searchConversationEvents query, then read them with readConversationEvent.";
+  "Older Messages of this thread are not shown. Find them with a searchThreadEvents query, then read them with readThreadEvent.";
 
-// A take or a dismiss is not a decision, so it never reaches the model.
 function isTakeOrDismissOnly(message: ThreadMessage): boolean {
   const changes = message.meta?.reviewItemChanges;
   return Boolean(
@@ -35,7 +28,6 @@ function isTakeOrDismissOnly(message: ThreadMessage): boolean {
   );
 }
 
-// The cap counts the text that the model sees, after whitespace collapses.
 function capMessageText(text: string): string {
   const compact = text.replace(/\s+/g, " ");
   return compact.length > CONTEXT_MAX_MESSAGE_CHARS
@@ -45,7 +37,7 @@ function capMessageText(text: string): string {
 
 function renderThreadContextMessage(
   message: ThreadMessage,
-  conversation: ThreadState,
+  thread: ThreadState,
   index: number,
   assistantName: string,
 ): string {
@@ -66,7 +58,7 @@ function renderThreadContextMessage(
         renderThreadMessageLine(
           message,
           assistantName,
-          conversation,
+          thread,
           capMessageText(message.text),
         ),
       ],
@@ -75,8 +67,6 @@ function renderThreadContextMessage(
   );
 }
 
-// A Message that the agent history does not hold: no mention, no Event, and
-// not Turn input. Backfilled Messages have no mention, so they count.
 function isUntaggedThreadMessage(message: ThreadMessage): boolean {
   return (
     message.role === "user" &&
@@ -85,42 +75,25 @@ function isUntaggedThreadMessage(message: ThreadMessage): boolean {
   );
 }
 
-/** A rendered thread context block and the counts that telemetry reports. */
 interface ThreadContextBlock {
   text?: string;
   shownMessages: number;
-  /** Messages that matched but did not fit under the size cap. */
   omittedMessages: number;
 }
 
-/**
- * Render the thread Messages that this Turn needs as one evidence-only block.
- *
- * With agent history, earlier Turns already hold their thread context, input,
- * and replies, so only untagged Messages after the previous Turn's cursor are
- * new. Without history, show the latest. Either way, the newest Messages stay
- * under one hard size cap, so the block cannot grow with the thread.
- */
 export function buildThreadContext(
-  conversation: ThreadState,
+  thread: ThreadState,
   options: {
-    /** The bot name, for assistant Messages with no author name. */
     assistantName: string;
-    /** Turn input Messages, which the prompt already holds. */
     excludeMessageIds?: readonly string[];
-    /**
-     * Set when agent history exists. `afterSeq` is the cursor of the previous
-     * Turn. A Conversation from before cursors has none.
-     */
     history?: { afterSeq?: number | undefined };
   },
 ): ThreadContextBlock {
   const { history } = options;
-  const candidates = conversation.messages.filter(
+  const candidates = thread.messages.filter(
     (entry) =>
       !options.excludeMessageIds?.includes(entry.id) &&
       !isTakeOrDismissOnly(entry) &&
-      // Held input reaches the next Turn as Turn input.
       !isHeldInputMessage(entry) &&
       (!history ||
         (isUntaggedThreadMessage(entry) &&
@@ -128,14 +101,12 @@ export function buildThreadContext(
             entry.seq === undefined ||
             entry.seq > history.afterSeq))),
   );
-  // Keep the newest Messages that fit. The index of a Message is its position
-  // in the block.
   let first = candidates.length;
   let chars = 0;
   while (first > 0) {
     const size = renderThreadContextMessage(
       candidates[first - 1]!,
-      conversation,
+      thread,
       first,
       options.assistantName,
     ).length;
@@ -148,7 +119,7 @@ export function buildThreadContext(
     .map((message, index) =>
       renderThreadContextMessage(
         message,
-        conversation,
+        thread,
         index + 1,
         options.assistantName,
       ),
@@ -161,30 +132,21 @@ export function buildThreadContext(
     return counts;
   }
   const lines = [renderThreadContext(shown)];
-  // Trimming also drops older Messages from the working set.
   if (
     shown.length < candidates.length ||
-    (!history && conversation.historyFromSeq !== undefined)
+    (!history && thread.historyFromSeq !== undefined)
   ) {
     lines.push(THREAD_CONTEXT_OMITTED_NOTE);
   }
   return { ...counts, text: lines.join("\n") };
 }
 
-/**
- * Build the thread context of one Turn prompt in a Slack thread.
- *
- * Sets `app.thread_context.*` on the active span: `chat.reply` in a Slack
- * Turn, `chat.turn` in a web or Event Turn. Cursor `missing` means that the
- * previous Turn ran before cursors existed.
- */
 export async function buildTurnThreadContext(
   app: Pick<AppContext, "stores">,
   args: {
     assistantName: string;
     conversation: ThreadState;
     conversationId: string;
-    /** Turn input Messages, which the prompt already holds. */
     excludeMessageIds: readonly string[];
     hasHistory: boolean;
     turnId: string;

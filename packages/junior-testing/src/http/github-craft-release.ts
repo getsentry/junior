@@ -1,6 +1,3 @@
-// The last blocker of a Craft release, merged. Two picomatch Dependabot
-// alerts stay open, and the app cannot dismiss them: that is the person's
-// task in the eval.
 const repo = "getsentry/craft";
 const sha = "9830000000000000000000000000000000000983";
 const web = `https://github.com/${repo}`;
@@ -52,7 +49,6 @@ function isPullRequestQuery(body: {
   );
 }
 
-/** Serve the merged Craft release blocker without reading live GitHub. */
 export async function interceptTestGitHubCraftReleaseHttp(
   request: Request,
   url: URL,
@@ -77,7 +73,6 @@ export async function interceptTestGitHubCraftReleaseHttp(
             isDraft: false,
             mergedAt,
             autoMergeRequest: null,
-            // `github_getPullRequest` reads the merge state and checks too.
             mergeStateStatus: "UNKNOWN",
             reviewDecision: "APPROVED",
             commits: {
@@ -111,7 +106,6 @@ export async function interceptTestGitHubCraftReleaseHttp(
       },
     });
   }
-  // Only a person can dismiss the alerts.
   if (request.method === "PATCH" && alertPath.test(url.pathname)) {
     return Response.json(
       { message: "Resource not accessible by integration", status: "403" },

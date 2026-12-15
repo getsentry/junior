@@ -1,10 +1,3 @@
-/**
- * The next action of a Junior PR for its requester, and its one `pull_request`
- * Inbox item; `design/github.md` owns the ask rules. Each webhook that can
- * change it reads GitHub again; the saved action shows when it changes. A
- * person joins only with the event that asks them, and only in the requesting
- * Conversation, mapped from GitHub only by linked accounts.
- */
 import type {
   ThreadInboxItemChange,
   ObjectSubject,
@@ -92,16 +85,10 @@ import { botUserIdFromEmail } from "./ownership.js";
 import { finishJuniorDraft } from "./pull-request-draft.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
-// Pull requests that one delivery syncs at once, under GitHub rate limits.
 const PULL_REQUEST_SYNC_CONCURRENCY = 5;
 
-/**
- * A check normally takes a few seconds. After this time, a check that
- * stopped without its release no longer blocks new checks.
- */
 const READY_SYNC_STALE_MS = 60_000;
 
-/** Webhook actions that can change the next action of a pull request. */
 const ACTION_EVENTS: Record<string, ReadonlySet<string>> = {
   pull_request: new Set([
     "auto_merge_disabled",
@@ -109,7 +96,6 @@ const ACTION_EVENTS: Record<string, ReadonlySet<string>> = {
     "closed",
     "converted_to_draft",
     "dequeued",
-    // Only a base change, such as GitHub's retarget after the base merged.
     "edited",
     "enqueued",
     "ready_for_review",
@@ -121,21 +107,9 @@ const ACTION_EVENTS: Record<string, ReadonlySet<string>> = {
   pull_request_review: new Set(["dismissed", "submitted"]),
 };
 
-/** A pull request whose next action one webhook delivery can change. */
 export interface GitHubPullRequestActionTarget extends GitHubPullRequestTarget {
-  /**
-   * The login of a comment's author. A comment changes the next action only
-   * when the requester wrote it, so the check skips comments by other
-   * people and by Junior with no GitHub read.
-   */
   commentBy?: string;
-  /**
-   * A merge, a close, or a review request: its sync runs in the webhook,
-   * because the item must end or ask the reviewer at once. Other events
-   * start the windowed sync task (`startPullRequestActionSyncs`).
-   */
   now?: true;
-  /** The login of the reviewer that a `review_requested` webhook asks. */
   reviewRequested?: string;
 }
 
@@ -146,13 +120,9 @@ const pullRequestWebhookSchema = z.object({
   changes: z.object({ base: z.unknown().optional() }).optional(),
   pull_request: z.object({ number: z.number().int().positive() }),
   repository: repositorySchema,
-  // A team review request has no reviewer person.
   requested_reviewer: z.object({ login: z.string().min(1) }).nullish(),
 });
 
-// The comment webhooks that a person or Junior's App sends by commenting
-// on a pull request. Only a pull request's issue carries `pull_request`.
-// A deleted account's comment has a null `user`.
 const commentWebhookSchema = z.object({
   action: z.literal("created"),
   comment: z.object({
@@ -165,7 +135,6 @@ const commentWebhookSchema = z.object({
   repository: repositorySchema,
 });
 
-/** Return the pull requests whose next action one webhook can change. */
 export function pullRequestActionTargets(
   eventName: string,
   body: unknown,
@@ -179,7 +148,6 @@ export function pullRequestActionTargets(
     if (!parsed.success) return [];
     const { comment, repository } = parsed.data;
     const number = (parsed.data.issue ?? parsed.data.pull_request)?.number;
-    // A comment by a deleted account is not by the requester.
     if (number === undefined || !comment.user) return [];
     return [
       {
@@ -216,17 +184,9 @@ export function pullRequestActionTargets(
   ];
 }
 
-/**
- * Return the close of the item of a pull request that merged or closed,
- * with the conversation that owns it. Undefined when no person asked Junior
- * for the pull request. The outcome write saves it in one batch with that
- * conversation's chip, so no reader sees an ended pull request next to its
- * open item.
- */
 export async function endedGitHubPullRequestItemChanges(args: {
   db: GitHubDb;
   state: EndedState;
-  /** The pull request, with GitHub's id, the id of its items. */
   target: GitHubPullRequestTarget & { pullRequestId: string };
 }): Promise<
   { conversationId: string; inboxItems: ThreadInboxItemChange[] } | undefined
@@ -255,11 +215,6 @@ export async function endedGitHubPullRequestItemChanges(args: {
   };
 }
 
-/**
- * Ask for a reviewer's review on GitHub, so GitHub notifies them, and return
- * whether GitHub took the request. The item already asks, so a failure is
- * logged and the item stays.
- */
 async function requestReviewAgain(
   args: {
     env: GitHubInstallationEnv;
@@ -283,12 +238,6 @@ async function requestReviewAgain(
   }
 }
 
-/**
- * Ask the reviewer of a held review ask again once the required checks pass,
- * and return their login and the reason. Keep the hold until the checks pass
- * and GitHub takes the request. Drop it when the PR ended, the reviewer acted
- * since, or their change request is no longer ready.
- */
 async function askHeldReview(
   args: {
     botEmail: string | undefined;
@@ -338,11 +287,6 @@ async function askHeldReview(
   return undefined;
 }
 
-/**
- * Return why Junior asked the requester, if it did: the reason of the held
- * ask that this sync released, or the reason of the mark that a Junior tool
- * wrote when it asked them, if they have not acted since.
- */
 async function askReason(
   state: PluginState,
   target: GitHubPullRequestTarget,
@@ -367,21 +311,13 @@ async function askReason(
     : undefined;
 }
 
-/** What one sync of a pull request's items reads and writes. */
 interface PullRequestActionSyncContext {
-  /**
-   * Also ask in limbo when the requester reviewed or commented before the
-   * last push. Only the one-off backfill does: pushes do not ask the
-   * requester again.
-   */
   askAfterRequesterActed?: boolean | undefined;
   botEmail: string | undefined;
-  /** Holds the requester's repository access, which decides a merge ask. */
   cache: PluginCache;
   codeChanges: Pick<PluginCodeChanges, "list">;
   db: GitHubDb;
   env: GitHubInstallationEnv;
-  /** Find the people who linked these GitHub logins. */
   findLinkedIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
@@ -390,15 +326,10 @@ interface PullRequestActionSyncContext {
     | undefined;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   inboxItems: PluginThreadInboxItems;
-  /** Marks the Conversations that annotate a changed pull request. */
   objectChanged(subject: ObjectSubject): Promise<void>;
-  /** Holds the review asks that wait for the required checks. */
   state: PluginState;
 }
 
-// The review state that the pull request's card shows. GitHub's decision
-// wins. Without one, the reviews decide, and they are read only for an
-// open pull request that is not a draft.
 function cardReview(
   state: GitHubPullRequestMergeState,
 ): GitHubPullRequestFields["review"] {
@@ -408,8 +339,6 @@ function cardReview(
   return state.reviewOutcome === "approved" ? "approved" : null;
 }
 
-// Page loads show the cached card, so the read also updates its review
-// state and draft.
 async function cacheReviewState(
   args: Pick<PullRequestActionSyncContext, "cache" | "objectChanged">,
   target: GitHubPullRequestTarget,
@@ -438,7 +367,6 @@ async function cacheReviewState(
   }
 }
 
-/** Read one Junior pull request from GitHub and change its items. */
 async function syncOne(
   args: PullRequestActionSyncContext,
   target: GitHubPullRequestActionTarget,
@@ -449,12 +377,9 @@ async function syncOne(
       repositoryFullName: target.repositoryFullName,
     })
   ).get(target.number);
-  // Only a pull request that a person asked Junior to open has a requester
-  // and a Conversation for the item.
   if (!opener?.conversationId) return;
   const items = args.inboxItems.forThread(opener.conversationId);
   const requesterLogin = await args.loadGitHubLogin?.(opener.identityId);
-  // Junior owns only the pull requests in its code index.
   const pullRequestId = (await findGitHubPullRequest(args.codeChanges, target))
     ?.providerId;
   if (!pullRequestId) return;
@@ -466,14 +391,9 @@ async function syncOne(
       repositoryFullName: target.repositoryFullName,
     });
   }
-  // Save the reviewer before the claim, so the check that runs asks them,
-  // also when another webhook's check holds the claim.
   if (target.reviewRequested) {
     await markGitHubReviewRequested(args.state, target, target.reviewRequested);
   }
-  // One webhook at a time checks a pull request. A webhook that arrives
-  // during a check asks again, and the running webhook checks once more with
-  // a new GitHub read. No connection or lock stays open during the calls.
   const claim = await claimGitHubPullRequestReadySync(args.db, pullRequestId, {
     now: new Date(),
     staleMs: READY_SYNC_STALE_MS,
@@ -483,16 +403,9 @@ async function syncOne(
   const { id } = claim;
   let saved = claim.action;
   let requests: number | undefined = claim.requests;
-  // A failed check still checks the requests that came in during it. The
-  // first failure is thrown after the last check.
   let failure: unknown;
-  // Ask the requester once per sync, so a request that GitHub takes but
-  // does not show yet cannot ask again.
   let askedRequester = false;
-  // Move a draft once per sync, so a step that GitHub does not show yet
-  // cannot repeat.
   let draftChecked = false;
-  // One check: read GitHub, change the item, and return the saved action.
   const check = async (
     previous: GitHubPullRequestAction | undefined,
   ): Promise<GitHubPullRequestAction | undefined> => {
@@ -513,7 +426,6 @@ async function syncOne(
     const reason = ask?.reason;
     if (!draftChecked && state.draft) {
       draftChecked = true;
-      // The next read sees the draft marked ready or the requester asked.
       const moved = await finishJuniorDraft(args, target, state, {
         login: requesterLogin,
         questionOpen: reason === "question",
@@ -525,13 +437,11 @@ async function syncOne(
       askedAgain: asked !== undefined && reason !== undefined,
       feedback: requesterFeedback(state, activity),
       login: requesterLogin,
+      readiedLast: timeOf(activity.readiedAt) > timeOf(activity.askedAt),
     };
     const decide = (mergeAccess: boolean) =>
       nextAction(state, { ...requester, mergeAccess }, previous);
     const withAccess = decide(true);
-    // Only a merge ask, new or saved, needs the requester's access, so most
-    // syncs read none. Junior knows a requester's access only through their
-    // linked GitHub login.
     const mergeAccess =
       withAccess?.action === "merge" || previous === "merge"
         ? requesterLogin !== undefined &&
@@ -549,9 +459,6 @@ async function syncOne(
       inLimbo(state, activity, requesterLogin) &&
       (args.askAfterRequesterActed || activity.actedAt === undefined)
     ) {
-      // A pull request in limbo waits for the required checks, as a review
-      // ask again does. A later check suite webhook syncs again, and so
-      // does a check of this sync again, so only a sent ask counts.
       const [owner = "", name = ""] = target.repositoryFullName.split("/");
       const checksPass = await readGitHubRequiredChecksPass(
         await loadReviewAgainReader(args.env, target.repositoryFullName),
@@ -559,16 +466,11 @@ async function syncOne(
       );
       if (checksPass) {
         askedRequester = true;
-        // The next read sees the request and shows its item.
         if (await requestReviewAgain(args, target, requesterLogin)) {
           return await check(previous);
         }
       }
     }
-    // When the action cannot be known yet, the saved one stays until a
-    // later event decides. A new question from Junior is a change too: it
-    // can come while the review is already the action, and its mark is
-    // dropped once the item shows it. Only a review shows why Junior asked.
     const showsAsk =
       next?.action === "review" || next?.action === "review_draft";
     const changed =
@@ -576,20 +478,12 @@ async function syncOne(
       (next.action !== previous ||
         (reason === "question" && showsAsk && !ask?.mark?.shown));
     const action = next === undefined ? previous : next.action;
-    // The Inbox reads the item's ask from the saved action, so save it
-    // before the item changes and its push and card show it. A failure
-    // before the item shows it puts the old action back, so the next event
-    // tries again. After that, the item and the action stay together.
     if (changed) {
       await setGitHubPullRequestNextAction(args.db, pullRequestId, next.action);
     }
     let shown = false;
     try {
-      // The item stays as it is too, because its text depends on what GitHub
-      // has not computed yet, such as whether anyone approved.
       if (next !== undefined || previous === undefined) {
-        // The requester's review is their action, so the other reviewers are
-        // the other people whose review GitHub requests.
         const reviewers = state.requestedReviewers.filter(
           (login) => !sameLogin(login, requesterLogin),
         );
@@ -619,12 +513,8 @@ async function syncOne(
           state,
         });
         shown = true;
-        // Drop the requests only after the item shows them, so a failure asks
-        // again in the next check.
         await dropGitHubReviewRequested(args.state, target, newlyRequested);
       }
-      // The same read closes the merge conflict item from
-      // `merge-conflict-checks/policy.ts` when the conflict is gone.
       if (state.state !== "open" || conflictGone(state)) {
         await items.close({
           subject: pullRequestSubject(
@@ -636,10 +526,6 @@ async function syncOne(
             : ENDED_REASONS[state.state]),
         });
       }
-      // Mark the ask shown once a review item shows it. A sync that closes
-      // the item, such as the one that GitHub's removal of a request starts,
-      // leaves it for the review request that follows. The mark stays, so
-      // each later sync keeps the item's text until the requester acts.
       if (changed && showsAsk && ask?.mark && !ask.mark.shown) {
         await markGitHubReviewAsked(args.state, target, {
           ...ask.mark,
@@ -671,19 +557,8 @@ async function syncOne(
   return undefined;
 }
 
-/**
- * The task that syncs one pull request after the webhooks of a window, or
- * again after a webhook's sync failed.
- */
 export const GITHUB_PULL_REQUEST_ACTION_SYNC_TASK = "syncPullRequestAction";
 
-/**
- * Start the sync of each Junior pull request that a webhook can change.
- * Webhooks of one pull request in one window (`task-windows.ts`), such as
- * the suites of a push or the comments of a review, share the task, so a
- * burst reads GitHub once. A later webhook starts a new task, because the
- * task of its window ran before it arrived.
- */
 export async function startPullRequestActionSyncs(args: {
   db: GitHubDb;
   loadGitHubLogin: PullRequestActionSyncContext["loadGitHubLogin"];
@@ -693,8 +568,6 @@ export async function startPullRequestActionSyncs(args: {
 }): Promise<void> {
   const [first] = args.targets;
   if (!first) return;
-  // Every target is in the webhook's repository. Only a pull request that
-  // a person asked Junior to open has an item, so the others start no task.
   const openers = await listGitHubPullRequestOpeners(args.db, {
     numbers: args.targets.map((target) => target.number),
     repositoryFullName: first.repositoryFullName,
@@ -704,8 +577,6 @@ export async function startPullRequestActionSyncs(args: {
     async (target) => {
       const opener = openers.get(target.number);
       if (!opener?.conversationId) return;
-      // The task of a window syncs for every webhook in it, so a comment by
-      // someone other than the requester, which changes nothing, starts none.
       if (
         target.commentBy !== undefined &&
         !sameLogin(
@@ -735,44 +606,29 @@ const syncTaskPayloadSchema = z
   .object({
     number: z.number().int().positive(),
     repositoryFullName: z.string().min(1),
-    /** Tasks that ran before this one and hit the rate limit again. */
     restarts: z.number().int().nonnegative(),
   })
   .strict();
 
-// A rate limit that lasts this many hours stops the restarts.
 const MAX_SYNC_TASK_RESTARTS = 3;
 
-// The queue can deliver a task a little before the rate limit resets.
 const RATE_LIMIT_RESET_MARGIN_SECONDS = 5;
 
-// A task message is signed when it starts, and the queue rejects a signature
-// older than 60 minutes. A task that runs before the reset fails again, and
-// the task backoff covers the rest of the hour.
 const MAX_SYNC_TASK_DELAY_SECONDS = 55 * 60;
 
-/**
- * Return when to sync again after a failure that GitHub causes for a
- * while: after the GraphQL rate limit resets, or after the task backoff
- * for a GitHub outage. Return undefined for other failures, which a retry
- * cannot fix.
- */
 async function retryAfterFailure(
   env: GitHubInstallationEnv,
   target: GitHubPullRequestTarget,
   error: unknown,
 ): Promise<{ delaySeconds?: number } | undefined> {
   if (error instanceof GitHubGraphqlError) {
-    // GitHub sends `RATE_LIMIT`, and its docs name `RATE_LIMITED`.
     if (
       !error.types.some(
         (type) => type === "RATE_LIMIT" || type === "RATE_LIMITED",
       )
     ) {
-      // GitHub's own failures, such as a query timeout, have no type.
       return error.types.length === 0 ? {} : undefined;
     }
-    // Without the reset time, the task backoff still retries.
     const reset = await loadGraphqlRateLimitReset(
       env,
       target.repositoryFullName,
@@ -791,13 +647,6 @@ async function retryAfterFailure(
     : undefined;
 }
 
-/**
- * Add, change, or close the item of each Junior pull request that a webhook
- * delivery can change. The item is optional, so failures are logged, and one
- * that GitHub causes for a while starts a sync task when `tasks` is given.
- * Return the pull requests that another webhook was checking, which it checks
- * again without `askAfterRequesterActed`.
- */
 export async function syncGitHubPullRequestActions(
   args: PullRequestActionSyncContext & {
     deliveryId: string;
@@ -849,8 +698,6 @@ async function startSyncTask(
   retry: { delaySeconds?: number },
   restarts: number,
 ): Promise<void> {
-  // Failures that start their task in the same minute share it, so a burst
-  // of webhooks during a rate limit syncs again once.
   const startsAt = Date.now() + (retry.delaySeconds ?? 0) * 1000;
   await tasks.start({
     ...retry,
@@ -864,7 +711,6 @@ async function startSyncTask(
   });
 }
 
-/** The sync context of a started task, with fresh installation tokens. */
 export function startedTaskSyncContext(
   ctx: PluginStartedTaskContext,
   options: {
@@ -877,7 +723,6 @@ export function startedTaskSyncContext(
     cache: ctx.cache,
     codeChanges: ctx.codeChanges,
     db: gitHubDbSchema.parse(ctx.db),
-    // A started task has no HTTP cache, so its reads go to GitHub as they are.
     env: { ...options.env, tokens: new Map() },
     findLinkedIdentityIds: async (logins) =>
       await ctx.users.findLinkedIdentityIds(logins),
@@ -891,13 +736,6 @@ export function startedTaskSyncContext(
   };
 }
 
-/**
- * Sync the next action of one pull request again. A rate limit starts a new
- * task that waits for the reset: the queue rejects a task message an hour
- * after it starts, so the backoff of this one can end before the reset.
- * Other failures throw, so the task queue runs it again after its backoff,
- * a bounded number of times.
- */
 export function githubPullRequestActionSyncTask(options: {
   botEmail: () => string | undefined;
   env: Omit<GitHubInstallationEnv, "responses" | "tokens">;

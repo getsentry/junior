@@ -9,17 +9,6 @@ import {
   isHistoryReplacementType,
 } from "@/core/history/items";
 
-/**
- * Load one plugin's prompt contexts in the model history that the next
- * prompt replays. Turn contexts of older History versions are no longer in
- * the model's context. A fork's History base adds the contexts that it
- * inherits, until the fork's first History replacement.
- *
- * Span `plugin.prompt_history.load` times the read.
- * `app.prompt_history.row.count` counts the Turn context rows read, for
- * every plugin, and `app.prompt_history.context.count` counts the contexts
- * returned to this plugin.
- */
 export async function loadPluginPromptHistory(
   app: Pick<AppContext, "sql" | "stores">,
   args: {
@@ -34,7 +23,6 @@ export async function loadPluginPromptHistory(
     async (setSpanAttributes) => {
       const eventStore = app.stores.events;
       const [replacement, current] = await Promise.all([
-        // Retired handoff rows also start a History version.
         eventStore.loadLatestEventOfTypes(args.conversationId, [
           "compaction",
           "handoff",
@@ -54,8 +42,6 @@ export async function loadPluginPromptHistory(
               ])
             ).map(eventFromRow)
           : [];
-      // A base is only in a fork's first History version, so the inherited
-      // replacement starts the history only when the fork has none.
       const started =
         replacement ??
         inherited

@@ -1,4 +1,3 @@
-/** Plugin operational and profile reports. */
 import type { AppContext } from "@/app/context-types";
 import type {
   PluginReadState,
@@ -309,7 +308,6 @@ function failedOperationalReport(args: {
   };
 }
 
-/** Collect read-only operational summaries exposed by plugins. */
 export async function getPluginOperationalReports(
   app: Pick<
     AppContext,
@@ -361,7 +359,6 @@ export async function getPluginOperationalReports(
   return reports;
 }
 
-/** Collect person-scoped plugin reports for one profile subject. */
 export async function getPluginProfileReports(
   app: Pick<
     AppContext,
@@ -412,7 +409,6 @@ export async function getPluginProfileReports(
       log.error("Plugin profile report failed", {
         error: error instanceof Error ? error.message : String(error),
       });
-      // Keep profile usable when one plugin fails; skip the failed card.
     }
   }
   return reports;

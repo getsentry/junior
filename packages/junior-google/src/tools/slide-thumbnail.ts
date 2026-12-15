@@ -36,12 +36,8 @@ const thumbnailSchema = z.object({
   width: z.number(),
 });
 
-// Google serves rendered thumbnails from this host. The URL needs no
-// credential, so the sandbox downloads it and Junior's token stays on the
-// host.
 const THUMBNAIL_HOST_SUFFIX = ".googleusercontent.com";
 
-/** Render one slide as a PNG that the agent can look at. */
 export const getGoogleSlideThumbnailTool = definePluginTool({
   annotations: {
     destructiveHint: false,

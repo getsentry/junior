@@ -1,7 +1,3 @@
-// The engine fixture's Workspace snapshots. The local sandbox provider builds
-// none, so a test saves a ready build for the snapshot job that
-// `switchWorkspace` sent, and the job then reports it, as when a real build
-// ends.
 import { randomUUID } from "node:crypto";
 import type { AppContext } from "@/app/context-types";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
@@ -15,13 +11,11 @@ import {
 } from "@/chat/sandbox/snapshot/store";
 import { getWorkspaceByName } from "@/workspaces/store";
 
-/** The Workspace snapshot helpers of an engine fixture's deployed app. */
 export function engineWorkspaceSnapshots({
   app,
   queue,
 }: {
   app: AppContext;
-  /** Main's queue, which the snapshot job's Event wakes. */
   queue: () => ThreadWorkQueue | undefined;
 }) {
   const profileOf = async (name: string) => {
@@ -31,13 +25,8 @@ export function engineWorkspaceSnapshots({
     if (!value) throw new Error(`Workspace ${name} has no snapshot profile`);
     return { workspaceId: workspace.id, profileHash: value.hash };
   };
-  // The latest ready snapshot of each Workspace, by name.
   const snapshots = new Map<string, string>();
   return {
-    /**
-     * A snapshot build of Workspace `name` ends ready, and the snapshot job
-     * publishes its ready Event.
-     */
     snapshotBuilt: async (name: string) => {
       const profile = await profileOf(name);
       const buildId = randomUUID();
@@ -72,7 +61,6 @@ export function engineWorkspaceSnapshots({
       snapshots.set(name, snapshotId);
       await processWorkspaceSnapshotJob(app, profile, { queue: queue() });
     },
-    /** The provider lost the ready snapshot of Workspace `name`. */
     snapshotLost: async (name: string) => {
       await invalidateReadySnapshot(app, {
         ...(await profileOf(name)),

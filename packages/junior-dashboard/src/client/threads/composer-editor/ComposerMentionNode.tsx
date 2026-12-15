@@ -11,7 +11,6 @@ import type { MentionablePerson } from "@sentry/junior/api/schema";
 import { ComposerMention } from "../ComposerMention";
 import { mentionText } from "../composerMentionToken";
 
-/** A mentioned person. Only the Slack id is known for a mention read back from text. */
 export type ComposerMentionPerson = Partial<MentionablePerson> & {
   slackUserId: string;
 };
@@ -21,10 +20,6 @@ type SerializedComposerMention = Spread<
   SerializedLexicalNode
 >;
 
-/**
- * One mentioned person in the composer. It shows a photo and a name, and
- * its text is `<@U…>`, so the Message has the token that core reads.
- */
 export class ComposerMentionNode extends DecoratorNode<ReactNode> {
   __person: ComposerMentionPerson;
 
@@ -72,7 +67,6 @@ export class ComposerMentionNode extends DecoratorNode<ReactNode> {
   }
 }
 
-/** Create a mention node for one person. */
 export function $createComposerMentionNode(
   person: ComposerMentionPerson,
 ): ComposerMentionNode {

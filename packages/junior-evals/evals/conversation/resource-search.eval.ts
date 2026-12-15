@@ -3,12 +3,6 @@ import { slackMention } from "@junior-evals/fixture/inputs";
 import { completedToolCalls } from "@junior-evals/fixture/results";
 import { test, type ToolCall } from "@junior-evals/fixture/test";
 
-/**
- * Finding other conversations about one linked resource. A person who links
- * a pull request gets a search by that resource. Work named only in words
- * gets a search by words.
- */
-
 function annotationFilters(conversation: { toolCalls: ToolCall[] }) {
   return completedToolCalls("searchConversations", conversation).map(
     (call) => (call.input as { annotation?: unknown } | undefined)?.annotation,

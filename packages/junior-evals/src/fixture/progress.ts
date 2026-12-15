@@ -1,13 +1,6 @@
-/**
- * `onProgress` handlers that tests share.
- */
 import type { CallOptions } from "./call";
 import type { Input } from "./inputs";
 
-/**
- * Send `inputs` while the first agent model request waits. The product
- * decides whether each input steers the running turn or waits for its own.
- */
 export function sendDuringFirstModelRequest(
   inputs: Input[],
 ): NonNullable<CallOptions["onProgress"]> {

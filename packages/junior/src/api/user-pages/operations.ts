@@ -1,4 +1,3 @@
-/** Own the operations that list and read plugin user pages. */
 import * as z from "zod";
 import {
   pluginUserPageContentSchema,
@@ -18,7 +17,6 @@ import {
 } from "../operation";
 import { userPageListSchema } from "../schema/user-page";
 
-// The dashboard sends empty query values for unset filters.
 const userPageInputSchema = z.object({
   pluginName: z.string().min(1),
   pageId: z.string().min(1),
@@ -37,7 +35,6 @@ const userPageInputSchema = z.object({
   q: z.preprocess((value) => value || undefined, pluginUserPageQuerySchema),
 });
 
-/** List the plugin user pages that the viewer can open. */
 export const listUserPagesOperation = defineOperation({
   name: "listUserPages",
   description: "List the plugin pages that you can open.",
@@ -50,7 +47,6 @@ export const listUserPagesOperation = defineOperation({
   api: { method: "GET", path: "/api/user-pages" },
 });
 
-/** Read one page of a plugin user page. */
 export const getUserPageOperation = defineOperation({
   name: "getUserPage",
   description: "Read one plugin page.",
@@ -70,7 +66,6 @@ export const getUserPageOperation = defineOperation({
   api: { method: "GET", path: "/api/user-pages/:pluginName/:pageId" },
 });
 
-/** Every user page operation. */
 export const userPageOperations: readonly SignedInOperation[] = [
   listUserPagesOperation,
   getUserPageOperation,

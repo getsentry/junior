@@ -4,10 +4,6 @@ import type { Lock, StateAdapter } from "chat";
 export const ACTIVE_LOCK_TTL_MS = 90_000;
 export const MUTATION_LOCK_TTL_MS = 10_000;
 
-/**
- * Acquire a lock for long-running work that the queued state adapter should
- * keep alive while the owning invocation is still making progress.
- */
 export async function acquireActiveLock(
   state: StateAdapter,
   threadId: string,
@@ -17,17 +13,11 @@ export async function acquireActiveLock(
 
 type LockAttempt<T> = { acquired: false } | { acquired: true; value: T };
 
-/** State operations that `withLock` and `fenceLock` need. */
 export type LockState = Pick<
   StateAdapter,
   "acquireLock" | "extendLock" | "releaseLock"
 >;
 
-/**
- * Run work under one lock, optionally waiting for the current owner.
- * `keepAlive` is for multi-store mutations that must retain ownership until all
- * side effects finish; callers should still fence each blind write.
- */
 export async function withLock<T>(
   state: LockState,
   key: string,
@@ -54,7 +44,6 @@ export async function withLock<T>(
   /* oxlint-enable no-await-in-loop */
   const heartbeat = options.keepAlive
     ? setInterval(
-        // A failed extend is caught by the next fenceLock before any write.
         () => void state.extendLock(lock, ttlMs).catch(() => undefined),
         Math.max(1, Math.floor(ttlMs / 3)),
       )
@@ -68,12 +57,6 @@ export async function withLock<T>(
   }
 }
 
-/**
- * Prove lock ownership immediately before a blind write.
- *
- * Whole-record mutations must stop if their lock expired rather than overwrite
- * state committed by a newer owner.
- */
 export async function fenceLock(
   state: LockState,
   lock: Lock,

@@ -8,11 +8,6 @@ import type { TranscriptViewToolCallPart } from "../types";
 import { toolCallPreview } from "./toolCallPreview";
 import type { RenderedTranscriptEntry } from "./transcriptRenderModel";
 
-/**
- * Pick what a running Turn shows while its activity is closed: the latest
- * reasoning, and a tool call that runs after it. Without a running tool
- * call, Junior is between steps.
- */
 export function liveActivityStep(entries: readonly RenderedTranscriptEntry[]): {
   reasoning?: { key: string; text: string };
   tool?: TranscriptViewToolCallPart | undefined;
@@ -31,7 +26,6 @@ export function liveActivityStep(entries: readonly RenderedTranscriptEntry[]): {
   return { tool };
 }
 
-// Say what a running tool call does, like "Running" a command.
 const toolActions: Record<string, { icon: LucideIcon; verb: string }> = {
   bash: { icon: SquareTerminal, verb: "Running" },
   executeTool: { icon: Wrench, verb: "Calling" },
@@ -41,7 +35,6 @@ const toolActions: Record<string, { icon: LucideIcon; verb: string }> = {
   webSearch: { icon: Globe, verb: "Searching" },
 };
 
-/** Show the latest step of a running Turn: its reasoning, then what it does now. */
 export function LiveActivityStep(props: {
   entries: readonly RenderedTranscriptEntry[];
 }) {
@@ -54,8 +47,6 @@ export function LiveActivityStep(props: {
   return (
     <div className="mt-1.5 grid min-w-0 gap-1.5">
       {reasoning ? (
-        // A new step replaces the text, so it fades in instead of jumping.
-        // Streamed text grows the same step, so it keeps the node.
         <div
           className="line-clamp-3 text-sm leading-relaxed text-dashboard-text-muted motion-safe:animate-in motion-safe:fade-in-0"
           key={reasoning.key}
@@ -63,8 +54,6 @@ export function LiveActivityStep(props: {
           <DisplayText inline links={false} text={reasoning.text} />
         </div>
       ) : null}
-      {/* The tool call takes the place of "Thinking" while it runs. Only
-          this line is announced, so streamed reasoning does not repeat. */}
       <div
         aria-live="polite"
         className="flex min-w-0 items-center gap-1.5 text-sm leading-6 text-dashboard-text-muted"
@@ -87,8 +76,6 @@ export function LiveActivityStep(props: {
   );
 }
 
-// Every unit shows, even at zero, so a ticking time keeps its shape. A
-// Turn older than a day counts days and hours instead.
 function formatWorkingTime(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(seconds / 60);
@@ -99,7 +86,6 @@ function formatWorkingTime(ms: number): string {
   return `${seconds}s`;
 }
 
-/** Tick the time a running Turn has worked since `startMs`, every second. */
 export function useWorkingTime(
   startMs: number | undefined,
 ): string | undefined {

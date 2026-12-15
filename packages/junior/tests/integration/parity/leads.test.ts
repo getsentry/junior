@@ -1,5 +1,3 @@
-// A Space's Lead: the tools it lists, the child agents it starts for a
-// member, and its Turns that no member sent, on each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -23,25 +21,17 @@ import {
 } from "../../fixtures/engine";
 
 const MEMBER_TEXT = "Check the deploys.";
-// A Lead lists every tool. All Turns find these through searchTools.
 const SETTINGS = [
-  "moveConversationToSpace",
-  "setConversationSpaceRoot",
+  "createSpace",
+  "removeSpace",
   "updateSpace",
   "setConfiguration",
 ];
-// A Lead does not join, leave, reply for an Automation, or report blocked
-// to a parent.
 const LEAD_DISABLED = ["joinConversation", "leaveConversation"];
 
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);
 
-/**
- * A member asks their Lead for work, and the Lead starts the child `worker`
- * with `TASK-LEAD`. The child answers with `childStep`, and the Lead's Turn
- * for the child's result takes `resultSteps`, then ends with `LEAD-FINAL`.
- */
 async function leadWithWorker(
   engine: Engine,
   childStep: AgentStep | string,
@@ -105,7 +95,6 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
         engine,
         "LEAD-CHILD-DONE",
         callEach([], [...LEAD_DISABLED, ...SETTINGS]),
-        // An answer tool must be the only call of its step.
         callEach(["reply"]),
         callEach(["reportBlocked"]),
       );
@@ -141,7 +130,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
           promptWith(fixture.model.agentPrompts(), "LEAD-CHILD-DONE")!,
         )
           .join("\n")
-          .matchAll(/<agent-result conversation_id="([^"]+)"/g),
+          .matchAll(/<agent-result thread_id="([^"]+)"/g),
       ].map((match) => match[1]);
       const record = (await (
         await fixture.webRequest(
@@ -199,7 +188,6 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
 
       expect(working).toBe("working");
       expect((await space())?.treeState).toBe("stopped");
-      // The stopped child sends no request after its held one.
       expect(
         fixture.model
           .agentPrompts()

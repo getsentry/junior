@@ -14,8 +14,6 @@ import { patchConfig } from "../../fixtures/config";
 
 const DASHBOARD = "https://junior.example.com";
 
-// A webhook or a card read waits for a card read that loads the same
-// object, then gives up.
 describe("GitHub webhooks and card reads during a slow card read", () => {
   afterEach(async () => {
     vi.useRealTimers();
@@ -49,7 +47,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
     };
     let reachedGitHub = gate();
     let answered = gate();
-    // The first read answers late, with the issue from before the webhook.
     let slowAnswer: object | undefined = issue;
     let reads = 0;
     mswServer.use(
@@ -74,12 +71,10 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       const start = Date.now();
       const slowRead = read(`${GITHUB_REPO}/issues/15`);
       await reachedGitHub.opened;
-      // The webhook waits for the read's lock, then gives up.
       const webhook = sendGitHubWebhook(app, "issues", {
         action: "closed",
         issue: closed,
       });
-      // Move the clock past the wait until the webhook gives up.
       let settled = false;
       void webhook.finally(() => {
         settled = true;
@@ -97,8 +92,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
         status: "closed",
       });
 
-      // A later slow read outlives the webhook's mark. The mark expires,
-      // but no write came, so the read keeps what it stored.
       vi.setSystemTime(Date.now() + 120_000);
       reachedGitHub = gate();
       answered = gate();
@@ -132,7 +125,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
     let reachGitHub!: () => void;
     let answerGitHub!: () => void;
     let answered = Promise.resolve();
-    // Only the read after `slowNext` answers late.
     let slowNext = false;
     let reads = 0;
     mswServer.use(
@@ -146,8 +138,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
         return HttpResponse.json(issue(Number(params["number"])));
       }),
     );
-    // Start a slow read of the issue, and a second read while it runs. Move
-    // the clock past the second read's wait until it gives up.
     const readDuringSlowRead = async (
       read: Awaited<ReturnType<typeof viewerApi>>,
       number: number,
@@ -191,7 +181,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       const start = Date.now();
       await read(`${GITHUB_REPO}/issues/17`);
 
-      // Past its TTL, the card of issue 17 is kept as the last good card.
       vi.setSystemTime(start + 5 * 60_000);
       const kept = await readDuringSlowRead(read, 17);
       expect(kept.card).toMatchObject({
@@ -200,7 +189,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       });
       expect(kept.waiterReads).toBe(0);
 
-      // Issue 18 has no card yet, so the read that gave up reads GitHub.
       const loaded = await readDuringSlowRead(read, 18);
       expect(loaded.card).toMatchObject({ title: "Issue 18" });
       expect(loaded.card).not.toHaveProperty("fetchedAt");
@@ -231,8 +219,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
     const answered = new Promise<void>((resolve) => {
       answerGitHub = resolve;
     });
-    // The first read answers late, with the issue from before the delete.
-    // GitHub then fails once, and after that says the issue is gone.
     let reads = 0;
     mswServer.use(
       http.get(`${GITHUB_API}/issues/16`, async () => {
@@ -264,7 +250,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       const start = Date.now();
       const slowRead = read(`${GITHUB_REPO}/issues/16`);
       await reachedGitHub;
-      // The delete waits for the read's lock, then gives up.
       const webhook = sendGitHubWebhook(app, "issues", {
         action: "deleted",
         issue,
@@ -280,7 +265,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
       await webhook;
       answerGitHub();
       await slowRead;
-      // A delivery from before the delete comes late.
       await sendGitHubWebhook(app, "issues", {
         action: "edited",
         changes: { title: { from: "Delete this" } },

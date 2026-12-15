@@ -281,7 +281,6 @@ describe("conversation transcript", () => {
 
     const result = reuseThreadEventReferences(previous, next);
     expect(result.annotations).toBe(previous.annotations);
-    // Memoized footer and message views compare authors by reference.
     expect(result.authors).toBe(previous.authors);
     expect(result.events).toBe(previous.events);
     expect(result.generatedAt).toBe("2026-07-23T00:00:02.000Z");

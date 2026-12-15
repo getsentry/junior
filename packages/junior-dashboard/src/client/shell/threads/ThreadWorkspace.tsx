@@ -62,23 +62,12 @@ import {
 import { HomeSummary } from "./HomeSummary";
 import { useNewThreadShortcutText } from "../../threads/newThreadShortcut";
 
-/**
- * The Inbox: its entries in the pane, and in the main area the list of the
- * selected entry, one Conversation, or the composer that "+" opens. Phones show one of these at a time: the entries, a list, then a
- * Conversation.
- */
-export function ThreadWorkspace(props: {
-  /** The selected Conversation's data, from the shell. */
-  detail: ThreadData;
-}) {
-  // Home reports an archive that started on a conversation page. Do it here,
-  // not in a list, because the list can be hidden.
+export function ThreadWorkspace(props: { detail: ThreadData }) {
   const { showArchiveError, showArchived } = useThreadActionToasts();
   useThreadPageArchiveResult(showArchived, showArchiveError);
   const sidebarFits = useSidebarFits();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  // "+" opens the composer in the main area; `/inbox` is the Inbox list.
   const composing = location.pathname === COMPOSER_PATH;
   const params = useParams();
   const navigate = useNavigate();
@@ -90,8 +79,6 @@ export function ThreadWorkspace(props: {
   const createConversation = useCreateThread();
   const offerPushNotifications = usePushNotificationsTip();
   const [pendingCreate, setPendingCreate] = useState<PendingNewThread>();
-  // A pending create shows only on home. Leaving home ends it, whether the
-  // route opened its Conversation or the reader went elsewhere.
   if (!home && pendingCreate) setPendingCreate(undefined);
   const queryClient = useQueryClient();
   const createComposer = useRef<ThreadComposerHandle>(null);
@@ -102,15 +89,11 @@ export function ThreadWorkspace(props: {
     else createComposer.current?.focus();
   };
 
-  // Thread cards, breadcrumbs, and details show each Thread's own title and
-  // status from its feed row.
   const feedThreads = useMemo(
     () => feedThreadsById(conversations),
     [conversations],
   );
 
-  // Aborts when the reader leaves home, so a late create does not pull them
-  // back from the page they went to.
   const homeVisit = useRef<AbortSignal>(undefined);
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
@@ -121,12 +104,6 @@ export function ThreadWorkspace(props: {
     return () => visit.abort();
   }, [home]);
 
-  // The composer exists to start a conversation, so the reader can type at
-  // once. On a touch screen, focus opens the keyboard over the page. There,
-  // focus only when the dashboard opens on the composer or "+" asks to type,
-  // not when they come back or follow a link. "+" asks in the route state,
-  // which the composer then clears, so a Back into it does not ask again.
-  // The session remembers that it showed, across remounts.
   const showComposer = useShowComposer();
   const typeRequested = composing && Boolean(readReplyFocus(location.state));
   const resetCreate = createConversation.reset;
@@ -136,8 +113,6 @@ export function ThreadWorkspace(props: {
     const returned =
       (!first || navigationType === NavigationType.Push) && !typeRequested;
     if (typeRequested) {
-      // A request to type starts a new message, so an old failed send's
-      // error goes, whichever control asked: "+", N, or the palette.
       resetCreate();
       void navigate(`${location.pathname}${location.search}`, {
         replace: true,
@@ -169,8 +144,6 @@ export function ThreadWorkspace(props: {
       onSubmit={async (message, idempotencyKey, visibility, files) => {
         const visit = homeVisit.current;
         const pendingDraftId = newThreadDraftId(idempotencyKey);
-        // Show the Conversation at once. The create view stays mounted but
-        // hidden, so a failed create comes back with the draft and its key.
         setPendingCreate({
           createdAt: new Date().toISOString(),
           idempotencyKey,
@@ -187,31 +160,22 @@ export function ThreadWorkspace(props: {
             visibility,
           });
         } catch (error) {
-          // Show home before the composer takes the failure, so it can
-          // focus the draft for a retry. A reply typed meanwhile has no
-          // Conversation to go to.
           flushSync(() => setPendingCreate(undefined));
           takeStoredDraftText(pendingDraftId);
           throw error;
         }
-        // The page then opens with its transcript, not a skeleton. The
-        // pending view stays until the route shows it.
         await prefetchThreadDetail(queryClient, accepted.threadId);
         const left = visit?.aborted;
         if (left && selectedIdRef.current !== accepted.threadId) {
-          // The reply typed meanwhile waits in the new Conversation.
           restoreStoredDraftText(
             accepted.threadId,
             takeStoredDraftText(pendingDraftId),
           );
           return;
         }
-        // The reader may have opened the new Conversation already. Its
-        // reply box is mounted then, so pass the draft through the route.
         await navigate(threadPath(accepted.threadId), {
           flushSync: true,
           replace: left,
-          // The page's reply box takes focus and the text typed meanwhile.
           state: { ...FOCUS_REPLY_STATE, draftFrom: pendingDraftId },
         });
         offerPushNotifications();
@@ -219,18 +183,15 @@ export function ThreadWorkspace(props: {
     />
   );
 
-  // "+" opens this: the composer, alone in the main area.
   const homePane = (
     <main
       className={cn(
         "h-full min-h-0 w-full overflow-hidden",
-        // A phone hides the header row, so the create view takes the only row.
         sidebarFits
           ? "grid-rows-[auto_minmax(0,1fr)]"
           : "grid-rows-[minmax(0,1fr)]",
         pendingCreate ? "hidden" : "grid",
       )}
-      // Files dropped anywhere in the pane go to the composer.
       data-file-drop-zone=""
     >
       <div
@@ -242,17 +203,11 @@ export function ThreadWorkspace(props: {
         <PaneCollapsedControls />
         <BackToList />
       </div>
-      {/* The tall bottom pad lifts the create view above the middle, so the
-          summary that hangs below it fits in the pane. Gutters on both edges
-          keep it centered when the summary grows enough to show a
-          scrollbar. */}
       <div className="grid min-h-0 place-items-center overflow-y-auto overscroll-contain px-4 pb-48 [scrollbar-gutter:stable_both-edges] sm:px-6">
         {createView}
       </div>
     </main>
   );
-  // On a phone, `/inbox` lists the entries; each opens its list on its own
-  // page.
   const listPane =
     !sidebarFits && !searchParams.has("view") ? (
       <section aria-label="Inbox" className="relative h-full min-h-0">
@@ -262,7 +217,6 @@ export function ThreadWorkspace(props: {
     ) : (
       <div className="relative h-full min-h-0">
         <InboxList
-          // A failed next page keeps the loaded rows; its Retry row shows it.
           error={feed.isFetchNextPageError ? undefined : feed.error?.message}
           phone={!sidebarFits}
         />
@@ -270,11 +224,6 @@ export function ThreadWorkspace(props: {
       </div>
     );
 
-  // Esc goes back to the list when nothing else takes it: open Details, a
-  // menu or dialog, a docked question, or a text box. It runs first, in
-  // the capture phase, because a focused tooltip stops Esc from bubbling.
-  // A held Esc repeats after its first press closed a layer, so a repeat
-  // never goes back.
   useEffect(() => {
     if (!selectedId) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -294,14 +243,11 @@ export function ThreadWorkspace(props: {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [navigate, returnPath, selectedId]);
 
-  // The Automations bundle became its own page.
   if (isOldAutomationsPath(location))
     return <Navigate replace to="/automations" />;
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-dashboard-bg">
-      {/* The pane hides itself while the reader hides it, and keeps the
-          list mounted so its scroll position stays. */}
       {sidebarFits ? (
         <ListPane
           newAction={{
@@ -319,8 +265,6 @@ export function ThreadWorkspace(props: {
       ) : null}
       <div className="h-full min-h-0 min-w-0 flex-1">
         {home ? (composing ? homePane : listPane) : null}
-        {/* A pending create shows in the same section as the page that
-            replaces it, so the swap keeps this element. */}
         {selectedId || pendingCreate ? (
           <section
             aria-busy={home || undefined}
@@ -366,7 +310,6 @@ export function ThreadWorkspace(props: {
   );
 }
 
-/** Back to the list the reader came from. Esc does the same. */
 function BackToList() {
   const to = useInboxReturnPath();
   const label = returnPathLabel(to);
@@ -383,11 +326,9 @@ function BackToList() {
   );
 }
 
-/** What takes Esc before Back while open: Details, menus, and dialogs. */
 const ESCAPE_OWNERS =
   "[data-dashboard-modal], [data-escape-owner], [role='dialog'], [role='menu']";
 
-/** On a phone, "+" floats over the bottom-right of the list. */
 function PhoneNewButton(props: { onClick(): void }) {
   return (
     <button
@@ -453,8 +394,6 @@ function NewThreadView(props: {
         }
       />
       {wide ? (
-        // Hangs below the composer and takes no layout space, so the
-        // composer stays centered while the summary loads. Phones skip it.
         <div className="absolute inset-x-0 top-full pt-8">
           <HomeSummary />
         </div>

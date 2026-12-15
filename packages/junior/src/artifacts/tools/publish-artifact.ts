@@ -19,12 +19,7 @@ const outputSchema = juniorToolOutputSchema.extend({
   url: z.string().url(),
 });
 
-/**
- * Create a tool that builds the pushed commit of an artifact's checkout and
- * makes it the artifact's published version.
- *
- * @runBuilt publishArtifact
- */
+/** @runBuilt publishArtifact */
 export function createPublishArtifactTool(args: ArtifactPublishArgs) {
   return zodTool({
     exposure: "deferred",
@@ -38,7 +33,6 @@ export function createPublishArtifactTool(args: ArtifactPublishArgs) {
     approvalMode: "review",
     description:
       "Commit the changes in an artifact's checkout, merge in the latest default branch and commits pushed by others, run the repository's publish checks, push the artifact's branch, build it, and serve that build at the artifact's URL. A failed step stops the publish and returns its output. Returns the URL and the commit it serves.",
-    // Anyone who can sign in to the dashboard can open the URL.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),

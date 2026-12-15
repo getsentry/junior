@@ -7,10 +7,6 @@ import { PageLayout } from "../../../components/layout/PageLayout";
 import { SecondaryNavigation } from "../../../components/layout/SecondaryNavigation";
 import { NAV_PAGES, navAreaPages } from "../../../navPages";
 
-/**
- * Identify Automation routes whose list scrolls on its own beside a panel:
- * run details, or the filters of the Automations list.
- */
 export function hasAutomationDetailsFrame(pathname: string): boolean {
   return (
     pathname === "/automations" ||
@@ -24,7 +20,6 @@ const taskNavigationItems = [
   ...navAreaPages(NAV_PAGES.automations.to),
 ];
 
-/** Keep Automation navigation consistent across the list and runs. */
 function AutomationsNavigation(props: {
   children: ReactNode;
   className?: string | undefined;
@@ -40,7 +35,6 @@ function AutomationsNavigation(props: {
   );
 }
 
-/** Place the shared secondary navigation above one Automations page. */
 export function AutomationsPageLayout(props: { children: ReactNode }) {
   const list = hasAutomationDetailsFrame(useLocation().pathname);
   return (
@@ -60,7 +54,6 @@ export function AutomationsPageLayout(props: { children: ReactNode }) {
   );
 }
 
-/** Keep Automations chrome stable while shell or page data is still loading. */
 export function AutomationsRouteLoading(props: {
   description?: string;
   label: string;

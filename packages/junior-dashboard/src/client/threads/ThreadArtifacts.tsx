@@ -11,7 +11,6 @@ import { DetailsRow, DetailsSection } from "./DetailsList";
 
 type ThreadAnnotation = NonNullable<ThreadDetailReport["annotations"]>[number];
 
-/** One artifact of a Thread, with its dev preview when it has one. */
 type ThreadArtifact = {
   preview?: ArtifactPreviewCard;
   slug: string;
@@ -19,7 +18,6 @@ type ThreadArtifact = {
   url: string;
 };
 
-/** Report whether an annotation is an artifact card or a dev preview card. */
 export function isArtifactAnnotation(annotation: ThreadAnnotation): boolean {
   return (
     annotation.kind === "object" &&
@@ -29,10 +27,6 @@ export function isArtifactAnnotation(annotation: ThreadAnnotation): boolean {
   );
 }
 
-/**
- * Pick a Thread's artifacts, one per slug, newest first as saved. An
- * artifact with a dev preview opens the preview.
- */
 export function threadArtifacts(
   detail: ThreadDetailReport | undefined,
 ): ThreadArtifact[] {
@@ -54,7 +48,6 @@ export function threadArtifacts(
   return [...bySlug.values()];
 }
 
-/** List the artifacts. A dev preview opens beside the transcript. */
 export function ThreadArtifacts(props: {
   artifacts: readonly ThreadArtifact[];
 }) {

@@ -1,14 +1,7 @@
-/**
- * Own the MCP OAuth paths and discovery documents.
- *
- * Every URL comes from the trusted public origin of the app. The documents
- * advertise Client ID Metadata Documents and no client registration endpoint.
- */
 import { resolvePublicOrigin } from "@/api/public-origin";
 import { MCP_SCOPES } from "./scopes";
 
 export const MCP_PATH = "/api/mcp";
-/** The REST API, the other resource that this server issues tokens for. */
 export const API_PATH = "/api";
 export const MCP_RESOURCE_METADATA_PATH =
   "/.well-known/oauth-protected-resource/api/mcp";
@@ -16,27 +9,20 @@ export const MCP_AUTHORIZATION_SERVER_METADATA_PATH =
   "/.well-known/oauth-authorization-server";
 export const MCP_AUTHORIZE_PATH = "/api/mcp/oauth/authorize";
 export const MCP_TOKEN_PATH = "/api/mcp/oauth/token";
-/** Profile photos for MCP clients, which send the MCP bearer token. */
 export const MCP_AVATAR_PATH_PREFIX = "/api/mcp/avatars/";
 export const MCP_AVATAR_PATH = `${MCP_AVATAR_PATH_PREFIX}:identityId`;
-/** Dashboard-authenticated consent page for one pending authorization. */
 export const MCP_CONSENT_PATH = "/_junior/mcp/authorize/:authorizationId";
 
-/** Absolute MCP and OAuth URLs for one public origin. */
 export interface McpUrls {
   authorize: string;
-  /** RFC 8414 issuer. It is the origin, without a trailing slash. */
   issuer: string;
-  /** RFC 8707 resource indicator. Tokens are bound to this exact value. */
   resource: string;
-  /** Resource indicator of the REST API. Only Junior's own apps get it. */
   apiResource: string;
   resourceMetadata: string;
   token: string;
   consent(authorizationId: string): string;
 }
 
-/** Resolve the MCP URLs for this request from the trusted public origin. */
 export function resolveMcpUrls(request: Request, baseURL?: string): McpUrls {
   const origin = resolvePublicOrigin(request, baseURL);
   if (!origin) {
@@ -60,7 +46,6 @@ export function resolveMcpUrls(request: Request, baseURL?: string): McpUrls {
   };
 }
 
-/** RFC 9728 protected resource metadata for `/api/mcp`. */
 export function protectedResourceMetadata(urls: McpUrls) {
   return {
     resource: urls.resource,
@@ -70,7 +55,6 @@ export function protectedResourceMetadata(urls: McpUrls) {
   };
 }
 
-/** RFC 8414 authorization server metadata. CIMD is the only client model. */
 export function authorizationServerMetadata(urls: McpUrls) {
   return {
     issuer: urls.issuer,

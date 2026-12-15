@@ -8,12 +8,10 @@ function rem(columnRem: number): number {
 
 describe("defaultSidePanelWidth", () => {
   it("keeps the 25rem laptop width when a share of the column is narrower", () => {
-    // A 1280px window with the pane open leaves a 62rem column.
     expect(rem(62)).toBe(25);
   });
 
   it("takes 35% of a wide column", () => {
-    // A 1920px window with the pane open leaves a 102rem column.
     expect(rem(102)).toBeCloseTo(35.7);
   });
 

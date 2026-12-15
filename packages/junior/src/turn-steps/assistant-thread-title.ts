@@ -1,8 +1,3 @@
-// The Slack title of an assistant thread for a core Turn. Main starts the
-// title when it stores the input (chat/runtime/turn-preparation.ts:271) and
-// sets it beside its run, without waiting for it
-// (chat/providers/slack/turn.ts:1036-1054). Core queues it on the step that
-// reads the Turn's first inputs, so its own consumer owns it.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { hydrateThreadMessages } from "@/threads/messages";
@@ -52,11 +47,6 @@ const titleTopic = signedTopic<TitleMessage>({
   }),
 });
 
-/**
- * Queues the title of the requester's assistant thread, once per Turn. As
- * main reads the message's `thread_ts`, a top-level DM, whose thread is the
- * message itself, is no assistant thread and gets none. Nor does a channel.
- */
 export async function queueAssistantThreadTitle(
   ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
@@ -73,18 +63,12 @@ export async function queueAssistantThreadTitle(
       { idempotencyKey: `assistant-thread-title:${turn.turnId}` },
     );
   } catch (error) {
-    // As main, a title that fails does not fail the Turn.
     logException(error, "conversation.title.task.failed", {
       "gen_ai.conversation.id": turn.conversationId,
     });
   }
 }
 
-/**
- * Reads the queued titles. Each sets the Slack title of its Turn's assistant
- * thread to the Conversation title, once per thread. As main, a failure is
- * logged and not tried again.
- */
 export function assistantThreadTitleConsumer(
   app: AppContext,
   engineCtx: Pick<
@@ -110,9 +94,9 @@ async function syncAssistantThreadTitle(
 ): Promise<void> {
   const source = await findTurnRequesterSource({ executor }, { turnId });
   if (source?.kind !== "slack" || !source.threadTs) return;
-  const conversation = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, { conversation, conversationId });
-  scheduleThreadTitle(app, { conversation, conversationId });
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, { conversation: thread, conversationId });
+  scheduleThreadTitle(app, { conversation: thread, conversationId });
   const title = await resolveThreadTitle(app, { conversationId });
   if (!title) return;
   const { channelId, teamId, threadTs } = source;

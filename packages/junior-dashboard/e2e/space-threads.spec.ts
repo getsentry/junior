@@ -9,11 +9,6 @@ import { expect, test } from "./test";
 const BILLING_ID = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
 const BILLING = `/spaces/${BILLING_ID}`;
 
-/**
- * Answer the Billing migration Lead's Threads with one or more in each
- * group. Row `index` moved last `index` hours before now. The mock Lead is
- * the only `local:web:` Conversation that the page reads Threads for.
- */
 async function seedThreads(page: Page) {
   await page.route(
     (url) =>
@@ -44,8 +39,6 @@ async function seedThreads(page: Page) {
         json: {
           agents: [
             row(0, "Close out the dry run", {}),
-            // A Thread that the mock API can open. A mock Inbox question
-            // asks the viewer in it.
             row(1, "Check refund webhooks", {
               threadId: "internal:questions-qa",
               status: "working",
@@ -83,9 +76,6 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   });
   const work = details.getByRole("region", { exact: true, name: "Agents" });
 
-  // An open ask and a failure first, then running, then waiting. Each
-  // state keeps the loaded order, newest first. Details show the first
-  // three, and the full list shows the rest and finished Threads.
   await expect(work.getByRole("link")).toHaveText([
     /Check refund webhooks/,
     /Reconcile Stripe balances/,
@@ -111,7 +101,6 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
     /Map plan IDs/,
   ]);
 
-  // One click opens a Thread.
   await details.getByRole("link", { name: /Check refund webhooks/ }).click();
   await expect(page).toHaveURL(/\/conversations\/internal%3Aquestions-qa$/);
   await expect(

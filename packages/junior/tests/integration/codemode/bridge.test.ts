@@ -55,10 +55,6 @@ function deferred<T = void>() {
   return { promise, resolve };
 }
 
-/**
- * Guardian's model review is the only faked edge. It denies posts to
- * `#public` and allows everything else.
- */
 function fakeGuardian() {
   return vi.fn<ProposalReviewer["review"]>(async (proposal) =>
     proposal.input["channel"] === "#public"
@@ -117,7 +113,6 @@ function turnCount() {
   });
 }
 
-/** A reviewed write that records each post it makes. */
 function postTool(posts: Array<{ channel: string; text: string }>) {
   return tool({
     annotations: REVIEWED_ANNOTATIONS,
@@ -131,7 +126,6 @@ function postTool(posts: Array<{ channel: string; text: string }>) {
   }) as AnyToolDefinition;
 }
 
-/** A tool that runs until the host aborts it. */
 function waitTool(entered: () => void) {
   return tool({
     description: "Wait for a long job.",
@@ -201,7 +195,6 @@ describe("Code Mode bridge", () => {
       calls: [{ toolName: "startAgent", status: "error" }],
     });
 
-    // A name that no tool has still gets pi's error.
     const uncaught = await runCodeModeScript({
       maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
@@ -214,7 +207,6 @@ describe("Code Mode bridge", () => {
 
     expect(uncaught.error?.kind).toBe("missing_tool");
 
-    // pi names close tools by substring only. A typo gets Junior's hint.
     const typo = await runCodeModeScript({
       maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
@@ -246,7 +238,6 @@ describe("Code Mode bridge", () => {
       countToolCall: resume.countToolCall,
       modelOnlyTools: ["executeTool", "searchTools"],
       pipeline: pipelineFor(review),
-      // The script hides the failures, so only the call list shows them.
       source: `
         const found = await tools
           .executeTool({ tool_name: "lookup", arguments: { id: "a" } })
@@ -285,7 +276,6 @@ describe("Code Mode bridge", () => {
         },
       ],
     });
-    // Nothing ran, so nothing was reviewed or counted.
     expect(review).not.toHaveBeenCalled();
     expect(resume.countToolCall()).toBe(1);
   });
@@ -420,8 +410,6 @@ describe("Code Mode bridge", () => {
       priorRejection: { input: { channel: "#public", text: "summary" } },
       version: 1,
     });
-    // The third call came from a later drain, so Guardian saw the earlier
-    // calls of the script with their status.
     expect(review.mock.calls[2]![0].script?.calls).toEqual([
       expect.objectContaining({ status: "completed", toolName: "post" }),
       expect.objectContaining({ status: "rejected", toolName: "post" }),
@@ -467,7 +455,6 @@ describe("Code Mode bridge", () => {
     expect(result.calls.map((call) => call.status)).toEqual(
       Array(4).fill("rejected"),
     );
-    // Each call gets the confirmation text. None reaches the limit.
     const errors = new Set(result.calls.map((call) => call.error));
     expect(errors.size).toBe(1);
     const [error] = errors;
@@ -509,7 +496,6 @@ describe("Code Mode bridge", () => {
 
   it("asks the model to wrap up when a script reaches the turn limit", async () => {
     const resume = turnCount();
-    // Earlier calls and the codemode call leave one call in the budget.
     for (let n = 1; n < testApp().config.bot.maxToolCallsPerTurn; n += 1) {
       resume.countToolCall();
     }
@@ -537,8 +523,6 @@ describe("Code Mode bridge", () => {
       tools: { check },
     });
 
-    // Past the limit, a call gets the same wrap-up message as a blocked
-    // direct call, not a terminal error.
     expect(ran).toBe(1);
     expect(result.calls).toEqual([
       { id: `${CODEMODE_CALL_ID}/c1`, toolName: "check", status: "ok" },
@@ -588,7 +572,6 @@ describe("Code Mode bridge", () => {
     const controller = new AbortController();
     const entered = deferred();
     const execute = vi.fn();
-    // A hook before action review that never returns.
     const onToolCall = () => {
       entered.resolve();
       return new Promise<void>(() => undefined);
@@ -612,7 +595,6 @@ describe("Code Mode bridge", () => {
     });
     await entered.promise;
     controller.abort(new Error("Run yielded"));
-    // Past the bridge's short settle grace, far below the script deadline.
     await vi.advanceTimersByTimeAsync(5_000);
     const result = await run;
 

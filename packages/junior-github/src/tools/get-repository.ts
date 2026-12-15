@@ -35,7 +35,6 @@ const outputSchema = pluginToolOutputSchema.merge(
   }),
 );
 
-/** Read one repository and expose its stable subscription identity. */
 export const gitHubGetRepositoryTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -62,7 +61,6 @@ export const gitHubGetRepositoryTool = definePluginTool({
     });
     if (!response.ok) {
       const message = `GitHub repository lookup failed with HTTP ${response.status}`;
-      // Missing repo is model-repairable. Auth, rate limit, and 5xx stay system errors.
       if (response.status === 404) {
         throw new PluginToolInputError(
           `${message}. Check repo. If it is correct, the GitHub App cannot see the repository.`,

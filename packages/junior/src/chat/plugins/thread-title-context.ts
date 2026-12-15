@@ -6,23 +6,14 @@ import { logWarn } from "@/chat/logging";
 import { pluginConfigValues } from "@/chat/plugins/hook-context";
 import { createPluginLogger } from "@/chat/plugins/logging";
 
-// Title context is optional. A slow provider must not hold the title back.
 const TITLE_CONTEXT_TIMEOUT_MS = 5_000;
 const TITLE_CONTEXT_MAX_LINES = 5;
 const TITLE_CONTEXT_LINE_MAX_LENGTH = 200;
-// Title work runs outside the Turn, so it has no requester credentials. Reads
-// go through credentialed egress as this system Actor. It cannot use user
-// credentials, and a credential that it cannot get only drops the facts.
 const THREAD_TITLE_SYSTEM_ACTOR = {
   platform: "system",
   name: "conversation-title",
 } as const;
 
-/**
- * Collect plugin facts, such as linked issue titles, for one new
- * Conversation title. `configuration` holds config values by full key.
- * Fails open: a failed plugin adds no facts.
- */
 export async function getPluginThreadTitleContext(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   args: {
@@ -33,16 +24,13 @@ export async function getPluginThreadTitleContext(
   const signal = AbortSignal.timeout(TITLE_CONTEXT_TIMEOUT_MS);
   const egress = createPluginEgress(app, {
     credentialContext: credentialContextForActor(THREAD_TITLE_SYSTEM_ACTOR),
-    // Title context is optional. It must never ask anyone to authorize.
     pluginAuth: { async handleAuthRequired() {} },
   });
-  // Stop waiting at the deadline even when a hook ignores the signal.
   const timedOut = new Promise<never>((_, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason), {
       once: true,
     });
   });
-  // The deadline can pass after every hook returns.
   timedOut.catch(() => undefined);
   const results = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One hook per installed plugin, under one deadline.

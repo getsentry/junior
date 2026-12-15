@@ -7,7 +7,6 @@ import {
   transcriptColumnsClass,
 } from "./TranscriptRows";
 
-/** Match the usual transcript rhythm while the selected conversation loads. */
 export function TranscriptLoading() {
   return (
     <TranscriptRows aria-busy="true" aria-live="polite" role="status">

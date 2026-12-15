@@ -2,18 +2,12 @@ import type { ReactNode } from "react";
 
 import { cn } from "../../styles";
 
-/** Shared title style for chart headers and period-total values. */
 export const chartHeaderPrimaryClassName =
   "m-0 font-sans text-sm font-medium text-dashboard-text";
 
-/** Shared supporting copy style for chart descriptions and total captions. */
 export const chartHeaderSecondaryClassName =
   "mt-1 mb-0 font-sans text-xs leading-relaxed text-dashboard-text-muted";
 
-/**
- * Card header used by metric charts.
- * Title and period-total value always share the same primary type style.
- */
 export function ChartHeader(props: {
   className?: string;
   description?: ReactNode;

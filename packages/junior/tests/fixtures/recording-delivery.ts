@@ -1,14 +1,8 @@
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { Delivery } from "@/delivery/deliver";
 
-/** One try of a send, as the recording Delivery saw it. */
 export type RecordedSend = { text: string; destination: Destination };
 
-/**
- * A Delivery that records every try of a send. A queued failure makes the
- * next try throw it, after the try is recorded. A held try waits, after it
- * is recorded, until the test releases it.
- */
 export function createRecordingDelivery() {
   const sends: RecordedSend[] = [];
   const failures: Error[] = [];
@@ -28,7 +22,6 @@ export function createRecordingDelivery() {
       }
       return {
         providerMessageId: `message-${sends.length}`,
-        // A Slack reply with no thread starts one at its post.
         ...(destination.platform === "slack" && !destination.threadTs
           ? { providerConversationId: `message-${sends.length}` }
           : undefined),

@@ -16,7 +16,6 @@ import {
 } from "@/db/schema";
 import type { ActorIdentity } from "./schema/thread";
 
-// The photo Identities of each row's user, joined into the same read.
 const userPhotos = alias(juniorIdentities, "user_photos");
 const userPhotoJoin = and(
   eq(userPhotos.userId, juniorIdentities.userId),
@@ -80,19 +79,14 @@ type ThreadParticipantRow = ParticipantIdentityRow & {
   conversationId: string;
 };
 
-// One person can write from several Identities, such as Slack and web.
 function participantKey(row: { identityId: string; userId: string | null }) {
   return row.userId ? `user:${row.userId}` : `identity:${row.identityId}`;
 }
 
-// Read the root Actor and each message author, in first-appearance order.
 async function readParticipantRows(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<ThreadParticipantRow[]> {
-  // Find each author's first message before the joins. This reads only the
-  // authored rows of these Conversations from
-  // `junior_conversation_events_author_idx`, not every event or every author.
   const authors = db
     .select({
       conversationId: juniorThreadEvents.conversationId,
@@ -104,7 +98,7 @@ async function readParticipantRows(
     .from(juniorThreadEvents)
     .where(
       and(
-        inArray(juniorThreadEvents.conversationId, [...conversationIds]),
+        inArray(juniorThreadEvents.conversationId, [...threadIds]),
         isNotNull(juniorThreadEvents.actorIdentityId),
       ),
     )
@@ -126,7 +120,7 @@ async function readParticipantRows(
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .leftJoin(userPhotos, userPhotoJoin)
-      .where(inArray(juniorThreads.conversationId, [...conversationIds])),
+      .where(inArray(juniorThreads.conversationId, [...threadIds])),
     db
       .select({
         conversationId: authors.conversationId,
@@ -144,7 +138,6 @@ async function readParticipantRows(
         juniorThreads,
         eq(juniorThreads.conversationId, authors.conversationId),
       )
-      // Message authors show only when they joined by starting a Turn.
       .innerJoin(
         juniorThreadParticipants,
         and(
@@ -155,8 +148,7 @@ async function readParticipantRows(
           ),
         ),
       )
-      // Postgres does not carry the `IN` list across the join, so repeat it.
-      .where(inArray(juniorThreads.conversationId, [...conversationIds])),
+      .where(inArray(juniorThreads.conversationId, [...threadIds])),
   ]);
   return [
     ...rootRows,
@@ -164,7 +156,6 @@ async function readParticipantRows(
   ];
 }
 
-// Group rows by Conversation, then by person, in first-appearance order.
 function groupParticipants(
   rows: readonly ThreadParticipantRow[],
 ): Map<string, Map<string, ActorIdentity>> {
@@ -182,15 +173,12 @@ function groupParticipants(
   return groups;
 }
 
-/** Read actor identities in first-appearance order for each Conversation. */
 export async function readThreadParticipants(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ActorIdentity[]>> {
-  if (conversationIds.length === 0) return new Map();
-  const groups = groupParticipants(
-    await readParticipantRows(db, conversationIds),
-  );
+  if (threadIds.length === 0) return new Map();
+  const groups = groupParticipants(await readParticipantRows(db, threadIds));
   return new Map(
     [...groups].map(([conversationId, group]) => [
       conversationId,
@@ -199,19 +187,14 @@ export async function readThreadParticipants(
   );
 }
 
-/**
- * Read the participants of one Conversation, and each of them by each of
- * their Identity ids. A person is listed under every Identity of their
- * user, so a pending Message from another provider resolves too.
- */
 export async function readThreadAuthors(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<{
   authors: Record<string, ActorIdentity>;
   participants: ActorIdentity[];
 }> {
-  const rows = await readParticipantRows(db, [conversationId]);
+  const rows = await readParticipantRows(db, [threadId]);
   const userIds = [
     ...new Set(rows.flatMap((row) => (row.userId ? [row.userId] : []))),
   ];
@@ -226,7 +209,7 @@ export async function readThreadAuthors(
           .from(juniorIdentities)
           .where(inArray(juniorIdentities.userId, userIds))
       : [];
-  const group = groups.get(conversationId) ?? new Map<string, ActorIdentity>();
+  const group = groups.get(threadId) ?? new Map<string, ActorIdentity>();
   const authors: Record<string, ActorIdentity> = {};
   for (const row of [...rows, ...userIdentities]) {
     const participant = group.get(participantKey(row));
@@ -235,7 +218,6 @@ export async function readThreadAuthors(
   return { authors, participants: [...group.values()] };
 }
 
-/** Read the person of each Identity id, keyed by that id. */
 export async function readIdentityActors(
   db: JuniorDatabase,
   identityIds: readonly string[],

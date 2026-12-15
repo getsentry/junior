@@ -4,8 +4,6 @@ import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
 
 const INTERACTIVE_PORT = 26661;
 
-// A resumed Vercel Sandbox that exposes port 3000 and lists Vercel's
-// interactive shell port among its routes.
 function resumedVercelSandbox() {
   const session = {
     createdAt: new Date(),

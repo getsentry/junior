@@ -1,6 +1,3 @@
-// The routes that the queue pushes core Turn engine messages to: wakes,
-// Turn ends, Automation run ends, Slack receipts and reply decisions, the
-// work after a Turn, delivery retries, and assistant thread titles.
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -31,10 +28,6 @@ import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 
-/**
- * Mounts the core Turn engine's queue callback routes on `app`. `delivery`
- * sends the replies, and `sendPluginTask` queues the work after a Turn.
- */
 export function mountCoreQueueRoutes(
   app: Hono,
   args: {
@@ -43,12 +36,7 @@ export function mountCoreQueueRoutes(
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
     sendPluginTask: SendPluginTask;
-    /**
-     * Main's queue, which a core Turn's end wakes when main work waited, and
-     * which wakes main for the agent inputs that its intake takes.
-     */
     conversationWorkQueue: ThreadWorkQueue;
-    /** The domains whose sandbox egress carries trace headers. */
     sandboxTracePropagation: SandboxEgressTracePropagationConfig;
   },
 ): void {
@@ -82,9 +70,6 @@ export function mountCoreQueueRoutes(
   let turnWakePOST:
     | ReturnType<typeof engineCtx.queue.createCallback>
     | undefined;
-  // Built on the first wake, like the app's other callbacks. It builds the
-  // Turn prompt layouts, so building it at startup would slow every cold
-  // start, and a failure there would stop every route of the app.
   app.post(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, async (c) => {
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {

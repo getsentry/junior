@@ -29,11 +29,8 @@ import type { AppContext } from "@/app/context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 import { patchConfig } from "../fixtures/config";
 
-// The app with the eval OAuth provider, which resetSignInTest builds.
 let app: AppContext;
 const testApp = () => app;
-
-// A person finishes a core Turn's sign-in through the real OAuth callback.
 
 let harness: TurnHarness;
 const { linkState, completeSignIn, conversationStatus, authorizationEvents } =
@@ -256,7 +253,6 @@ describe("the sign-in callback of a core Turn", () => {
       waitReasons: [otherReason],
     });
 
-    // The first person's sign-in continues only their Turn.
     await completeSignIn(firstLink);
     await harness.runUntilIdle();
 
@@ -397,7 +393,6 @@ describe("the sign-in callback of a core Turn", () => {
         state: "completed",
       });
     }
-    // A sign-in wait has no end, so it leaves no wake.
     expect(harness.queue.pending().filter(({ due }) => !due)).toHaveLength(0);
     await expect(
       authorizationEvents("authorization_completed"),
@@ -418,8 +413,6 @@ describe("the sign-in callback of a core Turn", () => {
       }),
     ).resolves.toBeUndefined();
 
-    // The web Turn's own link still connects the account and continues
-    // nothing.
     const page = await completeSignIn(webLink!);
     await harness.runUntilIdle();
     expect(page.status).toBe(200);

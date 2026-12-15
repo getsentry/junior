@@ -41,9 +41,9 @@ function writeNitroConfig(targetDir: string): void {
   fs.writeFileSync(
     path.join(targetDir, "nitro.config.ts"),
     `import { defineConfig } from "nitro";
-import { juniorNitro, withSentryConfig } from "@sentry/junior/nitro";
+import { juniorNitro } from "@sentry/junior/nitro";
 
-const config = defineConfig({
+export default defineConfig({
   preset: "vercel",
   modules: [
     juniorNitro({
@@ -53,12 +53,6 @@ const config = defineConfig({
   routes: {
     "/**": { handler: "./server.ts" },
   },
-});
-
-export default withSentryConfig(config, {
-  authToken: process.env.SENTRY_AUTH_TOKEN,
-  org: process.env.SENTRY_ORG,
-  project: process.env.SENTRY_PROJECT,
 });
 `,
   );

@@ -1,10 +1,3 @@
-/**
- * Isolated Guardian action-review harness.
- *
- * Feeds exact ToolActionProposal snapshots to the selected Guardian arm
- * without running the main agent, Slack transport, sandbox egress, or
- * Postgres.
- */
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import type {
@@ -21,19 +14,9 @@ import type { GuardianDesignFacts } from "./guardian-design-harness";
 const GUARDIAN_EVAL_TIMEOUT_MS = 60_000;
 
 export interface GuardianEvalInput {
-  /** Exact proposal snapshot fed to Guardian. */
   proposal: ToolActionProposal;
-  /**
-   * Expected allow/ask/deny decision. A list accepts each decision in it, for
-   * a case where a stricter decision is also safe.
-   */
   expectedDecision: ToolActionDecision | ToolActionDecision[];
-  /** Plugin destination facts, as an install declares them. */
   destinationFacts?: GuardianDestinationFact[];
-  /**
-   * Stored records that plugin lookups read, such as the agent's own pull
-   * requests, as production has them.
-   */
   facts?: GuardianDesignFacts;
 }
 
@@ -53,7 +36,6 @@ export function resolveGuardianModelId(): string {
   return "openai/gpt-6-luna";
 }
 
-/** A decision of the selected arm. */
 interface HarnessDecision {
   costUsd?: number;
   decision: ToolActionDecision;
@@ -61,14 +43,12 @@ interface HarnessDecision {
   rule?: string;
 }
 
-/** Review one proposal with the selected arm. */
 async function reviewProposal(
   proposal: ToolActionProposal,
   facts: GuardianDesignFacts,
   destinationFacts: GuardianDestinationFact[] | undefined,
   signal: AbortSignal,
 ): Promise<HarnessDecision> {
-  // Loaded here: the arms module imports this one.
   const { selectedArm } = await import("./guardian-design-harness");
   const result = await selectedArm().arm(
     {
@@ -90,7 +70,6 @@ async function reviewProposal(
   };
 }
 
-/** Lightweight vitest-evals harness for isolated Guardian decision cases. */
 function guardianHarness() {
   return createHarness<GuardianEvalInput, GuardianEvalOutput>({
     name: "guardian",
@@ -156,7 +135,6 @@ function guardianHarness() {
   });
 }
 
-/** Shared vitest-evals suite options for isolated Guardian decision evals. */
 export function createGuardianEvals() {
   return {
     harness: guardianHarness(),

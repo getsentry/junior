@@ -1,6 +1,4 @@
-// Type tests for LogEventName. `pnpm typecheck` compiles this file; nothing
 // runs it. An unused `@ts-expect-error` fails the typecheck, so loosening the
-// type breaks the build.
 import { logException, logInfo } from "@/chat/logging";
 
 declare const kind: "slack" | "github";

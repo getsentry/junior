@@ -15,10 +15,6 @@ import type {
 import { timestamptz } from "./timestamps";
 import { juniorWorkspaces } from "./workspaces";
 
-/**
- * Sandbox snapshot build and ready artifact for one Workspace recipe.
- * A ready row keeps its builder owner until the snapshot is discarded.
- */
 export const juniorSnapshots = pgTable(
   "junior_snapshots",
   {
@@ -28,13 +24,10 @@ export const juniorSnapshots = pgTable(
       .references(() => juniorWorkspaces.id, { onDelete: "cascade" }),
     profileHash: text("profile_hash").notNull(),
     status: text("status").$type<WorkspaceSnapshotStatus>().notNull(),
-    // Ready artifact facts.
     snapshotId: text("snapshot_id"),
     buildDurationMs: integer("build_duration_ms"),
-    // Provider snapshot size when the capture response includes it.
     sizeBytes: bigint("size_bytes", { mode: "number" }),
     generatedAt: timestamptz("generated_at"),
-    // Builder references for check-in and snapshot-owner cleanup.
     buildStartedAt: timestamptz("build_started_at"),
     buildPhase: text("build_phase").$type<WorkspaceSnapshotBuildPhase>(),
     buildSandboxName: text("build_sandbox_name"),
@@ -68,7 +61,6 @@ export const juniorSnapshots = pgTable(
       "junior_snapshots_size_bytes_check",
       sql`${table.sizeBytes} is null or ${table.sizeBytes} >= 0`,
     ),
-    // Provider snapshot ids are unique. Nulls stay allowed for in-flight rows.
     uniqueIndex("junior_snapshots_snapshot_id_uidx").on(table.snapshotId),
     index("junior_snapshots_workspace_idx").on(table.workspaceId),
     index("junior_snapshots_workspace_profile_status_idx").on(

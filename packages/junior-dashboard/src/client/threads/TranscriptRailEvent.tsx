@@ -33,14 +33,8 @@ type TranscriptRailEventKind =
   | "structured_event"
   | "thread";
 
-/**
- * True inside an activity group. Grouped rows use the narrow activity icon
- * column. Top-level rows put the icon in the avatar column, so their text
- * lines up with message text.
- */
 export const TranscriptActivityNesting = createContext(false);
 
-/** Mark noteworthy transcript events with an inline status icon. */
 export function TranscriptRailEvent(props: {
   children: ReactNode;
   icon?: LucideIcon;
@@ -65,7 +59,6 @@ export function TranscriptRailEvent(props: {
         aria-hidden="true"
         className={cn(
           "grid h-6 place-items-center",
-          // Card rows: center the icon on the card's first line.
           !nested &&
             (props.kind === "thread" || props.kind === "message_context") &&
             "mt-1.5",
@@ -139,7 +132,6 @@ const structuredEventIcons: Record<
   warning: TriangleAlert,
 };
 
-/** Resolve the structured-event presentation icon for the transcript rail. */
 export function structuredEventIcon(
   icon: TranscriptViewStructuredEventPart["presentation"]["icon"],
 ): LucideIcon {

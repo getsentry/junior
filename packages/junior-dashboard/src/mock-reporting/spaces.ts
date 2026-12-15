@@ -39,41 +39,29 @@ type MockMember = {
 };
 
 type MockSpace = {
-  /** Conversations that the Space's archive archived, for its restore. */
   archived: string[];
   archivedAt: string | null;
   createdAt: string;
   instructions: string | null;
   id: string;
   name: string;
-  /** Members other than the viewer. */
   others: MockMember[];
   viewerMember: boolean;
-  /**
-   * Like the API, a Leave of a public Lead keeps the viewer's Participant
-   * row. Only a private Leave drops it.
-   */
   viewerParticipant: boolean;
   visibility: SpaceVisibilityReport;
 };
 
-/** A member of every seeded Space but Docs refresh. */
 const AVERY: MockMember = {
   avatarUrl: null,
   displayName: "Avery Chen",
   email: "avery@sentry.io",
 };
-/** A member of Mobile app and Docs refresh. */
 const RILEY: MockMember = {
   avatarUrl: null,
   displayName: "Riley Park",
   email: "riley@sentry.io",
 };
 
-/**
- * The seeded Spaces. The viewer is a member of all but Docs refresh. Pricing
- * launch is private.
- */
 const MOCK_SPACE_IDS = {
   billing: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21",
   docs: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a23",
@@ -148,16 +136,13 @@ const SEEDED_THREAD_SPACES = [
   ["internal:history-4", MOCK_SPACE_IDS.docs],
 ] as const;
 
-// Only a public Conversation can join a Space, so the seeded ones are public.
 const SEEDED_PUBLIC_IDS = new Set<string>(
   SEEDED_THREAD_SPACES.map(([threadId]) => threadId),
 );
 
 const mockSpaces = new Map<string, MockSpace>();
-/** The Space of each root, by Conversation id. */
 const mockThreadSpaces = new Map<string, string>();
 
-/** A root in a private Space is private, as the API makes it. */
 function visibilityOf(
   threadId: string,
   visibility: "private" | "public" | undefined,
@@ -168,7 +153,6 @@ function visibilityOf(
   return SEEDED_PUBLIC_IDS.has(threadId) ? "public" : visibility;
 }
 
-/** Put the mock Spaces back to their seeds between tests. */
 export function resetMockSpaces(): void {
   mockSpaces.clear();
   for (const space of seedSpaces()) mockSpaces.set(space.id, space);
@@ -185,10 +169,6 @@ function spaceRef(spaceId: string | undefined): SpaceRefReport | null {
   return space ? { id: space.id, name: space.name } : null;
 }
 
-/**
- * Label each feed row with its Space, as the API does. A row in a Space is
- * a child of its Lead there.
- */
 export function withMockSpaces(feed: ThreadFeed): ThreadFeed {
   return {
     ...feed,
@@ -204,10 +184,6 @@ export function withMockSpaces(feed: ThreadFeed): ThreadFeed {
   };
 }
 
-/**
- * The Leads that a search may find: those of the Spaces that the viewer is a
- * member of, labeled with their Space, as in the API.
- */
 export function readMockSearchedLeads(): ThreadFeedItem[] {
   return readMockLeadFeedRows().flatMap((row) => {
     const space = readMockSpace(mockLeadSpaceId(row.threadId) ?? "");
@@ -219,7 +195,6 @@ export function readMockSearchedLeads(): ThreadFeedItem[] {
             displayTitle: space.name,
             space: { id: space.id, name: space.name },
             visibility: space.visibility,
-            // Match the API: Leave ends a member's access to a private Space.
             ...(space.visibility === "private"
               ? { leaveEndsAccess: true as const }
               : undefined),
@@ -229,7 +204,6 @@ export function readMockSearchedLeads(): ThreadFeedItem[] {
   });
 }
 
-/** Keep the feed rows of one Space. */
 export function filterMockThreadsBySpace(
   feed: ThreadFeed,
   spaceId: string,
@@ -242,15 +216,10 @@ export function filterMockThreadsBySpace(
   };
 }
 
-/** A mock row's roll-up. A row with none reads its own status. */
 export function mockTreeState(row: ThreadFeed["threads"][number]) {
   return row.treeState ?? row.status;
 }
 
-/**
- * Label a detail with the Space of its root. A child is in its root's, and
- * a Lead is in its own.
- */
 export function withMockSpace<T extends ThreadDetailReport>(detail: T): T {
   const rootId = detail.agentTree?.[0]?.threadId ?? detail.threadId;
   const leadSpaceId = mockLeadSpaceId(detail.threadId);
@@ -261,11 +230,9 @@ export function withMockSpace<T extends ThreadDetailReport>(detail: T): T {
   );
   return {
     ...detail,
-    // A Space root has its Space's name, and a Space archive archives it.
     ...(leadSpace
       ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
       : undefined),
-    // A Conversation moved into a Space is a child of its root, as in the API.
     ...(movedSpace
       ? {
           agentTree: [
@@ -290,10 +257,6 @@ export function withMockSpace<T extends ThreadDetailReport>(detail: T): T {
   };
 }
 
-/**
- * The Participants of a mock Lead: its Space's members, as in the API. Its
- * first Actor is the viewer, a member while they have not left.
- */
 function leadParticipation(
   space: MockSpace,
   detail: ThreadDetailReport,
@@ -307,8 +270,6 @@ function leadParticipation(
     })),
   ];
   return {
-    // Match the API: only a Participant may Invite. Set the key either way,
-    // so it replaces the Lead fixture's own canInvite.
     canInvite: space.viewerParticipant ? true : undefined,
     isParticipant: space.viewerParticipant,
     participants,
@@ -320,10 +281,6 @@ function leadParticipation(
   };
 }
 
-/**
- * Add a person to a mock Lead's Participants, the members of its Space.
- * Returns undefined for a Conversation that is not a Lead.
- */
 export function addMockLeadParticipant(
   threadId: string,
   person: { email: string; fullName: string },
@@ -341,10 +298,6 @@ export function addMockLeadParticipant(
   return { added: true };
 }
 
-/**
- * Read one mock Space, as the routes see it. A private Space is missing to
- * a person who is not a member, as in the API.
- */
 export function readMockSpace(spaceId: string): MockSpace | undefined {
   const space = mockSpaces.get(spaceId);
   return space && readable(space) ? space : undefined;
@@ -354,10 +307,6 @@ function readable(space: MockSpace): boolean {
   return space.visibility === "public" || space.viewerMember;
 }
 
-/**
- * Check that the viewer can add work to a Space, as the API does: it must
- * exist, be active, and have the viewer as a member.
- */
 export function mockSpaceForWork(
   spaceId: string,
 ): { space: MockSpace } | { error: string; status: 403 | 404 | 409 } {
@@ -373,7 +322,6 @@ export function mockSpaceForWork(
   return { space };
 }
 
-/** Put a new root in a Space. */
 export function startMockThreadInSpace(
   threadId: string,
   spaceId: string,
@@ -381,10 +329,6 @@ export function startMockThreadInSpace(
   mockThreadSpaces.set(threadId, spaceId);
 }
 
-/**
- * Add Join and Leave of a Lead, which change its Space's membership. Other
- * roots fall through to the plain Join and Leave routes.
- */
 export function addMockThreadSpaceRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
@@ -394,8 +338,7 @@ export function addMockThreadSpaceRoutes(
       ? mockSpaces.get(mockLeadSpaceId(params.data.threadId) ?? "")
       : undefined;
     if (!space) return next();
-    if (!space.viewerMember)
-      return errorResponse("Conversation not found.", 404);
+    if (!space.viewerMember) return errorResponse("Thread not found.", 404);
     space.viewerMember = false;
     if (space.visibility === "private") space.viewerParticipant = false;
     return jsonResponse(threadLeaveResponseSchema, { archivedAt: null });
@@ -406,19 +349,14 @@ export function addMockThreadSpaceRoutes(
       ? mockSpaces.get(mockLeadSpaceId(params.data.threadId) ?? "")
       : undefined;
     if (!space) return next();
-    // Match the API: only a public Lead takes a Join from a non-Participant.
     if (!space.viewerParticipant && space.visibility === "private")
-      return errorResponse("Conversation not found.", 404);
+      return errorResponse("Thread not found.", 404);
     space.viewerMember = true;
     space.viewerParticipant = true;
     return jsonResponse(threadJoinResponseSchema, { archivedAt: null });
   });
 }
 
-/**
- * Put one mock top-level Conversation in a Space, or in none with null, as
- * `updateThread` does with `spaceId`.
- */
 export function moveMockThreadToSpace(
   threadId: string,
   spaceId: string | null,
@@ -427,7 +365,7 @@ export function moveMockThreadToSpace(
   | { error: string; status: 403 | 404 | 409 } {
   const conversation = readMockThreadDetail(threadId, 1);
   if (!conversation?.isParticipant)
-    return { error: "Conversation not found.", status: 404 };
+    return { error: "Thread not found.", status: 404 };
   if (
     (conversation.kind !== "thread" && conversation.kind !== "automation") ||
     conversation.parentThreadId ||
@@ -473,12 +411,6 @@ const identity = (member: { displayName: string; email: string }) => ({
   fullName: member.displayName,
 });
 
-/**
- * The first events of a seeded Space's Lead. Billing migration has the
- * fixture transcript, which Avery and the viewer both talk in. Docs
- * refresh, which the viewer is not in, has one exchange with Riley. A Space
- * without seeds starts empty.
- */
 function seededLeadEvents(
   spaceId: string,
   viewer: ActorIdentity,
@@ -531,10 +463,6 @@ function seededLeadEvents(
   ];
 }
 
-/**
- * Make the Lead of each mock Space that does not have one yet. The API makes
- * it with its Space, but a mock Lead's first Actor is the signed-in viewer.
- */
 export function createMockLeads(viewer: User): void {
   const actorIdentity = {
     email: viewer.email,
@@ -552,10 +480,6 @@ export function createMockLeads(viewer: User): void {
 
 const TREE_STATE_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
-/**
- * Roll up the state of a Space's active feed rows, as the API's Space list
- * does.
- */
 function spaceState(spaceId: string): Pick<SpaceReport, "treeState"> {
   const rows = readMockThreadFeed().threads.filter(
     (row) => !row.archivedAt && mockThreadSpaces.get(row.threadId) === spaceId,
@@ -582,11 +506,6 @@ function view(space: MockSpace): SpaceReport {
   };
 }
 
-/**
- * Archive or restore a mock Space with its Conversations, as the API does.
- * The archive skips a root that is already archived, so the restore leaves
- * it archived.
- */
 function setArchived(space: MockSpace, archived: boolean): void {
   if (archived === Boolean(space.archivedAt)) return;
   if (archived) {
@@ -609,7 +528,6 @@ function setArchived(space: MockSpace, archived: boolean): void {
   space.archived = [];
 }
 
-/** Find the Space of a route, or the API's error for it. */
 function findSpace(param: Record<string, string>): MockSpace | Response {
   const params = spaceParamsSchema.safeParse(param);
   if (!params.success) return errorResponse("Invalid route parameters.", 400);
@@ -619,7 +537,6 @@ function findSpace(param: Record<string, string>): MockSpace | Response {
   );
 }
 
-/** Build what `GET /spaces` answers for its query, or nothing for a bad one. */
 export function readMockSpaceList(query: Record<string, string>) {
   const parsed = spaceListQuerySchema.safeParse(query);
   if (!parsed.success) return undefined;
@@ -639,10 +556,6 @@ export function readMockSpaceList(query: Record<string, string>) {
   };
 }
 
-/**
- * Create the mock `/api/spaces` routes. A private Space is missing to a
- * person who is not a member.
- */
 export function createMockSpaceRoutes(): Hono<{
   Variables: JuniorApiVariables;
 }> {
@@ -661,6 +574,9 @@ export function createMockSpaceRoutes(): Hono<{
   app.post("/", async (c) => {
     const body = createSpaceBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
+    if (body.data.threadId !== undefined || body.data.name === undefined) {
+      return errorResponse("The mock makes only new Spaces, with a name.", 400);
+    }
     const space: MockSpace = {
       archived: [],
       archivedAt: null,
@@ -672,7 +588,7 @@ export function createMockSpaceRoutes(): Hono<{
       viewerMember: true,
 
       viewerParticipant: true,
-      visibility: body.data.visibility,
+      visibility: body.data.visibility ?? "public",
     };
     mockSpaces.set(space.id, space);
     createMockLeads(c.get("viewer")!);

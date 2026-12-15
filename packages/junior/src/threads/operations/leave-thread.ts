@@ -4,7 +4,6 @@ import { threadLeaveResponseSchema } from "../schema/participation";
 import { leaveThread } from "../participation";
 import { threadIdInput } from "./inputs";
 
-/** The viewer leaves a Conversation. Nobody removes another person. */
 export const leaveThreadOperation = defineOperation({
   name: "leaveThread",
   description:

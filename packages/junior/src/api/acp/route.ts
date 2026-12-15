@@ -1,10 +1,3 @@
-/**
- * Own the remote ACP v1 Streamable HTTP edge.
- *
- * Shared state records route short-lived JSON-RPC messages. The
- * Conversation log remains the source for session replay and Turn output. No
- * request relies on another request reaching the same app process.
- */
 import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import * as acp from "@agentclientprotocol/sdk";
@@ -58,7 +51,6 @@ const ACP_EVENT_STREAM_MIME_TYPE = "text/event-stream";
 const ACP_JSON_MIME_TYPE = "application/json";
 const MAX_PROMPT_TEXT_LENGTH = 32_000;
 
-/** Dependencies for the serverless-safe remote ACP HTTP handler. */
 type AcpHttpHandlerOptions = {
   browserAuth?: { agentName: string; baseURL?: string | undefined };
   conversations: AcpThreads;
@@ -92,7 +84,6 @@ function parseParams<T>(schema: z.ZodType<T>, params: unknown): T {
   });
 }
 
-/** Reject client MCP servers because the agent does not use the client workspace. */
 function rejectUnsupportedMcpServers(mcpServers: readonly unknown[]): void {
   if (mcpServers.length > 0) {
     throw acp.RequestError.invalidParams(
@@ -118,7 +109,6 @@ function resourceLinkText(
   ].join("\n");
 }
 
-/** Convert supported ACP content blocks to one bounded Conversation Message. */
 function promptText(prompt: PromptParams["prompt"]): string {
   if (prompt.length === 0) {
     throw acp.RequestError.invalidParams(
@@ -166,7 +156,6 @@ function canonicalJson(value: unknown): unknown {
   );
 }
 
-/** Preserve the JSON-RPC id type and request payload in durable retry keys. */
 function requestKey(call: AcpCall & { id: acp.JsonRpcId }): string {
   const id =
     call.id === null
@@ -193,7 +182,6 @@ function sessionIdFromCall(call: AcpCall | undefined): string | undefined {
   return parsed.success ? parsed.data.sessionId : undefined;
 }
 
-/** Route session methods only from a canonical header and matching strict params. */
 function determineRoute(
   connectionId: string,
   call: AcpCall,
@@ -250,7 +238,6 @@ function jsonResponse(
   status: number,
   headers?: HeadersInit,
 ): Response {
-  // Spreading HeadersInit drops entries from a Headers instance or an array.
   const responseHeaders = new Headers(headers);
   if (!responseHeaders.has("Content-Type")) {
     responseHeaders.set("Content-Type", ACP_JSON_MIME_TYPE);
@@ -265,7 +252,6 @@ function emptyResponse(status: number): Response {
   return new Response(null, { status });
 }
 
-/** Create a deterministic private Conversation for one session/new request. */
 async function createSession(args: {
   call: AcpCall;
   connection: AcpConnection;
@@ -288,7 +274,6 @@ async function createSession(args: {
   return sessionId;
 }
 
-/** Accept one prompt into the existing durable Conversation mailbox. */
 async function acceptPrompt(args: {
   call: AcpCall;
   connection: AcpConnection;
@@ -328,7 +313,6 @@ async function acceptPrompt(args: {
   };
 }
 
-/** Dispatch one connected JSON-RPC request into a durable outbound receipt. */
 async function createRequestReceipt(args: {
   call: AcpCall & { id: acp.JsonRpcId };
   connection: AcpConnection;
@@ -385,7 +369,6 @@ async function createRequestReceipt(args: {
   throw acp.RequestError.methodNotFound(args.call.method);
 }
 
-/** Handle a session/cancel notification through durable Turn control. */
 async function handleCancelNotification(args: {
   call: AcpCall;
   conversations: AcpThreads;
@@ -404,7 +387,6 @@ async function handleCancelNotification(args: {
   }
 }
 
-/** Require proof that this request controls the named ACP connection. */
 async function requireConnection(args: {
   connectionId: string;
   request: Request;
@@ -427,7 +409,6 @@ function isJsonContentType(contentType: string | null): boolean {
 }
 
 async function handleInitialize(args: {
-  /** The configured bot name, when browser sign-in is available. */
   browserAuthAgentName: string | undefined;
   call: AcpCall;
   request: Request;
@@ -605,7 +586,6 @@ async function handleConnectedResponse(args: {
   return emptyResponse(202);
 }
 
-/** Create a serverless-safe remote ACP v1 HTTP handler. */
 export function createAcpHttpHandler(
   options: AcpHttpHandlerOptions,
 ): (request: Request) => Promise<Response> {
@@ -762,11 +742,11 @@ export function createAcpHttpHandler(
 
       return textResponse("Method Not Allowed", 405);
     } catch (error) {
-      const conversationId = sessionIdFromCall(call) ?? sessionId;
+      const threadId = sessionIdFromCall(call) ?? sessionId;
       const context: AcpErrorContext = {};
       if (authenticated) context.userId = authenticated.id;
       if (connectionId) context.connectionId = connectionId;
-      if (conversationId) context.conversationId = conversationId;
+      if (threadId) context.conversationId = threadId;
       options.onError?.(error, "acp.transport.exception", context);
       return textResponse("ACP transport failed", 500);
     }

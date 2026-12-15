@@ -103,9 +103,6 @@ function assistantEntries(
       name?: unknown;
       type?: unknown;
     };
-    // A call without a result has not run yet. It is the call under review
-    // or a call of the same model step, so it must not read as an earlier
-    // event.
     if (
       record.type !== "toolCall" ||
       typeof record.name !== "string" ||
@@ -123,8 +120,6 @@ function assistantEntries(
   return entries;
 }
 
-// A skill that the request invoked is data, like the `loadSkill` result
-// that it replaces, not the person's words.
 function invokedSkillEntries(message: PiMessage): EvidenceEntry[] {
   if (message.role !== "user" || typeof message.content === "string") {
     return [];
@@ -171,10 +166,6 @@ function collectEvidenceEntries(
   return entries;
 }
 
-/**
- * Project the Codex Guardian transcript selection into structured evidence.
- * It holds only tool calls that have a result.
- */
 export function buildToolActionEvidence(
   messages: readonly PiMessage[],
 ): ToolActionEvidence {

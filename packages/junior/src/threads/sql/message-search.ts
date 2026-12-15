@@ -54,7 +54,6 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       ? sql<string>`ts_headline('english', ${text}, ${tsquery}, 'MaxFragments=2, MinWords=8, MaxWords=40, FragmentDelimiter=" … ", StartSel=**, StopSel=**')`
       : sql<string>`left(${text}, ${EXCERPT_WITHOUT_QUERY_CHARS})`;
 
-    // Results are Slack threads, so the Slack tool can describe each match.
     const conditions: SQL[] = [
       eq(juniorThreads.source, "slack"),
       topLevelThread(),
@@ -102,7 +101,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       );
     }
 
-    const bestPerConversation = db
+    const bestPerThread = db
       .selectDistinctOn([juniorThreads.conversationId], {
         channelName: juniorDestinations.displayName,
         conversationId: juniorThreads.conversationId,
@@ -133,11 +132,11 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
 
     const rows = await db
       .select()
-      .from(bestPerConversation)
+      .from(bestPerThread)
       .orderBy(
-        desc(bestPerConversation.rank),
-        desc(bestPerConversation.lastActivityAt),
-        desc(bestPerConversation.messageCreatedAt),
+        desc(bestPerThread.rank),
+        desc(bestPerThread.lastActivityAt),
+        desc(bestPerThread.messageCreatedAt),
       )
       .limit(args.limit);
 
@@ -153,7 +152,6 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
   }
 }
 
-/** Create a SQL-backed public workspace message search store. */
 export function createSqlThreadMessageSearchStore(
   executor: JuniorSqlDatabase,
   plugins: readonly PluginRegistration[],

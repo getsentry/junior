@@ -33,20 +33,12 @@ import {
   type ComposerMarkerNode,
 } from "./ComposerMarkerNode";
 
-/** True when the node is code, where `$` and `@` are only text. */
 export function $isInCode(node: LexicalNode): boolean {
   return $isTextNode(node) && node.hasFormat("code");
 }
 
 type Line = { nodes: LexicalNode[]; start: number };
 
-/**
- * Style the draft's Markdown in place: split each line into marker and
- * text nodes with formats. The text does not change, so the draft stays
- * the raw Markdown that the message sends. Tokens outside code become
- * chips. The selection keeps its offset in the text. Without `markdown`,
- * the draft is plain text with chips.
- */
 export function $styleComposerDraft(
   lookup: ComposerLookup,
   markdown: boolean,
@@ -66,7 +58,6 @@ export function $styleComposerDraft(
     });
     const lines = $lines(paragraph);
     let changed = false;
-    // From the last line, so the child indexes of earlier lines hold.
     for (let index = lines.length - 1; index >= 0; index--) {
       const line = lines[index]!;
       const nodes = $restyledLine(line, parsed[index]!, lookup);
@@ -75,8 +66,6 @@ export function $styleComposerDraft(
       paragraph.splice(line.start, line.nodes.length, nodes);
     }
     if (!changed) continue;
-    // The text is the same, so each offset finds its place in the new
-    // nodes.
     const restyled = $sourceMap(paragraph);
     for (const { point, offset } of saved) {
       $setPointAt(point, paragraph, restyled, offset);
@@ -84,13 +73,6 @@ export function $styleComposerDraft(
   }
 }
 
-/**
- * Continue a Markdown list when Enter ends a list item, with the next
- * item's marker on a new line. Enter on an item with only its marker
- * removes the marker, which ends the list. Enter after a rule starts a new
- * line, because text comes after a rule. False when the caret is not at
- * the end of a list item or rule.
- */
 export function $enterInMarkdownBlock(): boolean {
   const selection = $getSelection();
   if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
@@ -125,11 +107,6 @@ export function $enterInMarkdownBlock(): boolean {
   return true;
 }
 
-/**
- * Show the markers of each span that the selection is in or touches, and
- * of each line that it is on. Hide the rest. Without focus, all hide.
- * Hidden ordered list markers show the number that the list renders.
- */
 export function syncComposerMarkers(editor: LexicalEditor): void {
   const root = editor.getRootElement();
   const focused = Boolean(root?.contains(document.activeElement));
@@ -161,13 +138,6 @@ export function syncComposerMarkers(editor: LexicalEditor): void {
   });
 }
 
-/**
- * Move a caret that a key puts beside hidden markers, which take no
- * space, to the outer side of them: before an opening marker, after a
- * closing one.
- * Then the caret is at the edge of the span, from either side, and each
- * arrow press after that moves over one character.
- */
 export function placeCaretOutsideHiddenMarkers(editor: LexicalEditor): void {
   const isHidden = (node: LexicalNode | null): node is ComposerMarkerNode =>
     $isComposerMarkerNode(node) &&
@@ -229,9 +199,6 @@ function $lines(paragraph: ElementNode): Line[] {
   return lines;
 }
 
-// Each child of a paragraph with the offsets of its text in the
-// paragraph's text: the source map between the text and the nodes. A chip
-// covers its token.
 type Source = { node: LexicalNode; start: number; end: number }[];
 
 function $sourceMap(paragraph: ElementNode): Source {
@@ -243,12 +210,8 @@ function $sourceMap(paragraph: ElementNode): Source {
   });
 }
 
-// A chip stands for its token, which may hold Markdown syntax of its own.
 const CHIP = "\uFFFC";
 
-// The lines of the draft to parse: its text, with each chip as a run of
-// `CHIP` as long as its token, so the parser sees a chip as one opaque word
-// and every offset stays the same.
 function draftLines(map: Source): string[] {
   return map
     .map(({ node }) =>
@@ -273,8 +236,6 @@ function $offsetOf(
   return at ? at.start + point.offset : undefined;
 }
 
-// Put the point at a text offset. An offset in a chip's token goes after
-// the chip.
 function $setPointAt(
   point: PointType,
   paragraph: ElementNode,
@@ -295,7 +256,6 @@ function $setPointAt(
   point.set(paragraph.getKey(), map.length, "element");
 }
 
-// The line of a text offset, and the offset in that line.
 function lineAt(
   texts: string[],
   offset: number,
@@ -312,7 +272,6 @@ function plainLine(text: string): MarkdownLine {
   return { kind: "text", segments: text ? [{ format: 0, text }] : [] };
 }
 
-// Tabs and chips keep their nodes when a line is styled again.
 function isKept(node: LexicalNode): boolean {
   return $isTabNode(node) || !$isTextNode(node);
 }
@@ -333,14 +292,11 @@ type Planned =
   | { kind: "kept"; node: LexicalNode }
   | { kind: "token"; part: ComposerTextPart };
 
-// The nodes of a restyled line, or undefined when it is styled already.
-// Its text stays the same: a chip keeps the token text that it stands for.
 function $restyledLine(
   line: Line,
   parsed: MarkdownLine,
   lookup: ComposerLookup,
 ): LexicalNode[] | undefined {
-  // The tabs and chips of the line, by their offset in it.
   const kept = new Map<number, LexicalNode>();
   let text = "";
   for (const node of line.nodes) {
@@ -354,7 +310,6 @@ function $restyledLine(
     end += segment.text.length;
     const plain = !segment.marker && !(segment.format & IS_CODE);
     while (offset < end) {
-      // A chip in code or syntax is its token text.
       const node = kept.get(offset);
       if (node && ($isTabNode(node) || plain)) {
         plan.push({ kind: "kept", node });
@@ -395,8 +350,6 @@ function $restyledLine(
   });
 }
 
-// The nodes for text of a segment. Tokens outside code and syntax become
-// chips.
 function plannedText(
   text: string,
   segment: MarkdownSegment,
@@ -465,7 +418,6 @@ function samePlan(a: Planned, b: Planned): boolean {
   return a.kind === b.kind && a.text === b.text && a.format === b.format;
 }
 
-// Each marker of a paragraph with the offsets of its span and its line.
 function $markers(
   map: Source,
   texts: string[],
@@ -495,7 +447,6 @@ function $markers(
   }));
 }
 
-// The selected offsets of each paragraph, keyed by its node key.
 function $selectedRanges(
   paragraphs: ElementNode[],
 ): Map<string, [number, number]> {

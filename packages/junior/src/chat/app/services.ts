@@ -39,7 +39,6 @@ export interface JuniorRuntimeServiceOverrides {
   visionContext?: Partial<Omit<VisionContextDeps, "bot">>;
 }
 
-/** Build the Turn services of one Slack runtime from the app's config. */
 export function createJuniorRuntimeServices(
   app: AppContext,
   overrides: JuniorRuntimeServiceOverrides = {},

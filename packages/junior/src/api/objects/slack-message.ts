@@ -1,8 +1,3 @@
-/**
- * Slack message permalinks as cards. Junior has no Slack token of the
- * viewer, so the bot reads the message, and the card shows only what the
- * viewer's own linked Slack account can see in that workspace.
- */
 import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import type {
@@ -32,14 +27,11 @@ import {
 import { lookupSlackUser, lookupSlackUserNames } from "@/chat/slack/user";
 import { messageObjectCard } from "./cards";
 
-/** Slack permalinks, such as `acme.slack.com/archives/C123/p1712345000000100`. */
 export const SLACK_MESSAGE_LINK_FILTER: ObjectLinkFilter = {
   host: "*.slack.com",
   pathPattern: "/archives/*/*",
 };
 
-// Errors that mean the bot cannot see the channel or the message. The card
-// then shows nothing, the same as for a link to no message.
 const HIDDEN_ERRORS = new Set(["not_found", "not_in_channel", "missing_scope"]);
 
 function isHiddenError(error: unknown): boolean {
@@ -52,7 +44,6 @@ function channelLabel(info: SlackChannelInfo): string {
   return info.name ? `#${info.name}` : "Slack channel";
 }
 
-/** Read the card for one viewer, inside the installation of their team. */
 async function readMessageCard(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   args: {
@@ -70,9 +61,6 @@ async function readMessageCard(
     if (isHiddenError(error)) return undefined;
     throw error;
   }
-  // A public channel is open to full workspace members. A guest sees only
-  // the channels they are in, so a guest, a person Slack does not describe,
-  // and any other channel, DM, or group DM need membership.
   const openToViewer =
     isPublicSlackChannel(info) &&
     (await lookupSlackUser(app, args.teamId, args.slackUserId))?.isGuest ===
@@ -87,18 +75,14 @@ async function readMessageCard(
   let message: Awaited<ReturnType<typeof getChannelMessage>>;
   try {
     message = await getChannelMessage(app, { channelId, messageTs, threadTs });
-    // A deleted reply, or a timestamp not in the thread, has no card.
     if (!message) return undefined;
   } catch (error) {
-    // A deleted message has no card.
     if (
       error instanceof SlackActionError &&
       error.apiError === "thread_not_found"
     ) {
       return undefined;
     }
-    // The bot reads a public channel only after it joins it. Keep the card
-    // without the message, and do not join a channel for a card.
     if (!isHiddenError(error)) throw error;
   }
   const userIds = [
@@ -130,11 +114,6 @@ async function readMessageCard(
   });
 }
 
-/**
- * Resolve a Slack message permalink for the viewer. The link's workspace
- * must be one where the viewer linked a Slack account. Without that
- * account, or without access to the channel, the link gets no card.
- */
 export async function resolveSlackMessageLink(
   app: Pick<
     AppContext,
@@ -145,7 +124,6 @@ export async function resolveSlackMessageLink(
 ): Promise<ObjectAnnotation | undefined> {
   const parsed = parseSlackMessageReference(url.href);
   if (!parsed.ok) return undefined;
-  // Look up the domain of each linked Slack workspace at once.
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const workspaces = await Promise.all(
     viewer.identities.map(async (identity) => {
@@ -163,7 +141,6 @@ export async function resolveSlackMessageLink(
         );
         return { domain, identity, run, teamId };
       } catch (error) {
-        // A workspace that removed Junior has no token. Check the next one.
         logWarn("object_link.slack_team.unavailable", {
           "app.slack.team_id": teamId,
           "exception.message":

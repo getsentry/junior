@@ -34,8 +34,6 @@ const searchToolsToolSchema = z
     tool_name: z.string(),
     description: z.string(),
     source: z.string().optional(),
-    // The best match of a query has its full schema. Other results have
-    // `params` only, so one search does not pay for every schema.
     input_schema: z.unknown().optional(),
     params: z.string().optional(),
     call_notes: z.array(z.string()).optional(),
@@ -62,7 +60,6 @@ interface SourceSummary {
   description: string;
 }
 
-/** List every catalog tool in a source, or in all sources, by name. */
 function listCatalogTools(
   tools: Record<string, AnyToolDefinition>,
   source: string | null,
@@ -124,12 +121,7 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
   ].join("\n");
 }
 
-/**
- * Create the model-visible search tool for the executable tool catalog.
- * Direct tools stay out of results: the model already has their schemas.
- *
- * @runBuilt searchTools
- */
+/** @runBuilt searchTools */
 export function createSearchToolsTool(
   app: Pick<AppContext, "config" | "stores">,
   allCatalogTools: Record<string, AnyToolDefinition>,
@@ -220,8 +212,6 @@ export function createSearchToolsTool(
       } else if (hasQuery) {
         setSpanAttributes({ "app.tool_search.rerank.ran": false });
       }
-      // These facts hold no conversation text, so private Conversations keep
-      // them. An unknown source is free text from the model, so it is left out.
       setSpanAttributes({
         "app.tool_search.query.exact_tool_name": search.exactToolName,
         "app.tool_search.source": sourceExists
@@ -248,7 +238,6 @@ export function createSearchToolsTool(
         ? listCatalogTools(catalogTools, requestedSource).length
         : 0;
       const includePerToolSource = requestedSource === null;
-      // A source listing is not ranked, so it shows no full schema.
       const renderedTools = matches.map((name, index) =>
         catalogToolEntry(name, catalogTools[name]!, {
           source: includePerToolSource,

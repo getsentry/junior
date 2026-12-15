@@ -1,39 +1,16 @@
-/** Browser storage key for where a Conversation opens: unread or latest. */
 export const CONVERSATION_START_POSITION_STORAGE_KEY =
   "junior:conversation:start-position";
 
-/**
- * A detail response that the server read for the page, written at the end
- * of the page document (`threadOpenDetailScript`).
- */
 export interface ThreadOpenDetail {
   body: string;
   headers: Array<[string, string]>;
   path: string;
 }
 
-/**
- * The first detail read of a Conversation page, for a reader who opens at
- * the unread page. It matches the path that `threadOpenScript` asks
- * for.
- */
 export function threadOpenReadPath(threadId: string): string {
   return `/api/threads/${encodeURIComponent(threadId)}?unreadPage=true&mailbox=true`;
 }
 
-/**
- * Inline head script that starts the first detail read of a Conversation
- * page while the browser still downloads the client. Without it, that read
- * starts only after the entry module runs.
- *
- * It must ask for the exact path of the client's first read
- * (`readThreadData` with the mailbox and, by the start position, the
- * unread page). `readDashboardResponse` takes the response only for that
- * path, so a drift costs one extra read, not wrong data. The trace headers
- * join the read to the trace of the page request, as the browser SDK would.
- * Place it after the Sentry meta tags and before the stylesheet link: an
- * inline script after a stylesheet waits until the CSS loads.
- */
 export function threadOpenScript(
   basePath: string,
   detailFollows: boolean,
@@ -96,12 +73,6 @@ export function threadOpenScript(
 })();`;
 }
 
-/**
- * Inline script at the end of the page document that hands the server's
- * detail read to `threadOpenScript`, which waits for it when called
- * with `detailFollows`. With no detail, the page reads it itself. `<` is
- * escaped, so the body cannot end the script element.
- */
 export function threadOpenDetailScript(
   detail: ThreadOpenDetail | undefined,
 ): string {

@@ -47,10 +47,9 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
   return app;
 }
 
-/** Join a public root, as the dashboard does. */
-async function join(email: string, conversationId: string) {
+async function join(email: string, threadId: string) {
   return await apiFor(email).request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/participants/me`,
     { method: "PUT" },
   );
 }
@@ -59,9 +58,9 @@ describe("conversation messages API", () => {
   it("takes Messages only from Participants: a reader of a public conversation Joins first", async () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(testApp());
-    const post = async (conversationId: string, idempotencyKey: string) =>
+    const post = async (threadId: string, idempotencyKey: string) =>
       await apiFor("newcomer@example.com").request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
         {
           body: JSON.stringify({ idempotencyKey, message: "Can I help?" }),
           headers: { "content-type": "application/json" },
@@ -88,7 +87,6 @@ describe("conversation messages API", () => {
         )
       ).json(),
     );
-    // A dashboard message steers the running Turn, like a Slack mention.
     expect(pending.messages).toContainEqual(
       expect.objectContaining({
         delivery: "interrupt",
@@ -112,8 +110,6 @@ describe("conversation messages API", () => {
 
   it("does not link a Slack root Actor to a person who posts from the dashboard", async () => {
     const { conversationStore } = await createThreadFixture(testApp());
-    // Slack returned no email for the person who started these threads, so
-    // their Slack Identity has no User.
     const starter = {
       platform: "slack" as const,
       slackUserId: "U0STARTER",
@@ -121,10 +117,10 @@ describe("conversation messages API", () => {
     };
     const posted = "slack:C123:1794290907.000001";
     const other = "slack:C123:1794290907.000002";
-    for (const conversationId of [posted, other]) {
+    for (const threadId of [posted, other]) {
       await conversationStore.recordActivity({
         actor: starter,
-        conversationId,
+        conversationId: threadId,
         destination: SLACK_DESTINATION,
         source: "slack",
         visibility: "public",
@@ -190,8 +186,6 @@ describe("conversation messages API", () => {
       ).json(),
     );
 
-    // A dashboard conversation is in no Slack workspace, so the mention
-    // resolves from Junior's people.
     const pending = threadPendingMessagesReportSchema.parse(
       await (
         await api.request(
@@ -212,8 +206,6 @@ describe("conversation messages API", () => {
 });
 
 describe("conversation messages on the core Turn engine", () => {
-  // Core publishes each Turn message to Vercel Queues. The server keeps them
-  // with no consumer, so a test reads only the stored input.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {

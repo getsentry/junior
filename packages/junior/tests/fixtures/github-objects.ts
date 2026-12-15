@@ -1,7 +1,3 @@
-/**
- * Object link API helpers: a signed-in viewer's card reads, and a GitHub App
- * with webhooks for `getsentry/junior`.
- */
 import { type AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
@@ -22,9 +18,6 @@ import { signedInViewer } from "./user";
 import { mswServer } from "../msw/server";
 import { createTestApp } from "./test-app";
 
-/**
- * Read `/api/objects` as one signed-in viewer. Returns the cards by URL.
- */
 export async function viewerApi(appContext: AppContext, email: string) {
   const viewer = await signedInViewer(appContext, email);
   const app = new Hono<JuniorApiEnv>();
@@ -37,7 +30,6 @@ export async function viewerApi(appContext: AppContext, email: string) {
     const query = new URLSearchParams(urls.map((url) => ["url", url]));
     const response = await app.request(`http://localhost/api/objects?${query}`);
     expect(response.status).toBe(200);
-    // The browser may keep a card as long as the server cache does.
     expect(response.headers.get("cache-control")).toBe("private, max-age=60");
     expect(response.headers.get("vary")).toBe("Authorization, Cookie");
     const body = await response.text();
@@ -55,10 +47,6 @@ export async function viewerApi(appContext: AppContext, email: string) {
 export const GITHUB_REPO = "https://github.com/getsentry/junior";
 export const GITHUB_API = "https://api.github.com/repos/getsentry/junior";
 
-/**
- * Configure the GitHub App. Only the GitHub account `alice_acme` can see
- * `getsentry/junior`.
- */
 export function stubGitHubApp() {
   vi.stubEnv("GITHUB_APP_ID", "123");
   vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
@@ -95,7 +83,6 @@ export function stubGitHubApp() {
   );
 }
 
-/** Link alice@example.com to the GitHub account that sees the repository. */
 export async function linkGitHubMember(app: AppContext) {
   const alice = await linkSlackUser(app, "alice@example.com", "UALICE");
   await upsertLinkedIdentity(app, app.sql, alice.id, {
@@ -106,7 +93,6 @@ export async function linkGitHubMember(app: AppContext) {
   });
 }
 
-/** Send a signed GitHub webhook through the app route. */
 export async function sendGitHubWebhook(
   app: Awaited<ReturnType<typeof createApp>>["app"],
   event: string,
@@ -134,10 +120,6 @@ export async function sendGitHubWebhook(
   expect(response.status).toBe(202);
 }
 
-/**
- * Create the app with the GitHub plugin and its tables, and return it with
- * its context.
- */
 export async function createGitHubApp(
   options: Pick<
     NonNullable<Parameters<typeof createApp>[0]>,
@@ -152,10 +134,6 @@ export async function createGitHubApp(
   return { app, context };
 }
 
-/**
- * Add the GitHub plugin's tables, which webhooks record lifecycles in, and
- * build the Inbox item heads from its kinds, as `junior upgrade` does.
- */
 export async function migrateGitHubPlugin(
   sql: JuniorSqlMigrationExecutor,
 ): Promise<void> {
@@ -168,10 +146,8 @@ export async function migrateGitHubPlugin(
   await buildInboxItemHeads(sql, [githubPlugin()]);
 }
 
-/** `updated_at` of the pull request payloads below. */
 export const T0 = "2026-01-02T03:00:00Z";
 
-/** A `pull_request` webhook payload for one open pull request. */
 export function pullRequest(
   number: number,
   overrides: Record<string, unknown> = {},
@@ -201,7 +177,6 @@ export function pullRequest(
   };
 }
 
-/** A `commits` result with the check run counts of the head commit. */
 export function checkRuns(counts: Record<string, number>) {
   return {
     nodes: [
@@ -220,18 +195,11 @@ export function checkRuns(counts: Record<string, number>) {
   };
 }
 
-/** Card and patch queries name pull requests by repository and number. */
 export interface GraphqlQuery {
   numbers: number[];
   operationName: string;
 }
 
-/**
- * Answer GraphQL queries and keep them. Each alias of a query gets the pull
- * request of its number that the answer has. A card query answers from
- * `cards`, or with the HTTP status that `cards` returns for the numbers
- * that it asks for. A patch query answers from the next list of `patches`.
- */
 export function stubGraphql(answers: {
   cards?: unknown[] | ((numbers: number[]) => unknown[] | number);
   patches?: unknown[][];
@@ -247,8 +215,6 @@ export function stubGraphql(answers: {
         name.startsWith("number") ? [Number(value)] : [],
       );
       queries.push({ numbers, operationName });
-      // A patch read also names each pull request by GitHub's id, as the
-      // `pullRequest` payloads do, and has its review requests.
       const cards =
         operationName === "PullRequestHeadFacts"
           ? (answers.patches?.shift() ?? []).map((node) => ({
@@ -281,17 +247,12 @@ export function stubGraphql(answers: {
   return queries;
 }
 
-/**
- * The merge state and check patch queries. A page read also asks for the
- * card of an entry with no review decision, such as a REST read.
- */
 export function patchQueries(queries: GraphqlQuery[]): GraphqlQuery[] {
   return queries.filter(
     (query) => query.operationName === "PullRequestHeadFacts",
   );
 }
 
-/** A card query result for one open pull request. */
 export function cardNode(number: number) {
   return {
     additions: number,

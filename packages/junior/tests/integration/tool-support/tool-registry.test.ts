@@ -35,9 +35,6 @@ async function unavailable(): Promise<never> {
   throw new Error("not used by this test");
 }
 
-// A public Conversation with every run capability, so `createTools` builds
-// each tool that a Turn can get. Operator tools, which need a
-// private Conversation, are off in tests.
 function fullContext(
   app: AppContext,
   platform: (typeof PLATFORMS)[number],
@@ -53,8 +50,8 @@ function fullContext(
       readFileToBuffer: unavailable,
       runCommand: unavailable,
       writeFiles: unavailable,
+      writeFileStream: unavailable,
     },
-    // Memory storage cannot sign download URLs. Production storage can.
     attachmentStorage: {
       ...createMemoryAttachmentStorage(),
       createDownloadUrl: unavailable,
@@ -100,8 +97,6 @@ function fullContext(
   };
 }
 
-// The fields that the provider request and the tool plan read. Functions and
-// the run's disabled reason are bound per run.
 function modelFacing(tools: ToolRegistry): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(tools).map(([name, tool]) => {
@@ -113,21 +108,18 @@ function modelFacing(tools: ToolRegistry): Record<string, unknown> {
 
 const plugins = () => defineJuniorPlugins([githubPlugin()]);
 
-// A Turn's run as the agent gets it: a person's Turn runs on the
-// Conversation loop with a Delivery, and any other Turn has none. All have
-// the same Slack Location.
 function turnRun(
-  conversationId: string,
+  threadId: string,
   personInput: boolean,
   otherSource: AgentRun["source"],
 ) {
   const spawnAgent = vi.fn(unavailable);
   const messageAgent = vi.fn(unavailable);
   const run: AgentRun = {
-    conversationId,
+    conversationId: threadId,
     turnId: `turn-${personInput}`,
     instruction: { text: "hello" },
-    source: personInput ? createWebSource(conversationId) : otherSource,
+    source: personInput ? createWebSource(threadId) : otherSource,
     destination: { platform: "slack", teamId: "T0", channelId: "C0" },
     location: {
       id: "location:T0:C0:1.0",
@@ -145,7 +137,6 @@ function turnRun(
   return { messageAgent, run, spawnAgent };
 }
 
-// The tools and system prompt that one Turn sends.
 async function sentTurn(
   app: AppContext,
   behavior: ReturnType<typeof turnBehavior>,
@@ -156,7 +147,6 @@ async function sentTurn(
     { writeGeneratedFiles: () => [] },
     {
       ...fullContext(app, "slack"),
-      // No Turn here is a Lead's child.
       ...bindTurnTools(run, behavior, app.config.bot.maxAgentDepth),
     },
     { toolState: createToolState() },
@@ -185,7 +175,6 @@ async function sentTurn(
 
 type SentTurn = Awaited<ReturnType<typeof sentTurn>>;
 
-// The tool adapter refuses a disabled tool before it runs.
 function callTool(
   turn: SentTurn,
   name: string,
@@ -199,7 +188,6 @@ function callTool(
         .execute(`${name}-call`, { tool_name: name, arguments: input });
 }
 
-// The same system prompt, tool names, and model-facing definitions.
 function expectSameCachedPrefix(turns: SentTurn[]) {
   for (const turn of turns.slice(1)) {
     expect(turn.systemPrompt).toBe(turns[0]!.systemPrompt);
@@ -208,7 +196,6 @@ function expectSameCachedPrefix(turns: SentTurn[]) {
   }
 }
 
-// The Turn context states the sender, and holds no rules.
 function turnInputFact(turn: SentTurn) {
   return buildTurnContextPrompt({
     includeSessionContext: false,
@@ -220,7 +207,6 @@ describe("static tool registry", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    // An install that hosts artifacts builds the artifact tools.
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
     vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
     vi.stubEnv(
@@ -252,9 +238,6 @@ describe("static tool registry", () => {
     },
   );
 
-  // A person and an agent both send Turns to a Thread. Every switch between
-  // them must keep the cached tools and system prompt, but each Turn still
-  // cannot run the tools of the other sender.
   it("sends one system prompt and one tool list on every Turn of a Thread", async () => {
     const created = await createTestApp({
       plugins: plugins(),
@@ -275,29 +258,24 @@ describe("static tool registry", () => {
     expectSameCachedPrefix([person, agent]);
     expect(person.disabled).toContain("reportBlocked");
     expect(person.disabled).not.toContain("askUserQuestion");
-    expect(person.disabled).not.toContain("moveConversationToSpace");
-    // A person's Turn starts and messages child agents, as an agent's does.
+    expect(person.disabled).not.toContain("updateThread");
     expect(person.disabled).not.toContain("startAgent");
     expect(person.disabled).not.toContain("messageAgent");
-    // Finding agents and Conversations reports nothing to the parent.
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
         "joinConversation",
         "leaveConversation",
-        "moveConversationToSpace",
+        "updateThread",
         "askUserQuestion",
         "searchInboxItems",
         "updateInboxItem",
       ]),
     );
     expect(agent.disabled).not.toContain("startAgent");
-    // A child agent starts child agents, so it sees their arguments.
     expect(
       Object.keys(agent.tools["startAgent"]!.inputSchema["properties"]!),
     ).toEqual(expect.arrayContaining(["kind", "name", "agent_type", "fork"]));
-    // Final text is the reply of every Thread Turn, so no Turn can call
-    // `reply`.
     for (const turn of [person, agent]) {
       await expect(callTool(turn, "reply", { text: "Hi." })).rejects.toThrow(
         "reply is disabled in this Turn.",
@@ -310,8 +288,6 @@ describe("static tool registry", () => {
     await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
       "askUserQuestion is disabled in this Turn.",
     );
-    // A person's Turn can end with no post. An agent's Turn reports to the
-    // parent with its final text, and the parent decides what to do.
     expect(person.disabled).not.toContain("noReply");
     await expect(callTool(agent, "noReply")).rejects.toThrow(
       "noReply is disabled in this Turn.",
@@ -325,23 +301,19 @@ describe("static tool registry", () => {
     );
   });
 
-  // A person replies in an Automation run's thread between the run's Turns.
-  // Every switch must keep the cached tools and system prompt, but a
-  // person's Turn still cannot answer for the run.
   it("sends one system prompt and one tool list on every Turn of an Automation Conversation", async () => {
-    const conversationId = "slack:T0:C0:2.0";
+    const threadId = "slack:T0:C0:2.0";
     const runSource = { kind: "scheduled_automation" } as const;
     const [person, automation] = await Promise.all(
       [true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "automation", hasParent: false, personInput }),
-          turnRun(conversationId, personInput, runSource),
+          turnRun(threadId, personInput, runSource),
         ),
       ),
     ).then((turns) => turns as [SentTurn, SentTurn]);
-    // An Automation with no outcomes posts nothing.
-    const silentRun = turnRun(conversationId, false, runSource);
+    const silentRun = turnRun(threadId, false, runSource);
     const silent = await sentTurn(
       app,
       turnBehavior({
@@ -383,17 +355,15 @@ describe("static tool registry", () => {
     );
   });
 
-  // A Lead reads and checks for itself, and hands the work to child agents.
-  // A person's Turn and a Watch Turn send the same tools and system prompt.
   it("sends a Lead the tools of a root", async () => {
-    const conversationId = "local:web:lead";
+    const threadId = "local:web:lead";
     const [person, watch, root] = await Promise.all([
       ...[true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "lead", hasParent: false, personInput }),
           turnRun(
-            conversationId,
+            threadId,
             personInput,
             createEventSource({
               eventKey: "event-1",
@@ -412,11 +382,8 @@ describe("static tool registry", () => {
     ]).then((turns) => turns as [SentTurn, SentTurn, SentTurn]);
 
     expectSameCachedPrefix([person, watch]);
-    // Every Turn lists the same tools, so a fork of a Lead reads its cache.
     expect(Object.keys(person.tools)).toEqual(Object.keys(root.tools));
     expect(modelFacing(person.tools)).toEqual(modelFacing(root.tools));
-    // A Lead's Participants are the Space's members, so it does not join or
-    // leave. It is never a child, so it does not report blocked.
     expect(person.disabled).toEqual(
       expect.arrayContaining([
         "joinConversation",
@@ -424,21 +391,18 @@ describe("static tool registry", () => {
         "reportBlocked",
       ]),
     );
-    // This Lead has no Slack channel and no Space, so it has no
-    // configuration to change.
     expect(person.disabled).toContain("setConfiguration");
-    // Only a person's request moves a Conversation or changes configuration.
     expect(watch.disabled).toEqual(
-      expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
+      expect.arrayContaining(["updateThread", "setConfiguration"]),
     );
     await expect(
-      callTool(watch, "moveConversationToSpace", {
-        conversation_id: "local:web:other",
+      callTool(watch, "updateThread", {
+        thread_id: "local:web:other",
+        space: null,
       }),
-    ).rejects.toThrow("moveConversationToSpace is disabled in this Turn.");
+    ).rejects.toThrow("updateThread is disabled in this Turn.");
   });
 
-  // A stale run-built name would hide a static tool from the check above.
   it("builds every run-built tool for a run with each capability", () => {
     const built = new Set(
       PLATFORMS.flatMap((platform) =>

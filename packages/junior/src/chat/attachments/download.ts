@@ -14,10 +14,8 @@ import {
   type StoredAttachmentRecord,
 } from "./store";
 
-/** Refusal for a file over `MAX_ATTACHMENT_BYTES`. */
 export const ATTACHMENT_TOO_LARGE_MESSAGE = `Attachment is larger than the ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB file limit.`;
 
-/** An attachment whose bytes cannot be read. The message is safe to show. */
 export class AttachmentDownloadError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -25,16 +23,11 @@ export class AttachmentDownloadError extends Error {
   }
 }
 
-/** The bytes of one attachment, ready to open. */
 export interface AttachmentContent {
   bytes: number;
   open: () => Promise<ReadableStream<Uint8Array>>;
 }
 
-/**
- * Look up the source file of an unstored row, with the size check done.
- * Errors that the person should see are `AttachmentDownloadError`.
- */
 async function readSourceFile(
   attachment: AttachmentRecord,
   readAttachmentSource: ReadAttachmentSource | undefined,
@@ -66,19 +59,6 @@ function unavailableError(attachment: AttachmentRecord, error: unknown) {
     : error;
 }
 
-/**
- * Find where the bytes of one attachment row are, without reading them.
- *
- * A stored file reads from storage. A large Slack file that no read has
- * stored yet downloads from its source on each `open`. The source reports
- * the current size, and the size check runs before any download. Errors that
- * the person should see are `AttachmentDownloadError`, from here or from
- * `open`. Callers that need the bytes more than once use
- * `storeAttachmentOnFirstUse` first.
- *
- * The row must come from a lookup scoped to the caller's conversation. The
- * source id comes from that row only, never from a request.
- */
 export async function readAttachmentContent(args: {
   attachment: AttachmentRecord;
   readAttachmentSource?: ReadAttachmentSource | undefined;
@@ -113,14 +93,6 @@ export async function readAttachmentContent(args: {
   };
 }
 
-/**
- * Return the row of one attachment with its bytes in storage.
- *
- * A large Slack file is recorded without its bytes. The first read that
- * needs them streams the file from its source into storage once, and later
- * reads use storage. The same rules as `readAttachmentContent` apply to the
- * row and to errors.
- */
 export async function storeAttachmentOnFirstUse(args: {
   attachment: AttachmentRecord;
   db: JuniorSqlDatabase;

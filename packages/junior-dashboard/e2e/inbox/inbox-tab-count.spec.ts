@@ -14,7 +14,6 @@ import { expect, test } from "../test";
 test.describe("new UI", () => {
   const checkout = "Investigate checkout latency";
 
-  // One ask, so its row's Done takes the count to zero.
   async function mockOneAsk(page: Page) {
     await mockInboxItems(page, { automations: () => 0, open: [rollout] });
   }
@@ -25,7 +24,6 @@ test.describe("new UI", () => {
       .getByRole("link", { name: /^Inbox/ });
   }
 
-  // Record every title write. A pinned tab marks each one as an update.
   async function recordTitles(page: Page) {
     await page.addInitScript(() => {
       const titles: string[] = [];
@@ -42,7 +40,6 @@ test.describe("new UI", () => {
     });
   }
 
-  /** The titles written since the page loaded. */
   function recordedTitles(page: Page): Promise<string[]> {
     return page.evaluate(
       () => (window as Window & { __titles?: string[] }).__titles ?? [],
@@ -65,7 +62,6 @@ test.describe("new UI", () => {
     const icon = page.locator('link[rel="icon"]');
     await expect(icon).toHaveAttribute("href", /^data:image\/png;base64,/);
 
-    // Other pages keep their own title part after the count.
     await page.goto(`${dashboard.baseURL}/settings`);
     await expect(page).toHaveTitle("(1) Settings - Junior");
 
@@ -104,7 +100,6 @@ test.describe("new UI", () => {
     await expect(icon).toHaveAttribute("href", "/favicon.ico");
     await expect(page).toHaveTitle("Settings - Junior");
 
-    // The choice stays on this browser.
     await page.reload();
     await expect(showCount).not.toBeChecked();
     await expect(page).toHaveTitle("Settings - Junior");
@@ -117,7 +112,6 @@ test.describe("new UI", () => {
       dashboard,
       page,
     }) => {
-      // The mock counts this list on each request.
       const open: unknown[] = [rollout];
       await mockInboxItems(page, { automations: () => 0, open });
       const versions = {
@@ -126,10 +120,7 @@ test.describe("new UI", () => {
         inboxItems: "review-1",
         spend: "mock",
       };
-      // Page clock time of each answered check.
       const checks: number[] = [];
-      // A timer that fires while a check is in flight joins that check. Let
-      // the page finish each answer before the clock moves.
       const answered = async (count: number) => {
         await expect.poll(() => checks.length).toBe(count);
         await page.evaluate(
@@ -159,7 +150,6 @@ test.describe("new UI", () => {
         });
         document.dispatchEvent(new Event("visibilitychange"));
       });
-      // The check that was due runs, then one each minute.
       await page.clock.fastForward(5_000);
       await answered(2);
       open.push(license);
@@ -191,7 +181,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveTitle("(1) Inbox - Junior");
 
     const all = await recordedTitles(page);
-    // From the first counted title on: the count loads after the page title.
     const titles = all.slice(all.indexOf("(1) Inbox - Junior"));
     expect(titles).toContain("(1) Done - Junior");
     expect(titles.filter((title) => /^(\(\d+\) )?Junior$/.test(title))).toEqual(
@@ -217,7 +206,6 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: "Tomorrow" }).click();
     await expect(page).toHaveTitle("(1) Inbox - Junior");
 
-    // The server keeps the snooze, so a reload never counts the alert.
     await recordTitles(page);
     await page.reload();
     await expect(rowHead(page, checkout)).toBeVisible();

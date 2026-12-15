@@ -11,19 +11,16 @@ import {
   PHONE_SHEET_POSITIONER_CLASS,
 } from "./phoneSheet";
 
-/** Own a right-click menu's open state. */
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
 }
 
-/** Render menu layers outside the trigger's stacking context. */
 function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
   return (
     <ContextMenuPrimitive.Portal data-slot="context-menu-portal" {...props} />
   );
 }
 
-/** Open the menu on right-click or long press of this area. */
 function ContextMenuTrigger({
   className,
   onTouchEnd,
@@ -34,9 +31,6 @@ function ContextMenuTrigger({
       data-slot="context-menu-trigger"
       className={cn("select-none", className)}
       onTouchEnd={(event) => {
-        // A long press opens the menu while the finger is down. On a phone
-        // the menu is a sheet that can be under the finger, so the release
-        // must not tap one of its rows.
         if (event.currentTarget.hasAttribute("data-popup-open")) {
           event.preventDefault();
         }
@@ -47,16 +41,9 @@ function ContextMenuTrigger({
   );
 }
 
-/**
- * Trigger props that leave a right-click or a long press on a link or an
- * image to the browser, so its own menu can open the link in a new tab or
- * copy it. A row's own link, such as its title, sets `data-row-menu` and
- * keeps the row menu.
- */
 const browserMenuOnLinks = {
   onContextMenu: leaveToBrowser,
   onTouchStart: leaveToBrowser,
-  // The trigger turns the iOS link callout off, and its links inherit that.
   style: { WebkitTouchCallout: "default" },
 } satisfies Pick<
   ContextMenuPrimitive.Trigger.Props,
@@ -71,15 +58,9 @@ function leaveToBrowser(
   const hit = target.closest("a[href], img");
   if (!hit || hit.closest("[data-row-menu]")) return;
   event.preventBaseUIHandler();
-  // Base UI cancels each right-click in a trigger at the document, and an
-  // outer trigger, such as a stack, would take the event.
   event.stopPropagation();
 }
 
-/**
- * Place menu items at the pointer on the popover surface. A phone shows
- * them as an action sheet on the bottom edge, with a Cancel row.
- */
 function ContextMenuContent({
   className,
   children,
@@ -139,14 +120,12 @@ function ContextMenuContent({
   );
 }
 
-/** Group related menu items. */
 function ContextMenuGroup({ ...props }: ContextMenuPrimitive.Group.Props) {
   return (
     <ContextMenuPrimitive.Group data-slot="context-menu-group" {...props} />
   );
 }
 
-/** Name a group of menu items. */
 function ContextMenuLabel({
   className,
   inset,
@@ -170,7 +149,6 @@ function ContextMenuLabel({
 const CONTEXT_MENU_ITEM_CLASS =
   "group/context-menu-item relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7.5 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5 data-[variant=destructive]:[&_svg]:text-destructive";
 
-/** Run one menu action. */
 function ContextMenuItem({
   className,
   inset,
@@ -191,7 +169,6 @@ function ContextMenuItem({
   );
 }
 
-/** Open one link from the menu. */
 function ContextMenuLinkItem({
   className,
   ...props
@@ -205,14 +182,12 @@ function ContextMenuLinkItem({
   );
 }
 
-/** Own a nested menu's open state. */
 function ContextMenuSub({ ...props }: ContextMenuPrimitive.SubmenuRoot.Props) {
   return (
     <ContextMenuPrimitive.SubmenuRoot data-slot="context-menu-sub" {...props} />
   );
 }
 
-/** Open a nested menu from an item. */
 function ContextMenuSubTrigger({
   className,
   inset,
@@ -237,7 +212,6 @@ function ContextMenuSubTrigger({
   );
 }
 
-/** Place a nested menu beside its trigger. */
 function ContextMenuSubContent({
   ...props
 }: React.ComponentProps<typeof ContextMenuContent>) {
@@ -251,7 +225,6 @@ function ContextMenuSubContent({
   );
 }
 
-/** Turn one menu option on or off. */
 function ContextMenuCheckboxItem({
   className,
   children,
@@ -282,7 +255,6 @@ function ContextMenuCheckboxItem({
   );
 }
 
-/** Hold menu options where one is selected. */
 function ContextMenuRadioGroup({
   ...props
 }: ContextMenuPrimitive.RadioGroup.Props) {
@@ -294,7 +266,6 @@ function ContextMenuRadioGroup({
   );
 }
 
-/** Select one option in a radio group. */
 function ContextMenuRadioItem({
   className,
   children,
@@ -323,7 +294,6 @@ function ContextMenuRadioItem({
   );
 }
 
-/** Divide groups of menu items. */
 function ContextMenuSeparator({
   className,
   ...props
@@ -337,7 +307,6 @@ function ContextMenuSeparator({
   );
 }
 
-/** Show the keyboard shortcut for an item. */
 function ContextMenuShortcut({
   className,
   ...props

@@ -16,10 +16,6 @@ function resolveName(
   return toOptionalTrimmed(envValue) ?? fallback;
 }
 
-/**
- * Resolve the name Junior goes by: `name`, then `JUNIOR_BOT_NAME`,
- * then `junior`. A build passes `juniorNitro({ botName })` as `name`.
- */
 export function resolveBotName(
   name: string | undefined,
   env: NodeJS.ProcessEnv,
@@ -27,10 +23,6 @@ export function resolveBotName(
   return resolveName("botName", name, env["JUNIOR_BOT_NAME"], "junior");
 }
 
-/**
- * Resolve Junior's Slack bot username: `name`, then `JUNIOR_BOT_SLACK_NAME`,
- * then `botName`. A build passes `juniorNitro({ botSlackName })` as `name`.
- */
 export function resolveBotSlackName(
   name: string | undefined,
   env: NodeJS.ProcessEnv,
@@ -44,10 +36,7 @@ export function resolveBotSlackName(
   );
 }
 
-/** The names that the system prompt gives the bot. */
 export interface BotNames {
-  /** The name the bot goes by. */
   name: string;
-  /** The bot's Slack username. */
   slackUserName: string;
 }

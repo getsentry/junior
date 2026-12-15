@@ -10,10 +10,6 @@ import { threadDetailQueryKey } from "./queries";
 
 type DetailCache = ThreadDetailReport & { detailEtag?: string };
 
-/**
- * Rename one conversation for every viewer. The feed and detail caches show
- * the new title at once. A failed request puts the old caches back.
- */
 export function useRenameThread(
   threadId: string,
   options?: { onError?(): void },
@@ -63,8 +59,6 @@ export function useRenameThread(
       queryClient.setQueryData(detailQueryKey, previous?.detail);
       options?.onError?.();
     },
-    // The answer's title is in every feed, so no feed refetches. The
-    // versions poll refreshes the feeds if another change moved them.
     onSuccess: (result, title) => setTitle(result.title ?? title),
     onSettled: () =>
       queryClient.invalidateQueries({

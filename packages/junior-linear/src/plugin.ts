@@ -16,7 +16,6 @@ import { addRequestFooter } from "./request-footer.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
 
-/** Read-only Linear MCP tools that the optional service account may call. */
 const LINEAR_SERVICE_ACCOUNT_READ_TOOLS = [
   "extract_images",
   "get_attachment",
@@ -41,10 +40,6 @@ const LINEAR_SERVICE_ACCOUNT_READ_TOOLS = [
   "search_documentation",
 ] as const;
 
-/**
- * Read-only Linear MCP tools, whose calls skip Guardian review. `whoami` stays
- * reviewed: Linear marks it as not read-only.
- */
 const LINEAR_READ_TOOLS = [
   ...LINEAR_SERVICE_ACCOUNT_READ_TOOLS,
   "get_agent_skill",
@@ -71,7 +66,6 @@ const LINEAR_READ_TOOLS = [
   "list_templates",
 ] as const;
 
-/** Link created and updated Linear issues to the current Junior conversation. */
 async function annotateSavedIssue(
   ctx: AfterMcpToolHookContext,
 ): Promise<{ objectAnnotations: AnnotatedObject[] } | void> {
@@ -91,7 +85,6 @@ async function annotateSavedIssue(
   return {
     objectAnnotations: [
       {
-        // save_issue changes the issue that `id` names, else creates one.
         action: ctx.tool.arguments["id"] === undefined ? "created" : "changed",
         ...linearSavedIssue(result.data),
       },
@@ -99,7 +92,6 @@ async function annotateSavedIssue(
   };
 }
 
-/** Tell Guardian which teams sync to public repositories. */
 function publicTeamsReviewContext(keys: string[]): string | undefined {
   if (keys.length === 0) return undefined;
   const list =
@@ -109,31 +101,14 @@ function publicTeamsReviewContext(keys: string[]): string | undefined {
   return `Issues in the Linear ${keys.length === 1 ? "team" : "teams"} ${list} sync to public GitHub repositories. Other teams are internal.`;
 }
 
-/** Install options for the Linear plugin. */
 export interface LinearPluginOptions {
-  /**
-   * Exact keys of the Linear teams whose issues sync to public GitHub
-   * repositories, such as `["SDK", "DOCS"]`. Guardian counts a write to
-   * these teams as one the world can read. Other team keys are internal.
-   */
   publicTeams?: readonly string[];
-  /**
-   * Facts for action review about where Linear writes go. For example, say
-   * which teams sync issues to public GitHub repositories. Only Guardian reads
-   * it.
-   */
   reviewContext?: string;
 }
 
 const TEAM_KEY = /^[A-Z][A-Z0-9]*$/;
 const ISSUE_KEY = /^([A-Z][A-Z0-9]*)-\d+$/;
 
-/**
- * What one Linear MCP write names: the `team` of a new issue, or the issue
- * of an edit or comment. Undefined for a call that is not a write. The team
- * is set only when the input names it by its exact key, such as `team: "PY"`
- * or the issue `PY-12`. A team name or a UUID leaves it unknown.
- */
 function writeTeam(
   tool: string,
   input: Record<string, unknown>,
@@ -141,7 +116,6 @@ function writeTeam(
   if (tool !== "save_issue" && tool !== "save_comment") return undefined;
   const issue = tool === "save_comment" ? input["issueId"] : input["id"];
   const team = tool === "save_issue" ? input["team"] : undefined;
-  // A named team is where the issue lands, also when the call moves it.
   const named =
     typeof team === "string" && team
       ? team
@@ -154,10 +128,6 @@ function writeTeam(
   return key ? { named, key } : { named };
 }
 
-/**
- * A write named by an exact team key gets that team's audience. A team
- * name, a UUID, or no team could be any team, so it counts as `world`.
- */
 function writeGuardian(
   tool: "save_issue" | "save_comment",
   input: Record<string, unknown>,
@@ -173,7 +143,6 @@ function writeGuardian(
     : { target: `Linear ${team.named}`, audience: "world" };
 }
 
-/** Register Linear's hosted MCP provider and conversation-link side effects. */
 export function linearPlugin(
   options: LinearPluginOptions = {},
 ): PluginRegistration {
@@ -197,9 +166,6 @@ export function linearPlugin(
           matchFields: LINEAR_ISSUE_MATCH_FIELDS,
         },
       ],
-      // An issue carries its title and description, and a team can be
-      // private. So a trigger with no identifier must name its team or one
-      // issue.
       events: Object.fromEntries(
         LINEAR_ISSUE_EVENTS.map((eventType) => [
           eventType,
@@ -211,11 +177,6 @@ export function linearPlugin(
     },
     objectLinks: [linearIssueLinks],
     manifest: {
-      // Optional shared account. It has no effect until an admin connects
-      // it on the dashboard Admin page. It can read, and save issues and
-      // comments, so scheduled automations work without a person's Linear
-      // login. Every other write, such as projects, documents, and
-      // deletes, stays per-user.
       accounts: {
         serviceAccount: {
           tools: [
@@ -235,7 +196,6 @@ export function linearPlugin(
       mcp: {
         transport: "http",
         url: "https://mcp.linear.app/mcp",
-        // Issue link cards read the issue as the viewer.
         viewerTools: ["get_issue"],
         guardian: { skipReview: [...LINEAR_READ_TOOLS] },
       },

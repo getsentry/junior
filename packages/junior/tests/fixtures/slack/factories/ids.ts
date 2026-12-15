@@ -21,7 +21,6 @@ export function slackId(
   return `${prefix}_TEST_${suffix}`;
 }
 
-/** Build a deterministic fixture Slack id from descriptive test text. */
 export function slackIdFromText(
   prefix: "C" | "D" | "U" | "F" | "L" | "S",
   value: string,

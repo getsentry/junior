@@ -43,10 +43,6 @@ const testApp = useAppContext({
   paths: { pluginRoots: [EVAL_AUTH_PLUGIN_ROOT] },
 });
 
-/**
- * The person asks in a thread. Each agent run connects Eval Auth, then
- * answers. `requests` gets the messages of each model request as JSON.
- */
 async function askForBudget(
   thread: {
     user: string;
@@ -90,11 +86,6 @@ async function approve(harness: ThreadWorkSlackHarness, link: string) {
   });
 }
 
-/**
- * The provider rejected the first sign-in, so Junior sends a new link instead
- * of answering. After the person approves it, the thread gets the answer.
- * Returns the new link.
- */
 async function expectNewLinkThenAnswer(
   harness: ThreadWorkSlackHarness,
   user: string,
@@ -109,7 +100,6 @@ async function expectNewLinkThenAnswer(
   await approve(harness, links[1]!);
   await harness.drain();
   expect(slackApiOutbox.authorizationLinks(user)).toHaveLength(2);
-  // One sign-in prompt for each link, then the answer. No error reply.
   expect(harness.replies()).toEqual([
     expect.any(String),
     expect.any(String),
@@ -126,12 +116,10 @@ describe("Slack MCP authorization", () => {
     const [firstLink] = slackApiOutbox.authorizationLinks(user);
 
     await approve(harness, firstLink!);
-    // Injected fault: the provider revokes the grant before the Turn resumes.
     revokeEvalMcpGrant();
     await harness.drain();
 
     await expectNewLinkThenAnswer(harness, user);
-    // The callback's completion event pairs with the Turn's request event.
     const events = await testApp()
       .sql.db()
       .select({
@@ -163,9 +151,7 @@ describe("Slack MCP authorization", () => {
 
   it("sends a new link that asks for the scope the provider requires", async () => {
     const user = "USTEPUP";
-    // Injected fault: the MCP server needs a scope the first sign-in lacks.
     requireEvalMcpWriteScope();
-    // Injected fault: Junior cannot refresh, so it must ask again.
     issueNoEvalMcpRefreshTokens();
     const harness = await askForBudget({ user, ts: "1712345.3001" });
     const [firstLink] = slackApiOutbox.authorizationLinks(user);
@@ -181,26 +167,24 @@ describe("Slack MCP authorization", () => {
 
   it("expires the callback of a sign-in that a newer one replaced", async () => {
     const user = "USUPERSEDED";
-    const conversationId = "slack:C123:1712345.6001";
+    const threadId = "slack:C123:1712345.6001";
     const harness = await askForBudget({ user, ts: "1712345.6001" });
     const [link] = slackApiOutbox.authorizationLinks(user);
-    // A newer sign-in replaces this one while the provider issues its token.
-    // The resolver returns nothing, so the provider still answers.
     mswServer.use(
       http.post(`${EVAL_MCP_AUTH_ORIGIN}/oauth/token`, async () => {
-        const conversation = coerceThreadState(
-          await getPersistedThreadState(testApp(), conversationId),
+        const thread = coerceThreadState(
+          await getPersistedThreadState(testApp(), threadId),
         );
-        const pendingAuth = conversation.processing.pendingAuth;
+        const pendingAuth = thread.processing.pendingAuth;
         if (pendingAuth?.kind !== "mcp") {
           throw new Error("The MCP sign-in is not pending");
         }
-        conversation.processing.pendingAuth = {
+        thread.processing.pendingAuth = {
           ...pendingAuth,
           authSessionId: "newer-state",
         };
-        await persistThreadRuntimeState(testApp(), conversationId, {
-          conversation,
+        await persistThreadRuntimeState(testApp(), threadId, {
+          conversation: thread,
         });
       }),
     );
@@ -228,8 +212,6 @@ describe("Slack MCP authorization", () => {
     await harness.drain();
     const firstTurnRequests = requests.length;
 
-    // Injected fault: the provider revokes the grant. The next Turn connects
-    // the provider before its prompt, so it asks for sign-in first.
     revokeEvalMcpGrant();
     await harness.send({
       user,
@@ -242,7 +224,6 @@ describe("Slack MCP authorization", () => {
     await approve(harness, slackApiOutbox.authorizationLinks(user)[1]!);
     await harness.drain();
 
-    // The resumed Turn sends the new request, not only the earlier history.
     expect({
       pausedBeforePrompt,
       newRequest: requests[firstTurnRequests]?.includes(
@@ -285,13 +266,10 @@ describe("Slack MCP authorization", () => {
 
       await stop(harness, threadTs);
       await harness.drain();
-      // A sign-in after the stop saves the credential but does not resume
-      // the stopped request.
       await approve(harness, link!);
       await harness.drain();
       expect(harness.replies()).not.toContain(ANSWER);
 
-      // A later request uses the saved credential without a new link.
       await harness.send({
         user,
         ts: "1712345.4201",

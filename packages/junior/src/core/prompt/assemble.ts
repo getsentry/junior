@@ -1,8 +1,3 @@
-// Builds the prompt of one model request from the host's layout. Core calls it
-// for each step that sends a model request. It runs the `enabled` checks,
-// then each needed loader once, then each fragment's `format`, and puts the
-// outputs in layout order. The step gets the Turn's tools and model settings
-// separately.
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import type { MessageProvenance } from "@/core/history/items";
 import type { HostEvent } from "@/core/history/write";
@@ -24,11 +19,6 @@ import {
 } from "@/core/prompt/layout";
 import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
-/**
- * One new message of a prompt, and where it came from: a message fragment,
- * with the host events to store beside it, or an unread input that the
- * `inputs()` fragment formatted.
- */
 export type PromptMessage =
   | {
       source: "fragment";
@@ -38,28 +28,16 @@ export type PromptMessage =
     }
   | {
       source: "input";
-      /** The inputs that the message reads, oldest first. */
       inputIds: readonly [string, ...string[]];
       message: UserMessage;
       provenance: MessageProvenance;
     };
 
-/**
- * Builds the prompt for one step. A required loader that fails or times out
- * throws an error that names it. An optional one gives `undefined` to its
- * fragments. A fragment whose `enabled` or `format` throws gives an error
- * that names it. When `signal` aborts, each load's signal aborts too, and
- * this throws the abort reason. `newMessages` are the new messages in layout
- * order, which go after `ctx.history` in `messages`. System messages before
- * the first reply fold into `systemPrompt`. Core sets message timestamps: an
- * input's send time, or the step's time for a fragment message.
- */
 export async function assemblePrompt(
   layout: PromptLayout,
   ctx: PromptBuildContext,
   { signal }: { signal: AbortSignal },
 ): Promise<{
-  /** The layout's system prompt, before the fold. */
   baseSystemPrompt: string;
   systemPrompt: string;
   messages: Message[];
@@ -83,7 +61,6 @@ export async function assemblePrompt(
     source,
     ...(await runLoader(source, values, signal)),
   }));
-  // The step stopped, so the loads that it stopped do not count as failures.
   signal.throwIfAborted();
   for (const { source, diagnostics, error } of runs) {
     if (source.optional) {
@@ -99,7 +76,6 @@ export async function assemblePrompt(
     }
   }
 
-  // One time for the step, so every fragment message of a prompt shares it.
   const stepTime = Date.now();
   const fragments: FragmentDiagnostics[] = [];
   const newMessages: PromptMessage[] = [];
@@ -166,7 +142,6 @@ export async function assemblePrompt(
   };
 }
 
-/** Runs a fragment's own code, and names the fragment when it throws. */
 function inFragment<T>(name: string, run: () => T): T {
   try {
     return run();
@@ -175,14 +150,12 @@ function inFragment<T>(name: string, run: () => T): T {
   }
 }
 
-/** The host events that a prompt's fragments store with their messages. */
 export function promptHostEvents(prompt: PromptMessage[]): HostEvent[] {
   return prompt.flatMap((entry) =>
     entry.source === "fragment" ? entry.events : [],
   );
 }
 
-// A fragment gives a message, several messages, or one message with events.
 function fragmentEntries(
   output: FragmentMessage | FragmentMessage[] | FragmentWithEvents,
 ): FragmentWithEvents[] {
@@ -202,7 +175,6 @@ function isSkip<TOutput>(output: TOutput | Skip): output is Skip {
   );
 }
 
-/** Loads one loader's value for a prompt, and times the load. */
 async function runLoader(
   source: Loader<unknown>,
   values: LoadedValues,
@@ -214,24 +186,17 @@ async function runLoader(
   return { diagnostics: { label: source.label, ms, status }, error };
 }
 
-/**
- * Runs one load, and aborts its signal and stops waiting after its timeout
- * or when the step's `signal` aborts.
- */
 async function loadWithTimeout(
   source: Loader<unknown>,
   values: LoadedValues,
   signal: AbortSignal,
 ): Promise<{ status: LoaderDiagnostics["status"]; error?: unknown }> {
-  // A load that waited for a fan-out slot does not start after the step
-  // stopped. assemblePrompt throws the abort reason and reads no status.
   if (signal.aborted) {
     return { status: "timed_out" };
   }
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopStep = () => {};
-  // A stopped step reads no status: assemblePrompt throws the abort reason.
   const stopped = new Promise<"timed_out">((resolve) => {
     timer = setTimeout(() => {
       resolve("timed_out");
@@ -249,7 +214,6 @@ async function loadWithTimeout(
       .then((): "ok" => "ok");
     return { status: await Promise.race([loaded, stopped]) };
   } catch (error) {
-    // A load that stops when its signal aborts rejects after the timeout.
     return controller.signal.aborted
       ? { status: "timed_out" }
       : { status: "failed", error };

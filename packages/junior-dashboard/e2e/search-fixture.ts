@@ -8,21 +8,14 @@ import type {
 import { mockSearchReport } from "../src/mock-reporting/search";
 import { mockServerSearchRows } from "./mock-reports";
 
-/** The rows that a test's mocked lists hold, read at each search. */
 type SearchRows = {
   automations?: () => readonly AutomationListItem[];
   inboxItems?: () => readonly (SearchInboxItem & { body: string })[];
   memories?: () => readonly SearchMemory[];
 };
 
-// One route for each page, so the mocked Inbox and Automations of one test
-// answer the same search.
 const pageRows = new WeakMap<Page, SearchRows>();
 
-/**
- * Answer `/api/search` from a test's mocked rows, as the server matches
- * them. Sources that no test mocks search the mock server's rows.
- */
 export async function mockSearchRows(
   page: Page,
   rows: SearchRows,
@@ -41,7 +34,6 @@ export async function mockSearchRows(
         automations: mocked.automations?.() ?? served.automations,
         inboxItems: mocked.inboxItems?.() ?? served.inboxItems,
         memories: mocked.memories?.() ?? served.memories,
-        // No spec mocks To-dos, so the mock server's To-dos answer.
         todos: served.todos,
       },
       new URL(route.request().url()).searchParams,

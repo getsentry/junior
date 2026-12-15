@@ -13,30 +13,18 @@ import {
 } from "./storage";
 
 const MINUTE_MS = 60 * 1000;
-/** Time that a browser has to write the bytes after it asks to upload. */
 const UPLOAD_TARGET_TTL_MS = 15 * MINUTE_MS;
-/** Time that a written upload can still join a Message. */
 const UPLOAD_SEND_WINDOW_MS = 60 * MINUTE_MS;
-/**
- * Age at which cleanup deletes an upload that no Message used. It is much
- * longer than the send window, so cleanup cannot race a send.
- */
 const UPLOAD_RETENTION_MS = 24 * 60 * MINUTE_MS;
 const UPLOAD_GC_BATCH_LIMIT = 200;
-/** Leading bytes that image type detection reads. */
 const SIGNATURE_BYTES = 16;
 
-/** Who may send one upload, and with which Message. */
 export interface AttachmentUploadScope {
   conversationId: string;
   idempotencyKey: string;
   userId: string;
 }
 
-/**
- * Upload that a Message can record as a Conversation attachment. An earlier
- * attempt of the same Message may have recorded it already.
- */
 export type VerifiedAttachmentUpload =
   | { attachment: MessageAttachment; recorded: true }
   | {
@@ -46,7 +34,6 @@ export type VerifiedAttachmentUpload =
       storageKey: string;
     };
 
-/** A Message refers to an upload that it cannot use. */
 export class AttachmentUploadError extends Error {
   constructor(message: string) {
     super(message);
@@ -54,12 +41,6 @@ export class AttachmentUploadError extends Error {
   }
 }
 
-/**
- * Reserve one object key for a browser upload.
- *
- * Returns no target when the provider cannot sign browser writes. The caller
- * then takes the bytes with `writeAttachmentUpload`.
- */
 export async function createAttachmentUpload(args: {
   db: JuniorSqlDatabase;
   file: InputFile;
@@ -69,8 +50,6 @@ export async function createAttachmentUpload(args: {
 }): Promise<{ id: string; target?: AttachmentUploadTarget }> {
   const nowMs = args.nowMs ?? Date.now();
   const id = randomUUID();
-  // The filename stays out of the key. Keys then need no escaping, and the
-  // attachment read route sets the download name.
   const storageKey = `conversations/${args.scope.conversationId}/uploads/${id}`;
   await args.db
     .db()
@@ -120,7 +99,6 @@ async function readUploadRows(args: {
     );
 }
 
-/** Write upload bytes through the API, for providers without browser writes. */
 export async function writeAttachmentUpload(args: {
   body: Buffer;
   db: JuniorSqlDatabase;
@@ -146,7 +124,6 @@ export async function writeAttachmentUpload(args: {
       ),
     );
   if (!row) throw new AttachmentUploadError("Upload not found.");
-  // A sent file is a Conversation attachment. Its bytes do not change.
   if (
     await readLiveAttachment({
       attachmentId: row.id,
@@ -167,7 +144,6 @@ export async function writeAttachmentUpload(args: {
   });
 }
 
-/** Read a whole object once for its size, digest, and leading bytes. */
 async function inspectObject(
   body: ReadableStream<Uint8Array>,
   maxBytes: number,
@@ -196,11 +172,6 @@ async function inspectObject(
   return { bytes, head: Buffer.concat(head), sha256: hash.digest("hex") };
 }
 
-/**
- * Pick the type to store from the file signature, not only the browser's
- * guess from the file name. Models reject an image whose bytes do not match
- * its type, so a file that only claims to be an image is stored as bytes.
- */
 function storedContentType(declared: string, head: Buffer): string {
   const detected = detectImageMediaType(head);
   if (detected) return detected;
@@ -209,13 +180,6 @@ function storedContentType(declared: string, head: Buffer): string {
     : declared;
 }
 
-/**
- * Check the uploads of one Message before the Message is accepted.
- *
- * Each upload must belong to the scope and be written in full at its
- * declared size. Throws `AttachmentUploadError` for any upload that the
- * Message cannot use.
- */
 export async function verifyAttachmentUploads(args: {
   db: JuniorSqlDatabase;
   nowMs?: number;
@@ -282,7 +246,6 @@ export async function verifyAttachmentUploads(args: {
   );
 }
 
-/** Record checked uploads as attachments of their Conversation. */
 export async function recordAttachmentUploads(args: {
   conversationId: string;
   db: JuniorSqlDatabase;
@@ -308,13 +271,6 @@ export async function recordAttachmentUploads(args: {
   return args.uploads.map((upload) => upload.attachment);
 }
 
-/**
- * Delete old upload rows in one bounded batch.
- *
- * An upload that a Message recorded keeps its object: the attachment row owns
- * it now. Other objects are deleted first, so a failed delete stays
- * retryable.
- */
 export async function collectAttachmentUploadGarbage(args: {
   db: JuniorSqlDatabase;
   nowMs: number;

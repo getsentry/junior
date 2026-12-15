@@ -10,27 +10,15 @@ import {
   DOCKER_SANDBOX_LABEL,
   dockerSandboxExtraCaFile,
 } from "@/chat/sandbox/docker/settings";
-import { packTar } from "@/chat/sandbox/docker/tar";
+import { packTar } from "@/chat/sandbox/tar";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { sleep } from "@/chat/sleep";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
-// Module overview: the lifecycle of one sandbox container.
-//
-// Each sandbox is a named, privileged container on its own Docker network. Its
-// own network is required: on a shared bridge, a privileged sandbox can take
-// another sandbox's IP and MAC address, and the egress proxy would then give
-// it the other sandbox's credentials. Each network gets a subnet from
-// `SUBNET_PREFIX`, so it never overlaps the default address pools that the
-// sandbox's inner Docker daemon uses.
-
 const SUBNET_PREFIX = "10.213";
-/** `update-ca-certificates` reads only files that end in `.crt`. */
 const CA_ANCHOR = "/usr/local/share/ca-certificates/junior-docker-sandbox.crt";
-/** Ubuntu's combined CA bundle, rebuilt by `update-ca-certificates`. */
 const SYSTEM_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
-/** Runtimes that ignore the system trust store but read these env vars. */
 const CA_BUNDLE_ENV = [
   "NODE_EXTRA_CA_CERTS",
   "REQUESTS_CA_BUNDLE",
@@ -41,14 +29,6 @@ const CA_BUNDLE_ENV = [
 const READY_TIMEOUT_MS = 30_000;
 const READY_POLL_MS = 100;
 
-/**
- * PID 1 script of every sandbox container. `docker-init` runs it.
- *
- * It clears state that a snapshot or restart leaves behind, then stops the
- * container when its deadline passes. `keepRunningUntil` moves the deadline.
- * The ready file holds the start time of PID 1, so a check never sees the
- * ready file of an earlier start.
- */
 const INIT_SCRIPT = `set -u
 rm -f /var/run/docker.pid /run/junior/ready
 mkdir -p /run/junior
@@ -62,13 +42,10 @@ while :; do
 done
 `;
 
-/** A started sandbox container. */
 export interface SandboxContainer {
   id: string;
   name: string;
-  /** Container IP on its own network. The egress proxy uses it as identity. */
   ip: string;
-  /** Host side of the container's network. The egress proxy listens here. */
   gateway: string;
   startedAtMs: number;
 }
@@ -82,12 +59,10 @@ interface ContainerInspect {
   };
 }
 
-/** Input for one new sandbox container. */
 export interface CreateContainerInput {
   name: string;
   image: string;
   timeoutMs: number;
-  /** Keep the container and its files after it stops. */
   persistent: boolean;
   vcpus?: number | undefined;
   signal?: AbortSignal | undefined;
@@ -97,12 +72,10 @@ function isStatus(error: unknown, status: number): boolean {
   return error instanceof DockerApiError && error.statusCode === status;
 }
 
-/** Return the name of a sandbox's egress relay container. See `relay.ts`. */
 export function egressRelayName(name: string): string {
   return `${name}-egress`;
 }
 
-/** Return a sandbox name for a sandbox that the caller did not name. */
 export function newSandboxName(): string {
   return `junior-${randomUUID()}`;
 }
@@ -120,7 +93,6 @@ async function listSandboxResources<T>(
   });
 }
 
-/** Remove sandbox networks whose container no longer exists. */
 async function pruneNetworks(app: Pick<AppContext, "config">): Promise<void> {
   const containers = await listSandboxResources<{
     Labels: Record<string, string>;
@@ -137,7 +109,6 @@ async function pruneNetworks(app: Pick<AppContext, "config">): Promise<void> {
       (network) => !used.has(network.Labels[DOCKER_SANDBOX_LABEL]),
     ),
     async (network) => {
-      // An egress relay is not a sandbox, but it holds the network.
       await forceRemove(app, egressRelayName(network.Name));
       await removeNetwork(app, network.Name);
     },
@@ -177,7 +148,6 @@ async function createNetwork(
       });
       return;
     } catch (error) {
-      // Another process took this subnet first. Try the next one.
       if (error instanceof DockerApiError && /overlap/i.test(error.message)) {
         continue;
       }
@@ -264,14 +234,11 @@ async function caCertificates(
   return `${egressCaPem.trim()}\n${extra.trim()}\n`;
 }
 
-/** Put the egress CA into the sandbox's system trust store. */
 async function trustEgressCa(
   app: Pick<AppContext, "config">,
   id: string,
   egressCaPem: string,
 ) {
-  // Copy the file with the archive API. A command argument has a size limit,
-  // and a full CA bundle in `JUNIOR_DOCKER_SANDBOX_EXTRA_CA_CERTS` passes it.
   await dockerRequest(app, {
     method: "PUT",
     path: `/containers/${id}/archive`,
@@ -316,17 +283,10 @@ async function start(
       signal,
     });
   } catch (error) {
-    // 304 means that the container already runs.
     if (!isStatus(error, 304)) throw error;
   }
 }
 
-/**
- * Create and start one sandbox container, then wait until it is ready.
- *
- * A container that is not persistent removes itself when it stops, like a
- * Vercel Sandbox that is not persistent.
- */
 export async function createContainer(
   app: Pick<AppContext, "config">,
   input: CreateContainerInput,
@@ -353,8 +313,6 @@ export async function createContainer(
           Privileged: true,
           AutoRemove: !input.persistent,
           NetworkMode: input.name,
-          // The inner Docker daemon needs its own volume. On the container's
-          // overlay root it falls back to the slow `vfs` storage driver.
           Mounts: [{ Type: "volume", Target: "/var/lib/docker" }],
           ...(input.vcpus ? { NanoCpus: input.vcpus * 1e9 } : undefined),
         },
@@ -377,10 +335,6 @@ export async function createContainer(
   }
 }
 
-/**
- * Return a running sandbox container. Start it again when it stopped.
- * A missing container throws a 404 `DockerApiError`.
- */
 export async function getContainer(
   app: Pick<AppContext, "config">,
   name: string,
@@ -408,15 +362,10 @@ async function forceRemove(
       query: { force: true, v: true },
     });
   } catch (error) {
-    // 409 means that Docker already removes an auto-remove container.
     if (!isStatus(error, 404) && !isStatus(error, 409)) throw error;
   }
 }
 
-/**
- * Remove a sandbox container, its inner Docker volume, its egress relay, and
- * its network.
- */
 export async function removeContainer(
   app: Pick<AppContext, "config">,
   name: string,
@@ -426,10 +375,6 @@ export async function removeContainer(
   await removeNetwork(app, name);
 }
 
-/**
- * Stop a sandbox container and remove its egress relay. A container that is
- * not persistent goes away. The next policy update starts a new relay.
- */
 export async function stopContainer(
   app: Pick<AppContext, "config">,
   container: Pick<SandboxContainer, "id" | "name">,
@@ -446,7 +391,6 @@ export async function stopContainer(
   await forceRemove(app, egressRelayName(container.name));
 }
 
-/** Move the container's stop deadline to at least `untilMs`. */
 export async function keepDeadlineAtLeast(
   app: Pick<AppContext, "config">,
   id: string,
@@ -466,10 +410,6 @@ export async function keepDeadlineAtLeast(
   }
 }
 
-/**
- * Move a running container's stop deadline to at least `untilMs`, without
- * starting a stopped one. Returns false when it is stopped or missing.
- */
 export async function keepContainerRunningUntil(
   app: Pick<AppContext, "config">,
   name: string,
@@ -487,5 +427,4 @@ export async function keepContainerRunningUntil(
   return true;
 }
 
-/** The uid and gid of the sandbox user, for files that Junior writes. */
 export const SANDBOX_FILE_OWNER = { uid: 1000, gid: 1000, user: SANDBOX_USER };

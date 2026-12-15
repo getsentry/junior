@@ -176,11 +176,11 @@ ORDER BY conversation_id
     try {
       await applyCoreMigrations(fixture, 0, ownershipMigrationIndex);
 
-      const conversationId = "internal:legacy-mcp-connection";
-      const conversation = buildJuniorSqlThread({ conversationId });
-      await insertLegacyThread(fixture, conversation);
+      const threadId = "internal:legacy-mcp-connection";
+      const thread = buildJuniorSqlThread({ conversationId: threadId });
+      await insertLegacyThread(fixture, thread);
       await insertLegacyThreadEvent(fixture, {
-        conversationId,
+        conversationId: threadId,
         createdAt: new Date(1_000),
         historyVersion: 0,
         payload: { provider: "github" },
@@ -191,13 +191,12 @@ ORDER BY conversation_id
       for (const statement of ownershipMigration.sql) {
         await fixture.sql.execute(statement);
       }
-      // Bring the fixture to the current schema before using typed Drizzle APIs.
       await applyCoreMigrations(fixture, ownershipMigrationIndex + 1);
 
       const history = await createSqlThreadEventStore(
         fixture.sql,
         testApp().state,
-      ).loadCurrentHistory(conversationId);
+      ).loadCurrentHistory(threadId);
       expect(history.map(({ data }) => data)).toEqual([
         {
           type: "mcp_provider_connected_unowned",
@@ -227,10 +226,9 @@ ORDER BY conversation_id
     try {
       await applyCoreMigrations(fixture, 0, nativeHistoryMigrationIndex);
 
-      const conversationId = "internal:native-history-migration";
-      // Keep the partial pre-source_json fixture valid against earlier migrations.
-      const conversation = buildJuniorSqlThread({ conversationId });
-      await insertLegacyThread(fixture, conversation);
+      const threadId = "internal:native-history-migration";
+      const thread = buildJuniorSqlThread({ conversationId: threadId });
+      await insertLegacyThread(fixture, thread);
       for (const event of [
         {
           seq: 0,
@@ -303,7 +301,7 @@ ORDER BY conversation_id
         },
       ] as const) {
         await insertLegacyThreadEvent(fixture, {
-          conversationId,
+          conversationId: threadId,
           ...event,
         });
       }
@@ -311,12 +309,10 @@ ORDER BY conversation_id
       for (const statement of nativeHistoryMigration.sql) {
         await fixture.sql.execute(statement);
       }
-      // The transformation is safe if an operator reruns its SQL manually.
       for (const statement of nativeHistoryMigration.sql) {
         await fixture.sql.execute(statement);
       }
 
-      // Bring the fixture to the current schema before using typed Drizzle APIs.
       await applyCoreMigrations(fixture, nativeHistoryMigrationIndex + 1);
 
       const rows = await fixture.sql
@@ -380,7 +376,7 @@ ORDER BY conversation_id
       ]);
 
       await insertLegacyThreadEvent(fixture, {
-        conversationId,
+        conversationId: threadId,
         createdAt: new Date(1_004),
         historyVersion: 1,
         payload: { message: { role: "system" } },
@@ -415,7 +411,7 @@ ORDER BY conversation_id
         .db()
         .insert(juniorThreadEvents)
         .values({
-          conversationId,
+          conversationId: threadId,
           seq: 4,
           historyVersion: 1,
           schemaVersion: 1,
@@ -493,8 +489,6 @@ ORDER BY c.table_name ASC, c.ordinal_position ASC
       );
 
       for (const columns of actual.values()) columns.sort();
-      // The schema drops these, and 0173 keeps them for one release.
-      // Remove this when the follow-up migration drops them.
       actual.delete("junior_conversation_briefs");
       actual.set(
         "junior_conversation_embeddings",
@@ -737,7 +731,7 @@ VALUES ('host-migration', 9999999999999)
       });
       expect(migrationLock).not.toHaveBeenCalled();
 
-      const conversation = buildJuniorSqlThread({
+      const thread = buildJuniorSqlThread({
         conversationId: "slack:C123:1718123456.000000",
       });
 
@@ -757,16 +751,16 @@ INSERT INTO junior_conversations (
 ) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10)
 `,
         [
-          conversation.conversationId,
-          conversation.source,
-          JSON.stringify(conversation.destination),
-          JSON.stringify(conversation.actor),
-          conversation.channelName,
-          conversation.title,
-          conversation.createdAt.toISOString(),
-          conversation.lastActivityAt.toISOString(),
-          conversation.updatedAt.toISOString(),
-          conversation.executionStatus,
+          thread.conversationId,
+          thread.source,
+          JSON.stringify(thread.destination),
+          JSON.stringify(thread.actor),
+          thread.channelName,
+          thread.title,
+          thread.createdAt.toISOString(),
+          thread.lastActivityAt.toISOString(),
+          thread.updatedAt.toISOString(),
+          thread.executionStatus,
         ],
       );
 
@@ -837,8 +831,6 @@ CREATE TABLE junior_conversations (
   );
 
   it("mirrors completed scheduler turns into SQL conversation record", async () => {
-    // Turn summaries resolve the Turn Actor's Identity in the runtime
-    // database, so the store must use it too.
     const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
@@ -902,7 +894,6 @@ CREATE TABLE junior_conversations (
         },
         lastActivityAtMs: Date.now(),
         metrics: null,
-        // A human Turn on a system root does not replace the root Identity.
         actor: { email: "person@example.com", fullName: "Person" },
         source: "scheduler",
         updatedAtMs: Date.now(),
@@ -929,11 +920,11 @@ CREATE TABLE junior_conversations (
         surface: "scheduler",
       });
 
-      const conversation = await store.get({
+      const thread = await store.get({
         conversationId: "agent-dispatch:dispatch_scheduler_run",
       });
-      expect(conversation).not.toHaveProperty("actor");
-      expect(conversation).toMatchObject({
+      expect(thread).not.toHaveProperty("actor");
+      expect(thread).toMatchObject({
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         destination: {
           platform: "slack",
@@ -968,7 +959,6 @@ WHERE conversation_id = 'agent-dispatch:dispatch_scheduler_run'
           totalTokens: 205,
         },
       });
-      // Each Turn's metric rows record that Turn's Actor, not the root's.
       const turnActors = await fixture.sql.query<{
         runId: string;
         subject: string | null;

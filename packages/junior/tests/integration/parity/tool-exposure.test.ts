@@ -1,6 +1,3 @@
-// Where a tool can be called, on each engine: a catalog tool called
-// directly is refused with a pointer to executeTool, and a run lists only
-// the run-built tools its capabilities allow.
 import { describe, expect, it } from "vitest";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -21,8 +18,6 @@ function firstResult(prompt: AgentPrompt) {
   );
 }
 
-/** The results of a Slack Turn that calls a catalog tool directly, then a
- * direct tool twice. */
 async function toolTurn(engine: (typeof ENGINES)[number]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(
@@ -36,8 +31,6 @@ async function toolTurn(engine: (typeof ENGINES)[number]) {
   return fixture.model.agentPrompts().slice(1).map(firstResult);
 }
 
-// The tools that a run builds from its capabilities, such as image input or
-// a channel that takes files.
 const RUN_BUILT = [
   "viewImage",
   "imageGenerate",

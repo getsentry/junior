@@ -4,7 +4,6 @@ import { ChatLayout } from "../../threads/ChatLayout";
 import { ListPane, usePaneOpen } from "../../components/layout/PaneNav";
 import { TranscriptLoading } from "../../threads/TranscriptLoading";
 
-/** Keep the conversation workspace geometry stable while its first data loads. */
 export function ThreadWorkspaceLoading(props: { detail: boolean }) {
   const sidebarOpen = usePaneOpen();
   return (
@@ -27,8 +26,6 @@ export function ThreadWorkspaceLoading(props: { detail: boolean }) {
   );
 }
 
-// Mirror the live pane so the first paint does not jump. The pane's
-// destinations do not wait for data, so they show at once.
 function ThreadSidebarLoading() {
   return (
     <ListPane className="max-md:hidden">
@@ -47,7 +44,6 @@ function ThreadSidebarLoading() {
   );
 }
 
-// The Inbox list: card rows in the main area.
 function ThreadHomeLoading() {
   return (
     <div
@@ -67,7 +63,6 @@ function ThreadHomeLoading() {
   );
 }
 
-/** A Conversation page while its transcript loads. */
 export function ThreadDetailLoading() {
   return (
     <section

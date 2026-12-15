@@ -41,21 +41,12 @@ interface ThreadWorkOptions {
   queue: ThreadWorkQueue;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  /** Keeps background work started by turns, such as titles, alive. */
   waitUntil?: (task: Promise<unknown>) => void;
-  /**
-   * Optional wrapper around the composed Slack runtime.
-   * Eval harnesses use this so worker Delivery lands on TestThreads.
-   */
   wrapRuntime?: (runtime: SlackRuntime) => SlackRuntime;
 }
 
 export type ThreadWorkCallbackOptions = VercelThreadWorkCallbackOptions;
 
-/**
- * Build conversation work once for production and integration tests.
- * The app chooses the queue, state, Slack, and agent values here.
- */
 export function createThreadWork(
   options: ThreadWorkOptions,
 ): ThreadWorkCallbackOptions & {
@@ -79,9 +70,9 @@ export function createThreadWork(
   const runtime = options.wrapRuntime?.(baseRuntime) ?? baseRuntime;
   const slackWorker = createSlackThreadWorker(options.app, {
     getSlackAdapter: options.getSlackAdapter,
-    runNextPausedTurn: async (conversationId, runOptions) =>
+    runNextPausedTurn: async (threadId, runOptions) =>
       await runNextPausedTurn(
-        conversationId,
+        threadId,
         {
           agentRunner: options.agentRunner,
           app: options.app,
@@ -110,7 +101,7 @@ export function createThreadWork(
     },
     runTurn: runtime.runDispatchTurn,
   });
-  const conversationTurnWorker = createThreadTurnWorker(
+  const threadTurnWorker = createThreadTurnWorker(
     options.app,
     options.agentRunner,
     createSlackSystemTurnDelivery(options.app, {
@@ -122,8 +113,6 @@ export function createThreadWork(
   const runWithStopCascade = async (
     context: ThreadWorkerContext,
   ): Promise<ThreadWorkerResult> => {
-    // A run can see its stop late. Then it stops the child agents that it
-    // spawned or gave new work to after the stop.
     const readStopSignal = context.stopSignal;
     let stopSignal: AbortSignal | undefined;
     const stopLateChildAgents = async () => {
@@ -148,16 +137,11 @@ export function createThreadWork(
         {
           destinations: { slack: slackWorker },
           runDispatch: dispatchWorker,
-          runTurn: conversationTurnWorker,
+          runTurn: threadTurnWorker,
           state: options.app.state,
         },
       );
     } catch (error) {
-      // After a seen stop, the run throws only when saving the cancelled Turn
-      // fails. With retries left, `recordThreadRetry` keeps the `runId`,
-      // so the retried run sees the stop and cascades. On the final attempt,
-      // only this cascade stops the late child agents. The run's own error
-      // wins over a failed cascade.
       await stopLateChildAgents().catch((cascadeError: unknown) => {
         logException(cascadeError, "conversation.stop.cascade.failed");
       });
@@ -169,29 +153,26 @@ export function createThreadWork(
   const run = async (
     context: ThreadWorkerContext,
   ): Promise<ThreadWorkerResult> => {
-    // New work ends a stop or a limit hold, on a root or a child.
     await resumeForPersonInput(
       options.app,
       context.conversationId,
       context.attempt.messages,
     );
-    const conversation = await options.conversationStore.get({
+    const thread = await options.conversationStore.get({
       conversationId: context.conversationId,
     });
-    const topLevel = !conversation || isTopLevel(conversation);
-    // Bind the tree root once, so spans of child agents count by root.
+    const topLevel = !thread || isTopLevel(thread);
     return await withLogContext(
       {
         rootConversationId:
-          conversation?.rootConversationId ??
+          thread?.rootConversationId ??
           (topLevel ? context.conversationId : undefined),
       },
       () => runWithStopCascade(context),
     );
   };
   return {
-    beforeWorkStops: (conversationId) =>
-      failStoppedDispatch(options.app, conversationId),
+    beforeWorkStops: (threadId) => failStoppedDispatch(options.app, threadId),
     conversationStore: options.conversationStore,
     getSlackAdapter: options.getSlackAdapter,
     queue: options.queue,

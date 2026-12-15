@@ -22,13 +22,8 @@ import {
 } from "@/chat/task-execution/slack-work";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 
-/** Acknowledge a Slack stop. */
 export const SLACK_STOP_ACK = "Stopped.";
 
-/**
- * Claim Slack's native stop button press. Slack sends a retry with the same
- * `event_ts`, so the claim dedupes it, and the press time is the stop time.
- */
 export function slackStopButtonRequest(args: {
   channelId: string;
   conversationId: string;
@@ -51,23 +46,10 @@ export function slackStopButtonRequest(args: {
   };
 }
 
-/**
- * Stop a Slack thread's Conversation for the `stop` keyword or Slack's native
- * agent stop button. The thread stays subscribed, and the next person input
- * that reaches the worker ends the stop. A keyword stop message is saved as
- * a skipped Message and never enters the mailbox. Slack does not leave the
- * `processing` status by itself, so clear the status even when no work runs.
- *
- * Slack sends one mention as both `message` and `app_mention`, and it retries
- * events. The stop claims its `inboundMessageId` in the mailbox, the same
- * duplicate guard that ordinary messages get, so a second delivery stops
- * nothing and posts no ack. The keyword uses its message id and the button
- * its `event_ts`. This replaces the old stop watermark's duplicate guard.
- * https://docs.slack.dev/reference/events/agent_session_stopped
- */
 export async function handleSlackStop(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -86,12 +68,9 @@ export async function handleSlackStop(
     conversationId: string;
     conversationStore?: ThreadStore | undefined;
     queue: ThreadWorkQueue;
-    /** The message or button press that asked for the stop. */
     request?: StopRequest | undefined;
-    /** The Slack thread whose status the stop clears. */
     slackThread?: { channelId: string; threadTs: string } | undefined;
     state: StateAdapter;
-    /** The `stop` keyword message. Omit it for the native stop button. */
     stopMessage?: { message: Message; stopReason: string };
   },
 ): Promise<void> {
@@ -114,8 +93,6 @@ export async function handleSlackStop(
     });
     duplicate = stopped.status === "duplicate";
   } finally {
-    // The person asked to stop, so Slack stops showing the status either way.
-    // A duplicate leaves the status of newer work alone.
     if (!duplicate) {
       await createSlackWebApiStatusSender(app, {
         channelId: args.slackThread?.channelId,
@@ -135,7 +112,6 @@ export async function handleSlackStop(
   }
 
   if (!args.stopMessage && stopped.status !== "requested") {
-    // A button press with no work to stop needs no reply.
     return;
   }
 

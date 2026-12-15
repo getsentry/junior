@@ -12,7 +12,6 @@ import {
   postSlackMessage,
 } from "@/chat/slack/outbound";
 
-/** Identify the Automation that a run blocked. */
 export interface BlockedAutomationRef {
   automationId: string;
   kind: "event" | "scheduled";
@@ -34,16 +33,9 @@ function buildBlockedNoticeText(
   ].join("\n");
 }
 
-/**
- * Tell an Automation's creator in a direct message that a run blocked it,
- * and why. Call this once, after the Automation itself is stored as blocked,
- * so the dashboard matches the notice. The notice is best-effort: the reason
- * also shows on the dashboard and in the Automation tools.
- */
 export async function notifyAutomationBlocked(
   app: Pick<AppContext, "config" | "sql">,
   ref: BlockedAutomationRef & {
-    /** The blocked dispatch. A run that blocked before dispatch has none. */
     dispatchId?: string;
     reason: string;
   },

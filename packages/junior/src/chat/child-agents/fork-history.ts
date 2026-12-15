@@ -15,12 +15,9 @@ import {
 import { agentHistoryFromRow } from "@/core/history/rows";
 import { juniorThreadEvents } from "@/db/schema";
 
-/** Instructions that a fork child reads with its first task. */
 export const FORK_INSTRUCTIONS =
   "You are a fork of your parent agent. The messages before your first parent task are copied from the parent's conversation so you have its context. They are not your job: your job is the parent task below. Sandbox files, approvals, and credentials of the parent were not copied, and your sandbox is separate. Verify files in your own sandbox before you use them.";
 
-// What a fork child reads as the result of each tool call in the parent's
-// message that started it, its own startAgent call too.
 const PARENT_CALL_RESULT =
   "Your parent made this call, and its result goes to your parent.";
 
@@ -43,27 +40,21 @@ function toolCalls(row: EventRow): { id: string; name: string }[] {
     : [];
 }
 
-/**
- * The fork point of a spawn: the parent's history through the assistant
- * message with the call, as the calling model request read it. Core stores
- * that message before its tool batch runs. Main stores a step only after
- * it, so on main the fork ends at the parent's last row.
- */
 async function forkHistoryBase(
   app: Pick<AppContext, "sql">,
-  parentConversationId: string,
+  parentThreadId: string,
   parentToolCallId: string,
 ): Promise<HistoryBase> {
   const e = juniorThreadEvents;
   const db = app.sql.db();
   const inCurrentVersion = and(
-    eq(e.conversationId, parentConversationId),
+    eq(e.conversationId, parentThreadId),
     eq(
       e.historyVersion,
       db
         .select({ historyVersion: max(e.historyVersion) })
         .from(e)
-        .where(eq(e.conversationId, parentConversationId)),
+        .where(eq(e.conversationId, parentThreadId)),
     ),
   );
   const [lastCall] = await db
@@ -75,7 +66,7 @@ async function forkHistoryBase(
   const calls = lastCall ? toolCalls(lastCall) : [];
   if (lastCall && calls.map((call) => call.id).includes(parentToolCallId)) {
     return {
-      sourceConversationId: parentConversationId,
+      sourceConversationId: parentThreadId,
       historyVersion: lastCall.historyVersion,
       throughSeq: lastCall.seq,
       toolResults: calls.map((call) => ({
@@ -92,21 +83,15 @@ async function forkHistoryBase(
     .orderBy(desc(e.seq))
     .limit(1);
   if (!end) {
-    throw new Error(`Parent ${parentConversationId} has no history to fork`);
+    throw new Error(`Parent ${parentThreadId} has no history to fork`);
   }
   return {
-    sourceConversationId: parentConversationId,
+    sourceConversationId: parentThreadId,
     historyVersion: end.historyVersion,
     throughSeq: end.seq,
   };
 }
 
-/**
- * Store the History base of a new fork child, from the parent's history at
- * the spawn call. Call it in the spawn's transaction, while the parent's Turn
- * runs the call: no compaction can change the parent's history then, and the
- * child has no events yet.
- */
 export async function commitForkHistory(
   app: Pick<AppContext, "sql">,
   args: {
@@ -125,12 +110,6 @@ export async function commitForkHistory(
   );
 }
 
-// Fork children made before History bases copied the parent's history, with
-// the parent's timestamps, after the input of their first Turn. So it is older
-// than the child's first event, and the child's own history cannot be. The
-// parent Conversation already shows and counts the inherited history.
-
-/** True for agent history that an old fork child copied from its parent. */
 export function legacyIsInheritedForkHistory(
   event: ThreadEvent,
   firstEvent: ThreadEvent | undefined,
@@ -146,12 +125,6 @@ export function legacyIsInheritedForkHistory(
 
 const firstRow = alias(juniorThreadEvents, "first_event");
 
-/**
- * SQL filter for event rows that an old fork child did not copy from its
- * parent. Usage reports use it, so inherited model calls count only in the
- * parent. It reads only a lower seq, the Conversation's first event, so a
- * counted row never changes whether it counts.
- */
 export function legacyNotInheritedByForkChild(): SQL {
   return sql`not coalesce(${juniorThreadEvents.createdAt} < (
     select ${firstRow.createdAt}

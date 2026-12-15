@@ -3,7 +3,6 @@ import { TriangleAlert } from "lucide-react";
 import { cn } from "../styles";
 import { Alert, AlertTitle } from "./ui/alert";
 
-/** Keep form recovery text and actions visible without truncation. */
 export function FormNotice(props: {
   title: string;
   children?: ReactNode;
@@ -11,9 +10,6 @@ export function FormNotice(props: {
 }) {
   const error = props.tone === "error";
   return (
-    // Flex, not the Alert grid: the text column keeps its content width and
-    // its margin collapses with the first paragraph. The children hold links
-    // and buttons, so they skip AlertDescription and its link styles.
     <Alert
       role={error ? "alert" : "status"}
       className={cn(

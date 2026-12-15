@@ -32,7 +32,6 @@ function dashboard(context: AppContext, session: DashboardSession | null) {
   });
 }
 
-/** The settings stored for the User with this email, if any. */
 async function storedSettings(email: string) {
   const user = await findUserByEmail(appContext, email);
   return user ? await readUserSettings(appContext, user.id) : undefined;
@@ -61,8 +60,6 @@ describe("dashboard routes", () => {
   });
 
   it("protects sub-routes at root basePath from unauthenticated access", async () => {
-    // app.use("/", ...) only matches the exact root in Hono; detail routes
-    // must be covered by the dashboard wildcard middleware.
     const app = dashboard(appContext, null);
 
     for (const path of [
@@ -250,7 +247,6 @@ describe("dashboard routes", () => {
     expect(callbackURL).toBe(
       "https://junior.example.com/conversations/slack%3AC1%3A123?view=tools",
     );
-    // A failed callback restarts sign-in toward the same page, not `/`.
     expect(errorCallbackURL).toBe(canonicalLogin);
   });
 
@@ -550,7 +546,6 @@ describe("dashboard routes", () => {
       }),
     );
     expect(tooLong.status).toBe(400);
-    // The rejected update wrote nothing, and the earlier updates stay stored.
     expect(await findUserByEmail(appContext, "person@sentry.io")).toMatchObject(
       {
         displayName: "New Name",

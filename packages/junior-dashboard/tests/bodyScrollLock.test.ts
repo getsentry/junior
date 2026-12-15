@@ -101,13 +101,11 @@ describe("bodyScrollLock", () => {
     const lock = createBodyScrollLock();
     const { bodyStyle } = installDocumentMock();
 
-    // Workspace shell + open mobile nav both hold the lock.
     lock.acquire();
     lock.acquire();
     expect(bodyStyle.overflow).toBe("hidden");
     expect(bodyStyle.position).toBe("fixed");
 
-    // Leaving the workspace first must not unlock under the still-open nav.
     lock.release();
     expect(bodyStyle.overflow).toBe("hidden");
     expect(bodyStyle.position).toBe("fixed");
@@ -121,12 +119,9 @@ describe("bodyScrollLock", () => {
     const lock = createBodyScrollLock();
     const { bodyStyle } = installDocumentMock();
 
-    // Shell locks first (as on mobile workspace).
     lock.acquire();
-    // Nav sheet acquires while already locked — must not snapshot "hidden".
     lock.acquire();
 
-    // Navigate away: shell cleanup, then nav cleanup on pathname change.
     lock.release();
     lock.release();
 

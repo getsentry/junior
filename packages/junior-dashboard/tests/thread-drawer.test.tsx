@@ -29,8 +29,6 @@ import { renderInDocument, waitForElement } from "./render-in-document";
 
 const client = new QueryClient();
 
-// The dashboard API. An open drawer reads its Conversation again, and the
-// shell reads the viewer and config, which these drawers do not need.
 const server = setupServer(
   http.get("*/api/me", () => new HttpResponse(null, { status: 503 })),
   http.get("*/api/config", () => new HttpResponse(null, { status: 503 })),
@@ -43,7 +41,6 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-/** Answer a Conversation read with the status the test names. */
 function serveThread(threadId: string, status: 304 | 503): void {
   server.use(
     http.get(
@@ -53,9 +50,6 @@ function serveThread(threadId: string, status: 304 | 503): void {
   );
 }
 
-// happy-dom has no layout or stylesheet. Give the drawer the two facts that
-// its virtual transcript reads in a browser: which element scrolls, and how
-// tall the viewport is.
 beforeEach(() => {
   const style = document.createElement("style");
   style.textContent = ".overflow-auto { overflow-y: auto; }";
@@ -69,10 +63,6 @@ beforeEach(() => {
   };
 });
 
-/**
- * Open a drawer like the dashboard does, wait until no read is in flight,
- * and return the open drawer's markup.
- */
 async function openDrawer(
   queryClient: QueryClient,
   node: ReactNode,

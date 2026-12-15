@@ -51,19 +51,19 @@ describe("conversation list API summaries", () => {
         { statements: 14, serialRounds: 2 },
       );
       expect(response.status).toBe(200);
-      const conversations = new Map(
+      const threads = new Map(
         threadFeedSchema
           .parse(await response.json())
           .threads.map((item) => [item.threadId, item]),
       );
 
-      expect(conversations.get(summarizedId)).toMatchObject({
+      expect(threads.get(summarizedId)).toMatchObject({
         summary: "The rollout waits on approval.",
       });
-      expect(conversations.get(unsummarizedId)).toBeDefined();
-      expect(conversations.get(unsummarizedId)?.summary).toBeUndefined();
-      expect(conversations.get(privateId)).toBeDefined();
-      expect(conversations.get(privateId)?.summary).toBeUndefined();
+      expect(threads.get(unsummarizedId)).toBeDefined();
+      expect(threads.get(unsummarizedId)?.summary).toBeUndefined();
+      expect(threads.get(privateId)).toBeDefined();
+      expect(threads.get(privateId)?.summary).toBeUndefined();
     } finally {
       await fixture.close();
     }

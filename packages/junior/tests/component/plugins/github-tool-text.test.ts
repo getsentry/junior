@@ -80,7 +80,6 @@ describe("GitHub tool text", () => {
 
     expect(sent).toEqual([
       {
-        // Markdown code shows Slack syntax as written.
         body: "@Requester and Ada Lovelace: see #eng, [the docs](https://docs.sentry.io). here <!-- keep --> `<@U123>`",
       },
     ]);

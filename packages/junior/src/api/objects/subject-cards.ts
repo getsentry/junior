@@ -1,8 +1,3 @@
-/**
- * Live cards of the objects that Junior names by subject, such as the
- * subject of an Inbox item or the object of an Annotation. Junior reads
- * each object for one viewer and stores no card.
- */
 import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type {
@@ -19,36 +14,18 @@ import {
 } from "./link-types";
 import { readObjectLinkTypes, resolveObjectLinks } from "./resolve";
 
-/** One object to show: its subject, its stored link, and its owner. */
 export interface ObjectCardSource {
-  /**
-   * The plugin that owns the object and the type of the object. When set,
-   * only a link type of that plugin that opens that type reads the card.
-   * A card from another link type, such as the web page card of a link
-   * that the viewer cannot open, does not count.
-   */
   owner?: { objectType: ObjectType; plugin: string } | undefined;
   subject?: InboxItemSubject | undefined;
-  /** The stored link, for a subject that names no link of its own. */
   url?: string | null | undefined;
 }
 
-/**
- * The link of one object, and its card when the viewer can read it. A
- * source with an owner also gets the label that its link type makes from
- * the link, for a card that cannot read the object.
- */
 export interface ObjectCardView {
   label?: string;
   object?: OwnedObjectAnnotation;
   url: string;
 }
 
-/**
- * Return the label that a plugin makes from the link of its object, for a
- * card that cannot read the object: the label of the plugin's link type for
- * the link, else the host of the link. Undefined without a link.
- */
 export function ownerLinkLabel(
   app: Pick<AppContext, "config" | "plugins">,
   plugin: string,
@@ -64,13 +41,6 @@ export function ownerLinkLabel(
   );
 }
 
-/**
- * Read the link and live card of each source for one viewer, in source
- * order, in one call for the page. The link is the subject link, else the
- * stored one. A source with no link or link type gets nothing. A viewer who
- * cannot read the object, or a failed read, gets only the link. A
- * `cacheOnly` read makes no provider call.
- */
 export async function resolveObjectCards(
   app: ObjectLinkApp,
   viewer: User | undefined,

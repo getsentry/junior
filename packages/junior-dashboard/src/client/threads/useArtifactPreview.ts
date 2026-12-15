@@ -14,12 +14,6 @@ import {
   THREAD_PREVIEW_PARAM,
 } from "./threadRoutes";
 
-/**
- * The artifact open beside a Thread, the setter that opens or closes it, its
- * comments, and whether it is open to edit. The URL names both, so a reload
- * or a shared link opens it again. A preview that a reply posts opens itself
- * to edit, since Junior works on it right then.
- */
 export function useArtifactPreview(
   threadId: string,
   detail: ThreadSnapshot | undefined,
@@ -66,15 +60,8 @@ export function useArtifactPreview(
   return [preview, setPreview, comments, editing, setEditing] as const;
 }
 
-/**
- * Open a dev preview beside the transcript when a reply posts its card
- * while the reader watches. Cards that were there when the page opened, or
- * that an older page loads, stay closed. On a narrow screen the preview is
- * a sheet over the transcript, so only a click opens it there.
- */
 function useAutoOpenArtifactPreview(props: {
   threadId: string;
-  /** The latest events, which grow as the Conversation goes on. */
   detail: ThreadSnapshot | undefined;
   open(card: ArtifactPreviewCard, edit: boolean): void;
 }) {

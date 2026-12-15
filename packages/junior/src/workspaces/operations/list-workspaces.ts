@@ -5,7 +5,6 @@ import { baselineSnapshotReport, workspaceReport } from "../report";
 import { workspaceListSchema } from "../schema/workspace";
 import { listWorkspaces } from "../store";
 
-/** List the Workspace recipes and the baseline Sandbox snapshot. */
 export const listWorkspacesOperation = defineOperation({
   name: "listWorkspaces",
   description:

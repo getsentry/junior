@@ -1,7 +1,3 @@
-/**
- * Signed GitHub webhook deliveries for the next-action item tests, all for
- * pull request #946 of getsentry/junior.
- */
 import { createHmac } from "node:crypto";
 import type { GitHubState } from "./pull-request-action-harness";
 
@@ -70,10 +66,6 @@ export function reviewSubmitted(
   );
 }
 
-/**
- * A conversation comment, or a review comment reply, on the pull request.
- * GitHub keeps it, as a comment or as a review that holds the reply.
- */
 export function commented(
   github: GitHubState,
   eventName: "issue_comment" | "pull_request_review_comment",
@@ -88,7 +80,6 @@ export function commented(
   if (eventName === "issue_comment") {
     (github.comments ??= []).push(by);
   } else {
-    // GitHub keeps a reply as a comment-only review that holds only it.
     github.reviews.push({
       body: "",
       comments: [comment.id],
@@ -116,7 +107,6 @@ export function commented(
   );
 }
 
-/** GitHub asks one person for their review, and shows it on the timeline. */
 export function reviewRequested(
   github: GitHubState,
   login: string,
@@ -138,9 +128,7 @@ export function reviewRequested(
 export function pullRequestAction(
   action: string,
   merged = false,
-  /** The reviewer of a `review_requested` event. */
   requestedReviewer?: string,
-  /** The `changes` of an `edited` event. */
   changes?: Record<string, unknown>,
   sender: { login: string; type: string } = { login: "someone", type: "User" },
 ) {

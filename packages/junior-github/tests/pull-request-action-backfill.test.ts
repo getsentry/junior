@@ -27,8 +27,6 @@ describe("next action backfill", () => {
   it("backfills the next action of quiet pull requests once, one page at a time", async () => {
     const fixture = await createGitHubFixture();
     const requests: string[] = [];
-    // GitHub asked the requester before the derivation shipped, and no
-    // webhook came since.
     mockGitHub(
       {
         draft: false,
@@ -42,8 +40,6 @@ describe("next action backfill", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      // A full first page of pull requests that no person asked for. They
-      // need no GitHub read.
       for (let number = 1; number <= 50; number += 1) {
         fixture.codeIndex.seed({
           threadIds: [],
@@ -80,12 +76,9 @@ describe("next action backfill", () => {
         },
       ]);
 
-      // The last page is done, so a dismissed item stays closed.
       h.dismiss(subjectKey(SUBJECT));
       await h.heartbeat(now + 120_000);
       expect(backfills()).toEqual([]);
-      // The reconcile and the name repair read GitHub APIs that this test
-      // does not mock.
       expect(
         h.heartbeatLogs.filter(([, message]) =>
           message.includes("pull request action"),
@@ -111,8 +104,6 @@ describe("next action backfill", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      // A webhook checks the pull request while the backfill runs. It checks
-      // again for the backfill's request, but does not ask in limbo.
       const claim = await claimGitHubPullRequestReadySync(
         fixture.db(),
         "1001",
@@ -134,7 +125,6 @@ describe("next action backfill", () => {
         });
       }
 
-      // The next heartbeat runs the page again, and it asks.
       await h.heartbeat(now + 60_000);
       await h.runStartedTasks();
       expect(
@@ -162,8 +152,6 @@ describe("next action backfill", () => {
       requests,
     );
     try {
-      // The code index and the requester know the pull request, but Junior
-      // has no row for it, so no webhook can hold its check.
       const at = new Date("2026-07-01T12:00:00.000Z");
       fixture.codeIndex.seed({
         threadIds: ["slack:C123:1712345.0001"],

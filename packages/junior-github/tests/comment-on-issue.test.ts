@@ -10,7 +10,6 @@ import { createGitHubUpdateIssueCommentTool } from "../src/tools/update-issue-co
 
 const log = { error() {}, info() {}, warn() {} };
 
-// The person that Junior works for, with a linked GitHub account.
 const requester: PluginWorkOwner = {
   kind: "person",
   user: {
@@ -153,7 +152,6 @@ describe("updateIssueComment", () => {
     expect(update?.request.url).toBe(
       "https://api.github.com/repos/getsentry/junior/issues/comments/99",
     );
-    // The edit keeps the requester that the comment named, and adds this one.
     await expect(update?.request.clone().json()).resolves.toEqual({
       body: "- [x] Reproduced\n\n<!-- junior-request-attribution:start -->\nvia @First, @Requester.\n<!-- junior-request-attribution:end -->",
     });

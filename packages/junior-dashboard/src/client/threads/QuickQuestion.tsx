@@ -40,46 +40,35 @@ const QUOTE_PREVIEW_LINES = 5;
 
 type QuickQuestionMessage = { role: "user" | "assistant"; text: string };
 
-/** The selected text in one Junior reply. */
 type QuickQuestionSelection = {
   messageId: string;
   quote: string;
   range: Range;
 };
 
-/** A question that shows before the server accepts it. */
 type QuickQuestionSend = {
   failed?: boolean;
-  /** Retry reuses it, so the server saves the question once. */
   idempotencyKey: string;
   text: string;
 };
 
 type QuickQuestionThread = QuickQuestionSelection & {
   threadId: string;
-  /** Hidden fork that the first question starts. */
   forkId?: string;
   id: string;
-  /** Questions sent from this page, shown until the fork history has them. */
   asked: string[];
   askedAtMs?: number;
   sending?: QuickQuestionSend;
 };
 
-/** Show or clear the selection highlight. Browsers without the API skip it. */
 function setHighlight(range: Range | undefined) {
   if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
   if (range) CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(range));
   else CSS.highlights.delete(HIGHLIGHT_NAME);
 }
 
-/** Longest quote the API accepts. Longer selections are clipped. */
 const MAX_QUOTE_CHARS = 4_000;
 
-/**
- * Read the selection when it lies in the text of one Junior reply that can
- * end a fork. `TranscriptMessageView` marks that text.
- */
 function readSelection(
   root: HTMLElement | null,
 ): QuickQuestionSelection | undefined {
@@ -99,14 +88,9 @@ function readSelection(
   return { messageId, quote, range: range.cloneRange() };
 }
 
-// Touch selection ends with no mouseup, and iOS moves the selection while
-// the reader drags its handles. Show the menu once the selection holds still.
 const SELECTION_SETTLE_MS = 300;
-// On touch, iOS shows its own menu above the selection and a drag handle
-// below it. Keep the buttons clear of both.
 const TOUCH_GAP_PX = 24;
 
-/** The selection that the menu acts on, and where the menu shows. */
 type SelectionMenu = {
   rect: DOMRect;
   selection: QuickQuestionSelection;
@@ -120,21 +104,14 @@ function sameRange(a: Range, b: Range): boolean {
   );
 }
 
-/**
- * Show "Quick question" and "Respond" buttons next to a text selection in a
- * Junior reply. A scroll hides them until the selection settles again.
- */
 export function QuickQuestionSelectionButton(props: {
   rootRef: RefObject<HTMLElement | null>;
   onAsk(selection: QuickQuestionSelection): void;
-  /** Take the selection as a Markdown quote. Absent without a message box. */
   onRespond?(quote: string): void;
 }) {
   const { rootRef, onAsk, onRespond } = props;
   const [menu, setMenu] = useState<SelectionMenu>();
   const shownRef = useRef<SelectionMenu>(undefined);
-  // A tap can clear the selection before its click. Until a new press, ignore
-  // the selection events that the tap sends, and keep the menu.
   const pressingMenuRef = useRef(false);
   const place = useCallback((next: SelectionMenu | undefined) => {
     shownRef.current = next;
@@ -143,7 +120,6 @@ export function QuickQuestionSelectionButton(props: {
   useEffect(() => {
     let timer: number | undefined;
     let touch = false;
-    // A mouse drag shows the menu on mouseup, not when it pauses.
     let mousePressed = false;
     const show = () => {
       if (pressingMenuRef.current) return;
@@ -179,7 +155,6 @@ export function QuickQuestionSelectionButton(props: {
     const onPointerDown = (event: PointerEvent) => {
       touch = event.pointerType !== "mouse";
       mousePressed = event.pointerType === "mouse";
-      // The menu sets this again in its own handler, which runs later.
       pressingMenuRef.current = false;
     };
     const onPointerUp = () => {
@@ -204,7 +179,6 @@ export function QuickQuestionSelectionButton(props: {
     };
   }, [place, rootRef]);
   const menuRef = useRef<HTMLDivElement>(null);
-  // Keep the menu on screen when the selection is near a side edge.
   useLayoutEffect(() => {
     const element = menuRef.current;
     if (!element) return;
@@ -224,8 +198,6 @@ export function QuickQuestionSelectionButton(props: {
     act(menu.selection);
   };
   const { rect } = menu;
-  // Show the buttons above the selection. On touch or near the top edge,
-  // show them below it.
   const below = menu.touch || rect.top < 56;
   return createPortal(
     <div
@@ -233,7 +205,6 @@ export function QuickQuestionSelectionButton(props: {
         "fixed z-50 flex -translate-x-1/2 gap-1 rounded-lg border border-dashboard-border-emphasis bg-dashboard-surface-raised p-1 shadow-lg",
         !below && "-translate-y-full",
       )}
-      // Keep the selection while a button takes the click or tap.
       onMouseDown={(event) => event.preventDefault()}
       onPointerDown={() => {
         pressingMenuRef.current = true;
@@ -274,16 +245,11 @@ export function QuickQuestionSelectionButton(props: {
   );
 }
 
-/**
- * Ask in a Quick question. The first question starts the hidden, read-only
- * fork. A retry with the same thread key finds that fork again.
- */
 function useAskQuickQuestion() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (args: {
       forkId?: string | undefined;
-      /** The composer key of this ask, so a retry cannot add the question twice. */
       idempotencyKey: string;
       messageId: string;
       quote: string;
@@ -317,14 +283,8 @@ function useAskQuickQuestion() {
   });
 }
 
-/**
- * Own one Quick question thread for a Conversation page. The page keeps it,
- * so an answer that arrives while another panel shows is not lost. Closing
- * leaves the hidden fork unlisted, so the question is gone for the reader.
- */
 export function useQuickQuestionThread(threadId: string) {
   const [saved, setThread] = useState<QuickQuestionThread>();
-  // The page stays mounted across Conversations. A thread belongs to one.
   const thread = saved?.threadId === threadId ? saved : undefined;
   const ask = useAskQuickQuestion();
   const { mutateAsync, reset } = ask;
@@ -347,7 +307,6 @@ export function useQuickQuestionThread(threadId: string) {
     setHighlight(undefined);
     setThread(undefined);
   }, [reset]);
-  // Leaving the Conversation discards its thread.
   useEffect(
     () => () => {
       setHighlight(undefined);
@@ -356,13 +315,10 @@ export function useQuickQuestionThread(threadId: string) {
     [threadId],
   );
 
-  // The question shows at once. A failed send stays in the thread for a
-  // retry, so it never passes as sent.
   const submit = useCallback(
     async (text: string, idempotencyKey: string) => {
       if (!thread) return;
       const send: QuickQuestionSend = { idempotencyKey, text };
-      // A closed or replaced thread drops its late result.
       const update = (
         next: (current: QuickQuestionThread) => QuickQuestionThread,
       ) =>
@@ -389,7 +345,6 @@ export function useQuickQuestionThread(threadId: string) {
         );
         return;
       }
-      // One update moves the question to `asked`, so it never shows twice.
       update((current) => ({
         ...current,
         asked: [...current.asked, text],
@@ -411,7 +366,6 @@ export function useQuickQuestionThread(threadId: string) {
   };
 }
 
-/** Messages of the fork after the selected reply: the questions and answers. */
 function forkThreadMessages(
   snapshot: ThreadDetailReport | undefined,
   replyMessageId: string,
@@ -423,13 +377,10 @@ function forkThreadMessages(
       ? [{ id: data.messageId, role: data.role, text: data.text }]
       : [],
   );
-  // Old Quick questions copied the source messages through the selected
-  // reply. Without that reply, every message is new.
   const reply = messages.findIndex((message) => message.id === replyMessageId);
   return messages.slice(reply + 1);
 }
 
-/** Side panel for one Quick question thread. */
 export function QuickQuestionPanel(props: {
   threadId: string;
   error: Error | null;
@@ -459,7 +410,6 @@ export function QuickQuestionPanel(props: {
     ...(sending && !failed ? [sending.text] : []),
   ].map((text) => ({ role: "user" as const, text }));
   const messages = [...saved, ...unsaved];
-  // A failed Turn ends without an answer, and the person can then ask again.
   const thinking =
     unsaved.length > 0 ||
     (threadTurnIsActive(fork) && messages.at(-1)?.role === "user");
@@ -475,7 +425,6 @@ export function QuickQuestionPanel(props: {
       ?.focus();
   }, [thread.id]);
 
-  // Keep the newest message in view.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
@@ -493,21 +442,17 @@ export function QuickQuestionPanel(props: {
       }
     >
       <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto]">
-        {/* One shrinkable column: a long word in the quote or an answer must
-            wrap, not widen the panel into a horizontal scroll. */}
         <div
           className="grid content-start grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto px-4 py-4"
           ref={scrollerRef}
         >
           <blockquote className="m-0 border-l-2 border-dashboard-accent pl-2.5 text-sm text-dashboard-text-muted">
-            {/* Long selections fold, so the questions stay in view. */}
             <ClampedPreview
               className="leading-relaxed break-words whitespace-pre-wrap"
               key={thread.id}
               label="quote"
               lines={QUOTE_PREVIEW_LINES}
             >
-              {/* Blank lines between paragraphs spend preview lines. */}
               {thread.quote.replace(/\n\s*\n/g, "\n")}
             </ClampedPreview>
           </blockquote>
@@ -589,7 +534,6 @@ export function QuickQuestionPanel(props: {
         <div className="grid gap-1.5 px-3 pt-2 pb-2" ref={footerRef}>
           <ThreadComposer
             compact
-            // Mentions find people of this Conversation's workspace.
             conversation={quickQuestionConversation}
             disabled={busy}
             draftId={`quick-question:${props.threadId}`}

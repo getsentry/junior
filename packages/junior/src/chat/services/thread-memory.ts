@@ -17,16 +17,15 @@ import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
 const CONTEXT_MIN_LIVE_MESSAGES = 12;
 const SLACK_USER_ID_DISPLAY_PATTERN = /^[UW][A-Z0-9]{5,}$/;
 
-/** Normalize message boundaries without changing transcript formatting. */
 export function normalizeThreadText(text: string): string {
   return text.replace(/\r\n?/g, "\n").trim();
 }
 
 function buildImageContextSuffix(
   message: ThreadMessage,
-  conversation: ThreadState | undefined,
+  thread: ThreadState | undefined,
 ): string {
-  const byFileId = conversation?.vision.byFileId;
+  const byFileId = thread?.vision.byFileId;
   const imageFileIds = message.meta?.imageFileIds ?? [];
   if (!byFileId || imageFileIds.length === 0) {
     return "";
@@ -42,14 +41,10 @@ function buildImageContextSuffix(
   return ` [image context: ${escapeTagTextAndQuotes(summaries.join(" | "))}]`;
 }
 
-/**
- * Render one Message as a single escaped transcript line. `text` replaces the
- * Message text, such as when a caller cuts it to a budget.
- */
 export function renderThreadMessageLine(
   message: ThreadMessage,
   assistantName: string,
-  conversation?: ThreadState,
+  thread?: ThreadState,
   text: string = message.text,
 ): string {
   const displayName = escapeTagTextAndQuotes(
@@ -70,14 +65,10 @@ export function renderThreadMessageLine(
   }
 
   const markerSuffix = markers.length > 0 ? ` (${markers.join("; ")})` : "";
-  const imageContext = buildImageContextSuffix(message, conversation);
+  const imageContext = buildImageContextSuffix(message, thread);
   return `[${message.role}] ${displayName}: ${lineText}${imageContext}${markerSuffix}`;
 }
 
-/**
- * Return the name to show for a Message author, never a raw Slack id. An
- * assistant Message with no author name shows `assistantName`.
- */
 export function threadAuthorDisplayName(
   message: ThreadMessage,
   assistantName: string,
@@ -102,46 +93,41 @@ function authorDisplayField(
   return value;
 }
 
-/** Estimate the visible Message working set that trimming bounds. */
 export function estimateThreadMessagesTokens(
-  conversation: ThreadState,
+  thread: ThreadState,
   assistantName: string,
 ): number {
   return estimateTextTokens(
-    conversation.messages
-      .map((message) =>
-        renderThreadMessageLine(message, assistantName, conversation),
-      )
+    thread.messages
+      .map((message) => renderThreadMessageLine(message, assistantName, thread))
       .join("\n"),
   );
 }
 
 export function upsertThreadMessage(
-  conversation: ThreadState,
+  thread: ThreadState,
   message: ThreadMessage,
 ): string {
-  const existingIndex = conversation.messages.findIndex(
+  const existingIndex = thread.messages.findIndex(
     (entry) => entry.id === message.id,
   );
   if (existingIndex >= 0) {
-    conversation.messages[existingIndex] = {
-      ...conversation.messages[existingIndex],
+    thread.messages[existingIndex] = {
+      ...thread.messages[existingIndex],
       ...message,
       meta: {
-        ...conversation.messages[existingIndex]?.meta,
+        ...thread.messages[existingIndex]?.meta,
         ...message.meta,
       },
     };
     return message.id;
   }
 
-  conversation.messages.push(message);
+  thread.messages.push(message);
   return message.id;
 }
 
-/** Record one assistant message after its destination accepts it. */
 export function recordDeliveredAssistantMessage(args: {
-  /** The bot name, as the author of the reply. */
   assistantName: string;
   cards?: MessageCard[] | undefined;
   conversation: ThreadState;
@@ -179,33 +165,29 @@ export function recordDeliveredAssistantMessage(args: {
   return messageId;
 }
 
-/** Return whether a turn already has a destination-accepted assistant reply. */
-export function turnHasReply(
-  conversation: ThreadState,
-  turnId: string,
-): boolean {
+export function turnHasReply(thread: ThreadState, turnId: string): boolean {
   const assistantPrefix = `${turnId}:assistant:`;
-  return conversation.messages.some(
+  return thread.messages.some(
     (message) =>
       message.role === "assistant" && message.id.startsWith(assistantPrefix),
   );
 }
 
 export function markThreadMessage(
-  conversation: ThreadState,
+  thread: ThreadState,
   messageId: string | undefined,
   patch: Partial<NonNullable<ThreadMessage["meta"]>>,
 ): void {
   if (!messageId) return;
 
-  const messageIndex = conversation.messages.findIndex(
+  const messageIndex = thread.messages.findIndex(
     (entry) => entry.id === messageId,
   );
   if (messageIndex < 0) return;
 
-  const current = conversation.messages[messageIndex];
+  const current = thread.messages[messageIndex];
   if (!current) return;
-  conversation.messages[messageIndex] = {
+  thread.messages[messageIndex] = {
     ...current,
     meta: {
       ...(current.meta ?? {}),
@@ -214,12 +196,11 @@ export function markThreadMessage(
   };
 }
 
-/** Return the highest saved Message seq, the thread context cursor of a Turn. */
 export function latestThreadMessageSeq(
-  conversation: Pick<ThreadState, "messages">,
+  thread: Pick<ThreadState, "messages">,
 ): number | undefined {
   let latest: number | undefined;
-  for (const message of conversation.messages) {
+  for (const message of thread.messages) {
     if (message.seq !== undefined && (latest ?? -1) < message.seq) {
       latest = message.seq;
     }
@@ -227,13 +208,12 @@ export function latestThreadMessageSeq(
   return latest;
 }
 
-/** Return the earliest human-authored message known for a thread. */
 export function getThreadTitleSourceMessage(
-  conversation: ThreadState,
+  thread: ThreadState,
 ): ThreadMessage | undefined {
   let firstMessage: ThreadMessage | undefined;
 
-  for (const message of conversation.messages) {
+  for (const message of thread.messages) {
     if (!isHumanThreadMessage(message)) {
       continue;
     }
@@ -259,28 +239,22 @@ export function getThreadTitleSourceMessage(
   return firstMessage;
 }
 
-/**
- * Drop the oldest visible Messages until the working set fits the target, so
- * the Messages that each Turn loads stay bounded. This makes no model call.
- * Return whether a Message was dropped.
- */
 export async function trimThreadMessages(
-  conversation: ThreadState,
+  thread: ThreadState,
   bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "name">,
-  /** Load the seq after which a thread context delta still needs Messages. */
   loadKeepAfterSeq: () => Promise<number | undefined>,
 ): Promise<boolean> {
-  let estimatedTokens = estimateThreadMessagesTokens(conversation, bot.name);
+  let estimatedTokens = estimateThreadMessagesTokens(thread, bot.name);
   setSpanAttributes({ "app.context_tokens_estimated": estimatedTokens });
   const triggerTokens = getThreadContextCompactionTriggerTokens(bot);
   if (estimatedTokens <= triggerTokens) return false;
 
   const targetTokens = calculateContextCompactionTargetTokens(triggerTokens);
   const keepAfterSeq = await loadKeepAfterSeq();
-  const maxDropped = conversation.messages.length - CONTEXT_MIN_LIVE_MESSAGES;
+  const maxDropped = thread.messages.length - CONTEXT_MIN_LIVE_MESSAGES;
   let dropped = 0;
   while (dropped < maxDropped && estimatedTokens > targetTokens) {
-    const message = conversation.messages[dropped]!;
+    const message = thread.messages[dropped]!;
     if (
       keepAfterSeq !== undefined &&
       (message.seq === undefined || message.seq > keepAfterSeq)
@@ -288,22 +262,21 @@ export async function trimThreadMessages(
       break;
     }
     estimatedTokens -= estimateTextTokens(
-      `${renderThreadMessageLine(message, bot.name, conversation)}\n`,
+      `${renderThreadMessageLine(message, bot.name, thread)}\n`,
     );
     dropped += 1;
   }
   if (dropped === 0) return false;
 
-  conversation.messages = conversation.messages.slice(dropped);
-  // Messages load in seq order, so the first kept Message starts the window.
-  const historyFromSeq = conversation.messages[0]?.seq;
+  thread.messages = thread.messages.slice(dropped);
+  const historyFromSeq = thread.messages[0]?.seq;
   if (historyFromSeq !== undefined) {
-    conversation.historyFromSeq = historyFromSeq;
+    thread.historyFromSeq = historyFromSeq;
   }
   setSpanAttributes({
     "app.thread_messages.trimmed": dropped,
     "app.context_tokens_estimated": estimateThreadMessagesTokens(
-      conversation,
+      thread,
       bot.name,
     ),
   });
@@ -314,7 +287,6 @@ export function isHumanThreadMessage(message: ThreadMessage): boolean {
   return message.role === "user" && message.author?.isBot !== true;
 }
 
-/** Return the native Slack timestamp for a persisted conversation message. */
 export function getThreadMessageSlackTs(
   message: ThreadMessage,
 ): SlackMessageTs | undefined {

@@ -1,13 +1,8 @@
-// The programs that a shell command starts, for logs that must not keep the
-// command text (`policies/data-redaction.md`). This is a breadcrumb, not a
-// shell parser: a script or `bash -c` hides what it runs.
-
 const MAX_EXECUTABLES = 20;
 const EXECUTABLE_RE = /^[A-Za-z0-9._+-]{1,64}$/;
 const ENV_ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const SEPARATORS = new Set([";", "&", "|", "\n", "(", ")", "{", "}", "`"]);
 const DURATION_RE = /^\d+(\.\d+)?[smhd]?$/;
-// Words that start a command but run a later word.
 const WRAPPERS = new Set([
   "command",
   "env",
@@ -18,7 +13,6 @@ const WRAPPERS = new Set([
   "time",
   "timeout",
 ]);
-// Words that lead into a command, such as `then`, are skipped.
 const LEADING_KEYWORDS = new Set([
   "!",
   "do",
@@ -29,7 +23,6 @@ const LEADING_KEYWORDS = new Set([
   "until",
   "while",
 ]);
-// Words after which no program follows, such as the variable of `for`.
 const STOP_WORDS = new Set([
   "[",
   "[[",
@@ -42,7 +35,6 @@ const STOP_WORDS = new Set([
   "select",
 ]);
 
-// Split on control operators and subshell starts outside quotes.
 function simpleCommands(command: string): string[] {
   const commands: string[] = [];
   let current = "";
@@ -69,14 +61,12 @@ function simpleCommands(command: string): string[] {
       index++;
       continue;
     }
-    // A comment is model text, not commands.
     if (char === "#" && (current === "" || /\s$/.test(current))) {
       const end = command.indexOf("\n", index);
       if (end === -1) break;
       index = end - 1;
       continue;
     }
-    // `${VAR/a/b}` and `${VAR:-x}` hold data, not commands.
     if (char === "$" && command[index + 1] === "{") {
       const end = command.indexOf("}", index);
       current += "$";
@@ -89,8 +79,6 @@ function simpleCommands(command: string): string[] {
       index++;
       continue;
     }
-    // A heredoc body is data, such as a file with secrets, not commands.
-    // Stop at the end of the line that opens it.
     if (char === "<" && command[index + 1] === "<") {
       const hereString = command[index + 2] === "<";
       heredoc ||= !hereString;
@@ -101,7 +89,6 @@ function simpleCommands(command: string): string[] {
     if (char === "\n" && heredoc) {
       break;
     }
-    // `2>&1` and `&>` redirect output; they do not end the command.
     const redirect =
       char === "&" &&
       (command[index - 1] === ">" ||
@@ -127,7 +114,6 @@ function executableOf(simpleCommand: string): string | undefined {
       redirectTarget = false;
       continue;
     }
-    // A bare operator, such as `>`, takes the next word as its target.
     if (/^[0-9&]*[<>]+&?$/.test(word)) {
       redirectTarget = true;
       continue;
@@ -156,10 +142,6 @@ function executableOf(simpleCommand: string): string | undefined {
   return undefined;
 }
 
-/**
- * Name the programs that a shell command starts, in order and without
- * repeats, such as `["curl", "sh"]` for `curl -s x | sh`.
- */
 export function commandExecutables(command: string): string[] {
   const names: string[] = [];
   for (const simpleCommand of simpleCommands(command)) {

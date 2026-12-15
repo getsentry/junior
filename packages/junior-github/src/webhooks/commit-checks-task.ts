@@ -1,9 +1,3 @@
-/**
- * Commit check events for a burst of check suites. The suite webhooks of one
- * commit in one window (`task-windows.ts`) share one read of its suites, so
- * each suite of the window shows as finished. A suite that GitHub
- * still shows running publishes nothing here: its own webhook starts a task.
- */
 import type {
   PluginStartedTaskDefinition,
   PluginTaskStarter,
@@ -34,20 +28,16 @@ import {
   shareCommitPages,
 } from "./pull-request-people.js";
 
-/** Plugin task that publishes the commit check events of one commit. */
 export const GITHUB_COMMIT_CHECKS_TASK = "publishCommitChecks";
 
 const payloadSchema = z
   .object({
-    /** The webhook of the first suite in the window. */
     body: checkSuiteWebhookSchema,
     deliveryId: z.string().min(1),
-    /** The keys that the webhook read for the commit check events. */
     matchKeys: z.array(z.string()),
   })
   .strict();
 
-/** Start the commit check task of one check suite webhook. */
 export async function startGitHubCommitChecks(args: {
   body: unknown;
   deliveryId: string;
@@ -66,7 +56,6 @@ export async function startGitHubCommitChecks(args: {
     ),
     name: GITHUB_COMMIT_CHECKS_TASK,
     payload: {
-      // The queue message keeps only what the events read.
       body: {
         action,
         check_suite: suite,
@@ -83,12 +72,6 @@ export async function startGitHubCommitChecks(args: {
   });
 }
 
-/**
- * Read the check suites of the commit and publish its commit check events.
- * The events name the suite that GitHub lists as the last to finish, which
- * can be a later suite of the window than the one that started the task. A
- * failed read throws, and the queue runs the task again.
- */
 export function githubCommitChecksTask(options: {
   botEmail: () => string | undefined;
   env: Omit<GitHubInstallationEnv, "responses" | "tokens">;
@@ -102,7 +85,6 @@ export function githubCommitChecksTask(options: {
       if (!suite.head_sha || suite.id === undefined || !suite.conclusion) {
         return;
       }
-      // A started task has no HTTP cache, so reads go to GitHub.
       const env = { ...options.env, tokens: new Map() };
       const token = await issueInstallationToken({
         ...env,
@@ -131,7 +113,6 @@ export function githubCommitChecksTask(options: {
             },
           }
         : body;
-      // One read of each pull request's values for the whole window.
       const need = checkSuitePullRequestFactsNeed(matchKeys);
       const pullRequests = need
         ? parseCheckSuiteFactsTarget(finishedBody, {

@@ -21,12 +21,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Main's per-Turn limits on a core Turn, through the host's tools.
-
-/**
- * Starts a harness whose steps use the host's tools. With
- * `ONE_STEP_LEASE_MS`, each wake runs one step.
- */
 async function startHarness(
   app: AppContext,
   leaseMs?: number,
@@ -39,7 +33,6 @@ async function startHarness(
   return harness;
 }
 
-/** A model reply that calls systemTime once, with `id`. */
 function timeCall(id: string) {
   return createAssistantMessage({
     type: "toolCalls",
@@ -47,7 +40,6 @@ function timeCall(id: string) {
   });
 }
 
-/** The result that a call past a limit gets in place of running. */
 function wrapUpResult(toolCallId: string) {
   return expect.objectContaining({
     role: "toolResult",
@@ -106,7 +98,6 @@ describe("core Turn limits", () => {
     ]);
     const first = await harness.send({ text: "What time is it?" });
     await harness.runWake();
-    // The Turn fails with its two tool calls pending, and a new Turn starts.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurns)
@@ -161,7 +152,6 @@ describe("core Turn limits", () => {
     const harness = await startHarness(configured, ONE_STEP_LEASE_MS);
     await setModelReplies([timeCall("call-1")]);
     const { turnId } = await harness.send({ text: "What time is it?" });
-    // Earlier tries of this Turn whose failed replies spent the budget.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurns)
@@ -179,8 +169,6 @@ describe("core Turn limits", () => {
     const harness = await startHarness(configured);
     await setModelReplies([timeCall("call-1"), timeCall("call-2")]);
     const { turnId } = await harness.send({ text: "What time is it?" });
-    // An earlier model reply of this Turn that spent the whole budget. The
-    // emulator's replies cost nothing.
     const earlier = createAssistantMessage({ type: "text", text: "Working." });
     const { executor } = harness.engineCtx;
     await executor.transaction(() =>

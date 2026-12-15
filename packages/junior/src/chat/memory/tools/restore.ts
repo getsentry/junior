@@ -26,7 +26,6 @@ const restoreMemoryInputSchema = z
   })
   .strict();
 
-/** Restore a visible archived memory, so recall uses it again. */
 export const memoryRestoreTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -37,7 +36,6 @@ export const memoryRestoreTool = definePluginTool({
   description:
     "Restore one archived memory, so recall uses it again. Use when the user says a forgotten or retired memory is still true. archiveMemory undoes it.",
   inputSchema: restoreMemoryInputSchema,
-  // Only people in the organization read memories.
   guardian: async (): Promise<GuardianResult> => ({
     target: "memory",
     audience: "internal",
