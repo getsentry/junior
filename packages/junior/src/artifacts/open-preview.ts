@@ -53,6 +53,9 @@ export async function openPreview(
   const preview = {
     checkoutPath: cwd,
     conversationId: args.conversationId,
+    draftBuildManifest: null,
+    draftBuildStartedAt: null,
+    draftBuildTree: null,
     sandboxId,
     updatedAt: new Date(),
     upstreamUrl,

@@ -67,8 +67,9 @@ export async function uploadArtifactFiles(args: {
   files: readonly BuiltFile[];
   slug: string;
   storage: Pick<AttachmentStorage, "put">;
+  stored?: ReadonlySet<string>;
 }): Promise<ArtifactManifest> {
-  const { files, slug, storage } = args;
+  const { files, slug, storage, stored } = args;
   if (!SLUG_RE.test(slug) || slug.length > MAX_SLUG_LENGTH) {
     throw invalid(
       `Artifact slug ${JSON.stringify(slug)} is not valid.`,
@@ -111,7 +112,7 @@ export async function uploadArtifactFiles(args: {
       CONTENT_TYPES[path.posix.extname(file.path).toLowerCase()] ??
       "application/octet-stream";
     manifest[file.path] = { bytes, contentType, sha256 };
-    bodies.set(sha256, file.body);
+    if (!stored?.has(sha256)) bodies.set(sha256, file.body);
   }
   if (!Object.hasOwn(manifest, "index.html")) {
     throw invalid(

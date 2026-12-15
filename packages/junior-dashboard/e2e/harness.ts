@@ -423,6 +423,7 @@ export async function mockDashboardApis(
       json: {
         canPublish: false,
         canUnpublish: false,
+        draftBuildUrl: null,
         draftSavedAt: null,
         publish: null,
         versions: [],

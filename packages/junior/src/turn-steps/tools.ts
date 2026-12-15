@@ -9,6 +9,7 @@ import {
 } from "@/chat/agent/sandbox";
 import { withSpan } from "@/chat/logging";
 import { saveArtifactDrafts } from "@/artifacts/drafts";
+import { createArtifactDraftBuilds } from "@/artifacts/draft-builds";
 import { instructionActors } from "@/threads/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
@@ -454,6 +455,20 @@ async function turnTools(
     );
   }
   const pluginHooks = stepPluginHooks(pluginHookRunner, plan.catalogTools);
+  const draftBuilds = deps.attachmentStorage
+    ? createArtifactDraftBuilds(deps.app, {
+        sandbox,
+        storage: deps.attachmentStorage,
+        threadId: turn.conversationId,
+      })
+    : undefined;
+  const thenBuildDrafts = async <T>(name: string, run: Promise<T>) => {
+    try {
+      return await run;
+    } finally {
+      draftBuilds?.afterToolCall(name);
+    }
+  };
   const gated = (tool: ToolDefinition) =>
     withAuthGate(deps, turn, requester, tool);
   const runnable = new Map<string, ToolDefinition>(
@@ -466,11 +481,14 @@ async function turnTools(
               name,
               tool,
               (input, context) =>
-                sandbox.tools.execute({
-                  toolName: name,
-                  input: sandboxInput(name, input, context),
-                  signal: context.signal,
-                }),
+                thenBuildDrafts(
+                  name,
+                  sandbox.tools.execute({
+                    toolName: name,
+                    input: sandboxInput(name, input, context),
+                    signal: context.signal,
+                  }),
+                ),
               pluginHooks,
             ),
           ),
@@ -489,12 +507,15 @@ async function turnTools(
                 name,
                 tool,
                 (input, { callId, signal }) =>
-                  Promise.resolve(
-                    tool.execute!(input, {
-                      signal,
-                      toolCallId: callId,
-                      conversationPrivacy: toolContext.conversationPrivacy,
-                    }),
+                  thenBuildDrafts(
+                    name,
+                    Promise.resolve(
+                      tool.execute!(input, {
+                        signal,
+                        toolCallId: callId,
+                        conversationPrivacy: toolContext.conversationPrivacy,
+                      }),
+                    ),
                   ),
                 pluginHooks,
               ),
@@ -673,6 +694,7 @@ async function turnTools(
     },
     close: async () => {
       forgetStepTools(deps.app, turn);
+      await draftBuilds?.settle();
       await mcp.close();
     },
   };

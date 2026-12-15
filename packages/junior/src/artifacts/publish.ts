@@ -2,7 +2,6 @@ import path from "node:path";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SandboxCommandInput } from "@/chat/sandbox/workspace";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { mapBounded } from "@/fan-out";
 import {
   commitChanges,
   currentBranch,
@@ -14,6 +13,7 @@ import {
   runArtifactStep,
   updateArtifactBranch,
 } from "./checkout";
+import { readBuildOutput } from "./build-output";
 import { clearArtifactDraft } from "./publish-store";
 import { publishArtifactVersion, readPublishedCommit } from "./store";
 import {
@@ -24,7 +24,7 @@ import {
   pageTitle,
   type ArtifactToolArgs,
 } from "./tool-support";
-import { uploadArtifactFiles, type BuiltFile } from "./upload";
+import { uploadArtifactFiles } from "./upload";
 
 export type ArtifactPublishArgs = ArtifactToolArgs & {
   storage: Pick<AttachmentStorage, "put">;
@@ -119,38 +119,10 @@ export async function publishArtifactCheckout(
       { reason: "artifact_build_failed" },
     );
   }
-  const links = await run(cwd, "find", ["dist", "-type", "l"], GIT_TIMEOUT_MS);
-  if (links.exitCode !== 0 || links.stdout.trim()) {
-    throw new ToolInputError(
-      `The build output has symbolic links, which cannot publish:\n${links.stdout.trim()}`,
-      { reason: "artifact_build_links" },
-    );
-  }
-  const listed = await run(cwd, "find", ["dist", "-type", "f"], GIT_TIMEOUT_MS);
-  if (listed.exitCode !== 0) {
-    throw new ToolInputError(
-      `Could not list the build output in dist/. Publish again.\n${logTail(listed)}`,
-      { reason: "artifact_build_unreadable" },
-    );
-  }
-  const paths = listed.stdout
-    .split("\n")
-    .filter(Boolean)
-    .map((listedPath) => path.posix.relative("dist", listedPath));
-  const files = await mapBounded(
-    paths,
-    async (filePath): Promise<BuiltFile> => {
-      const body = await workspace.readFileToBuffer({
-        path: path.posix.join(cwd, "dist", filePath),
-      });
-      if (!body) {
-        throw new ToolInputError(
-          `dist/${filePath} disappeared while publishing. Publish again.`,
-          { reason: "artifact_build_unreadable" },
-        );
-      }
-      return { body, path: filePath };
-    },
+  const files = await readBuildOutput(
+    workspace,
+    path.posix.join(cwd, "dist"),
+    "dist",
   );
   const published = await readPublishedCommit(args.app.sql, slug);
   if (published && published !== commitSha) {

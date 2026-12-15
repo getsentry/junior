@@ -348,7 +348,7 @@ describe("artifact hosts", () => {
     expect((await get("/")).status).toBe(404);
   });
 
-  it("serves a saved version on its own host to people who can read the dev preview's Conversation", async () => {
+  it("serves a saved version or the draft build on its own host to people who can read the dev preview's Conversation", async () => {
     const { app, context } = await createArtifactApp();
     const slug = "demo-x7k2";
     const versionHost = `aaaaaaa--${slug}.${DOMAIN}`;
@@ -398,6 +398,27 @@ describe("artifact hosts", () => {
     expect(versionScript.headers.get("cdn-cache-control")).toBeNull();
     expect((await get(`ccccccc--${slug}.${DOMAIN}`, "/")).status).toBe(404);
 
+    const draftHost = `ddddddd--${slug}.${DOMAIN}`;
+    const draftManifest = await uploadArtifactFiles({
+      files: [
+        {
+          body: new TextEncoder().encode("<h1>draft</h1>"),
+          path: "index.html",
+        },
+      ],
+      slug,
+      storage: context.attachmentStorage,
+    });
+    await db
+      .update(juniorArtifactPreviews)
+      .set({
+        draftBuildManifest: draftManifest,
+        draftBuildStartedAt: new Date(),
+        draftBuildTree: "d".repeat(40),
+      })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    expect(await (await get(draftHost, "/")).text()).toBe("<h1>draft</h1>");
+
     await db
       .update(juniorArtifactVersions)
       .set({ published: false })
@@ -408,6 +429,7 @@ describe("artifact hosts", () => {
       .set({ conversationId: "c-grace" })
       .where(eq(juniorArtifactPreviews.slug, slug));
     expect((await get(versionHost, "/")).status).toBe(404);
+    expect((await get(draftHost, "/")).status).toBe(404);
   });
 
   it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {

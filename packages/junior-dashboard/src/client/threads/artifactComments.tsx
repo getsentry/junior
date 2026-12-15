@@ -85,7 +85,7 @@ export type ArtifactCommentsStore = {
   focus(id: string | null): void;
   clear(): void;
   message(): ArtifactComments | undefined;
-  connect(frame: HTMLIFrameElement): () => void;
+  connect(frame: HTMLIFrameElement, origin: string): () => void;
 };
 
 export const ArtifactCommentsContext =
@@ -102,12 +102,13 @@ export function useArtifactCommentsStore(
   const [comments, setComments] = useState<readonly PageComment[]>([]);
   const [selecting, setSelectingState] = useState(false);
   const [ready, setReady] = useState(false);
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const frameRef = useRef<{ frame: HTMLIFrameElement; origin: string }>(
+    undefined,
+  );
   const commentsRef = useRef(comments);
   useEffect(() => {
     commentsRef.current = comments;
   }, [comments]);
-  const origin = card ? new URL(card.url).origin : undefined;
   const slug = card?.subject?.id;
   const key = slug ? storageKey(conversationId, slug) : undefined;
   useEffect(() => {
@@ -122,12 +123,10 @@ export function useArtifactCommentsStore(
     },
     [key],
   );
-  const post = useCallback(
-    (message: DashboardMessage) => {
-      if (origin) frameRef.current?.contentWindow?.postMessage(message, origin);
-    },
-    [origin],
-  );
+  const post = useCallback((message: DashboardMessage) => {
+    const connected = frameRef.current;
+    connected?.frame.contentWindow?.postMessage(message, connected.origin);
+  }, []);
   const setSelecting = useCallback(
     (on: boolean) => {
       setSelectingState(on);
@@ -136,8 +135,9 @@ export function useArtifactCommentsStore(
     [post],
   );
   const connect = useCallback(
-    (frame: HTMLIFrameElement) => {
-      frameRef.current = frame;
+    (frame: HTMLIFrameElement, origin: string) => {
+      const connected = { frame, origin };
+      frameRef.current = connected;
       const onMessage = (event: MessageEvent) => {
         if (event.source !== frame.contentWindow || event.origin !== origin) {
           return;
@@ -161,12 +161,12 @@ export function useArtifactCommentsStore(
       window.addEventListener("message", onMessage);
       return () => {
         window.removeEventListener("message", onMessage);
-        if (frameRef.current === frame) frameRef.current = null;
+        if (frameRef.current === connected) frameRef.current = undefined;
         setReady(false);
         setSelectingState(false);
       };
     },
-    [origin, post, save],
+    [post, save],
   );
   const store = useMemo<ArtifactCommentsStore>(
     () => ({

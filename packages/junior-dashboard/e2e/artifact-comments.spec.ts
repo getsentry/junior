@@ -6,7 +6,8 @@ import { expect, test } from "./test";
 
 const THREAD_ID = "internal:object-cards-qa";
 const PREVIEW_TITLE = "Ingest latency";
-const PREVIEW_ORIGIN = "https://dev--ingest-latency-a1b2.junior-artifacts.dev";
+const ARTIFACT_DOMAIN = ".junior-artifacts.dev";
+const DRAFT_BUILD_HOST = `abcdef1--ingest-latency-a1b2${ARTIFACT_DOMAIN}`;
 
 const heading = {
   id: "c1",
@@ -45,14 +46,16 @@ parent.postMessage({ type: "junior-preview:ready" }, "*");
 async function openPreview(page: Page, baseURL: string, html: string) {
   await page.route(
     (url) => url.pathname === "/_junior/artifacts/open",
-    (route) =>
-      route.fulfill({
-        body: `<script>location.replace("${PREVIEW_ORIGIN}/")</script>`,
+    (route) => {
+      const host = new URL(route.request().url()).searchParams.get("host");
+      return route.fulfill({
+        body: `<script>location.replace("https://${host}/")</script>`,
         contentType: "text/html",
-      }),
+      });
+    },
   );
   await page.route(
-    (url) => url.origin === PREVIEW_ORIGIN,
+    (url) => url.hostname.endsWith(ARTIFACT_DOMAIN),
     (route) => route.fulfill({ body: html, contentType: "text/html" }),
   );
   await page.setViewportSize(desktop);
@@ -187,4 +190,62 @@ test("a dev preview or dashboard that loads again gets its comments back", async
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   await expect(restore).toBeVisible();
   await expect(rows.getByRole("listitem")).toHaveCount(2);
+});
+
+test("comments on a draft build carry their source line", async ({
+  page,
+  dashboard,
+}) => {
+  const previewReads: string[] = [];
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    previewReads.push(route.request().url());
+    await route.fulfill({ json: { status: "running" } });
+  });
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({
+      json: {
+        canPublish: false,
+        canUnpublish: false,
+        draftBuildUrl: `https://${DRAFT_BUILD_HOST}/`,
+        draftSavedAt: null,
+        publish: null,
+        versions: [],
+      },
+    });
+  });
+  const { frame, panel } = await openPreview(
+    page,
+    dashboard.baseURL,
+    PREVIEW_PAGE,
+  );
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toHaveAttribute(
+    "src",
+    new RegExp(`host=${DRAFT_BUILD_HOST}`),
+  );
+  expect(previewReads).toEqual([]);
+
+  await panel.getByRole("button", { name: "Select" }).click();
+  await frame.getByRole("button", { name: "Keep the edited comment" }).click();
+  const rows = page.getByRole("list", { name: "Comments on the preview" });
+  await expect(rows.getByRole("listitem")).toHaveCount(1);
+  const send = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/messages") &&
+      request.url().includes(encodeURIComponent(THREAD_ID)),
+  );
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const body: { artifactComments?: unknown } = (await send).postDataJSON();
+  expect(body.artifactComments).toEqual({
+    artifact: "ingest-latency-a1b2",
+    comments: [
+      {
+        element: "h1",
+        text: "Ingest latency",
+        source: "artifacts/ingest-latency-a1b2/main.tsx:12",
+        comment: edited.comment,
+      },
+    ],
+  });
+  await expect(page.getByText("Mock reply. No agent ran.")).toBeVisible();
 });

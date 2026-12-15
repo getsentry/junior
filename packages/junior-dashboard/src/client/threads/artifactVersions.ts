@@ -4,6 +4,7 @@ import {
   artifactVersionsSchema,
 } from "@sentry/junior/api/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import type * as z from "zod";
 
 import { useToastManager } from "../components/ui/toast";
@@ -68,6 +69,14 @@ export function useArtifactVersions(slug: string) {
       toast.add({ title: "The changes didn't publish", type: "error" }),
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
+  const refresh = useCallback(
+    () =>
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: [...ARTIFACT_VERSIONS_QUERY_KEY, slug],
+      }),
+    [queryClient, slug],
+  );
   const data = query.data;
   const failed =
     data?.publish?.status === "failed" &&
@@ -81,12 +90,14 @@ export function useArtifactVersions(slug: string) {
     busy: change.isPending,
     canPublish: data?.canPublish ?? false,
     canUnpublish: data?.canUnpublish ?? false,
+    draftBuildUrl: data?.draftBuildUrl ?? null,
     draftSavedAt: data?.draftSavedAt ?? null,
     failed,
     loaded: !query.isPending,
     publish: (commitSha: string) => change.mutate(commitSha),
     publishChanges: () => publishDraft.mutate(),
     publishing: publishDraft.isPending || publishing(data),
+    refresh,
     unpublish: () => change.mutate(null),
     versions: data?.versions ?? [],
   };

@@ -282,7 +282,12 @@ test("an artifact opens live, and Edit opens its draft", async ({
   const changes: string[] = [];
   await page.route("**/api/artifacts/*/versions", async (route) => {
     await route.fulfill({
-      json: { canPublish: true, canUnpublish: true, ...state },
+      json: {
+        canPublish: true,
+        canUnpublish: true,
+        draftBuildUrl: null,
+        ...state,
+      },
     });
   });
   await page.route("**/api/artifacts/*/versions/*/publish", async (route) => {
@@ -381,6 +386,7 @@ test("Publish while Junior works asks first", async ({ page, dashboard }) => {
       json: {
         canPublish: true,
         canUnpublish: true,
+        draftBuildUrl: null,
         draftSavedAt: new Date(NOW_MS - 60_000).toISOString(),
         publish,
         versions: [],
@@ -431,6 +437,47 @@ test("Publish while Junior works asks first", async ({ page, dashboard }) => {
   expect(publishes).toEqual(["POST"]);
 });
 
+test("edit shows the newest draft build without a dev preview", async ({
+  page,
+  dashboard,
+}) => {
+  let draftBuild = "aaaaaaa";
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({
+      json: {
+        canPublish: true,
+        canUnpublish: true,
+        draftBuildUrl: `https://${draftBuild}--${SLUG}.junior-artifacts.test/`,
+        draftSavedAt: null,
+        publish: null,
+        versions: [],
+      },
+    });
+  });
+  const previewReads: string[] = [];
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    previewReads.push(route.request().url());
+    await route.fulfill({ json: { status: "running" } });
+  });
+  await page.setViewportSize(desktop);
+  const reply = await openWithLiveReply(page, dashboard.baseURL, false);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  const frame = panel.getByTitle(PREVIEW_TITLE);
+  await expect(frame).toHaveAttribute(
+    "src",
+    new RegExp(`host=aaaaaaa--${SLUG}`),
+  );
+
+  draftBuild = "bbbbbbb";
+  await reply();
+  await expect(frame).toHaveAttribute(
+    "src",
+    new RegExp(`host=bbbbbbb--${SLUG}`),
+  );
+  expect(previewReads).toEqual([]);
+});
+
 test("a version that Junior publishes loads in the open panel", async ({
   page,
   dashboard,
@@ -441,6 +488,7 @@ test("a version that Junior publishes loads in the open panel", async ({
       json: {
         canPublish: true,
         canUnpublish: true,
+        draftBuildUrl: null,
         draftSavedAt: null,
         publish: null,
         versions,

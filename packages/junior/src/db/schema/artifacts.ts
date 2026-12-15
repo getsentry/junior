@@ -83,6 +83,9 @@ export const juniorArtifactPreviews = pgTable(
     upstreamUrl: text("upstream_url").notNull(),
     checkoutPath: text("checkout_path"),
     updatedAt: timestamptz("updated_at").notNull(),
+    draftBuildTree: text("draft_build_tree"),
+    draftBuildManifest: jsonb("draft_build_manifest").$type<ArtifactManifest>(),
+    draftBuildStartedAt: timestamptz("draft_build_started_at"),
   },
   (table) => [
     foreignKey({
@@ -101,6 +104,10 @@ export const juniorArtifactPreviews = pgTable(
     check(
       "junior_artifact_previews_upstream_url_check",
       sql`${table.upstreamUrl} ~ '^https://'`,
+    ),
+    check(
+      "junior_artifact_previews_draft_build_check",
+      sql`(${table.draftBuildTree} is null) = (${table.draftBuildManifest} is null) and (${table.draftBuildTree} is null) = (${table.draftBuildStartedAt} is null) and (${table.draftBuildTree} is null or ${table.draftBuildTree} ~ '^[0-9a-f]{40}$')`,
     ),
   ],
 );

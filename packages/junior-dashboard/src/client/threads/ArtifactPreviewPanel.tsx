@@ -59,6 +59,7 @@ export function ArtifactPreviewPanel(props: {
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
+  lastEventSeq: number | undefined;
   working: boolean;
 }) {
   const slug = props.card.subject?.id ?? "";
@@ -67,19 +68,24 @@ export function ArtifactPreviewPanel(props: {
   const [confirming, setConfirming] = useState(false);
   const live = versions.versions.find((version) => version.published);
   const editing = props.editing || (versions.loaded && !live);
+  const { draftBuildUrl, refresh } = versions;
+  useEffect(() => {
+    if (editing && props.working) refresh();
+  }, [editing, props.working, props.lastEventSeq, refresh]);
   const opening = useArtifactPreviewOpening(
     props.conversationId,
     slug,
-    editing,
+    editing && versions.loaded && !draftBuildUrl,
   );
   const [selectedSha, setSelectedSha] = useState<string>();
   const shown = editing
     ? undefined
     : (versions.versions.find((version) => version.commitSha === selectedSha) ??
       live);
-  const href = editing ? props.card.url : shown?.url;
+  const href = editing ? (draftBuildUrl ?? props.card.url) : shown?.url;
   const url = href ? new URL(href) : undefined;
-  const running = editing ? opening.state === "running" : url !== undefined;
+  const running =
+    editing && !draftBuildUrl ? opening.state === "running" : url !== undefined;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [blockedHref, setBlockedHref] = useState<string>();
   const blocked = url !== undefined && blockedHref === url.href;
@@ -110,9 +116,11 @@ export function ArtifactPreviewPanel(props: {
   }, [running, frameKey, frameHref, frameOrigin]);
   const connect = comments?.connect;
   useEffect(() => {
-    if (!running || !frameRef.current || !connect) return undefined;
-    return connect(frameRef.current);
-  }, [connect, running, frameKey]);
+    if (!running || !frameRef.current || !connect || !frameOrigin) {
+      return undefined;
+    }
+    return connect(frameRef.current, frameOrigin);
+  }, [connect, running, frameKey, frameOrigin]);
   const edit = () => {
     setSelectedSha(undefined);
     props.onEditingChange(true);

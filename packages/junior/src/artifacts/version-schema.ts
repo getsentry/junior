@@ -10,6 +10,7 @@ export const artifactDraftPublishSchema = z.object({
 export const artifactVersionsSchema = z.object({
   canPublish: z.boolean(),
   canUnpublish: z.boolean(),
+  draftBuildUrl: z.string().url().nullable(),
   draftSavedAt: z.string().datetime().nullable(),
   publish: artifactDraftPublishSchema.nullable(),
   versions: z.array(
