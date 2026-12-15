@@ -46,18 +46,53 @@ export const spaceListQuerySchema = z
   })
   .strict();
 
+/**
+ * A new Space. Without `threadId` it starts a new root. With it, that
+ * Thread becomes the root and keeps its visibility and kind.
+ */
 export const createSpaceBodySchema = z
   .object({
-    name: spaceNameSchema,
-    instructions: spaceInstructionsSchema.optional(),
-    visibility: spaceVisibilitySchema.default("public"),
-    kind: spaceKindSchema
-      .default("thread")
+    threadId: z
+      .string()
+      .min(1)
+      .optional()
       .describe(
-        "Kind of the Space's root. `thread`, the default, does the work there. `lead` is experimental: it hands each piece of work to its own Thread and checks the result. It cannot change later.",
+        "ID of a top-level conversation in no Space to make the Space's root. The Space keeps its visibility and kind, and its participants become the members. Omit it to start a new conversation as the root.",
+      ),
+    name: spaceNameSchema
+      .optional()
+      .describe(
+        "Name of the Space. Required without threadId. With threadId it defaults to the conversation's title, and it also becomes that title.",
+      ),
+    instructions: spaceInstructionsSchema
+      .optional()
+      .describe(
+        "Instructions that every conversation in the Space follows. Omit it for none.",
+      ),
+    visibility: spaceVisibilitySchema
+      .optional()
+      .describe(
+        "Who can read the Space. Defaults to public. Not with threadId.",
+      ),
+    kind: spaceKindSchema
+      .optional()
+      .describe(
+        "Kind of the Space's root. `thread`, the default, does the work there. `lead` is experimental: it hands each piece of work to its own Thread and checks the result. It cannot change later. Not with threadId.",
       ),
   })
-  .strict();
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.threadId === undefined) return;
+    for (const key of ["visibility", "kind"] as const) {
+      if (body[key] !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: `A Space made from a conversation keeps its ${key}.`,
+          path: [key],
+        });
+      }
+    }
+  });
 
 export const updateSpaceBodySchema = z
   .object({

@@ -10,9 +10,7 @@ import type { AppContext } from "@/app/context-types";
 
 const spaceMatchSchema = z
   .object({
-    id: z
-      .string()
-      .describe("Pass it as the `space` of moveConversationToSpace."),
+    id: z.string().describe("Pass it as the `space` of updateThread."),
     name: z.string(),
     visibility: z.enum(["public", "private"]),
     member: z.boolean().describe("The person is a member of the Space."),

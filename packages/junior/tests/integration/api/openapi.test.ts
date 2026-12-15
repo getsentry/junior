@@ -57,6 +57,6 @@ describe("OpenAPI document", () => {
         document.paths["/api/threads/{threadId}"]!["patch"]!.requestBody!
           .content["application/json"].schema.properties,
       ),
-    ).toEqual(["title", "spaceId", "spaceRoot", "spaceName", "deliveryPaused"]);
+    ).toEqual(["title", "spaceId", "deliveryPaused"]);
   });
 });
