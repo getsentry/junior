@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.346.0
+
+### New Features ✨
+
+#### Guardian
+
+- Count a push to any branch but the default as a conventional step by @dcramer with @sentry-junior in [#5721](https://github.com/getsentry/junior/pull/5721)
+- Record the effect that the review model judged by @dcramer with @sentry-junior in [#5706](https://github.com/getsentry/junior/pull/5706)
+
+#### Other
+
+- (agent-teams) Attach a started Thread's card to the next reply by @BYK with @sentry-junior in [#5534](https://github.com/getsentry/junior/pull/5534)
+- (dashboard) Add a button that copies a table as Markdown by @lcian with @sentry-junior in [#5697](https://github.com/getsentry/junior/pull/5697)
+- (events) Skip check events that another watched event covers by @BYK with @sentry-junior in [#5648](https://github.com/getsentry/junior/pull/5648)
+
+### Bug Fixes 🐛
+
+- (dashboard) Show the way back as a breadcrumb in area panes by @joshcirre with @sentry-junior in [#5700](https://github.com/getsentry/junior/pull/5700)
+- (google) Stream any Drive file into the Sandbox by @BYK with @sentry-junior in [#5634](https://github.com/getsentry/junior/pull/5634)
+- (inbox) Show only the title line on Slack item cards, and let anyone in the Conversation act by @sentry-junior in [#5055](https://github.com/getsentry/junior/pull/5055)
+- (sandbox) Move a streamed file in the workspace directory by @sentry-junior in [#5710](https://github.com/getsentry/junior/pull/5710)
+- (threads) Title a Thread from its pasted text file by @joshcirre with @sentry-junior in [#5707](https://github.com/getsentry/junior/pull/5707)
+- (turns) Store core Turn operation results by a hash of the operation key by @thomasjiangcy with @sentry-junior in [#5722](https://github.com/getsentry/junior/pull/5722)
+
+### Internal Changes 🔧
+
+#### Chat
+
+- Rename Conversation to Thread in model-facing names by @dcramer with @sentry-junior in [#5719](https://github.com/getsentry/junior/pull/5719)
+- Rename Conversation names in chat by @sentry-junior in [#5711](https://github.com/getsentry/junior/pull/5711)
+
+#### Other
+
+- (core) Rename Conversation names in the rest of src by @sentry-junior in [#5712](https://github.com/getsentry/junior/pull/5712)
+- (inbox) Read linked Conversation titles in one request by @BYK with @sentry-junior in [#5699](https://github.com/getsentry/junior/pull/5699)
+- (test) Rename Conversation names in junior tests by @sentry-junior in [#5715](https://github.com/getsentry/junior/pull/5715)
+- (threads) Rename Conversation names in the Thread store and API by @dcramer with @sentry-junior in [#5702](https://github.com/getsentry/junior/pull/5702)
+
 ## 0.345.0
 
 ### New Features ✨
