@@ -14,8 +14,6 @@ const DEFAULT_AUTH_METHOD_ID = "junior";
 const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
 const REMOTE_LOST = "AcpRemoteLost";
 const STORED_STREAM_WAIT_MS = 5_000;
-const STREAM_ENDED_MESSAGE =
-  "The remote ACP live stream closed before this reply finished. Hosted streams end after about 5 minutes. The Turn keeps running: load this session again to see the reply.";
 
 export type AcpBridgeOptions = {
   fetch?: typeof globalThis.fetch;
@@ -444,17 +442,17 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
           if (target.lost || closed) break;
           attempt = 0;
           windowStartedAt = Date.now();
-          if (sessionId) {
-            target.sessionStreams.delete(sessionId);
-            resolvePending(
+          if (
+            sessionId &&
+            ![...pending.values()].some(
               (entry) =>
                 entry.remote === target && entry.sessionId === sessionId,
-              STREAM_ENDED_MESSAGE,
-            );
-            options.log("ACP session stream ended");
+            )
+          ) {
+            target.sessionStreams.delete(sessionId);
             break;
           }
-          options.log("ACP connection stream ended; reconnecting");
+          options.log("ACP stream ended; reconnecting");
         }
         /* oxlint-enable no-await-in-loop */
         if (!opened) rejectOpen(remoteLostError("stream did not open"));

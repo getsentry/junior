@@ -30,12 +30,15 @@ const testApp = useAppContext();
 
 type CuttableFetch = {
   cut: (kind: "connection" | "session") => number;
+  opened: (kind: "connection" | "session") => number;
   fetch: typeof globalThis.fetch;
 };
 
 function cuttableFetch(app: Hono): CuttableFetch {
   const open = new Set<{ cut: () => void; session: boolean }>();
+  const openedCount = { connection: 0, session: 0 };
   return {
+    opened: (kind) => openedCount[kind],
     cut: (kind) => {
       const targets = [...open].filter(
         (entry) => entry.session === (kind === "session"),
@@ -59,6 +62,7 @@ function cuttableFetch(app: Hono): CuttableFetch {
         session: new Headers(init.headers).has("Acp-Session-Id"),
       };
       open.add(entry);
+      openedCount[entry.session ? "session" : "connection"] += 1;
       init.signal?.addEventListener("abort", entry.cut, { once: true });
       const body = new ReadableStream<Uint8Array>({
         start: (controller) => {
@@ -440,7 +444,7 @@ describe("ACP stdio bridge", () => {
     expect(next.signIns).toHaveLength(0);
   });
 
-  it("reconnects ended streams and fails only the prompt whose stream ended", async () => {
+  it("reconnects ended streams and keeps waiting for a prompt", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const transport = cuttableFetch(app);
     const store = await tempConnectionStore();
@@ -464,7 +468,7 @@ describe("ACP stdio bridge", () => {
       expect(transport.cut("connection")).toBe(1);
       await expect(newSession(context)).resolves.toMatch(/^local:acp:/);
 
-      const lost = await queuePrompt(
+      const waiting = await queuePrompt(
         context,
         sessionId,
         "Prompt during a stream cut.",
@@ -474,11 +478,14 @@ describe("ACP stdio bridge", () => {
       await vi.waitFor(async () => {
         expect(await appContext.state.get(cursorKey)).toBeTruthy();
       });
+      const sessionStreams = transport.opened("session");
       expect(transport.cut("session")).toBe(1);
-      await expect(lost.settled).resolves.toMatchObject({
-        message: expect.stringContaining("live stream closed"),
+      await vi.waitFor(() => {
+        expect(transport.opened("session")).toBe(sessionStreams + 1);
       });
-      await expect(loadSession(context, sessionId)).resolves.toEqual({});
+      await expect(
+        Promise.race([waiting.settled, Promise.resolve("waiting")]),
+      ).resolves.toBe("waiting");
     });
 
     expect(signIns).toHaveLength(1);
