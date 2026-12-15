@@ -81,6 +81,32 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(item.url == "https://junior.example.com/inbox?item=i1")
   }
 
+  @Test func decodesRESTAutomations() throws {
+    let json = #"""
+      {"automations":[
+      {"kind":"scheduled","id":"a1","title":"Digest","task":{"kind":"instruction","instruction":"Sum up"},
+      "status":"active","schedule":"0 9 * * 1","timezone":"UTC","nextRunAt":"2026-01-05T09:00:00.000Z",
+      "destination":{"channelId":"C1","label":"#eng","teamId":"T1","visibility":"public"},"createdBy":"Ada",
+      "ownedByViewer":true,"lastThreadId":"t1","recentRuns":[],"outcomes":[]},
+      {"kind":"event","id":"a2","title":"Triage","task":{"kind":"skill","skill":"triage"},"status":"paused",
+      "trigger":{"events":["issue.opened"],"filters":["label is bug"],"exclude":["author is bot"],"problems":[]},
+      "resource":"repository","source":"github",
+      "destination":{"channelId":"C2","label":"#ops","teamId":"T1","visibility":"private"},"createdBy":"Bo",
+      "ownedByViewer":false,"recentRuns":[],"outcomes":[]}],
+      "total":2,"page":1,"pageSize":25,"counts":{"all":2,"mine":1,"public":1,"private":1},
+      "creators":[],"destinations":[]}
+      """#
+    let decoder = JSONDecoder.junior
+    decoder.userInfo[.juniorBaseURL] = URL(string: "https://junior.example.com")!
+    let list = try decoder.decode(AutomationList.self, from: Data(json.utf8))
+    let scheduled = list.automations[0]
+    #expect(scheduled.trigger == "0 9 * * 1 (UTC)" && scheduled.destination == "#eng" && scheduled.ownedByYou)
+    #expect(scheduled.lastConversationId == "t1" && scheduled.url == "https://junior.example.com/automations/a1")
+    let event = list.automations[1]
+    #expect(event.trigger == "issue.opened on repository; label is bug; skip when author is bot")
+    #expect(event.destination == "#ops" && !event.ownedByYou && event.nextRunAt == nil)
+  }
+
   @Test func leadsLinkedWorkWithWorkThatCanNeedTheReader() throws {
     func link(_ json: String) throws -> LinkedWork {
       try JSONDecoder.junior.decode(LinkedWork.self, from: Data(json.utf8))
