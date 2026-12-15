@@ -169,7 +169,7 @@ async function findStarterWatch(
 ): Promise<ResultData | undefined> {
   if (!(await canReadThread(app.sql.db(), watcherThreadId, threadId))) {
     throw new ToolInputError(
-      `Conversation is not accessible: ${threadId}. Check identifier, or search Conversations to find one that you can read.`,
+      `Thread is not accessible: ${threadId}. Check identifier, or search Threads to find one that you can read.`,
     );
   }
   const target = await app.stores.conversations.get({

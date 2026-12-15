@@ -38,7 +38,7 @@ async function readUserSearchTarget(
     await readThreadAccessFromSql(db, [conversationId], viewer)
   ).get(conversationId);
   if (!access?.canViewPrivateContent || !access.rootConversationId) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   return { rootConversationId: access.rootConversationId };
 }

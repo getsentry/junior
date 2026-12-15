@@ -341,7 +341,7 @@ describe("Conversation metadata task", () => {
         summary: "Late summary.",
         throughSeq: 1,
       }),
-    ).rejects.toThrow("purged non-public Conversation");
+    ).rejects.toThrow("purged non-public Thread");
 
     const childThreadId = `local:metadata-child:${idSuffix}`;
     await testApp().stores.conversations.createChild({

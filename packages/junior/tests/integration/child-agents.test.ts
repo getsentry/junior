@@ -441,7 +441,7 @@ describe("child agents", () => {
         /ai-gateway\.vercel\.sh\/.*language-model/,
         async ({ request }) => {
           const body = await request.text();
-          if (body.includes("You write the summary of one Conversation")) {
+          if (body.includes("You write the summary of one Thread")) {
             metadataPrompts.push(body);
           }
           return HttpResponse.json(

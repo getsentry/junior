@@ -61,7 +61,7 @@ describe("guardianMessages", () => {
     expect(guardianMessages(proposal(agentMessage(text)))).toEqual([
       {
         from: "context",
-        text: "[The agent of Conversation conv-lead sent this brief:]",
+        text: "[The agent of Thread conv-lead sent this brief:]",
       },
       { from: "instruction", text, brief: true },
     ]);

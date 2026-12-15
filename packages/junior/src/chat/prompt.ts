@@ -628,7 +628,7 @@ function buildContextSection(params: {
 // source's Slack system prompt and cached prompt prefix. This section
 // corrects the rules that the prompt gets wrong for it.
 const REPLIES_ON_WEB =
-  "This Conversation replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
+  "This Thread replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
 /**
  * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,

@@ -56,7 +56,7 @@ export function agentEvents(): EventRegistrationInput {
       [AGENT_UPDATE_EVENT_TYPE]: {
         reach: "resource",
         guidance:
-          "Report only what the Watch intent asks for. Read the Conversation with readThreadEvent only when the update does not say enough.",
+          "Report only what the Watch intent asks for. Read the Thread with readThreadEvent only when the update does not say enough.",
       },
     },
     limits: { [AGENT_RESOURCE_TYPE]: { automation: false } },
@@ -70,7 +70,7 @@ export function agentWatch(input: {
 }): SubscribableResource {
   return {
     identifier: input.conversationId,
-    label: `Conversation ${input.title}`,
+    label: `Thread ${input.title}`,
     namespace: CORE_EVENT_NAMESPACE,
     supported_events: AGENT_EVENTS,
     suggested_events: AGENT_EVENTS,

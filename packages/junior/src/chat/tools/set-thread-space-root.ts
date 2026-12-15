@@ -21,7 +21,7 @@ export const setThreadSpaceRootToolDefinition = zodToolDefinition({
   // A Space is in this organization, so the change shows only to its people.
   guardian: ({ thread_id }) => ({
     target: {
-      ref: `Space of ${thread_id ?? "this Conversation"}`,
+      ref: `Space of ${thread_id ?? "this Thread"}`,
       audience: "internal",
     },
   }),

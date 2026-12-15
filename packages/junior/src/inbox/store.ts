@@ -547,7 +547,7 @@ export async function insertInboxItem(
   const id = await db.transaction(async (tx) => {
     if (isQuestion(input.subject)) {
       if (input.owner.kind !== "conversation") {
-        throw new Error("Only a Conversation asks a question");
+        throw new Error("Only a Thread asks a question");
       }
       // A concurrent add of the same question adds it first.
       const asked = await tx

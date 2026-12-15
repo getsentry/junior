@@ -42,7 +42,7 @@ export async function requestLostLeaseRecovery(
   }
   if (retry === "stopped") {
     logException(
-      new Error("Conversation work stopped after repeated failed attempts"),
+      new Error("Thread work stopped after repeated failed attempts"),
       "conversation.work.retry.exhausted",
       {
         "app.run.id": before?.execution.runId ?? "unknown",

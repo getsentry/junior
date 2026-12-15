@@ -276,7 +276,7 @@ export function turnBehavior(args: {
     case "task":
       if (!args.personInput) return CHILD_AGENT_TURN;
       // Only an agent writes input to a task.
-      throw new Error("A task Conversation cannot have a person's input");
+      throw new Error("A task Thread cannot have a person's input");
     case "lead":
       return args.personInput ? LEAD : LEAD_RUNTIME_TURN;
   }

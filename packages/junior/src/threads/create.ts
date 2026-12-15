@@ -73,10 +73,10 @@ export async function requireWebMessageThread(
     conversationId: threadId,
   });
   if (!thread) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   if (!acceptsWebMessages(thread)) {
-    throwApiError(409, "Conversation does not accept web messages.");
+    throwApiError(409, "Thread does not accept web messages.");
   }
 
   const access = await readThreadAccessFromSql(

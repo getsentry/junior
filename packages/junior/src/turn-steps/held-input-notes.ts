@@ -16,7 +16,7 @@ export type HoldReason = "stop" | "limit";
 
 // The rule goes first, so the note limit never cuts it.
 const RULES: Record<HoldReason, string> = {
-  stop: "This Conversation was stopped when this input arrived, so it started no Turn, and nobody was told. Use it as current state.",
+  stop: "This Thread was stopped when this input arrived, so it started no Turn, and nobody was told. Use it as current state.",
   limit:
     "Automatic updates were paused at the automated-Turn limit when this input arrived, so it started no Turn, and nobody was told. Use it as current state.",
 };

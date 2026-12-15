@@ -156,7 +156,7 @@ describe("conversation SQL store", () => {
           conversationId: "child:missing-parent",
           nowMs: 2,
         }),
-      ).rejects.toThrow("Conversation parent is missing its persisted root");
+      ).rejects.toThrow("Thread parent is missing its persisted root");
       await expect(
         store.get({ conversationId: "child:missing-parent" }),
       ).resolves.toMatchObject({
@@ -203,7 +203,7 @@ describe("conversation SQL store", () => {
           kind: "thread",
           parentConversationId: "kind-root",
         }),
-      ).rejects.toThrow("Conversation kind changed for agent:kind-task");
+      ).rejects.toThrow("Thread kind changed for agent:kind-task");
 
       const at = new Date(4);
       const row = {
@@ -277,7 +277,7 @@ describe("conversation SQL store", () => {
           kind: "task",
           parentConversationId: "kind-root",
         }),
-      ).rejects.toThrow("Conversation parent changed for agent:kind-raced");
+      ).rejects.toThrow("Thread parent changed for agent:kind-raced");
     } finally {
       await fixture.close();
     }
@@ -296,7 +296,7 @@ describe("conversation SQL store", () => {
           nowMs: 1_000,
         }),
       ).rejects.toThrow(
-        "Conversation root-without-destination requires a destination at create",
+        "Thread root-without-destination requires a destination at create",
       );
     } finally {
       await fixture.close();
@@ -1167,10 +1167,10 @@ INSERT INTO junior_conversations (
 
       await expect(
         store.get({ conversationId: "slack:C123:invalid-json" }),
-      ).rejects.toThrow("Conversation legacy destination is not migrated");
+      ).rejects.toThrow("Thread legacy destination is not migrated");
       await expect(
         store.get({ conversationId: "slack:C123:legacy-actor" }),
-      ).rejects.toThrow("Conversation legacy actor is not migrated");
+      ).rejects.toThrow("Thread legacy actor is not migrated");
     } finally {
       await fixture.close();
     }

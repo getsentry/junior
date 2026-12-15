@@ -138,11 +138,11 @@ describe("archiveThreads MCP tool", () => {
 
     expect(stale).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation received new activity." }],
+      content: [{ type: "text", text: "Thread received new activity." }],
     });
     expect(hidden).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 

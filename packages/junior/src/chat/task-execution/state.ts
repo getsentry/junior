@@ -41,7 +41,7 @@ const THREAD_MUTATION_RETRY_MS = 25;
 
 class InvalidThreadRecordError extends Error {
   constructor(threadId: string) {
-    super(`Conversation record is invalid for ${threadId}`);
+    super(`Thread record is invalid for ${threadId}`);
     this.name = "InvalidConversationRecordError";
   }
 }
@@ -55,7 +55,7 @@ export function isInvalidThreadRecordError(
 
 class ThreadMutationFencedError extends Error {
   constructor(threadId: string) {
-    super(`Conversation mutation lock was lost before write for ${threadId}`);
+    super(`Thread mutation lock was lost before write for ${threadId}`);
     this.name = "ConversationMutationFencedError";
   }
 }
@@ -710,12 +710,12 @@ function assertLegalExecution(
   const { lease, pendingMessages, status } = execution;
   if (lease && status !== "running" && status !== "paused") {
     throw new Error(
-      `Conversation execution ${status} cannot hold a lease for ${threadId}`,
+      `Thread execution ${status} cannot hold a lease for ${threadId}`,
     );
   }
   if (status === "idle" && pendingMessages.length > 0) {
     throw new Error(
-      `Conversation execution idle cannot have pending messages for ${threadId}`,
+      `Thread execution idle cannot have pending messages for ${threadId}`,
     );
   }
 }
@@ -1181,9 +1181,7 @@ function assertSameThreadDestination(args: {
   if (!args.current || sameDestination(args.current, args.next)) {
     return;
   }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
+  throw new Error(`Thread destination changed for ${args.conversationId}`);
 }
 
 function assertSameOptionalThreadDestination(args: {
@@ -1199,9 +1197,7 @@ function assertSameOptionalThreadDestination(args: {
   if (sameDestination(args.current, args.next)) {
     return;
   }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
+  throw new Error(`Thread destination changed for ${args.conversationId}`);
 }
 
 function threadWorkState(thread: ThreadExecutionState): ThreadWorkState {
@@ -2054,9 +2050,7 @@ export async function drainThreadMailbox(args: {
   const pending = await withThreadMutation(args, async (state) => {
     const current = await readThread(state, args.conversationId);
     if (!current || current.execution.lease?.token !== args.leaseToken) {
-      throw new Error(
-        `Conversation lease is not held for ${args.conversationId}`,
-      );
+      throw new Error(`Thread lease is not held for ${args.conversationId}`);
     }
     return pendingMessages(current);
   });
@@ -2074,7 +2068,7 @@ export async function drainThreadMailbox(args: {
   for (const inboundMessageId of acknowledgedIds) {
     if (!pendingIds.has(inboundMessageId)) {
       throw new Error(
-        `Conversation mailbox drain result is not pending for ${args.conversationId}`,
+        `Thread mailbox drain result is not pending for ${args.conversationId}`,
       );
     }
   }
@@ -2085,9 +2079,7 @@ export async function drainThreadMailbox(args: {
   await withThreadMutation(args, async (state, lock) => {
     const current = await readThread(state, args.conversationId);
     if (!current || current.execution.lease?.token !== args.leaseToken) {
-      throw new Error(
-        `Conversation lease is not held for ${args.conversationId}`,
-      );
+      throw new Error(`Thread lease is not held for ${args.conversationId}`);
     }
     const pendingMessages = current.execution.pendingMessages.filter(
       (message) => !acknowledgedIds.has(message.inboundMessageId),

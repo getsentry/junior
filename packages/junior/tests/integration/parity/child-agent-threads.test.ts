@@ -215,7 +215,7 @@ describe.each(ENGINES)(
             text: "PERSON-IN-TASK",
             conversationId: childOf(fixture),
           }),
-        ).rejects.toThrow("Conversation does not accept web messages.");
+        ).rejects.toThrow("Thread does not accept web messages.");
         await settle(fixture);
 
         expect(

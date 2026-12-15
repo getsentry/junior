@@ -303,7 +303,7 @@ describe("retention purge job", () => {
     expect(second.purged).toBe(2);
     expect(await eventCount(fixture.sql, "pub")).toBe(0);
     expect(await readItem(pubItem)).toMatchObject({
-      closeReason: "Conversation purged",
+      closeReason: "Thread purged",
       status: "dismissed",
     });
     // A later run of the Automation can still change its item.

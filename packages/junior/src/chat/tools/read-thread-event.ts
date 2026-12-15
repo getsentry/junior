@@ -60,7 +60,7 @@ export const readThreadEventToolDefinition = zodToolDefinition({
         .trim()
         .min(1)
         .nullable()
-        .describe("Conversation ID. Omit or null for the current conversation.")
+        .describe("Thread ID. Omit or null for the current conversation.")
         .optional(),
       offset: z
         .number()
@@ -115,7 +115,7 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
       const event = inherited ? eventFromRow(inherited) : own;
       if (event?.seq !== input.seq) {
         throw new ToolInputError(
-          `Conversation event not found: seq ${input.seq} in ${threadId}. Use searchThreadEvents to find a seq.`,
+          `Thread event not found: seq ${input.seq} in ${threadId}. Use searchThreadEvents to find a seq.`,
         );
       }
 

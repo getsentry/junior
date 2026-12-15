@@ -142,7 +142,7 @@ export async function resolveTurnSessionRouting(
   const routing = await resolveThreadRouting(app, args);
   if (!routing?.destination || !routing.source) {
     throw new Error(
-      `Conversation ${args.conversationId} is missing durable routing metadata`,
+      `Thread ${args.conversationId} is missing durable routing metadata`,
     );
   }
   return {

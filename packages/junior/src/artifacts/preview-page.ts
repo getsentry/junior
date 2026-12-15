@@ -14,8 +14,8 @@ export function notRunningPage(args: {
   dashboardOrigin: string;
 }): Response {
   const thread = args.conversationUrl
-    ? `<a href="${escapeHtml(args.conversationUrl)}" target="_top">its Conversation</a>`
-    : "its Conversation";
+    ? `<a href="${escapeHtml(args.conversationUrl)}" target="_top">its Thread</a>`
+    : "its Thread";
   const response = renderHtmlPage({
     bodyHtml: `    <p>Its dev server stopped. Ask ${escapeHtml(args.botName)} in ${thread} to open it again.</p>`,
     headers: {

@@ -61,7 +61,7 @@ describe.each(ENGINES)(
 
         await send(`/api/spaces/${space.id}`, "PATCH", { instructions: "" });
         expect(await turn("Thanks.")).toContain(
-          "This Conversation no longer has Space instructions.",
+          "This Thread no longer has Space instructions.",
         );
       });
     });

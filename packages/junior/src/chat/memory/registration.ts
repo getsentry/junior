@@ -161,7 +161,7 @@ export function createMemoryRegistration(
           return {};
         }
         const reason =
-          "Only a person's message in a public Conversation can write memory.";
+          "Only a person's message in a public Thread can write memory.";
         return {
           createMemory: reason,
           archiveMemory: reason,

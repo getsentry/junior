@@ -717,7 +717,7 @@ describe("Scheduled automation tools", () => {
 
     await expect(rejected).rejects.toThrow(ToolInputError);
     await expect(rejected).rejects.toThrow(
-      "This Conversation has no channel or DM that an Automation can deliver to.",
+      "This Thread has no channel or DM that an Automation can deliver to.",
     );
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -2541,7 +2541,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           ...(destination ? { destination } : undefined),
         });
       await expect(createFromWeb()).rejects.toThrow(
-        "This Conversation has no channel or DM that an Automation can deliver to.",
+        "This Thread has no channel or DM that an Automation can deliver to.",
       );
       // Web Turns bind no workspace token, so the channel must be in the
       // workspace of Junior's bot token.

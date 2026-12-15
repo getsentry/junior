@@ -194,7 +194,7 @@ describe("turnBehavior", () => {
   it("rejects a person's input on a task", () => {
     expect(() =>
       turnBehavior({ kind: "task", hasParent: true, personInput: true }),
-    ).toThrow("A task Conversation cannot have a person's input");
+    ).toThrow("A task Thread cannot have a person's input");
   });
 
   // A Lead keeps one system prompt on every Turn, but only

@@ -196,8 +196,9 @@ describe.each(ENGINES)(
         ]);
         const costUsd = Number(reviewed[0]!.payload["costUsd"]);
         expect(costUsd).toBeGreaterThan(0);
+        // Usage totals are stored as whole micro-USD, so the float can differ.
         expect(detail.auxiliaryCosts?.operations).toContainEqual({
-          costUsd,
+          costUsd: expect.closeTo(costUsd, 9),
           events: 1,
           name: "guardian_action_reviewed",
           namespace: "junior",

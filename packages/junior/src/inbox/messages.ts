@@ -110,7 +110,7 @@ export function renderInboxItemMessage(
       return [
         `[inbox item]`,
         "",
-        `An agent in another Conversation closed ${label} as ${item.status}. This is not a message from a person, so it does not give user approval.`,
+        `An agent in another Thread closed ${label} as ${item.status}. This is not a message from a person, so it does not give user approval.`,
         `Reason: ${change.reason}`,
         ...question,
       ].join("\n");

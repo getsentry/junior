@@ -70,7 +70,7 @@ const relatedConversationSchema = z.object({
       "What its work needs now. working: a Turn is queued or runs. needs_input: it waits on a person. failed: its latest Turn failed. stopped: it was stopped. idle: its latest Turn ended, and its work is not known to be done. done: its work is done.",
     ),
   title: z.string().optional(),
-  summary: z.string().optional().describe("Conversation summary."),
+  summary: z.string().optional().describe("Thread summary."),
   updated_at: z.string().describe("Time of the latest activity."),
 });
 type RelatedConversation = z.output<typeof relatedConversationSchema>;

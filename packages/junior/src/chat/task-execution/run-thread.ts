@@ -76,7 +76,7 @@ export async function runThread(
   }
   if (destination && context.attempt.messages.length > 0) {
     throw new Error(
-      `Conversation ${context.conversationId} has a ${destination.platform} destination but no matching conversation worker`,
+      `Thread ${context.conversationId} has a ${destination.platform} destination but no matching conversation worker`,
     );
   }
   // No open Turn is left, such as after a late stop request or a retry of a

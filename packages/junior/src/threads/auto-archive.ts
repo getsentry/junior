@@ -459,7 +459,7 @@ export async function setThreadAutoArchive(
   const db = app.sql.db();
   const access = await readThreadAccessFromSql(db, [threadId], viewer);
   if (!access.get(threadId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const rootThreadId = await resolveRootThreadId(app.sql, threadId);
   const [root] = await db
@@ -467,7 +467,7 @@ export async function setThreadAutoArchive(
     .from(juniorThreads)
     .where(eq(juniorThreads.conversationId, rootThreadId))
     .limit(1);
-  if (!root) throwApiError(404, "Conversation not found.");
+  if (!root) throwApiError(404, "Thread not found.");
   // The detail ETag reads the auto-archive choice on each request.
   // oxlint-disable-next-line junior/touch-conversation-detail -- see above.
   await db

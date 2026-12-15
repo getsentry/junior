@@ -160,7 +160,7 @@ describe("listAgents query", () => {
         // Its updates do not reach the requester, so it offers a Watch.
         subscribable: {
           identifier: other,
-          label: "Conversation Launch decision",
+          label: "Thread Launch decision",
           namespace: "junior",
           supported_events: ["agent.update"],
           suggested_events: ["agent.update"],

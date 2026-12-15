@@ -94,7 +94,7 @@ export function registerMockPeopleSearchRoutes(
     const query = userSearchQuerySchema.safeParse(c.req.query());
     if (!query.success) return errorResponse("Invalid search query.", 400);
     const members = readMockMemberEmails(query.data);
-    if (!members) return errorResponse("Conversation not found.", 404);
+    if (!members) return errorResponse("Thread not found.", 404);
     return jsonResponse(userSearchReportSchema, {
       users: searchMockUsers(query.data, members),
     });
@@ -120,7 +120,7 @@ export function registerMockPeopleSearchRoutes(
     }
     const result = inviteMockPerson(params.data.threadId, body.data);
     if (result === "conversation") {
-      return errorResponse("Conversation not found.", 404);
+      return errorResponse("Thread not found.", 404);
     }
     if (result === "person") return errorResponse("Person not found.", 404);
     return jsonResponse(threadInviteResponseSchema, result);

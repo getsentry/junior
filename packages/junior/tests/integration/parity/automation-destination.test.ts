@@ -14,7 +14,7 @@ const WEEKLY = {
   timezone: "America/Los_Angeles",
 };
 const NO_LOCATION =
-  "This Conversation has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.";
+  "This Thread has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.";
 const NO_LINKED_SLACK =
   "An automation delivers to Slack, and your account has no linked Slack account in this workspace. Link Slack, or ask from the Slack channel where it should deliver.";
 

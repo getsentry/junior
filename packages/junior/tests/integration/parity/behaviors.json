@@ -16238,7 +16238,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 136,
+        "line": 135,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }

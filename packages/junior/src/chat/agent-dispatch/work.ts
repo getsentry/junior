@@ -241,7 +241,7 @@ function dispatchIdFromMessages(
     return undefined;
   }
   if (parsed.some((result) => !result.success)) {
-    throw new Error("Conversation mailbox mixes dispatch and provider input");
+    throw new Error("Thread mailbox mixes dispatch and provider input");
   }
   const ids = new Set(
     parsed.map((result) => {
@@ -252,7 +252,7 @@ function dispatchIdFromMessages(
     }),
   );
   if (ids.size !== 1) {
-    throw new Error("Conversation mailbox contains multiple dispatches");
+    throw new Error("Thread mailbox contains multiple dispatches");
   }
   return ids.values().next().value;
 }
@@ -288,7 +288,7 @@ export async function resolveAgentDispatchId(
   );
   if (activeDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple active dispatches`,
+      `Thread ${context.conversationId} has multiple active dispatches`,
     );
   }
   const activeDispatchId = activeDispatchIds.values().next().value;
@@ -302,7 +302,7 @@ export async function resolveAgentDispatchId(
   );
   if (durableDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple dispatch sessions`,
+      `Thread ${context.conversationId} has multiple dispatch sessions`,
     );
   }
   const durableDispatchId = durableDispatchIds.values().next().value;
@@ -493,7 +493,7 @@ export function createAgentDispatchThreadWorker(
         await context.attempt.ack();
       } catch {
         throw new TurnInputCommitLostError(
-          `Conversation work lease lost before dispatch inbox ack for ${context.conversationId}`,
+          `Thread work lease lost before dispatch inbox ack for ${context.conversationId}`,
         );
       }
       acknowledged = true;

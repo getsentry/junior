@@ -261,9 +261,7 @@ export async function executeAgentRun(
   // Spawning a child writes its row first. Only a root can run before its
   // row exists.
   if (!thread && run.parentConversationId) {
-    throw new Error(
-      `Child Conversation ${run.conversationId} has no Conversation row`,
-    );
+    throw new Error(`Child Thread ${run.conversationId} has no Thread row`);
   }
   const visibility = thread?.visibility;
   const threadPrivacy = resolveThreadPrivacy({
@@ -494,7 +492,7 @@ async function executeAgentRunInPrivacyContext(
   ): Promise<void> => {
     if (durability.checkIn && !(await durability.checkIn())) {
       throw new TurnInputCommitLostError(
-        `Conversation Lease lost before ${action} for conversation=${threadId} turn=${turnId}`,
+        `Thread Lease lost before ${action} for conversation=${threadId} turn=${turnId}`,
       );
     }
   };
