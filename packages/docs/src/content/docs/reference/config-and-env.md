@@ -323,6 +323,26 @@ request reaches the deployment request limit. Run `pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 
+### Clients that only use stdio
+
+Some ACP clients, such as T3 Code, can only start a local command. Use
+`junior acp --url https://<host>/api/acp` as that command, or set
+`JUNIOR_ACP_URL`. The command sends ACP messages from stdin to the remote
+endpoint and writes the replies to stdout. In T3 Code, open Settings, then
+Providers, then ACP Registry. Set the ACP source to "Local command" and set the
+executable path to the command. In a checkout of this repository, use the
+absolute path of `packages/junior/scripts/junior-acp`.
+
+When the client supports URL elicitation, the client shows the sign-in request.
+When it does not, the command opens the sign-in page in your browser and shows
+the verification code in a desktop notification. It also writes the code to
+stderr and to `~/.config/junior/acp-bridge.log`. The command keeps the signed-in
+connection in `~/.config/junior/acp-connections.json`, which only your user can
+read. A restart uses that connection again for up to 24 hours. When a live
+stream ends, the command opens it again. A prompt that was in progress when its
+stream ended returns an error. Its Turn continues, and `session/load` shows the
+reply.
+
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.
 

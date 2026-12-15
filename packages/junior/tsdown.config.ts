@@ -5,6 +5,7 @@ export default defineConfig({
     app: "src/app.ts",
     "cli/env": "src/cli/env.ts",
     "cli/main": "src/cli/main.ts",
+    "cli/acp": "src/cli/acp.ts",
     "cli/plugins": "src/cli/plugins.ts",
     "cli/init": "src/cli/init.ts",
     "cli/run": "src/cli/run.ts",
