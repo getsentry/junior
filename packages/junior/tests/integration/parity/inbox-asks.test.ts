@@ -78,7 +78,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
           awaits_answer: true,
           item: {
             assignees: ["testuser@example.com"],
-            conversation_ids: [conversationId],
+            thread_ids: [conversationId],
             status: "open",
             visibility: "public",
           },

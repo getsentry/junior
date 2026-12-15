@@ -40,7 +40,7 @@ export const executeTool = (
 
 /** The child that the request's first tool result names. */
 export const resultChild = (prompt: AgentPrompt) => ({
-  conversation_id: JSON.parse(toolResults(prompt)[0]!).conversation_id,
+  thread_id: JSON.parse(toolResults(prompt)[0]!).thread_id,
 });
 
 /** Tool calls in one model step, with no text. */

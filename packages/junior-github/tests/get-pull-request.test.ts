@@ -181,15 +181,15 @@ describe("getPullRequest", () => {
     ]);
     expect(result.related_conversations).toEqual([
       {
-        conversation_id: "agent:child",
-        root_conversation_id: "slack:C1:1700000000.100000",
+        thread_id: "agent:child",
+        root_thread_id: "slack:C1:1700000000.100000",
         status: "working",
         summary: `${"x".repeat(300)}…`,
         title: "Fix the flaky test",
         updated_at: "2026-09-01T12:00:00.000Z",
       },
       {
-        conversation_id: "slack:C2:1700000000.100000",
+        thread_id: "slack:C2:1700000000.100000",
         status: "idle",
         updated_at: "2026-09-25T12:00:00.000Z",
       },

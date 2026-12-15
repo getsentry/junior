@@ -500,20 +500,20 @@ export async function requireInboxItemLinks(
     const thread = access.get(threadId);
     if (!thread || !isSameTenant(thread.tenant, args.tenant)) {
       throw new ToolInputError(
-        `Conversation ${threadId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+        `Conversation ${threadId} is not found. Check thread_ids, or search Conversations to find the id.`,
       );
     }
     if (args.allowedIds.has(threadId)) continue;
     if (args.visibility === "private") {
       throw new ToolInputError(
-        "A private item links only to the Conversation that added it. Remove the other ids from `conversation_ids`.",
+        "A private item links only to the Conversation that added it. Remove the other ids from `thread_ids`.",
       );
     }
     if (thread.visibility !== "public") {
       throw new ToolInputError(
         thread.canViewPrivateContent
           ? `Conversation ${threadId} is private. Only public Conversations can be linked.`
-          : `Conversation ${threadId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+          : `Conversation ${threadId} is not found. Check thread_ids, or search Conversations to find the id.`,
       );
     }
   }

@@ -209,7 +209,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
 
       const prompts = await run();
 
-      const child = resultChild(rootPrompts(prompts)[1]!).conversation_id;
+      const child = resultChild(rootPrompts(prompts)[1]!).thread_id;
       const outcomes = ofType(
         await fixture.events(child),
         "turn_completed",

@@ -176,7 +176,7 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
     renderDataTag(
       "agent-message",
       {
-        conversation_id: sender.childConversationId,
+        thread_id: sender.childConversationId,
         name: sender.agentName,
         source: "child_agent",
         title: sender.title,

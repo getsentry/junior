@@ -888,7 +888,7 @@ describe("child agent task work", () => {
           // The stop request outlives the paused run. The stopped child
           // takes the resume wake and does not run again.
           await createStopAgentTool(appContext, parentThreadId).execute!(
-            { conversation_id: childConversationId },
+            { thread_id: childConversationId },
             {},
           );
         }

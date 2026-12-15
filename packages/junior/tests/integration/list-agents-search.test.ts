@@ -138,21 +138,21 @@ describe("listAgents query", () => {
     expect(result.agents).toEqual([
       expect.objectContaining({
         relation: "child",
-        conversation_id: child,
+        thread_id: child,
         kind: "thread",
       }),
       expect.objectContaining({
         relation: "other",
-        conversation_id: personWork,
+        thread_id: personWork,
       }),
       {
         relation: "other",
-        conversation_id: other,
+        thread_id: other,
         excerpt: expect.stringContaining("**launch**"),
         kind: "thread",
         status: "idle",
         summary: expect.stringMatching(
-          /… \[\d+ more characters cut\. Read the conversation with searchConversationEvents\.\]$/,
+          /… \[\d+ more characters cut\. Read the conversation with searchThreadEvents\.\]$/,
         ),
         title: "Launch decision",
         updated_at: expect.any(String),
@@ -237,7 +237,7 @@ describe("listAgents query", () => {
           relation: "other",
           channel_id: "CARCHIVE",
           channel_name: "archive",
-          conversation_id: threadId,
+          thread_id: threadId,
           excerpt: expect.stringContaining("**launch**"),
           kind: "thread",
           links: [
@@ -309,10 +309,10 @@ describe("listAgents query", () => {
       expect.objectContaining({
         channel_id: "CARCHIVE",
         channel_name: "archive",
-        conversation_id: childId,
+        thread_id: childId,
         kind: "thread",
         url: "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
-        root_conversation_id: threadId,
+        root_thread_id: threadId,
       }),
     ]);
 
@@ -334,7 +334,7 @@ describe("listAgents query", () => {
       query: "launch decision",
     });
     expect(publicResult.agents[0]).toMatchObject({
-      conversation_id: threadId,
+      thread_id: threadId,
       url: `https://junior.example.com/conversations/${encodeURIComponent(threadId)}`,
     });
     expect(publicResult.agents[0]).not.toHaveProperty("channel_id");
@@ -429,7 +429,7 @@ describe("listAgents query", () => {
     // No summary has these words. Only the new vectors match.
     const result = await executeTool(tool, { query: "message queue backlog" });
     expect(result.agents).toEqual([
-      expect.objectContaining({ conversation_id: kafka }),
+      expect.objectContaining({ thread_id: kafka }),
     ]);
   });
 
@@ -501,19 +501,19 @@ describe("listAgents query", () => {
     const tool = createListAgentsTool(testApp(), {
       conversationId: currentRun,
     });
-    const ids = (result: { agents: Array<{ conversation_id: string }> }) =>
-      result.agents.map((agent) => agent.conversation_id);
+    const ids = (result: { agents: Array<{ thread_id: string }> }) =>
+      result.agents.map((agent) => agent.thread_id);
 
     const team = await executeTool(tool, {});
 
     expect(team.agents).toEqual([
       expect.objectContaining({
-        conversation_id: newRun,
+        thread_id: newRun,
         kind: "thread",
         relation: "sibling",
         subscribable: expect.objectContaining({ identifier: newRun }),
       }),
-      expect.objectContaining({ conversation_id: oldRun, relation: "sibling" }),
+      expect.objectContaining({ thread_id: oldRun, relation: "sibling" }),
     ]);
     // A search ranks the runs of its Automation first, as its team.
     const found = await executeTool(tool, { query: "digest" });
@@ -562,7 +562,7 @@ describe("listAgents query", () => {
     });
     const found = async (annotation: string) =>
       (await executeTool(tool, { annotation })).agents.map(
-        (match: { conversation_id: string }) => match.conversation_id,
+        (match: { thread_id: string }) => match.thread_id,
       );
 
     await expect(found("getsentry/uploader#12")).resolves.toEqual([threadId]);
@@ -899,7 +899,7 @@ describe("listAgents query", () => {
             url: "https://github.com/getsentry/sentry/pull/134001",
           },
         ],
-        conversation_id: sameWork,
+        thread_id: sameWork,
         title: "Jest failure in redirectToProject",
       }),
     ]);

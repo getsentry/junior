@@ -19,7 +19,7 @@ export async function assertCanReadThreadEvents(
   threadId: string,
 ): Promise<void> {
   const notAccessible = new ToolInputError(
-    `Conversation events are not accessible: ${threadId}. Check conversation_id, or search Conversations to find one that you can read.`,
+    `Conversation events are not accessible: ${threadId}. Check thread_id, or search Conversations to find one that you can read.`,
   );
   const [readable, target] = await Promise.all([
     canReadThread(context.app.sql.db(), context.conversationId, threadId),

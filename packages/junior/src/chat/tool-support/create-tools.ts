@@ -372,7 +372,7 @@ const STATIC_TOOL_BINDERS = {
         ? undefined
         : "This conversation has no Slack channel or Space, so it has no configuration to change.",
     ),
-  searchConversationEvents: (run) =>
+  searchThreadEvents: (run) =>
     createSearchThreadEventsTool(
       run.context,
       isEventEmbeddingsEnabled(run.context.app)
@@ -390,7 +390,7 @@ const STATIC_TOOL_BINDERS = {
           }
         : undefined,
     ),
-  readConversationEvent: (run) => createReadThreadEventTool(run.context),
+  readThreadEvent: (run) => createReadThreadEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
       ? createStartAgentTool(

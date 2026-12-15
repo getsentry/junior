@@ -133,7 +133,7 @@ describe("updateTodos", () => {
         { title: "Port the old theme", status: "dropped", assignee: "self" },
       ]);
 
-      // The child is the assignee by name or by conversation_id.
+      // The child is the assignee by name or by thread_id.
       await expect(
         harness.updateTodos({
           update: [
@@ -178,7 +178,7 @@ describe("updateTodos", () => {
       const { agents } = await harness.childListAgents();
       expect(agents.find((agent) => agent.relation === "parent")).toMatchObject(
         {
-          conversation_id: parentThreadId,
+          thread_id: parentThreadId,
           todos: [
             { id: review!.id, status: "in_progress", assignee: "self" },
             { ...approval },

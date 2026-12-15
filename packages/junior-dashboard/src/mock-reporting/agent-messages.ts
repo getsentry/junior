@@ -36,7 +36,7 @@ export function mockSentAgentMessage(args: {
               ...call,
               status: "completed",
               output: JSON.stringify({
-                conversation_id: args.result.threadId,
+                thread_id: args.result.threadId,
                 delivery: args.result.delivery,
               }),
             },
@@ -77,13 +77,13 @@ export function mockReceivedAgentMessage(args: {
       "agent-message",
       args.sender.source === "child_agent"
         ? {
-            conversation_id: args.sender.threadId,
+            thread_id: args.sender.threadId,
             name: args.sender.name,
             source: args.sender.source,
             title: args.sender.title,
           }
         : {
-            conversation_id: args.sender.threadId,
+            thread_id: args.sender.threadId,
             source: args.sender.source,
           },
       [

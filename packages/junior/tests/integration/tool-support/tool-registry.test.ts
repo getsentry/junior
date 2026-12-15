@@ -434,7 +434,7 @@ describe("static tool registry", () => {
     );
     await expect(
       callTool(watch, "moveConversationToSpace", {
-        conversation_id: "local:web:other",
+        thread_id: "local:web:other",
       }),
     ).rejects.toThrow("moveConversationToSpace is disabled in this Turn.");
   });

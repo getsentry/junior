@@ -65,7 +65,7 @@ describe("the Turn context of a core Turn", () => {
       "user",
     ]);
     expect(userTexts(call)).toEqual([
-      turnContextText("<context>", "slack.conversation.type: public_channel"),
+      turnContextText("<context>", "slack.channel.type: public_channel"),
       instructionText("How many Turns?"),
     ]);
     // Main states the sender only in Thread and Automation Turns.
@@ -112,8 +112,8 @@ describe("the Turn context of a core Turn", () => {
     const latest = calls.map((call) => contextBlocks(call).at(-1));
     expect(latest).toEqual([
       expect.not.stringContaining("The deploy finished."),
-      turnContextText("<conversation-notes>", "- The deploy finished."),
-      expect.not.stringContaining("<conversation-notes>"),
+      turnContextText("<thread-notes>", "- The deploy finished."),
+      expect.not.stringContaining("<thread-notes>"),
     ]);
     // The session context goes only in the first Turn's block.
     expect(latest[0]).toContain("<context>");
@@ -135,7 +135,7 @@ describe("the Turn context of a core Turn", () => {
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1)).at(-1)).toEqual(
       turnContextText(
-        "<conversation-notes>",
+        "<thread-notes>",
         "- Your previous turn failed before it finished. The person may have seen an error reply or no reply. Error reference: event_id=",
       ),
     );
@@ -214,7 +214,7 @@ describe("the Turn context of a core Turn", () => {
 
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1))).toEqual([
-      turnContextText("<conversation-notes>", "- The deploy finished."),
+      turnContextText("<thread-notes>", "- The deploy finished."),
     ]);
   });
 
@@ -245,7 +245,7 @@ describe("the Turn context of a core Turn", () => {
 
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1)).at(-1)).toEqual(
-      turnContextText("<conversation-notes>", "- The deploy finished."),
+      turnContextText("<thread-notes>", "- The deploy finished."),
     );
   });
 
@@ -290,8 +290,8 @@ describe("the Turn context of a core Turn", () => {
     await harness.runUntilIdle();
 
     const [context] = contextBlocks((await modelCalls())[0]);
-    expect(context).toContain("- slack.conversation.type: public_channel");
-    expect(context).toContain("- slack.conversation.name: #deploys");
+    expect(context).toContain("- slack.channel.type: public_channel");
+    expect(context).toContain("- slack.channel.name: #deploys");
     expect(context).toContain("- slack.bot_user_id: U0BOT");
   });
 });

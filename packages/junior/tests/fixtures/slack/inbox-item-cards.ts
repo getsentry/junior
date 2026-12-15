@@ -85,13 +85,13 @@ function actorIdentity(user: User | undefined) {
 
 /**
  * Ask a question as `user`'s agent, or as a Slack person without a User when
- * `user` is undefined. `conversation_ids` links more Conversations after the
+ * `user` is undefined. `thread_ids` links more Conversations after the
  * ask, with `updateInboxItem`, as an agent does.
  */
 export async function addItem(
   app: AppContext,
   user: User | undefined,
-  { conversation_ids, ...input }: Record<string, unknown>,
+  { thread_ids, ...input }: Record<string, unknown>,
   threadId = THREAD,
 ) {
   const tool = createAskUserQuestionTool(
@@ -109,13 +109,8 @@ export async function addItem(
   )) as {
     item: { assignees: string[]; id: string; subject: { id: string } };
   };
-  if (conversation_ids) {
-    await updateItem(
-      app,
-      user,
-      { id: added.item.id, conversation_ids },
-      threadId,
-    );
+  if (thread_ids) {
+    await updateItem(app, user, { id: added.item.id, thread_ids }, threadId);
   }
   return added;
 }
@@ -136,7 +131,7 @@ export async function updateItem(
     createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
   );
   return (await (tool as any).execute(input, {})) as {
-    item: { assignees: string[]; conversation_ids: string[]; id: string };
+    item: { assignees: string[]; thread_ids: string[]; id: string };
   };
 }
 

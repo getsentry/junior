@@ -29,7 +29,7 @@ const listedResourceWatchSchema = z
     fires_at: z.string().datetime().optional(),
     child_agent: z
       .object({
-        conversation_id: z.string().min(1),
+        thread_id: z.string().min(1),
         name: z.string().min(1).optional(),
       })
       .strict()
@@ -99,7 +99,7 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
           ...(childAgent
             ? {
                 child_agent: {
-                  conversation_id: childAgent.conversationId,
+                  thread_id: childAgent.conversationId,
                   ...(childAgent.name ? { name: childAgent.name } : undefined),
                 },
               }

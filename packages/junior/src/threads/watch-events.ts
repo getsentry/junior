@@ -56,7 +56,7 @@ export function agentEvents(): EventRegistrationInput {
       [AGENT_UPDATE_EVENT_TYPE]: {
         reach: "resource",
         guidance:
-          "Report only what the Watch intent asks for. Read the Conversation with readConversationEvent only when the update does not say enough.",
+          "Report only what the Watch intent asks for. Read the Conversation with readThreadEvent only when the update does not say enough.",
       },
     },
     limits: { [AGENT_RESOURCE_TYPE]: { automation: false } },

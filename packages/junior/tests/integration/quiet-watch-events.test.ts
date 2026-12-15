@@ -271,7 +271,7 @@ describe("Quiet Events from GitHub", () => {
     ).resolves.toEqual([]);
 
     const context = await nextTurnContext(appContext, "turn-after-merge");
-    expect(context).toContain("<conversation-notes>");
+    expect(context).toContain("<thread-notes>");
     expect(context).toContain(
       `${QUIET_NOTE_RULE} ${LABEL}, pull_request.review.approved: ${LABEL} was approved by octo-reviewer.`,
     );

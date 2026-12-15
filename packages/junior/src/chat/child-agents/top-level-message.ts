@@ -93,7 +93,7 @@ function renderTopLevelMessageInput(args: {
   return renderDataTag(
     "agent-message",
     {
-      conversation_id: args.senderConversationId,
+      thread_id: args.senderConversationId,
       source: "top_level_agent",
     },
     TOP_LEVEL_AGENT_WRITER,

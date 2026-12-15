@@ -48,7 +48,7 @@ const assigneeSchema = z
   .min(1)
   .max(320)
   .describe(
-    "Who does the To-do: `self`, the name or conversation_id of a child agent, or a person's email or mention such as `<@U123>`. Null or omitted on a new To-do means `self`.",
+    "Who does the To-do: `self`, the name or thread_id of a child agent, or a person's email or mention such as `<@U123>`. Null or omitted on a new To-do means `self`.",
   );
 
 const titleSchema = z
@@ -178,7 +178,7 @@ async function resolveTodoAssignee(
     if ("userId" in person) return { userId: person.userId };
   }
   throw new ToolInputError(
-    `Unknown assignee ${JSON.stringify(text)}. Use ${SELF_TODO_ASSIGNEE}, the name or conversation_id of a child agent from listAgents, or the email or mention of one person.`,
+    `Unknown assignee ${JSON.stringify(text)}. Use ${SELF_TODO_ASSIGNEE}, the name or thread_id of a child agent from listAgents, or the email or mention of one person.`,
   );
 }
 

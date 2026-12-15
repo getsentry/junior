@@ -67,7 +67,7 @@ describe.each(ENGINES)(
             toolCalls: [
               executeTool("updateInboxItem", () => ({
                 id: itemId,
-                conversation_ids: [otherId],
+                thread_ids: [otherId],
               })),
             ],
           },

@@ -34,7 +34,7 @@ const testApp = useAppContext();
 async function stopThread(threadId: string) {
   await expect(
     createStopAgentTool(testApp(), slackParentThreadId).execute!(
-      { conversation_id: threadId },
+      { thread_id: threadId },
       {},
     ),
   ).resolves.toMatchObject({ stopped: true });

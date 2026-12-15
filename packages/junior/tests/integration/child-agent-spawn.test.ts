@@ -205,7 +205,7 @@ describe("child agent spawn and result delivery", () => {
       // child cannot.
       await expect(
         spawnFrom(child.childConversationId, "call-child"),
-      ).resolves.toMatchObject({ conversation_id: expect.any(String) });
+      ).resolves.toMatchObject({ thread_id: expect.any(String) });
       await expect(
         spawnFrom(grandchild.childConversationId, "call-grandchild"),
       ).rejects.toMatchObject(refusal);

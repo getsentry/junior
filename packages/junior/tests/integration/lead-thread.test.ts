@@ -634,14 +634,14 @@ describe("Lead", () => {
 
     // Any child of the Lead, whoever started it.
     await expect(send(boInSpace, "call-space")).resolves.toMatchObject({
-      conversation_id: boInSpace,
+      thread_id: boInSpace,
     });
     // Outside the Space, any public root, as from any public root.
     await expect(send(anaOutside, "call-ana")).resolves.toMatchObject({
-      conversation_id: anaOutside,
+      thread_id: anaOutside,
     });
     await expect(send(boOutside, "call-bo")).resolves.toMatchObject({
-      conversation_id: boOutside,
+      thread_id: boOutside,
     });
   });
 });

@@ -46,7 +46,7 @@ export async function addItem(
   input: {
     assignees: string[];
     body: string;
-    conversation_ids?: string[];
+    thread_ids?: string[];
     kind: "action" | "notice";
     request?: UserInputRequest;
     title: string;
@@ -63,7 +63,7 @@ export async function addItem(
     assignedToEveryone: everyone,
     assigneeUserIds,
     body: input.body,
-    conversationIds: [owner, ...(input.conversation_ids ?? [])],
+    conversationIds: [owner, ...(input.thread_ids ?? [])],
     kind: input.kind,
     nowMs: Date.now(),
     owner: { id: owner, kind: "conversation" },

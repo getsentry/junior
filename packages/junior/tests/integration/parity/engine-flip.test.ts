@@ -525,7 +525,7 @@ describe.each(ENGINES)(
           // The new engine's Turn compacts, then searches the history.
           "<summary>SUMMARY-OF-LAUNCH</summary>",
           call("executeTool", {
-            tool_name: "searchConversationEvents",
+            tool_name: "searchThreadEvents",
             arguments: { query: "PLAN-READY" },
           }),
           "ALL-DONE",

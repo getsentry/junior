@@ -376,14 +376,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 240,
+        "line": 239,
         "name": "reports a person's stop that reaches the new engine to the parent once, and drops its To-do",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 265,
+        "line": 264,
         "name": "drops an idle child's waiting reply when the stop comes after a flip",
         "path": "switchable"
       },
@@ -887,7 +887,7 @@
     "id": "agent-teams:message-child-started-or-queued",
     "domain": "agent-teams",
     "area": "messageAgent",
-    "behavior": "messageAgent to a child by name or conversation_id continues that child's history: delivery \"started\" when the child is idle, \"queued\" when it already has open work.",
+    "behavior": "messageAgent to a child by name or thread_id continues that child's history: delivery \"started\" when the child is idle, \"queued\" when it already has open work.",
     "sources": [
       "src/chat/child-agents/message.ts:bindMessageAgent",
       "src/chat/child-agents/create.ts:messageChildAgent",
@@ -2125,7 +2125,7 @@
     "id": "agent-teams:spawn-creates-child",
     "domain": "agent-teams",
     "area": "spawn",
-    "behavior": "startAgent creates a child Conversation stored below the calling Conversation (parent and root set) and returns its conversation_id and a dashboard url; the child's task reaches its mailbox and wakes it.",
+    "behavior": "startAgent creates a child Conversation stored below the calling Conversation (parent and root set) and returns its thread_id and a dashboard url; the child's task reaches its mailbox and wakes it.",
     "sources": [
       "src/chat/tools/runtime/start-agent.ts:createStartAgentTool",
       "src/chat/child-agents/create.ts:spawnChildAgent",
@@ -2965,7 +2965,7 @@
     "id": "agent-teams:todo-assign-child",
     "domain": "agent-teams",
     "area": "to-dos",
-    "behavior": "updateTodos accepts a child agent's name or conversation_id as assignee; an assignee that is not self, a child, or one person fails with an error that lists the valid forms.",
+    "behavior": "updateTodos accepts a child agent's name or thread_id as assignee; an assignee that is not self, a child, or one person fails with an error that lists the valid forms.",
     "sources": ["src/chat/todos/tools/update.ts:resolveAssignee (145-177)"],
     "entryPoints": ["updateTodos tool"],
     "mainCases": [
@@ -3938,7 +3938,7 @@
     ],
     "entryPoints": [
       "GET /api/threads/:id/events",
-      "searchConversationEvents",
+      "searchThreadEvents",
       "a change of JUNIOR_TURN_ENGINE"
     ],
     "mainCases": [
@@ -3950,7 +3950,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core keeps facts about a Turn as turn_step_fact rows (core/turn/step-facts.ts), which only core writes and reads. Every other event that core writes has a type and schema that main knows. Main's readers that read every event type are the history projection and the raw event tools (searchConversationEvents without a query, readConversationEvent), which show a step fact as an unknown event. The parity case runs with each engine as the old one."
+    "note": "Core keeps facts about a Turn as turn_step_fact rows (core/turn/step-facts.ts), which only core writes and reads. Every other event that core writes has a type and schema that main knows. Main's readers that read every event type are the history projection and the raw event tools (searchThreadEvents without a query, readThreadEvent), which show a step fact as an unknown event. The parity case runs with each engine as the old one."
   },
   {
     "id": "intake:watch-event-engine",
@@ -8589,7 +8589,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. Core compacts with main's summary and replacement (src/turn-steps/compaction.ts:48; src/chat/services/context-compaction-swap.ts:444) and lists main's searchConversationEvents (src/chat/tool-support/create-tools.ts:327). No parity case yet.",
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. Core compacts with main's summary and replacement (src/turn-steps/compaction.ts:48; src/chat/services/context-compaction-swap.ts:444) and lists main's searchThreadEvents (src/chat/tool-support/create-tools.ts:327). No parity case yet.",
     "proof": "eval"
   },
   {
@@ -8820,7 +8820,7 @@
     "id": "model-prompt:conversation-notes-once",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "Notes that the runtime attached since the last Turn (such as quiet Watch Events) appear once in the next Turn's <conversation-notes> as facts that give no approval, newest 20 at most, and not again in later Turns.",
+    "behavior": "Notes that the runtime attached since the last Turn (such as quiet Watch Events) appear once in the next Turn's <thread-notes> as facts that give no approval, newest 20 at most, and not again in later Turns.",
     "sources": [
       "packages/junior/src/threads/notes.ts:loadTurnThreadNotes, addThreadNote",
       "packages/junior/src/chat/prompt.ts:buildThreadNotesSection"
@@ -8851,7 +8851,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines in quiet-events.test.ts: a quiet Watch Event's note appears in the next Turn's <conversation-notes> and not in the Turn after. The cap of 20 notes stays main-only. Parity case: parity/quiet-events.test.ts:169, with shared asserts on both engines."
+    "note": "Covered on both engines in quiet-events.test.ts: a quiet Watch Event's note appears in the next Turn's <thread-notes> and not in the Turn after. The cap of 20 notes stays main-only. Parity case: parity/quiet-events.test.ts:169, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:cut-off-output-not-delivered",
@@ -10105,7 +10105,7 @@
     "id": "model-prompt:slack-runtime-facts-first-turn",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root and, in Slack, slack.conversation.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
+    "behavior": "On a Turn whose history has no runtime context yet, <runtime> gives sandbox.workspace_root and, in Slack, slack.channel.type/name and slack.bot_user_id, which the Slack identity block tells the model to use to recognize mentions of itself.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildRuntimeSection, buildIdentitySection (\"Your Slack user ID is `slack.bot_user_id` in the runtime context\")",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt (includeSessionContext)"
@@ -10402,7 +10402,7 @@
     "id": "model-prompt:turn-context-block",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "A new prompt carries one <turn-context> user message before the input, with a header that points at <context-trust>, and sections in fixed order: plugin-context, conversation-notes, user-customization, asker-timezone, turn-input, then (bootstrap only) context, runtime, channel-details; it is left out when every section is empty.",
+    "behavior": "A new prompt carries one <turn-context> user message before the input, with a header that points at <context-trust>, and sections in fixed order: plugin-context, thread-notes, user-customization, asker-timezone, turn-input, then (bootstrap only) context, runtime, channel-details; it is left out when every section is empty.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildTurnContextPrompt, TURN_CONTEXT_HEADER",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt",
@@ -12791,7 +12791,7 @@
     "id": "product-features:inbox-dismiss-note-reaches-next-turn",
     "domain": "product-features",
     "area": "inbox-answer",
-    "behavior": "The next Turn sees the dismiss as a <conversation-notes> fact, so the agent does not treat the item as open.",
+    "behavior": "The next Turn sees the dismiss as a <thread-notes> fact, so the agent does not treat the item as open.",
     "sources": [
       "packages/junior/src/threads/notes.ts:loadTurnThreadNotes",
       "packages/junior/src/chat/agent/prompt.ts:587"
@@ -12806,7 +12806,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that the next Turn's runtime context has the dismiss as a <conversation-notes> line that says the item is closed with no answer. Whether the agent then treats it as closed is the eval's job (items.eval.ts). Parity case: parity/inbox-asks.test.ts:331, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that the next Turn's runtime context has the dismiss as a <thread-notes> line that says the item is closed with no answer. Whether the agent then treats it as closed is the eval's job (items.eval.ts). Parity case: parity/inbox-asks.test.ts:331, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-dismiss-records-note-no-turn",
@@ -17324,21 +17324,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-search-ranking.test.ts",
-        "line": 251,
+        "line": 253,
         "name": "ranks the fitting tool first",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-search-ranking.test.ts",
-        "line": 288,
+        "line": 290,
         "name": "returns nothing when no tool fits",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-search-ranking.test.ts",
-        "line": 301,
+        "line": 303,
         "name": "skips the model when one tool clearly wins",
         "path": "main-only"
       },
@@ -19353,7 +19353,7 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "note": "Covered on both engines in turn-lifecycle.test.ts: a timer that fires while the Conversation is stopped starts no Turn, and the next person Turn's prompt holds its intent. Main gives it as a <task event=timer.fired> Turn input; core gives it as a <conversation-notes> line (see turn-lifecycle:held-input-bounded-as-notes). The case checks only that the next Turn sees it."
+    "note": "Covered on both engines in turn-lifecycle.test.ts: a timer that fires while the Conversation is stopped starts no Turn, and the next person Turn's prompt holds its intent. Main gives it as a <task event=timer.fired> Turn input; core gives it as a <thread-notes> line (see turn-lifecycle:held-input-bounded-as-notes). The case checks only that the next Turn sees it."
   },
   {
     "id": "turn-lifecycle:held-input-bounded-as-notes",

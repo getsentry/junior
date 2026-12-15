@@ -56,7 +56,7 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
         .describe(
           "Replaces every question of an open question item, in the same form as `askUserQuestion`. Omit to keep them.",
         ),
-      conversation_ids: threadIdsSchema
+      thread_ids: threadIdsSchema
         .nullable()
         .optional()
         .describe(
@@ -94,7 +94,7 @@ export function createUpdateInboxItemTool(
       const db = context.app.sql.db();
       const scope = await readInboxItemAgentScope(context.app, context);
       const item = await readableItem(context.app, input.id, scope);
-      const changesContent = input.questions || input.conversation_ids;
+      const changesContent = input.questions || input.thread_ids;
       // A retry of the same agent close finds the item closed. It still sends
       // the close: the message has a key, so only missing messages go.
       const retriesClose =
@@ -155,7 +155,7 @@ export function createUpdateInboxItemTool(
         const threadIds = [
           ...new Set([
             ...ownerLinks(item),
-            ...(input.conversation_ids ?? item.conversationIds),
+            ...(input.thread_ids ?? item.conversationIds),
           ]),
         ];
         // The item's owner sets its visibility.

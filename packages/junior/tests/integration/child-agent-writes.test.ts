@@ -391,7 +391,7 @@ describe("spawn and messageAgent", () => {
       const childId = await spawn(testApp(), harness, "call-1");
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -424,7 +424,7 @@ describe("spawn and messageAgent", () => {
     try {
       const childId = await spawn(testApp(), harness, "call-1");
       await createStopAgentTool(testApp(), slackParentThreadId).execute!(
-        { conversation_id: childId },
+        { thread_id: childId },
         {},
       );
       vi.setSystemTime(1_800_000_001_000);
@@ -470,7 +470,7 @@ describe("spawn and messageAgent", () => {
       await expect(mailboxTexts(harness, childId)).resolves.toHaveLength(2);
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -519,7 +519,7 @@ describe("spawn and messageAgent", () => {
       )!({ task: "Run the old check." }, { toolCallId: "child-call-1" });
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -624,7 +624,7 @@ describe("spawn and messageAgent", () => {
             { text: "Check it again.", to: childId },
             { toolCallId: "call-2" },
           ),
-        ).resolves.toEqual({ conversation_id: childId, delivery: "noted" });
+        ).resolves.toEqual({ thread_id: childId, delivery: "noted" });
       }
       await expect(getThreadStoppedAtMs(testApp(), childId)).resolves.toBe(
         1_800_000_000_000,

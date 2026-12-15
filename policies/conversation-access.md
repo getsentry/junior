@@ -68,7 +68,7 @@ Check the rows in this order. The first match decides.
 
 - Find and act follow read. A search returns only targets that the
   requester may read.
-- Filters, such as `conversation_ids`, `annotation`, or `query`, only make
+- Filters, such as `thread_ids`, `annotation`, or `query`, only make
   the result smaller. They never add a target that the rule denies.
 - Give the same error for "not found" and "no access", so that the error
   does not show that a private Conversation exists.
@@ -91,7 +91,7 @@ private Space gets "not found" for the Space.
 
 ## Surfaces
 
-- `messageAgent`, `searchConversationEvents`, `readConversationEvent`, and
+- `messageAgent`, `searchThreadEvents`, `readThreadEvent`, and
   `watchEvents` on a `conversation` resource use
   `canAccessThread`.
   A Conversation Watch checks again at each delivery and fails closed,
