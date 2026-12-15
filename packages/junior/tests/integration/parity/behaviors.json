@@ -13665,7 +13665,6 @@
     "area": "spaces",
     "behavior": "In a person's Turn, updateThread with space moves a public top-level Conversation and its child agents into, between, or out of a public Space with the dashboard's checks; a Space the person is not in or a private target is refused and nothing moves.",
     "sources": [
-      "packages/junior/src/chat/tools/move-thread-to-space.ts",
       "packages/junior/src/threads/operations/update-thread.ts:updateThreadOperation",
       "design/spaces.md: \"A Conversation joins a Space only when a person puts it there, or asks the Lead to.\""
     ],
