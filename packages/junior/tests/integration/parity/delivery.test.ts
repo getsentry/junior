@@ -98,7 +98,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
-  describe("delivery:detach-tool", () => {
+  describe("delivery:detach-update-thread-tool", () => {
     it("detaches a Slack thread when the person asks, and a web conversation gets a tool error", async () => {
       const fixture = await createEngineFixture({ engine });
       const detach = {
@@ -107,8 +107,8 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
           {
             name: "executeTool",
             arguments: {
-              tool_name: "detachFromSlack",
-              arguments: { detached: true },
+              tool_name: "updateThread",
+              arguments: { delivery_paused: true },
             },
           },
         ],

@@ -239,7 +239,7 @@ const CORE_TOOLS = {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConfigurationToolDefinition,
   },
-  detachFromSlack: {
+  updateThread: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => agentOperationToolDefinition(updateThreadOperation),
   },

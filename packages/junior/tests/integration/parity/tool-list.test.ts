@@ -54,8 +54,7 @@ const CHILD_DEFERRED = {
   setConversationSpaceRoot: "Only a person's request makes or removes a Space.",
   updateSpace: "Only a person's request changes a Space.",
   setConfiguration: "Only a person's request changes configuration.",
-  detachFromSlack:
-    "Only a person's request detaches a conversation from Slack.",
+  updateThread: "Only a person's request changes a conversation.",
   slackCanvasCreate: POSTS_NOTHING,
   addReaction: POSTS_NOTHING,
   searchInboxItems: NO_INBOX,

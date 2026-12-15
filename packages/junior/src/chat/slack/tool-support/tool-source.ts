@@ -2,5 +2,5 @@
 export const SLACK_TOOL_SOURCE = {
   id: "slack",
   description:
-    "Slack canvases, Slack lists, emoji reactions, joining public channels, and detaching this conversation from its Slack thread.",
+    "Slack canvases, Slack lists, emoji reactions, and joining public channels.",
 } as const;

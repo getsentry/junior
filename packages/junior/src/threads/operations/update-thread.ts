@@ -1,13 +1,82 @@
 import * as z from "zod";
 import { defineOperation, writeAnnotations } from "@/api/operation";
-import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { SPACE_NAME_MAX_CHARS, spaceNameSchema } from "@/spaces/schema/space";
 import {
   updateThreadBodySchema,
   updateThreadResponseSchema,
 } from "../schema/update";
+import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "../schema/title";
+import { THREADS_TOOL_SOURCE } from "../tool-source";
 import { updateThread } from "../update";
 import { threadIdInput } from "./inputs";
+
+// The agent's input: the body's fields in snake_case, and the Thread,
+// which defaults to the Turn's own.
+const agentInputSchema = z
+  .object({
+    thread_id: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe("The conversation to change. Omit it for this conversation."),
+    title: threadTitleSchema
+      .optional()
+      .describe(
+        `New title for everyone in the conversation, up to ${THREAD_TITLE_MAX_LENGTH} characters. The Slack thread does not change.`,
+      ),
+    space_id: z
+      .string()
+      .uuid()
+      .nullable()
+      .optional()
+      .describe(
+        "ID of the Space to put the top-level conversation in, or null to take it out of its Space. The person must be a member of both Spaces.",
+      ),
+    space_root: z
+      .boolean()
+      .optional()
+      .describe(
+        "true makes a top-level conversation in no Space the root of a new Space. false turns a Space's root back into a plain conversation and deletes the Space's instructions and configuration.",
+      ),
+    space_name: spaceNameSchema
+      .optional()
+      .describe(
+        `Name of the new Space, up to ${SPACE_NAME_MAX_CHARS} characters. It also becomes the title. Only with space_root true, and not with title.`,
+      ),
+    delivery_paused: z
+      .boolean()
+      .optional()
+      .describe(
+        "true detaches a conversation from its Slack thread, so replies to events stay on the web. false attaches it again.",
+      ),
+  })
+  .strict()
+  // The body's rules, with the agent's names, so a bad call can be fixed.
+  .superRefine((input, ctx) => {
+    const issue = (message: string, path?: string) =>
+      ctx.addIssue({ code: "custom", message, path: path ? [path] : [] });
+    if (
+      input.title === undefined &&
+      input.space_id === undefined &&
+      input.space_root === undefined &&
+      input.delivery_paused === undefined
+    ) {
+      issue(
+        "Set at least one of title, space_id, space_root, or delivery_paused.",
+      );
+    }
+    if (input.space_id !== undefined && input.space_root !== undefined) {
+      issue("Set space_id or space_root, not both.", "space_root");
+    }
+    if (input.space_name !== undefined && input.title !== undefined) {
+      issue("Set title or space_name, not both.", "space_name");
+    }
+    if (input.space_name !== undefined && input.space_root !== true) {
+      issue("space_name is only for a new Space, with space_root true.");
+    }
+  });
 
 /** Change the title, Space, or Slack Delivery of one Thread. */
 export const updateThreadOperation = defineOperation({
@@ -22,44 +91,53 @@ export const updateThreadOperation = defineOperation({
     updateThread(services.app, viewer, conversationId, body),
   api: { method: "PATCH", path: "/api/threads/:threadId" },
   mcp: { title: "Update conversation", scope: "conversations:manage" },
-  // The agent changes only Slack Delivery, and only of this Thread.
   agent: {
     exposure: "deferred",
-    source: SLACK_TOOL_SOURCE,
+    source: THREADS_TOOL_SOURCE,
     approvalMode: "review",
-    description:
-      "Detach this conversation from its Slack thread, or attach it again, when the person asks for it. While detached, replies to events, such as watches, child agents, and automations, stay on the web. The first detach posts a notice with a link in the Slack thread. A mention in the thread attaches it again. Returns whether it is detached.",
     viewer: async (context) => {
       const user = (await context.resolveActorIdentity?.())?.user;
       if (!user) {
         throw new ToolInputError(
-          "This person has no linked User, so they cannot detach a conversation. No change to the call can fix this.",
+          "This person has no linked User, so they cannot change a conversation. No change to the call can fix this.",
         );
       }
       return user;
     },
     input: {
-      schema: z
-        .object({
-          detached: z
-            .boolean()
-            .describe(
-              "true stops replies to events in the Slack thread. false sends them to the Slack thread again.",
-            ),
-        })
-        .strict(),
-      toInput: ({ detached }, context) => ({
-        threadId: context.conversationId,
-        deliveryPaused: detached,
+      schema: agentInputSchema,
+      toInput: (input, context) => ({
+        threadId: input.thread_id ?? context.conversationId,
+        title: input.title,
+        spaceId: input.space_id,
+        spaceRoot: input.space_root,
+        spaceName: input.space_name,
+        deliveryPaused: input.delivery_paused,
       }),
     },
     output: {
-      schema: z.object({ detached: z.boolean() }).strict(),
-      toOutput: ({ deliveryPaused }) => ({ detached: deliveryPaused === true }),
+      schema: z
+        .object({
+          title: z.string().optional(),
+          space: z
+            .object({ id: z.string(), name: z.string() })
+            .nullable()
+            .optional(),
+          delivery_paused: z.boolean().optional(),
+        })
+        .strict(),
+      toOutput: ({ title, space, deliveryPaused }) => ({
+        ...(title !== undefined ? { title } : undefined),
+        ...(space !== undefined ? { space } : undefined),
+        ...(deliveryPaused !== undefined
+          ? { delivery_paused: deliveryPaused }
+          : undefined),
+      }),
     },
-    // The detach notice posts in the Slack thread of this Thread.
-    guardian: () => ({
-      target: { ref: "Slack thread of this Thread", audience: "internal" },
+    // A conversation is in this organization. A detach also posts a notice
+    // in its Slack thread, which already shows its replies.
+    guardian: ({ thread_id }) => ({
+      target: { ref: thread_id ?? "this Thread", audience: "internal" },
     }),
   },
 });

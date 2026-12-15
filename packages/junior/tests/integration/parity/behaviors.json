@@ -3314,15 +3314,15 @@
     "note": "API path, no Turn."
   },
   {
-    "id": "delivery:detach-tool",
+    "id": "delivery:detach-update-thread-tool",
     "domain": "delivery",
     "area": "detach",
-    "behavior": "In a person's Turn, detachFromSlack detaches its Conversation from its Slack thread or attaches it again, with the dashboard's participant check and detach notice; a Conversation with no Slack thread gets a tool error.",
+    "behavior": "In a person's Turn, updateThread with delivery_paused detaches its Conversation from its Slack thread or attaches it again, with the dashboard's participant check and detach notice; a Conversation with no Slack thread gets a tool error.",
     "sources": [
       "packages/junior/src/threads/operations/update-thread.ts:updateThreadOperation",
-      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.detachFromSlack"
+      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.updateThread"
     ],
-    "entryPoints": ["detachFromSlack tool"],
+    "entryPoints": ["updateThread tool"],
     "mainCases": [],
     "note": "Parity case: parity/delivery.test.ts:101, with shared asserts on both engines."
   },
@@ -16251,7 +16251,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 137,
+        "line": 136,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }

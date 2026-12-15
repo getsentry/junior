@@ -373,7 +373,7 @@ const STATIC_TOOL_BINDERS = {
         ? undefined
         : "This conversation has no Slack channel or Space, so it has no configuration to change.",
     ),
-  detachFromSlack: (run) =>
+  updateThread: (run) =>
     createAgentOperationTool(updateThreadOperation, run.context),
   searchThreadEvents: (run) =>
     createSearchThreadEventsTool(
@@ -558,10 +558,10 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.settings
       ? undefined
       : "Only a person's request changes configuration.",
-  detachFromSlack: (turnTools) =>
+  updateThread: (turnTools) =>
     turnTools.settings
       ? undefined
-      : "Only a person's request detaches a conversation from Slack.",
+      : "Only a person's request changes a conversation.",
   askUserQuestion: INBOX_LIMIT,
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
