@@ -3,9 +3,11 @@ import type { AuthenticatedRoute } from "@/dashboard-routes";
 import { handleOAuthAuthorize } from "./authorization";
 import { handleOAuthConsentPage } from "./consent-page";
 import {
+  API_RESOURCE_METADATA_PATH,
   OAUTH_SERVER_NAMES,
   OAUTH_SERVERS,
   OAUTH_ROUTE_PATHS,
+  apiProtectedResourceMetadata,
   authorizationServerMetadata,
   resolveOAuthUrls,
 } from "./metadata";
@@ -19,6 +21,13 @@ function createOAuthHttpHandler(options: {
   state: OAuthState;
 }): (request: Request) => Response | Promise<Response> {
   const app = new Hono();
+  app.get(API_RESOURCE_METADATA_PATH, (c) =>
+    Response.json(
+      apiProtectedResourceMetadata(
+        resolveOAuthUrls(c.req.raw, "api", options.baseURL),
+      ),
+    ),
+  );
   for (const server of OAUTH_SERVER_NAMES) {
     const paths = OAUTH_SERVERS[server];
     const urls = (request: Request) =>

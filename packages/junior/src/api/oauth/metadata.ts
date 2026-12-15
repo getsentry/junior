@@ -29,9 +29,17 @@ export const OAUTH_SERVERS = {
   },
 } as const satisfies Record<OAuthServer, unknown>;
 
-export const OAUTH_ROUTE_PATHS = Object.values(OAUTH_SERVERS).flatMap(
-  (server) => [server.metadataPath, server.authorizePath, server.tokenPath],
-);
+export const API_RESOURCE_METADATA_PATH =
+  "/.well-known/oauth-protected-resource/api";
+
+export const OAUTH_ROUTE_PATHS = [
+  API_RESOURCE_METADATA_PATH,
+  ...Object.values(OAUTH_SERVERS).flatMap((server) => [
+    server.metadataPath,
+    server.authorizePath,
+    server.tokenPath,
+  ]),
+];
 
 export interface OAuthUrls {
   server: OAuthServer;
@@ -77,6 +85,15 @@ export function protectedResourceMetadata(urls: OAuthUrls) {
     authorization_servers: [urls.issuer],
     bearer_methods_supported: ["header"],
     scopes_supported: [...MCP_SCOPES],
+  };
+}
+
+export function apiProtectedResourceMetadata(urls: OAuthUrls) {
+  return {
+    resource: urls.resource,
+    authorization_servers: [urls.issuer],
+    bearer_methods_supported: ["header"],
+    scopes_supported: [API_SCOPE],
   };
 }
 

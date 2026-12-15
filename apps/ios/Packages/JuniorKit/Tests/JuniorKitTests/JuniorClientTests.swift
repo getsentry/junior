@@ -149,6 +149,23 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(StubServer.requests.map(\.url.path) == ["/api/people/avatars/U1"])
   }
 
+  @Test func endsAnMCPSignInOnlyOnceItsServerServesTheRESTAPI() async throws {
+    let metadata = #"{"resource":"https://junior.example.com/api","authorization_servers":["https://junior.example.com"]}"#
+    let plain = StubServer.serve { _ in (404, "{}") }
+    let staying = MemoryStore(credentials())
+    #expect(await JuniorClient(server: server, store: staying, session: plain).endMCPSignInOnRESTServer() == false)
+    #expect(staying.load() != nil)
+
+    let rest = StubServer.serve { _ in (200, metadata) }
+    let leaving = MemoryStore(credentials())
+    #expect(await JuniorClient(server: server, store: leaving, session: rest).endMCPSignInOnRESTServer())
+    #expect(leaving.load() == nil)
+    #expect(StubServer.requests.last?.url.path == "/.well-known/oauth-protected-resource/api")
+
+    let signedInToREST = MemoryStore(credentials(api: .rest))
+    #expect(await JuniorClient(server: server, store: signedInToREST, session: rest).endMCPSignInOnRESTServer() == false)
+  }
+
   @Test func uploadsAFileToItsSignedTargetWithoutTheToken() async throws {
     let reserved =
       #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"uploadId":"u1","target":{"method":"PUT","url":"https://blob.example.com/u1?sig=s","headers":{"x-content-type":"image/jpeg"}}}}}"#
