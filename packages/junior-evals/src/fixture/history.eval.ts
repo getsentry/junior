@@ -31,6 +31,8 @@ const VOLATILE_KEYS = new Set([
 
 function stripVolatile(value: unknown): unknown {
   if (Array.isArray(value)) {
+    // Loaded history has no reasoning, and the model may or may not
+    // summarize its own, so no thinking part is compared.
     return value
       .filter(
         (part) =>
@@ -38,9 +40,7 @@ function stripVolatile(value: unknown): unknown {
             part &&
             typeof part === "object" &&
             "type" in part &&
-            part.type === "thinking" &&
-            "thinking" in part &&
-            part.thinking === ""
+            part.type === "thinking"
           ),
       )
       .map(stripVolatile);
