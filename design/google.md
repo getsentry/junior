@@ -44,6 +44,9 @@ Workspace account, so the user connects nothing.
   the file, or a link that anyone can open. A file shared with everyone in
   the domain needs no share with Junior's account. For a read or an edit,
   access through a Google group does not count.
+- Membership in a synced directory group counts only for who may use Junior
+  and for Guardian rules that name the group. It never grants a read, an
+  edit, or the Admin role.
 - Junior tells a requester who cannot open a file nothing about it, not even
   its title or type.
 - Search finds only files that any employee could find in Drive, or that are
