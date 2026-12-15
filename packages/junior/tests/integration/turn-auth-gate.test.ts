@@ -20,6 +20,7 @@ import { createTestMessage } from "../fixtures/slack-harness";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { ACTOR, type TurnHarness } from "../fixtures/turn-harness";
 import {
+  bash,
   bashCallReply,
   createSignInHarness,
   createSignInHelpers,
@@ -153,7 +154,17 @@ describe("the sign-in gate of a core Turn", () => {
         content: [
           {
             type: "text",
-            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
+            text: JSON.stringify({
+              cwd: "/vercel/sandbox",
+              exit_code: 22,
+              stderr: "",
+              stdout:
+                "junior-auth-required provider=eval-oauth grant=default access=read 401 unauthorized\nNo eval-oauth credentials available.",
+            }),
+          },
+          {
+            type: "text",
+            text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
           },
         ],
       }),
@@ -176,11 +187,64 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(authorizationRequests()).resolves.toHaveLength(1);
     expect((await toolResults()).at(-1)).toMatchObject({
       content: [
+        { text: "401 Unauthorized" },
         {
-          text: "Eval OAuth needs the person to sign in. The private sign-in link that they already have still works. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
+          text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The private sign-in link that they already have still works. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
         },
       ],
     });
+  });
+
+  it("keeps each call's output and sends one link when calls of one step ran during the same sign-in signal", async () => {
+    let arrived = 0;
+    let release!: () => void;
+    const together = new Promise<void>((resolve) => (release = resolve));
+    await startHarness(() => ({
+      ...bash,
+      async execute(args, context) {
+        const result = await bash.execute(args, context);
+        if (++arrived === 2) release();
+        await together;
+        const output =
+          (args as { command?: string }).command === "pnpm test"
+            ? "12 tests passed"
+            : "401 Unauthorized";
+        return { ...result, content: [{ type: "text", text: output }] };
+      },
+    }));
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [
+          { name: "bash", arguments: { command: "pnpm test" }, id: "call-1" },
+          {
+            name: "bash",
+            arguments: { command: "gh issue list" },
+            id: "call-2",
+          },
+        ],
+      }),
+    ]);
+    const { turnId } = await harness.send({ text: "Test and list issues." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [REASON],
+    });
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
+    expect(slackApiOutbox.calls("chat.postMessage")).toHaveLength(1);
+    await expect(authorizationRequests()).resolves.toHaveLength(1);
+    const results = await toolResults();
+    expect(
+      results.map(({ content }) =>
+        content.map((part) => (part.type === "text" ? part.text : part.type)),
+      ),
+    ).toEqual([
+      ["12 tests passed", expect.stringContaining("Eval OAuth needs")],
+      ["401 Unauthorized", expect.stringContaining("Eval OAuth needs")],
+    ]);
   });
 
   it("continues with main's note that the sign-in completed when the wait clears", async () => {
@@ -398,8 +462,9 @@ describe("the sign-in gate of a core Turn", () => {
       await expect(authorizationRequests()).resolves.toEqual([]);
       await expect(toolResults()).resolves.toEqual([
         expect.objectContaining({
-          isError: true,
+          isError: false,
           content: [
+            { type: "text", text: "401 Unauthorized" },
             {
               type: "text",
               text: `Authorization is required for ${PROVIDER}, but this turn cannot start an authorization flow.`,

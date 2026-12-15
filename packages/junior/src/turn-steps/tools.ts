@@ -61,7 +61,7 @@ import type { TurnToolsBuilder } from "./consumer";
 import type { WakeSandboxes } from "./wake-sandboxes";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { withAuthGate } from "./auth-gate";
+import { createAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
 import {
   turnToolCallCount,
@@ -469,14 +469,13 @@ async function turnTools(
       draftBuilds?.afterToolCall(name);
     }
   };
-  const gated = (tool: ToolDefinition) =>
-    withAuthGate(deps, turn, requester, tool);
+  const gate = createAuthGate(deps, turn, requester);
   const runnable = new Map<string, ToolDefinition>(
     Object.entries(tools).map(([name, tool]) => {
       if (SANDBOX_TOOL_NAMES.has(name)) {
         return [
           name,
-          gated(
+          gate(
             coreTool(
               name,
               tool,
@@ -491,12 +490,13 @@ async function turnTools(
                 ),
               pluginHooks,
             ),
+            "sandbox",
           ),
         ];
       }
       return [
         name,
-        gated(
+        gate(
           withMcpAuthGate(
             deps,
             turn,
@@ -521,6 +521,7 @@ async function turnTools(
               ),
             ),
           ),
+          "call",
         ),
       ];
     }),
