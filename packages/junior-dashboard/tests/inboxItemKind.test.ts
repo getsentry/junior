@@ -2,7 +2,10 @@ import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import { describe, expect, it } from "vitest";
 
 import { askTypeOf } from "../src/client/inbox/inboxFilters";
-import { inboxItemKind, textRepeatsHead } from "../src/client/inbox/inboxModel";
+import {
+  inboxItemKind,
+  legacyTextRepeatsHead,
+} from "../src/client/inbox/inboxModel";
 
 function pullRequestAsk(
   subject: Partial<InboxItemPayload["subject"]>,
@@ -40,18 +43,18 @@ describe("inboxItemKind", () => {
   });
 });
 
-describe("textRepeatsHead", () => {
+describe("legacyTextRepeatsHead", () => {
   const review = pullRequestAsk({ ask: "Review requested" });
 
   it("hides text that only names the state and number", () => {
-    expect(textRepeatsHead(review, "GitHub asks you to review #91.")).toBe(
-      true,
-    );
+    expect(
+      legacyTextRepeatsHead(review, "GitHub asks you to review #91."),
+    ).toBe(true);
   });
 
   it("keeps text that says more than the head", () => {
     expect(
-      textRepeatsHead(
+      legacyTextRepeatsHead(
         review,
         "#91 has new commits since you requested changes.",
       ),

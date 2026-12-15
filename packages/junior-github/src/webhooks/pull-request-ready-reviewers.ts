@@ -1,10 +1,8 @@
 /**
  * The review request for a Junior draft pull request when it becomes ready.
  *
- * Junior asks for no review while a pull request is a draft. When GitHub
- * marks the draft ready for review, Junior asks the reviewers that the person
- * named, or else the requester's linked GitHub account. A person who already
- * reviewed the draft is not asked again.
+ * When a draft becomes ready, Junior asks the reviewers that the person
+ * named, or else the requester. It skips who reviewed it or marked it ready.
  */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -21,6 +19,7 @@ const readyForReviewSchema = z.object({
   action: z.literal("ready_for_review"),
   pull_request: z.object({ number: z.number().int().positive() }),
   repository: z.object({ full_name: z.string().min(1) }),
+  sender: z.object({ login: z.string().min(1) }).optional(),
 });
 
 /**
@@ -61,6 +60,7 @@ export async function requestGitHubReviewersWhenReady(args: {
     const requester = named
       ? undefined
       : await args.loadGitHubLogin?.(opener.identityId);
+    const readiedBy = parsed.data.sender?.login.toLowerCase();
     const candidates = named ?? (requester ? [requester] : []);
     if (candidates.length === 0) return;
     const { reviewedBy } = await loadPullRequestMergeState(
@@ -68,9 +68,10 @@ export async function requestGitHubReviewersWhenReady(args: {
       target,
       undefined,
     );
-    const reviewers = candidates.filter(
-      (login) => !reviewedBy.includes(login.toLowerCase()),
-    );
+    const reviewers = candidates.filter((login) => {
+      const lower = login.toLowerCase();
+      return lower !== readiedBy && !reviewedBy.includes(lower);
+    });
     if (reviewers.length === 0) return;
     await requestPullRequestReviewers(args.env, { ...target, reviewers });
   } catch (error) {
