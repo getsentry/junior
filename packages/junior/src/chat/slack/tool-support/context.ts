@@ -33,8 +33,8 @@ export function getSlackToolContext(
   context: ToolRuntimeContext,
 ): SlackToolContext | undefined {
   /*
-   * TODO(dcramer): Remove the Slack Source fallback after every deployed
-   * Conversation that came from Slack has a stored Location.
+   * TODO(dcramer): Remove the Slack Source fallback after every deployed Thread
+   * that came from Slack has a stored Location.
    */
   const source: SlackSource | undefined =
     context.source.kind === "slack" ? context.source : undefined;

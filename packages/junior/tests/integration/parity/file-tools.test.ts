@@ -194,15 +194,18 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("I'll send the dot later.");
       await fixture.mention({ text: "Send me the dot later.", ts: THREAD_TS });
       await fixture.drain();
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await pauseThreadDelivery(testApp(), conversationId);
+      const threadId = fixture.conversationId(THREAD_TS);
+      await pauseThreadDelivery(testApp(), threadId);
 
       fixture.model.reply(
         WRITE_DOT,
         call("sendFiles", { files: [{ path: DOT }] }),
         "Done.",
       );
-      await fixture.timerFires({ conversationId, intent: "Send the dot." });
+      await fixture.timerFires({
+        conversationId: threadId,
+        intent: "Send the dot.",
+      });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
@@ -227,15 +230,18 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("Hi.");
       await fixture.mention({ text: "Hello.", ts: THREAD_TS });
       await fixture.drain();
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.webJoin(conversationId);
+      const threadId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(threadId);
 
       fixture.model.reply(
         WRITE_DOT,
         call("sendFiles", { files: [{ path: DOT }] }),
         "Done.",
       );
-      await fixture.webMessage({ text: "Send me the dot.", conversationId });
+      await fixture.webMessage({
+        text: "Send me the dot.",
+        conversationId: threadId,
+      });
       await fixture.drain();
 
       const [result] = toolResults(fixture.model.agentPrompts().slice(1));
@@ -254,9 +260,9 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
   describe("tools-guardian:web-send-files", () => {
     async function delivered(
       fixture: Awaited<ReturnType<typeof createEngineFixture>>,
-      conversationId: string,
+      threadId: string,
     ): Promise<unknown[]> {
-      const events = await fixture.events(conversationId);
+      const events = await fixture.events(threadId);
       return events
         .filter((event) => event.type === "attachments_delivered")
         .map((event) => event.payload["attachments"]);
@@ -270,7 +276,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
         "Done.",
       );
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "Send me the dot.",
       });
       await fixture.drain();
@@ -283,7 +289,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
           captured.method.startsWith("files."),
         ),
       ).toEqual([]);
-      expect(await delivered(fixture, conversationId)).toEqual([
+      expect(await delivered(fixture, threadId)).toEqual([
         [
           {
             id: refs[0].id,
@@ -293,7 +299,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
           },
         ],
       ]);
-      const path = `/api/threads/${encodeURIComponent(conversationId)}/attachments/${refs[0].id}`;
+      const path = `/api/threads/${encodeURIComponent(threadId)}/attachments/${refs[0].id}`;
       const download = await fixture.webRequest(path, {});
       expect(download.status).toBe(200);
       expect(Buffer.from(await download.arrayBuffer()).toString("base64")).toBe(
@@ -311,12 +317,12 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       const retry = heldReply(send);
       fixture.model.reply(WRITE_DOT, send, retry, "Done.");
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "Send me the dot.",
       });
       let deliveredBeforeRetry: unknown[] = [];
       void retry.requested.then(async () => {
-        deliveredBeforeRetry = await delivered(fixture, conversationId);
+        deliveredBeforeRetry = await delivered(fixture, threadId);
         put.mockRestore();
         retry.release();
       });
@@ -327,7 +333,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       expect(deliveredBeforeRetry).toEqual([]);
       const refs = JSON.parse(String(retried?.content))["attachment_refs"];
       expect(refs).toEqual([{ id: expect.any(String), filename: "dot.png" }]);
-      expect(await delivered(fixture, conversationId)).toEqual([
+      expect(await delivered(fixture, threadId)).toEqual([
         [
           {
             id: refs[0].id,

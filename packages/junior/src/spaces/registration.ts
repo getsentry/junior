@@ -10,7 +10,7 @@ const TRUST =
 const SAVED_LEAD = `Space members saved these instructions for all work in this Space. ${TRUST}`;
 const CHANGED_LEAD = `Space members changed the instructions for this Space. Follow these instead of the earlier ones. ${TRUST}`;
 const REMOVED =
-  "This Conversation no longer has Space instructions. Stop following the earlier ones.";
+  "This Thread no longer has Space instructions. Stop following the earlier ones.";
 
 function latestSentInstructions(
   history: PromptHistoryMessage[],
@@ -38,7 +38,7 @@ export function spaceInstructionsRegistration(
     manifest: {
       name: SPACE_INSTRUCTIONS_REGISTRATION_NAME,
       displayName: "Space instructions",
-      description: "Instructions that each Conversation in a Space follows",
+      description: "Instructions that each Thread in a Space follows",
     },
     hooks: {
       async userPrompt(ctx) {

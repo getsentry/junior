@@ -167,24 +167,24 @@ describe("Slack MCP authorization", () => {
 
   it("expires the callback of a sign-in that a newer one replaced", async () => {
     const user = "USUPERSEDED";
-    const conversationId = "slack:C123:1712345.6001";
+    const threadId = "slack:C123:1712345.6001";
     const harness = await askForBudget({ user, ts: "1712345.6001" });
     const [link] = slackApiOutbox.authorizationLinks(user);
     mswServer.use(
       http.post(`${EVAL_MCP_AUTH_ORIGIN}/oauth/token`, async () => {
-        const conversation = coerceThreadState(
-          await getPersistedThreadState(testApp(), conversationId),
+        const thread = coerceThreadState(
+          await getPersistedThreadState(testApp(), threadId),
         );
-        const pendingAuth = conversation.processing.pendingAuth;
+        const pendingAuth = thread.processing.pendingAuth;
         if (pendingAuth?.kind !== "mcp") {
           throw new Error("The MCP sign-in is not pending");
         }
-        conversation.processing.pendingAuth = {
+        thread.processing.pendingAuth = {
           ...pendingAuth,
           authSessionId: "newer-state",
         };
-        await persistThreadRuntimeState(testApp(), conversationId, {
-          conversation,
+        await persistThreadRuntimeState(testApp(), threadId, {
+          conversation: thread,
         });
       }),
     );

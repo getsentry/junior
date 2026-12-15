@@ -46,10 +46,13 @@ export async function message(
   })!({ text: "Check it again.", to }, { toolCallId });
 }
 
-export async function mailboxTexts(harness: Harness, conversationId: string) {
+export async function mailboxTexts(harness: Harness, threadId: string) {
   return (
     (
-      await getThreadWorkState({ conversationId, state: harness.state })
+      await getThreadWorkState({
+        conversationId: threadId,
+        state: harness.state,
+      })
     )?.messages.map((entry) => entry.input.text) ?? []
   );
 }

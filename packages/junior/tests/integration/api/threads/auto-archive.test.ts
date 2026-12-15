@@ -81,7 +81,7 @@ describe("conversation auto-archive API", () => {
     const noWorkId = "local:test:auto-archive-no-work";
     const childDoneId = "local:test:auto-archive-child-done";
     const childOpenId = "local:test:auto-archive-child-open";
-    for (const conversationId of [
+    for (const threadId of [
       doneId,
       unfinishedId,
       optedOutId,
@@ -93,9 +93,9 @@ describe("conversation auto-archive API", () => {
       childOpenId,
     ]) {
       await testApp().stores.conversations.recordActivity({
-        destination: { platform: "local" as const, conversationId },
-        conversationId,
-        nowMs: nowMs - (conversationId === oldId ? 30 * 24 : 48) * hour,
+        destination: { platform: "local" as const, conversationId: threadId },
+        conversationId: threadId,
+        nowMs: nowMs - (threadId === oldId ? 30 * 24 : 48) * hour,
         source: "internal",
       });
     }
@@ -105,12 +105,12 @@ describe("conversation auto-archive API", () => {
       nowMs: nowMs - 2 * hour,
       parentConversationId: busyChildId,
     });
-    for (const parentConversationId of [childDoneId, childOpenId]) {
+    for (const parentThreadId of [childDoneId, childOpenId]) {
       await testApp().stores.conversations.createChild({
-        childConversationId: `${parentConversationId}:child`,
+        childConversationId: `${parentThreadId}:child`,
         kind: "task",
         nowMs: nowMs - 48 * hour,
-        parentConversationId,
+        parentConversationId: parentThreadId,
       });
     }
     const viewer = await addParticipant({
@@ -118,7 +118,7 @@ describe("conversation auto-archive API", () => {
       email: "auto@example.com",
       lastMessageAt: new Date(nowMs - 48 * hour),
     });
-    for (const conversationId of [
+    for (const threadId of [
       unfinishedId,
       optedOutId,
       oldId,
@@ -133,8 +133,8 @@ describe("conversation auto-archive API", () => {
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(nowMs - 48 * hour),
-          pinnedAt: conversationId === pinnedId ? new Date(nowMs) : null,
-          rootConversationId: conversationId,
+          pinnedAt: threadId === pinnedId ? new Date(nowMs) : null,
+          rootConversationId: threadId,
           userId: viewer.id,
         });
     }
@@ -283,15 +283,15 @@ describe("conversation auto-archive API", () => {
 
   it("archives nothing when a plugin cannot report work", async () => {
     const nowMs = Date.now();
-    const conversationId = "local:test:archive-done-plugin-failed";
+    const threadId = "local:test:archive-done-plugin-failed";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: nowMs - 60_000,
       source: "internal",
     });
     const viewer = await addParticipant({
-      conversationId,
+      conversationId: threadId,
       email: "archive-failed@example.com",
       lastMessageAt: new Date(nowMs - 60_000),
     });
@@ -335,11 +335,11 @@ describe("conversation auto-archive API", () => {
     const staleMs = nowMs - 25 * 60 * 60 * 1000;
     const activityMsById = (id: string) =>
       id === recentId ? nowMs - 60_000 : staleMs;
-    for (const conversationId of ids) {
+    for (const threadId of ids) {
       await testApp().stores.conversations.recordActivity({
-        destination: { platform: "local" as const, conversationId },
-        conversationId,
-        nowMs: activityMsById(conversationId),
+        destination: { platform: "local" as const, conversationId: threadId },
+        conversationId: threadId,
+        nowMs: activityMsById(threadId),
         source: "internal",
       });
     }
@@ -348,14 +348,14 @@ describe("conversation auto-archive API", () => {
       email: "archive-now@example.com",
       lastMessageAt: new Date(staleMs),
     });
-    for (const conversationId of ids.slice(1)) {
+    for (const threadId of ids.slice(1)) {
       await testApp()
         .sql.db()
         .insert(juniorThreadParticipants)
         .values({
-          autoArchive: conversationId === optedOutId ? false : null,
-          lastMessageAt: new Date(activityMsById(conversationId)),
-          rootConversationId: conversationId,
+          autoArchive: threadId === optedOutId ? false : null,
+          lastMessageAt: new Date(activityMsById(threadId)),
+          rootConversationId: threadId,
           userId: viewer.id,
         });
     }
@@ -450,16 +450,16 @@ describe("conversation auto-archive API", () => {
       limit: 1,
       viewer,
     });
-    expect(feed.threads.map((conversation) => conversation.threadId)).toEqual([
+    expect(feed.threads.map((thread) => thread.threadId)).toEqual([
       recentId,
       waitingId,
     ]);
     const fullFeed = await readThreadFeedFromSql(created.context, {
       viewer,
     });
-    expect(
-      fullFeed.threads.map((conversation) => conversation.threadId).sort(),
-    ).toEqual([optedOutId, recentId, unfinishedId, waitingId].sort());
+    expect(fullFeed.threads.map((thread) => thread.threadId).sort()).toEqual(
+      [optedOutId, recentId, unfinishedId, waitingId].sort(),
+    );
     expect(
       threadDetailReportSchema.parse(
         await readThreadDetail(created.context, doneId, { viewer }),
@@ -480,10 +480,10 @@ describe("conversation auto-archive API", () => {
     const childConnectingId = "local:test:archive-auth-child-connecting";
     const connectedId = "local:test:archive-auth-connected";
     const ids = [connectingId, childConnectingId, connectedId];
-    for (const conversationId of ids) {
+    for (const threadId of ids) {
       await testApp().stores.conversations.recordActivity({
-        destination: { platform: "local" as const, conversationId },
-        conversationId,
+        destination: { platform: "local" as const, conversationId: threadId },
+        conversationId: threadId,
         nowMs: nowMs - 3 * hour,
         source: "internal",
       });
@@ -494,14 +494,14 @@ describe("conversation auto-archive API", () => {
       nowMs: nowMs - 3 * hour,
       parentConversationId: childConnectingId,
     });
-    const requestedIn = async (conversationId: string, createdAtMs: number) => {
-      const authorizationId = `${conversationId}:turn:mcp:linear`;
-      await testApp().stores.events.append(conversationId, [
+    const requestedIn = async (threadId: string, createdAtMs: number) => {
+      const authorizationId = `${threadId}:turn:mcp:linear`;
+      await testApp().stores.events.append(threadId, [
         {
           data: {
             type: "turn_started",
-            turnId: `${conversationId}:turn`,
-            inputMessageIds: [`${conversationId}:message`],
+            turnId: `${threadId}:turn`,
+            inputMessageIds: [`${threadId}:message`],
             surface: "api",
           },
           createdAtMs: createdAtMs - 60_000,
@@ -543,13 +543,13 @@ describe("conversation auto-archive API", () => {
       email: "archive-auth@example.com",
       lastMessageAt: new Date(nowMs - 3 * hour),
     });
-    for (const conversationId of ids.slice(1)) {
+    for (const threadId of ids.slice(1)) {
       await testApp()
         .sql.db()
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(nowMs - 3 * hour),
-          rootConversationId: conversationId,
+          rootConversationId: threadId,
           userId: viewer.id,
         });
     }
@@ -570,9 +570,9 @@ describe("conversation auto-archive API", () => {
     const remaining = await readThreadFeedFromSql(created.context, {
       viewer,
     });
-    expect(
-      remaining.threads.map((conversation) => conversation.threadId).sort(),
-    ).toEqual([childConnectingId, connectingId].sort());
+    expect(remaining.threads.map((thread) => thread.threadId).sort()).toEqual(
+      [childConnectingId, connectingId].sort(),
+    );
   });
   it("keeps a conversation whose tree needs a person", async () => {
     const nowMs = Date.now();
@@ -604,27 +604,27 @@ describe("conversation auto-archive API", () => {
       stoppedRecentlyId,
       failedId,
     ];
-    for (const conversationId of ids) {
+    for (const threadId of ids) {
       await testApp().stores.conversations.recordActivity({
         actor: { platform: "slack", ...SLACK_VIEWER },
-        conversationId,
-        destination: { platform: "local" as const, conversationId },
+        conversationId: threadId,
+        destination: { platform: "local" as const, conversationId: threadId },
         nowMs: quietMs,
         source: "local",
         visibility: "public",
       });
     }
-    for (const parentConversationId of [
+    for (const parentThreadId of [
       childItemId,
       childItemClosedId,
       childTodoId,
       childAgentTodoId,
     ]) {
       await testApp().stores.conversations.createChild({
-        childConversationId: `${parentConversationId}:child`,
+        childConversationId: `${parentThreadId}:child`,
         kind: "thread",
         nowMs: quietMs,
-        parentConversationId,
+        parentConversationId: parentThreadId,
       });
     }
     const viewer = await resolveViewerUser(testApp(), SLACK_VIEWER.email);
@@ -640,20 +640,20 @@ describe("conversation auto-archive API", () => {
     await setThreadStatus(testApp().sql.db(), [`${childItemId}:child`], {
       status: "needs_input",
     });
-    for (const conversationId of [childItemId, childItemClosedId]) {
+    for (const threadId of [childItemId, childItemClosedId]) {
       const item = await insertInboxItem(testApp(), testApp().sql.db(), {
-        subject: { id: `archive-needs:${conversationId}`, kind: "question" },
-        owner: { id: `${conversationId}:child`, kind: "conversation" },
+        subject: { id: `archive-needs:${threadId}`, kind: "question" },
+        owner: { id: `${threadId}:child`, kind: "conversation" },
         assignedToEveryone: true,
         assigneeUserIds: [],
         body: "Ship the release now?",
-        conversationIds: [`${conversationId}:child`],
+        conversationIds: [`${threadId}:child`],
         kind: "action",
         nowMs: quietMs,
         request: REQUEST,
         title: "Release",
       });
-      if (conversationId === childItemClosedId) {
+      if (threadId === childItemClosedId) {
         await closeInboxItem(testApp().sql.db(), {
           id: item!.id,
           nowMs: quietMs,
@@ -679,11 +679,11 @@ describe("conversation auto-archive API", () => {
     await stopThreadTree(testApp(), [stoppedRecentlyId], {
       stoppedAtMs: nowMs,
     });
-    for (const conversationId of [stoppedId, stoppedRecentlyId]) {
-      const inboundMessageId = `${conversationId}:watch-event`;
-      await saveHeldInput(testApp(), conversationId, [
+    for (const threadId of [stoppedId, stoppedRecentlyId]) {
+      const inboundMessageId = `${threadId}:watch-event`;
+      await saveHeldInput(testApp(), threadId, [
         {
-          conversationId,
+          conversationId: threadId,
           createdAtMs: nowMs,
           delivery: "defer",
           inboundMessageId,
@@ -708,7 +708,7 @@ describe("conversation auto-archive API", () => {
       ]);
     }
     const addTodo = async (
-      conversationId: string,
+      threadId: string,
       assignee: { conversationId: string } | { userId: string },
       status: "open" | "in_progress" | "done",
     ) =>
@@ -718,7 +718,7 @@ describe("conversation auto-archive API", () => {
           remove: [],
           update: [],
         },
-        conversationId,
+        conversationId: threadId,
         nowMs: quietMs,
       });
     await addTodo(todoId, { userId: viewer.id }, "open");
@@ -729,8 +729,8 @@ describe("conversation auto-archive API", () => {
       { conversationId: `${childAgentTodoId}:child` },
       "open",
     );
-    for (const conversationId of [unreadId, readId]) {
-      await recordAnswer(testApp(), conversationId, 1, quietMs);
+    for (const threadId of [unreadId, readId]) {
+      await recordAnswer(testApp(), threadId, 1, quietMs);
     }
 
     process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";

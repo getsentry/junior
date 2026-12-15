@@ -41,7 +41,7 @@ const testApp = useAppContext(() => ({
 const DASHBOARD = "https://junior.example.com";
 const ON_DASHBOARD = { dashboard: { baseURL: DASHBOARD } };
 const THREAD_ID = "slack:CPRIVATE:1712345.0001";
-const CONVERSATION_URL = `${DASHBOARD}/conversations/${encodeURIComponent(THREAD_ID)}`;
+const THREAD_URL = `${DASHBOARD}/conversations/${encodeURIComponent(THREAD_ID)}`;
 const PRIVATE_SUMMARY = "The private launch waits on legal review.";
 
 async function recordPrivateThread() {
@@ -77,8 +77,8 @@ describe("object links API", () => {
 
     const participant = await (
       await viewerApi(app, "alice@example.com")
-    )(CONVERSATION_URL, `${CONVERSATION_URL}/`);
-    expect(participant.objects.get(CONVERSATION_URL)).toMatchObject({
+    )(THREAD_URL, `${THREAD_URL}/`);
+    expect(participant.objects.get(THREAD_URL)).toMatchObject({
       description: PRIVATE_SUMMARY,
       facts: {
         lastActivityAt: "2026-01-02T03:04:05.000Z",
@@ -91,15 +91,15 @@ describe("object links API", () => {
       plugin: "junior",
       status: "idle",
       title: "Plan the private launch",
-      url: CONVERSATION_URL,
+      url: THREAD_URL,
     });
-    expect(participant.objects.get(`${CONVERSATION_URL}/`)).toMatchObject({
-      url: CONVERSATION_URL,
+    expect(participant.objects.get(`${THREAD_URL}/`)).toMatchObject({
+      url: THREAD_URL,
     });
 
     const outsider = await (
       await viewerApi(app, "bob@example.com")
-    )(CONVERSATION_URL);
+    )(THREAD_URL);
     expect(outsider.objects.size).toBe(0);
     expect(outsider.body).not.toContain("private launch");
   });

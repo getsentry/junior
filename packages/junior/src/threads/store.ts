@@ -48,15 +48,15 @@ export interface ThreadExecution {
 
 export interface Thread {
   /*
-   * TODO(dcramer): Move this provider label into Location after stored
-   * Conversation reads no longer need the legacy destination projection.
+   * TODO(dcramer): Move this provider label into Location after stored Thread
+   * reads no longer need the legacy destination projection.
    */
   channelName?: string | undefined;
   conversationId: string;
   createdAtMs: number;
   /*
-   * TODO(dcramer): Remove this legacy Conversation routing field after core
-   * reads use Location and provider output uses Delivery.
+   * TODO(dcramer): Remove this legacy Thread routing field after core reads use
+   * Location and provider output uses Delivery.
    */
   destination?: Destination | undefined;
   execution: ThreadExecution;
@@ -75,7 +75,7 @@ export interface Thread {
   actor?: StoredSlackActor | undefined;
   /*
    * TODO(dcramer): Keep schemaVersion inside the SQL decoder after callers stop
-   * constructing stored Conversation values directly.
+   * constructing stored Thread values directly.
    */
   schemaVersion: 1;
   /*
@@ -85,7 +85,7 @@ export interface Thread {
   source?: ThreadSource | undefined;
   /*
    * TODO(dcramer): Remove sessionSource after resume reads the saved Turn
-   * Source and all Conversation place readers use Location.
+   * Source and all Thread place readers use Location.
    */
   sessionSource?: SessionSource;
   title?: string | undefined;

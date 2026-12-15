@@ -350,7 +350,7 @@ describe("Slack receipts of core Turns", () => {
     ]);
   });
 
-  function stopConversation(stoppedAtMs: number) {
+  function stopThread(stoppedAtMs: number) {
     const app = harness.withAppQueue(
       patchConfig(testApp(), { turnEngine: "core" }),
     );
@@ -365,7 +365,7 @@ describe("Slack receipts of core Turns", () => {
       slackReceiptTs: MESSAGE_TS,
     });
 
-    await stopConversation(Date.now());
+    await stopThread(Date.now());
 
     expect(reactionCalls()).toEqual([
       reaction("reactions.remove", emoji().processingReactionEmoji),
@@ -399,7 +399,7 @@ describe("Slack receipts of core Turns", () => {
   });
 
   it("removes the processing reaction of a mention that placement drops while the Conversation is stopped", async () => {
-    await stopConversation(Date.now() + 60_000);
+    await stopThread(Date.now() + 60_000);
     const sent = await harness.append({
       text: "How many Turns?",
       slackReceiptTs: MESSAGE_TS,

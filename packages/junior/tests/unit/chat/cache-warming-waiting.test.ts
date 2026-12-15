@@ -154,12 +154,12 @@ describe("cache warming of idle periods that wait on other work", () => {
         2 * MINUTE,
         3 * MINUTE,
       ]);
-      const conversationGaps = (segment: string) =>
+      const threadGaps = (segment: string) =>
         state.getList<number>(
           `junior:cache_warming:gaps:conversation:${parentThreadId}:${segment}`,
         );
-      expect(await conversationGaps("user:1:none:child")).toEqual([2 * MINUTE]);
-      expect(await conversationGaps("user:1:none")).toEqual([]);
+      expect(await threadGaps("user:1:none:child")).toEqual([2 * MINUTE]);
+      expect(await threadGaps("user:1:none")).toEqual([]);
     } finally {
       for (const segment of [
         "user:1:none",

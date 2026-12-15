@@ -141,6 +141,7 @@ export interface PluginManifest {
   description: string;
   displayName: string;
   domains?: string[];
+  domainsAudience?: Audience;
   envVars?: Record<string, PluginEnvVarDeclaration>;
   mcp?: PluginMcpConfig;
   name: string;

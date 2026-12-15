@@ -39,7 +39,7 @@ function authenticatedApi(email: string) {
 describe("Automation run cost", () => {
   test("follows usage that a run's Conversation gains after the run", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
-    const conversationStore = createSqlStore(fixture.sql, testApp().state);
+    const threadStore = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       const actor = {
@@ -53,10 +53,10 @@ describe("Automation run cost", () => {
         platform: "slack" as const,
         teamId: "T123",
       };
-      const runConversationId = "agent-dispatch:cost-run";
-      await conversationStore.recordActivity({
+      const runThreadId = "agent-dispatch:cost-run";
+      await threadStore.recordActivity({
         actor,
-        conversationId: runConversationId,
+        conversationId: runThreadId,
         destination,
         title: "Automation run",
         visibility: "public",
@@ -97,8 +97,8 @@ describe("Automation run cost", () => {
         updatedAtMs: nowMs,
       });
       const recordTurn = async (runId: string, costUsd: number) =>
-        await conversationStore.recordExecution({
-          conversationId: runConversationId,
+        await threadStore.recordExecution({
+          conversationId: runThreadId,
           createdAtMs: runAtMs,
           execution: { runId, status: "idle", updatedAtMs: Date.now() },
           lastActivityAtMs: Date.now(),
@@ -133,7 +133,7 @@ describe("Automation run cost", () => {
 
       await recordTurn("turn-1", 0.2);
       await recordAutomationExecution(testApp(), "sched_cost", {
-        conversationId: runConversationId,
+        conversationId: runThreadId,
         executionId: "cost-run",
         nowMs: runAtMs,
         status: "completed",

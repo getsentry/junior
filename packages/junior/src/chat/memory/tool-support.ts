@@ -23,8 +23,8 @@ import { memoryRuntimeContextSchema, type MemoryRuntimeContext } from "./types";
 export type MemoryReviewer = Pick<MemoryAgent, "reviewCreateRequest">;
 
 const KNOWN_TOOL_INPUT_ERROR_MESSAGES = new Set([
-  "Conversation memory requires conversation context.",
-  "Conversation-subject memory requires conversation context.",
+  "Thread memory requires conversation context.",
+  "Thread-subject memory requires conversation context.",
   "Memory content is required.",
   "Memory content exceeds the maximum length.",
   "Memory id is required.",

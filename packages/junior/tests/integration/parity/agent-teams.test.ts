@@ -42,7 +42,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       const [result] = rootResults(prompts, 1);
       expect(JSON.parse(result!)).toEqual({
-        conversation_id: expect.stringMatching(/^agent:/),
+        thread_id: expect.stringMatching(/^agent:/),
       });
       const child = promptWith(prompts, "TASK-LOGS");
       expect(messageTexts(child!).at(-1)).toBe(
@@ -68,7 +68,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         messageTexts(prompt!)
           .join("\n")
           .match(/<runtime>\n[\s\S]*?<\/runtime>/)?.[0];
-      expect(runtime(root)).toContain("- slack.conversation.type:");
+      expect(runtime(root)).toContain("- slack.channel.type:");
       expect(runtime(child)).toBe(
         "<runtime>\n- sandbox.workspace_root: /vercel/sandbox\n</runtime>",
       );
@@ -91,7 +91,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       const prompts = await run();
 
       const [result] = rootResults(prompts, 1);
-      const child = JSON.parse(result!).conversation_id;
+      const child = JSON.parse(result!).thread_id;
       expect(promptWith(prompts, "TASK-QUIET")).toBeDefined();
       const ran = new Set(runs.map((each) => each.threadId));
       expect(ran).toEqual(new Set([fixture.conversationId(THREAD_TS)]));
@@ -174,7 +174,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       const prompts = await run();
 
       const ids = rootResults(prompts, 1).map(
-        (result) => JSON.parse(result).conversation_id,
+        (result) => JSON.parse(result).thread_id,
       );
       expect(new Set(ids).size).toBe(2);
       for (const task of ["TASK-ONE", "TASK-TWO"]) {
@@ -236,7 +236,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(parentCallResults).toHaveLength(readsCallingMessage ? 2 : 0);
       const result = promptWith(prompts, "FORK-DONE\n</agent-result>");
       expect(messageTexts(result!).at(-1)).toMatch(
-        /^<agent-result conversation_id="agent:[^"]+" [^>]*status="done"/,
+        /^<agent-result thread_id="agent:[^"]+" [^>]*status="done"/,
       );
     });
   });
@@ -287,14 +287,14 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       const prompts = await run();
 
       const ids = rootResults(prompts, 1).map(
-        (result) => JSON.parse(result).conversation_id,
+        (result) => JSON.parse(result).thread_id,
       );
       const [rootListing] = rootResults(prompts, 2);
       expect(JSON.parse(rootListing!).agents).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             relation: "child",
-            conversation_id: ids[0],
+            thread_id: ids[0],
             name: "lister",
             kind: "task",
             title: "Lister",
@@ -302,7 +302,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
           }),
           expect.objectContaining({
             relation: "child",
-            conversation_id: ids[1],
+            thread_id: ids[1],
             title: "Sibling",
           }),
         ]),
@@ -353,13 +353,13 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       const [queued] = rootResults(prompts, 2);
       const [started] = resultsIn(fixture.model.agentPrompts(), "FOLLOW-UP");
-      const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+      const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
       expect(JSON.parse(queued!)).toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         delivery: "queued",
       });
       expect(JSON.parse(started!)).toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         delivery: "started",
       });
       const again = promptWith(fixture.model.agentPrompts(), "AGAIN-BUSY");
@@ -388,12 +388,12 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       const [sent] = resultsIn(prompts, "TASK-REPORTER");
       expect(JSON.parse(sent!)).toEqual({
-        conversation_id: fixture.conversationId(THREAD_TS),
+        thread_id: fixture.conversationId(THREAD_TS),
         delivery: "queued",
       });
       const note = promptWith(prompts, "HALFWAY-NOTE\n</agent-message>");
       expect(messageTexts(note!).join()).toMatch(
-        /<agent-message conversation_id="agent:[^"]+" name="reporter" source="child_agent"/,
+        /<agent-message thread_id="agent:[^"]+" name="reporter" source="child_agent"/,
       );
     });
   });
@@ -494,23 +494,23 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       const prompts = fixture.model.agentPrompts();
       expect(JSON.parse(resultsIn(prompts, PERSON_TEXT)[0]!)).toEqual({
-        conversation_id: other,
+        thread_id: other,
         delivery: "queued",
       });
       const note = promptWith(prompts, "CROSS-NOTE\n</agent-message>");
       expect(messageTexts(note!).join()).toContain(
-        `<agent-message conversation_id="${fixture.conversationId(THREAD_TS)}" source="top_level_agent">`,
+        `<agent-message thread_id="${fixture.conversationId(THREAD_TS)}" source="top_level_agent">`,
       );
       expect(messageTexts(note!).join()).toContain("OTHER-ROOT");
 
       const sender = fixture.conversationId(THREAD_TS);
-      const peersOf = async (conversationId: string) =>
+      const peersOf = async (threadId: string) =>
         threadDetailReportSchema
           .parse(
             await (
               await fixture.dashboardRequest(
                 "testuser@example.com",
-                `/api/threads/${encodeURIComponent(conversationId)}`,
+                `/api/threads/${encodeURIComponent(threadId)}`,
               )
             ).json(),
           )
@@ -580,7 +580,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         stop.step,
         calls(
           executeTool("stopAgent", resultChild),
-          executeTool("stopAgent", () => ({ conversation_id: "agent:other" })),
+          executeTool("stopAgent", () => ({ thread_id: "agent:other" })),
         ),
         {
           text: () => {
@@ -605,18 +605,18 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
-      const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+      const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
       expect(JSON.parse(rootResults(prompts, 2)[0]!)).toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: true,
       });
       const [again, other] = rootResults(prompts, 3);
       expect(JSON.parse(again!)).toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: false,
       });
       expect(other).toBe(
-        "agent:other is not a child agent of this conversation. Use listAgents to find its conversation_id.",
+        "agent:other is not a child agent of this conversation. Use listAgents to find its thread_id.",
       );
       expect(requestsWith(prompts, "TASK-STOP-CHILD")).toBe(2);
       expect(requestsWith(prompts, "TASK-STOP-GRANDCHILD")).toBe(1);
@@ -639,7 +639,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         calls(
           executeTool("archiveAgent", resultChild),
           executeTool("archiveAgent", () => ({
-            conversation_id: "agent:other",
+            thread_id: "agent:other",
           })),
         ),
         {
@@ -655,16 +655,16 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
-      const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+      const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
       const archived = JSON.parse(rootResults(prompts, 2)[0]!);
       expect(archived).toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         archived_at: expect.any(String),
       });
       const [again, other] = rootResults(prompts, 3);
       expect(JSON.parse(again!)).toEqual(archived);
       expect(other).toBe(
-        "agent:other is not a child agent of this conversation. Use listAgents to find its conversation_id.",
+        "agent:other is not a child agent of this conversation. Use listAgents to find its thread_id.",
       );
       expect(requestsWith(prompts, "TASK-ARCHIVE-CHILD")).toBe(1);
       expect(requestsWith(prompts, "</agent-result>")).toBe(0);
@@ -714,12 +714,12 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
-      const childId = JSON.parse(rootResults(all, 1)[0]!).conversation_id;
+      const childId = JSON.parse(rootResults(all, 1)[0]!).thread_id;
       expect(rootResults(all, 2)[0]).toBe(
         `${childId} has 1 child conversation(s) that are not archived. Pass apply_to_children to archive them too.`,
       );
       expect(JSON.parse(rootResults(all, 3)[0]!)).toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         archived_at: expect.any(String),
       });
       expect(requestsWith(all, "TASK-TREE-CHILD")).toBe(2);

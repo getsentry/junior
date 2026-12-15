@@ -6,7 +6,10 @@ import {
 } from "../inbox-subjects.js";
 import type { GitHubReviewAskReason } from "../pull-request-review-again.js";
 import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
-import { mergeAskEndedReason } from "./pull-request-next-action.js";
+import {
+  mergeAskEndedReason,
+  PULL_REQUEST_ASKS,
+} from "./pull-request-next-action.js";
 
 type CloseReason = { reason: string; status: "done" | "dismissed" };
 
@@ -41,16 +44,14 @@ function requesterText(
   number: number,
   reason: GitHubReviewAskReason | undefined,
   state: GitHubPullRequestMergeState,
-): string {
+): string | undefined {
   if (action === "merge") {
     return state.reviewOutcome === "approved"
-      ? `#${number} is approved, and GitHub says that it can merge.`
+      ? undefined
       : `GitHub says that #${number} can merge with no review. Review it, then merge it.`;
   }
   const asked = reason ? REVIEW_AGAIN_TEXT[reason] : undefined;
-  if (action === "review") {
-    return asked ?? `GitHub asks you to review #${number}.`;
-  }
+  if (action === "review") return asked;
   if (action === "mark_ready") {
     return `You approved #${number}. Mark it ready for review.`;
   }
@@ -97,12 +98,16 @@ export async function showPullRequestItem(
     });
     return;
   }
-  const review = `GitHub asks you to review #${number}.`;
+  const ask = action
+    ? PULL_REQUEST_ASKS.labels[action]
+    : PULL_REQUEST_ASKS.defaultLabel;
   const requesterLine =
     action && requesterText(action, number, args.reason, state);
   const lines = [
     ...(requesterLine ? [requesterLine] : []),
-    ...(reviewers.length > 0 && requesterLine !== review ? [review] : []),
+    ...(reviewers.length > 0 && ask !== PULL_REQUEST_ASKS.labels.review
+      ? [`GitHub asks you to review #${number}.`]
+      : []),
   ];
   await items.upsert({
     askedIdentityIds: [
@@ -114,7 +119,7 @@ export async function showPullRequestItem(
       ),
     ],
     assigneeIdentityIds: assignees,
-    body: `${lines.join("\n\n")}\n\n${state.url}`,
+    body: [...lines, state.url].join("\n\n"),
     subject,
     waitsOnAssignees: true,
   });

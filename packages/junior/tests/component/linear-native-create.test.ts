@@ -97,7 +97,7 @@ describe("Linear MCP create annotations", () => {
 
       const registration = linearPlugin();
       const builtApp = createTestAppContext({ plugins: [registration] });
-      const conversationId = "local:test:linear-mcp-create-annotations";
+      const threadId = "local:test:linear-mcp-create-annotations";
       const pluginHooks = createPluginHookRunner(builtApp, {
         actor: { platform: "local", userId: "sam", fullName: "Sam Rivera" },
       });
@@ -119,11 +119,14 @@ describe("Linear MCP create annotations", () => {
         ],
         {
           beforeToolCall: async (input) =>
-            await pluginHooks.beforeMcpTool({ ...input, conversationId }),
+            await pluginHooks.beforeMcpTool({
+              ...input,
+              conversationId: threadId,
+            }),
           onToolSuccess: async (input) => {
             return await pluginHooks.afterMcpTool({
               ...input,
-              conversationId,
+              conversationId: threadId,
             });
           },
         },
@@ -131,8 +134,8 @@ describe("Linear MCP create annotations", () => {
 
       try {
         await builtApp.stores.conversations.recordActivity({
-          destination: { platform: "local" as const, conversationId },
-          conversationId,
+          destination: { platform: "local" as const, conversationId: threadId },
+          conversationId: threadId,
           nowMs: Date.now(),
           source: "local",
           title: "Linear MCP create annotations",
@@ -164,7 +167,7 @@ describe("Linear MCP create annotations", () => {
           { type: "text", text: expect.stringContaining('"ENG-123"') },
         ]);
         await expect(
-          listThreadAnnotations(builtApp.sql.db(), conversationId),
+          listThreadAnnotations(builtApp.sql.db(), threadId),
         ).resolves.toMatchObject([
           {
             kind: "object",
@@ -189,7 +192,7 @@ describe("Linear MCP create annotations", () => {
         ]);
         await sendSlackReply(builtApp, {
           channelId: "C123",
-          conversationId,
+          conversationId: threadId,
           text: "Created the issue.",
           cards: createResult.cards,
         });
@@ -219,7 +222,7 @@ describe("Linear MCP create annotations", () => {
           {},
         );
         await expect(
-          listThreadAnnotations(builtApp.sql.db(), conversationId),
+          listThreadAnnotations(builtApp.sql.db(), threadId),
         ).resolves.toHaveLength(1);
 
         expect(updateResult.details.objectCards).toMatchObject([
@@ -311,7 +314,7 @@ describe("Linear MCP create annotations", () => {
         },
       ],
     });
-    const conversationId = "local:test:linear-mcp-create-hook-failure";
+    const threadId = "local:test:linear-mcp-create-hook-failure";
     const pluginHooks = createPluginHookRunner(builtApp);
     const manifest = parseInlinePluginManifest(
       {
@@ -333,7 +336,7 @@ describe("Linear MCP create annotations", () => {
         onToolSuccess: async (input) => {
           return await pluginHooks.afterMcpTool({
             ...input,
-            conversationId,
+            conversationId: threadId,
           });
         },
       },
@@ -341,8 +344,8 @@ describe("Linear MCP create annotations", () => {
 
     try {
       await builtApp.stores.conversations.recordActivity({
-        destination: { platform: "local" as const, conversationId },
-        conversationId,
+        destination: { platform: "local" as const, conversationId: threadId },
+        conversationId: threadId,
         nowMs: Date.now(),
         source: "local",
         title: "Linear MCP create hook failure",
@@ -375,7 +378,7 @@ describe("Linear MCP create annotations", () => {
       expect(read.cards).toBeUndefined();
       expect(readStores).toEqual([undefined]);
       await expect(
-        listThreadAnnotations(builtApp.sql.db(), conversationId),
+        listThreadAnnotations(builtApp.sql.db(), threadId),
       ).resolves.toEqual([]);
     } finally {
       await server.close();

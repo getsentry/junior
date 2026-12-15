@@ -12,7 +12,7 @@ import { logWarn } from "@/chat/logging";
 
 /*
  * TODO(dcramer): Rename ConversationPrivacy to ConversationVisibility after all
- * readers use Conversation visibility instead of legacy Destination rows.
+ * readers use Thread visibility instead of legacy Destination rows.
  */
 export type ThreadPrivacy = "public" | "private";
 type TraceAttributeValue = string | number | boolean | string[];

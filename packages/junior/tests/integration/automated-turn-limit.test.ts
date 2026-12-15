@@ -155,9 +155,9 @@ describe("automated-turn limit", () => {
   });
 
   it("renders the notice in the Slack thread unless the thread is detached", async () => {
-    const conversationId = "slack:C123:1700000000.100";
+    const threadId = "slack:C123:1700000000.100";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -169,13 +169,13 @@ describe("automated-turn limit", () => {
       title: "Watched pull request",
       visibility: "private",
     });
-    await pauseThreadDelivery(testApp(), conversationId);
+    await pauseThreadDelivery(testApp(), threadId);
 
     const { maxTurns } = testApp().config.bot.automatedTurnLimit;
     const reached = { automatedTurns: maxTurns, reached: true };
     const notice = await holdAtAutomatedTurnLimit({
       app: testApp(),
-      conversationId,
+      conversationId: threadId,
       turnId: "turn-1",
       update: reached,
     });
@@ -186,29 +186,29 @@ describe("automated-turn limit", () => {
           .sql.db()
           .select({ status: juniorThreads.status })
           .from(juniorThreads)
-          .where(eq(juniorThreads.conversationId, conversationId))
+          .where(eq(juniorThreads.conversationId, threadId))
       )[0]?.status;
     await expect(storedStatus()).resolves.toBe("needs_input");
-    await setThreadStatus(testApp().sql.db(), [conversationId], {
+    await setThreadStatus(testApp().sql.db(), [threadId], {
       status: "working",
     });
     await expect(storedStatus()).resolves.toBe("working");
-    await setThreadStatus(testApp().sql.db(), [conversationId], {
+    await setThreadStatus(testApp().sql.db(), [threadId], {
       status: "idle",
     });
     await expect(storedStatus()).resolves.toBe("needs_input");
     await postAutomatedTurnLimitNotice(testApp(), {
-      conversationId,
+      conversationId: threadId,
       notice: notice!,
     });
     await expect(
-      getThreadStoppedAtMs(testApp(), conversationId),
+      getThreadStoppedAtMs(testApp(), threadId),
     ).resolves.toBeUndefined();
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
-    await resumeThreadDelivery(testApp(), conversationId);
+    await resumeThreadDelivery(testApp(), threadId);
     await postAutomatedTurnLimitNotice(testApp(), {
-      conversationId,
+      conversationId: threadId,
       notice: notice!,
     });
     expect(

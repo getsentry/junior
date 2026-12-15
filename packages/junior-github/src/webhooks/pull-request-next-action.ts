@@ -12,6 +12,7 @@ export interface LatestActivity {
   actedAt?: Date;
   askedAt?: Date;
   decided?: { at: Date; state: string };
+  readiedAt?: Date;
   removedAt?: Date;
   requesterAt?: Date;
   review?: { at: Date; state: string };
@@ -33,7 +34,10 @@ export function latestActivity(
     if (!sameLogin(entry.login, requesterLogin)) continue;
     if (entry.kind === "reviewRequest") keep("askedAt", entry.at);
     else if (entry.kind === "reviewRequestRemoved") keep("removedAt", entry.at);
-    else {
+    else if (entry.kind === "readyForReview") {
+      keep("actedAt", entry.at);
+      keep("readiedAt", entry.at);
+    } else {
       keep("requesterAt", entry.at);
       if (entry.review !== "COMMENTED") keep("actedAt", entry.at);
       const review = entry.review && { at: entry.at, state: entry.review };
@@ -78,6 +82,7 @@ export function nextAction(
     askedAgain: boolean;
     feedback: boolean;
     login: string | undefined;
+    readiedLast: boolean;
     mergeAccess: boolean;
   },
   saved: GitHubPullRequestAction | undefined,
@@ -101,9 +106,10 @@ export function nextAction(
   }
   if (canMerge && !state.mergeableState && saved === "merge") return undefined;
   const review = state.draft ? "review_draft" : "review";
-  if (requester.askedAgain) return { action: review };
+  if (requester.askedAgain && !requester.readiedLast) return { action: review };
   if (
     isRequested(state, requester.login) &&
+    !requester.readiedLast &&
     (!requester.actedLast || !requester.feedback)
   ) {
     return { action: review };

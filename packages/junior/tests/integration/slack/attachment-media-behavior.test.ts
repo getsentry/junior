@@ -64,16 +64,16 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
 }
 
 async function recordSlackThread(threadTs: string): Promise<string> {
-  const conversationId = `slack:C0BEHAVIOR:${threadTs}`;
+  const threadId = `slack:C0BEHAVIOR:${threadTs}`;
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { channelId: "C0BEHAVIOR", platform: "slack", teamId: "T0" },
     nowMs: 1,
     source: "slack",
     title: "Attachment conversation",
     visibility: "public",
   });
-  return conversationId;
+  return threadId;
 }
 
 function chunkRecordingStorage() {
@@ -254,7 +254,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackThread("1700004013.000");
+    const threadId = await recordSlackThread("1700004013.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
     const video = {
       type: "video",
@@ -269,7 +269,9 @@ describe("Slack behavior: mixed attachment media", () => {
       headers: { "content-type": "video/mp4" },
     });
 
-    const [first] = await resolveUserAttachments([video], { conversationId });
+    const [first] = await resolveUserAttachments([video], {
+      conversationId: threadId,
+    });
 
     expect(fetchData).not.toHaveBeenCalled();
     expect(getCapturedSlackFileDownloadCalls()).toEqual([
@@ -289,7 +291,9 @@ describe("Slack behavior: mixed attachment media", () => {
       `attachment_id: ${first?.attachmentId}`,
     );
 
-    const [again] = await resolveUserAttachments([video], { conversationId });
+    const [again] = await resolveUserAttachments([video], {
+      conversationId: threadId,
+    });
 
     expect(getCapturedSlackFileDownloadCalls()).toHaveLength(1);
     expect(again?.attachmentId).toBe(first?.attachmentId);
@@ -300,7 +304,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackThread("1700004015.000");
+    const threadId = await recordSlackThread("1700004015.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
     const recording = {
       type: "video",
@@ -312,10 +316,10 @@ describe("Slack behavior: mixed attachment media", () => {
     } as Message["attachments"][number];
 
     const [first] = await resolveUserAttachments([recording], {
-      conversationId,
+      conversationId: threadId,
     });
     const [again] = await resolveUserAttachments([recording], {
-      conversationId,
+      conversationId: threadId,
     });
 
     expect(fetchData).not.toHaveBeenCalled();
@@ -333,7 +337,7 @@ describe("Slack behavior: mixed attachment media", () => {
         storageKey: juniorAttachments.storageKey,
       })
       .from(juniorAttachments)
-      .where(eq(juniorAttachments.conversationId, conversationId));
+      .where(eq(juniorAttachments.conversationId, threadId));
     expect(rows).toEqual([
       {
         bytes: MAX_EAGER_SLACK_FILE_BYTES + 1,
@@ -348,7 +352,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackThread("1700004014.000");
+    const threadId = await recordSlackThread("1700004014.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
 
     const files = await resolveUserAttachments(
@@ -360,7 +364,7 @@ describe("Slack behavior: mixed attachment media", () => {
         url: `https://files.slack.com/files-pri/T0TEST-F0HUGE${index}/capture-${index}.pcap`,
         fetchData,
       })),
-      { conversationId },
+      { conversationId: threadId },
     );
 
     expect(fetchData).not.toHaveBeenCalled();

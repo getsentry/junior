@@ -148,7 +148,7 @@ async function getActiveThreadTurnId(
       (summary.state === "paused" || summary.state === "running"),
   );
   if (active.length > 1) {
-    throw new Error(`Conversation ${threadId} has multiple active web turns`);
+    throw new Error(`Thread ${threadId} has multiple active web turns`);
   }
   const turnId = active[0]?.turnId;
   if (!turnId) return undefined;
@@ -252,9 +252,7 @@ async function getActiveMailboxTurnId(
 ): Promise<string | undefined> {
   const active = await listActiveMailboxTurns(app, threadId);
   if (active.length > 1) {
-    throw new Error(
-      `Conversation ${threadId} has multiple active mailbox Turns`,
-    );
+    throw new Error(`Thread ${threadId} has multiple active mailbox Turns`);
   }
   return active[0]?.turnId;
 }

@@ -298,7 +298,7 @@ export function createThreadTurnWorker(
     }
     if (!turnInputFacts) {
       throw new Error(
-        `Resumed Turn is missing an Actor for Conversation ${context.conversationId}`,
+        `Resumed Turn is missing an Actor for Thread ${context.conversationId}`,
       );
     }
     const { actor, author } = turnInputFacts;
@@ -421,7 +421,7 @@ export function createThreadTurnWorker(
             await context.attempt.ack();
           } catch {
             throw new TurnInputCommitLostError(
-              `Conversation work lease lost before mailbox Message acknowledgement for ${context.conversationId}`,
+              `Thread work lease lost before mailbox Message acknowledgement for ${context.conversationId}`,
             );
           }
           acknowledged = true;
@@ -528,7 +528,7 @@ export function createThreadTurnWorker(
           ) {
             if (!threadLocation || !deliverMessage) {
               throw new Error(
-                `Conversation ${context.conversationId} cannot deliver to its Location`,
+                `Thread ${context.conversationId} cannot deliver to its Location`,
               );
             }
             deliveryResult = await deliverMessage({
@@ -774,7 +774,7 @@ export function createThreadTurnWorker(
                   usage: reply.diagnostics.usage,
                   /*
                    * TODO(dcramer): Remove checkpoint Destination after resume
-                   * reads the Conversation Location.
+                   * reads the Thread Location.
                    */
                   destination,
                   source,

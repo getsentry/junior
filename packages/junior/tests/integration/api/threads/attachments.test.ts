@@ -52,9 +52,9 @@ async function recordPendingSlackFile(
   slackFileId: string,
   visibility: "private" | "public" = "public",
 ) {
-  const conversationId = `slack:C-${visibility}:pending-${slackFileId}`;
+  const threadId = `slack:C-${visibility}:pending-${slackFileId}`;
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: {
       channelId: "CPENDING",
       platform: "slack",
@@ -67,7 +67,7 @@ async function recordPendingSlackFile(
   });
   const storage = createMemoryAttachmentStorage();
   const stored = await storeAttachment({
-    conversationId,
+    conversationId: threadId,
     db: testApp().sql,
     file: {
       bytes: 30_000_000,
@@ -78,14 +78,14 @@ async function recordPendingSlackFile(
     },
     storage,
   });
-  return { conversationId, storage, stored };
+  return { conversationId: threadId, storage, stored };
 }
 
 describe("conversation attachment API", () => {
   it("returns attachment bytes for public conversations", async () => {
-    const conversationId = "slack:C-public:attachment";
+    const threadId = "slack:C-public:attachment";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "CPUBLIC",
         platform: "slack",
@@ -98,7 +98,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("hello image"),
@@ -109,7 +109,7 @@ describe("conversation attachment API", () => {
     });
 
     const response = await apiWithViewer(undefined, storage).request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`,
     );
 
     expect(response.status).toBe(200);
@@ -121,9 +121,9 @@ describe("conversation attachment API", () => {
   });
 
   it("serves one byte range so media players can play and seek", async () => {
-    const conversationId = "slack:C-public:video-attachment";
+    const threadId = "slack:C-public:video-attachment";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "CPUBLIC",
         platform: "slack",
@@ -136,7 +136,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("0123456789"),
@@ -148,7 +148,7 @@ describe("conversation attachment API", () => {
     const app = apiWithViewer(undefined, storage);
     const read = (range?: string) =>
       app.request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`,
         range ? { headers: { range } } : undefined,
       );
 
@@ -159,7 +159,7 @@ describe("conversation attachment API", () => {
     expect(await whole.text()).toBe("0123456789");
 
     const saved = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}?download=true`,
     );
     expect(saved.status).toBe(200);
     expect(saved.headers.get("content-disposition")).toMatch(/^attachment;/);
@@ -183,7 +183,7 @@ describe("conversation attachment API", () => {
     expect(unsatisfiable.headers.get("content-range")).toBe("bytes */10");
 
     const empty = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         data: Buffer.alloc(0),
@@ -193,7 +193,7 @@ describe("conversation attachment API", () => {
       storage,
     });
     const emptySuffix = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${empty.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${empty.id}`,
       { headers: { range: "bytes=-3" } },
     );
     expect(emptySuffix.status).toBe(416);
@@ -207,7 +207,7 @@ describe("conversation attachment API", () => {
   });
 
   it("returns attachment bytes only to private-conversation participants", async () => {
-    const conversationId = "slack:C-private:attachment";
+    const threadId = "slack:C-private:attachment";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "participant@example.com",
@@ -215,7 +215,7 @@ describe("conversation attachment API", () => {
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",
@@ -228,7 +228,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("secret"),
@@ -238,7 +238,7 @@ describe("conversation attachment API", () => {
       },
       storage,
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
         data: {
@@ -250,7 +250,7 @@ describe("conversation attachment API", () => {
         },
       },
     ]);
-    const detailPath = `http://localhost/api/threads/${encodeURIComponent(conversationId)}`;
+    const detailPath = `http://localhost/api/threads/${encodeURIComponent(threadId)}`;
     const visible = await (
       await apiWithViewer("participant@example.com", storage).request(
         detailPath,
@@ -278,7 +278,7 @@ describe("conversation attachment API", () => {
       body: JSON.stringify({
         bytes: 8,
         contentType: "image/png",
-        threadId: conversationId,
+        threadId,
         filename: "image.png",
         idempotencyKey: "outsider-upload",
       }),
@@ -286,7 +286,7 @@ describe("conversation attachment API", () => {
     expect(rejectedWrite.status).toBe(403);
     expect(storage.objects.size).toBe(1);
 
-    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`;
 
     const anonymous = await apiWithViewer(undefined, storage).request(path);
     expect(anonymous.status).toBe(404);
@@ -552,9 +552,9 @@ describe("conversation attachment API", () => {
   });
 
   it("hides purge-marked attachments", async () => {
-    const conversationId = "slack:C-public:purged-attachment";
+    const threadId = "slack:C-public:purged-attachment";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "CPUBLIC",
         platform: "slack",
@@ -567,7 +567,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("gone"),
@@ -583,7 +583,7 @@ describe("conversation attachment API", () => {
       .where(eq(juniorAttachments.id, stored.id));
 
     const response = await apiWithViewer(undefined, storage).request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`,
     );
     expect(response.status).toBe(404);
   });

@@ -108,7 +108,7 @@ export function createThreadRoutes(
           ...(viewer ? { viewer } : undefined),
         },
       );
-      if (!report) throwApiError(404, "Conversation not found.");
+      if (!report) throwApiError(404, "Thread not found.");
       return jsonResponse(threadEventPageSchema, report);
     },
   );
@@ -204,7 +204,7 @@ export function createThreadRoutes(
           : undefined),
         ...viewerOptions,
       });
-      if (!report) throwApiError(404, "Conversation not found.");
+      if (!report) throwApiError(404, "Thread not found.");
       const init = headers ? { headers } : undefined;
       return mailbox
         ? jsonResponse(

@@ -144,9 +144,9 @@ function refreshChangedReads(
     }
   }
   if (cardsMoved) {
-    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Conversation can link work that changed, such as a pull request that merged, and the cards of its links read live.
+    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Thread can link work that changed, such as a pull request that merged, and the cards of its links read live.
     void client.invalidateQueries({ queryKey: ["object-links"] });
-    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Conversation can publish an artifact, and its dev preview panel reads the versions.
+    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Thread can publish an artifact, and its dev preview panel reads the versions.
     void client.invalidateQueries({ queryKey: ARTIFACT_VERSIONS_QUERY_KEY });
   }
 }

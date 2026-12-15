@@ -39,9 +39,9 @@ const findBacklog = {
 const found = (prompt: Parameters<typeof toolResults>[0]) =>
   (
     JSON.parse(toolResults(prompt)[0]!) as {
-      agents: Array<{ conversation_id: string }>;
+      agents: Array<{ thread_id: string }>;
     }
-  ).agents.map((agent) => agent.conversation_id);
+  ).agents.map((agent) => agent.thread_id);
 
 const whoPlugin = defineJuniorPlugin({
   manifest: { name: "who", displayName: "Who", description: "Who" },
@@ -176,7 +176,7 @@ describe.each(ENGINES)(
           promptWith([prompt], "TASK-FIND"),
         );
         const childId = JSON.parse(toolResults(finder[1])[1]!)
-          .conversation_id as string;
+          .thread_id as string;
         const finderId = fixture.conversationId("finder");
         const own = new Set([target, finderId, childId]);
         const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
@@ -218,7 +218,7 @@ describe.each(ENGINES)(
         await settle(fixture);
         const threadId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         await fixture.webMessage({
           text: "PERSON-IN-THREAD",
           conversationId: threadId,

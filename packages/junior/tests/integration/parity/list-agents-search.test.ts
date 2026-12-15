@@ -21,16 +21,16 @@ const SUMMARY = `The launch decision uses a blue rollout. ${"More detail. ".repe
 
 async function recordOtherWork() {
   const record = async (
-    conversationId: string,
+    threadId: string,
     title: string,
     visibility: "private" | "public",
   ) =>
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: {
         platform: "slack",
         teamId: "T123",
-        channelId: conversationId.split(":")[1]!,
+        channelId: threadId.split(":")[1]!,
       },
       nowMs: Date.now(),
       source: "slack",
@@ -81,25 +81,23 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
-        const child: string = JSON.parse(
-          rootResults(prompts, 1)[0]!,
-        ).conversation_id;
+        const child: string = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
         const { agents } = JSON.parse(rootResults(prompts, 2)[0]!);
         expect(agents).toEqual([
           expect.objectContaining({
             relation: "child",
-            conversation_id: child,
+            thread_id: child,
             kind: "thread",
           }),
           expect.objectContaining({
             relation: "other",
-            conversation_id: PERSON_WORK_ID,
+            thread_id: PERSON_WORK_ID,
           }),
           expect.objectContaining({
             relation: "other",
-            conversation_id: OTHER_ID,
+            thread_id: OTHER_ID,
             excerpt: expect.stringContaining("**launch**"),
-            summary: `${SUMMARY.slice(0, 1_000)}… [${SUMMARY.length - 1_000} more characters cut. Read the conversation with searchConversationEvents.]`,
+            summary: `${SUMMARY.slice(0, 1_000)}… [${SUMMARY.length - 1_000} more characters cut. Read the conversation with searchThreadEvents.]`,
             title: "Launch decision",
             subscribable: expect.objectContaining({
               identifier: OTHER_ID,

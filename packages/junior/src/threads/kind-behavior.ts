@@ -166,7 +166,7 @@ export function turnBehavior(args: {
       return args.personInput ? PERSON_IN_AUTOMATION : AUTOMATION_RUN;
     case "task":
       if (!args.personInput) return CHILD_AGENT_TURN;
-      throw new Error("A task Conversation cannot have a person's input");
+      throw new Error("A task Thread cannot have a person's input");
     case "lead":
       return args.personInput ? LEAD : LEAD_RUNTIME_TURN;
   }

@@ -11,7 +11,7 @@ import { juniorThreads, type juniorIdentities } from "@/db/schema";
 type IdentityRow = typeof juniorIdentities.$inferSelect;
 
 /*
- * TODO(dcramer): Remove after Conversations store the Identity id instead of
+ * TODO(dcramer): Remove after Threads store the Identity id instead of
  * StoredSlackActor.
  */
 function actorFromStoredActor(

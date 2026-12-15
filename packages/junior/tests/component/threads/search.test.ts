@@ -23,9 +23,9 @@ describe("Conversation search", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const conversations = createSqlStore(fixture.sql, testApp().state);
-      const currentConversationId = "slack:CREQUEST:1700000000.100000";
-      const targetConversationId = "slack:CARCHIVE:1700000000.200000";
+      const threads = createSqlStore(fixture.sql, testApp().state);
+      const currentThreadId = "slack:CREQUEST:1700000000.100000";
+      const targetThreadId = "slack:CARCHIVE:1700000000.200000";
       const otherTenantId = "slack:COTHER:1700000000.300000";
       const privateId = "slack:CPRIVATE:1700000000.400000";
       const childId = "slack:CARCHIVE:1700000000.500000";
@@ -37,7 +37,7 @@ describe("Conversation search", () => {
         teamId?: string;
         visibility: "private" | "public";
       }) => {
-        await conversations.recordActivity({
+        await threads.recordActivity({
           channelName: `${args.channelId.toLowerCase()}-name`,
           conversationId: args.conversationId,
           destination: {
@@ -53,12 +53,12 @@ describe("Conversation search", () => {
       };
       await recordSlack({
         channelId: "CREQUEST",
-        conversationId: currentConversationId,
+        conversationId: currentThreadId,
         visibility: "public",
       });
       await recordSlack({
         channelId: "CARCHIVE",
-        conversationId: targetConversationId,
+        conversationId: targetThreadId,
         visibility: "public",
       });
       await recordSlack({
@@ -72,10 +72,10 @@ describe("Conversation search", () => {
         conversationId: privateId,
         visibility: "private",
       });
-      await conversations.createChild({
+      await threads.createChild({
         kind: "task",
         childConversationId: childId,
-        parentConversationId: targetConversationId,
+        parentConversationId: targetThreadId,
         nowMs: Date.parse("2026-07-01T12:01:00.000Z"),
         source: "slack",
       });
@@ -84,7 +84,7 @@ describe("Conversation search", () => {
         conversationId: childId,
         visibility: "public",
       });
-      await conversations.recordActivity({
+      await threads.recordActivity({
         conversationId: publicLocalId,
         destination: { platform: "local", conversationId: publicLocalId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -105,15 +105,15 @@ describe("Conversation search", () => {
         });
 
       await append({
-        conversationId: currentConversationId,
+        conversationId: currentThreadId,
         summary: "The current deployment decision stays excluded.",
       });
       await append({
-        conversationId: targetConversationId,
+        conversationId: targetThreadId,
         summary: "The obsolete migration choice was replaced.",
       });
       await append({
-        conversationId: targetConversationId,
+        conversationId: targetThreadId,
         summary: "The deployment decision uses the blue rollout.",
       });
       await append({
@@ -139,9 +139,9 @@ describe("Conversation search", () => {
           lastActivityAt: updatedAt,
           transcriptPurgedAt: new Date("2026-07-03T12:00:00.000Z"),
         })
-        .where(eq(juniorThreads.conversationId, targetConversationId));
+        .where(eq(juniorThreads.conversationId, targetThreadId));
       await createPluginAnnotations({
-        conversationId: targetConversationId,
+        conversationId: targetThreadId,
         db,
         plugin: "code-host",
       }).upsert({
@@ -151,7 +151,7 @@ describe("Conversation search", () => {
       });
 
       const deploymentMatches = await searchThreads(testApp(), db, {
-        requesterConversationId: currentConversationId,
+        requesterConversationId: currentThreadId,
         search: {
           includeArchived: false,
           rootsOnly: true,
@@ -161,10 +161,10 @@ describe("Conversation search", () => {
       });
       expect(
         deploymentMatches.map((match) => match.conversationId).sort(),
-      ).toEqual([otherTenantId, targetConversationId].sort());
+      ).toEqual([otherTenantId, targetThreadId].sort());
 
       const unsummarizedId = "slack:CTITLE:1700000000.600000";
-      await conversations.recordActivity({
+      await threads.recordActivity({
         channelName: "ctitle-name",
         conversationId: unsummarizedId,
         destination: { platform: "slack", teamId: "T123", channelId: "CTITLE" },
@@ -182,14 +182,14 @@ describe("Conversation search", () => {
       expect(
         (
           await searchThreads(testApp(), db, {
-            requesterConversationId: currentConversationId,
+            requesterConversationId: currentThreadId,
             search: titleSearch,
           })
         ).map((match) => match.conversationId),
       ).toContain(unsummarizedId);
 
       const withChildren = await searchThreads(testApp(), db, {
-        requesterConversationId: currentConversationId,
+        requesterConversationId: currentThreadId,
         search: {
           includeArchived: false,
           limit: 10,
@@ -201,14 +201,14 @@ describe("Conversation search", () => {
         expect.objectContaining({
           kind: "task",
           conversationId: childId,
-          rootConversationId: targetConversationId,
+          rootConversationId: targetThreadId,
         }),
       );
 
       await db
         .update(juniorThreads)
         .set({ archivedAt: new Date("2026-07-04T12:00:00.000Z") })
-        .where(eq(juniorThreads.conversationId, targetConversationId));
+        .where(eq(juniorThreads.conversationId, targetThreadId));
       const childSearch = {
         limit: 10,
         query: "child deployment decision",
@@ -216,7 +216,7 @@ describe("Conversation search", () => {
       };
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentConversationId,
+          requesterConversationId: currentThreadId,
           search: { ...childSearch, includeArchived: false },
         }),
       ).resolves.not.toContainEqual(
@@ -224,7 +224,7 @@ describe("Conversation search", () => {
       );
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentConversationId,
+          requesterConversationId: currentThreadId,
           search: { ...childSearch, includeArchived: true },
         }),
       ).resolves.toContainEqual(
@@ -233,10 +233,10 @@ describe("Conversation search", () => {
       await db
         .update(juniorThreads)
         .set({ archivedAt: null })
-        .where(eq(juniorThreads.conversationId, targetConversationId));
+        .where(eq(juniorThreads.conversationId, targetThreadId));
 
       const matches = await searchThreads(testApp(), db, {
-        requesterConversationId: currentConversationId,
+        requesterConversationId: currentThreadId,
         search: {
           includeArchived: false,
           rootsOnly: true,
@@ -247,7 +247,7 @@ describe("Conversation search", () => {
       expect(matches).toEqual([
         expect.objectContaining({
           channelName: "carchive-name",
-          conversationId: targetConversationId,
+          conversationId: targetThreadId,
           links: [
             { label: "example.com", url: "https://example.com/acme/widget/12" },
           ],
@@ -262,7 +262,7 @@ describe("Conversation search", () => {
 
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentConversationId,
+          requesterConversationId: currentThreadId,
           search: {
             includeArchived: false,
             rootsOnly: true,
@@ -274,7 +274,7 @@ describe("Conversation search", () => {
 
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentConversationId,
+          requesterConversationId: currentThreadId,
           search: {
             includeArchived: false,
             rootsOnly: true,
@@ -290,12 +290,12 @@ describe("Conversation search", () => {
           },
         }),
       ).resolves.toEqual([
-        expect.objectContaining({ conversationId: targetConversationId }),
+        expect.objectContaining({ conversationId: targetThreadId }),
       ]);
 
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentConversationId,
+          requesterConversationId: currentThreadId,
           search: {
             includeArchived: false,
             rootsOnly: true,
@@ -316,7 +316,7 @@ describe("Conversation search", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const conversations = createSqlStore(fixture.sql, testApp().state);
+      const threads = createSqlStore(fixture.sql, testApp().state);
       const requesterId = "slack:CREQUEST:1700000000.100000";
       const paraphraseId = "slack:CROLLOUT:1700000000.200000";
       const unrelatedId = "slack:CBILLING:1700000000.300000";
@@ -353,7 +353,7 @@ describe("Conversation search", () => {
         summaries: string[];
         visibility: "private" | "public";
       }) => {
-        await conversations.recordActivity({
+        await threads.recordActivity({
           conversationId: args.conversationId,
           destination: {
             platform: "slack",

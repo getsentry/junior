@@ -468,7 +468,7 @@ async function loadRetainedUserMessages(
 }
 
 const COMPACTION_READ_BACK_NOTE =
-  "The summary replaced earlier messages and tool results and leaves out most of their details. Before you call a detail unknown or ask for it, search for it with a searchConversationEvents query, then read the full text with readConversationEvent.";
+  "The summary replaced earlier messages and tool results and leaves out most of their details. Before you call a detail unknown or ask for it, search for it with a searchThreadEvents query, then read the full text with readThreadEvent.";
 
 export function renderCompactionSummary(summary: string): string {
   return [

@@ -93,6 +93,7 @@ export function sentryPlugin(): PluginRegistration {
         SENTRY_AUTH_TOKEN: "host_managed_credential",
       },
       configKeys: ["org", "project"],
+      domainsAudience: "internal",
       credentials: {
         authTokenEnv: "SENTRY_AUTH_TOKEN",
         authTokenPlaceholder: "host_managed_credential",

@@ -22,14 +22,14 @@ async function startPullRequestThread(
     ),
   );
   const [spawned] = completedToolCalls("startAgent", conversation).map(
-    (call) => toolOutput(call) as { conversation_id?: string },
+    (call) => toolOutput(call) as { thread_id?: string },
   );
   expect(
-    spawned?.conversation_id,
+    spawned?.thread_id,
     "No child Thread: this run does not test its PR events",
   ).toEqual(expect.any(String));
   await insertWatch(app, {
-    conversation: { conversationId: spawned!.conversation_id! },
+    conversation: { conversationId: spawned!.thread_id! },
     events,
     identifier: pullRequest,
     intent:
@@ -37,7 +37,7 @@ async function startPullRequestThread(
     label: `GitHub PR ${pullRequest}`,
     resourceType: "pull_request",
   });
-  return await conversation.child(spawned!.conversation_id!);
+  return await conversation.child(spawned!.thread_id!);
 }
 
 describe("Watches", () => {

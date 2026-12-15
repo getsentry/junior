@@ -32,7 +32,7 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
       });
       const { actor, conversationStore, queue, state } =
         await createThreadFixture(configured);
-      const conversations = createAcpThreads(configured, {
+      const threads = createAcpThreads(configured, {
         sql: configured.sql,
         conversationStore,
         coreTurns: createEngineContext(configured),
@@ -40,11 +40,16 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
         queue,
         state,
       });
-      const conversationId = `local:acp:${"4".repeat(32)}`;
+      const threadId = `local:acp:${"4".repeat(32)}`;
       const user = await signedInViewer(configured, actor.email);
-      await conversations.create({ conversationId, user });
+      await threads.create({ conversationId: threadId, user });
       const prompt = (idempotencyKey: string, text: string) =>
-        conversations.prompt({ conversationId, idempotencyKey, text, user });
+        threads.prompt({
+          conversationId: threadId,
+          idempotencyKey,
+          text,
+          user,
+        });
 
       await expect(prompt("first", "Check the deploy.")).resolves.toEqual(
         expect.objectContaining({ status: "accepted" }),

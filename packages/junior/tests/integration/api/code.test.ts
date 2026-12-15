@@ -397,16 +397,16 @@ describe("code API", () => {
         { id: "workspace-1", name: "junior" },
       ]);
 
-      const conversations = threadFeedSchema.parse(
+      const threads = threadFeedSchema.parse(
         await (
           await api.request(
             `http://localhost/api/threads?codeRepositoryId=${repository!.id}`,
           )
         ).json(),
       );
-      expect(
-        conversations.threads.map((conversation) => conversation.threadId),
-      ).toEqual(["slack:C123:linked"]);
+      expect(threads.threads.map((thread) => thread.threadId)).toEqual([
+        "slack:C123:linked",
+      ]);
 
       const missing = await api.request(
         "http://localhost/api/code/repositories/00000000-0000-4000-8000-000000000000",

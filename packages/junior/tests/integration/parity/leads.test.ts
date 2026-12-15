@@ -130,7 +130,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
           promptWith(fixture.model.agentPrompts(), "LEAD-CHILD-DONE")!,
         )
           .join("\n")
-          .matchAll(/<agent-result conversation_id="([^"]+)"/g),
+          .matchAll(/<agent-result thread_id="([^"]+)"/g),
       ].map((match) => match[1]);
       const record = (await (
         await fixture.webRequest(

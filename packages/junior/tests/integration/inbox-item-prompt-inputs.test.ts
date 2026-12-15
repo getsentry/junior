@@ -59,12 +59,12 @@ async function addItem(
   return result.item.id;
 }
 
-async function pendingMessages(app: AppContext, conversationId: string) {
-  const conversation = await getThread({
+async function pendingMessages(app: AppContext, threadId: string) {
+  const thread = await getThread({
     state: app.state,
-    conversationId,
+    conversationId: threadId,
   });
-  return conversation?.execution.pendingMessages ?? [];
+  return thread?.execution.pendingMessages ?? [];
 }
 
 function promptParts(inputs: AgentInstructionInput[]): string[] {

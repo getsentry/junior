@@ -63,7 +63,7 @@ export async function publishEndedTurns(
 ): Promise<void> {
   const unsent = await findUnpublishedEnds(ctx, threadId);
   for (const turnId of unsent) {
-    // oxlint-disable-next-line no-await-in-loop -- A Conversation has few unsent ends.
+    // oxlint-disable-next-line no-await-in-loop -- A Thread has few unsent ends.
     await publishTurnEnded(ctx, { conversationId: threadId, turnId });
   }
   await reportTurnsEnded(ctx, await markEndsPublished(ctx, unsent));

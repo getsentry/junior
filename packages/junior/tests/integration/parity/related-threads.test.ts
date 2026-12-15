@@ -79,7 +79,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const first = prompt();
         expect(first).toContain(RELATED_CONTEXT);
-        expect(first).toContain(`- conversation_id: ${KAFKA_THREAD_ID}`);
+        expect(first).toContain(`- thread_id: ${KAFKA_THREAD_ID}`);
         expect(first).toContain("title: Kafka consumer lag");
         expect(first).not.toContain(LUNCH_THREAD_ID);
         expect(rerankRequests).toHaveLength(1);

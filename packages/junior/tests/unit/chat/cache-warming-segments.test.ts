@@ -19,7 +19,7 @@ import {
   MINUTE,
   threadId,
   workThreadId,
-  childConversationId,
+  childThreadId,
   openWorkThreadId,
   timerThreadId,
   parentThreadId,
@@ -58,7 +58,7 @@ describe("cache warming gap segments", () => {
     for (const id of [
       threadId,
       workThreadId,
-      childConversationId,
+      childThreadId,
       openWorkThreadId,
       timerThreadId,
       parentThreadId,
@@ -228,26 +228,26 @@ describe("cache warming gap segments", () => {
     await runCacheWarmup(app, scheduledHorizon(app));
 
     work = { open: true, finishedAt: {} };
-    const conversation = await store.get({
+    const thread = await store.get({
       conversationId: workThreadId,
     });
     await setThreadArchive(app, {
       applyToChildren: false,
       archived: true,
       conversationId: workThreadId,
-      lastSeenAt: new Date(conversation!.lastActivityAtMs).toISOString(),
+      lastSeenAt: new Date(thread!.lastActivityAtMs).toISOString(),
     });
     await endTurn(app, false, workThreadId);
     vi.advanceTimersByTime(3 * MINUTE);
     await endTurn(app, false, workThreadId);
     await store.createChild({
-      childConversationId,
+      childConversationId: childThreadId,
       kind: "task",
       parentConversationId: workThreadId,
     });
-    await endTurn(app, false, childConversationId);
+    await endTurn(app, false, childThreadId);
     vi.advanceTimersByTime(2 * MINUTE);
-    await endTurn(app, false, childConversationId);
+    await endTurn(app, false, childThreadId);
 
     expect(await segmentGaps(app, "system:1:done")).toEqual([NO_REPLY_GAP_MS]);
     expect(await segmentGaps(app, "archived:open")).toEqual([3 * MINUTE]);

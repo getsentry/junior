@@ -25,11 +25,11 @@ const RUN_STATUSES = [
 
 const runResultSchema = z
   .object({
-    conversation_id: z
+    thread_id: z
       .string()
       .min(1)
       .describe(
-        "Run conversation ID. Pass it to searchConversationEvents to read what the run posted.",
+        "Run conversation ID. Pass it to searchThreadEvents to read what the run posted.",
       ),
     run_at: z.string().describe("When the run started, else when it ended"),
     status: z.enum(RUN_STATUSES),
@@ -149,7 +149,7 @@ export function createListAutomationRunsTool(context: {
             run.startedAtMs ?? run.completedAtMs ?? match.updatedAtMs;
           return [
             {
-              conversation_id: match.conversationId,
+              thread_id: match.conversationId,
               run_at: new Date(runAtMs).toISOString(),
               status: run.status,
               ...(match.summary ? { summary: match.summary } : undefined),

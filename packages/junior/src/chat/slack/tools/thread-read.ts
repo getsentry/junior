@@ -62,7 +62,7 @@ async function findThreadIdsForSlackThread(
 
 export const slackThreadReadToolDefinition = zodToolDefinition({
   description:
-    "Read a Slack thread, including message reaction users, from a shared archive URL or explicit channel + timestamp. Works for the current conversation and public channels. Returns `conversation_ids` when you took part in the thread; pass one to `searchConversationEvents`.",
+    "Read a Slack thread, including message reaction users, from a shared archive URL or explicit channel + timestamp. Works for the current conversation and public channels. Returns `thread_ids` when you took part in the thread; pass one to `searchThreadEvents`.",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
@@ -263,7 +263,7 @@ export function createSlackThreadReadTool(
         ...(joined ? { joined_channel: true } : undefined),
         target_message_ts: messageTs,
         thread_ts: resolvedThreadTs,
-        ...(threadIds.length > 0 ? { conversation_ids: threadIds } : undefined),
+        ...(threadIds.length > 0 ? { thread_ids: threadIds } : undefined),
         count: messages.length,
         messages,
       };

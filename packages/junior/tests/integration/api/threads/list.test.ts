@@ -164,7 +164,7 @@ describe("conversation list API", () => {
     const unfinishedId = "slack:C123:unfinished-work";
     const finishedId = "slack:C123:finished-work";
     const finishedUpdatedId = "slack:C123:finished-updated";
-    const seenConversationIds: string[][] = [];
+    const seenThreadIds: string[][] = [];
     const nowMs = Date.now();
     try {
       await migrateSchema(fixture.sql);
@@ -258,12 +258,12 @@ describe("conversation list API", () => {
         ]);
       const change = (
         number: number,
-        conversationId: string,
+        threadId: string,
         finish?: { at: Date; state: "closed" | "merged" },
       ) =>
         recordCodeChange(fixture.sql.db(), "work", {
           closedAt: finish?.state === "closed" ? finish.at : undefined,
-          threadIds: [conversationId],
+          threadIds: [threadId],
           mergedAt: finish?.state === "merged" ? finish.at : undefined,
           number,
           openedAt: new Date(nowMs - 300_000),
@@ -300,7 +300,7 @@ describe("conversation list API", () => {
             },
             hooks: {
               async unfinishedWork(ctx) {
-                seenConversationIds.push([...ctx.threadIds]);
+                seenThreadIds.push([...ctx.threadIds]);
                 const changes = await ctx.codeChanges.list({
                   threadIds: ctx.threadIds,
                 });
@@ -349,7 +349,7 @@ describe("conversation list API", () => {
           }),
         ],
       });
-      expect(seenConversationIds).toEqual([
+      expect(seenThreadIds).toEqual([
         [finishedUpdatedId, unfinishedId, finishedId],
       ]);
     } finally {
@@ -360,11 +360,11 @@ describe("conversation list API", () => {
   test("treats a root with no stored visibility as private", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const store = createSqlStore(fixture.sql, testApp().state);
-    const conversationId = "slack:C123:missing-visibility";
+    const threadId = "slack:C123:missing-visibility";
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         nowMs: 1_000,
         source: "slack",
@@ -374,9 +374,9 @@ describe("conversation list API", () => {
       await db
         .update(juniorThreads)
         .set({ visibility: null })
-        .where(eq(juniorThreads.conversationId, conversationId));
-      const access = await readThreadAccessFromSql(db, [conversationId]);
-      expect(access.get(conversationId)).toMatchObject({
+        .where(eq(juniorThreads.conversationId, threadId));
+      const access = await readThreadAccessFromSql(db, [threadId]);
+      expect(access.get(threadId)).toMatchObject({
         canViewPrivateContent: false,
         visibility: null,
       });

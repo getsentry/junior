@@ -61,15 +61,15 @@ export async function expectTerminalTurn(
     ]),
   );
 
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(app, THREAD_ID),
   );
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: THREAD_ID,
   });
-  expect(conversation.processing.activeTurnId).toBeUndefined();
-  expect(conversation.processing.pendingAuth).toBeUndefined();
+  expect(thread.processing.activeTurnId).toBeUndefined();
+  expect(thread.processing.pendingAuth).toBeUndefined();
   await expect(
     getThreadWorkState({
       conversationId: THREAD_ID,
@@ -171,10 +171,10 @@ export async function expectAnotherPersonsTurn(
     expect.objectContaining({ slackUserId: "U0OTHER" }),
   );
   expect(q.replies()).toEqual(["Deploy checked."]);
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(app, THREAD_ID),
   );
-  expect(conversation.processing.activeTurnId).toBeUndefined();
+  expect(thread.processing.activeTurnId).toBeUndefined();
   await expect(
     getThreadWorkState({
       conversationId: THREAD_ID,

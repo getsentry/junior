@@ -47,11 +47,11 @@ describe("review again after a comment-only review", () => {
     mockGitHub(github, requests);
     const asks = () =>
       requests.filter((request) => request.startsWith("request"));
-    const reviewItem = (body: string) => ({
+    const reviewItem = (body?: string) => ({
       conversationId: "slack:C123:1712345.0001",
       kind: "upsert",
       notice: expect.objectContaining({
-        body: `${body}\n\n${PULL_URL}`,
+        body: body ? `${body}\n\n${PULL_URL}` : PULL_URL,
         ask: "Review requested",
       }),
     });
@@ -73,7 +73,7 @@ describe("review again after a comment-only review", () => {
           login: "Requester",
         }),
       );
-      expect(calls).toEqual([reviewItem("GitHub asks you to review #946.")]);
+      expect(calls).toEqual([reviewItem()]);
 
       github.requestedReviewers = [];
       github.reviews.push({

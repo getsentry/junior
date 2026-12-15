@@ -3,7 +3,7 @@ import { createJudge, createJudgeHarness } from "vitest-evals";
 import type { JsonValue, NormalizedSession } from "vitest-evals/harness";
 // oxlint-disable-next-line no-restricted-imports -- The eval judge calls the model outside any Junior app.
 import { streamSimple } from "@earendil-works/pi-ai/compat";
-// oxlint-disable-next-line no-restricted-imports -- The eval judge is eval spend, not Conversation spend.
+// oxlint-disable-next-line no-restricted-imports -- The eval judge is eval spend, not Thread spend.
 import { completeText } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { runEvalWork } from "../eval-work";

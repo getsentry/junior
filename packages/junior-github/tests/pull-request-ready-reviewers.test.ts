@@ -230,7 +230,7 @@ describe("review request when a draft is ready", () => {
     return operations;
   }
 
-  function readyForReview() {
+  function readyForReview(sender = "hubot-bot") {
     return signedRequest(
       {
         action: "ready_for_review",
@@ -240,6 +240,7 @@ describe("review request when a draft is ready", () => {
           head: { ref: "feat/inbox-ask" },
           state: "open",
         },
+        sender: { login: sender },
       },
       "pull_request",
     );
@@ -248,6 +249,7 @@ describe("review request when a draft is ready", () => {
   function serveReviewRequests(
     status = 201,
     reviews: { login: string; state: string }[] = [],
+    requested: string[] = [],
   ): unknown[] {
     const requests: unknown[] = [];
     mswServer.use(
@@ -260,7 +262,12 @@ describe("review request when a draft is ready", () => {
           }),
       ),
       http.get("https://api.github.com/repos/getsentry/junior/pulls/946", () =>
-        HttpResponse.json({ draft: false, html_url: PULL_URL, number: 946 }),
+        HttpResponse.json({
+          draft: false,
+          html_url: PULL_URL,
+          number: 946,
+          requested_reviewers: requested.map((login) => ({ login })),
+        }),
       ),
       http.post("https://api.github.com/graphql", () =>
         HttpResponse.json({
@@ -308,6 +315,13 @@ describe("review request when a draft is ready", () => {
           return HttpResponse.json({}, { status });
         },
       ),
+      http.delete(
+        "https://api.github.com/repos/getsentry/junior/pulls/946/requested_reviewers",
+        async ({ request }) => {
+          requests.push({ removed: await request.json() });
+          return HttpResponse.json({});
+        },
+      ),
     );
     return requests;
   }
@@ -348,6 +362,21 @@ describe("review request when a draft is ready", () => {
       reviews: [{ login: "requester", state: "APPROVED" }],
     },
     {
+      expected: [],
+      name: "neither asks nor removes the requester who marked the draft ready",
+      requested: ["Requester"],
+      reviewers: undefined,
+      reviews: [],
+      sender: "requester",
+    },
+    {
+      expected: [{ reviewers: ["hubot"] }],
+      name: "does not ask the named reviewer who marked the draft ready",
+      reviewers: ["octocat", "hubot"],
+      reviews: [],
+      sender: "Octocat",
+    },
+    {
       expected: [{ reviewers: ["hubot"] }],
       name: "asks only the named reviewers who did not review the draft",
       reviewers: ["octocat", "hubot"],
@@ -362,14 +391,14 @@ describe("review request when a draft is ready", () => {
         { login: "Requester", state: "DISMISSED" },
       ],
     },
-  ])("$name", async ({ expected, reviewers, reviews }) => {
+  ])("$name", async ({ expected, requested, reviewers, reviews, sender }) => {
     const fixture = await createGitHubFixture();
-    const requests = serveReviewRequests(201, reviews);
+    const requests = serveReviewRequests(201, reviews, requested);
     try {
       const state = memoryState();
       await createDraft(fixture, state, reviewers);
 
-      await route(fixture, { state }).handler(readyForReview());
+      await route(fixture, { state }).handler(readyForReview(sender));
       expect(requests).toEqual(expected);
     } finally {
       await fixture.close();

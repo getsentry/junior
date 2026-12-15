@@ -213,7 +213,7 @@ always on and costs one fast-model call and one embedding per completed Turn.
 
 ## Event embeddings
 
-`searchConversationEvents` matches the words of a query in Thread
+`searchThreadEvents` matches the words of a query in Thread
 history. After each completed Turn, Junior stores the search words of up to
 2,000 events that have none, so word searches in long Threads stay fast.
 This needs no provider call and is always on.

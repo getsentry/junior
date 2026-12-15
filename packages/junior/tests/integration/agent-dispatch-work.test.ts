@@ -177,7 +177,7 @@ describe("agent dispatch conversation work", () => {
     mockTitleModel("Weekly digest for the platform team", {
       onRequest: (request) => titleRequests.push(request),
     });
-    const conversationId = getDispatchThreadId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const titleWork: Promise<unknown>[] = [];
     const waitUntil = (work: Promise<unknown>) => titleWork.push(work);
 
@@ -195,7 +195,7 @@ describe("agent dispatch conversation work", () => {
     });
     await Promise.all(titleWork);
 
-    const titled = await store.get({ conversationId });
+    const titled = await store.get({ conversationId: threadId });
     expect(titled?.title).toBe("Weekly digest for the platform team");
     expect(JSON.stringify(titleRequests[0]?.messages)).toContain(
       "Task input: Post the scheduled digest.",
@@ -290,7 +290,7 @@ describe("agent dispatch conversation work", () => {
       [{ action: "send_message", destination: slackThreadDestination }],
       slackThreadDestination,
     );
-    const conversationId = getDispatchThreadId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const modelStream = vi.fn(
       createModelStream([
         sendMessage("Scheduled digest"),
@@ -337,7 +337,10 @@ describe("agent dispatch conversation work", () => {
             trustedSummary: eventType,
           },
           receivedAtMs: Date.now() - 60_000,
-          subscription: { conversationId, id: "watch-follow-up-subscription" },
+          subscription: {
+            conversationId: threadId,
+            id: "watch-follow-up-subscription",
+          },
           text: eventType,
         }),
         queue,
@@ -366,10 +369,7 @@ describe("agent dispatch conversation work", () => {
     await expect(
       getPersistedThreadState(testApp(), slackThreadId),
     ).resolves.toEqual(personThreadState);
-    const runThreadState = await getPersistedThreadState(
-      testApp(),
-      conversationId,
-    );
+    const runThreadState = await getPersistedThreadState(testApp(), threadId);
     expect(runThreadState).not.toEqual({});
     expect(runThreadState).not.toHaveProperty("app_sandbox_id");
     await expect(
@@ -379,7 +379,7 @@ describe("agent dispatch conversation work", () => {
         providerDestinationId: destination.channelId,
         providerTenantId: destination.teamId,
       }),
-    ).resolves.toBe(conversationId);
+    ).resolves.toBe(threadId);
 
     await watchEvent("watch-merged", "pull_request.merged");
     await watchEvent("watch-no-reply", "pull_request.comment.created");
@@ -388,14 +388,14 @@ describe("agent dispatch conversation work", () => {
     expect(modelStream).toHaveBeenCalledTimes(6);
 
     const child = {
-      childConversationId: `${conversationId}:watch-follow-up-child`,
-      parentConversationId: conversationId,
+      childConversationId: `${threadId}:watch-follow-up-child`,
+      parentConversationId: threadId,
     };
     await testApp().stores.conversations.createChild({
       childConversationId: child.childConversationId,
       kind: "task",
       nowMs: Date.now() - 120_000,
-      parentConversationId: conversationId,
+      parentConversationId: threadId,
     });
     await enqueueStarterUpdate(testApp(), {
       actor: { name: "automation-run", platform: "system" },
@@ -430,7 +430,7 @@ describe("agent dispatch conversation work", () => {
     expect(threadPosts().at(-1)).toBe("The digest is up to date.");
 
     await recordAutomationExecution(testApp(), "sched_watch_follow_up", {
-      conversationId,
+      conversationId: threadId,
       executionId: "sched_watch_follow_up:run",
     });
     await state.delete(getDispatchStorageKey(dispatch.id));
@@ -451,11 +451,11 @@ describe("agent dispatch conversation work", () => {
       providerDestinationId: "C456",
       providerTenantId: destination.teamId,
     };
-    const personConversationId = "slack:C456:1700000000.000400";
+    const personThreadId = "slack:C456:1700000000.000400";
     await testApp().stores.conversations.claimProviderConversation({
       ...personThread,
       atMs: Date.now(),
-      conversationId: personConversationId,
+      conversationId: personThreadId,
     });
     const dispatch = await createDispatch(
       testApp(),
@@ -541,7 +541,7 @@ describe("agent dispatch conversation work", () => {
       testApp().stores.conversations.getConversationIdByProviderConversation(
         personThread,
       ),
-    ).resolves.toBe(personConversationId);
+    ).resolves.toBe(personThreadId);
   });
 
   it("posts nothing for a run without a reply or outcomes, also when it fails", async () => {
@@ -638,16 +638,16 @@ describe("agent dispatch conversation work", () => {
       getPersistedThreadState(testApp(), `slack:${destination.channelId}:`),
     ).resolves.toEqual({});
     for (const answered of [quietDispatch, blockedDispatch]) {
-      const conversationId = getDispatchThreadId(answered);
+      const threadId = getDispatchThreadId(answered);
       await expect(
-        getPersistedThreadState(testApp(), conversationId),
+        getPersistedThreadState(testApp(), threadId),
       ).resolves.toEqual({
         conversation: expect.objectContaining({ schemaVersion: 1 }),
       });
       const stored = coerceThreadState({});
       await hydrateThreadMessages(testApp(), {
         conversation: stored,
-        conversationId,
+        conversationId: threadId,
       });
       expect(stored.messages.filter((m) => m.role === "user")).toHaveLength(1);
     }
@@ -671,17 +671,17 @@ describe("agent dispatch conversation work", () => {
 
     await enqueueAgentDispatch(testApp(), lostDispatch, { queue, state });
     await processNext(0);
-    const conversationId = getDispatchThreadId(lostDispatch);
+    const threadId = getDispatchThreadId(lostDispatch);
     const turnId = getDispatchTurnId(lostDispatch.id);
-    const paused = await getTurnRecord(testApp(), conversationId, turnId);
+    const paused = await getTurnRecord(testApp(), threadId, turnId);
     if (paused?.state !== "paused") throw new Error("expected paused turn");
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-      conversationId,
+      conversationId: threadId,
       errorMessage: LOST_WORKER_RESUME_MESSAGE,
       lostWorkerResumeCount: 1,
       messages: paused.piMessages,
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       mode: "paused",
       reason: "retry",
       sliceId: paused.sliceId,
@@ -690,7 +690,7 @@ describe("agent dispatch conversation work", () => {
     await processNext();
 
     await expect(
-      getTurnRecord(testApp(), conversationId, turnId),
+      getTurnRecord(testApp(), threadId, turnId),
     ).resolves.toMatchObject({
       state: "failed",
     });
@@ -704,10 +704,10 @@ describe("agent dispatch conversation work", () => {
 
   it("projects a previously delivered reply without running the agent again", async () => {
     const dispatch = await createDispatch(testApp(), "delivered-replay");
-    const conversationId = getDispatchThreadId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const turnId = getDispatchTurnId(dispatch.id);
-    const conversation = coerceThreadState({});
-    conversation.messages.push(
+    const thread = coerceThreadState({});
+    thread.messages.push(
       {
         id: getDispatchInputMessageId(dispatch.id),
         role: "user",
@@ -729,8 +729,8 @@ describe("agent dispatch conversation work", () => {
       },
     );
     await persistThreadMessages(testApp(), {
-      conversation,
-      conversationId,
+      conversation: thread,
+      conversationId: threadId,
     });
     const { queue, run, state } = await createThreadWorkHarness(
       testApp(),

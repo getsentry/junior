@@ -70,8 +70,8 @@ const searchBudget = {
 const THREAD_TS = "1712345.000100";
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
-async function transcript(fixture: Fixture, conversationId: string) {
-  return (await fixture.events(conversationId)).flatMap((event) => {
+async function transcript(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId)).flatMap((event) => {
     if (event.type === "message") {
       return [
         `${String(event.payload["role"])}: ${String(event.payload["text"])}`,
@@ -134,20 +134,20 @@ describe.each(ENGINES)(
       it("ends a first message that a stop drops before its Turn runs as cancelled", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("NEVER");
-        let conversationId = "";
+        let threadId = "";
         await fixture.together(async () => {
           const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.threadId;
-          await stop(fixture, threadPath(conversationId));
+          threadId = first.threadId;
+          await stop(fixture, threadPath(threadId));
         });
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "turn_completed: cancelled",
@@ -157,7 +157,7 @@ describe.each(ENGINES)(
         await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("NEVER");
-        let conversationId = "";
+        let threadId = "";
         let firstStopFailed = false;
         await fixture.together(async () => {
           const first = await post(fixture, "/api/threads", {
@@ -165,8 +165,8 @@ describe.each(ENGINES)(
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.threadId;
-          const path = threadPath(conversationId);
+          threadId = first.threadId;
+          const path = threadPath(threadId);
           await stop(fixture, path).catch(() => {
             firstStopFailed = true;
           });
@@ -176,7 +176,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "turn_completed: cancelled",
@@ -247,7 +247,7 @@ describe.each(ENGINES)(
           },
         );
         fixture.model.reply("FIRST-DONE");
-        let conversationId = "";
+        let threadId = "";
         let stopError = "";
         await fixture.together(async () => {
           const first = await post(fixture, "/api/threads", {
@@ -255,10 +255,10 @@ describe.each(ENGINES)(
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.threadId;
+          threadId = first.threadId;
           failWrites = engine === "main";
           await fixture
-            .webRequest(`${threadPath(conversationId)}/stop`, {
+            .webRequest(`${threadPath(threadId)}/stop`, {
               method: "POST",
             })
             .catch((error: unknown) => {
@@ -270,7 +270,7 @@ describe.each(ENGINES)(
 
         expect(stopError).toContain("returned 500");
         expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "assistant: FIRST-DONE",

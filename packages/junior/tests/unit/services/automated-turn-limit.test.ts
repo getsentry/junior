@@ -35,12 +35,12 @@ describe("automated turn limit", () => {
   });
 
   it("reports the limit from the Turn that reaches it", async () => {
-    const conversationId = "slack:C1:1.0";
+    const threadId = "slack:C1:1.0";
 
     for (let i = 0; i < 4; i += 1) {
       await expect(
         countAutomatedTurn(testApp(), {
-          conversationId,
+          conversationId: threadId,
           limit: { maxTurns: 3, windowMs: HOUR_MS },
           nowMs: 1_000 + i,
         }),
@@ -52,10 +52,10 @@ describe("automated turn limit", () => {
   });
 
   it("counts only the Turns that ended in the last window", async () => {
-    const conversationId = "slack:C1:window";
+    const threadId = "slack:C1:window";
     const count = (nowMs: number) =>
       countAutomatedTurn(testApp(), {
-        conversationId,
+        conversationId: threadId,
         limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs,
       });
@@ -73,22 +73,19 @@ describe("automated turn limit", () => {
   });
 
   it("keeps the count of a stored pause from before the stop rule", async () => {
-    const conversationId = "slack:C1:old-pause";
+    const threadId = "slack:C1:old-pause";
     const state = testApp().state;
     await state.connect();
-    await state.set(
-      `junior:automated_turn_limit:v1:conversation:${conversationId}`,
-      {
-        consecutiveAutomatedTurns: 3,
-        noticePostedAtMs: 1_000,
-        paused: true,
-        updatedAtMs: 1_000,
-      },
-    );
+    await state.set(`junior:automated_turn_limit:v1:conversation:${threadId}`, {
+      consecutiveAutomatedTurns: 3,
+      noticePostedAtMs: 1_000,
+      paused: true,
+      updatedAtMs: 1_000,
+    });
 
     await expect(
       countAutomatedTurn(testApp(), {
-        conversationId,
+        conversationId: threadId,
         limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs: 2_000,
       }),
@@ -96,16 +93,16 @@ describe("automated turn limit", () => {
   });
 
   it("resets after a user turn", async () => {
-    const conversationId = "slack:C2:2.0";
+    const threadId = "slack:C2:2.0";
 
     await countAutomatedTurn(testApp(), {
-      conversationId,
+      conversationId: threadId,
       limit: { maxTurns: 2, windowMs: HOUR_MS },
       nowMs: 1,
     });
 
     await recordFinishedTurnForAutomatedLimit(testApp(), {
-      conversationId,
+      conversationId: threadId,
       nowMs: 3,
       source: {
         kind: "slack",
@@ -116,33 +113,33 @@ describe("automated turn limit", () => {
     });
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId }),
+      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
     ).resolves.toEqual({ automatedTurns: 0 });
   });
 
   it("counts automated finishes on the conversation", async () => {
-    const conversationId = "agent-dispatch:abc";
+    const threadId = "agent-dispatch:abc";
 
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
-        conversationId,
+        conversationId: threadId,
         nowMs: 10,
         source: { kind: "event_automation" },
       }),
     ).resolves.toEqual({ automatedTurns: 1, reached: false });
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId }),
+      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
     ).resolves.toMatchObject({ automatedTurns: 1 });
 
-    await resetAutomatedTurnLimit(testApp(), { conversationId });
+    await resetAutomatedTurnLimit(testApp(), { conversationId: threadId });
   });
 
   it("counts event finishes on the conversation", async () => {
-    const conversationId = "slack:C3:3.0";
+    const threadId = "slack:C3:3.0";
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
-        conversationId,
+        conversationId: threadId,
         nowMs: 1,
         source: {
           kind: "event",
@@ -156,7 +153,7 @@ describe("automated turn limit", () => {
       automatedTurns: 1,
     });
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId }),
+      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
     ).resolves.toMatchObject({ automatedTurns: 1 });
   });
 

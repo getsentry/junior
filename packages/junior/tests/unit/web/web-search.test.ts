@@ -83,10 +83,10 @@ describe("createWebSearchTool", () => {
   });
 
   it("uses AI Gateway parallel search, maps tool results, and records the cost", async () => {
-    const conversationId = "local:test:web-search-cost";
+    const threadId = "local:test:web-search-cost";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local", conversationId },
-      conversationId,
+      destination: { platform: "local", conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1_000,
       source: "internal",
     });
@@ -104,7 +104,7 @@ describe("createWebSearchTool", () => {
     );
 
     const tool = createWebSearchTool(testApp(), "anthropic/claude-sonnet-4.6", {
-      conversationId,
+      conversationId: threadId,
     });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
@@ -149,7 +149,7 @@ describe("createWebSearchTool", () => {
         },
       ],
     });
-    const events = await testApp().stores.events.loadHistory(conversationId);
+    const events = await testApp().stores.events.loadHistory(threadId);
     expect(events.map((event) => event.data)).toEqual([
       {
         type: "structured_event",

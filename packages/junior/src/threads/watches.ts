@@ -15,7 +15,7 @@ export async function requireThreadWatches(
   const thread = await app.stores.conversations.get({
     conversationId: threadId,
   });
-  if (!thread) throwApiError(404, "Conversation not found.");
+  if (!thread) throwApiError(404, "Thread not found.");
 
   const [accessByConversation, owned] = await Promise.all([
     readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),
@@ -76,7 +76,7 @@ export async function cancelThreadWatchForViewer(
     await readThreadAccessFromSql(app.sql.db(), [threadId], viewer)
   ).get(threadId);
   if (!access?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   if (!access.isParticipant) {
     throwApiError(403, "Only conversation participants can cancel a Watch.");

@@ -82,20 +82,20 @@ async function startHarness(tools: ToolDefinition[] = []) {
   return harness.conversationId;
 }
 
-async function endIdleTurn(conversationId: string) {
+async function endIdleTurn(threadId: string) {
   const app = testApp();
   for (let i = 0; i < 20; i++) {
     await app.state.appendToList(GAPS_KEY, 30 * 60_000);
   }
   onTestFinished(() => app.state.delete(GAPS_KEY));
   const { messages } = await loadThreadProjection(app, {
-    conversationId,
+    conversationId: threadId,
   });
   const committed = await commitMessages(app, {
-    conversationId,
+    conversationId: threadId,
     messages: [...messages, ...history],
   });
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       createdAtMs: Date.now(),
       data: {
@@ -110,7 +110,7 @@ async function endIdleTurn(conversationId: string) {
   ]);
   const recorder = createCacheWarmingRecorder(
     app,
-    conversationId,
+    threadId,
     {
       userActor: true,
       idleNeedsPendingWork: turnBehavior({
@@ -142,7 +142,7 @@ async function endIdleTurn(conversationId: string) {
   await recorder.record(reply);
 }
 
-async function runWarmup(conversationId: string) {
+async function runWarmup(threadId: string) {
   const app = testApp();
   const requests: unknown[] = [];
   mockTitleModel("", {
@@ -150,8 +150,7 @@ async function runWarmup(conversationId: string) {
     onRequest: (request) => requests.push(request),
   });
   const warmup = scheduledWarmup(app);
-  const before =
-    await app.stores.events.loadCurrentHistoryVersion(conversationId);
+  const before = await app.stores.events.loadCurrentHistoryVersion(threadId);
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
@@ -159,8 +158,7 @@ async function runWarmup(conversationId: string) {
   } finally {
     vi.useRealTimers();
   }
-  const after =
-    await app.stores.events.loadCurrentHistoryVersion(conversationId);
+  const after = await app.stores.events.loadCurrentHistoryVersion(threadId);
   return { before, after, requests };
 }
 
@@ -187,39 +185,40 @@ async function waitForLockWaiter(lockName: string, settled: () => boolean) {
   }
 }
 
-const historyText = async (conversationId: string) =>
+const historyText = async (threadId: string) =>
   JSON.stringify(
-    (await loadThreadProjection(testApp(), { conversationId })).messages,
+    (await loadThreadProjection(testApp(), { conversationId: threadId }))
+      .messages,
   );
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())(
   "idle compaction beside core Turns",
   () => {
     it("swaps the summary in when no core Turn is open", async () => {
-      const conversationId = await startHarness();
-      await endIdleTurn(conversationId);
+      const threadId = await startHarness();
+      await endIdleTurn(threadId);
 
-      const { before, after, requests } = await runWarmup(conversationId);
+      const { before, after, requests } = await runWarmup(threadId);
 
       expect(after).not.toBe(before);
-      const text = await historyText(conversationId);
+      const text = await historyText(threadId);
       expect(text).toContain(SUMMARY);
       expect(text).not.toContain(OVERSIZED_TEXT.slice(0, 100));
       expect(requests).toEqual([]);
     });
 
     it("keeps the History and warms while a queued core Turn is open", async () => {
-      const conversationId = await startHarness();
-      await endIdleTurn(conversationId);
+      const threadId = await startHarness();
+      await endIdleTurn(threadId);
       const { turnId } = await harness.send({ text: "And the checksum?" });
       await expect(harness.turn(turnId)).resolves.toMatchObject({
         state: "queued",
       });
 
-      const { before, after, requests } = await runWarmup(conversationId);
+      const { before, after, requests } = await runWarmup(threadId);
 
       expect(after).toBe(before);
-      expect(await historyText(conversationId)).toContain(
+      expect(await historyText(threadId)).toContain(
         OVERSIZED_TEXT.slice(0, 100),
       );
       expect(requests).toHaveLength(1);
@@ -264,27 +263,27 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
 
     it("keeps the History and warms while a core Turn waits", async () => {
       const reason = "sign-in:github";
-      const conversationId = await startHarness([waitTool(reason)]);
+      const threadId = await startHarness([waitTool(reason)]);
       await setModelReplies([signInCallReply()]);
       const { turnId } = await harness.send({ text: "Open my PRs." });
       await harness.runUntilIdle();
       await expect(harness.turn(turnId)).resolves.toMatchObject({
         state: "waiting",
       });
-      await endIdleTurn(conversationId);
+      await endIdleTurn(threadId);
 
-      const { before, after, requests } = await runWarmup(conversationId);
+      const { before, after, requests } = await runWarmup(threadId);
 
       expect(after).toBe(before);
-      expect(await historyText(conversationId)).toContain(
+      expect(await historyText(threadId)).toContain(
         OVERSIZED_TEXT.slice(0, 100),
       );
       expect(requests).toHaveLength(1);
     });
 
     it("opens no core Turn between the open-Turn check and the write", async () => {
-      const conversationId = await startHarness();
-      await endIdleTurn(conversationId);
+      const threadId = await startHarness();
+      await endIdleTurn(threadId);
       const events = baseApp().stores.events;
       const replaceHistory = events.replaceHistory.bind(events);
       let atWrite!: () => void;
@@ -300,14 +299,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
         atWrite();
         await resumed;
         openAtWrite = (
-          await findOpenTurns({ executor: baseApp().sql }, conversationId)
+          await findOpenTurns({ executor: baseApp().sql }, threadId)
         ).length;
         return replaceHistory(...args);
       });
 
-      const warming = runWarmup(conversationId);
+      const warming = runWarmup(threadId);
       await reachedWrite;
-      const lockName = `junior_conversation:${conversationId}`;
+      const lockName = `junior_conversation:${threadId}`;
       expect(await lockWaiters(lockName)).toBe(0);
       let placed = false;
       const placing = harness
@@ -321,7 +320,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       const { turnId } = await placing;
 
       expect(openAtWrite).toBe(0);
-      expect(await historyText(conversationId)).toContain(SUMMARY);
+      expect(await historyText(threadId)).toContain(SUMMARY);
       await expect(harness.turn(turnId)).resolves.toMatchObject({
         state: "queued",
       });

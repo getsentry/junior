@@ -167,14 +167,12 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
     return entry.message;
   }
 
-  takeMessageFor(conversationId: string): ThreadQueueMessage {
+  takeMessageFor(threadId: string): ThreadQueueMessage {
     const index = this.#queuedMessages.findIndex(
-      (entry) => entry.message.conversationId === conversationId,
+      (entry) => entry.message.conversationId === threadId,
     );
     if (index === -1) {
-      throw new Error(
-        `Expected queued conversation work for ${conversationId}`,
-      );
+      throw new Error(`Expected queued conversation work for ${threadId}`);
     }
     return this.#queuedMessages.splice(index, 1)[0]!.message;
   }
@@ -455,7 +453,7 @@ export async function createThreadWorkHarness(
   await state.connect();
   const queue = createThreadWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
-  const conversationStore = app.stores.conversations;
+  const threadStore = app.stores.conversations;
   let killNextRun: ((run: AgentRun) => Promise<void>) | undefined;
   const work = createThreadWork({
     app: app,
@@ -468,7 +466,7 @@ export async function createThreadWorkHarness(
         return await new Promise<never>(() => {});
       },
     },
-    conversationStore,
+    conversationStore: threadStore,
     getSlackAdapter: () => adapter,
     queue,
     sendPluginTask: createVercelPluginTaskSender(app),
@@ -480,7 +478,7 @@ export async function createThreadWorkHarness(
   ) =>
     await processThreadQueueMessage(app, message, {
       beforeWorkStops: work.beforeWorkStops,
-      conversationStore,
+      conversationStore: threadStore,
       queue,
       run: work.run,
       ...processOptions,

@@ -50,17 +50,13 @@ async function spaceLead(
   return { lead: await getSpaceRoot(testApp(), space.id), space };
 }
 
-function personRun(
-  conversationId: string,
-  person: User,
-  turnId: string,
-): AgentRun {
+function personRun(threadId: string, person: User, turnId: string): AgentRun {
   return {
     actor: webActorFromUser(person),
-    conversationId,
-    destination: { platform: "local", conversationId },
+    conversationId: threadId,
+    destination: { platform: "local", conversationId: threadId },
     instruction: { text: "Check the deploy." },
-    source: createWebSource(conversationId, "public"),
+    source: createWebSource(threadId, "public"),
     turnId,
   };
 }
@@ -93,7 +89,7 @@ async function startAgent(
   return childConversationId;
 }
 
-async function treeRows(conversationIds: string[]) {
+async function treeRows(threadIds: string[]) {
   const rows = await testApp()
     .sql.db()
     .select({
@@ -106,7 +102,7 @@ async function treeRows(conversationIds: string[]) {
       location: juniorThreads.location,
     })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, conversationIds));
+    .where(inArray(juniorThreads.conversationId, threadIds));
   return Object.fromEntries(rows.map((row) => [row.conversationId, row]));
 }
 
@@ -255,13 +251,13 @@ describe("Lead", () => {
       spaceId: space.id,
       viewer: ana,
     });
-    expect(feed.threads.map((conversation) => conversation.threadId)).toEqual([
+    expect(feed.threads.map((thread) => thread.threadId)).toEqual([
       conversationId,
     ]);
 
     expect(
       (await readThreadFeed(testApp(), { viewer: ana })).threads.map(
-        (conversation) => conversation.threadId,
+        (thread) => thread.threadId,
       ),
     ).not.toContain(conversationId);
   });
@@ -554,7 +550,7 @@ describe("Lead", () => {
           spaceId: space.id,
           viewer,
         })
-      ).threads.map((conversation) => conversation.threadId);
+      ).threads.map((thread) => thread.threadId);
     expect(await listed(ana)).toEqual([started]);
     expect(await listed(bo)).toEqual([]);
   });
@@ -599,13 +595,13 @@ describe("Lead", () => {
       ).execute!({ text: "Please hurry.", to }, { toolCallId });
 
     await expect(send(boInSpace, "call-space")).resolves.toMatchObject({
-      conversation_id: boInSpace,
+      thread_id: boInSpace,
     });
     await expect(send(anaOutside, "call-ana")).resolves.toMatchObject({
-      conversation_id: anaOutside,
+      thread_id: anaOutside,
     });
     await expect(send(boOutside, "call-bo")).resolves.toMatchObject({
-      conversation_id: boOutside,
+      thread_id: boOutside,
     });
   });
 });

@@ -22,15 +22,15 @@ const OTHER_THREAD = "slack:COTHER:1.000003";
 const CONVERTED_THREAD = "slack:CCONV:1.000004";
 
 async function thread(
-  conversationId: string,
+  threadId: string,
   visibility: InboxItemVisibility,
 ): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: {
       platform: "slack",
       teamId: "T123",
-      channelId: conversationId.split(":")[1]!,
+      channelId: threadId.split(":")[1]!,
     },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -38,15 +38,15 @@ async function thread(
   });
 }
 
-async function childTask(parentConversationId: string): Promise<string> {
-  const childConversationId = `${parentConversationId}:task`;
+async function childTask(parentThreadId: string): Promise<string> {
+  const childThreadId = `${parentThreadId}:task`;
   await testApp().stores.conversations.createChild({
-    childConversationId,
+    childConversationId: childThreadId,
     kind: "task",
-    parentConversationId,
+    parentConversationId: parentThreadId,
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
   });
-  return childConversationId;
+  return childThreadId;
 }
 
 async function userId(email: string): Promise<string> {

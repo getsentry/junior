@@ -148,13 +148,13 @@ async function seedIdentifierTicket(
   identifier = "ENG-123",
   url = `https://linear.app/acme/issue/${identifier}`,
 ) {
-  const conversationId = `conversation-${randomUUID()}`;
+  const threadId = `conversation-${randomUUID()}`;
   await seedThread(app.sql, {
-    conversationId,
+    conversationId: threadId,
     lastActivityAtMs: BASE_MS,
   });
   await createPluginAnnotations({
-    conversationId,
+    conversationId: threadId,
     db: app.sql.db(),
     plugin: "linear",
   }).upsert({
@@ -165,10 +165,10 @@ async function seedIdentifierTicket(
     title: "Login redirect",
     url,
   });
-  return conversationId;
+  return threadId;
 }
 
-async function savedTicket(app: AppContext, conversationId: string) {
+async function savedTicket(app: AppContext, threadId: string) {
   return await app.sql
     .db()
     .select({
@@ -178,7 +178,7 @@ async function savedTicket(app: AppContext, conversationId: string) {
       updatedAt: juniorThreadAnnotations.updatedAt,
     })
     .from(juniorThreadAnnotations)
-    .where(eq(juniorThreadAnnotations.conversationId, conversationId));
+    .where(eq(juniorThreadAnnotations.conversationId, threadId));
 }
 
 describe("Linear issue link cards", () => {
@@ -200,14 +200,14 @@ describe("Linear issue link cards", () => {
     const linear = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await linear.connect(alice, "alice");
-    const conversationId = await seedIdentifierTicket(app);
-    const [before] = await savedTicket(app, conversationId);
-    const otherConversationId = await seedIdentifierTicket(
+    const threadId = await seedIdentifierTicket(app);
+    const [before] = await savedTicket(app, threadId);
+    const otherThreadId = await seedIdentifierTicket(
       app,
       "ENG-123",
       "https://linear.app/other-team/issue/ENG-123/payroll-export",
     );
-    const otherBefore = await savedTicket(app, otherConversationId);
+    const otherBefore = await savedTicket(app, otherThreadId);
 
     const { objects } = await readCards(app, alice, [ISSUE_URL]);
 
@@ -242,10 +242,10 @@ describe("Linear issue link cards", () => {
     ]);
     expect(bare.map((card) => card.object.key)).toEqual(["ENG-123"]);
     expect(linear.calls).toEqual(["alice get_issue ENG-123"]);
-    expect(await savedTicket(app, conversationId)).toEqual([
+    expect(await savedTicket(app, threadId)).toEqual([
       { ...before, subjectId: ISSUE_UUID },
     ]);
-    expect(await savedTicket(app, otherConversationId)).toEqual(otherBefore);
+    expect(await savedTicket(app, otherThreadId)).toEqual(otherBefore);
   });
 
   it("shows the last card with when it was fetched when Linear fails after the card's TTL", async () => {
@@ -330,8 +330,8 @@ describe("Linear issue link cards", () => {
     const linear = fakeLinearMcp(app, { alice: ["ENG-123"] });
     const alice = testViewer("alice@example.com");
     await linear.connect(alice, "alice");
-    const conversationId = await seedIdentifierTicket(app, "WEB-9");
-    const [before] = await savedTicket(app, conversationId);
+    const threadId = await seedIdentifierTicket(app, "WEB-9");
+    const [before] = await savedTicket(app, threadId);
 
     const { objects } = await readCards(app, alice, [
       "https://linear.app/acme/issue/WEB-9/fix-login-redirect",
@@ -340,7 +340,7 @@ describe("Linear issue link cards", () => {
     expect(objects.map((card) => card.object)).toMatchObject([
       { key: "ENG-123", subject: { id: ISSUE_UUID, kind: "issue" } },
     ]);
-    expect(await savedTicket(app, conversationId)).toEqual([
+    expect(await savedTicket(app, threadId)).toEqual([
       { ...before, subjectId: ISSUE_UUID },
     ]);
   });
@@ -351,8 +351,8 @@ describe("Linear issue link cards", () => {
     const bob = testViewer("bob@example.com");
     await linear.connect(bob, "bob");
     const carol = testViewer("carol@example.com");
-    const conversationId = await seedIdentifierTicket(app);
-    const before = await savedTicket(app, conversationId);
+    const threadId = await seedIdentifierTicket(app);
+    const before = await savedTicket(app, threadId);
 
     for (const viewer of [bob, carol]) {
       const { body, objects } = await readCards(app, viewer, [ISSUE_URL]);
@@ -360,7 +360,7 @@ describe("Linear issue link cards", () => {
       expect(body).not.toContain("login redirect");
     }
     expect(linear.calls).toEqual(["bob get_issue ENG-123"]);
-    expect(await savedTicket(app, conversationId)).toEqual(before);
+    expect(await savedTicket(app, threadId)).toEqual(before);
   });
 
   it("shows nothing when the viewer's workspace has another issue with the same identifier", async () => {

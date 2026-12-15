@@ -48,10 +48,10 @@ export function shipQuestions(labels: string[]) {
 
 export async function slackThread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
-  const [, channelId, threadTs] = conversationId.split(":");
+  const [, channelId, threadTs] = threadId.split(":");
   await app.stores.conversations.recordActivity({
     actor: {
       email: "ana@example.com",
@@ -59,7 +59,7 @@ export async function slackThread(
       slackUserId: "U123",
       teamId: "T123",
     },
-    conversationId,
+    conversationId: threadId,
     destination: {
       channelId: channelId!,
       platform: "slack",
@@ -81,13 +81,13 @@ function actorIdentity(user: User | undefined) {
 export async function addItem(
   app: AppContext,
   user: User | undefined,
-  { conversation_ids, ...input }: Record<string, unknown>,
-  conversationId = THREAD,
+  { thread_ids, ...input }: Record<string, unknown>,
+  threadId = THREAD,
 ) {
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId,
+      conversationId: threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
@@ -99,13 +99,8 @@ export async function addItem(
   )) as {
     item: { assignees: string[]; id: string; subject: { id: string } };
   };
-  if (conversation_ids) {
-    await updateItem(
-      app,
-      user,
-      { id: added.item.id, conversation_ids },
-      conversationId,
-    );
+  if (thread_ids) {
+    await updateItem(app, user, { id: added.item.id, thread_ids }, threadId);
   }
   return added;
 }
@@ -114,19 +109,19 @@ export async function updateItem(
   app: AppContext,
   user: User | undefined,
   input: Record<string, unknown>,
-  conversationId = THREAD,
+  threadId = THREAD,
 ) {
   const tool = createUpdateInboxItemTool(
     {
       app: app,
-      conversationId,
+      conversationId: threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
     createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
   );
   return (await (tool as any).execute(input, {})) as {
-    item: { assignees: string[]; conversation_ids: string[]; id: string };
+    item: { assignees: string[]; thread_ids: string[]; id: string };
   };
 }
 

@@ -29,7 +29,7 @@ const threadMessageSearchOutputSchema = juniorToolOutputSchema.extend({
       .object({
         channel_id: z.string().min(1),
         channel_name: z.string().min(1).optional(),
-        conversation_id: z.string().min(1),
+        thread_id: z.string().min(1),
         excerpt: z.string(),
         message_id: z.string().min(1),
         message_role: z.enum(["assistant", "user"]),
@@ -193,7 +193,7 @@ export function createSlackThreadMessageSearchTool(
               messageTs: reference.threadTs,
             }));
           return {
-            conversation_id: match.conversationId,
+            thread_id: match.conversationId,
             thread_ts: reference.threadTs,
             message_id: match.messageId,
             message_role: match.role,

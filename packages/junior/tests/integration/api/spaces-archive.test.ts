@@ -35,15 +35,15 @@ describe("Space archive API", () => {
       first,
       "local:spaces-archive-thread",
     );
-    const archiveConversation = async (conversationId: string) => {
+    const archiveThread = async (threadId: string) => {
       const conversation = await testApp().stores.conversations.get({
-        conversationId,
+        conversationId: threadId,
       });
       return await request(ana, "POST", "/threads/archive", {
         applyToChildren: true,
         threads: [
           {
-            threadId: conversationId,
+            threadId,
             lastSeenAt: new Date(
               conversation?.lastActivityAtMs ?? 0,
             ).toISOString(),
@@ -51,7 +51,7 @@ describe("Space archive API", () => {
         ],
       });
     };
-    expect((await archiveConversation(done)).status).toBe(200);
+    expect((await archiveThread(done)).status).toBe(200);
 
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
@@ -99,7 +99,7 @@ describe("Space archive API", () => {
       (await spaceFeed(ana, space.id)).map((row) => row.threadId).sort(),
     ).toEqual([first, second].sort());
 
-    expect((await archiveConversation(lead.conversationId)).status).toBe(200);
+    expect((await archiveThread(lead.conversationId)).status).toBe(200);
     expect(
       spaceSchema.parse(await (await send(ana, "GET", `/${space.id}`)).json())
         .archivedAt,

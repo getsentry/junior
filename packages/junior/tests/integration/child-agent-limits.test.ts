@@ -44,14 +44,14 @@ async function spawn(
 
 async function message(
   harness: Harness,
-  childConversationId: string,
+  childThreadId: string,
   idempotencyKey: string,
 ) {
   return await messageChildAgent(
     testApp(),
     {
       actor: slackSpawnInput.actor,
-      childConversationId,
+      childConversationId: childThreadId,
       idempotencyKey,
       input: "More work.",
       parentConversationId: slackParentThreadId,
@@ -65,14 +65,14 @@ async function message(
 async function spawnFullCap(
   harness: Harness,
   prefix: string,
-  parentConversationId?: string,
+  parentThreadId?: string,
 ) {
   return await Promise.all(
     Array.from({ length: MAX_ACTIVE_CHILD_AGENTS }, (_, index) =>
       spawn(
         harness,
         `${prefix}-${index}`,
-        parentConversationId ? { parentConversationId } : {},
+        parentThreadId ? { parentConversationId: parentThreadId } : {},
       ),
     ),
   );

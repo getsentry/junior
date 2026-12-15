@@ -2,23 +2,8 @@ import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
 import { touchThreadDetail } from "@/threads/sql/detail-version";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
-import { inboxItemPlugin } from "./access";
 import { leaveInboxItem } from "./deliveries";
 import { ownerThreadId, type InboxItem } from "./store";
-
-export function hasAssigneeRoles(
-  app: Pick<AppContext, "plugins">,
-  item: Pick<InboxItem, "subject">,
-): boolean {
-  const pluginName = inboxItemPlugin(item);
-  if (!pluginName) return false;
-  const own = item.subject.kind.slice(pluginName.length + 1);
-  return Boolean(
-    app.plugins
-      .find((plugin) => plugin.manifest.name === pluginName)
-      ?.inboxSubjects?.find((subject) => subject.kind === own)?.assigneeRoles,
-  );
-}
 
 export async function leavePluginInboxItem(
   app: Pick<AppContext, "sql">,

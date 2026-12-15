@@ -51,7 +51,7 @@ type AgentRelation = (typeof AGENT_RELATIONS)[number];
 function truncate(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
   const cut = text.length - maxLength;
-  return `${text.slice(0, maxLength)}… [${cut} more characters cut. Read the conversation with searchConversationEvents.]`;
+  return `${text.slice(0, maxLength)}… [${cut} more characters cut. Read the conversation with searchThreadEvents.]`;
 }
 
 const listedAgentFields = z
@@ -61,11 +61,11 @@ const listedAgentFields = z
       .describe(
         "self: this conversation. parent: the agent that started it. child: a child agent that it started. sibling: another child of its parent, or another run of the same automation. other: a search match outside your team.",
       ),
-    conversation_id: z
+    thread_id: z
       .string()
       .min(1)
       .describe(
-        "Agent conversation ID. Pass it to searchConversationEvents to read the agent's history.",
+        "Agent conversation ID. Pass it to searchThreadEvents to read the agent's history.",
       ),
     name: agentNameSchema
       .optional()
@@ -78,7 +78,7 @@ const listedAgentFields = z
       .describe(
         "thread: people can message it. task: only its parent messages it. automation or lead: a top-level conversation.",
       ),
-    root_conversation_id: z
+    root_thread_id: z
       .string()
       .min(1)
       .optional()
@@ -156,7 +156,7 @@ function listedChildAgent(
   const url = getDashboardThreadLink(app, agent.childConversationId);
   return {
     relation,
-    conversation_id: agent.childConversationId,
+    thread_id: agent.childConversationId,
     ...(agent.agentName ? { name: agent.agentName } : undefined),
     kind: agent.kind,
     status: agent.status,
@@ -186,10 +186,10 @@ function listedMatch(
   const url = getDashboardThreadLink(app, match.conversationId);
   return {
     relation: "other",
-    conversation_id: match.conversationId,
+    thread_id: match.conversationId,
     ...(match.kind ? { kind: match.kind } : undefined),
     ...(match.rootConversationId !== match.conversationId
-      ? { root_conversation_id: match.rootConversationId }
+      ? { root_thread_id: match.rootConversationId }
       : undefined),
     status: match.status,
     ...(match.title ? { title: match.title } : undefined),
@@ -239,7 +239,7 @@ function listAgentsInputSchema(
         .describe(
           "Linked resource, by its reference such as owner/repo#123 or by its link. owner/repo matches each resource of the repository. Matches when the conversation or one of its child agents links it.",
         ),
-      conversation_ids: z
+      thread_ids: z
         .array(z.string().trim().min(1))
         .min(1)
         .max(THREAD_IDS_MAX)
@@ -359,7 +359,7 @@ export function createListAgentsTool(
       const searches =
         Boolean(input.query) ||
         Boolean(input.annotation) ||
-        Boolean(input.conversation_ids) ||
+        Boolean(input.thread_ids) ||
         Boolean(input.after) ||
         Boolean(input.before) ||
         ("channel_id" in input && Boolean(input.channel_id)) ||
@@ -406,8 +406,8 @@ export function createListAgentsTool(
           ...(annotation ? { annotation } : undefined),
           ...(beforeMs !== undefined ? { beforeMs } : undefined),
           ...(channelId ? { channelId } : undefined),
-          ...(input.conversation_ids
-            ? { conversationIds: input.conversation_ids }
+          ...(input.thread_ids
+            ? { conversationIds: input.thread_ids }
             : undefined),
           includeArchived: input.include_archived ?? false,
           limit: input.limit ?? DEFAULT_LIMIT,
@@ -419,9 +419,7 @@ export function createListAgentsTool(
           team: { automationId, personUserId },
         },
       });
-      const members = new Map(
-        team.map((agent) => [agent.conversation_id, agent]),
-      );
+      const members = new Map(team.map((agent) => [agent.thread_id, agent]));
       const agents = await mapBounded(matches, async (match) => {
         const listed =
           members.get(match.conversationId) ?? listedMatch(app, match);
@@ -503,7 +501,7 @@ async function listTeam(
       ? [
           {
             relation: "parent" as const,
-            conversation_id: parent.conversationId,
+            thread_id: parent.conversationId,
             status: parent.status,
             ...(parentUrl ? { url: parentUrl } : undefined),
             updated_at: new Date(parent.updatedAtMs).toISOString(),

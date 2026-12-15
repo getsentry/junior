@@ -828,7 +828,7 @@ describe("child agent task work", () => {
         ).not.toContainEqual(expect.objectContaining({ toolName: "reply" }));
         if (stopBeforeWake) {
           await createStopAgentTool(appContext, parentThreadId).execute!(
-            { conversation_id: childConversationId },
+            { thread_id: childConversationId },
             {},
           );
         }

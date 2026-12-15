@@ -326,7 +326,7 @@ async function loadPluginRun(
   });
   if (!routing) {
     throw new Error(
-      `Conversation ${params.conversationId} is missing durable routing metadata`,
+      `Thread ${params.conversationId} is missing durable routing metadata`,
     );
   }
   /*

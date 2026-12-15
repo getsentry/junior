@@ -29,7 +29,7 @@ export function renderAgentResult(args: {
   return renderDataTag(
     "agent-result",
     {
-      conversation_id: args.conversationId,
+      thread_id: args.conversationId,
       name: args.name,
       source: args.source,
       status: args.update.status,

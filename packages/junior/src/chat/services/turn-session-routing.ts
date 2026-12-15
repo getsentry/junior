@@ -14,8 +14,8 @@ import type { SessionSource } from "@/chat/source";
 
 /*
  * TODO(dcramer): Remove TurnSessionRouting and this module after every resume
- * reads Source from its Turn and Location from its Conversation, and no caller
- * uses Destination as the Conversation place.
+ * reads Source from its Turn and Location from its Thread, and no caller uses
+ * Destination as the Thread place.
  */
 export interface TurnSessionRouting {
   destination: Destination;
@@ -34,7 +34,7 @@ async function loadThreadChain(
   const chain: Thread[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined = threadId;
-  /* oxlint-disable no-await-in-loop -- Each step reads the parent of the Conversation before. */
+  /* oxlint-disable no-await-in-loop -- Each step reads the parent of the Thread before. */
   while (cursor && !seen.has(cursor)) {
     seen.add(cursor);
     const thread = await threadStore.get({
@@ -124,7 +124,7 @@ export async function resolveTurnSessionRouting(
   const routing = await resolveThreadRouting(app, args);
   if (!routing?.destination || !routing.source) {
     throw new Error(
-      `Conversation ${args.conversationId} is missing durable routing metadata`,
+      `Thread ${args.conversationId} is missing durable routing metadata`,
     );
   }
   return {

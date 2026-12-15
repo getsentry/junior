@@ -93,7 +93,7 @@ describe.each(ENGINES)(
 
         const all = fixture.model.agentPrompts();
         expect(JSON.parse(resultsIn(prompts, "TASK-DEPTH-1")[0]!)).toEqual({
-          conversation_id: expect.stringMatching(/^agent:/),
+          thread_id: expect.stringMatching(/^agent:/),
         });
         expect(resultsIn(all, "TASK-DEPTH-2")[0]).toBe(
           "This agent cannot start child agents: only 1 level(s) of child agents can start their own. Do the work in this agent instead.",
@@ -170,12 +170,12 @@ describe.each(ENGINES)(
         const prompts = await run();
 
         const [titled, untitled] = rootResults(prompts, 1).map(
-          (result) => JSON.parse(result).conversation_id,
+          (result) => JSON.parse(result).thread_id,
         );
         const titles = Object.fromEntries(
           JSON.parse(rootResults(prompts, 2)[0]!).agents.map(
-            (agent: { conversation_id: string; title: string }) => [
-              agent.conversation_id,
+            (agent: { thread_id: string; title: string }) => [
+              agent.thread_id,
               agent.title,
             ],
           ),
@@ -253,15 +253,15 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId: string = JSON.parse(
           rootResults(prompts, 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
 
-        const actorOf = async (conversationId: string) =>
+        const actorOf = async (threadId: string) =>
           (
             await testApp()
               .sql.db()
               .select({ id: juniorThreads.actorIdentityId })
               .from(juniorThreads)
-              .where(eq(juniorThreads.conversationId, conversationId))
+              .where(eq(juniorThreads.conversationId, threadId))
           )[0]!.id;
         const personId = await actorOf(fixture.conversationId(THREAD_TS));
         expect(personId).not.toBeNull();
@@ -414,7 +414,7 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(JSON.parse(resultsIn(prompts, "AFTER-STOP")[0]!)).toEqual({
-          conversation_id: expect.stringMatching(/^agent:/),
+          thread_id: expect.stringMatching(/^agent:/),
         });
         expect(promptWith(prompts, "TASK-AFTER-STOP")).toBeDefined();
       });
@@ -437,7 +437,7 @@ describe.each(ENGINES)(
         const prompts = await run();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+        const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
         await fixture.dashboardRequest(
           "testuser@example.com",
           `/api/threads/${encodeURIComponent(childId)}/stop`,
@@ -454,7 +454,7 @@ describe.each(ENGINES)(
 
         const all = fixture.model.agentPrompts();
         expect(JSON.parse(resultsIn(all, "FOLLOW-UP")[0]!)).toEqual({
-          conversation_id: childId,
+          thread_id: childId,
           delivery: "started",
         });
         expect(promptWith(all, "MORE-WORK")).toBeDefined();
@@ -487,7 +487,7 @@ describe.each(ENGINES)(
         const prompts = fixture.model.agentPrompts();
         expect(rootResults(prompts, 1)).toEqual(["commit failed"]);
         const [retried] = rootResults(prompts, 2);
-        const childId = JSON.parse(retried!).conversation_id as string;
+        const childId = JSON.parse(retried!).thread_id as string;
         expect(
           await testApp()
             .sql.db()

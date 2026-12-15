@@ -275,11 +275,11 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       namespace: "deploys",
     }),
   ]);
-  const conversation = await getThread({
+  const thread = await getThread({
     state: created.context.state,
     conversationId: THREAD_ID,
   });
-  expect(conversation?.execution.pendingMessages ?? []).toEqual([]);
+  expect(thread?.execution.pendingMessages ?? []).toEqual([]);
   const messages = projectThreadMessages(
     await created.context.stores.events.loadMessageHistory(THREAD_ID),
   );

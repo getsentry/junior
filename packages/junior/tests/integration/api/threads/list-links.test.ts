@@ -83,19 +83,19 @@ describe("conversation list API links", () => {
         "http://localhost/api/threads?include=links",
       );
       expect(response.status).toBe(200);
-      const conversations = new Map(
+      const threads = new Map(
         threadFeedSchema
           .parse(await response.json())
           .threads.map((item) => [item.threadId, item]),
       );
 
-      expect(conversations.get(publicId)?.links).toEqual([
+      expect(threads.get(publicId)?.links).toEqual([
         "https://example.com/b",
         `https://other.example.com/conversations/${encodeURIComponent(publicId)}`,
         "https://example.com/a",
       ]);
-      expect(conversations.get(privateId)).toBeDefined();
-      expect(conversations.get(privateId)?.links).toBeUndefined();
+      expect(threads.get(privateId)).toBeDefined();
+      expect(threads.get(privateId)?.links).toBeUndefined();
 
       await purgeThread(configured, publicId);
       expect(

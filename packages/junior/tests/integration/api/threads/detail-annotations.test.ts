@@ -47,7 +47,7 @@ const testApp = useAppContext();
 
 describe("conversation detail annotations", () => {
   it("only returns annotations to viewers with private-content access", async () => {
-    const conversationId = "slack:C-private:annotated-detail";
+    const threadId = "slack:C-private:annotated-detail";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "Participant@Example.com",
@@ -55,7 +55,7 @@ describe("conversation detail annotations", () => {
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",
@@ -67,7 +67,7 @@ describe("conversation detail annotations", () => {
       visibility: "private",
     });
     const annotations = createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql.db(),
       plugin: "github",
     });
@@ -77,18 +77,18 @@ describe("conversation detail annotations", () => {
       url: "https://github.com/getsentry/junior/pull/1081",
     });
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId,
+      conversationId: threadId,
       summary: "The private summary is participant-only.",
     });
 
-    const hidden = await readThreadDetail(testApp(), conversationId);
+    const hidden = await readThreadDetail(testApp(), threadId);
     expect(hidden).toMatchObject({
       annotations: [],
       eventHistory: { status: "redacted" },
     });
     expect(hidden).not.toHaveProperty("summary");
     await expect(
-      readThreadDetail(testApp(), conversationId, {
+      readThreadDetail(testApp(), threadId, {
         viewer: await signedInViewer(testApp(), "participant@example.com"),
       }),
     ).resolves.toMatchObject({
@@ -131,17 +131,17 @@ describe("conversation detail annotations", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     await linkGitHubMember(appContext);
-    const conversationId = "local:test:live-annotations";
+    const threadId = "local:test:live-annotations";
     await appContext.stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1,
       source: "internal",
       title: "Pull request with screenshots",
       visibility: "public",
     });
     await createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       db: appContext.sql.db(),
       plugin: "github",
     }).upsert({
@@ -155,7 +155,7 @@ describe("conversation detail annotations", () => {
     const alice = await signedInViewer(appContext, "alice@example.com");
     const outbound = recordOutboundRequests();
     try {
-      const unknown = await readThreadDetail(appContext, conversationId, {
+      const unknown = await readThreadDetail(appContext, threadId, {
         viewer: alice,
       });
       expect(unknown?.annotations).toEqual([
@@ -175,7 +175,7 @@ describe("conversation detail annotations", () => {
 
       await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/35`]);
       outbound.urls.length = 0;
-      const member = await readThreadDetail(appContext, conversationId, {
+      const member = await readThreadDetail(appContext, threadId, {
         viewer: alice,
       });
       expect(outbound.urls).toEqual([]);
@@ -209,7 +209,7 @@ describe("conversation detail annotations", () => {
         source: "github",
       });
 
-      const outsider = await readThreadDetail(appContext, conversationId, {
+      const outsider = await readThreadDetail(appContext, threadId, {
         viewer: await signedInViewer(appContext, "bob@example.com"),
       });
       expect(outsider?.annotations).toEqual([
@@ -252,17 +252,17 @@ describe("conversation detail annotations", () => {
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([sentryPlugin()]),
     });
-    const conversationId = "local:test:sentry-annotations";
+    const threadId = "local:test:sentry-annotations";
     await appContext.stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1,
       source: "internal",
       title: "Checkout crash",
       visibility: "public",
     });
     await createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       db: appContext.sql.db(),
       plugin: "sentry",
     }).upsert({
@@ -282,7 +282,7 @@ describe("conversation detail annotations", () => {
     });
     const outbound = recordOutboundRequests();
     try {
-      const unknown = await readThreadDetail(appContext, conversationId, {
+      const unknown = await readThreadDetail(appContext, threadId, {
         viewer: alice,
       });
       expect(unknown?.annotations).toEqual([
@@ -300,13 +300,13 @@ describe("conversation detail annotations", () => {
         }),
       ];
       const bob = await signedInViewer(appContext, "bob@example.com");
-      const outsider = await readThreadDetail(appContext, conversationId, {
+      const outsider = await readThreadDetail(appContext, threadId, {
         viewer: bob,
       });
       expect(outsider?.annotations).toEqual(cached);
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now() + 301_000);
-      const later = await readThreadDetail(appContext, conversationId, {
+      const later = await readThreadDetail(appContext, threadId, {
         viewer: bob,
       });
       expect(later?.annotations).toEqual(cached);
@@ -434,17 +434,17 @@ async function annotatedPullRequestPage(
   number: number,
 ) {
   await linkGitHubMember(appContext);
-  const conversationId = `local:test:provider-change-${number}`;
+  const threadId = `local:test:provider-change-${number}`;
   await appContext.stores.conversations.recordActivity({
-    destination: { platform: "local" as const, conversationId },
-    conversationId,
+    destination: { platform: "local" as const, conversationId: threadId },
+    conversationId: threadId,
     nowMs: 1,
     source: "internal",
     title: "Pull request that changes",
     visibility: "public",
   });
   await createPluginAnnotations({
-    conversationId,
+    conversationId: threadId,
     db: appContext.sql.db(),
     plugin: "github",
   }).upsert({
@@ -465,7 +465,7 @@ async function annotatedPullRequestPage(
   api.route("/", createJuniorApi({ app: appContext }));
   return {
     poll: (etag: string) =>
-      api.request(`http://localhost/api/threads/${conversationId}`, {
+      api.request(`http://localhost/api/threads/${threadId}`, {
         headers: { [THREAD_DETAIL_VERSION_HEADER]: etag },
       }),
     annotation: async (response: Response) =>

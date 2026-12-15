@@ -289,18 +289,18 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     await stopConsumer();
     await startConsumer(turnWake);
 
-    const otherConversationId = `slack:C123:${randomUUID()}`;
+    const otherThreadId = `slack:C123:${randomUUID()}`;
     await queue.send(TURN_WAKE_TOPIC, {
       ...payloads[0],
-      conversationId: otherConversationId,
+      conversationId: otherThreadId,
     });
     await queue.send(TURN_WAKE_TOPIC, payloads[0]);
     await waitFor(() => runsOfThisThread().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    expect(
-      runs.filter((run) => run.conversationId === otherConversationId),
-    ).toEqual([]);
+    expect(runs.filter((run) => run.conversationId === otherThreadId)).toEqual(
+      [],
+    );
     expect(runsOfThisThread()).toHaveLength(1);
   });
 

@@ -1,8 +1,13 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolState } from "@/chat/tool-support/types";
 import { juniorTurnOperationResults } from "@/db/schema";
+
+function storedOperationKey(operationKey: string): string {
+  return createHash("sha256").update(operationKey).digest("hex");
+}
 
 export async function loadTurnToolState(
   app: Pick<AppContext, "sql">,
@@ -22,13 +27,16 @@ export async function loadTurnToolState(
     await state.setOperationResult(row.operationKey, row.result);
   }
   return {
-    getOperationResult: state.getOperationResult,
+    getOperationResult: <T>(operationKey: string): T | undefined =>
+      state.getOperationResult<T>(storedOperationKey(operationKey)) ??
+      state.getOperationResult<T>(operationKey),
     setOperationResult: async (operationKey: string, result: unknown) => {
-      await state.setOperationResult(operationKey, result);
+      const key = storedOperationKey(operationKey);
+      await state.setOperationResult(key, result);
       await app.sql
         .db()
         .insert(juniorTurnOperationResults)
-        .values({ turnId, operationKey, result })
+        .values({ turnId, operationKey: key, result })
         .onConflictDoNothing();
     },
   };

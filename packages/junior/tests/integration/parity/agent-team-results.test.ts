@@ -33,7 +33,7 @@ function startedChild(prompt: AgentPrompt): string {
         )
       : [],
   );
-  return JSON.parse(first!).conversation_id;
+  return JSON.parse(first!).thread_id;
 }
 
 async function markerOutcomes(
@@ -85,7 +85,7 @@ describe.each(ENGINES)(
         const result = promptWith(prompts, "FINAL-TEXT\n</agent-result>");
         const input = messageTexts(result!).at(-1)!;
         expect(input).toMatch(
-          /^<agent-result conversation_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
+          /^<agent-result thread_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
         );
         expect(input).not.toContain("EARLY-TEXT");
         expect(
@@ -160,7 +160,7 @@ describe.each(ENGINES)(
                 fixture.model.agentPrompts(),
                 "TASK-LEAD",
               );
-              const helper = JSON.parse(started!).conversation_id;
+              const helper = JSON.parse(started!).thread_id;
               expect(
                 (await fixture.events(helper)).map(({ type }) => type),
               ).toContain("turn_completed");
@@ -274,7 +274,7 @@ describe.each(ENGINES)(
                 fixture.model.agentPrompts(),
                 PERSON_TEXT,
               );
-              const child = JSON.parse(started!).conversation_id;
+              const child = JSON.parse(started!).thread_id;
               expect(
                 (await fixture.events(child)).map(({ type }) => type),
               ).toContain("turn_completed");
@@ -427,7 +427,7 @@ describe.each(ENGINES)(
           message.step,
           calls(
             executeTool("stopAgent", (prompt) => ({
-              conversation_id: startedChild(prompt),
+              thread_id: startedChild(prompt),
             })),
           ),
           {
@@ -458,7 +458,7 @@ describe.each(ENGINES)(
           calls(
             executeTool("stopAgent", (prompt) => {
               fixture.flipEngine();
-              return { conversation_id: startedChild(prompt) };
+              return { thread_id: startedChild(prompt) };
             }),
           ),
           {

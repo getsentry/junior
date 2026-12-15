@@ -356,10 +356,10 @@ function buildRuntimeSection(params: {
       ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.conversationId)}`
       : "",
     params.slackChannel?.type
-      ? `- slack.conversation.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
+      ? `- slack.channel.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
       : "",
     params.slackChannel?.name
-      ? `- slack.conversation.name: ${escapeTagTextAndQuotes(params.slackChannel.name)}`
+      ? `- slack.channel.name: ${escapeTagTextAndQuotes(params.slackChannel.name)}`
       : "",
     params.slackChannel?.botUserId
       ? `- slack.bot_user_id: ${escapeTagTextAndQuotes(params.slackChannel.botUserId)}`
@@ -411,7 +411,7 @@ function formatSourceLines(source: Source): string[] {
     case "local":
       return [
         `- source.kind: ${source.kind}`,
-        `- source.conversation_id: ${escapeTagTextAndQuotes(source.conversationId)}`,
+        `- source.thread_id: ${escapeTagTextAndQuotes(source.conversationId)}`,
       ];
     case "slack":
       return [
@@ -444,7 +444,7 @@ function formatDestinationLines(destination: Destination): string[] {
   if (destination.platform === "local") {
     return [
       "- destination.platform: local",
-      `- destination.conversation_id: ${escapeTagTextAndQuotes(destination.conversationId)}`,
+      `- destination.thread_id: ${escapeTagTextAndQuotes(destination.conversationId)}`,
     ];
   }
 
@@ -561,7 +561,7 @@ function buildContextSection(params: {
 }
 
 const REPLIES_ON_WEB =
-  "This Conversation replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
+  "This Thread replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
 export function buildCapabilitySections(params: {
   availableSkills: SkillMetadata[];

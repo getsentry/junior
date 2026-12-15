@@ -182,7 +182,7 @@ describe("turnBehavior", () => {
   it("rejects a person's input on a task", () => {
     expect(() =>
       turnBehavior({ kind: "task", hasParent: true, personInput: true }),
-    ).toThrow("A task Conversation cannot have a person's input");
+    ).toThrow("A task Thread cannot have a person's input");
   });
 
   it("gives every Turn of a Lead the same tools, and settings only to a person's", () => {

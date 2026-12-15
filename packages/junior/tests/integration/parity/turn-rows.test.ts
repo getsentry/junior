@@ -27,7 +27,7 @@ const ofType = (events: ThreadEvent[], type: string) =>
 
 const testApp = useAppContext();
 
-async function threadContextTexts(conversationId: string) {
+async function threadContextTexts(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
@@ -36,7 +36,7 @@ async function threadContextTexts(conversationId: string) {
       payload: juniorThreadEvents.payload,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId))
+    .where(eq(juniorThreadEvents.conversationId, threadId))
     .orderBy(asc(juniorThreadEvents.seq));
   return rows
     .filter((row) => row.type === "turn_started")
@@ -94,14 +94,17 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       fixture.model.replyIn("Check again.", "Still green.");
       fixture.model.reply("All green.");
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "Check the deploy.",
       });
       await fixture.drain();
-      await fixture.webMessage({ text: "Check again.", conversationId });
+      await fixture.webMessage({
+        text: "Check again.",
+        conversationId: threadId,
+      });
       await fixture.drain();
 
-      expect(await threadContextTexts(conversationId)).toEqual([
+      expect(await threadContextTexts(threadId)).toEqual([
         undefined,
         "All green.",
       ]);
@@ -201,7 +204,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
 
       const prompts = await run();
 
-      const child = resultChild(rootPrompts(prompts)[1]!).conversation_id;
+      const child = resultChild(rootPrompts(prompts)[1]!).thread_id;
       const outcomes = ofType(
         await fixture.events(child),
         "turn_completed",

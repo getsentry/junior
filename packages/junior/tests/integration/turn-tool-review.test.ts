@@ -33,11 +33,11 @@ const testApp = useAppContext();
 
 const EMPTY_INPUT = { type: "object", properties: {} } as const;
 
-async function startHarness(appContext: AppContext, conversationId?: string) {
+async function startHarness(appContext: AppContext, threadId?: string) {
   const executed: string[] = [];
   const app = appContext;
   const harness = await createTurnHarness(appContext, {
-    conversationId,
+    conversationId: threadId,
     tools: async (turn, _inputs, wake) => ({
       definitions: [
         sendTool(executed),

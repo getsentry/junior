@@ -126,7 +126,7 @@ export async function deliverThread(
     )
     .orderBy(asc(juniorTurnOutbox.eventSeq));
   for (const destinationKey of await streamOrder({ executor }, pending)) {
-    // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
+    // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Thread's posts in a stable order.
     const held = await deliverStream(
       app,
       { executor, queue, queueSecret, tracer, state },

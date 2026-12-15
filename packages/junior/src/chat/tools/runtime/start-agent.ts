@@ -30,11 +30,11 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { postsStartCard } from "@/threads/kind-behavior";
 
 const startAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z
+  thread_id: z
     .string()
     .min(1)
     .describe(
-      "Conversation ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
+      "Thread ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
     ),
   url: z
     .string()
@@ -212,7 +212,7 @@ export function createStartAgentTool(
             )
           : undefined;
       return {
-        conversation_id: result.childConversationId,
+        thread_id: result.childConversationId,
         ...(url ? { url } : undefined),
         ...(objectCards ? { objectCards } : undefined),
       };

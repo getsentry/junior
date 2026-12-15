@@ -326,8 +326,8 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     await fixture.drain();
 
     const db = testApp().sql.db();
-    const conversationId = fixture.conversationId(THREAD_TS);
-    await fixture.webJoin(conversationId);
+    const threadId = fixture.conversationId(THREAD_TS);
+    await fixture.webJoin(threadId);
     const base = `/api/artifacts/${created}`;
     const post = (path: string) =>
       fixture.dashboardRequest(VIEWER, `${base}${path}`, { method: "POST" });
@@ -684,7 +684,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
       await fixture.drain();
 
-      const conversationId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.conversationId(THREAD_TS);
       const base = `/api/artifacts/${created}`;
       const versions = async () =>
         await (
@@ -697,7 +697,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
           })
         ).json();
       await expect(publish()).rejects.toThrow(/returned 403/);
-      await fixture.webJoin(conversationId);
+      await fixture.webJoin(threadId);
       expect(await versions()).toEqual(
         expect.objectContaining({
           canPublish: true,

@@ -238,9 +238,7 @@ export async function executeAgentRun(
     conversationId: run.conversationId,
   });
   if (!thread && run.parentConversationId) {
-    throw new Error(
-      `Child Conversation ${run.conversationId} has no Conversation row`,
-    );
+    throw new Error(`Child Thread ${run.conversationId} has no Thread row`);
   }
   const visibility = thread?.visibility;
   const threadPrivacy = resolveThreadPrivacy({
@@ -460,7 +458,7 @@ async function executeAgentRunInPrivacyContext(
   ): Promise<void> => {
     if (durability.checkIn && !(await durability.checkIn())) {
       throw new TurnInputCommitLostError(
-        `Conversation Lease lost before ${action} for conversation=${threadId} turn=${turnId}`,
+        `Thread Lease lost before ${action} for conversation=${threadId} turn=${turnId}`,
       );
     }
   };

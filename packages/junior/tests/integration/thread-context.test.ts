@@ -34,22 +34,22 @@ function threadMessage(
 }
 
 async function saveMessages(
-  conversation: ThreadState,
+  thread: ThreadState,
   messages: ThreadMessage[],
 ): Promise<void> {
-  conversation.messages.push(...messages);
+  thread.messages.push(...messages);
   await persistThreadMessages(testApp(), {
-    conversation,
+    conversation: thread,
     conversationId: THREAD_ID,
   });
   await hydrateThreadMessages(testApp(), {
-    conversation,
+    conversation: thread,
     conversationId: THREAD_ID,
   });
 }
 
 async function startTurn(
-  conversation: ThreadState,
+  thread: ThreadState,
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
 ): Promise<string | undefined> {
   await createTurnLifecycle(testApp()).start({
@@ -57,12 +57,12 @@ async function startTurn(
     createdAtMs: Date.now(),
     inputMessageIds: [args.inputMessageId],
     surface: "slack",
-    threadContextThroughSeq: latestThreadMessageSeq(conversation),
+    threadContextThroughSeq: latestThreadMessageSeq(thread),
     turnId: args.turnId,
   });
   return await buildTurnThreadContext(testApp(), {
     assistantName: testApp().config.bot.name,
-    conversation,
+    conversation: thread,
     conversationId: THREAD_ID,
     excludeMessageIds: [args.inputMessageId],
     hasHistory: args.hasHistory,
@@ -77,13 +77,13 @@ describe("Turn thread context", () => {
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: Date.now(),
     });
-    const conversation = coerceThreadState({});
+    const thread = coerceThreadState({});
 
-    await saveMessages(conversation, [
+    await saveMessages(thread, [
       threadMessage("m-before", "chatter before the first mention"),
       threadMessage("m-first", "first request", { explicitMention: true }),
     ]);
-    const first = await startTurn(conversation, {
+    const first = await startTurn(thread, {
       hasHistory: false,
       inputMessageId: "m-first",
       turnId: "turn-first",
@@ -97,7 +97,7 @@ describe("Turn thread context", () => {
       turnId: "turn-first",
     });
 
-    await saveMessages(conversation, [
+    await saveMessages(thread, [
       {
         id: "m-reply",
         role: "assistant",
@@ -107,7 +107,7 @@ describe("Turn thread context", () => {
       threadMessage("m-between", "chatter between mentions"),
       threadMessage("m-second", "second request", { explicitMention: true }),
     ]);
-    const second = await startTurn(conversation, {
+    const second = await startTurn(thread, {
       hasHistory: true,
       inputMessageId: "m-second",
       turnId: "turn-second",
@@ -120,7 +120,7 @@ describe("Turn thread context", () => {
     await expect(
       buildTurnThreadContext(testApp(), {
         assistantName: testApp().config.bot.name,
-        conversation,
+        conversation: thread,
         conversationId: THREAD_ID,
         excludeMessageIds: ["m-second"],
         hasHistory: true,
@@ -134,10 +134,10 @@ describe("Turn thread context", () => {
       failureCode: "agent_run_failed",
       turnId: "turn-second",
     });
-    await saveMessages(conversation, [
+    await saveMessages(thread, [
       threadMessage("m-third", "third request", { explicitMention: true }),
     ]);
-    const third = await startTurn(conversation, {
+    const third = await startTurn(thread, {
       hasHistory: true,
       inputMessageId: "m-third",
       turnId: "turn-third",
@@ -145,7 +145,7 @@ describe("Turn thread context", () => {
     expect(third).toContain("chatter between mentions");
     expect(third).not.toContain("chatter before the first mention");
 
-    const between = conversation.messages.find(
+    const between = thread.messages.find(
       (message) => message.id === "m-between",
     );
     const floor = await loadThreadContextTrimFloor(testApp(), THREAD_ID);

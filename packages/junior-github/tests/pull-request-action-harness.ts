@@ -58,6 +58,7 @@ export interface GitHubState {
   requestedTeams?: string[];
   reviewRequests?: Array<{ at: string; login: string }>;
   reviewRequestRemovals?: Array<{ actor: string; at: string; login: string }>;
+  readiedForReview?: Array<{ actor: string; at: string }>;
   reviews: Array<{
     body?: string;
     commit_id?: string;
@@ -418,6 +419,11 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                       __typename: "IssueComment",
                       author: graphqlActor(comment.login),
                       createdAt: comment.at,
+                    })),
+                    ...(github.readiedForReview ?? []).map((event) => ({
+                      __typename: "ReadyForReviewEvent",
+                      actor: graphqlActor(event.actor),
+                      createdAt: event.at,
                     })),
                     ...(github.reviewRequests ?? []).map((event) => ({
                       __typename: "ReviewRequestedEvent",

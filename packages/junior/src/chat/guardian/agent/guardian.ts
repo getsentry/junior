@@ -46,7 +46,7 @@ const assessmentSchema = z
     effect: z
       .enum(["read", "sandbox", "outside"])
       .describe(
-        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Conversation, or work stored for a later Turn, is `outside`.",
+        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Thread, or work stored for a later Turn, is `outside`.",
       ),
   })
   .strict();

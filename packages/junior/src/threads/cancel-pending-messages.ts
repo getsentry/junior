@@ -22,7 +22,7 @@ export async function cancelThreadPendingMessagesForViewer(
     conversationId: threadId,
   });
   if (!thread) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
 
   const access = await readThreadAccessFromSql(
@@ -31,7 +31,7 @@ export async function cancelThreadPendingMessagesForViewer(
     viewer,
   );
   if (!access.get(threadId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
 
   try {

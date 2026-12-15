@@ -45,7 +45,7 @@ export async function setThreadSpaceForViewer(
     ),
   ]);
   if (!conversation || !access?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   if (!canMoveToSpace(conversation)) {
     throwApiError(
@@ -76,7 +76,7 @@ export async function setThreadSpaceForViewer(
       : null,
     currentSpaceId,
   );
-  if (refusal === "not_found") throwApiError(404, "Conversation not found.");
+  if (refusal === "not_found") throwApiError(404, "Thread not found.");
   if (refusal === "moved") {
     throwApiError(409, "It moved to another Space. Reload and try again.");
   }
@@ -116,7 +116,7 @@ export async function setThreadSpaceRootForViewer(
     ),
   ]);
   if (!conversation || !access?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const spaceRoot = isSpaceRootThread(conversation);
   if (!body.spaceRoot) {

@@ -48,11 +48,11 @@ describe.each(ENGINES)(
         const first = heldReply("FIRST-ANSWER");
         const second = heldReply("SECOND-ANSWER");
         fixture.model.reply(first.step, second.step);
-        const conversationId = await fixture.webMessage({
+        const threadId = await fixture.webMessage({
           text: "check the deploy",
         });
         const transcript = async () =>
-          (await fixture.events(conversationId)).flatMap((event) =>
+          (await fixture.events(threadId)).flatMap((event) =>
             event.type === "message"
               ? [
                   `${String(event.payload["role"])}: ${String(event.payload["text"])}`,
@@ -60,7 +60,10 @@ describe.each(ENGINES)(
               : [],
           );
         await first.requested;
-        await fixture.webMessage({ conversationId, text: "and the canary?" });
+        await fixture.webMessage({
+          conversationId: threadId,
+          text: "and the canary?",
+        });
         first.release();
         await second.requested;
 

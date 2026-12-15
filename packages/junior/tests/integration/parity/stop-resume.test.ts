@@ -24,8 +24,8 @@ const settle = async (fixture: Fixture) => {
 
 const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
-async function status(fixture: Fixture, conversationId: string) {
-  const response = await fixture.webRequest(threadPath(conversationId), {});
+async function status(fixture: Fixture, threadId: string) {
+  const response = await fixture.webRequest(threadPath(threadId), {});
   return ((await response.json()) as { status: unknown }).status;
 }
 
@@ -74,7 +74,7 @@ describe.each(ENGINES)(
         await settle(fixture);
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         await fixture.webRequest(`${threadPath(rootId)}/stop`, {
           method: "POST",
         });

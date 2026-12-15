@@ -16,7 +16,7 @@ import type { ThreadQuestionsReport } from "./schema/questions";
 import { readThreadAccessFromSql } from "./access";
 
 export async function requireThreadQuestions(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   threadId: string,
   questionIds: readonly string[],
   viewer: User | undefined,
@@ -49,7 +49,7 @@ export async function requireThreadQuestions(
     loadThreadSlackTenantIds(sql, [threadId]),
   ]);
   if (!access.get(threadId)?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const tenantId = tenants.get(threadId);
   const waitingIds = rows.filter((row) => !row.closedAt).map((row) => row.id);
@@ -106,7 +106,7 @@ export async function requireThreadQuestions(
           ? {
               assignedToEveryone: isInboxItemForEveryone(item),
               canAct: canActOnInboxItem(item, viewer.id),
-              canAnswer: canAnswerInboxItem(item, viewer.id),
+              canAnswer: canAnswerInboxItem(app, item, viewer.id),
             }
           : undefined),
       };

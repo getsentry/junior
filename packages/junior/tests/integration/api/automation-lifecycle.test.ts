@@ -95,13 +95,13 @@ describe("Automation lifecycle API", () => {
         expect(
           await (await app.request(`${url}/versions`)).json(),
         ).toMatchObject({ versions: [{ version: 1 }] });
-        const runConversationId = "slack:T123:U123:edit";
+        const runThreadId = "slack:T123:U123:edit";
         await recordAutomationExecution(testApp(), id, {
-          conversationId: runConversationId,
+          conversationId: runThreadId,
           executionId: "asked",
         });
         const item = await insertInboxItem(testApp(), testApp().sql.db(), {
-          owner: { id: runConversationId, kind: "conversation" },
+          owner: { id: runThreadId, kind: "conversation" },
           assignedToEveryone: false,
           assigneeUserIds: [],
           body: "The digest is empty this week.",

@@ -41,7 +41,7 @@ async function requireDestinationTeamId(
     const teamId = parseSlackTeamId(context.destination.teamId);
     if (!teamId) {
       throw new ToolInputError(
-        'The Slack workspace of this Conversation is unknown. Set destination to "current_conversation", or ask from the Slack channel where the automation should deliver.',
+        'The Slack workspace of this Thread is unknown. Set destination to "current_conversation", or ask from the Slack channel where the automation should deliver.',
       );
     }
     return teamId;
@@ -131,10 +131,10 @@ export async function automationDeliveryTarget(
       : { ref: `Slack channel ${value}`, audience: "world" };
   }
   if (!context.destination) {
-    return { ref: "this Conversation", audience: "internal" };
+    return { ref: "this Thread", audience: "internal" };
   }
   const target = await slackChannelTarget(app, context.destination.channelId);
-  return { ...target, ref: `this Conversation's ${target.ref}` };
+  return { ...target, ref: `this Thread's ${target.ref}` };
 }
 
 export async function storedAutomationDeliveryTarget(

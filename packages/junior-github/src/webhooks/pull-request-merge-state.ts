@@ -90,6 +90,11 @@ const nextActionSchema = z.object({
                 createdAt: timestampSchema,
               }),
               z.object({
+                __typename: z.literal("ReadyForReviewEvent"),
+                actor: actorSchema,
+                createdAt: timestampSchema,
+              }),
+              z.object({
                 __typename: z.literal("ReviewRequestedEvent"),
                 createdAt: timestampSchema,
                 requestedReviewer: userLoginSchema,
@@ -121,7 +126,7 @@ const reviewsPageSchema = z.object({
 
 export interface GitHubPullRequestActivity {
   at: Date;
-  kind: "author" | "reviewRequest" | "reviewRequestRemoved";
+  kind: "author" | "readyForReview" | "reviewRequest" | "reviewRequestRemoved";
   login: string;
   review?: string;
 }
@@ -207,6 +212,12 @@ export async function loadPullRequestMergeState(
         at: new Date(item.createdAt),
         kind: "author",
         login: restLogin(item.author),
+      });
+    } else if (item.__typename === "ReadyForReviewEvent" && item.actor) {
+      activity.push({
+        at: new Date(item.createdAt),
+        kind: "readyForReview",
+        login: restLogin(item.actor),
       });
     } else if (
       item.__typename === "ReviewRequestedEvent" &&

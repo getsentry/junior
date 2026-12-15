@@ -241,12 +241,12 @@ describe("conversation stats API", () => {
         ["first-hour", "2026-06-08T13:00:00.000Z"],
         ["current-hour", "2026-06-15T12:15:00.000Z"],
       ] as const) {
-        const conversationId = `local:test:${name}`;
+        const threadId = `local:test:${name}`;
         const turnId = `turn-${name}`;
         const atMs = Date.parse(at);
         await store.recordActivity({
-          conversationId,
-          destination: { platform: "local", conversationId },
+          conversationId: threadId,
+          destination: { platform: "local", conversationId: threadId },
           actor: {
             fullName: "Boundary Actor",
             platform: "slack",
@@ -257,7 +257,7 @@ describe("conversation stats API", () => {
           nowMs: atMs,
         });
         await store.recordExecution({
-          conversationId,
+          conversationId: threadId,
           createdAtMs: atMs,
           lastActivityAtMs: atMs,
           updatedAtMs: atMs,
@@ -268,7 +268,7 @@ describe("conversation stats API", () => {
           },
           source: "internal",
         });
-        await eventStore.append(conversationId, [
+        await eventStore.append(threadId, [
           {
             createdAtMs: atMs,
             data: {
@@ -293,10 +293,10 @@ describe("conversation stats API", () => {
           teamId: "T1",
         } satisfies StoredSlackActor;
         const atMs = Date.parse("2026-06-01T09:00:00.000Z");
-        const conversationId = `slack:C2:person-${index}`;
+        const threadId = `slack:C2:person-${index}`;
         await store.recordActivity({
           actor,
-          conversationId,
+          conversationId: threadId,
           destination: { platform: "slack", teamId: "T1", channelId: "C2" },
           nowMs: atMs,
           source: "slack",
@@ -304,7 +304,7 @@ describe("conversation stats API", () => {
         await recordTurn(testApp(), fixture, {
           actor,
           atMs,
-          conversationId,
+          conversationId: threadId,
           costUsd,
           durationMs: 100,
           runId: `turn-person-${index}`,
@@ -695,7 +695,7 @@ describe("conversation stats API", () => {
       threadStatsReportSchema.parse(
         await (await api.request("http://localhost/api/threads/stats")).json(),
       );
-    const addConversation = async (index: number) => {
+    const addThread = async (index: number) => {
       const at = new Date();
       await fixture.sql
         .db()
@@ -715,7 +715,7 @@ describe("conversation stats API", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      await addConversation(1);
+      await addThread(1);
       const state = testApp().state;
       await state.connect();
       await state.set(
@@ -731,7 +731,7 @@ describe("conversation stats API", () => {
       expect(reloaded.result).toEqual([first, first]);
       expect(first?.metricDays.at(-1)?.threads).toBe(1);
 
-      await addConversation(2);
+      await addThread(2);
       vi.setSystemTime(new Date("2026-06-15T12:04:00.000Z"));
       const fresh = await measureSql(readStats);
       expect(fresh.sql.statements).toBe(0);

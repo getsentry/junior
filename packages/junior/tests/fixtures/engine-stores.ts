@@ -8,7 +8,7 @@ import { readUnindexedEventTypes } from "./event-search";
 
 export function engineStores(app: AppContext) {
   return {
-    turnInputs: async (conversationId: string) =>
+    turnInputs: async (threadId: string) =>
       await app.sql
         .db()
         .select({
@@ -18,11 +18,11 @@ export function engineStores(app: AppContext) {
           turnId: juniorTurnInbox.turnId,
         })
         .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId))
+        .where(eq(juniorTurnInbox.conversationId, threadId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
-    conversationMetadata: async (conversationId: string) =>
-      await readThreadMetadata(app.sql.db(), conversationId),
-    events: async (conversationId: string): Promise<ThreadEvent[]> =>
+    conversationMetadata: async (threadId: string) =>
+      await readThreadMetadata(app.sql.db(), threadId),
+    events: async (threadId: string): Promise<ThreadEvent[]> =>
       await app.sql
         .db()
         .select({
@@ -30,13 +30,11 @@ export function engineStores(app: AppContext) {
           payload: juniorThreadEvents.payload,
         })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, conversationId))
+        .where(eq(juniorThreadEvents.conversationId, threadId))
         .orderBy(asc(juniorThreadEvents.seq)),
-    unindexedEvents: (conversationId: string) =>
-      readUnindexedEventTypes(app.sql.db(), conversationId),
-    replaceHistory: (
-      conversationId: string,
-      replacement: CompactionReplacement,
-    ) => app.stores.events.replaceHistory(conversationId, replacement),
+    unindexedEvents: (threadId: string) =>
+      readUnindexedEventTypes(app.sql.db(), threadId),
+    replaceHistory: (threadId: string, replacement: CompactionReplacement) =>
+      app.stores.events.replaceHistory(threadId, replacement),
   };
 }

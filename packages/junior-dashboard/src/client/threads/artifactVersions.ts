@@ -36,7 +36,7 @@ export function useArtifactVersions(slug: string) {
         `/api/artifacts/${encodeURIComponent(slug)}/versions`,
         signal,
       ),
-    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- A publish of the draft runs in a job that moves no Conversation, so the panel polls only while it runs.
+    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- A publish of the draft runs in a job that moves no Thread, so the panel polls only while it runs.
     refetchInterval: (current) =>
       publishing(current.state.data) ? PUBLISH_POLL_MS : false,
   });

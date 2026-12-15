@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { hasAssigneeRoles } from "./access";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/threads/watch-events";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
@@ -27,7 +28,6 @@ import {
 import { closeInboxItem } from "./close";
 import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
 import { InboxItemOwnerMismatchError } from "./owner";
-import { hasAssigneeRoles } from "./plugin-dismiss";
 import {
   pluginSubjectKind,
   subjectKindActions,
@@ -93,7 +93,7 @@ function requireOwner(
 ): void {
   if (ownerThreadId(item) !== threadId) {
     throw new PluginInboxItemOwnerError(
-      `Inbox item ${item.id} belongs to another Conversation than ${threadId}`,
+      `Inbox item ${item.id} belongs to another Thread than ${threadId}`,
     );
   }
 }

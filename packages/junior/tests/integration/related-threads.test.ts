@@ -103,8 +103,8 @@ describe("related conversations", () => {
     await agent.run("Open external links in new tabs");
 
     const input = modelInputText(agent);
-    expect(input).toContain(`- conversation_id: ${LINKS_THREAD_ID}`);
-    expect(input).toContain(`root_conversation_id: ${INBOX_THREAD_ID}`);
+    expect(input).toContain(`- thread_id: ${LINKS_THREAD_ID}`);
+    expect(input).toContain(`root_thread_id: ${INBOX_THREAD_ID}`);
     expect(input).toContain("root_title: New Inbox");
     expect(input).toContain("participants: you, Bob Example");
     expect(input).toContain("ref: getsentry/junior#5401");
@@ -114,6 +114,6 @@ describe("related conversations", () => {
     expect(input).toContain(
       "url: https://github.com/getsentry/junior/pull/5401",
     );
-    expect(input).not.toContain(`- conversation_id: ${INBOX_THREAD_ID}`);
+    expect(input).not.toContain(`- thread_id: ${INBOX_THREAD_ID}`);
   });
 });

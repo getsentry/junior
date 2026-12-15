@@ -162,7 +162,8 @@ function shouldInspectGitHubGraphqlResponse(
 
 const GITHUB_ERROR_BODY_LIMIT_BYTES = 4 * 1024;
 
-const GITHUB_ACCESS_DENIED_MESSAGE = "Resource not accessible by integration";
+export const GITHUB_ACCESS_DENIED_MESSAGE =
+  "Resource not accessible by integration";
 
 const GITHUB_ACCEPTED_PERMISSIONS_PATTERN =
   /^[a-z_]+=[a-z]+(?:\s*[,;]\s*[a-z_]+=[a-z]+)*$/;

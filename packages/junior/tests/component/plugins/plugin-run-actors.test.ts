@@ -79,12 +79,12 @@ function steeringBatches(): AgentDurability["drainSteeringMessages"] {
 
 describe("run actor composition", () => {
   it("shows plugin hooks the committed actors, and those that steering adds", async () => {
-    const conversationId = LOCAL_DESTINATION.conversationId;
+    const threadId = LOCAL_DESTINATION.conversationId;
     const turnId = "turn-run-actors";
     await upsertTurnRecord(testApp(), {
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       actor: RUN_ACTOR,
-      conversationId,
+      conversationId: threadId,
       turnId,
       sliceId: 1,
       state: "running",
@@ -110,7 +110,7 @@ describe("run actor composition", () => {
     ]);
 
     await executeAgentRun(testApp(), {
-      conversationId,
+      conversationId: threadId,
       turnId,
       instruction: { text: "hello" },
       destination: LOCAL_DESTINATION,

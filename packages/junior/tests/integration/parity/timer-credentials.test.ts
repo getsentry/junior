@@ -56,8 +56,8 @@ async function budgetThread(engine: Engine) {
     engine,
     plugins: [budgetPlugin],
   });
-  const conversationId = fixture.conversationId(THREAD_TS);
-  return { fixture, conversationId };
+  const threadId = fixture.conversationId(THREAD_TS);
+  return { fixture, conversationId: threadId };
 }
 
 const fireTimers = async (

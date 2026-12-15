@@ -33,7 +33,7 @@ export async function applyCoreMigrations(
 
 export async function insertLegacyThread(
   fixture: SqlFixture,
-  conversation: ReturnType<typeof buildJuniorSqlThread>,
+  thread: ReturnType<typeof buildJuniorSqlThread>,
 ): Promise<void> {
   await fixture.sql.execute(
     `INSERT INTO junior_conversations (
@@ -52,17 +52,17 @@ export async function insertLegacyThread(
        $1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11
      )`,
     [
-      conversation.conversationId,
-      conversation.source ?? null,
-      JSON.stringify(conversation.destination ?? null),
-      JSON.stringify(conversation.actor ?? null),
-      conversation.channelName ?? null,
-      conversation.title ?? null,
-      conversation.createdAt,
-      conversation.lastActivityAt,
-      conversation.updatedAt,
-      conversation.executionStatus,
-      conversation.rootConversationId ?? conversation.conversationId,
+      thread.conversationId,
+      thread.source ?? null,
+      JSON.stringify(thread.destination ?? null),
+      JSON.stringify(thread.actor ?? null),
+      thread.channelName ?? null,
+      thread.title ?? null,
+      thread.createdAt,
+      thread.lastActivityAt,
+      thread.updatedAt,
+      thread.executionStatus,
+      thread.rootConversationId ?? thread.conversationId,
     ],
   );
 }

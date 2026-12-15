@@ -89,10 +89,10 @@ describe("cache warming telemetry", () => {
 
   it("labels an idle warmup with the engine of the Turn that went idle", async () => {
     vi.useFakeTimers();
-    const conversationId = "local:test:cache-warming-telemetry-idle";
+    const threadId = "local:test:cache-warming-telemetry-idle";
     const recorder = createCacheWarmingRecorder(
       testApp(),
-      conversationId,
+      threadId,
       { ...turnOf(true), engine: "core" },
       definitionsKey,
     );
@@ -114,7 +114,7 @@ describe("cache warming telemetry", () => {
       }),
     ]);
     await testApp().state.delete(
-      `junior:cache_warming:conversation:${conversationId}`,
+      `junior:cache_warming:conversation:${threadId}`,
     );
   });
 });

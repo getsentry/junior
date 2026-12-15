@@ -52,19 +52,19 @@ describe("conversation status", () => {
   });
   it("is working while input waits, then failed when its Turn fails", async () => {
     const fixture = await createStatusFixture(testApp(), failingAgentRunner);
-    const conversationId = await fixture.start("stored-failed");
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    const threadId = await fixture.start("stored-failed");
+    await expect(fixture.status(threadId)).resolves.toBe("working");
     await fixture.drain();
-    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+    await expect(fixture.status(threadId)).resolves.toBe("failed");
   });
 
   it("is failed when its work stops after its worker is lost each time", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await fixture.start("stored-lost-worker");
+    const threadId = await fixture.start("stored-lost-worker");
     for (let retry = 1; retry <= THREAD_WORK_MAX_RETRIES; retry += 1) {
       const acquiredAtMs = Date.now() + retry * 100_000;
       await startThreadWork(testApp(), {
-        conversationId,
+        conversationId: threadId,
         nowMs: acquiredAtMs,
         state: fixture.state,
       });
@@ -81,13 +81,13 @@ describe("conversation status", () => {
         },
       );
     }
-    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+    await expect(fixture.status(threadId)).resolves.toBe("failed");
   });
 
   it("is failed when the heartbeat finds its work record gone", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await fixture.start("stored-lost-record");
-    await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
+    const threadId = await fixture.start("stored-lost-record");
+    await fixture.state.delete(`junior:conversation:v2:${threadId}`);
     const recover = async () =>
       await recoverThreadWork(
         { ...testApp(), state: fixture.state },
@@ -101,138 +101,137 @@ describe("conversation status", () => {
       "failLostExecution",
     ).mockRejectedValueOnce(new Error("database unavailable"));
     await recover();
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await expect(fixture.status(threadId)).resolves.toBe("working");
     await recover();
-    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+    await expect(fixture.status(threadId)).resolves.toBe("failed");
   });
 
   it("stays done when its worker checks in after its Turn ends", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await fixture.start("stored-check-in");
+    const threadId = await fixture.start("stored-check-in");
     const work = await startThreadWork(testApp(), {
-      conversationId,
+      conversationId: threadId,
       state: fixture.state,
     });
     if (work.status !== "acquired") throw new Error("Expected the lease");
-    await recordTurnStart(testApp(), conversationId, "stored-check-in");
+    await recordTurnStart(testApp(), threadId, "stored-check-in");
     await recordTurnSummary(testApp(), {
-      conversationId,
+      conversationId: threadId,
       sliceId: 1,
       state: "completed",
       turnId: "stored-check-in",
     });
-    await recordTurnCompletion(testApp(), conversationId, "stored-check-in");
+    await recordTurnCompletion(testApp(), threadId, "stored-check-in");
     await checkInThreadWork({
-      conversationId,
+      conversationId: threadId,
       leaseToken: work.leaseToken,
       state: fixture.state,
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.status(threadId)).resolves.toBe("done");
   });
 
   it("is failed when a paused Turn cannot resume", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
+    const threadId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000200",
     );
-    await recordTurnStart(testApp(), conversationId, "stored-paused");
+    await recordTurnStart(testApp(), threadId, "stored-paused");
     await upsertTurnRecord(testApp(), {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      conversationId: threadId,
       turnId: "stored-paused",
       sliceId: 1,
       state: "paused",
       resumeReason: "timeout",
       piMessages: [],
     });
-    await runNextPausedTurn(conversationId, {
+    await runNextPausedTurn(threadId, {
       agentRunner: neverRunAgentRunner(),
       app: testApp(),
       pausedTurns: createPausedTurns(testApp(), { queue: fixture.queue }),
       sendPluginTask: createVercelPluginTaskSender(testApp()),
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+    await expect(fixture.status(threadId)).resolves.toBe("failed");
   });
 
   it("is stopped after a stop, until new work ends it", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await fixture.start("stored-stopped");
-    const stopped = await fixture.request(
-      `${detailPath(conversationId)}/stop`,
-      { method: "POST" },
-    );
+    const threadId = await fixture.start("stored-stopped");
+    const stopped = await fixture.request(`${detailPath(threadId)}/stop`, {
+      method: "POST",
+    });
     expect(stopped.status).toBe(200);
-    await expect(fixture.status(conversationId)).resolves.toBe("stopped");
-    await resumeThreadTree(testApp(), conversationId, Date.now() + 1000);
-    await expect(fixture.status(conversationId)).resolves.toBe("idle");
+    await expect(fixture.status(threadId)).resolves.toBe("stopped");
+    await resumeThreadTree(testApp(), threadId, Date.now() + 1000);
+    await expect(fixture.status(threadId)).resolves.toBe("idle");
   });
 
   it("is done after a result, idle after a blocked one, unchanged after a cancelled one, and needs input on a sign-in", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
+    const threadId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000160",
     );
-    await expect(fixture.status(conversationId)).resolves.toBe("idle");
-    await recordTurnStart(testApp(), conversationId, "stored-result");
-    await recordTurnCompletion(testApp(), conversationId, "stored-result");
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.status(threadId)).resolves.toBe("idle");
+    await recordTurnStart(testApp(), threadId, "stored-result");
+    await recordTurnCompletion(testApp(), threadId, "stored-result");
+    await expect(fixture.status(threadId)).resolves.toBe("done");
 
-    await recordTurnStart(testApp(), conversationId, "stored-blocked");
+    await recordTurnStart(testApp(), threadId, "stored-blocked");
     await createTurnLifecycle(testApp()).complete({
-      conversationId,
+      conversationId: threadId,
       createdAtMs: Date.now(),
       outcome: "blocked",
       turnId: "stored-blocked",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("idle");
+    await expect(fixture.status(threadId)).resolves.toBe("idle");
 
-    await recordTurnStart(testApp(), conversationId, "stored-cancelled");
+    await recordTurnStart(testApp(), threadId, "stored-cancelled");
     await createTurnLifecycle(testApp()).complete({
-      conversationId,
+      conversationId: threadId,
       createdAtMs: Date.now(),
       outcome: "cancelled",
       turnId: "stored-cancelled",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await expect(fixture.status(threadId)).resolves.toBe("working");
 
     await recordAuthorizationRequested(testApp(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
-      conversationId,
+      conversationId: threadId,
       delivery: "private_link_sent",
       kind: "mcp",
       provider: "notion",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.status(threadId)).resolves.toBe("needs_input");
     await recordAuthorizationCompleted(testApp(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
-      conversationId,
+      conversationId: threadId,
       kind: "mcp",
       provider: "notion",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await expect(fixture.status(threadId)).resolves.toBe("working");
   });
 
   it("needs input while a question waits, until a person dismisses it", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
+    const threadId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000170",
     );
-    await recordTurnStart(testApp(), conversationId, "stored-asked");
-    const question = await addItem(testApp(), conversationId, ACTION_ITEM);
+    await recordTurnStart(testApp(), threadId, "stored-asked");
+    const question = await addItem(testApp(), threadId, ACTION_ITEM);
     await createTurnLifecycle(testApp()).complete({
       awaitingAnswer: true,
-      conversationId,
+      conversationId: threadId,
       createdAtMs: Date.now(),
       outcome: "no_reply",
       turnId: "stored-asked",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
-    await testApp().stores.events.append(conversationId, [
+    await expect(fixture.status(threadId)).resolves.toBe("needs_input");
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -244,7 +243,7 @@ describe("conversation status", () => {
         },
       },
     ]);
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.status(threadId)).resolves.toBe("needs_input");
     const dismissed = await fixture.request(
       `/api/inbox-items/${question}/actions`,
       {
@@ -254,19 +253,19 @@ describe("conversation status", () => {
       },
     );
     expect(dismissed.status).toBe(200);
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.status(threadId)).resolves.toBe("done");
   });
 
   it("keeps working when an older Turn ends after a newer one starts", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
+    const threadId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000190",
     );
-    await recordTurnStart(testApp(), conversationId, "stored-older");
-    await recordTurnStart(testApp(), conversationId, "stored-newer");
-    await recordTurnCompletion(testApp(), conversationId, "stored-older");
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await recordTurnStart(testApp(), threadId, "stored-older");
+    await recordTurnStart(testApp(), threadId, "stored-newer");
+    await recordTurnCompletion(testApp(), threadId, "stored-older");
+    await expect(fixture.status(threadId)).resolves.toBe("working");
   });
 
   it("is settled by the heartbeat when it reads working after its Turns ended", async () => {

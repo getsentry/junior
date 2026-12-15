@@ -95,7 +95,7 @@ describe.each(ENGINES)(
         await settle();
         const childId: string = JSON.parse(
           resultsIn(fixture.model.agentPrompts(), PERSON_TEXT)[0]!,
-        ).conversation_id;
+        ).thread_id;
         const watch = await fixture.watch({
           conversationId: fixture.conversationId(WATCHER_TS),
           events: [AGENT_UPDATE_EVENT_TYPE],

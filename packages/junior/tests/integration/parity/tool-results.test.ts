@@ -172,9 +172,12 @@ describe.each(ENGINES)("tool results on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("Hi.", SET_ORG, "Done.");
       await fixture.mention({ text: "hello", ts: THREAD_TS });
       await fixture.drain();
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.webJoin(conversationId);
-      await fixture.webMessage({ conversationId, text: "Set the GitHub org." });
+      const threadId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(threadId);
+      await fixture.webMessage({
+        conversationId: threadId,
+        text: "Set the GitHub org.",
+      });
       await fixture.drain();
 
       expect(firstResult(fixture.model.agentPrompts()[2]!)).toEqual({
@@ -199,7 +202,7 @@ describe.each(ENGINES)("tool results on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "dig in", ts: THREAD_TS });
       await fixture.drain();
       const started = firstResult(fixture.model.agentPrompts()[1]!);
-      const threadId = JSON.parse(String(started?.content)).conversation_id;
+      const threadId = JSON.parse(String(started?.content)).thread_id;
       await fixture.webJoin(fixture.conversationId(THREAD_TS));
       await fixture.webMessage({ text: "IN-THREAD", conversationId: threadId });
       await fixture.drain();

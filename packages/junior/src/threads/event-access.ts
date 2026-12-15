@@ -8,7 +8,7 @@ export async function assertCanReadThreadEvents(
   threadId: string,
 ): Promise<void> {
   const notAccessible = new ToolInputError(
-    `Conversation events are not accessible: ${threadId}. Check conversation_id, or search Conversations to find one that you can read.`,
+    `Thread events are not accessible: ${threadId}. Check thread_id, or search Threads to find one that you can read.`,
   );
   const [readable, target] = await Promise.all([
     canReadThread(context.app.sql.db(), context.conversationId, threadId),
@@ -19,7 +19,7 @@ export async function assertCanReadThreadEvents(
   }
   if (target.transcriptPurgedAtMs !== undefined) {
     throw new ToolInputError(
-      `Conversation transcript was purged: ${threadId}. No change to the call can fix this.`,
+      `Thread transcript was purged: ${threadId}. No change to the call can fix this.`,
     );
   }
 }

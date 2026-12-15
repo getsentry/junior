@@ -369,20 +369,20 @@ export async function requireInboxItemLinks(
     const thread = access.get(threadId);
     if (!thread || !isSameTenant(thread.tenant, args.tenant)) {
       throw new ToolInputError(
-        `Conversation ${threadId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+        `Thread ${threadId} is not found. Check thread_ids, or search Threads to find the id.`,
       );
     }
     if (args.allowedIds.has(threadId)) continue;
     if (args.visibility === "private") {
       throw new ToolInputError(
-        "A private item links only to the Conversation that added it. Remove the other ids from `conversation_ids`.",
+        "A private item links only to the Thread that added it. Remove the other ids from `thread_ids`.",
       );
     }
     if (thread.visibility !== "public") {
       throw new ToolInputError(
         thread.canViewPrivateContent
-          ? `Conversation ${threadId} is private. Only public Conversations can be linked.`
-          : `Conversation ${threadId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+          ? `Thread ${threadId} is private. Only public Threads can be linked.`
+          : `Thread ${threadId} is not found. Check thread_ids, or search Threads to find the id.`,
       );
     }
   }
@@ -398,15 +398,31 @@ export function canActOnInboxItem(item: InboxItem, userId: string): boolean {
   return item.assignees.some((assignee) => assignee.userId === userId);
 }
 
-export function canAnswerInboxItem(item: InboxItem, userId: string): boolean {
+export function hasAssigneeRoles(
+  app: Pick<AppContext, "plugins">,
+  item: Pick<InboxItem, "subject">,
+): boolean {
+  const pluginName = inboxItemPlugin(item);
+  if (!pluginName) return false;
+  const own = item.subject.kind.slice(pluginName.length + 1);
+  return Boolean(
+    app.plugins
+      .find((plugin) => plugin.manifest.name === pluginName)
+      ?.inboxSubjects?.find((subject) => subject.kind === own)?.assigneeRoles,
+  );
+}
+
+export function canAnswerInboxItem(
+  app: Pick<AppContext, "plugins">,
+  item: InboxItem,
+  userId: string,
+): boolean {
   if (canActOnInboxItem(item, userId)) return true;
   return (
     item.status === "open" &&
-    isPublicQuestion(item) &&
-    item.request !== undefined &&
     item.owner.kind === "conversation" &&
-    !isPluginInboxItem(item) &&
-    item.subject.kind !== INBOX_SUBJECT_KINDS.todo
+    item.subject.kind !== INBOX_SUBJECT_KINDS.todo &&
+    !hasAssigneeRoles(app, item)
   );
 }
 

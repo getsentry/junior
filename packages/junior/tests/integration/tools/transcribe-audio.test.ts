@@ -165,9 +165,9 @@ function signedStorage() {
   };
 }
 
-async function recordThread(conversationId: string): Promise<void> {
+async function recordThread(threadId: string): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { channelId: "CAUDIO", platform: "slack", teamId: "TAUDIO" },
     nowMs: 1,
     source: "slack",
@@ -394,7 +394,7 @@ describe("transcribeAudio tool", () => {
       tool.execute?.({ attachment_id: elsewhere.id }, {}),
     ).rejects.toThrow(
       new ToolInputError(
-        "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
+        "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Thread that this one can read.",
       ),
     );
     await expect(

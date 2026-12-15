@@ -21,7 +21,7 @@ const listedResourceWatchSchema = z
       .min(1)
       .optional()
       .describe(
-        "Events that start no Turn. The next Turn gets each one as a Conversation note.",
+        "Events that start no Turn. The next Turn gets each one as a Thread note.",
       ),
     match: z.record(z.string(), z.unknown()).optional(),
     intent: z.string().min(1),
@@ -29,7 +29,7 @@ const listedResourceWatchSchema = z
     fires_at: z.string().datetime().optional(),
     child_agent: z
       .object({
-        conversation_id: z.string().min(1),
+        thread_id: z.string().min(1),
         name: z.string().min(1).optional(),
       })
       .strict()
@@ -93,7 +93,7 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
           ...(childAgent
             ? {
                 child_agent: {
-                  conversation_id: childAgent.conversationId,
+                  thread_id: childAgent.conversationId,
                   ...(childAgent.name ? { name: childAgent.name } : undefined),
                 },
               }

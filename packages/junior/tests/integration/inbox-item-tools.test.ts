@@ -77,13 +77,13 @@ function asActor(actor: User | undefined): Context["resolveActorIdentity"] {
 }
 
 async function thread(
-  conversationId: string,
+  threadId: string,
   channelId: string,
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -91,13 +91,13 @@ async function thread(
   });
 }
 
-async function participant(conversationId: string, member: User) {
+async function participant(threadId: string, member: User) {
   await testApp()
     .sql.db()
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
-      rootConversationId: conversationId,
+      rootConversationId: threadId,
       userId: member.id,
     });
 }
@@ -111,10 +111,10 @@ const QUESTION = {
   ],
 };
 
-function automationRun(conversationId: string, turnId?: string): Context {
+function automationRun(threadId: string, turnId?: string): Context {
   return {
     app: testApp(),
-    conversationId,
+    conversationId: threadId,
     resolveActorIdentity: asActor(undefined),
     source: { kind: "scheduled_automation" },
     ...(turnId ? { turnId } : undefined),
@@ -136,12 +136,9 @@ describe("inbox item tools", () => {
     await thread("slack:CPUB:1.000002", "CPUB", "public");
     const ana = await user("ana@example.com");
     const ben = await user("ben@example.com");
-    for (const conversationId of [
-      "slack:CPUB:1.000001",
-      "slack:CPUB:1.000002",
-    ]) {
-      await participant(conversationId, ana);
-      await participant(conversationId, ben);
+    for (const threadId of ["slack:CPUB:1.000001", "slack:CPUB:1.000002"]) {
+      await participant(threadId, ana);
+      await participant(threadId, ben);
     }
     const first = tools(automationRun("slack:CPUB:1.000001", "turn-1"));
     const second = tools(automationRun("slack:CPUB:1.000002", "turn-2"));
@@ -276,9 +273,9 @@ describe("inbox item tools", () => {
     await expect(
       execute(first.update, {
         id: added.item.id,
-        conversation_ids: ["slack:CPUB:1.000001", "slack:CFAR:1.000004"],
+        thread_ids: ["slack:CPUB:1.000001", "slack:CFAR:1.000004"],
       }),
-    ).rejects.toThrow("Conversation slack:CFAR:1.000004 is not found.");
+    ).rejects.toThrow("Thread slack:CFAR:1.000004 is not found.");
   });
 
   it("keeps an item of a private Conversation for its assigned Users", async () => {
@@ -304,14 +301,14 @@ describe("inbox item tools", () => {
     await expect(
       execute(owner.update, {
         id: added.item.id,
-        conversation_ids: ["slack:CPUB:1.000002"],
+        thread_ids: ["slack:CPUB:1.000002"],
       }),
-    ).rejects.toThrow("links only to the Conversation that added it");
+    ).rejects.toThrow("links only to the Thread that added it");
     const relinked = await execute(owner.update, {
       id: added.item.id,
-      conversation_ids: [],
+      thread_ids: [],
     });
-    expect(relinked.item.conversation_ids).toEqual(["slack:CPRIV:1.000001"]);
+    expect(relinked.item.thread_ids).toEqual(["slack:CPRIV:1.000001"]);
     const anaInPublic = tools({
       app: testApp(),
       conversationId: "slack:CPUB:1.000002",
@@ -342,13 +339,13 @@ describe("inbox item tools", () => {
         id: shared.item.id,
         questions: ask("Private detail."),
       }),
-    ).rejects.toThrow("A public item changes only from a public Conversation");
+    ).rejects.toThrow("A public item changes only from a public Thread");
     await expect(
       execute(other.update, {
         id: shared.item.id,
-        conversation_ids: ["slack:CPRIV:1.000001"],
+        thread_ids: ["slack:CPRIV:1.000001"],
       }),
-    ).rejects.toThrow("Conversation slack:CPRIV:1.000001 is not found.");
+    ).rejects.toThrow("Thread slack:CPRIV:1.000001 is not found.");
   });
 
   it("keeps the people of a private Automation item in later runs", async () => {
@@ -396,20 +393,20 @@ describe("inbox item tools", () => {
         status: "active",
         teamId: "T123",
       });
-    const run = (conversationId: string) =>
+    const run = (threadId: string) =>
       tools({
         app: testApp(),
-        conversationId,
+        conversationId: threadId,
         resolveActorIdentity: asActor(undefined),
         source: {
           automationId: "auto-digest",
           kind: "scheduled_automation",
         } as any,
       });
-    const started = (conversationId: string) =>
+    const started = (threadId: string) =>
       recordAutomationExecution(testApp(), "auto-digest", {
-        conversationId,
-        executionId: `run-${conversationId}`,
+        conversationId: threadId,
+        executionId: `run-${threadId}`,
       });
     const notice = { questions: ask("Digest needs a look") };
 
@@ -441,7 +438,7 @@ describe("inbox item tools", () => {
         id: shared.item.id,
         questions: ask("Private detail."),
       }),
-    ).rejects.toThrow("A public item changes only from a public Conversation");
+    ).rejects.toThrow("A public item changes only from a public Thread");
   });
 
   it("assigns the active Participants when a Turn without a person asks", async () => {
@@ -463,10 +460,10 @@ describe("inbox item tools", () => {
         rootConversationId: "local:web:shared",
         userId: ben.id,
       });
-    const eventTurn = (conversationId: string) =>
+    const eventTurn = (threadId: string) =>
       tools({
         app: testApp(),
-        conversationId,
+        conversationId: threadId,
         resolveActorIdentity: asActor(undefined),
         source: { kind: "event" } as any,
       });
@@ -531,7 +528,7 @@ describe("inbox item tools", () => {
     });
     await execute(agent.update, {
       id: added.item.id,
-      conversation_ids: ["slack:CPUB:1.000002"],
+      thread_ids: ["slack:CPUB:1.000002"],
     });
 
     await expect(
@@ -563,7 +560,7 @@ describe("inbox item tools", () => {
     });
     expect(
       other?.execution.pendingMessages.map((message) => message.input.text),
-    ).toEqual([expect.stringContaining("An agent in another Conversation")]);
+    ).toEqual([expect.stringContaining("An agent in another Thread")]);
     const own = await getThread({
       state: testApp().state,
       conversationId: "slack:CPUB:1.000001",
@@ -600,7 +597,7 @@ describe("inbox item tools", () => {
     });
     await execute(agent.update, {
       id: added.item.id,
-      conversation_ids: ["slack:CPUB:1.000002"],
+      thread_ids: ["slack:CPUB:1.000002"],
     });
     shown.length = 0;
     await actOnInboxItem(testApp(), {
@@ -613,11 +610,11 @@ describe("inbox item tools", () => {
     const pending = async () =>
       await Promise.all(
         ["slack:CPUB:1.000001", "slack:CPUB:1.000002"].map(
-          async (conversationId) =>
+          async (threadId) =>
             (
               await getThread({
                 state: testApp().state,
-                conversationId,
+                conversationId: threadId,
               })
             )?.execution.pendingMessages ?? [],
         ),
@@ -665,7 +662,7 @@ describe("inbox item tools", () => {
         status: "done",
         reason: "the entry was approved",
       }),
-    ).rejects.toThrow("A public item changes only from a public Conversation");
+    ).rejects.toThrow("A public item changes only from a public Thread");
   });
 
   it("leaves Automation alerts to core", async () => {

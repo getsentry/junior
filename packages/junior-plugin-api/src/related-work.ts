@@ -7,11 +7,11 @@ export const relatedCodeChangeSchema = z.object({
 });
 
 export const relatedWorkThreadSchema = z.object({
-  conversation_id: z.string(),
+  thread_id: z.string(),
   title: z.string().optional(),
   status: z.string(),
   url: z.string().optional(),
-  root_conversation_id: z.string().optional(),
+  root_thread_id: z.string().optional(),
   root_title: z.string().optional(),
   root_url: z.string().optional(),
   participants: z.string().optional(),

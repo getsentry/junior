@@ -188,7 +188,7 @@ export async function stopThreadTree(
     for (const threadId of threadIds) {
       coreStops.set(
         threadId,
-        // oxlint-disable-next-line no-await-in-loop -- One stop per Conversation, under its held lock.
+        // oxlint-disable-next-line no-await-in-loop -- One stop per Thread, under its held lock.
         await stopTurnsInTransaction(
           engine,
           threadId,

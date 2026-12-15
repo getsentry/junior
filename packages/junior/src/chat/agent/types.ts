@@ -149,7 +149,7 @@ export type AgentRunState = {
 };
 
 /*
- * TODO(dcramer): Remove Conversation Message persistence from Delivery
+ * TODO(dcramer): Remove Thread Message persistence from Delivery
  * implementations after the core Turn lifecycle stores each completed assistant
  * Message.
  */

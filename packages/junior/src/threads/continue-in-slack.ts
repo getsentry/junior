@@ -60,7 +60,7 @@ export async function continueThreadInSlackForViewer(
     ? (await readThreadAccessFromSql(db, [threadId], viewer)).get(threadId)
     : undefined;
   if (!thread || !access?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   if (!access.isParticipant) {
     throwApiError(403, "Only conversation participants can move it to Slack.");

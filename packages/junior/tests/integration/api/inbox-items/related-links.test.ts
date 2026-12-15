@@ -49,13 +49,13 @@ const REQUEST = {
 
 async function slackConversation(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   channelId: string,
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -66,28 +66,28 @@ async function slackConversation(
 const services = () =>
   createSlackInboxItemToolServices(testApp(), createThreadWorkQueueTestAdapter);
 
-function context(conversationId: string) {
+function context(threadId: string) {
   return {
     app: testApp(),
-    conversationId,
+    conversationId: threadId,
     resolveActorIdentity: async () => undefined,
     source: { kind: "scheduled_automation" as const },
   };
 }
 
-async function update(conversationId: string, input: Record<string, unknown>) {
-  const tool = createUpdateInboxItemTool(context(conversationId), services());
+async function update(threadId: string, input: Record<string, unknown>) {
+  const tool = createUpdateInboxItemTool(context(threadId), services());
   return await (tool as any).execute((tool as any).prepareArguments(input), {});
 }
 
 async function ask(
-  conversationId: string,
+  threadId: string,
   question: string,
-  input: { askedBy: string; conversation_ids?: string[] },
+  input: { askedBy: string; thread_ids?: string[] },
 ) {
   const tool = createAskUserQuestionTool(
     {
-      ...context(conversationId),
+      ...context(threadId),
       resolveActorIdentity: actorAs(testApp(), input.askedBy),
     },
     services(),
@@ -96,10 +96,10 @@ async function ask(
     (tool as any).prepareArguments({ questions: questions(question) }),
     {},
   );
-  if (input.conversation_ids) {
-    await update(conversationId, {
+  if (input.thread_ids) {
+    await update(threadId, {
       id: added.item.id,
-      conversation_ids: input.conversation_ids,
+      thread_ids: input.thread_ids,
     });
   }
   return added;
@@ -109,7 +109,7 @@ let legacyCount = 0;
 
 async function legacyItem(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   assignee: User,
   item: {
     conversationIds?: string[];
@@ -123,10 +123,10 @@ async function legacyItem(
     assignedToEveryone: false,
     assigneeUserIds: [assignee.id],
     body: "Stored before askUserQuestion.",
-    conversationIds: item.conversationIds ?? [conversationId],
+    conversationIds: item.conversationIds ?? [threadId],
     kind: item.kind,
     nowMs: Date.now(),
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     request: item.request,
     subject: { id: `ask:legacy-${legacyCount}`, kind: "question" },
     title: item.title,
@@ -246,7 +246,7 @@ describe("inbox item related links", () => {
       links[0],
       links[1],
       {
-        conversation_id: LATENCY_ID,
+        thread_id: LATENCY_ID,
         label: "Checkout latency",
         note: "p95 rose after payments-v42.",
       },
@@ -370,11 +370,11 @@ describe("inbox item related links", () => {
     }
     const busy = await ask(ROLLOUT_ID, "Hold the busy release?", {
       askedBy: "ana@example.com",
-      conversation_ids: [BUSY_ID],
+      thread_ids: [BUSY_ID],
     });
     const added = await ask(ROLLOUT_ID, "Approve the payments-v42 rollout?", {
       askedBy: "ana@example.com",
-      conversation_ids: [LATENCY_ID],
+      thread_ids: [LATENCY_ID],
     });
 
     const list = await (

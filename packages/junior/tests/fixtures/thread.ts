@@ -65,7 +65,7 @@ export type ThreadFixture = {
 export async function createThreadFixture(
   app: AppContext,
 ): Promise<ThreadFixture> {
-  const conversationStore = app.stores.conversations;
+  const threadStore = app.stores.conversations;
   const queue = createThreadWorkQueueTestAdapter();
   const state = app.state;
   await state.connect();
@@ -74,7 +74,7 @@ export async function createThreadFixture(
   return {
     actor: { ...webTestActor, userId: viewer.id },
     app,
-    conversationStore,
+    conversationStore: threadStore,
     queue,
     state,
   };
@@ -115,11 +115,9 @@ export type ThreadWebHarness = {
     message: string;
   }) => Promise<{ messageId: string }>;
   drain: () => Promise<void>;
-  pendingMessages: (
-    conversationId: string,
-  ) => Promise<ThreadPendingMessagesReport>;
-  historyTexts: (conversationId: string) => Promise<string[]>;
-  status: (conversationId: string) => Promise<ThreadReportStatus>;
+  pendingMessages: (threadId: string) => Promise<ThreadPendingMessagesReport>;
+  historyTexts: (threadId: string) => Promise<string[]>;
+  status: (threadId: string) => Promise<ThreadReportStatus>;
 };
 
 export async function createThreadWebHarness(
@@ -128,7 +126,7 @@ export async function createThreadWebHarness(
     "Conversation request complete.",
   ),
 ): Promise<ThreadWebHarness> {
-  const conversationStore = appContext.stores.conversations;
+  const threadStore = appContext.stores.conversations;
   const queue = createThreadWorkQueueTestAdapter();
   let app: AppContext = appContext;
   await app.state.connect();
@@ -144,10 +142,10 @@ export async function createThreadWebHarness(
     createThreadWork({
       app,
       agentRunner,
-      conversationStore,
+      conversationStore: threadStore,
       /*
-       * TODO(dcramer): Remove this Slack adapter when Conversation work no
-       * longer requires one for web input.
+       * TODO(dcramer): Remove this Slack adapter when Thread work no longer
+       * requires one for web input.
        */
       getSlackAdapter: () => createSlackAdapterFixture(),
       queue,
@@ -174,9 +172,9 @@ export async function createThreadWebHarness(
     conversationWork: (next) => {
       app = next;
       work = createWork();
-      return { conversationStore, queue, run: work.run };
+      return { conversationStore: threadStore, queue, run: work.run };
     },
-    conversationStore,
+    conversationStore: threadStore,
     queue,
     get context() {
       return app;
@@ -184,7 +182,11 @@ export async function createThreadWebHarness(
     get state() {
       return app.state;
     },
-    workOptions: () => ({ conversationStore, queue, run: work.run }),
+    workOptions: () => ({
+      conversationStore: threadStore,
+      queue,
+      run: work.run,
+    }),
     setModelStream(next: AgentRequestStreamFn) {
       modelStream = next;
     },
@@ -196,7 +198,7 @@ export async function createThreadWebHarness(
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state: app.state },
+        { conversationStore: threadStore, queue, state: app.state },
       );
       return {
         conversationId: accepted.threadId,
@@ -212,14 +214,14 @@ export async function createThreadWebHarness(
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state: app.state },
+        { conversationStore: threadStore, queue, state: app.state },
       );
       return { messageId: accepted.messageId };
     },
     drain: async () => {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i += 1) {
         await processThreadQueueMessage(app, queue.takeMessage(), {
-          conversationStore,
+          conversationStore: threadStore,
           queue,
           run: work.run,
         });
@@ -228,9 +230,9 @@ export async function createThreadWebHarness(
         throw new Error("queue still has work after drain");
       }
     },
-    pendingMessages: async (conversationId) => {
+    pendingMessages: async (threadId) => {
       const response = await api().request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
       );
       if (response.status !== 200) {
         throw new Error(
@@ -239,9 +241,9 @@ export async function createThreadWebHarness(
       }
       return threadPendingMessagesReportSchema.parse(await response.json());
     },
-    status: async (conversationId) => {
+    status: async (threadId) => {
       const response = await api().request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
       );
       if (response.status !== 200) {
         throw new Error(
@@ -250,9 +252,9 @@ export async function createThreadWebHarness(
       }
       return threadDetailReportSchema.parse(await response.json()).status;
     },
-    historyTexts: async (conversationId) => {
+    historyTexts: async (threadId) => {
       const history =
-        await appContext.stores.events.loadMessageHistory(conversationId);
+        await appContext.stores.events.loadMessageHistory(threadId);
       return history.events
         .filter((event) => event.data.type === "message")
         .map((event) => {
@@ -266,21 +268,21 @@ export async function createThreadWebHarness(
 
 export async function storeThreadStop(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   stoppedAtMs = Date.now(),
 ): Promise<void> {
   await app.sql
     .db()
     .update(juniorThreads)
     .set({ stoppedAt: new Date(stoppedAtMs) })
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
 }
 
 export async function stoppedThreadMessageTexts(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
-  const history = await app.stores.events.loadMessageHistory(conversationId);
+  const history = await app.stores.events.loadMessageHistory(threadId);
   return projectThreadMessages(history)
     .filter((message) => message.meta?.skippedReason === "stopped conversation")
     .map((message) => message.text);

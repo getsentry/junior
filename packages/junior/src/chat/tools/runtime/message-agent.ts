@@ -13,7 +13,7 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 const MESSAGE_AGENT_TEXT_MAX_LENGTH = 8_000;
 
 const messageAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z.string().min(1).describe("Target conversation ID"),
+  thread_id: z.string().min(1).describe("Target conversation ID"),
   delivery: z
     .enum(["started", "queued", "noted"])
     .describe(
@@ -38,7 +38,7 @@ export const messageAgentToolDefinition = zodToolDefinition({
         .trim()
         .min(1)
         .describe(
-          `"${PARENT_AGENT_TARGET}" for your parent agent, the name or conversation_id of a child agent from startAgent or listAgents, or the conversation_id of another top-level agent, such as one from listAgents or slackThreadRead`,
+          `"${PARENT_AGENT_TARGET}" for your parent agent, the name or thread_id of a child agent from startAgent or listAgents, or the thread_id of another top-level agent, such as one from listAgents or slackThreadRead`,
         ),
       text: z
         .string()
@@ -95,7 +95,7 @@ export function createMessageAgentTool(
         throw error;
       }
       return {
-        conversation_id: result.conversationId,
+        thread_id: result.conversationId,
         delivery: result.delivery,
       };
     },

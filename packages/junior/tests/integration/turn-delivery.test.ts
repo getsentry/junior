@@ -56,21 +56,21 @@ function handledDeliveries(queue: InProcessQueue, turnId: string) {
 
 function readOutbox(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ) {
   return executor
     .db()
     .select()
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, conversationId))
+    .where(eq(juniorTurnOutbox.conversationId, threadId))
     .orderBy(juniorTurnOutbox.eventSeq);
 }
 
 async function allSent(
   engineCtx: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ) {
-  const rows = await readOutbox(engineCtx, conversationId);
+  const rows = await readOutbox(engineCtx, threadId);
   return rows.length > 0 && rows.every((row) => row.state === "sent");
 }
 

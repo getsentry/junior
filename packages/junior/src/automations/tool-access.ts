@@ -54,8 +54,8 @@ export function automationToolContext(
 ): AutomationToolContext {
   const actor = personActor(context);
   /*
-   * TODO(dcramer): Read `context.location` directly after every Conversation
-   * that came from Slack has a stored Location.
+   * TODO(dcramer): Read `context.location` directly after every Thread that
+   * came from Slack has a stored Location.
    */
   const location = getSlackToolContext(context);
   const { source } = context;
@@ -127,7 +127,7 @@ export function requireToolDestination(
 ): AutomationDestination {
   if (!context.destination) {
     throw new ToolInputError(
-      "This Conversation has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.",
+      "This Thread has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.",
     );
   }
   return context.destination;

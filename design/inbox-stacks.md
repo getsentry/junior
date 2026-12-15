@@ -35,7 +35,7 @@ Grouping:
   quiet label that names the child, such as its Thread title, so the reader
   knows which sub-thread asked.
 - An item rolls up only when the viewer can see its root, as
-  `../policies/conversation-access.md` says. Otherwise it groups under the
+  `../policies/thread-access.md` says. Otherwise it groups under the
   Thread that added it. The viewer never sees a title, a name, or a
   root that they cannot see.
 - A Thread with one item shows that item's row, with no tray. A

@@ -83,13 +83,13 @@ describe("conversation list API media", () => {
         "http://localhost/api/threads?include=media",
       );
       expect(response.status).toBe(200);
-      const conversations = new Map(
+      const threads = new Map(
         threadFeedSchema
           .parse(await response.json())
           .threads.map((item) => [item.threadId, item]),
       );
 
-      expect(conversations.get(publicId)?.media).toEqual([
+      expect(threads.get(publicId)?.media).toEqual([
         { contentType: "image/png", filename: "fourth.png", id: stored[3]!.id },
         { contentType: "image/png", filename: "third.png", id: stored[2]!.id },
         {
@@ -98,8 +98,8 @@ describe("conversation list API media", () => {
           id: stored[1]!.id,
         },
       ]);
-      expect(conversations.get(privateId)).toBeDefined();
-      expect(conversations.get(privateId)?.media).toBeUndefined();
+      expect(threads.get(privateId)).toBeDefined();
+      expect(threads.get(privateId)?.media).toBeUndefined();
     } finally {
       await fixture.close();
     }

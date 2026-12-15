@@ -92,13 +92,13 @@ export async function spaceFeed(
 
 export async function startThread(
   app: AppContext,
-  parentConversationId: string,
+  parentThreadId: string,
   id: string,
 ) {
   await app.stores.conversations.createChild({
     childConversationId: id,
     kind: "thread",
-    parentConversationId,
+    parentConversationId: parentThreadId,
   });
   return id;
 }

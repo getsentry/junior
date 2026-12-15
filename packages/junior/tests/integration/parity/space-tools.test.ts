@@ -103,8 +103,8 @@ describe.each(ENGINES)("Space tools on %s", { timeout: 60_000 }, (engine) => {
           content: "A conversation can't move into a private Space.",
           isError: true,
         },
-        ok({ conversation_id: mine, space: { id: alpha, name: "Alpha" } }),
-        ok({ conversation_id: mine, space: null }),
+        ok({ thread_id: mine, space: { id: alpha, name: "Alpha" } }),
+        ok({ thread_id: mine, space: null }),
       ]);
       expect(results[5]).toEqual({
         content: "Join the Space to add work to it.",

@@ -13,6 +13,7 @@ const readyForReviewSchema = z.object({
   action: z.literal("ready_for_review"),
   pull_request: z.object({ number: z.number().int().positive() }),
   repository: z.object({ full_name: z.string().min(1) }),
+  sender: z.object({ login: z.string().min(1) }).optional(),
 });
 
 export async function requestGitHubReviewersWhenReady(args: {
@@ -46,6 +47,7 @@ export async function requestGitHubReviewersWhenReady(args: {
     const requester = named
       ? undefined
       : await args.loadGitHubLogin?.(opener.identityId);
+    const readiedBy = parsed.data.sender?.login.toLowerCase();
     const candidates = named ?? (requester ? [requester] : []);
     if (candidates.length === 0) return;
     const { reviewedBy } = await loadPullRequestMergeState(
@@ -53,9 +55,10 @@ export async function requestGitHubReviewersWhenReady(args: {
       target,
       undefined,
     );
-    const reviewers = candidates.filter(
-      (login) => !reviewedBy.includes(login.toLowerCase()),
-    );
+    const reviewers = candidates.filter((login) => {
+      const lower = login.toLowerCase();
+      return lower !== readiedBy && !reviewedBy.includes(lower);
+    });
     if (reviewers.length === 0) return;
     await requestPullRequestReviewers(args.env, { ...target, reviewers });
   } catch (error) {

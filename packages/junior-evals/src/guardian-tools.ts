@@ -6,6 +6,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { hexPlugin } from "@sentry/junior-hex";
 import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
+import { sentryPlugin } from "@sentry/junior-sentry";
 import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
@@ -169,6 +170,7 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       hexPlugin(),
       linearPlugin({ publicTeams: LINEAR_PUBLIC_TEAMS }),
       notionPlugin(),
+      sentryPlugin(),
       vercelPlugin(),
       vimeoPlugin(),
     ]),

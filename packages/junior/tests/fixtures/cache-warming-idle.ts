@@ -15,7 +15,7 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 export const MINUTE = 60_000;
 export const threadId = "local:test:cache-warming-segments";
 export const workThreadId = "local:test:cache-warming-segments-work";
-export const childConversationId = `${workThreadId}:child`;
+export const childThreadId = `${workThreadId}:child`;
 export const openWorkThreadId = "local:test:cache-warming-segments-open";
 export const timerThreadId = "local:test:cache-warming-segments-timer";
 export const parentThreadId = "local:test:cache-warming-segments-parent";

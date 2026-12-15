@@ -31,7 +31,7 @@ describe("startAgent", () => {
         { toolCallId: "call-1" },
       ),
     ).resolves.toEqual({
-      conversation_id: "agent:one",
+      thread_id: "agent:one",
     });
     expect(spawnAgent).toHaveBeenCalledWith(
       {

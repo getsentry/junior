@@ -22,9 +22,9 @@ const setTimer = (intent: string) =>
     arguments: { after_ms: 3_600_000, intent },
   });
 
-async function creators(fixture: Fixture, conversationId: string) {
+async function creators(fixture: Fixture, threadId: string) {
   const watches = await listWatches(testApp(), {
-    conversationId,
+    conversationId: threadId,
     state: fixture.state,
   });
   return watches.map(({ intent, creator }) => ({ intent, creator }));

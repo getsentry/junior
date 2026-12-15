@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import type { Button, KnownBlock, ModalView } from "@slack/types";
 import * as z from "zod";
 import {
-  getDashboardThreadLink,
   getDashboardInboxItemLink,
   getDashboardInboxItemSnoozeLink,
 } from "@/chat/dashboard-link";
@@ -25,7 +24,6 @@ import { buttonUserInputField } from "@/inbox/user-input-request";
 import { safeLinkUrl } from "@/net/link-url";
 import { inboxItemQuestion } from "@/inbox/request";
 import { subjectKindActionLabel, subjectKindActions } from "@/inbox/subjects";
-import { SLACK_MAX_MARKDOWN_CHARS } from "./limits";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 
 export const SLACK_INBOX_ITEM_VIEW_ID = "junior_review_item";
@@ -35,9 +33,6 @@ const ANSWER_ACTION_ID = `${ACTION_ID_PREFIX}answer`;
 const KIND_ACTION_ID_PREFIX = `${ACTION_ID_PREFIX}action:`;
 const DISMISS_ACTION_ID = `${ACTION_ID_PREFIX}dismiss`;
 const SNOOZE_ACTION_ID = `${ACTION_ID_PREFIX}snooze`;
-const MAX_BODY_CHARS = 3_000;
-const MAX_RELATED_CHARS = 3_000;
-const RELATED_SEPARATOR = " · ";
 const MAX_CONTEXT_CHARS = 3_000;
 
 function plainText(text: string) {
@@ -71,57 +66,20 @@ function markdownLink(label: string, href: string): string {
   return `[${text}](${href.replaceAll("(", "%28").replaceAll(")", "%29")})`;
 }
 
-function relatedText(
-  app: Pick<AppContext, "config">,
-  item: InboxItem,
-): string | undefined {
-  const links = new Map<string, string>();
-  let length = 0;
-  for (const entry of item.request?.related ?? []) {
-    const href = safeLinkUrl(
-      entry.url ??
-        (entry.conversationId
-          ? getDashboardThreadLink(app, entry.conversationId)
-          : undefined),
-    );
-    const key = href ?? entry.label;
-    if (links.has(key)) continue;
-    const link = href
-      ? markdownLink(entry.label, href)
-      : escapeSlackMrkdwnText(entry.label);
-    if (length + link.length > MAX_RELATED_CHARS) continue;
-    length += link.length + RELATED_SEPARATOR.length;
-    links.set(key, link);
-  }
-  return links.size
-    ? `Related: ${[...links.values()].join(RELATED_SEPARATOR)}`
-    : undefined;
-}
-
 function itemText(
   app: Pick<AppContext, "config" | "plugins">,
   item: InboxItem,
   subjectUrl: string | undefined,
 ): string {
   const question = inboxItemQuestion(item.request);
-  const related = relatedText(app, item);
   const fromFields = question !== undefined && !question.question;
-  const render = (bodyChars: number) =>
-    normalizeSlackReplyMarkdown(
-      app,
-      [
-        ...(fromFields ? [] : [titleText(item, subjectUrl)]),
-        ...(fromFields || question?.question === item.body
-          ? []
-          : [truncate(item.body, bodyChars)]),
-        ...(related ? [related] : []),
-        ...(question ? [slackUserInputText(app, question)] : []),
-      ].join("\n\n"),
-    );
-  const bodyChars = Math.min(item.body.length, MAX_BODY_CHARS);
-  const text = render(bodyChars);
-  const overflow = text.length - SLACK_MAX_MARKDOWN_CHARS;
-  return overflow > 0 ? render(bodyChars - overflow) : text;
+  return normalizeSlackReplyMarkdown(
+    app,
+    [
+      ...(fromFields ? [] : [titleText(item, subjectUrl)]),
+      ...(question ? [slackUserInputText(app, question)] : []),
+    ].join("\n\n"),
+  );
 }
 
 function controls(

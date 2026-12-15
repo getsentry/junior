@@ -189,10 +189,10 @@ describe.each(ENGINES)("Quiet Events on %s", { timeout: 60_000 }, (engine) => {
         );
       expect(contexts[0]).toMatch(
         new RegExp(
-          `<conversation-notes>[\\s\\S]*${QUIET_NOTE}[\\s\\S]*</conversation-notes>`,
+          `<thread-notes>[\\s\\S]*${QUIET_NOTE}[\\s\\S]*</thread-notes>`,
         ),
       );
-      expect(contexts[1]).not.toContain("<conversation-notes>");
+      expect(contexts[1]).not.toContain("<thread-notes>");
     });
   });
 });

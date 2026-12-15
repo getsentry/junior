@@ -338,8 +338,7 @@ export function addMockThreadSpaceRoutes(
       ? mockSpaces.get(mockLeadSpaceId(params.data.threadId) ?? "")
       : undefined;
     if (!space) return next();
-    if (!space.viewerMember)
-      return errorResponse("Conversation not found.", 404);
+    if (!space.viewerMember) return errorResponse("Thread not found.", 404);
     space.viewerMember = false;
     if (space.visibility === "private") space.viewerParticipant = false;
     return jsonResponse(threadLeaveResponseSchema, { archivedAt: null });
@@ -351,7 +350,7 @@ export function addMockThreadSpaceRoutes(
       : undefined;
     if (!space) return next();
     if (!space.viewerParticipant && space.visibility === "private")
-      return errorResponse("Conversation not found.", 404);
+      return errorResponse("Thread not found.", 404);
     space.viewerMember = true;
     space.viewerParticipant = true;
     return jsonResponse(threadJoinResponseSchema, { archivedAt: null });
@@ -366,7 +365,7 @@ export function moveMockThreadToSpace(
   | { error: string; status: 403 | 404 | 409 } {
   const conversation = readMockThreadDetail(threadId, 1);
   if (!conversation?.isParticipant)
-    return { error: "Conversation not found.", status: 404 };
+    return { error: "Thread not found.", status: 404 };
   if (
     (conversation.kind !== "thread" && conversation.kind !== "automation") ||
     conversation.parentThreadId ||

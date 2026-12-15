@@ -104,8 +104,8 @@ export function threadTurnIdForMessage(messageId: string): string {
 }
 
 /*
- * TODO(dcramer): Remove this StoredSlackActor conversion after Conversation
- * actor storage accepts web Actors directly.
+ * TODO(dcramer): Remove this StoredSlackActor conversion after Thread actor
+ * storage accepts web Actors directly.
  */
 function storedActorFromWeb(actor: WebActor): StoredSlackActor {
   return {
@@ -170,7 +170,7 @@ export function buildWebInboundMessage(args: {
     delivery: args.delivery ?? "defer",
     /*
      * TODO(dcramer): Remove InboundMessage.destination after workers read the
-     * Conversation Location and no mailbox reader requires Destination.
+     * Thread Location and no mailbox reader requires Destination.
      */
     ...(args.destination ? { destination: args.destination } : undefined),
     inboundMessageId: args.messageId,
@@ -252,16 +252,16 @@ export async function recordWebThreadActivity(
   await store.recordActivity({
     conversationId: args.conversationId,
     /*
-     * TODO(dcramer): Remove the Conversation destination write after all
-     * readers use its stored Location. A stored Destination is not resent:
-     * Continue in Slack may replace it after the read above.
+     * TODO(dcramer): Remove the Thread destination write after all readers use
+     * its stored Location. A stored Destination is not resent: Continue in
+     * Slack may replace it after the read above.
      */
     ...(existing?.destination ? undefined : { destination }),
     nowMs: args.nowMs,
     actor: storedActorFromWeb(args.actor),
     /*
-     * TODO(dcramer): Remove the Conversation source and sessionSource writes
-     * after every Turn stores Source and all resume readers use that Turn fact.
+     * TODO(dcramer): Remove the Thread source and sessionSource writes after
+     * every Turn stores Source and all resume readers use that Turn fact.
      */
     ...(isNewRoot ? { source: "web" as const } : undefined),
     ...(source ? { sessionSource: source } : undefined),

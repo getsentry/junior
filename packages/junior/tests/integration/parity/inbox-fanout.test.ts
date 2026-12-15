@@ -35,8 +35,8 @@ const NO_REPLY: AgentStep = {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-async function answerMessages(fixture: Fixture, conversationId: string) {
-  return (await fixture.events(conversationId)).filter(
+async function answerMessages(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId)).filter(
     (event) =>
       event.type === "message" &&
       String(event.payload["text"]).includes("answered inbox item"),
@@ -63,7 +63,7 @@ describe.each(ENGINES)(
             toolCalls: [
               executeTool("updateInboxItem", () => ({
                 id: itemId,
-                conversation_ids: [otherId],
+                thread_ids: [otherId],
               })),
             ],
           },

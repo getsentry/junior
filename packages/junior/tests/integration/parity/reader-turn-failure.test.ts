@@ -72,13 +72,10 @@ describe.each(ENGINES)(
           error: { status: 400, message: "MODEL-REFUSED" },
         });
         fixture.model.reply("Hello.");
-        const status = async (conversationId: string) =>
+        const status = async (threadId: string) =>
           detailSchema.parse(
             await (
-              await fixture.dashboardRequest(
-                ALICE,
-                `/api/threads/${conversationId}`,
-              )
+              await fixture.dashboardRequest(ALICE, `/api/threads/${threadId}`)
             ).json(),
           ).status;
         const post = async (path: string, body: Record<string, string>) =>
@@ -90,26 +87,23 @@ describe.each(ENGINES)(
               })
             ).json(),
           );
-        let conversationId = "";
+        let threadId = "";
         await fixture.together(async () => {
-          ({ threadId: conversationId } = await post("/api/threads", {
+          ({ threadId } = await post("/api/threads", {
             idempotencyKey: "web-1",
             message: "Hi.",
           }));
-          expect(await status(conversationId)).toBe("working");
+          expect(await status(threadId)).toBe("working");
         });
         await fixture.drain();
-        expect(await status(conversationId)).toBe("failed");
+        expect(await status(threadId)).toBe("failed");
 
-        await post(
-          `/api/threads/${encodeURIComponent(conversationId)}/messages`,
-          {
-            idempotencyKey: "web-2",
-            message: "Again.",
-          },
-        );
+        await post(`/api/threads/${encodeURIComponent(threadId)}/messages`, {
+          idempotencyKey: "web-2",
+          message: "Again.",
+        });
         await fixture.drain();
-        expect(await status(conversationId)).toBe("done");
+        expect(await status(threadId)).toBe("done");
       });
     });
   },

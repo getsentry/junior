@@ -31,8 +31,8 @@ import {
 
 const testApp = useAppContext();
 
-async function pendingTexts(conversationId: string): Promise<string[]> {
-  return (await pendingMessages(testApp(), conversationId)).map(
+async function pendingTexts(threadId: string): Promise<string[]> {
+  return (await pendingMessages(testApp(), threadId)).map(
     (message) => message.input.text,
   );
 }
@@ -191,7 +191,7 @@ describe("inbox item actions API", () => {
       title: "Review acme entry",
       body: "The acme entry changed its license.",
       assignees: ["ana@example.com", "ben@example.com"],
-      conversation_ids: ["slack:CPUB:1.000002"],
+      thread_ids: ["slack:CPUB:1.000002"],
       request: REQUEST,
     });
     const noticeId = await addItem(testApp(), {
@@ -199,7 +199,7 @@ describe("inbox item actions API", () => {
       title: "Weekly report is ready",
       body: "Read it when you have time.",
       assignees: ["ana@example.com"],
-      conversation_ids: ["slack:CPUB:1.000003"],
+      thread_ids: ["slack:CPUB:1.000003"],
     });
 
     await seedDashboardScale(testApp());
@@ -248,7 +248,11 @@ describe("inbox item actions API", () => {
     expect(calList.items).toHaveLength(2);
     expect(calList.items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "notice" }),
+        expect.objectContaining({
+          id: noticeId,
+          canAct: false,
+          canAnswer: true,
+        }),
         expect.objectContaining({ id, canAct: false, canAnswer: true }),
       ]),
     );
@@ -271,14 +275,6 @@ describe("inbox item actions API", () => {
       (await (await inboxItemsApi(testApp(), fixture, outsider).get("")).json())
         .items,
     ).toEqual([]);
-    expect(
-      (
-        await inboxItemsApi(testApp(), fixture, cal).act(noticeId, {
-          action: "dismiss",
-        })
-      ).status,
-    ).toBe(403);
-
     const submitted = await inboxItemsApi(testApp(), fixture, ana).act(id, {
       action: "submit",
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
@@ -313,17 +309,13 @@ describe("inbox item actions API", () => {
       answer: { values: { decision: ["Reject"] } },
     });
     expect(retry.status).toBe(200);
-    for (const conversationId of [
-      "slack:CPUB:1.000001",
-      "slack:CPUB:1.000002",
-    ]) {
-      const texts = await pendingTexts(conversationId);
+    for (const threadId of ["slack:CPUB:1.000001", "slack:CPUB:1.000002"]) {
+      const texts = await pendingTexts(threadId);
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("ana@example.com answered inbox item");
       expect(texts[0]).toContain("Not fair source");
       expect(
-        (await pendingMessages(testApp(), conversationId))[0]?.input
-          .reviewItemChange,
+        (await pendingMessages(testApp(), threadId))[0]?.input.reviewItemChange,
       ).toEqual({ kind: "submitted", reviewItemId: id });
     }
 
@@ -577,14 +569,14 @@ describe("inbox item actions API", () => {
       parentConversationId: "slack:CPRIV:1.000006",
       title: "Rotate the private key",
     });
-    const add = async (conversationId: string, title: string) => {
+    const add = async (threadId: string, title: string) => {
       const created = await insertInboxItem(testApp(), testApp().sql.db(), {
-        subject: { id: `roll-up:${conversationId}`, kind: "question" },
-        owner: { id: conversationId, kind: "conversation" },
+        subject: { id: `roll-up:${threadId}`, kind: "question" },
+        owner: { id: threadId, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: `${title}.`,
-        conversationIds: [conversationId],
+        conversationIds: [threadId],
         kind: "notice",
         nowMs,
         title,

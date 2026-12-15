@@ -54,25 +54,25 @@ const testApp = useAppContext();
 
 async function eventCount(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
   const rows = await executor
     .db()
     .select()
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.conversationId, threadId));
   return rows.length;
 }
 
 async function readThread(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<typeof juniorThreads.$inferSelect> {
   const rows = await executor
     .db()
     .select()
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return rows[0]!;
 }
 
@@ -95,7 +95,7 @@ async function setVisibility(
 
 async function seedTurn(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   await executor
     .db()
@@ -113,7 +113,7 @@ async function seedTurn(
   const turnId = randomUUID();
   await executor.db().insert(juniorTurns).values({
     id: turnId,
-    conversationId,
+    conversationId: threadId,
     state: "queued",
     priority: 0,
   });
@@ -122,7 +122,7 @@ async function seedTurn(
     .insert(juniorTurnInbox)
     .values({
       id: randomUUID(),
-      conversationId,
+      conversationId: threadId,
       actorIdentityId: "identity:turn-actor",
       groupKey: "group:turn-actor",
       source: {
@@ -133,7 +133,7 @@ async function seedTurn(
       },
       destination: null,
       payload: { text: "private input" },
-      idempotencyKey: `slack-event:${conversationId}`,
+      idempotencyKey: `slack-event:${threadId}`,
       turnId,
       delivery: "defer",
       sentAt: new Date(BASE_MS),
@@ -168,17 +168,17 @@ describe("retention purge job", () => {
       lastActivityAtMs: BASE_MS,
     });
     const readItem = (itemId: string) => getInboxItem(fixture.sql.db(), itemId);
-    const addItem = async (conversationId: string, automationId?: string) =>
+    const addItem = async (threadId: string, automationId?: string) =>
       (await insertInboxItem(testApp(), fixture.sql.db(), {
         subject: {
-          id: `rollout:${conversationId}:${automationId ?? "chat"}`,
+          id: `rollout:${threadId}:${automationId ?? "chat"}`,
           kind: "question",
         },
-        owner: { id: conversationId, kind: "conversation" },
+        owner: { id: threadId, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [],
         body: "The rollout waits on an answer.",
-        conversationIds: [conversationId],
+        conversationIds: [threadId],
         kind: "action",
         nowMs: BASE_MS,
         request: {
@@ -234,11 +234,11 @@ describe("retention purge job", () => {
       .db()
       .insert(juniorAutomationRuns)
       .values(
-        ["pub-run", "priv-run"].map((conversationId) => ({
+        ["pub-run", "priv-run"].map((threadId) => ({
           automationId: "auto-rollout",
           completedAtMs: BASE_MS,
-          conversationId,
-          id: `run-${conversationId}`,
+          conversationId: threadId,
+          id: `run-${threadId}`,
           status: "completed" as const,
         })),
       );
@@ -290,7 +290,7 @@ describe("retention purge job", () => {
     expect(second.purged).toBe(2);
     expect(await eventCount(fixture.sql, "pub")).toBe(0);
     expect(await readItem(pubItem)).toMatchObject({
-      closeReason: "Conversation purged",
+      closeReason: "Thread purged",
       status: "dismissed",
     });
     expect((await readItem(automationItem))?.status).toBe("open");
@@ -804,10 +804,10 @@ describe("retention purge job", () => {
       lastActivityAtMs: BASE_MS,
       title: "Secret title",
     });
-    for (const conversationId of ["pub", "priv"]) {
+    for (const threadId of ["pub", "priv"]) {
       await storeThreadMetadataFixture(fixture.sql.db(), {
-        conversationId,
-        summary: `${conversationId} retention summary`,
+        conversationId: threadId,
+        summary: `${threadId} retention summary`,
       });
     }
     const embedding = {
@@ -825,22 +825,18 @@ describe("retention purge job", () => {
         { conversationId: "priv", ...embedding },
       ]);
     const itemIds: Record<string, string> = {};
-    for (const conversationId of ["pub", "priv"]) {
-      itemIds[conversationId] = (await insertInboxItem(
-        testApp(),
-        fixture.sql.db(),
-        {
-          assignedToEveryone: false,
-          assigneeUserIds: [],
-          body: `${conversationId} body`,
-          conversationIds: [conversationId],
-          kind: "notice",
-          nowMs: BASE_MS,
-          owner: { id: conversationId, kind: "conversation" },
-          subject: { id: `${conversationId}-key`, kind: "question" },
-          title: `${conversationId} item`,
-        },
-      ))!.id;
+    for (const threadId of ["pub", "priv"]) {
+      itemIds[threadId] = (await insertInboxItem(testApp(), fixture.sql.db(), {
+        assignedToEveryone: false,
+        assigneeUserIds: [],
+        body: `${threadId} body`,
+        conversationIds: [threadId],
+        kind: "notice",
+        nowMs: BASE_MS,
+        owner: { id: threadId, kind: "conversation" },
+        subject: { id: `${threadId}-key`, kind: "question" },
+        title: `${threadId} item`,
+      }))!.id;
     }
 
     await runRetentionPurge(purgeApp(), { nowMs: BASE_MS + 100 * DAY_MS });

@@ -28,11 +28,11 @@ useDatabase();
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "local:conversation-1";
+const THREAD_ID = "local:conversation-1";
 const LOCAL_SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: CONVERSATION_ID,
+  conversationId: THREAD_ID,
 } as const;
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
@@ -63,7 +63,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: CONVERSATION_ID }));
+      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
     vi.spyOn(testApp().queue, "send").mockResolvedValue({});
   });
 
@@ -74,7 +74,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
 
   function append(payload: Record<string, unknown>) {
     return appendInput(engineCtx, {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       actorIdentityId: "identity:actor",
       payload,
       idempotencyKey: "event-1",
@@ -99,7 +99,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     const merge = (fields: Record<string, unknown>) =>
       mergeUnclaimedInputPayload(
         engineCtx,
-        { conversationId: CONVERSATION_ID, idempotencyKey: "event-1" },
+        { conversationId: THREAD_ID, idempotencyKey: "event-1" },
         fields,
         sql`true`,
       );
@@ -156,7 +156,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
 
       await drop(
         engineCtx,
-        CONVERSATION_ID,
+        THREAD_ID,
         eq(juniorTurnInbox.idempotencyKey, "event-1"),
       );
 

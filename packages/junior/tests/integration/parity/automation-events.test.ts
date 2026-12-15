@@ -187,11 +187,11 @@ describe.each(ENGINES)(
         expect(await fixture.automationRuns(summary!)).toHaveLength(1);
         expect(await fixture.automationRuns(notes!)).toHaveLength(1);
         expect(await fixture.automationRuns(other!)).toEqual([]);
-        const conversations = [
+        const threads = [
           ...(await fixture.automationRunConversations(summary!)),
           ...(await fixture.automationRunConversations(notes!)),
         ];
-        expect(new Set(conversations).size).toBe(2);
+        expect(new Set(threads).size).toBe(2);
       });
     });
 

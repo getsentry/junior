@@ -46,7 +46,7 @@ export async function seedMcpThread(
 
 export async function appendMcpMessages(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   messages: readonly {
     messageId?: string;
     role: "assistant" | "user";
@@ -56,7 +56,7 @@ export async function appendMcpMessages(
 ): Promise<void> {
   const nowMs = Date.now();
   await app.stores.events.append(
-    conversationId,
+    threadId,
     messages.map(({ messageId, role, text, meta }, index) => ({
       data: {
         type: "message" as const,
@@ -72,11 +72,11 @@ export async function appendMcpMessages(
 
 export async function appendMcpReasoning(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   reasoning: string,
 ): Promise<void> {
   const nowMs = Date.now();
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       data: historyItemFromPiMessage(
         {

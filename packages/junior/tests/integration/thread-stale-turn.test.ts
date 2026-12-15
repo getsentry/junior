@@ -112,14 +112,14 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
   it("fails the Turn record when the last attempt fails", async () => {
     const { conversationStore, queue, state } =
       await createThreadFixture(testApp());
-    const conversationId = "slack:C9M";
+    const threadId = "slack:C9M";
     const destination = {
       platform: "slack" as const,
       teamId: "T123",
       channelId: "C9M",
     };
     await conversationStore.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination,
       nowMs: 1,
       source: "slack",
@@ -135,7 +135,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       },
       receivedAtMs: 2,
       subscription: {
-        conversationId,
+        conversationId: threadId,
         id: "resource-subscription-last-attempt",
       },
       text: "Code change checks failed",
@@ -163,12 +163,12 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     );
     const wake = (messages: ThreadWorkerContext["attempt"]["messages"]) => ({
       attempt: {
-        ...emptyThreadTurnAttempt({ conversationId, destination }),
+        ...emptyThreadTurnAttempt({ conversationId: threadId, destination }),
         isFinalAttempt: true,
         messages,
       },
       checkIn: async () => true,
-      conversationId,
+      conversationId: threadId,
       destination,
       shouldYield: () => false,
     });
@@ -181,7 +181,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
 
     expect(agentRuns).toHaveLength(1);
     await expect(
-      getTurnRecord(testApp(), conversationId, turnId),
+      getTurnRecord(testApp(), threadId, turnId),
     ).resolves.toMatchObject({
       state: "failed",
     });
@@ -229,10 +229,9 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       };
     };
 
-    const turnFailures = async (conversationId: string) =>
-      (await testApp().stores.events.loadHistory(conversationId)).flatMap(
-        (event) =>
-          event.data.type === "turn_failed" ? [event.data.turnId] : [],
+    const turnFailures = async (threadId: string) =>
+      (await testApp().stores.events.loadHistory(threadId)).flatMap((event) =>
+        event.data.type === "turn_failed" ? [event.data.turnId] : [],
       );
 
     const invalid = await startTurn("invalid-watch-1");

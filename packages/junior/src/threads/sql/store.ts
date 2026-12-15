@@ -114,13 +114,13 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
   const row = readRow.conversation;
   const visibility = row.visibility ?? undefined;
   if (row.schemaVersion !== 1) {
-    throw new Error("Conversation record schema version is invalid");
+    throw new Error("Thread record schema version is invalid");
   }
   if (row.destination !== null && readRow.destination === null) {
-    throw new Error("Conversation legacy destination is not migrated");
+    throw new Error("Thread legacy destination is not migrated");
   }
   if (row.actor !== null && readRow.actorIdentity === null) {
-    throw new Error("Conversation legacy actor is not migrated");
+    throw new Error("Thread legacy actor is not migrated");
   }
   const destination = destinationFromRow(readRow.destination);
   const actor = actorFromIdentityRow(
@@ -128,14 +128,14 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     readRow.actorUserDisplayName,
   );
   if (readRow.destination !== null && !destination) {
-    throw new Error("Conversation record destination is invalid");
+    throw new Error("Thread record destination is invalid");
   }
   const source =
     row.source === undefined || row.source === null
       ? undefined
       : sourceFromValue(row.source);
   if (row.source !== undefined && row.source !== null && !source) {
-    throw new Error("Conversation record source is invalid");
+    throw new Error("Thread record source is invalid");
   }
   const sessionSource =
     row.sessionSource === undefined || row.sessionSource === null
@@ -146,7 +146,7 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     row.sessionSource !== null &&
     !sessionSource
   ) {
-    throw new Error("Conversation record session source is invalid");
+    throw new Error("Thread record session source is invalid");
   }
   const execution: ThreadExecution = {
     status: executionStatusFromValue(row.executionStatus),
@@ -282,12 +282,12 @@ export class SqlStore implements ThreadStore {
           if (existing) {
             if (existing.parentConversationId !== args.parentConversationId) {
               throw new Error(
-                `Conversation parent changed for ${args.childConversationId}`,
+                `Thread parent changed for ${args.childConversationId}`,
               );
             }
             if (existing.kind !== args.kind) {
               throw new Error(
-                `Conversation kind changed for ${args.childConversationId}`,
+                `Thread kind changed for ${args.childConversationId}`,
               );
             }
             return;
@@ -297,7 +297,7 @@ export class SqlStore implements ThreadStore {
           );
           if (!parentRow) {
             throw new Error(
-              `Conversation parent is missing for ${args.childConversationId}`,
+              `Thread parent is missing for ${args.childConversationId}`,
             );
           }
           const { location } = threadFromRow(parentRow);
@@ -411,7 +411,7 @@ export class SqlStore implements ThreadStore {
     visibility?: ThreadPrivacy;
   }): Promise<void> {
     if (args.metrics && !args.execution.runId) {
-      throw new Error("Conversation Run metrics require a Run id");
+      throw new Error("Thread Run metrics require a Run id");
     }
     await this.withConversationMutation(args.conversationId, async () => {
       const existingRow = await this.readConversationRow(args.conversationId);
@@ -679,13 +679,13 @@ export class SqlStore implements ThreadStore {
       !kindAllowsParent(conversation.kind, !!conversation.parentConversationId)
     ) {
       throw new Error(
-        `Conversation ${conversation.conversationId} kind does not match its parent`,
+        `Thread ${conversation.conversationId} kind does not match its parent`,
       );
     }
     if (!conversation.parentConversationId && !conversation.destination) {
       if (!stored && !(await this.get(conversation))) {
         throw new Error(
-          `Conversation ${conversation.conversationId} requires a destination at create`,
+          `Thread ${conversation.conversationId} requires a destination at create`,
         );
       }
     }
@@ -833,7 +833,7 @@ export class SqlStore implements ThreadStore {
       });
     const row = rows[0];
     if (!row?.rootConversationId) {
-      throw new Error("Conversation parent is missing its persisted root");
+      throw new Error("Thread parent is missing its persisted root");
     }
     if (
       !copiesRootVisibility(conversation) &&
@@ -853,7 +853,7 @@ export class SqlStore implements ThreadStore {
       )
     ) {
       throw new Error(
-        `Conversation parent changed for ${conversation.conversationId}`,
+        `Thread parent changed for ${conversation.conversationId}`,
       );
     }
     if (row.queuedWork) {

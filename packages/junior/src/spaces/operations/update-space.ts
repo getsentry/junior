@@ -103,7 +103,7 @@ export const updateSpaceOperation = defineOperation({
       },
     },
     guardian: () => ({
-      target: { ref: "Space of this Conversation", audience: "internal" },
+      target: { ref: "Space of this Thread", audience: "internal" },
     }),
   },
 });

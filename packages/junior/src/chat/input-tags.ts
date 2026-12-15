@@ -72,7 +72,9 @@ export function readTopLevelAgentMessages(
       return undefined;
     }
     rest = rest.replace(text.slice(block.start, block.end), "");
-    const sender = /\bconversation_id="([^"]*)"/.exec(block.opening)?.[1];
+    const sender = /\b(?:thread|conversation)_id="([^"]*)"/.exec(
+      block.opening,
+    )?.[1];
     bodies.push({
       ...(sender ? { conversationId: unescapeTagText(sender) } : undefined),
       text: unescapeTagText(body.slice(notice.length).trim()),

@@ -52,7 +52,7 @@ export function createLoadAttachmentTool(args: {
       });
       if (!attachment || attachment.storageProvider !== args.storage.provider) {
         throw new ToolInputError(
-          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
+          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Thread that this one can read.",
         );
       }
       if (attachment.bytes > MAX_ATTACHMENT_BYTES) {

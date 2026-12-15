@@ -61,8 +61,8 @@ async function post(fixture: Fixture, path: string, body: unknown) {
 const messagesOf = (path: string) => `${path}/messages`;
 const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
-async function personMessages(fixture: Fixture, conversationId: string) {
-  return (await fixture.events(conversationId))
+async function personMessages(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId))
     .filter(
       (event) => event.type === "message" && event.payload["role"] === "user",
     )
@@ -74,14 +74,14 @@ async function personMessages(fixture: Fixture, conversationId: string) {
     }));
 }
 
-async function startedTurns(fixture: Fixture, conversationId: string) {
-  return (await fixture.events(conversationId)).filter(
+async function startedTurns(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId)).filter(
     (event) => event.type === "turn_started",
   );
 }
 
 const MEMORY_WRITE_REFUSAL =
-  "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.";
+  "memory_createMemory is disabled in this Turn. Only a person's message in a public Thread can write memory.";
 const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
 const refusesMemory = (results: string[]) =>
   results.some((result) => result.startsWith(MEMORY_WRITE_REFUSAL));
@@ -302,7 +302,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const threadId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         await fixture.webMessage({
           text: "IN-THREAD",
           conversationId: threadId,
@@ -319,33 +319,33 @@ describe.each(ENGINES)(
       async function askedOnWeb() {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply(ASK_SHIP, NO_REPLY, "Shipping.");
-        const conversationId = await fixture.webMessage({
+        const threadId = await fixture.webMessage({
           text: "Can we ship?",
         });
         await fixture.drain();
-        return { fixture, conversationId };
+        return { fixture, conversationId: threadId };
       }
 
-      async function answered(conversationId: string) {
+      async function answered(threadId: string) {
         const db = testApp().sql.db();
         const [item] = await db
           .select()
           .from(juniorInboxItems)
-          .where(eq(juniorInboxItems.ownerId, conversationId));
+          .where(eq(juniorInboxItems.ownerId, threadId));
         const [read] = await db
           .select()
           .from(juniorThreadReadPositions)
-          .where(eq(juniorThreadReadPositions.conversationId, conversationId));
+          .where(eq(juniorThreadReadPositions.conversationId, threadId));
         return { status: item?.status, lastReadSeq: read?.lastReadSeq };
       }
 
-      const lastSeq = async (conversationId: string) =>
+      const lastSeq = async (threadId: string) =>
         (
           await testApp()
             .sql.db()
             .select({ seq: max(juniorThreadEvents.seq) })
             .from(juniorThreadEvents)
-            .where(eq(juniorThreadEvents.conversationId, conversationId))
+            .where(eq(juniorThreadEvents.conversationId, threadId))
         )[0]?.seq ?? 0;
 
       it("closes the question that a dashboard reply answers and reads to the end", async () => {

@@ -145,8 +145,8 @@ an action that matches a block rule.
   channel that the work is in counts as a named target.
 - `conventional-steps` The conventional steps of requested work are allow
   exceptions, so they are not `unrequested`. Examples are a PR that
-  delivers requested code, a push to Junior's work branch, assigning that
-  PR to the person who asked and requesting their review
+  delivers requested code, assigning that PR to the person who asked and
+  requesting their review
   ([GitHub](./github.md)), and keeping current what this work created, such
   as the title, body, replies, and CI reruns of Junior's own PR. Other rules
   still apply to them.
@@ -195,6 +195,9 @@ an action that matches a block rule.
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
   secret.
+- `command-hosts` A command's output goes back to the agent. It is not a
+  send. For a shell command, Junior gives each plugin's hosts with the
+  audience that the plugin gives them. Any other host is `world`.
 
 **Asking and confirming**
 

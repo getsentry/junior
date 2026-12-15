@@ -35,13 +35,13 @@ export const juniorThreads = pgTable(
     source: text("source").$type<ThreadSource>(),
     /*
      * TODO(dcramer): Remove source_json after resume reads the saved Turn
-     * Source and all provider context readers use Conversation Location.
+     * Source and all provider context readers use Thread Location.
      */
     sessionSource: jsonb("source_json").$type<SessionSource>(),
     location: jsonb("location_json").$type<Location>(),
     /*
      * TODO(dcramer): Rename destination_id to location_id after all deployed
-     * readers and writers use the singular Conversation Location contract.
+     * readers and writers use the singular Thread Location contract.
      */
     destinationId: text("destination_id").references(
       () => juniorDestinations.id,

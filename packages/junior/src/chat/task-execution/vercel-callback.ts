@@ -47,7 +47,7 @@ export interface VercelThreadWorkCallbackOptions extends ProcessThreadQueueMessa
 function parseThreadQueueMessage(message: unknown): ThreadQueueMessage {
   const parsed = threadQueueMessageSchema.safeParse(message);
   if (!parsed.success) {
-    throw new Error("Conversation queue message is malformed");
+    throw new Error("Thread queue message is malformed");
   }
   return parsed.data;
 }

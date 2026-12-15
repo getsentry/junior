@@ -28,7 +28,7 @@ export function assertThreadTakesDestination(
 ): void {
   if (existing && !threadTakesDestination(existing, destination)) {
     throw new Error(
-      `Conversation destination changed for ${existing.conversationId}`,
+      `Thread destination changed for ${existing.conversationId}`,
     );
   }
 }

@@ -157,7 +157,7 @@ async function quietThreads(
     ),
   ];
   const quiet = await Promise.all(
-    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
+    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Thread with a Quiet Event, usually one.
     threadIds.map((threadId) => receivesQuietEvents(app, threadId)),
   );
   return new Set(threadIds.filter((_, index) => quiet[index]));

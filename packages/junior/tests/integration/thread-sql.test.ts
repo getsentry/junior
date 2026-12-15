@@ -176,11 +176,11 @@ ORDER BY conversation_id
     try {
       await applyCoreMigrations(fixture, 0, ownershipMigrationIndex);
 
-      const conversationId = "internal:legacy-mcp-connection";
-      const conversation = buildJuniorSqlThread({ conversationId });
-      await insertLegacyThread(fixture, conversation);
+      const threadId = "internal:legacy-mcp-connection";
+      const thread = buildJuniorSqlThread({ conversationId: threadId });
+      await insertLegacyThread(fixture, thread);
       await insertLegacyThreadEvent(fixture, {
-        conversationId,
+        conversationId: threadId,
         createdAt: new Date(1_000),
         historyVersion: 0,
         payload: { provider: "github" },
@@ -196,7 +196,7 @@ ORDER BY conversation_id
       const history = await createSqlThreadEventStore(
         fixture.sql,
         testApp().state,
-      ).loadCurrentHistory(conversationId);
+      ).loadCurrentHistory(threadId);
       expect(history.map(({ data }) => data)).toEqual([
         {
           type: "mcp_provider_connected_unowned",
@@ -226,9 +226,9 @@ ORDER BY conversation_id
     try {
       await applyCoreMigrations(fixture, 0, nativeHistoryMigrationIndex);
 
-      const conversationId = "internal:native-history-migration";
-      const conversation = buildJuniorSqlThread({ conversationId });
-      await insertLegacyThread(fixture, conversation);
+      const threadId = "internal:native-history-migration";
+      const thread = buildJuniorSqlThread({ conversationId: threadId });
+      await insertLegacyThread(fixture, thread);
       for (const event of [
         {
           seq: 0,
@@ -301,7 +301,7 @@ ORDER BY conversation_id
         },
       ] as const) {
         await insertLegacyThreadEvent(fixture, {
-          conversationId,
+          conversationId: threadId,
           ...event,
         });
       }
@@ -376,7 +376,7 @@ ORDER BY conversation_id
       ]);
 
       await insertLegacyThreadEvent(fixture, {
-        conversationId,
+        conversationId: threadId,
         createdAt: new Date(1_004),
         historyVersion: 1,
         payload: { message: { role: "system" } },
@@ -411,7 +411,7 @@ ORDER BY conversation_id
         .db()
         .insert(juniorThreadEvents)
         .values({
-          conversationId,
+          conversationId: threadId,
           seq: 4,
           historyVersion: 1,
           schemaVersion: 1,
@@ -731,7 +731,7 @@ VALUES ('host-migration', 9999999999999)
       });
       expect(migrationLock).not.toHaveBeenCalled();
 
-      const conversation = buildJuniorSqlThread({
+      const thread = buildJuniorSqlThread({
         conversationId: "slack:C123:1718123456.000000",
       });
 
@@ -751,16 +751,16 @@ INSERT INTO junior_conversations (
 ) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10)
 `,
         [
-          conversation.conversationId,
-          conversation.source,
-          JSON.stringify(conversation.destination),
-          JSON.stringify(conversation.actor),
-          conversation.channelName,
-          conversation.title,
-          conversation.createdAt.toISOString(),
-          conversation.lastActivityAt.toISOString(),
-          conversation.updatedAt.toISOString(),
-          conversation.executionStatus,
+          thread.conversationId,
+          thread.source,
+          JSON.stringify(thread.destination),
+          JSON.stringify(thread.actor),
+          thread.channelName,
+          thread.title,
+          thread.createdAt.toISOString(),
+          thread.lastActivityAt.toISOString(),
+          thread.updatedAt.toISOString(),
+          thread.executionStatus,
         ],
       );
 
@@ -920,11 +920,11 @@ CREATE TABLE junior_conversations (
         surface: "scheduler",
       });
 
-      const conversation = await store.get({
+      const thread = await store.get({
         conversationId: "agent-dispatch:dispatch_scheduler_run",
       });
-      expect(conversation).not.toHaveProperty("actor");
-      expect(conversation).toMatchObject({
+      expect(thread).not.toHaveProperty("actor");
+      expect(thread).toMatchObject({
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         destination: {
           platform: "slack",

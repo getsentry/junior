@@ -9,7 +9,7 @@ import { deliveryStreamLockKey } from "@/delivery/retry";
 
 export async function holdStreamLock(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   destinationKey: string,
 ): Promise<() => Promise<void>> {
   let release!: () => void;
@@ -21,7 +21,7 @@ export async function holdStreamLock(
     held = resolve;
   });
   const holder = executor.withLock(
-    deliveryStreamLockKey({ conversationId, destinationKey }),
+    deliveryStreamLockKey({ conversationId: threadId, destinationKey }),
     async () => {
       held();
       await released;
@@ -36,14 +36,10 @@ export async function holdStreamLock(
 
 export function holdDeliveryLock(
   engineCtx: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   destination: Destination,
 ): Promise<() => Promise<void>> {
-  return holdStreamLock(
-    engineCtx,
-    conversationId,
-    exactDestinationKey(destination),
-  );
+  return holdStreamLock(engineCtx, threadId, exactDestinationKey(destination));
 }
 
 const lockWaitsSchema = z.object({

@@ -116,9 +116,9 @@ const MAIN_MESSAGES: Record<
   },
 };
 
-function kindOf(conversationId: string, text: string): Kind {
-  if (conversationId.startsWith("agent-dispatch:")) return "automation";
-  if (conversationId.startsWith("local:web:")) return "web";
+function kindOf(threadId: string, text: string): Kind {
+  if (threadId.startsWith("agent-dispatch:")) return "automation";
+  if (threadId.startsWith("local:web:")) return "web";
   if (text.startsWith("<parent-agent-task")) return "parent message";
   if (text.startsWith("<agent-message")) return "agent message";
   if (text.startsWith("<agent-result")) return "child result";

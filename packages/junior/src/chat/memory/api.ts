@@ -326,7 +326,7 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
             db: options.db,
             viewer,
           });
-          if (!body) return json({ error: "Conversation not found." }, 404);
+          if (!body) return json({ error: "Thread not found." }, 404);
           const version = contentVersion(body);
           const headers = contentVersionHeaders(version);
           if (request.headers.get(CONTENT_VERSION_HEADER) === version) {

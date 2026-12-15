@@ -83,7 +83,7 @@ export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
       ...(item.assignedToEveryone ? [EVERYONE_ASSIGNEE] : []),
       ...item.assignees.map((assignee) => assignee.email),
     ],
-    conversation_ids: item.conversationIds,
+    thread_ids: item.conversationIds,
     visibility: item.visibility,
     updated_at: item.updatedAt.toISOString(),
     subject: item.subject,
@@ -113,9 +113,7 @@ function requestResult({
       ? {
           related: related.map(({ conversationId, ...entry }) => ({
             ...entry,
-            ...(conversationId
-              ? { conversation_id: conversationId }
-              : undefined),
+            ...(conversationId ? { thread_id: conversationId } : undefined),
           })),
         }
       : undefined),

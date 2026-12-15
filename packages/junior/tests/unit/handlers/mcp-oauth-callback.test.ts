@@ -70,8 +70,8 @@ async function waitForSignIn(args: {
   actorId?: string;
   sessionId?: string;
 }): Promise<void> {
-  const conversation = coerceThreadState({});
-  conversation.processing.pendingAuth = {
+  const thread = coerceThreadState({});
+  thread.processing.pendingAuth = {
     authSessionId: args.authSessionId,
     kind: "mcp",
     provider: PROVIDER,
@@ -80,7 +80,7 @@ async function waitForSignIn(args: {
     linkSentAtMs: 1,
   };
   await persistThreadRuntimeState(testApp(), args.conversationId, {
-    conversation,
+    conversation: thread,
   });
 }
 
@@ -317,12 +317,15 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("returns local close guidance after successful local MCP authorization", async () => {
-    const conversationId = "local:cli:thread";
+    const threadId = "local:cli:thread";
     const signIn = await approveSignIn({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
     });
-    await waitForSignIn({ conversationId, authSessionId: signIn.state });
+    await waitForSignIn({
+      conversationId: threadId,
+      authSessionId: signIn.state,
+    });
 
     const response = await callback(signIn.query);
 
@@ -338,15 +341,15 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("keeps web success copy when destination is local", async () => {
-    const conversationId = "local:web:alice";
+    const threadId = "local:web:alice";
     const signIn = await approveSignIn({
-      conversationId,
+      conversationId: threadId,
       userId: "dashboard:alice",
-      destination: { platform: "local", conversationId },
-      source: { kind: "web", conversationId, visibility: "private" },
+      destination: { platform: "local", conversationId: threadId },
+      source: { kind: "web", conversationId: threadId, visibility: "private" },
     });
     await waitForSignIn({
-      conversationId,
+      conversationId: threadId,
       authSessionId: signIn.state,
       actorId: "dashboard:alice",
     });

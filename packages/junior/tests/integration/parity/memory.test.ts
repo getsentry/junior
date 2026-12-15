@@ -9,7 +9,7 @@ const THREAD_TS = "1712345.000100";
 const PREFERENCE = "Prefers QA notes that mention database row checks.";
 const STATED = "I prefer QA notes that mention database row checks.";
 const WRITE_DISABLED =
-  "Only a person's message in a public Conversation can write memory.";
+  "Only a person's message in a public Thread can write memory.";
 const EXTRACTION = { disableRecall: true, disableExtraction: false };
 const RECALL = { disableRecall: false, disableExtraction: true };
 const EXTRACTION_SCHEMA = '"contradictedMemories"';

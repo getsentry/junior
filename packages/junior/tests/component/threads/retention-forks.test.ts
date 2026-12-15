@@ -24,13 +24,13 @@ const testApp = useAppContext();
 describe("retention purge of a fork's source", () => {
   let fixture: LocalJuniorSqlFixture;
   const purgeApp = () => ({ ...testApp(), sql: fixture.sql });
-  const eventCount = async (conversationId: string) =>
+  const eventCount = async (threadId: string) =>
     (
       await fixture.sql
         .db()
         .select()
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, conversationId))
+        .where(eq(juniorThreadEvents.conversationId, threadId))
     ).length;
 
   beforeEach(async () => {

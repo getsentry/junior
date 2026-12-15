@@ -34,9 +34,9 @@ describe.each(ENGINES)(
             })
           ).json(),
         );
-        const conversationId = space.rootThreadId;
+        const threadId = space.rootThreadId;
         const turn = async (text: string) => {
-          await fixture.webMessage({ text, conversationId });
+          await fixture.webMessage({ text, conversationId: threadId });
           await fixture.drain();
           return JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages);
         };
@@ -58,7 +58,7 @@ describe.each(ENGINES)(
 
         await send(`/api/spaces/${space.id}`, "PATCH", { instructions: "" });
         expect(await turn("Thanks.")).toContain(
-          "This Conversation no longer has Space instructions.",
+          "This Thread no longer has Space instructions.",
         );
       });
     });

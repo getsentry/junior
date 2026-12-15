@@ -25,7 +25,7 @@ const limitNotices = (events: ThreadEvent[]) =>
 const sawText = (prompt: AgentPrompt, text: string) =>
   messageTexts(prompt).some((each) => each.includes(text));
 
-async function readHolds(conversationId: string) {
+async function readHolds(threadId: string) {
   const [row] = await testApp()
     .sql.db()
     .select({
@@ -33,16 +33,16 @@ async function readHolds(conversationId: string) {
       automatedTurnLimitAt: juniorThreads.automatedTurnLimitAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row;
 }
 
 async function tick(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
-  conversationId: string,
+  threadId: string,
   intent: string,
 ) {
-  await fixture.timerFires({ conversationId, intent });
+  await fixture.timerFires({ conversationId: threadId, intent });
   await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 }

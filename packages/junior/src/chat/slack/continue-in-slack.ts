@@ -18,7 +18,7 @@ import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 import {
   deleteSlackMessage,
   getSlackMessagePermalink,
-  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Conversation that moves to Slack
+  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Thread that moves to Slack
   postSlackMessage,
 } from "@/chat/slack/outbound";
 import {
@@ -35,7 +35,7 @@ import { juniorDestinations } from "@/db/schema";
 
 export const BUSY = "Wait for the current reply to finish, then try again.";
 const SLACK_THREAD_TAKEN = "This Slack thread already has a conversation.";
-const MOVED_ELSEWHERE = new Error("Conversation already has a Location");
+const MOVED_ELSEWHERE = new Error("Thread already has a Location");
 
 export interface ContinueInSlackChannel {
   channelId: SlackChannelId;
@@ -117,7 +117,7 @@ async function postMovedMessage(
     });
     if (!joined.ok) return { refused: joined.error };
   }
-  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Conversation that moves to Slack
+  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Thread that moves to Slack
   const posted = await postSlackMessage(app, {
     channelId: channel.channelId,
     includePermalink: true,

@@ -26,6 +26,7 @@ export interface ReviewRequest {
   messages: Message[];
   sandbox?: {
     placeholders: { env: string; domains: string[] }[];
+    hosts: { domains: string[]; audience: Audience }[];
   };
 }
 

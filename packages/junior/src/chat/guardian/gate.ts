@@ -38,7 +38,7 @@ import {
   type AttemptState,
   type ToolActionRejectionCounts,
 } from "@/chat/guardian/rejection-counts";
-import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
+import { sandboxFacts } from "@/chat/guardian/sandbox-facts";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
@@ -587,13 +587,11 @@ export function createToolActionReview(options: {
         messages: guardianMessages(batch[0]!.proposal),
       };
       if (request.actions.some((action) => action.tool === "bash")) {
-        request.sandbox = {
-          placeholders: credentialPlaceholders(
-            options.context.plugins.registrations.map(
-              (plugin) => plugin.manifest,
-            ),
+        request.sandbox = sandboxFacts(
+          options.context.plugins.registrations.map(
+            (plugin) => plugin.manifest,
           ),
-        };
+        );
       }
       const decisions = await options
         .guardian({ proposals: batch.map((review) => review.proposal) })

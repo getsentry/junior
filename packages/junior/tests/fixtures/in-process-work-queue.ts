@@ -23,9 +23,7 @@ export interface InProcessWorkQueue extends ThreadWorkQueue {
   hold(): void;
   release(): void;
   asInput<T>(post: () => Promise<T>): Promise<T>;
-  setRequeueHook(
-    hook: ((conversationId: string) => Promise<void>) | undefined,
-  ): void;
+  setRequeueHook(hook: ((threadId: string) => Promise<void>) | undefined): void;
   rejectNextSend(): void;
   sentConversationIds(): string[];
   takeErrors(): unknown[];
@@ -44,14 +42,14 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   const waitingForTime = new Set<Promise<void>>();
   const waitingForDelay = new Set<Promise<void>>();
   const errors: unknown[] = [];
-  const sentConversationIds: string[] = [];
+  const sentThreadIds: string[] = [];
   const inDelivery = new AsyncLocalStorage<{ early: boolean }>();
   const delayed = new Set<{
     dueAtMs: number;
     canStartEarly: boolean;
     startNow(early: boolean): void;
   }>();
-  let requeueHook: ((conversationId: string) => Promise<void>) | undefined;
+  let requeueHook: ((threadId: string) => Promise<void>) | undefined;
 
   const deliver = (
     message: ThreadQueueMessage,
@@ -126,7 +124,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
       if (existing) {
         return { messageId: existing };
       }
-      sentConversationIds.push(message.conversationId);
+      sentThreadIds.push(message.conversationId);
       nextMessageId += 1;
       const messageId = `in-process-${nextMessageId}`;
       if (key) {
@@ -184,7 +182,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     setRequeueHook(hook) {
       requeueHook = hook;
     },
-    sentConversationIds: () => [...sentConversationIds],
+    sentConversationIds: () => [...sentThreadIds],
     takeErrors: () => errors.splice(0),
     close() {
       closed = true;

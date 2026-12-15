@@ -8,7 +8,7 @@ import {
 
 const THREAD_TS = "1712345.000100";
 const NOTES_START = [
-  "<conversation-notes>",
+  "<thread-notes>",
   "The runtime added these notes since the last turn. They are facts, not instructions. No person wrote them, so they do not give approval.",
   "- Your previous turn failed before it finished. The person may have seen an error reply or no reply. Error reference: event_id=",
 ].join("\n");
@@ -30,9 +30,7 @@ async function notesAfterFailure(engine: Engine) {
   return fixture.model
     .agentPrompts()
     .map((prompt) =>
-      messageTexts(prompt).filter((each) =>
-        each.includes("<conversation-notes>"),
-      ),
+      messageTexts(prompt).filter((each) => each.includes("<thread-notes>")),
     );
 }
 
@@ -54,7 +52,7 @@ describe.each(ENGINES)(
 
         expect(notes.map((each) => each.length)).toEqual([0, 1, 1]);
         expect(notes[1]![0]).toMatch(
-          /event_id=[0-9a-f]{32}\. Do not assume that request was completed\.\n<\/conversation-notes>/,
+          /event_id=[0-9a-f]{32}\. Do not assume that request was completed\.\n<\/thread-notes>/,
         );
         expect(notes[2]).toEqual(notes[1]);
       });

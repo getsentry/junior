@@ -74,7 +74,7 @@ async function rootWithWorker(
     async () => {
       const childId = JSON.parse(
         rootResults(fixture.model.agentPrompts(), 1)[0]!,
-      ).conversation_id;
+      ).thread_id;
       await whileHeld({ childId, fixture });
       started.release();
       held.release();
@@ -124,8 +124,7 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(JSON.parse(rootResults(prompts, 2)[0]!)).toEqual({
-          conversation_id: JSON.parse(rootResults(prompts, 1)[0]!)
-            .conversation_id,
+          thread_id: JSON.parse(rootResults(prompts, 1)[0]!).thread_id,
           stopped: true,
         });
         expect(requestsWith(prompts, "TASK-PENDING")).toBe(0);
@@ -172,7 +171,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
         await fixture.timerFires({ conversationId: childId, intent: "CHECK" });
         await fixture.drain();
         await fixture.together(async () => {
@@ -255,7 +254,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
 
         fixture.flipEngine();
         await fixture.webRequest(
@@ -292,7 +291,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
         await fixture.dashboardRequest(
           SLACK_PERSON_EMAIL,
           `/api/threads/${encodeURIComponent(childId)}/stop`,
@@ -334,7 +333,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
         await fixture.webRequest(
           `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },

@@ -75,7 +75,7 @@ export function threadKindFromRow(row: {
 }): ThreadKind {
   const kind = row.kind ?? (row.parentConversationId ? "task" : "thread");
   if (!THREAD_KINDS.has(kind)) {
-    throw new Error("Conversation record kind is invalid");
+    throw new Error("Thread record kind is invalid");
   }
   return kind;
 }

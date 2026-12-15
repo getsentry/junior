@@ -6,7 +6,7 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 export const watchTimerToolDefinition = zodToolDefinition({
   guardian: () => ({
-    target: { ref: "timer in this Conversation", audience: "internal" },
+    target: { ref: "timer in this Thread", audience: "internal" },
   }),
   annotations: {
     destructiveHint: false,

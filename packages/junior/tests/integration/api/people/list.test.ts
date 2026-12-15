@@ -263,10 +263,10 @@ describe("people list API", () => {
         slackUserId: "UBEN",
         teamId: "T1",
       } as const;
-      const conversationId = "slack:C1:shared";
+      const threadId = "slack:C1:shared";
       await store.recordActivity({
         actor: ana,
-        conversationId,
+        conversationId: threadId,
         destination: { channelId: "C1", platform: "slack", teamId: "T1" },
         nowMs: Date.parse("2026-06-14T10:00:00.000Z"),
         source: "slack",
@@ -277,7 +277,7 @@ describe("people list API", () => {
       ] as const) {
         await store.recordExecution({
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
-          conversationId,
+          conversationId: threadId,
           createdAtMs: atMs,
           execution: { runId: turnId, status: "idle", updatedAtMs: atMs },
           lastActivityAtMs: atMs,
@@ -320,7 +320,7 @@ describe("people list API", () => {
       );
       expect(profile.recentThreads.map((item) => item.threadId)).toEqual([
         "slack:C1:ana-own",
-        conversationId,
+        threadId,
       ]);
       const day = (date: string) =>
         profile.activityDays.find((entry) => entry.date === date);
@@ -337,7 +337,7 @@ describe("people list API", () => {
           totals: totals.failed,
         };
       };
-      await recordTurnFailure(testApp(), conversationId, "shared-failed");
+      await recordTurnFailure(testApp(), threadId, "shared-failed");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 2,
         locations: [2],
@@ -348,7 +348,7 @@ describe("people list API", () => {
         locations: [1],
         totals: 1,
       });
-      await recordTurnStart(testApp(), conversationId, "shared-retry");
+      await recordTurnStart(testApp(), threadId, "shared-retry");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 1,
         locations: [1],

@@ -37,25 +37,25 @@ function url(length: number): string {
   return base + text(length - base.length);
 }
 
-async function makeHeavy(fixture: StatusFixture, conversationId: string) {
+async function makeHeavy(fixture: StatusFixture, threadId: string) {
   await testApp()
     .sql.db()
     .update(juniorThreads)
     .set({ title: text(200, "t") })
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   for (let index = 0; index < 3; index += 1) {
     await fixture.conversationStore.createChild({
-      childConversationId: `agent:${conversationId}:thread-${index}`,
+      childConversationId: `agent:${threadId}:thread-${index}`,
       kind: "thread",
-      parentConversationId: conversationId,
+      parentConversationId: threadId,
       title: text(200, "h"),
     });
   }
-  await testApp().stores.events.append(conversationId, [
+  await testApp().stores.events.append(threadId, [
     {
       data: {
         type: "message",
-        messageId: `${conversationId}:long`,
+        messageId: `${threadId}:long`,
         role: "assistant",
         text: text(LATEST_MESSAGE_CHARS, "m"),
       },
@@ -63,13 +63,13 @@ async function makeHeavy(fixture: StatusFixture, conversationId: string) {
     },
   ]);
   await storeThreadMetadataFixture(testApp().sql.db(), {
-    conversationId,
+    conversationId: threadId,
     summary: text(600, "s"),
-    throughSeq: await lastSeq(testApp(), conversationId),
+    throughSeq: await lastSeq(testApp(), threadId),
   });
-  await addItem(testApp(), conversationId, ACTION_ITEM);
+  await addItem(testApp(), threadId, ACTION_ITEM);
   const annotations = createPluginAnnotations({
-    conversationId,
+    conversationId: threadId,
     db: testApp().sql.db(),
     plugin: "github",
   });
@@ -93,12 +93,12 @@ describe("conversation list API response budget", () => {
     await seedDashboardScale(testApp());
     const waitingIds: string[] = [];
     for (let index = 0; index < 3; index += 1) {
-      const conversationId = await recordSlackRoot(
+      const threadId = await recordSlackRoot(
         fixture.conversationStore,
         `1700000000.1000${index}`,
       );
-      await makeHeavy(fixture, conversationId);
-      waitingIds.push(conversationId);
+      await makeHeavy(fixture, threadId);
+      waitingIds.push(threadId);
     }
     const db = testApp().sql.db();
     await setThreadStatus(db, [waitingIds[0]!], {
@@ -122,13 +122,13 @@ describe("conversation list API response budget", () => {
     }
     const pinnedIds: string[] = [];
     for (let index = 0; index < 5; index += 1) {
-      const conversationId = await recordSlackRoot(
+      const threadId = await recordSlackRoot(
         fixture.conversationStore,
         `1700000000.3000${index}`,
       );
-      await makeHeavy(fixture, conversationId);
+      await makeHeavy(fixture, threadId);
       const pin = await fixture.request(
-        `/api/threads/${encodeURIComponent(conversationId)}/pin`,
+        `/api/threads/${encodeURIComponent(threadId)}/pin`,
         {
           body: JSON.stringify({ pinned: true }),
           headers: { "content-type": "application/json" },
@@ -136,7 +136,7 @@ describe("conversation list API response budget", () => {
         },
       );
       expect(pin.status).toBe(200);
-      pinnedIds.push(conversationId);
+      pinnedIds.push(threadId);
     }
 
     const response = await expectResponseBudget(
@@ -168,11 +168,11 @@ describe("conversation list API response budget", () => {
     const fixture = await createStatusFixture(testApp());
     const waitingIds: string[] = [];
     for (let index = 0; index <= THREAD_FEED_WAITING_LIMIT; index += 1) {
-      const conversationId = await recordSlackRoot(
+      const threadId = await recordSlackRoot(
         fixture.conversationStore,
         `1700000000.1${String(index).padStart(4, "0")}`,
       );
-      waitingIds.push(conversationId);
+      waitingIds.push(threadId);
     }
     const threadRootId = waitingIds.at(-1)!;
     const waitingThreadId = `agent:${threadRootId}:thread`;

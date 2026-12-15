@@ -25,12 +25,12 @@ async function authenticatedApi(email: string) {
 }
 
 async function seedThread(
-  conversationId: string,
+  threadId: string,
   visibility?: "public",
 ): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    destination: { platform: "local" as const, conversationId },
-    conversationId,
+    destination: { platform: "local" as const, conversationId: threadId },
+    conversationId: threadId,
     nowMs: 1_000,
     source: "internal",
     title: "Login fix",
@@ -43,7 +43,7 @@ async function seedThread(
     ["assistant", "I pushed a Safari fix to PR #12. It waits on review."],
   ] as const;
   await testApp().stores.events.append(
-    conversationId,
+    threadId,
     messages.map(([role, text], index) => ({
       createdAtMs: 2_000 + index,
       data: { messageId: `message-${index}`, role, text, type: "message" },
@@ -51,13 +51,9 @@ async function seedThread(
   );
 }
 
-function postCatchUp(
-  app: Hono<JuniorApiEnv>,
-  conversationId: string,
-  body: unknown,
-) {
+function postCatchUp(app: Hono<JuniorApiEnv>, threadId: string, body: unknown) {
   return app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/catch-up`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/catch-up`,
     {
       body: JSON.stringify(body),
       headers: { "content-type": "application/json" },
@@ -68,8 +64,8 @@ function postCatchUp(
 
 describe("conversation catch-up API", () => {
   it("summarizes rows after the read position", async () => {
-    const conversationId = "local:test:catch-up";
-    await seedThread(conversationId, "public");
+    const threadId = "local:test:catch-up";
+    await seedThread(threadId, "public");
     const requests: TitleModelRequest[] = [];
     mockTitleModel(
       "CI failed on Safari, and Junior pushed a fix to PR #12.\nNeeds you: review the Safari fix on PR #12.",
@@ -77,7 +73,7 @@ describe("conversation catch-up API", () => {
     );
     const app = await authenticatedApi("reader@example.com");
 
-    const response = await postCatchUp(app, conversationId, {
+    const response = await postCatchUp(app, threadId, {
       afterSeq: 1,
       throughSeq: 3,
     });
@@ -96,7 +92,7 @@ describe("conversation catch-up API", () => {
     const detail = threadDetailReportSchema.parse(
       await (
         await app.request(
-          `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+          `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
         )
       ).json(),
     );

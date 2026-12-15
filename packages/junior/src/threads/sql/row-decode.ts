@@ -18,7 +18,7 @@ export function msFromDate(
 export function requiredMsFromDate(value: Date | string): number {
   const ms = msFromDate(value);
   if (typeof ms !== "number" || Number.isNaN(ms)) {
-    throw new Error("Conversation record timestamp is invalid");
+    throw new Error("Thread record timestamp is invalid");
   }
   return ms;
 }
@@ -51,7 +51,7 @@ export function executionStatusFromValue(
   ) {
     return value;
   }
-  throw new Error("Conversation record execution status is invalid");
+  throw new Error("Thread record execution status is invalid");
 }
 
 export function destinationFromRow(

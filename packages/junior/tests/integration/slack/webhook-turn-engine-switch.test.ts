@@ -61,24 +61,24 @@ async function slackIdentityId(userId: string): Promise<string> {
   return id;
 }
 
-async function coreRows(conversationId: string) {
+async function coreRows(threadId: string) {
   const [turns, inputs] = await Promise.all([
     app()
       .sql.db()
       .select({ id: juniorTurns.id, state: juniorTurns.state })
       .from(juniorTurns)
-      .where(eq(juniorTurns.conversationId, conversationId)),
+      .where(eq(juniorTurns.conversationId, threadId)),
     app()
       .sql.db()
       .select()
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, conversationId)),
+      .where(eq(juniorTurnInbox.conversationId, threadId)),
   ]);
   return { turns, inputs };
 }
 
 describe("Slack webhook Turn engine switch", () => {
-  const conversationId = "slack:C123:1712345.0001";
+  const threadId = "slack:C123:1712345.0001";
   const mention = slackEnvelope({
     text: `<@${SLACK_BOT_USER_ID}> deploy status`,
   });
@@ -123,7 +123,7 @@ describe("Slack webhook Turn engine switch", () => {
   const place = () =>
     placeInputs(
       createEngineContext(app()),
-      conversationId,
+      threadId,
       createTurnPlacementRules(app()),
     );
 
@@ -131,9 +131,9 @@ describe("Slack webhook Turn engine switch", () => {
     const { queue, state } = await sendSlack(mention);
 
     expect(queue.queuedMessages()).toEqual([
-      expect.objectContaining({ conversationId }),
+      expect.objectContaining({ conversationId: threadId }),
     ]);
-    const work = await getThreadWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId: threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -141,7 +141,7 @@ describe("Slack webhook Turn engine switch", () => {
         }),
       }),
     ]);
-    await expect(coreRows(conversationId)).resolves.toEqual({
+    await expect(coreRows(threadId)).resolves.toEqual({
       turns: [],
       inputs: [],
     });
@@ -157,20 +157,20 @@ describe("Slack webhook Turn engine switch", () => {
 
     expect(queue.queuedMessages()).toEqual([]);
     await expect(
-      getThreadWorkState({ conversationId, state }),
+      getThreadWorkState({ conversationId: threadId, state }),
     ).resolves.toBeUndefined();
-    await expect(coreRows(conversationId)).resolves.toMatchObject({
+    await expect(coreRows(threadId)).resolves.toMatchObject({
       turns: [],
       inputs: [{ turnId: null, delivery: "interrupt" }],
     });
     await place();
-    const { turns, inputs } = await coreRows(conversationId);
+    const { turns, inputs } = await coreRows(threadId);
     expect(turns).toEqual([{ id: expect.any(String), state: "queued" }]);
     expect(inputs).toEqual([
       expect.objectContaining({
         turnId: turns[0]!.id,
         actorIdentityId: await slackIdentityId("U123"),
-        idempotencyKey: `slack:T123:${conversationId}:1712345.0001`,
+        idempotencyKey: `slack:T123:${threadId}:1712345.0001`,
         payload: {
           text: "deploy status",
           compat__slackText: "<@U0BOT> deploy status",
@@ -269,7 +269,7 @@ describe("Slack webhook Turn engine switch", () => {
     });
 
     expect(response.status).toBe(503);
-    await expect(coreRows(conversationId)).resolves.toMatchObject({
+    await expect(coreRows(threadId)).resolves.toMatchObject({
       inputs: [{ turnId: null }],
     });
     expect(slackApiOutbox.reactionAdds()).toHaveLength(1);
@@ -281,7 +281,7 @@ describe("Slack webhook Turn engine switch", () => {
 
     const { state } = await sendSlack(allowedBotMention);
 
-    const work = await getThreadWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId: threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -317,7 +317,7 @@ describe("Slack webhook Turn engine switch", () => {
         .from(juniorThreadEvents)
         .where(
           and(
-            eq(juniorThreadEvents.conversationId, conversationId),
+            eq(juniorThreadEvents.conversationId, threadId),
             eq(juniorThreadEvents.type, "message"),
           ),
         ),
@@ -325,7 +325,7 @@ describe("Slack webhook Turn engine switch", () => {
     await expect(
       readRootThread(app(), {
         actor: createSlackActor("T123", "UBOT", null),
-        conversationId,
+        conversationId: threadId,
       }),
     ).resolves.toMatchObject({
       messages: [{ author: "agent", text: expect.any(String) }],
@@ -338,7 +338,7 @@ describe("Slack webhook Turn engine switch", () => {
 
     await sendSlack(allowedBotMention);
 
-    await expect(coreRows(conversationId)).resolves.toMatchObject({
+    await expect(coreRows(threadId)).resolves.toMatchObject({
       inputs: [
         {
           actorIdentityId: await slackIdentityId("UBOT"),
@@ -354,7 +354,7 @@ describe("Slack webhook Turn engine switch", () => {
     useCoreEngine();
     const { queue } = await sendSlack(mention);
     await place();
-    const [turn] = (await coreRows(conversationId)).turns;
+    const [turn] = (await coreRows(threadId)).turns;
     await claimTurn(createEngineContext(app()), turn!.id);
 
     await sendSlack(
@@ -366,7 +366,7 @@ describe("Slack webhook Turn engine switch", () => {
       queue,
     );
 
-    await expect(coreRows(conversationId)).resolves.toMatchObject({
+    await expect(coreRows(threadId)).resolves.toMatchObject({
       turns: [{ id: turn!.id, state: "cancelled" }],
     });
     expect(queue.queuedMessages()).toEqual([]);
@@ -379,12 +379,12 @@ describe("Slack webhook Turn engine switch", () => {
     const {
       turns: [turn],
       inputs,
-    } = await coreRows(conversationId);
-    await expect(state.isSubscribed(conversationId)).resolves.toBe(false);
+    } = await coreRows(threadId);
+    await expect(state.isSubscribed(threadId)).resolves.toBe(false);
     await claimTurn(createEngineContext(app()), turn!.id);
     await joinSlackThreads(state, inputs);
 
-    await expect(state.isSubscribed(conversationId)).resolves.toBe(true);
+    await expect(state.isSubscribed(threadId)).resolves.toBe(true);
     await sendSlack(
       slackEnvelope({
         eventType: "message",
@@ -395,7 +395,7 @@ describe("Slack webhook Turn engine switch", () => {
       queue,
     );
 
-    await expect(coreRows(conversationId)).resolves.toMatchObject({
+    await expect(coreRows(threadId)).resolves.toMatchObject({
       turns: [{ id: turn!.id, state: "cancelled" }],
     });
   });
@@ -410,17 +410,17 @@ describe("Slack webhook Turn engine switch", () => {
       });
     const inputTurns = async () =>
       Object.fromEntries(
-        (await coreRows(conversationId)).inputs.map((input) => [
+        (await coreRows(threadId)).inputs.map((input) => [
           input.idempotencyKey.split(":").at(-1),
           input.turnId,
         ]),
       );
     const stateOf = async (turnId: string | undefined) =>
-      (await coreRows(conversationId)).turns.find((turn) => turn.id === turnId)
+      (await coreRows(threadId)).turns.find((turn) => turn.id === turnId)
         ?.state;
     const { queue } = await sendSlack(mention);
     await place();
-    const [first] = (await coreRows(conversationId)).turns;
+    const [first] = (await coreRows(threadId)).turns;
     await claimTurn(createEngineContext(app()), first!.id);
     await sendSlack(threadMessage("and the canary", "1712345.0030"), queue);
 
@@ -431,27 +431,27 @@ describe("Slack webhook Turn engine switch", () => {
     await expect(stateOf(first!.id)).resolves.toBe("cancelled");
     expect(turns["1712345.0030"]).toBeNull();
     await expect(
-      getThreadStoppedAtMs(app(), conversationId),
+      getThreadStoppedAtMs(app(), threadId),
     ).resolves.toBeUndefined();
 
     await sendSlack(threadMessage("stop", "1712345.0040"), queue);
-    const canary = (await coreRows(conversationId)).inputs.find((input) =>
+    const canary = (await coreRows(threadId)).inputs.find((input) =>
       input.idempotencyKey.endsWith("1712345.0030"),
     );
     expect(canary).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     await sendSlack(threadMessage("check the deploy", "1712345.0035"), queue);
     await place();
     expect(
-      (await coreRows(conversationId)).inputs.find((input) =>
+      (await coreRows(threadId)).inputs.find((input) =>
         input.idempotencyKey.endsWith("1712345.0035"),
       ),
     ).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     expect(
-      (await coreRows(conversationId)).turns.filter(
+      (await coreRows(threadId)).turns.filter(
         (turn) => turn.state === "queued",
       ),
     ).toEqual([]);
-    await expect(getThreadStoppedAtMs(app(), conversationId)).resolves.toBe(
+    await expect(getThreadStoppedAtMs(app(), threadId)).resolves.toBe(
       1_712_345_004,
     );
 
@@ -463,7 +463,7 @@ describe("Slack webhook Turn engine switch", () => {
     turns = await inputTurns();
     await expect(stateOf(turns["1712345.0050"])).resolves.toBe("queued");
     await expect(
-      getThreadStoppedAtMs(app(), conversationId),
+      getThreadStoppedAtMs(app(), threadId),
     ).resolves.toBeUndefined();
   });
 
@@ -473,10 +473,10 @@ describe("Slack webhook Turn engine switch", () => {
     await place();
     const stopping = deferred();
     const locked = deferred();
-    const stop = withThreadEventLock(app().sql, conversationId, async () => {
+    const stop = withThreadEventLock(app().sql, threadId, async () => {
       locked.resolve();
       await stopping.promise;
-      await stopThreadTree(app(), [conversationId], {
+      await stopThreadTree(app(), [threadId], {
         sentAtOrBeforeMs: 1_712_345_002,
         stoppedAtMs: 1_712_345_002,
       });
@@ -494,12 +494,12 @@ describe("Slack webhook Turn engine switch", () => {
     await stop;
     await place();
 
-    const { turns, inputs } = await coreRows(conversationId);
+    const { turns, inputs } = await coreRows(threadId);
     expect(
       inputs.find((input) => input.idempotencyKey.endsWith("1712345.0015")),
     ).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     expect(turns.map((turn) => turn.state)).toEqual(["cancelled"]);
-    await expect(getThreadStoppedAtMs(app(), conversationId)).resolves.toBe(
+    await expect(getThreadStoppedAtMs(app(), threadId)).resolves.toBe(
       1_712_345_002,
     );
   });
@@ -510,7 +510,7 @@ describe("Slack webhook Turn engine switch", () => {
     await place();
     const locked = deferred();
     const release = deferred();
-    const holder = withThreadEventLock(app().sql, conversationId, async () => {
+    const holder = withThreadEventLock(app().sql, threadId, async () => {
       locked.resolve();
       await release.promise;
     });
@@ -524,24 +524,21 @@ describe("Slack webhook Turn engine switch", () => {
       queue,
     );
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const stopping = stopThreadTree(app(), [conversationId], {
+    const stopping = stopThreadTree(app(), [threadId], {
       stoppedAtMs: 1_712_345_002,
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const stoppedWhileLocked = await getThreadStoppedAtMs(
-      app(),
-      conversationId,
-    );
+    const stoppedWhileLocked = await getThreadStoppedAtMs(app(), threadId);
     release.resolve();
     await Promise.all([holder, sending, stopping]);
 
-    const { inputs } = await coreRows(conversationId);
+    const { inputs } = await coreRows(threadId);
     const later = inputs.find((input) =>
       input.idempotencyKey.endsWith("1712345.0030"),
     );
     expect(stoppedWhileLocked).toBeUndefined();
     expect(later).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
-    await expect(getThreadStoppedAtMs(app(), conversationId)).resolves.toBe(
+    await expect(getThreadStoppedAtMs(app(), threadId)).resolves.toBe(
       1_712_345_002,
     );
   });

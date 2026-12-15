@@ -220,7 +220,7 @@ function createThreadStopSignal(
 
   const requestStop = (): void => {
     if (!controller.signal.aborted) {
-      controller.abort(new Error("Conversation work stopped"));
+      controller.abort(new Error("Thread work stopped"));
     }
   };
   if (args.initiallyStopped) requestStop();
@@ -305,7 +305,7 @@ async function processThreadWorkInContext(
     if (isInvalidThreadRecordError(error)) {
       throw new ThreadQueueMessageRejectedError(
         "invalid_record",
-        `Conversation record failed validation for ${threadId}`,
+        `Thread record failed validation for ${threadId}`,
         { conversationId: threadId },
       );
     }
@@ -500,7 +500,7 @@ async function processThreadWorkInContext(
       const attemptMessages = selectAttemptMessages(leasedWork);
       const runId = leasedWork.execution.runId;
       if (!runId) {
-        throw new Error(`Conversation run is missing for ${threadId}`);
+        throw new Error(`Thread run is missing for ${threadId}`);
       }
       attemptStartInterruptIds = new Set(
         leasedWork.messages
@@ -580,7 +580,7 @@ async function processThreadWorkInContext(
         if (!acknowledged) {
           markLeaseLost();
           throw new Error(
-            `Conversation work lease lost before inbox ack for ${threadId}`,
+            `Thread work lease lost before inbox ack for ${threadId}`,
           );
         }
       };
@@ -718,7 +718,7 @@ async function processThreadWorkInContext(
           if (failure.retryCount >= THREAD_WORK_MAX_RETRIES) {
             logRetryExhausted({
               error: new Error(
-                "Conversation work stopped after repeated failed attempts",
+                "Thread work stopped after repeated failed attempts",
               ),
               retryCount: failure.retryCount,
               work: leasedWork,

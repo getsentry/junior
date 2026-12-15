@@ -1093,7 +1093,7 @@ describe("Slack conversation work execution", () => {
     const slackAdapter = createSlackAdapterFixture();
     const dmChannelId = "D123";
     const threadTs = "1712345.1001";
-    const conversationId = `slack:${dmChannelId}:${threadTs}`;
+    const threadId = `slack:${dmChannelId}:${threadTs}`;
     const ingressServices = {
       app: testApp(),
       getSlackAdapter: () => slackAdapter,
@@ -1121,7 +1121,7 @@ describe("Slack conversation work execution", () => {
         await hooks.ack?.();
         const followUp = createTestMessage({
           id: "1712345.1002",
-          slackThreadId: conversationId,
+          slackThreadId: threadId,
           text: "steer this assistant thread",
           attachments: [],
           dateSent: new Date(1_000),
@@ -1144,7 +1144,7 @@ describe("Slack conversation work execution", () => {
         const slackThread = new SlackThreadImpl({
           adapter: slackAdapter,
           stateAdapter: state,
-          id: conversationId,
+          id: threadId,
           channelId: dmChannelId,
           currentMessage: followUp,
           initialMessage: followUp,
@@ -1153,7 +1153,7 @@ describe("Slack conversation work execution", () => {
         });
         await appendInboundMessage(testApp(), {
           message: buildSlackInboundMessage(testApp(), {
-            conversationId,
+            conversationId: threadId,
             installation: { teamId: "T123" },
             message: followUp,
             receivedAtMs: 1_100,
@@ -1185,7 +1185,7 @@ describe("Slack conversation work execution", () => {
     ).resolves.toEqual({ status: "pending_requeued" });
 
     expect(observed).toEqual([]);
-    const work = await getThreadWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId: threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         delivery: "defer",
@@ -2077,8 +2077,8 @@ describe("Slack conversation work execution", () => {
     expect(work?.needsRun).toBe(true);
     expect(work?.messages).toEqual([]);
     const persistedState = await getPersistedThreadState(testApp(), THREAD_ID);
-    const conversation = coerceThreadState(persistedState);
-    expect(conversation.processing.activeTurnId).toBe(yieldedSessionId);
+    const thread = coerceThreadState(persistedState);
+    expect(thread.processing.activeTurnId).toBe(yieldedSessionId);
     const sessionRecord = await getTurnRecord(
       testApp(),
       THREAD_ID,

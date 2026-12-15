@@ -73,7 +73,7 @@ async function thread(app: AppContext, id: string): Promise<string> {
 
 async function saveLegacyAnnotation(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   row: {
     key: string;
     kind: "object" | "resource_link";
@@ -87,7 +87,7 @@ async function saveLegacyAnnotation(
     .insert(juniorThreadAnnotations)
     .values({
       annotation: { key: row.key, kind: row.kind, objectType: row.objectType },
-      conversationId,
+      conversationId: threadId,
       createdAt: new Date(1_000),
       key: row.key,
       kind: row.kind,
@@ -101,7 +101,7 @@ async function saveLegacyAnnotation(
     });
 }
 
-async function annotationsOf(app: AppContext, conversationId: string) {
+async function annotationsOf(app: AppContext, threadId: string) {
   return await app.sql
     .db()
     .select({
@@ -112,7 +112,7 @@ async function annotationsOf(app: AppContext, conversationId: string) {
       url: juniorThreadAnnotations.url,
     })
     .from(juniorThreadAnnotations)
-    .where(eq(juniorThreadAnnotations.conversationId, conversationId))
+    .where(eq(juniorThreadAnnotations.conversationId, threadId))
     .orderBy(asc(juniorThreadAnnotations.key));
 }
 

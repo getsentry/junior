@@ -46,7 +46,7 @@ import {
 
 const THREAD_ID = "slack:C123:1700000000.500000";
 
-async function indexed(app: AppContext, conversationId: string) {
+async function indexed(app: AppContext, threadId: string) {
   const db = app.sql.db();
   const [events, lexemes, vectors] = await Promise.all([
     db
@@ -54,18 +54,18 @@ async function indexed(app: AppContext, conversationId: string) {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, conversationId),
+          eq(juniorThreadEvents.conversationId, threadId),
           inArray(juniorThreadEvents.type, [...SEARCHABLE_EVENT_TYPES]),
         ),
       ),
     db
       .select({ seq: juniorThreadEventLexemes.seq })
       .from(juniorThreadEventLexemes)
-      .where(eq(juniorThreadEventLexemes.conversationId, conversationId)),
+      .where(eq(juniorThreadEventLexemes.conversationId, threadId)),
     db
       .select({ seq: juniorThreadEventEmbeddings.seq })
       .from(juniorThreadEventEmbeddings)
-      .where(eq(juniorThreadEventEmbeddings.conversationId, conversationId)),
+      .where(eq(juniorThreadEventEmbeddings.conversationId, threadId)),
   ]);
   return {
     events: events.length,
@@ -74,7 +74,7 @@ async function indexed(app: AppContext, conversationId: string) {
   };
 }
 
-async function watermark(app: AppContext, conversationId: string) {
+async function watermark(app: AppContext, threadId: string) {
   const [row] = await app.sql
     .db()
     .select({
@@ -82,7 +82,7 @@ async function watermark(app: AppContext, conversationId: string) {
       last: juniorThreads.lastSearchableSeq,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row;
 }
 

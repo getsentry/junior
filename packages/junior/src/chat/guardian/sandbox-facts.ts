@@ -1,5 +1,6 @@
 import type { PluginManifest } from "@sentry/junior-plugin-api";
 import type { ReviewRequest } from "@/chat/guardian/guardian";
+import { manifestDomains } from "@/chat/sandbox/egress/policy";
 
 type SandboxFacts = NonNullable<ReviewRequest["sandbox"]>;
 
@@ -12,4 +13,18 @@ export function credentialPlaceholders(
       ? [{ env: credentials.authTokenEnv, domains: [...credentials.domains] }]
       : [];
   });
+}
+
+export function sandboxFacts(
+  manifests: readonly PluginManifest[],
+): SandboxFacts {
+  return {
+    placeholders: credentialPlaceholders(manifests),
+    hosts: manifests.flatMap((manifest) => {
+      const domains = manifestDomains(manifest);
+      return manifest.domainsAudience && domains.length > 0
+        ? [{ domains, audience: manifest.domainsAudience }]
+        : [];
+    }),
+  };
 }

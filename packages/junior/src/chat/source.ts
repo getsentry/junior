@@ -2,7 +2,7 @@ import { sourceSchema, type Source } from "@sentry/junior-plugin-api";
 
 /*
  * TODO(dcramer): Delete SessionSource and this module after resume and SQL
- * Location reads no longer use Conversation.sessionSource.
+ * Location reads no longer use Thread.sessionSource.
  */
 export type SessionSource =
   | Extract<Source, { kind: "web" }>

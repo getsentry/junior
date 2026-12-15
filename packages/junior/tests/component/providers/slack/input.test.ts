@@ -51,9 +51,9 @@ function steering(queued: QueuedTurnMessage) {
   };
 }
 
-async function savedInput(conversationId: string) {
+async function savedInput(threadId: string) {
   const projection = await loadThreadProjection(testApp(), {
-    conversationId,
+    conversationId: threadId,
   });
   return projection.messages.map((message, index) => ({
     text: JSON.stringify(message),
@@ -63,48 +63,56 @@ async function savedInput(conversationId: string) {
 
 describe("saveSteeringMessages", () => {
   it("saves a redelivered message one time and adds only the new message of a batch", async () => {
-    const conversationId = "slack:C0STEERONCE:1700000000.000";
+    const threadId = "slack:C0STEERONCE:1700000000.000";
     const first = steering(
-      queuedMention({ conversationId, id: "m-1", text: "first follow-up" }),
+      queuedMention({
+        conversationId: threadId,
+        id: "m-1",
+        text: "first follow-up",
+      }),
     );
     const second = steering(
-      queuedMention({ conversationId, id: "m-2", text: "second follow-up" }),
+      queuedMention({
+        conversationId: threadId,
+        id: "m-2",
+        text: "second follow-up",
+      }),
     );
 
     await expect(
       saveSteeringMessages(testApp(), {
-        conversationId,
+        conversationId: threadId,
         messages: [first],
       }),
     ).resolves.toBe(true);
     await expect(
       saveSteeringMessages(testApp(), {
-        conversationId,
+        conversationId: threadId,
         messages: [first],
       }),
     ).resolves.toBe(true);
     await expect(
       saveSteeringMessages(testApp(), {
-        conversationId,
+        conversationId: threadId,
         messages: [first, second],
       }),
     ).resolves.toBe(true);
 
-    const saved = await savedInput(conversationId);
+    const saved = await savedInput(threadId);
     expect(saved).toHaveLength(2);
     expect(saved[0]!.text).toContain("first follow-up");
     expect(saved[1]!.text).toContain("second follow-up");
   });
 
   it("keeps the author of each message as its instruction actor", async () => {
-    const conversationId = "slack:C0STEERAUTHOR:1700000000.000";
+    const threadId = "slack:C0STEERAUTHOR:1700000000.000";
 
     await saveSteeringMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: [
         steering(
           queuedMention({
-            conversationId,
+            conversationId: threadId,
             id: "m-alice",
             text: "alice question",
             userId: "U-alice",
@@ -112,7 +120,7 @@ describe("saveSteeringMessages", () => {
         ),
         steering(
           queuedMention({
-            conversationId,
+            conversationId: threadId,
             id: "m-bob",
             text: "bob question",
             userId: "U-bob",
@@ -121,7 +129,7 @@ describe("saveSteeringMessages", () => {
       ],
     });
 
-    const saved = await savedInput(conversationId);
+    const saved = await savedInput(threadId);
     expect(
       saved.find((entry) => entry.text.includes("alice question"))?.provenance,
     ).toMatchObject({
@@ -137,20 +145,20 @@ describe("saveSteeringMessages", () => {
   });
 
   it("saves nothing while a resumed Run holds the Conversation lock", async () => {
-    const conversationId = "slack:C0STEERLOCK:1700000000.000";
+    const threadId = "slack:C0STEERLOCK:1700000000.000";
     const state = testApp().state;
     await state.connect();
-    const lock = await acquireActiveLock(state, conversationId);
+    const lock = await acquireActiveLock(state, threadId);
     if (!lock) throw new Error("Expected the Conversation lock");
 
     try {
       await expect(
         saveSteeringMessages(testApp(), {
-          conversationId,
+          conversationId: threadId,
           messages: [
             steering(
               queuedMention({
-                conversationId,
+                conversationId: threadId,
                 id: "m-locked",
                 text: "also check the logs",
               }),
@@ -162,6 +170,6 @@ describe("saveSteeringMessages", () => {
       await state.releaseLock(lock);
     }
 
-    expect(await savedInput(conversationId)).toEqual([]);
+    expect(await savedInput(threadId)).toEqual([]);
   });
 });

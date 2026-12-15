@@ -17,8 +17,8 @@ function requireLocalDestination(threadId: string): LocalDestination {
 }
 
 /*
- * TODO(dcramer): Delete this module after Conversation and AgentRun use
- * Location, and web and event Turns no longer need a local Destination.
+ * TODO(dcramer): Delete this module after Thread and AgentRun use Location, and
+ * web and event Turns no longer need a local Destination.
  */
 export function resolveThreadDestination(args: {
   conversationId: string;

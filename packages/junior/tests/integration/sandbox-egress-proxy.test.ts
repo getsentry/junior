@@ -1035,17 +1035,17 @@ describe("sandbox egress proxy integration", () => {
       import("@/chat/tool-support/pi-tool-adapter"),
       import("@/chat/tool-support/create-tools"),
     ]);
-    const conversationId = "local:test:plugin-egress-tool";
+    const threadId = "local:test:plugin-egress-tool";
     const tools = toolsModule.createTools(
       [],
       {},
       {
         app: configured,
         turnTools: rootTurnTools,
-        conversationId,
+        conversationId: threadId,
         destination: {
           platform: "local",
-          conversationId,
+          conversationId: threadId,
         },
         egress: createPluginEgress(configured, {
           credentialContext: { actor: { type: "user", userId: ACTOR_ID } },
@@ -1057,7 +1057,7 @@ describe("sandbox egress proxy integration", () => {
         workspace: {} as Parameters<
           typeof toolsModule.createTools
         >[2]["workspace"],
-        source: createLocalSource(conversationId),
+        source: createLocalSource(threadId),
       },
       { toolState: toolsModule.createToolState() },
     );
@@ -1319,7 +1319,7 @@ describe("sandbox egress proxy integration", () => {
     expect(denied.status).toBe(403);
     await expect(denied.json()).resolves.toEqual({
       error: expect.stringContaining(
-        "this Conversation has used 2001 of its 2000 Sandbox GraphQL points for this hour",
+        "this Thread has used 2001 of its 2000 Sandbox GraphQL points for this hour",
       ),
     });
     expect(upstreamFetch).toHaveBeenCalledTimes(2);

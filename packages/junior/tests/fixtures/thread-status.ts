@@ -59,18 +59,18 @@ export const failingAgentRunner: AgentRunner = {
 
 export async function lastSeq(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
   const [row] = await app.sql
     .db()
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.conversationId, threadId));
   return row?.seq ?? -1;
 }
 
-export function detailPath(conversationId: string): string {
-  return `/api/threads/${encodeURIComponent(conversationId)}`;
+export function detailPath(threadId: string): string {
+  return `/api/threads/${encodeURIComponent(threadId)}`;
 }
 
 export async function createStatusFixture(
@@ -93,18 +93,22 @@ export async function createStatusFixture(
       conversationWorkQueue: work.queue,
     }),
   );
-  const conversationStore = appContext.stores.conversations;
-  const services = { conversationStore, queue: work.queue, state: work.state };
+  const threadStore = appContext.stores.conversations;
+  const services = {
+    conversationStore: threadStore,
+    queue: work.queue,
+    state: work.state,
+  };
   const request = async (path: string, init?: RequestInit) =>
     await app.request(`http://localhost${path}`, init);
-  const detail = async (conversationId: string) => {
-    const response = await request(detailPath(conversationId));
+  const detail = async (threadId: string) => {
+    const response = await request(detailPath(threadId));
     expect(response.status).toBe(200);
     return threadDetailReportSchema.parse(await response.json());
   };
   return {
     ...work,
-    conversationStore,
+    conversationStore: threadStore,
     drain: async () => {
       for (let i = 0; i < 12 && work.queue.hasQueuedMessages(); i += 1) {
         await work.process(work.queue.takeMessage());
@@ -119,51 +123,51 @@ export async function createStatusFixture(
           services,
         )
       ).threadId,
-    send: async (conversationId: string, idempotencyKey: string) =>
+    send: async (threadId: string, idempotencyKey: string) =>
       await appendAndEnqueueWebMessage(
         appContext,
-        { actor, conversationId, idempotencyKey, message: "Try again." },
+        {
+          actor,
+          conversationId: threadId,
+          idempotencyKey,
+          message: "Try again.",
+        },
         services,
       ),
     detail,
-    status: async (conversationId: string) =>
-      (await detail(conversationId)).status,
-    tree: async (conversationId: string) => {
-      const response = await request(detailPath(conversationId));
+    status: async (threadId: string) => (await detail(threadId)).status,
+    tree: async (threadId: string) => {
+      const response = await request(detailPath(threadId));
       expect(response.status).toBe(200);
       const { treeState, watching } = threadDetailReportSchema.parse(
         await response.json(),
       );
       return { treeState, watching };
     },
-    feedTree: async (conversationId: string) => {
+    feedTree: async (threadId: string) => {
       const response = await request("/api/threads");
       const row = threadFeedSchema
         .parse(await response.json())
-        .threads.find(
-          (conversation) => conversation.threadId === conversationId,
-        );
+        .threads.find((thread) => thread.threadId === threadId);
       return row && { treeState: row.treeState, watching: row.watching };
     },
-    feedRow: async (conversationId: string) => {
+    feedRow: async (threadId: string) => {
       const response = await request("/api/threads");
       return threadFeedSchema
         .parse(await response.json())
-        .threads.find(
-          (conversation) => conversation.threadId === conversationId,
-        );
+        .threads.find((thread) => thread.threadId === threadId);
     },
   };
 }
 
 export async function recordSlackRoot(
-  conversationStore: ThreadStore,
+  threadStore: ThreadStore,
   threadTs: string,
 ): Promise<string> {
-  const conversationId = `slack:CSTATUS:${threadTs}`;
-  await conversationStore.recordActivity({
+  const threadId = `slack:CSTATUS:${threadTs}`;
+  await threadStore.recordActivity({
     actor: { platform: "slack", ...SLACK_VIEWER },
-    conversationId,
+    conversationId: threadId,
     destination: SLACK_DESTINATION,
     nowMs: Date.now(),
     sessionSource: createSlackSource({
@@ -175,21 +179,21 @@ export async function recordSlackRoot(
     source: "slack",
     visibility: "public",
   });
-  return conversationId;
+  return threadId;
 }
 
 export async function recordAnswer(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   n: number,
   createdAtMs = Date.now(),
   source?: "slack",
 ): Promise<void> {
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       data: {
         type: "message",
-        messageId: `${conversationId}:answer-${n}`,
+        messageId: `${threadId}:answer-${n}`,
         role: "assistant",
         text: "It shipped.",
         ...(source ? { meta: { source } } : undefined),
@@ -201,13 +205,13 @@ export async function recordAnswer(
 
 export async function addItem(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   input: Record<string, unknown>,
 ): Promise<string> {
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId,
+      conversationId: threadId,
       resolveActorIdentity: actorAs(app, webTestActor.email),
       source: { kind: "scheduled_automation" },
     },
@@ -220,9 +224,9 @@ export async function addItem(
   return result.item.id;
 }
 
-export async function watchDeployment(app: AppContext, conversationId: string) {
+export async function watchDeployment(app: AppContext, threadId: string) {
   return await createWatch(app, {
-    conversationId,
+    conversationId: threadId,
     events: ["deployment.succeeded"],
     expiresAtMs: Date.now() + 3_600_000,
     identifier: "prj_junior:production",

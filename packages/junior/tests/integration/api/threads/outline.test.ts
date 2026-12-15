@@ -30,14 +30,14 @@ function message(
 }
 
 async function readOutline(
-  conversationId: string,
+  threadId: string,
   app?: {
     request(url: string): Response | Promise<Response>;
   },
 ) {
   const api = app ?? (await signedInJuniorApi(testApp(), "reader@example.com"));
   const response = await api.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/outline`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/outline`,
   );
   expect(response.status).toBe(200);
   return threadOutlineSchema.parse(await response.json());
@@ -45,10 +45,10 @@ async function readOutline(
 
 describe("conversation outline API", () => {
   it("lists the person messages of the whole Conversation with their replies", async () => {
-    const conversationId = "local:test:outline";
+    const threadId = "local:test:outline";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1,
       source: "internal",
       title: "Outline",
@@ -65,7 +65,7 @@ describe("conversation outline API", () => {
         teamId: "TOUTLINE",
       },
     );
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       message("first", "user", "  first question  ", {}, askerIdentityId),
       ...Array.from({ length: 200 }, (_, index) =>
         message(`reply-${index}`, "assistant", `reply ${index}`),
@@ -82,7 +82,7 @@ describe("conversation outline API", () => {
       message("link", "user", `<${link}>`),
     ]);
 
-    const outline = await readOutline(conversationId);
+    const outline = await readOutline(threadId);
 
     expect(outline.items.map((item) => [item.text, item.reply])).toEqual([
       ["first question", "reply 199"],
@@ -97,7 +97,7 @@ describe("conversation outline API", () => {
   });
 
   it("lists no items for a viewer who cannot see the transcript", async () => {
-    const conversationId = "slack:C-private:outline";
+    const threadId = "slack:C-private:outline";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "Participant@Example.com",
@@ -105,7 +105,7 @@ describe("conversation outline API", () => {
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",
@@ -116,11 +116,11 @@ describe("conversation outline API", () => {
       title: "Private outline",
       visibility: "private",
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       message("private", "user", "private question"),
     ]);
 
-    expect(await readOutline(conversationId)).toEqual({ items: [] });
+    expect(await readOutline(threadId)).toEqual({ items: [] });
 
     const participantApi = new Hono<{ Variables: JuniorApiVariables }>();
     participantApi.use("*", async (context, next) => {
@@ -133,7 +133,7 @@ describe("conversation outline API", () => {
       await next();
     });
     participantApi.route("/", createJuniorApi({ app: testApp() }));
-    const outline = await readOutline(conversationId, participantApi);
+    const outline = await readOutline(threadId, participantApi);
     expect(outline.items.map((item) => item.text)).toEqual([
       "private question",
     ]);

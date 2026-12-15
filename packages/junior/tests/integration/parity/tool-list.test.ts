@@ -29,11 +29,10 @@ const SLACK_SEARCH =
   "Slack gives a search token only for a new message or mention.";
 const PERSON_TURN = "It needs a Turn that a person started.";
 const POSTS_NOTHING =
-  "This Turn answers in its Conversation and posts nothing to Slack.";
+  "This Turn answers in its Thread and posts nothing to Slack.";
 const NO_INBOX =
   "A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.";
-const MEMORY =
-  "Only a person's message in a public Conversation can write memory.";
+const MEMORY = "Only a person's message in a public Thread can write memory.";
 
 const NO_REPLY = "An agent's Turn reports to its parent with its final text.";
 const CHILD_DIRECT = {

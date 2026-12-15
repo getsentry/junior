@@ -73,13 +73,13 @@ let toolCallSequence = 0;
 async function useSchedulerSqlPlugin(app: AppContext) {
   const fixture = await createJuniorSqlFixture();
   vi.spyOn(app.sql, "db").mockReturnValue(fixture.sql.db());
-  for (const conversationId of [
+  for (const threadId of [
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
     await app.stores.conversations.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       source: "local",
       nowMs: Date.now(),
     });
@@ -708,7 +708,7 @@ describe("Scheduled automation tools", () => {
 
     await expect(rejected).rejects.toThrow(ToolInputError);
     await expect(rejected).rejects.toThrow(
-      "This Conversation has no channel or DM that an Automation can deliver to.",
+      "This Thread has no channel or DM that an Automation can deliver to.",
     );
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -2372,11 +2372,11 @@ describe("Scheduled automation tool wiring via createTools", () => {
         ],
       };
       const webTurn = (
-        conversationId: string,
+        threadId: string,
         visibility: "public" | "private" = "public",
       ) => ({
-        conversationId,
-        source: createWebSource(conversationId, visibility),
+        conversationId: threadId,
+        source: createWebSource(threadId, visibility),
         actor: {
           platform: "web" as const,
           userId: "alice@example.com",
@@ -2441,15 +2441,15 @@ describe("Scheduled automation tool wiring via createTools", () => {
         destination: { teamId: TEAM_ID, channelId: "C123" },
       });
 
-      const conversationId = "test:schedule-cards";
+      const threadId = "test:schedule-cards";
       const unlocated = createTools(
         [],
         {},
         {
           app: testApp(),
           turnTools: rootTurnTools,
-          ...webTurn(conversationId, "private"),
-          destination: { platform: "local", conversationId },
+          ...webTurn(threadId, "private"),
+          destination: { platform: "local", conversationId: threadId },
         },
         { toolState: createToolState() },
       );
@@ -2493,7 +2493,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           ...(destination ? { destination } : undefined),
         });
       await expect(createFromWeb()).rejects.toThrow(
-        "This Conversation has no channel or DM that an Automation can deliver to.",
+        "This Thread has no channel or DM that an Automation can deliver to.",
       );
       queueSlackApiResponse("auth.test", {
         body: authTestOk({ teamId: TEAM_ID }),

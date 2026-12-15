@@ -136,7 +136,7 @@ async function watchedChild(
   await settle();
   const childId: string = JSON.parse(
     resultsIn(fixture.model.agentPrompts(), PERSON_TEXT)[0]!,
-  ).conversation_id;
+  ).thread_id;
   await fixture.watch({
     conversationId: fixture.conversationId(WATCHER_TS),
     events: [AGENT_UPDATE_EVENT_TYPE],
@@ -203,7 +203,7 @@ describe.each(ENGINES)(
         expect(results).toHaveLength(1);
         expect(results[0]).toMatch(
           new RegExp(
-            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="done"`,
+            `^<agent-result thread_id="${childId}"[^>]* source="watch" status="done"`,
           ),
         );
         expect(results[0]).toContain("SECOND-DONE");
@@ -267,7 +267,7 @@ describe.each(ENGINES)(
         expect(results).toHaveLength(1);
         expect(results[0]).toMatch(
           new RegExp(
-            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="stopped"`,
+            `^<agent-result thread_id="${childId}"[^>]* source="watch" status="stopped"`,
           ),
         );
       });

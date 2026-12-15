@@ -33,12 +33,12 @@ async function authenticatedApi(email: string) {
 }
 
 async function recordThread(
-  conversationId: string,
+  threadId: string,
   visibility: "private" | "public" = "public",
 ) {
   await testApp().stores.conversations.recordActivity({
-    destination: { platform: "local" as const, conversationId },
-    conversationId,
+    destination: { platform: "local" as const, conversationId: threadId },
+    conversationId: threadId,
     nowMs: 1_000,
     source: "internal",
     title: "Read position",
@@ -47,17 +47,17 @@ async function recordThread(
 }
 
 async function seedThread(
-  conversationId: string,
+  threadId: string,
   eventCount: number,
   visibility?: "private" | "public",
 ) {
-  await recordThread(conversationId, visibility);
+  await recordThread(threadId, visibility);
   await testApp()
     .sql.db()
     .insert(juniorThreadEvents)
     .values(
       Array.from({ length: eventCount }, (_, seq) => ({
-        conversationId,
+        conversationId: threadId,
         createdAt: new Date(1_000 + seq),
         historyVersion: 0,
         payload: {
@@ -77,11 +77,11 @@ async function seedThread(
 
 function putReadPosition(
   app: Hono<JuniorApiEnv>,
-  conversationId: string,
+  threadId: string,
   lastReadSeq: number,
 ) {
   return app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/read-position`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/read-position`,
     {
       body: JSON.stringify({ lastReadSeq }),
       headers: { "content-type": "application/json" },
@@ -92,49 +92,49 @@ function putReadPosition(
 
 describe("conversation read position API", () => {
   it("keeps one forward-only read position per viewer and shows it on detail", async () => {
-    const conversationId = "local:test:read-position";
-    await seedThread(conversationId, 5);
+    const threadId = "local:test:read-position";
+    await seedThread(threadId, 5);
     const { app, viewer } = await authenticatedApi("reader@example.com");
     const { viewer: otherViewer } = await authenticatedApi(
       "other-reader@example.com",
     );
     const opened = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
     );
     expect(opened.status).toBe(200);
     const etag = opened.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
 
-    const first = await putReadPosition(app, conversationId, 2);
+    const first = await putReadPosition(app, threadId, 2);
     expect(first.status).toBe(200);
     expect(threadReadPositionSchema.parse(await first.json())).toMatchObject({
       lastReadSeq: 2,
     });
 
-    const older = await putReadPosition(app, conversationId, 1);
+    const older = await putReadPosition(app, threadId, 1);
     expect(threadReadPositionSchema.parse(await older.json())).toMatchObject({
       lastReadSeq: 2,
     });
 
-    const ahead = await putReadPosition(app, conversationId, 99);
+    const ahead = await putReadPosition(app, threadId, 99);
     expect(threadReadPositionSchema.parse(await ahead.json())).toMatchObject({
       lastReadSeq: 4,
     });
 
     expect(
       threadDetailReportSchema.parse(
-        await readThreadDetail(testApp(), conversationId, {
+        await readThreadDetail(testApp(), threadId, {
           viewer,
         }),
       ).readPosition,
     ).toEqual({ lastReadSeq: 4 });
     const poll = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
       { headers: { [THREAD_DETAIL_VERSION_HEADER]: etag } },
     );
     expect(poll.status).toBe(304);
     expect(
       threadDetailReportSchema.parse(
-        await readThreadDetail(testApp(), conversationId, {
+        await readThreadDetail(testApp(), threadId, {
           viewer: otherViewer,
         }),
       ).readPosition,
@@ -142,10 +142,10 @@ describe("conversation read position API", () => {
   });
 
   it("pages both ways from a read position that is older than the latest page", async () => {
-    const conversationId = "local:test:read-position-paging";
-    await recordThread(conversationId);
+    const threadId = "local:test:read-position-paging";
+    await recordThread(threadId);
     await testApp().stores.events.append(
-      conversationId,
+      threadId,
       Array.from({ length: 30 }, (_, seq) => ({
         createdAtMs: 1_000 + seq,
         data: {
@@ -157,10 +157,10 @@ describe("conversation read position API", () => {
       })),
     );
     const { app, viewer } = await authenticatedApi("reader@example.com");
-    await putReadPosition(app, conversationId, 5);
+    await putReadPosition(app, threadId, 5);
 
     const detailResponse = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}?limit=10&unreadPage=true`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}?limit=10&unreadPage=true`,
     );
     expect(detailResponse.status).toBe(200);
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
@@ -170,7 +170,7 @@ describe("conversation read position API", () => {
     expect(detail.unreadCursor).toBeDefined();
     expect(
       threadDetailReportSchema.parse(
-        await readThreadDetail(testApp(), conversationId, {
+        await readThreadDetail(testApp(), threadId, {
           limit: 10,
           viewer,
         }),
@@ -179,7 +179,7 @@ describe("conversation read position API", () => {
 
     const readPage = async (query: string) => {
       const response = await app.request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/events?${query}&limit=10`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}/events?${query}&limit=10`,
       );
       expect(response.status).toBe(200);
       return threadEventPageSchema.parse(await response.json());
@@ -209,10 +209,10 @@ describe("conversation read position API", () => {
     expect(earlier.events.map((event) => event.seq)).toEqual([0]);
     expect(earlier.previousCursor).toBeUndefined();
 
-    await putReadPosition(app, conversationId, 25);
+    await putReadPosition(app, threadId, 25);
     expect(
       threadDetailReportSchema.parse(
-        await readThreadDetail(testApp(), conversationId, {
+        await readThreadDetail(testApp(), threadId, {
           limit: 10,
           viewer,
         }),
@@ -221,8 +221,8 @@ describe("conversation read position API", () => {
   });
 
   it("counts the viewer's own Messages as read", async () => {
-    const conversationId = "local:test:read-position-own";
-    await recordThread(conversationId);
+    const threadId = "local:test:read-position-own";
+    await recordThread(threadId);
     const { app, viewer } = await authenticatedApi("reader@example.com");
     const { viewer: otherViewer } = await authenticatedApi(
       "other-reader@example.com",
@@ -248,7 +248,7 @@ describe("conversation read position API", () => {
       [5, identities[1]!.id],
     ]);
     await testApp().stores.events.append(
-      conversationId,
+      threadId,
       Array.from({ length: 7 }, (_, seq) => {
         const authorIdentityId = authorBySeq.get(seq);
         return {
@@ -265,20 +265,20 @@ describe("conversation read position API", () => {
       }),
     );
 
-    const reported = await putReadPosition(app, conversationId, 1);
+    const reported = await putReadPosition(app, threadId, 1);
     expect(threadReadPositionSchema.parse(await reported.json())).toMatchObject(
       { lastReadSeq: 3 },
     );
     expect(
       threadDetailReportSchema.parse(
-        await readThreadDetail(testApp(), conversationId, {
+        await readThreadDetail(testApp(), threadId, {
           viewer,
         }),
       ).readPosition,
     ).toEqual({ lastReadSeq: 3 });
     expect(
       threadDetailReportSchema.parse(
-        await readThreadDetail(testApp(), conversationId, {
+        await readThreadDetail(testApp(), threadId, {
           viewer: otherViewer,
         }),
       ).readPosition,
@@ -286,13 +286,13 @@ describe("conversation read position API", () => {
   });
 
   it("requires a viewer who may read the conversation", async () => {
-    const conversationId = "local:test:read-position-missing";
-    await seedThread(conversationId, 1);
+    const threadId = "local:test:read-position-missing";
+    await seedThread(threadId, 1);
 
     const unauthenticated = await createJuniorApi({
       app: testApp(),
     }).request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/read-position`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/read-position`,
       {
         body: JSON.stringify({ lastReadSeq: 0 }),
         headers: { "content-type": "application/json" },
@@ -305,9 +305,9 @@ describe("conversation read position API", () => {
     const missing = await putReadPosition(app, "local:test:no-such", 0);
     expect(missing.status).toBe(404);
 
-    const privateConversationId = "local:test:read-position-private";
-    await seedThread(privateConversationId, 1, "private");
-    const denied = await putReadPosition(app, privateConversationId, 0);
+    const privateThreadId = "local:test:read-position-private";
+    await seedThread(privateThreadId, 1, "private");
+    const denied = await putReadPosition(app, privateThreadId, 0);
     expect(denied.status).toBe(404);
     expect(await denied.json()).toEqual(await missing.json());
     expect(

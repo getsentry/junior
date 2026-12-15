@@ -186,7 +186,7 @@ export async function createTurnHarness(
   const fixture = await createJuniorSqlFixture();
   const db = fixture.sql.db();
   const threadTs = `${randomInt(1e9, 2e9)}.${randomInt(1e5, 1e6)}`;
-  const conversationId = givenConversationId ?? `slack:C123:${threadTs}`;
+  const threadId = givenConversationId ?? `slack:C123:${threadTs}`;
   const location: SlackLocation = {
     id: "location:slack:T123:C123",
     provider: "slack",
@@ -208,10 +208,10 @@ export async function createTurnHarness(
     return id;
   }
   async function addParent() {
-    const parentConversationId = `parent:${randomUUID()}`;
+    const parentThreadId = `parent:${randomUUID()}`;
     await db.insert(juniorThreads).values(
       buildJuniorSqlThread({
-        conversationId: parentConversationId,
+        conversationId: parentThreadId,
         kind: "thread",
         destination: null,
         actor: null,
@@ -219,9 +219,12 @@ export async function createTurnHarness(
     );
     await db
       .update(juniorThreads)
-      .set({ parentConversationId, rootConversationId: parentConversationId })
-      .where(eq(juniorThreads.conversationId, conversationId));
-    return parentConversationId;
+      .set({
+        parentConversationId: parentThreadId,
+        rootConversationId: parentThreadId,
+      })
+      .where(eq(juniorThreads.conversationId, threadId));
+    return parentThreadId;
   }
   const actorIdentityId = await addActor();
   await db
@@ -240,7 +243,7 @@ export async function createTurnHarness(
     .onConflictDoNothing();
   await db.insert(juniorThreads).values(
     buildJuniorSqlThread({
-      conversationId,
+      conversationId: threadId,
       location,
       kind: "thread",
       destination: null,
@@ -348,7 +351,7 @@ export async function createTurnHarness(
     const destination =
       input.destination === undefined ? slackDestination : input.destination;
     await appendInput(engineCtx, {
-      conversationId,
+      conversationId: threadId,
       actorIdentityId: actor,
       groupKey: turnGroupKey(actor, source),
       payload,
@@ -368,7 +371,7 @@ export async function createTurnHarness(
 
   async function inputTurn(input: AppendedInput) {
     const turn = await findInputTurn(engineCtx, {
-      conversationId,
+      conversationId: threadId,
       idempotencyKey: input.idempotencyKey,
     });
     return turn?.turnId;
@@ -376,7 +379,7 @@ export async function createTurnHarness(
 
   async function send(input: HarnessInput): Promise<SentInput> {
     const appended = await append(input);
-    await placeInputs(engineCtx, conversationId, createTurnPlacementRules(app));
+    await placeInputs(engineCtx, threadId, createTurnPlacementRules(app));
     const turnId = await inputTurn(appended);
     if (!turnId) {
       throw new Error(`Input ${appended.inputId} still waits for a Turn`);
@@ -405,7 +408,7 @@ export async function createTurnHarness(
       })
       .where(
         and(
-          eq(juniorTurns.conversationId, conversationId),
+          eq(juniorTurns.conversationId, threadId),
           or(
             isNotNull(juniorTurns.notBefore),
             isNotNull(juniorTurns.waitUntil),
@@ -417,7 +420,7 @@ export async function createTurnHarness(
       .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` })
       .where(
         and(
-          eq(juniorTurnOutbox.conversationId, conversationId),
+          eq(juniorTurnOutbox.conversationId, threadId),
           isNotNull(juniorTurnOutbox.nextAttemptAt),
         ),
       );
@@ -449,11 +452,11 @@ export async function createTurnHarness(
 
   const events = () =>
     createSqlThreadEventStore(fixture.sql, app.state).loadCurrentHistory(
-      conversationId,
+      threadId,
     );
 
   return {
-    conversationId,
+    conversationId: threadId,
     location,
     engineCtx,
     queue,

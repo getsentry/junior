@@ -61,7 +61,7 @@ describe.each(ENGINES)(
         await settle();
         const threadId: string = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
 
         await fixture.webMessage({
           text: "PERSON-ASKS",

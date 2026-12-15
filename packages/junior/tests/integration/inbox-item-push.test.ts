@@ -153,11 +153,11 @@ async function turnTools(
   where: "dashboard" | "slack" = "dashboard",
   threadTs = "1.000001",
 ) {
-  const conversationId =
+  const threadId =
     where === "slack" ? `slack:C1:${threadTs}` : `local:web:${randomUUID()}`;
   await ctx.stores.conversations.recordActivity({
     actor: { email: "ana@example.com" },
-    conversationId,
+    conversationId: threadId,
     destination:
       where === "slack"
         ? {
@@ -166,14 +166,14 @@ async function turnTools(
             teamId: "T123",
             threadTs,
           }
-        : { platform: "local", conversationId },
+        : { platform: "local", conversationId: threadId },
     nowMs: Date.now(),
     source: where === "slack" ? "slack" : "web",
     visibility: "public",
   });
   const context = {
     app: ctx,
-    conversationId,
+    conversationId: threadId,
     resolveActorIdentity: async () => ({
       identity: { id: `identity:${ana.id}` } as Identity,
       user: ana,
@@ -181,12 +181,12 @@ async function turnTools(
     source:
       where === "slack"
         ? ({ kind: "slack" } as any)
-        : createWebSource(conversationId, "public"),
+        : createWebSource(threadId, "public"),
     turnId: "turn-1",
   };
   return {
     add: createAskUserQuestionTool(context, services(ctx)),
-    conversationId,
+    conversationId: threadId,
     update: createUpdateInboxItemTool(context, services(ctx)),
   };
 }
@@ -194,7 +194,7 @@ async function turnTools(
 async function setDelivery(
   ctx: AppContext,
   ana: User,
-  conversationId: string,
+  threadId: string,
   paused: boolean,
 ): Promise<number> {
   await ctx.sql
@@ -202,7 +202,7 @@ async function setDelivery(
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(),
-      rootConversationId: conversationId,
+      rootConversationId: threadId,
       userId: ana.id,
     })
     .onConflictDoNothing();
@@ -213,7 +213,7 @@ async function setDelivery(
   });
   app.route("/", createJuniorApi({ app: ctx }));
   const response = await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
     {
       body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
@@ -609,7 +609,7 @@ describe("inbox item push", () => {
     const attached = await execute(second.add, ASK);
     await execute(second.update, {
       id: attached.item.id,
-      conversation_ids: [first.conversationId],
+      thread_ids: [first.conversationId],
     });
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
       expect.objectContaining({

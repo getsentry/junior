@@ -253,9 +253,9 @@ it("rejects new turn route writes from the retired Turn router", async () => {
 });
 
 it("rejects new handoff writes through the replacement boundary", async () => {
-  const conversationId = "local:test:invalid-marker-start";
+  const threadId = "local:test:invalid-marker-start";
   await expect(
-    testApp().stores.events.replaceHistory(conversationId, {
+    testApp().stores.events.replaceHistory(threadId, {
       createdAtMs: 1,
       data: {
         type: "handoff",
@@ -265,15 +265,15 @@ it("rejects new handoff writes through the replacement boundary", async () => {
       },
     } as never),
   ).rejects.toThrow("Invalid input");
-  await expect(
-    testApp().stores.events.loadHistory(conversationId),
-  ).resolves.toEqual([]);
+  await expect(testApp().stores.events.loadHistory(threadId)).resolves.toEqual(
+    [],
+  );
 });
 
 it("keeps actor-owned MCP connections, authorizations, and loaded skills once across history replacement", async () => {
-  const conversationId = "local:test:host-fact-before-model";
+  const threadId = "local:test:host-fact-before-model";
   const authorization = {
-    conversationId,
+    conversationId: threadId,
     kind: "mcp" as const,
     provider: "linear",
     actorId: "UALICE",
@@ -282,7 +282,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
   const legacyAuthorization = { ...authorization, authorizationId: "auth-0" };
   const recordHostFacts = async () => {
     await recordMcpProviderConnected(testApp(), {
-      conversationId,
+      conversationId: threadId,
       provider: "linear",
       credentialSubjectId: "UALICE",
     });
@@ -293,11 +293,11 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
     await recordAuthorizationCompleted(testApp(), authorization);
     await recordAuthorizationCompleted(testApp(), legacyAuthorization);
     await recordSkillLoaded(testApp(), {
-      conversationId,
+      conversationId: threadId,
       skillName: "release",
     });
   };
-  await testApp().stores.events.append(conversationId, [
+  await testApp().stores.events.append(threadId, [
     {
       createdAtMs: 1,
       data: {
@@ -310,7 +310,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
     },
   ]);
   await recordHostFacts();
-  await testApp().stores.events.replaceHistory(conversationId, {
+  await testApp().stores.events.replaceHistory(threadId, {
     createdAtMs: 2,
     data: {
       type: "compaction",
@@ -322,45 +322,48 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
 
   await expect(
     openThreadProjection(testApp(), {
-      conversationId,
+      conversationId: threadId,
     }),
   ).resolves.toMatchObject({
     messages: [],
     replacementSeq: 5,
   });
   await expect(
-    testApp().stores.events.loadHistory(conversationId),
+    testApp().stores.events.loadHistory(threadId),
   ).resolves.toHaveLength(6);
   await expect(
     loadConnectedMcpProviders(testApp(), {
-      conversationId,
+      conversationId: threadId,
       credentialSubjectId: "UALICE",
     }),
   ).resolves.toEqual(["linear"]);
   await expect(
     loadConnectedMcpProviders(testApp(), {
-      conversationId,
+      conversationId: threadId,
       credentialSubjectId: "UBOB",
     }),
   ).resolves.toEqual([]);
-  await expect(
-    loadThreadSkillNames(testApp(), conversationId),
-  ).resolves.toEqual(["release"]);
+  await expect(loadThreadSkillNames(testApp(), threadId)).resolves.toEqual([
+    "release",
+  ]);
 });
 
 async function seedThread(
   fixture: LocalJuniorSqlFixture,
-  conversationId: string,
-  parentConversationId?: string,
+  threadId: string,
+  parentThreadId?: string,
 ): Promise<void> {
   await fixture.sql
     .db()
     .insert(juniorThreads)
     .values(
       buildJuniorSqlThread({
-        conversationId,
-        ...(parentConversationId
-          ? { parentConversationId, rootConversationId: parentConversationId }
+        conversationId: threadId,
+        ...(parentThreadId
+          ? {
+              parentConversationId: parentThreadId,
+              rootConversationId: parentThreadId,
+            }
           : undefined),
       }),
     );
@@ -408,24 +411,24 @@ function userMessageEvent(
 }
 
 it("writes main's tool start each time, and a core Turn's once per call", async () => {
-  const conversationId = "local:test:tool-start-once";
+  const threadId = "local:test:tool-start-once";
   const call = { id: "call-1", name: "systemTime" };
   const mainStart = () =>
     recordToolExecutionStarted(testApp(), {
-      conversationId,
+      conversationId: threadId,
       idempotencyKey: undefined,
       toolCallId: call.id,
       toolName: call.name,
     });
   const coreStart = (turnId: string) =>
-    recordToolStart(testApp(), { conversationId, turnId }, call);
+    recordToolStart(testApp(), { conversationId: threadId, turnId }, call);
   await mainStart();
   await mainStart();
   await coreStart("turn-a");
   await coreStart("turn-a");
   await coreStart("turn-b");
 
-  const events = await testApp().stores.events.loadHistory(conversationId);
+  const events = await testApp().stores.events.loadHistory(threadId);
   expect(
     events
       .filter((event) => event.data.type === "tool_execution_started")
@@ -612,7 +615,7 @@ describe("SQL conversation storage", () => {
       .set({ transcriptPurgedAt: new Date(2_500) })
       .where(eq(juniorThreads.conversationId, THREAD_ID));
 
-    const readConversationTimestamps = async () => {
+    const readThreadTimestamps = async () => {
       const [row] = await fixture.sql
         .db()
         .select({
@@ -624,11 +627,11 @@ describe("SQL conversation storage", () => {
         .where(eq(juniorThreads.conversationId, THREAD_ID));
       return row;
     };
-    const archived = await readConversationTimestamps();
+    const archived = await readThreadTimestamps();
 
     await store.append(THREAD_ID, [{ ...firstEvent, createdAtMs: 9_000 }]);
 
-    expect(await readConversationTimestamps()).toEqual(archived);
+    expect(await readThreadTimestamps()).toEqual(archived);
 
     await store.append(THREAD_ID, [
       { ...firstEvent, createdAtMs: 10_000 },
@@ -639,7 +642,7 @@ describe("SQL conversation storage", () => {
       },
     ]);
 
-    expect(await readConversationTimestamps()).toEqual({
+    expect(await readThreadTimestamps()).toEqual({
       lastActivityAt: new Date(8_000),
       transcriptPurgedAt: null,
       updatedAt: new Date(8_000),
@@ -956,36 +959,36 @@ INSERT INTO junior_conversation_events (
         createdAtMs: index + 1,
       })),
     );
-    const conversation = coerceThreadState({});
+    const thread = coerceThreadState({});
     await hydrateThreadMessages(testApp(), {
-      conversation,
+      conversation: thread,
       conversationId: THREAD_ID,
     });
 
-    const cursor = conversation.messages[99]!.seq;
+    const cursor = thread.messages[99]!.seq;
     expect(
       await trimThreadMessages(
-        conversation,
+        thread,
         testApp().config.bot,
         async () => cursor,
       ),
     ).toBe(true);
-    expect(conversation.messages[0]?.id).toBe("message-100");
+    expect(thread.messages[0]?.id).toBe("message-100");
 
     expect(
       await trimThreadMessages(
-        conversation,
+        thread,
         testApp().config.bot,
         async () => undefined,
       ),
     ).toBe(true);
-    const kept = conversation.messages.map((message) => message.id);
+    const kept = thread.messages.map((message) => message.id);
     expect(kept.length).toBeLessThan(2_000 - 864);
-    expect(conversation.historyFromSeq).toBe(conversation.messages[0]?.seq);
+    expect(thread.historyFromSeq).toBe(thread.messages[0]?.seq);
 
     await persistThreadMessageWindow(testApp(), {
       conversationId: THREAD_ID,
-      historyFromSeq: conversation.historyFromSeq!,
+      historyFromSeq: thread.historyFromSeq!,
     });
     const reloaded = coerceThreadState({});
     await hydrateThreadMessages(testApp(), {
@@ -993,7 +996,7 @@ INSERT INTO junior_conversation_events (
       conversationId: THREAD_ID,
     });
     expect(reloaded.messages.map((message) => message.id)).toEqual(kept);
-    expect(reloaded.historyFromSeq).toBe(conversation.historyFromSeq);
+    expect(reloaded.historyFromSeq).toBe(thread.historyFromSeq);
   }, 30_000);
 
   it("round trips provider-neutral isolated subagent history", async () => {
@@ -1318,8 +1321,8 @@ INSERT INTO junior_conversation_events (
     await seedThread(fixture, CHILD_THREAD_ID, THREAD_ID);
     const events = createSqlThreadEventStore(fixture.sql, testApp().state);
 
-    for (const conversationId of [THREAD_ID, CHILD_THREAD_ID]) {
-      await events.append(conversationId, [
+    for (const threadId of [THREAD_ID, CHILD_THREAD_ID]) {
+      await events.append(threadId, [
         {
           data: userMessageEvent("hi"),
           createdAtMs: 1_000,
@@ -1340,8 +1343,8 @@ INSERT INTO junior_conversation_events (
       nowMs: 5_000,
     });
 
-    for (const conversationId of [THREAD_ID, CHILD_THREAD_ID]) {
-      expect(await events.loadHistory(conversationId)).toEqual([]);
+    for (const threadId of [THREAD_ID, CHILD_THREAD_ID]) {
+      expect(await events.loadHistory(threadId)).toEqual([]);
     }
 
     const rows = await fixture.sql

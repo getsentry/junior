@@ -62,18 +62,15 @@ const checksSchema = z.object({
 });
 type Checks = z.output<typeof checksSchema>;
 const relatedConversationSchema = z.object({
-  conversation_id: z.string(),
-  root_conversation_id: z
-    .string()
-    .optional()
-    .describe("Root of a child agent."),
+  thread_id: z.string(),
+  root_thread_id: z.string().optional().describe("Root of a child agent."),
   status: z
     .enum(["working", "needs_input", "failed", "stopped", "idle", "done"])
     .describe(
       "What its work needs now. working: a Turn is queued or runs. needs_input: it waits on a person. failed: its latest Turn failed. stopped: it was stopped. idle: its latest Turn ended, and its work is not known to be done. done: its work is done.",
     ),
   title: z.string().optional(),
-  summary: z.string().optional().describe("Conversation summary."),
+  summary: z.string().optional().describe("Thread summary."),
   updated_at: z.string().describe("Time of the latest activity."),
 });
 type RelatedConversation = z.output<typeof relatedConversationSchema>;
@@ -89,7 +86,7 @@ const pullRequestSchema = z.object({
     .array(relatedConversationSchema)
     .optional()
     .describe(
-      "Other conversations about this pull request, working ones first. While one is working, do not push to or comment on the pull request; first messageAgent its root (root_conversation_id, else conversation_id).",
+      "Other conversations about this pull request, working ones first. While one is working, do not push to or comment on the pull request; first messageAgent its root (root_thread_id, else thread_id).",
     ),
   state: z.string(),
   subscribable: subscribableResourceSchema.optional(),
@@ -216,9 +213,9 @@ async function readRelatedConversations(
     url,
   });
   return matches.map((match) => ({
-    conversation_id: match.threadId,
+    thread_id: match.threadId,
     ...(match.rootThreadId
-      ? { root_conversation_id: match.rootThreadId }
+      ? { root_thread_id: match.rootThreadId }
       : undefined),
     status: match.status,
     ...(match.title ? { title: match.title } : undefined),

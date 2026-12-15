@@ -213,7 +213,7 @@ describe("Slack channel-message automations", () => {
     expect(dispatch?.credentialSubject).toBeUndefined();
     expect(dispatch?.input).toContain("How do I connect the Jira integration?");
 
-    const runConversationId = sent[0]!.conversationId;
+    const runThreadId = sent[0]!.conversationId;
     await postChannelMessage({
       text: `<@${SLACK_BOT_USER_ID}> any update?`,
       threadTs: "1712345.0004",
@@ -223,7 +223,7 @@ describe("Slack channel-message automations", () => {
       queue.sentRecords().map((record) => record.conversationId),
     ).not.toContain("slack:C123:1712345.0004");
     const work = await getThreadWorkState({
-      conversationId: runConversationId,
+      conversationId: runThreadId,
       state: testApp().state,
     });
     expect(work?.execution.pendingMessages).toContainEqual(

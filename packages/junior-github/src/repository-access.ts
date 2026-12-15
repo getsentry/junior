@@ -5,11 +5,13 @@ import type {
   User,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { GITHUB_ACCESS_DENIED_MESSAGE } from "./egress-policy.js";
 import { linkedGitHubLogin } from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 
 const ACCESS_TTL_MS = 10 * 60 * 1000;
 const permissionSchema = z.object({ permission: z.string().min(1) });
+const errorMessageSchema = z.object({ message: z.string() });
 
 class AccessReadFailed extends Error {
   readonly status: number;
@@ -32,7 +34,11 @@ async function readRepositoryAccess(
         operation: "github.repository.collaborator-permission.get",
         path: `${repoPath(repository)}/collaborators/${encodeURIComponent(login)}/permission`,
       });
-      if (!response.ok && response.status !== 404) {
+      const deniedApp =
+        response.status === 403 &&
+        errorMessageSchema.safeParse(response.body).data?.message ===
+          GITHUB_ACCESS_DENIED_MESSAGE;
+      if (!response.ok && response.status !== 404 && !deniedApp) {
         throw new AccessReadFailed(response.status);
       }
       const parsed = response.ok

@@ -174,7 +174,7 @@ async function turnUpdate(
       conversationId: turn.conversationId,
     });
     if (!thread) {
-      throw new Error(`No Conversation for Turn ${turn.turnId}`);
+      throw new Error(`No Thread for Turn ${turn.turnId}`);
     }
     return {
       status: "failed",

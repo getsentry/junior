@@ -36,7 +36,7 @@ function alreadyClosedResult(app: Pick<AppContext, "config">, item: InboxItem) {
 
 export const updateInboxItemToolDefinition = zodToolDefinition({
   description:
-    "Change an open Inbox item, or close it. An item also closes when a person answers or dismisses it, when a person's reply in its thread answers it, when its Conversation is purged, when its Automation is deleted, or when the plugin that added it closes it. A close of a closed item changes nothing and returns how it closed. You cannot submit the answer to an action item: only an assignee can.",
+    "Change an open Inbox item, or close it. An item also closes when a person answers or dismisses it, when a person's reply in its thread answers it, when its Thread is purged, when its Automation is deleted, or when the plugin that added it closes it. A close of a closed item changes nothing and returns how it closed. You cannot submit the answer to an action item: only an assignee can.",
   exposure: "deferred",
   source: INBOX_TOOL_SOURCE,
   annotations: {
@@ -54,11 +54,11 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
         .describe(
           "Replaces every question of an open question item, in the same form as `askUserQuestion`. Omit to keep them.",
         ),
-      conversation_ids: threadIdsSchema
+      thread_ids: threadIdsSchema
         .nullable()
         .optional()
         .describe(
-          "Replaces every other linked Conversation. The Conversation that added the item stays linked.",
+          "Replaces every other linked Thread. The Thread that added the item stays linked.",
         ),
       status: z
         .enum(["done", "dismissed"])
@@ -88,7 +88,7 @@ export function createUpdateInboxItemTool(
       const db = context.app.sql.db();
       const scope = await readInboxItemAgentScope(context.app, context);
       const item = await readableItem(context.app, input.id, scope);
-      const changesContent = input.questions || input.conversation_ids;
+      const changesContent = input.questions || input.thread_ids;
       const retriesClose =
         item.status !== "open" &&
         !changesContent &&
@@ -108,12 +108,12 @@ export function createUpdateInboxItemTool(
       }
       if (!ownerThreadId(item)) {
         throw new ToolInputError(
-          "No Conversation owns this item. It is an Automation alert, which closes when its Automation recovers. Only a person can dismiss it.",
+          "No Thread owns this item. It is an Automation alert, which closes when its Automation recovers. Only a person can dismiss it.",
         );
       }
       if (!canAgentChangeInboxItem(item, scope)) {
         throw new ToolInputError(
-          "This Conversation cannot change this item. A public item changes only from a public Conversation. A private item changes only from the Conversation or Automation that added it.",
+          "This Thread cannot change this item. A public item changes only from a public Thread. A private item changes only from the Thread or Automation that added it.",
         );
       }
       if (item.status !== "open" && !retriesClose) {
@@ -142,7 +142,7 @@ export function createUpdateInboxItemTool(
         const threadIds = [
           ...new Set([
             ...ownerLinks(item),
-            ...(input.conversation_ids ?? item.conversationIds),
+            ...(input.thread_ids ?? item.conversationIds),
           ]),
         ];
         const visibility = item.visibility;

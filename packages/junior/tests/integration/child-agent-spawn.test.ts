@@ -164,11 +164,11 @@ describe("child agent spawn and result delivery", () => {
         queue,
         state,
       });
-      const spawnFrom = (conversationId: string, toolCallId: string) => {
+      const spawnFrom = (threadId: string, toolCallId: string) => {
         const spawnAgent = bindSpawnAgent(
           testApp(),
           {
-            conversationId,
+            conversationId: threadId,
             turnId: "parent-turn",
             actor: { platform: "local", userId: "local-user" },
             credentialContext: {
@@ -177,15 +177,10 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(
-          testApp(),
-          conversationId,
-          spawnAgent!,
-          {
-            cost: { owner: "none" },
-            modelId: testApp().config.bot.fastModelId,
-          },
-        );
+        const tool = createStartAgentTool(testApp(), threadId, spawnAgent!, {
+          cost: { owner: "none" },
+          modelId: testApp().config.bot.fastModelId,
+        });
         return tool.execute!(
           tool.prepareArguments({
             task: "Inspect the failing checks.",
@@ -202,7 +197,7 @@ describe("child agent spawn and result delivery", () => {
 
       await expect(
         spawnFrom(child.childConversationId, "call-child"),
-      ).resolves.toMatchObject({ conversation_id: expect.any(String) });
+      ).resolves.toMatchObject({ thread_id: expect.any(String) });
       await expect(
         spawnFrom(grandchild.childConversationId, "call-grandchild"),
       ).rejects.toMatchObject(refusal);

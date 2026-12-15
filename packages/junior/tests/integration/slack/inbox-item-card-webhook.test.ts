@@ -65,7 +65,7 @@ describe("Slack webhook: Inbox item cards", () => {
 
     const { item } = await addItem(testApp(), undefined, {
       questions: [SHIP_QUESTION],
-      conversation_ids: [OTHER_THREAD],
+      thread_ids: [OTHER_THREAD],
     });
 
     const posts = slackApiOutbox.messages();
@@ -281,7 +281,8 @@ describe("Slack webhook: Inbox item cards", () => {
 
     const [card] = slackApiOutbox.messages();
     const text = blocksOf(card)[0]?.text ?? "";
-    expect(text.split("Deploys of `api` stopped")).toHaveLength(2);
+    expect(text).not.toContain("\n");
+    expect(text).not.toContain("Deploys of `api` stopped");
     expect(
       blocksOf(card)
         .find((block) => block.type === "actions")
@@ -338,9 +339,9 @@ describe("Slack webhook: Inbox item cards", () => {
     const added = await addItem(testApp(), ana, input, child);
     const { item } = await updateItem(testApp(), ana, {
       id: added.item.id,
-      conversation_ids: [child, THREAD],
+      thread_ids: [child, THREAD],
     });
-    expect(item).toMatchObject({ conversation_ids: [child, THREAD] });
+    expect(item).toMatchObject({ thread_ids: [child, THREAD] });
     const cards = slackApiOutbox.messages();
     expect(cards).toHaveLength(1);
 
@@ -379,7 +380,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const { item } = await addItem(testApp(), ana, input, child);
     await updateItem(testApp(), ana, {
       id: item.id,
-      conversation_ids: [child, THREAD],
+      thread_ids: [child, THREAD],
     });
     expect(slackApiOutbox.messages()).toHaveLength(0);
 
@@ -434,7 +435,7 @@ describe("Slack webhook: Inbox item cards", () => {
     ).toEqual(["junior_review_item:dismiss", "junior_review_item:answer"]);
   });
 
-  it("lists the related links that a stored item has below its body", async () => {
+  it("leaves the body and related links of a stored item off its card", async () => {
     const configured = patchConfig(testApp(), {
       dashboard: { baseURL: "https://junior.example" },
     });
@@ -443,7 +444,6 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(configured, OTHER_THREAD, "public");
     const related = [
       { label: "Canary [errors]", url: "https://example.com/canary" },
-      { label: "Canary", url: "https://example.com/canary" },
       { label: "Checkout latency", conversationId: OTHER_THREAD },
     ];
     const show = createInboxItemShow(configured);
@@ -485,19 +485,21 @@ describe("Slack webhook: Inbox item cards", () => {
       await show(added!.id);
     }
 
-    const conversation = `https://junior.example/conversations/${encodeURIComponent(OTHER_THREAD)}`;
+    const thread = `https://junior.example/conversations/${encodeURIComponent(OTHER_THREAD)}`;
     const lines = slackApiOutbox.messages().map((post) => {
       const markdown = blocksOf(post).find(
         (block) => block.type === "markdown",
       );
       return markdown?.text;
     });
-    expect(lines[0]).toContain(
-      `**Roll out payments-v42?**\n\nThe canary is green.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${conversation})\n\n`,
+    expect(lines[0]).toMatch(
+      /^\*\*Roll out payments-v42\?\*\*\n\nShip release/,
     );
-    expect(lines[1]).toBe(
-      `**payments-v42 rolled out**\n\nAll regions are on payments-v42.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${conversation})`,
-    );
+    expect(lines[1]).toBe("**payments-v42 rolled out**");
+    for (const line of lines) {
+      expect(line).not.toContain("Related:");
+      expect(line).not.toContain(thread);
+    }
   });
 
   it("orders a card Dismiss, Snooze, then the answer, with Snooze in the dashboard", async () => {
@@ -565,7 +567,7 @@ describe("Slack webhook: Inbox item cards", () => {
     for (const text of texts) expect(text.length).toBeLessThanOrEqual(3_000);
   });
 
-  it("shortens the body of a long item to fit Slack's markdown limit", async () => {
+  it("shows every question of a long ask within Slack's markdown limit", async () => {
     inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "public");
     await linkSlackUser(testApp(), "ana@example.com", "U123");
@@ -683,7 +685,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const { item } = await addItem(testApp(), ana, {
       questions: [SHIP_QUESTION],
-      conversation_ids: [OTHER_THREAD],
+      thread_ids: [OTHER_THREAD],
     });
     await closeInboxItem(testApp().sql.db(), {
       answer: {

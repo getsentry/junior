@@ -319,6 +319,7 @@ const manifestSourceSchema = z
       })
       .optional(),
     domains: domainsSchema.optional(),
+    "domains-audience": z.enum(["internal", "world"]).optional(),
     "api-headers": stringMapSchema.optional(),
     "command-env": stringMapSchema.optional(),
     credentials: z
@@ -388,6 +389,7 @@ function manifestConfigPatch(
   setDefined(result, "review-context", config.reviewContext);
   setDefined(result, "config-keys", config.configKeys);
   setDefined(result, "domains", config.domains);
+  setDefined(result, "domains-audience", config.domainsAudience);
   setDefined(result, "api-headers", config.apiHeaders);
   setDefined(result, "command-env", config.commandEnv);
   setDefined(result, "env-vars", config.envVars);
@@ -1424,6 +1426,9 @@ function parseManifestSource(
       : undefined),
     configKeys,
     ...(domains ? { domains } : undefined),
+    ...(data["domains-audience"]
+      ? { domainsAudience: data["domains-audience"] }
+      : undefined),
     ...(apiHeaders ? { apiHeaders } : undefined),
     ...(commandEnv ? { commandEnv } : undefined),
     ...(Object.keys(envVars).length > 0 ? { envVars } : undefined),

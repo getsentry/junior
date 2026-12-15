@@ -68,7 +68,7 @@ describe("batched Redis state values", () => {
 
   it("stores the images of a cache warming snapshot in one batch", async () => {
     const state = testApp().state;
-    const conversationId = `conversation-${randomUUID()}`;
+    const threadId = `conversation-${randomUUID()}`;
     const image = {
       type: "image" as const,
       data: "aW1n",
@@ -90,16 +90,10 @@ describe("batched Redis state values", () => {
     };
 
     await expect(
-      saveSnapshot(
-        state,
-        conversationId,
-        `snapshot:${conversationId}`,
-        context,
-        60_000,
-      ),
+      saveSnapshot(state, threadId, `snapshot:${threadId}`, context, 60_000),
     ).resolves.toMatchObject({ imageCount: 2 });
     await expect(
-      loadSnapshot(state, conversationId, `snapshot:${conversationId}`),
+      loadSnapshot(state, threadId, `snapshot:${threadId}`),
     ).resolves.toEqual(context);
   });
 });

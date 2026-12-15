@@ -62,7 +62,7 @@ export async function runThread(
   }
   if (destination && context.attempt.messages.length > 0) {
     throw new Error(
-      `Conversation ${context.conversationId} has a ${destination.platform} destination but no matching conversation worker`,
+      `Thread ${context.conversationId} has a ${destination.platform} destination but no matching conversation worker`,
     );
   }
   await context.attempt.ack();

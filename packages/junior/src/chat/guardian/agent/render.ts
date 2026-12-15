@@ -78,8 +78,19 @@ export function renderAction(
       : undefined),
     input: action.input,
     ...(serverHints ? { untrustedServerHints: serverHints } : undefined),
-    ...(sandbox && sandbox.placeholders.length > 0 && action.tool === "bash"
-      ? { sandbox }
+    ...(sandbox && action.tool === "bash"
+      ? {
+          sandbox: {
+            output: "goes back to the agent; it is not a send",
+            ...(sandbox.hosts.length > 0
+              ? { hosts: sandbox.hosts }
+              : undefined),
+            otherHosts: "world",
+            ...(sandbox.placeholders.length > 0
+              ? { placeholders: sandbox.placeholders }
+              : undefined),
+          },
+        }
       : undefined),
     ...(madeByScript ? { madeBy: "a Code Mode script" } : undefined),
   });

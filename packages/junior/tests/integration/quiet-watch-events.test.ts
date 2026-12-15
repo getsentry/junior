@@ -78,15 +78,8 @@ const JUNIOR_PULL_REQUEST_EVENTS = [
   "pull_request.closed_unmerged",
 ];
 
-async function watchJuniorPullRequest(
-  app: AppContext,
-  conversationId = THREAD_ID,
-) {
-  return await createPluginWatches(
-    app,
-    githubPlugin(),
-    conversationId,
-  ).subscribe({
+async function watchJuniorPullRequest(app: AppContext, threadId = THREAD_ID) {
+  return await createPluginWatches(app, githubPlugin(), threadId).subscribe({
     events: JUNIOR_PULL_REQUEST_EVENTS,
     intent: "Maintain the pull request.",
     quietEvents: [
@@ -104,10 +97,10 @@ async function watchJuniorPullRequest(
   });
 }
 
-async function listedWatches(context: AppContext, conversationId: string) {
+async function listedWatches(context: AppContext, threadId: string) {
   const tool = createListWatchesTool({
     app: context,
-    conversationId,
+    conversationId: threadId,
   } as ToolRuntimeContext);
   const { subscriptions } = (await tool.execute!({}, {} as never)) as {
     subscriptions: Record<string, unknown>[];
@@ -265,7 +258,7 @@ describe("Quiet Events from GitHub", () => {
     ).resolves.toEqual([]);
 
     const context = await nextTurnContext(appContext, "turn-after-merge");
-    expect(context).toContain("<conversation-notes>");
+    expect(context).toContain("<thread-notes>");
     expect(context).toContain(
       `${QUIET_NOTE_RULE} ${LABEL}, pull_request.review.approved: ${LABEL} was approved by octo-reviewer.`,
     );
@@ -469,13 +462,13 @@ async function ingestPullRequestEvent(
 
 async function mailboxTexts(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   return (
     (
       await getThreadWorkState({
         state: app.state,
-        conversationId,
+        conversationId: threadId,
       })
     )?.messages ?? []
   ).map((message) => message.input.text);

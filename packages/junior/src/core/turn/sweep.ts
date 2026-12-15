@@ -44,7 +44,7 @@ export async function sweepTurns(
         ]);
       let ended = 0;
       for (const threadId of expired) {
-        // oxlint-disable-next-line no-await-in-loop -- Each takes its Conversation's lock, one at a time.
+        // oxlint-disable-next-line no-await-in-loop -- Each takes its Thread's lock, one at a time.
         ended += (await expireWaits(ctx, threadId)).length;
       }
       const published = new Set<string>();

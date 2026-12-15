@@ -239,7 +239,7 @@ describe("durable queue contract", () => {
     });
 
     it("publishes a resource wake from a channel-level Slack Location", async () => {
-      const watchConversationId = "agent-dispatch:watch-1";
+      const watchThreadId = "agent-dispatch:watch-1";
       const q = await slack({
         modelStream: createModelStream([
           { type: "text", text: "The subscribed check failed." },
@@ -253,7 +253,7 @@ describe("durable queue contract", () => {
       });
       const store = q.app.stores.conversations;
       await store.recordActivity({
-        conversationId: watchConversationId,
+        conversationId: watchThreadId,
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
         sessionSource: createSlackSource({
@@ -275,7 +275,7 @@ describe("durable queue contract", () => {
         },
         receivedAtMs: 1_100,
         subscription: {
-          conversationId: watchConversationId,
+          conversationId: watchThreadId,
           id: "resource-subscription-channel-1",
         },
         text: "The subscribed check failed.",
@@ -299,7 +299,7 @@ describe("durable queue contract", () => {
       });
       expect(posts[0]?.params).not.toHaveProperty("thread_ts");
       await expect(
-        getTurnRecord(q.app, watchConversationId, turnId),
+        getTurnRecord(q.app, watchThreadId, turnId),
       ).resolves.toMatchObject({
         actors: [{ platform: "system", name: "event" }],
         state: "completed",
@@ -312,15 +312,15 @@ describe("durable queue contract", () => {
           providerTenantId: SLACK_DESTINATION.teamId,
           providerConversationId: "1712345.0042",
         }),
-      ).resolves.toBe(watchConversationId);
-      const conversation = coerceThreadState(
-        await getPersistedThreadState(q.app, watchConversationId),
+      ).resolves.toBe(watchThreadId);
+      const thread = coerceThreadState(
+        await getPersistedThreadState(q.app, watchThreadId),
       );
       await hydrateThreadMessages(q.app, {
-        conversation,
-        conversationId: watchConversationId,
+        conversation: thread,
+        conversationId: watchThreadId,
       });
-      expect(conversation.messages).toEqual(
+      expect(thread.messages).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             role: "assistant",
@@ -345,7 +345,7 @@ describe("durable queue contract", () => {
         },
         receivedAtMs: 200_000,
         subscription: {
-          conversationId: watchConversationId,
+          conversationId: watchThreadId,
           id: "resource-subscription-channel-1",
         },
         text: "The subscribed check recovered.",
@@ -375,7 +375,7 @@ describe("durable queue contract", () => {
       });
       const replyTurnId = "turn_1712345_0050";
       await expect(
-        getTurnRecord(q.app, watchConversationId, replyTurnId),
+        getTurnRecord(q.app, watchThreadId, replyTurnId),
       ).resolves.toMatchObject({ state: "paused", resumeReason: "timeout" });
 
       queueSlackApiResponse("chat.postMessage", {
@@ -383,7 +383,7 @@ describe("durable queue contract", () => {
       });
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       await expect(
-        getTurnRecord(q.app, watchConversationId, replyTurnId),
+        getTurnRecord(q.app, watchThreadId, replyTurnId),
       ).resolves.toMatchObject({ state: "completed" });
       const replyPosts = slackApiOutbox.messages();
       expect(replyPosts).toHaveLength(3);
@@ -400,15 +400,11 @@ describe("durable queue contract", () => {
         status: "yielded",
       });
       const lostTurnId = "turn_1712345_0060";
-      const lostTurn = await getTurnRecord(
-        q.app,
-        watchConversationId,
-        lostTurnId,
-      );
+      const lostTurn = await getTurnRecord(q.app, watchThreadId, lostTurnId);
       if (lostTurn?.state !== "paused") throw new Error("expected paused turn");
       await saveTurnCheckpoint(q.app, {
         maxSlicesPerTurn: q.app.config.bot.maxSlicesPerTurn,
-        conversationId: watchConversationId,
+        conversationId: watchThreadId,
         errorMessage: LOST_WORKER_RESUME_MESSAGE,
         lostWorkerResumeCount: 1,
         messages: lostTurn.piMessages,
@@ -421,7 +417,7 @@ describe("durable queue contract", () => {
 
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       await expect(
-        getTurnRecord(q.app, watchConversationId, lostTurnId),
+        getTurnRecord(q.app, watchThreadId, lostTurnId),
       ).resolves.toMatchObject({ state: "failed" });
       const failurePosts = slackApiOutbox.messages();
       expect(failurePosts).toHaveLength(4);
@@ -431,7 +427,7 @@ describe("durable queue contract", () => {
         thread_ts: "1712345.0042",
       });
       expect(JSON.stringify(failurePosts[3]?.params["blocks"])).toContain(
-        watchConversationId,
+        watchThreadId,
       );
     }, 30_000);
   });

@@ -26,13 +26,9 @@ async function post(
   return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-async function joinAs(
-  fixture: Fixture,
-  conversationId: string,
-  viewerEmail: string,
-) {
+async function joinAs(fixture: Fixture, threadId: string, viewerEmail: string) {
   await fixture.webRequest(
-    `/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
+    `/api/threads/${encodeURIComponent(threadId)}/participants/me`,
     { method: "PUT" },
     viewerEmail,
   );
@@ -45,8 +41,8 @@ const inputParts = ({ content }: AgentPrompt["messages"][number]) =>
         typeof part["text"] === "string" ? [part["text"]] : [],
       );
 
-async function transcript(fixture: Fixture, conversationId: string) {
-  return (await fixture.events(conversationId)).flatMap((event) => {
+async function transcript(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId)).flatMap((event) => {
     if (event.type === "message") {
       return [
         `${String(event.payload["role"])}: ${String(event.payload["text"])}`,
@@ -63,7 +59,7 @@ describe.each(ENGINES)(
   "dashboard steering on %s",
   { timeout: 60_000 },
   (engine) => {
-    async function runningPublicConversation() {
+    async function runningPublicThread() {
       const fixture = await createEngineFixture({ engine });
       const step = heldReply({
         text: "",
@@ -87,7 +83,7 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:dashboard-author-steers", () => {
       it("joins the author's running Turn as its own message", async () => {
         const { fixture, conversationId, messagesPath, release } =
-          await runningPublicConversation();
+          await runningPublicThread();
         await post(fixture, messagesPath, {
           idempotencyKey: "steer",
           message: "WEB-STEER",
@@ -106,8 +102,7 @@ describe.each(ENGINES)(
       });
 
       it("joins two messages of the author's running Turn as two messages", async () => {
-        const { fixture, messagesPath, release } =
-          await runningPublicConversation();
+        const { fixture, messagesPath, release } = await runningPublicThread();
         for (const key of ["steer-1", "steer-2"]) {
           await post(fixture, messagesPath, {
             idempotencyKey: key,
@@ -128,7 +123,7 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:cancel-queued", () => {
       it("drops a message that waits for its own Turn, and runs no Turn for it", async () => {
         const { fixture, conversationId, messagesPath, release } =
-          await runningPublicConversation();
+          await runningPublicThread();
         await joinAs(fixture, conversationId, BOB);
         const bob = await post(
           fixture,
@@ -166,7 +161,7 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:dashboard-other-participant-waits", () => {
       it("runs another participant's message in its own Turn after", async () => {
         const { fixture, conversationId, messagesPath, release } =
-          await runningPublicConversation();
+          await runningPublicThread();
         await joinAs(fixture, conversationId, BOB);
         await post(
           fixture,
@@ -197,7 +192,7 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:dashboard-batch-same-owner", () => {
       it("answers one participant's waiting messages in one Turn", async () => {
         const { fixture, conversationId, messagesPath, release } =
-          await runningPublicConversation();
+          await runningPublicThread();
         await joinAs(fixture, conversationId, BOB);
         for (const [key, message] of [
           ["bob-1", "WEB-BOB-1"],

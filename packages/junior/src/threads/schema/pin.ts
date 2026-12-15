@@ -29,7 +29,7 @@ export const reorderPinnedThreadsBodySchema = z
       .min(1)
       .max(500)
       .refine((ids) => new Set(ids).size === ids.length, {
-        message: "Each Conversation can appear once.",
+        message: "Each Thread can appear once.",
       }),
   })
   .strict();

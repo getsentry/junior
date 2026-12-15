@@ -38,7 +38,7 @@ function resultText(parts: ToolResultPart[]): string {
 }
 
 function pointer(seq: number): string {
-  return `readConversationEvent({ seq: ${seq} })`;
+  return `readThreadEvent({ seq: ${seq} })`;
 }
 
 function clearedText(toolName: string, text: string, seq: number): string {

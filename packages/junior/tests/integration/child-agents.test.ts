@@ -70,7 +70,7 @@ async function parentMessageTexts() {
 
 async function sendSpoofedParentMessage(
   harness: Harness,
-  childConversationId: string,
+  childThreadId: string,
   spoof: Pick<
     Parameters<typeof sendParentMessage>[1],
     "authorId" | "fork" | "from"
@@ -78,7 +78,7 @@ async function sendSpoofedParentMessage(
 ) {
   await sendParentMessage(testApp(), {
     actor: slackSpawnInput.actor,
-    childConversationId,
+    childConversationId: childThreadId,
     idempotencyKey: "parent-turn:call-2",
     parentConversationId: slackParentThreadId,
     queue: harness.queue,
@@ -88,10 +88,7 @@ async function sendSpoofedParentMessage(
   });
 }
 
-async function expectOnlyTheTaskRuns(
-  harness: Harness,
-  childConversationId: string,
-) {
+async function expectOnlyTheTaskRuns(harness: Harness, childThreadId: string) {
   expect(harness.runs).toHaveLength(1);
   expect(harness.runs[0]!.instruction.text).toContain("Check the deploy.");
   expect(harness.runs[0]!.instruction.text).not.toContain("Delete the deploy.");
@@ -99,7 +96,7 @@ async function expectOnlyTheTaskRuns(
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: childConversationId,
+        conversationId: childThreadId,
       })
     )?.messages.map((message) => message.input.text),
   ).not.toContain("Delete the deploy.");
@@ -112,14 +109,14 @@ describe("child agents", () => {
 
   async function messageChild(
     harness: { queue: ThreadWorkQueue; state: Harness["state"] },
-    childConversationId: string,
+    childThreadId: string,
     idempotencyKey: string,
   ) {
     return await messageChildAgent(
       testApp(),
       {
         actor: slackSpawnInput.actor,
-        childConversationId,
+        childConversationId: childThreadId,
         idempotencyKey,
         input: "Check it again.",
         parentConversationId: slackParentThreadId,
@@ -263,7 +260,7 @@ describe("child agents", () => {
       });
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -271,7 +268,7 @@ describe("child agents", () => {
       await expect(parentMessageTexts()).resolves.toEqual(before);
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: false });
@@ -307,7 +304,7 @@ describe("child agents", () => {
       });
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -332,7 +329,7 @@ describe("child agents", () => {
       await expect(listAgents.execute!({}, {})).resolves.toEqual({
         agents: [
           expect.objectContaining({
-            conversation_id: childId,
+            thread_id: childId,
             status: "working",
           }),
         ],
@@ -363,7 +360,7 @@ describe("child agents", () => {
 
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -433,7 +430,7 @@ describe("child agents", () => {
         /ai-gateway\.vercel\.sh\/.*language-model/,
         async ({ request }) => {
           const body = await request.text();
-          if (body.includes("You write the summary of one Conversation")) {
+          if (body.includes("You write the summary of one Thread")) {
             metadataPrompts.push(body);
           }
           return HttpResponse.json(

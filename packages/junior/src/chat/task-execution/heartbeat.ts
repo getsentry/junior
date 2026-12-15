@@ -57,7 +57,7 @@ export async function recoverThreadWork(
   });
 
   for (const threadId of ids) {
-    // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Conversation at a time keeps lock waits short.
+    // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Thread at a time keeps lock waits short.
     await withLogContext(
       { conversationId: threadId, turnEngine: "main" },
       async () => {
@@ -97,9 +97,7 @@ export async function recoverThreadWork(
             }
             if (recovery === "stopped") {
               logException(
-                new Error(
-                  "Conversation work stopped after repeated failed attempts",
-                ),
+                new Error("Thread work stopped after repeated failed attempts"),
                 "conversation.work.retry.exhausted",
                 {
                   "app.run.id": work.execution.runId ?? "unknown",

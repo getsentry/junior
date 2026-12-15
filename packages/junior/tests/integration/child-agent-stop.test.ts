@@ -28,9 +28,9 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-async function stopAgent(conversationId: string, parent = parentThreadId) {
+async function stopAgent(threadId: string, parent = parentThreadId) {
   return await createStopAgentTool(testApp(), parent).execute!(
-    { conversation_id: conversationId },
+    { thread_id: threadId },
     {},
   );
 }
@@ -51,10 +51,11 @@ async function createHarness(agentRunner: AgentRunner) {
     close: async () => await fixture.close(),
     conversationStore,
     deliver: createPublishChildTurn(testApp(), { queue, state }),
-    mailbox: async (conversationId: string) =>
-      (await getThreadWorkState({ conversationId, state }))?.messages ?? [],
+    mailbox: async (threadId: string) =>
+      (await getThreadWorkState({ conversationId: threadId, state }))
+        ?.messages ?? [],
     message: async (
-      childConversationId: string,
+      childThreadId: string,
       idempotencyKey: string,
       input: string,
     ) =>
@@ -62,7 +63,7 @@ async function createHarness(agentRunner: AgentRunner) {
         testApp(),
         {
           actor: spawnInput.actor,
-          childConversationId,
+          childConversationId: childThreadId,
           idempotencyKey,
           input,
           parentConversationId: parentThreadId,
@@ -72,8 +73,8 @@ async function createHarness(agentRunner: AgentRunner) {
         { queue, state },
       ),
     process: work.process,
-    processNext: async (conversationId: string) =>
-      await work.process(queue.takeMessageFor(conversationId)),
+    processNext: async (threadId: string) =>
+      await work.process(queue.takeMessageFor(threadId)),
     queue,
     spawn: async (input: {
       agentName?: string;
@@ -127,7 +128,7 @@ describe("stopping child agents", () => {
       });
 
       await expect(stopAgent(childId)).resolves.toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: true,
       });
       const work = await getThreadWorkState({
@@ -157,13 +158,13 @@ describe("stopping child agents", () => {
       );
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
-          conversation_id: childId,
+          thread_id: childId,
           name: "researcher",
           status: "stopped",
         }),
       ]);
       await expect(stopAgent(childId)).resolves.toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: false,
       });
       await expect(
@@ -174,7 +175,7 @@ describe("stopping child agents", () => {
       ).resolves.toBeUndefined();
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
-          conversation_id: childId,
+          thread_id: childId,
           status: "working",
         }),
       ]);
@@ -313,7 +314,7 @@ describe("stopping child agents", () => {
         stopAgent(pendingId, "local:test:other-parent"),
       ).rejects.toMatchObject({ name: "ToolInputError" });
       await expect(stopAgent(pendingId)).resolves.toEqual({
-        conversation_id: pendingId,
+        thread_id: pendingId,
         stopped: true,
       });
       await expect(harness.processNext(pendingId)).resolves.toMatchObject({
@@ -392,7 +393,7 @@ describe("stopping child agents", () => {
       );
 
       await expect(stopAgent(childId)).resolves.toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: true,
       });
 
@@ -420,7 +421,7 @@ describe("stopping child agents", () => {
       expect(held).toContain("Open helper finding.");
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
-          conversation_id: childId,
+          thread_id: childId,
           status: "stopped",
         }),
       ]);

@@ -5,15 +5,15 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-async function fork(fixture: Fixture, conversationId: string, text: string) {
-  const reply = (await fixture.events(conversationId)).find(
+async function fork(fixture: Fixture, threadId: string, text: string) {
+  const reply = (await fixture.events(threadId)).find(
     ({ type, payload }) =>
       type === "message" &&
       payload["role"] === "assistant" &&
       payload["text"] === text,
   );
   const response = await fixture.webRequest(
-    `/api/threads/${encodeURIComponent(conversationId)}/quick-questions`,
+    `/api/threads/${encodeURIComponent(threadId)}/quick-questions`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },

@@ -120,11 +120,11 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Deploy is done."]);
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
-        const conversationId = fixture.conversationId(THREAD_TS);
-        expect(await fixture.unindexedEvents(conversationId)).not.toEqual([]);
+        const threadId = fixture.conversationId(THREAD_TS);
+        expect(await fixture.unindexedEvents(threadId)).not.toEqual([]);
         await fixture.heartbeat();
         await fixture.drain();
-        expect(await fixture.unindexedEvents(conversationId)).toEqual([]);
+        expect(await fixture.unindexedEvents(threadId)).toEqual([]);
       });
 
       it("answers a follow-up that the decision routes to Junior, with its receipt", async () => {

@@ -2,9 +2,9 @@ import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
 import { createInProcessWorkQueue } from "../../fixtures/in-process-work-queue";
 
-const message = (conversationId: string) => ({
+const message = (threadId: string) => ({
   schemaVersion: 2 as const,
-  conversationId,
+  conversationId: threadId,
 });
 
 async function drain(queue: ReturnType<typeof createInProcessWorkQueue>) {
@@ -23,8 +23,8 @@ describe("createInProcessWorkQueue", () => {
       order.push(`delivery ${deliveries}`);
       if (deliveries === 1) await queue.send(message("c1"));
     });
-    queue.setRequeueHook(async (conversationId) => {
-      order.push(`requeued ${conversationId}`);
+    queue.setRequeueHook(async (threadId) => {
+      order.push(`requeued ${threadId}`);
     });
 
     await queue.send(message("c1"));
@@ -43,8 +43,8 @@ describe("createInProcessWorkQueue", () => {
         await queue.asInput(() => queue.send(message("c1")));
       }
     });
-    queue.setRequeueHook(async (conversationId) => {
-      requeued.push(conversationId);
+    queue.setRequeueHook(async (threadId) => {
+      requeued.push(threadId);
     });
 
     await queue.send(message("c1"));

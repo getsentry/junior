@@ -681,11 +681,9 @@ describe("assemblePrompt", () => {
   it("builds the layout of the `definePromptLayout` example", async () => {
     const soul = "Be direct.";
     const memoryStore = {
-      recall: (conversationId: string, _signal: AbortSignal) =>
+      recall: (threadId: string, _signal: AbortSignal) =>
         Promise.resolve(
-          conversationId === "conversation-1"
-            ? ["Thomas likes short replies."]
-            : [],
+          threadId === "conversation-1" ? ["Thomas likes short replies."] : [],
         ),
     };
     const memories = loader(

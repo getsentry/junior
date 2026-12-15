@@ -204,7 +204,7 @@ function forkSlackTool(
     tool &&
     withDisabledReason(
       tool,
-      "This Conversation replies on the web, so it cannot use Slack tools.",
+      "This Thread replies on the web, so it cannot use Slack tools.",
     )
   );
 }
@@ -220,7 +220,7 @@ function forkRunBuiltTool(
 
 function postsNothingReason(post: SlackPostTarget): string | undefined {
   return post.answersInConversation
-    ? "This Turn answers in its Conversation and posts nothing to Slack."
+    ? "This Turn answers in its Thread and posts nothing to Slack."
     : undefined;
 }
 
@@ -339,7 +339,7 @@ const STATIC_TOOL_BINDERS = {
         ? undefined
         : "This conversation has no Slack channel or Space, so it has no configuration to change.",
     ),
-  searchConversationEvents: (run) =>
+  searchThreadEvents: (run) =>
     createSearchThreadEventsTool(
       run.context,
       isEventEmbeddingsEnabled(run.context.app)
@@ -357,7 +357,7 @@ const STATIC_TOOL_BINDERS = {
           }
         : undefined,
     ),
-  readConversationEvent: (run) => createReadThreadEventTool(run.context),
+  readThreadEvent: (run) => createReadThreadEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
       ? createStartAgentTool(

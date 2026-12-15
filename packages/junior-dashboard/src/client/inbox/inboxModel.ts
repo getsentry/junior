@@ -212,7 +212,10 @@ const PULL_REQUEST_STATE_TEXT: Record<
   "Review requested": /^GitHub asks you to review #\d+\.$/,
 };
 
-export function textRepeatsHead(item: InboxItemPayload, text: string): boolean {
+export function legacyTextRepeatsHead(
+  item: InboxItemPayload,
+  text: string,
+): boolean {
   const state = pullRequestState(item);
   return state !== "Other" && PULL_REQUEST_STATE_TEXT[state].test(text.trim());
 }

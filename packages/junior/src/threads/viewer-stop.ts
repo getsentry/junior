@@ -33,7 +33,7 @@ export async function stopThreadTurnForViewer(
   const threadStore = app.stores.conversations;
   const thread = await threadStore.get({ conversationId: threadId });
   if (!thread) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
 
   const access = await readThreadAccessFromSql(
@@ -42,7 +42,7 @@ export async function stopThreadTurnForViewer(
     viewer,
   );
   if (!access.get(threadId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
 
   try {

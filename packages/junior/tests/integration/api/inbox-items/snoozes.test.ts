@@ -210,10 +210,10 @@ describe("snoozes", () => {
       "Review acme entry": untilClosed,
       "Review globex entry": untilClosed,
     });
-    const conversationList = `/inbox-items?threadId=${encodeURIComponent(ROOT)}`;
+    const threadList = `/inbox-items?threadId=${encodeURIComponent(ROOT)}`;
     const marks = async (as: typeof asAna) =>
       (
-        (await as.json(conversationList)) as {
+        (await as.json(threadList)) as {
           items: { snoozedByViewer?: unknown; title: string }[];
         }
       ).items.map((item) => [item.title, item.snoozedByViewer ?? null]);
@@ -733,8 +733,8 @@ describe("snoozes", () => {
     await addItem(testApp(), other, [ana], "Review shared entry", other, [
       ROOT,
     ]);
-    const snoozeIn = (conversationId: string, wakeAtMs: number) =>
-      asAna.snooze({ conversationId }, wakeAtMs);
+    const snoozeIn = (threadId: string, wakeAtMs: number) =>
+      asAna.snooze({ conversationId: threadId }, wakeAtMs);
     const fromBothRows = await Promise.all([
       snoozeIn(ROOT, NOW_MS + 360_000),
       snoozeIn(other, NOW_MS + 420_000),

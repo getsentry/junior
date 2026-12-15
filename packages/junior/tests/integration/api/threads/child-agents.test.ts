@@ -26,18 +26,18 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-async function requestDetail(conversationId: string, etag?: string) {
+async function requestDetail(threadId: string, etag?: string) {
   return await createJuniorApi({ app: testApp() }).request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
     { headers: etag ? { [THREAD_DETAIL_VERSION_HEADER]: etag } : {} },
   );
 }
 
-async function childAgentsRequest(conversationId: string) {
+async function childAgentsRequest(threadId: string) {
   const api = await signedInJuniorApi(testApp(), "reader@example.com");
   return () =>
     api.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/agents`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/agents`,
     );
 }
 
@@ -47,7 +47,7 @@ describe("conversation child agents API", () => {
   });
 
   function spawn(
-    conversationStore: ThreadStore,
+    threadStore: ThreadStore,
     args: Omit<
       Parameters<typeof startChildAgent>[1],
       "actor" | "conversationStore" | "queue"
@@ -56,14 +56,14 @@ describe("conversation child agents API", () => {
     vi.useFakeTimers({ now: args.nowMs, toFake: ["Date"] });
     return startChildAgent(testApp(), {
       actor: slackSpawnInput.actor,
-      conversationStore,
+      conversationStore: threadStore,
       queue: createThreadWorkQueueTestAdapter(),
       ...args,
     });
   }
 
-  async function addParentContext(conversationId: string) {
-    await testApp().stores.events.append(conversationId, [
+  async function addParentContext(threadId: string) {
+    await testApp().stores.events.append(threadId, [
       {
         data: historyItemFromPiMessage(
           {

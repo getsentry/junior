@@ -25,10 +25,10 @@ export const REQUEST: UserInputRequest = {
 
 export async function slackConversation(
   appContext: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   await appContext.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -41,7 +41,7 @@ export async function addItem(
   input: {
     assignees: string[];
     body: string;
-    conversation_ids?: string[];
+    thread_ids?: string[];
     kind: "action" | "notice";
     request?: UserInputRequest;
     title: string;
@@ -58,7 +58,7 @@ export async function addItem(
     assignedToEveryone: everyone,
     assigneeUserIds,
     body: input.body,
-    conversationIds: [owner, ...(input.conversation_ids ?? [])],
+    conversationIds: [owner, ...(input.thread_ids ?? [])],
     kind: input.kind,
     nowMs: Date.now(),
     owner: { id: owner, kind: "conversation" },
@@ -100,22 +100,22 @@ export function inboxItemsApi(
 
 export async function pendingMessages(
   appContext: AppContext,
-  conversationId: string,
+  threadId: string,
 ) {
-  const conversation = await getThread({
+  const thread = await getThread({
     state: appContext.state,
-    conversationId,
+    conversationId: threadId,
   });
-  return conversation?.execution.pendingMessages ?? [];
+  return thread?.execution.pendingMessages ?? [];
 }
 
 export async function savedChanges(
   appContext: AppContext,
-  conversationId: string,
+  threadId: string,
   kind: "taken" | "dismissed",
 ) {
   const messages = projectThreadMessages(
-    await appContext.stores.events.loadMessageHistory(conversationId),
+    await appContext.stores.events.loadMessageHistory(threadId),
   );
   return messages.filter((message) =>
     message.meta?.reviewItemChanges?.some((change) => change.kind === kind),

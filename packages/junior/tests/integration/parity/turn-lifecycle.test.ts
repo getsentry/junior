@@ -131,10 +131,13 @@ describe.each(ENGINES)(
         fixture.model.reply(reply, "WEB-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await reply.requested;
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.webJoin(conversationId);
-        await fixture.webMessage({ text: "WEB-STEER", conversationId });
-        const pending = await fixture.events(conversationId);
+        const threadId = fixture.conversationId(THREAD_TS);
+        await fixture.webJoin(threadId);
+        await fixture.webMessage({
+          text: "WEB-STEER",
+          conversationId: threadId,
+        });
+        const pending = await fixture.events(threadId);
         reply.release();
         await fixture.drain();
 
@@ -143,9 +146,7 @@ describe.each(ENGINES)(
         expect(prompts).toHaveLength(2);
         expect(messageTexts(prompts[0]!).join()).not.toContain("WEB-STEER");
         expect(messageTexts(prompts[1]!).join()).toContain("WEB-STEER");
-        expect(startedTurns(await fixture.events(conversationId))).toHaveLength(
-          2,
-        );
+        expect(startedTurns(await fixture.events(threadId))).toHaveLength(2);
       });
     });
 
@@ -181,23 +182,24 @@ describe.each(ENGINES)(
         const fixture = await startRunningTurn(engine);
         await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.timerFires({ conversationId, intent: "TIMER-HELD" });
+        const threadId = fixture.conversationId(THREAD_TS);
+        await fixture.timerFires({
+          conversationId: threadId,
+          intent: "TIMER-HELD",
+        });
         await fixture.drain();
 
-        const skipped = (await fixture.events(conversationId)).flatMap(
-          (event) => {
-            const meta = z
-              .object({
-                skippedReason: z.string(),
-                eventType: z.string(),
-                eventWatchId: z.string(),
-                trustedSummary: z.string(),
-              })
-              .safeParse(event.payload["meta"]);
-            return event.type === "message" && meta.success ? [meta.data] : [];
-          },
-        );
+        const skipped = (await fixture.events(threadId)).flatMap((event) => {
+          const meta = z
+            .object({
+              skippedReason: z.string(),
+              eventType: z.string(),
+              eventWatchId: z.string(),
+              trustedSummary: z.string(),
+            })
+            .safeParse(event.payload["meta"]);
+          return event.type === "message" && meta.success ? [meta.data] : [];
+        });
         expect(skipped).toEqual([
           {
             skippedReason: "stopped conversation",
@@ -236,11 +238,14 @@ describe.each(ENGINES)(
         );
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await postRequested;
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         await fixture.settleNewWork(() =>
-          fixture.timerFires({ conversationId, intent: "TIMER-QUEUED" }),
+          fixture.timerFires({
+            conversationId: threadId,
+            intent: "TIMER-QUEUED",
+          }),
         );
-        const [, timer] = await fixture.turnInputs(conversationId);
+        const [, timer] = await fixture.turnInputs(threadId);
         expect(Boolean(timer?.turnId)).toBe(engine === "core");
         await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
         release();
@@ -268,8 +273,11 @@ describe.each(ENGINES)(
         fixture.model.reply(reply, "PERSON-DONE", "TIMER-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await reply.requested;
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.timerFires({ conversationId, intent: "TIMER-FIRST" });
+        const threadId = fixture.conversationId(THREAD_TS);
+        await fixture.timerFires({
+          conversationId: threadId,
+          intent: "TIMER-FIRST",
+        });
         await fixture.slackEvent({
           type: "app_mention",
           user: "U0OTHER",
@@ -304,8 +312,11 @@ describe.each(ENGINES)(
         fixture.model.reply(REPLY, "PERSON-DONE", "TIMER-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.timerFires({ conversationId, intent: "TIMER-WAITS" });
+        const threadId = fixture.conversationId(THREAD_TS);
+        await fixture.timerFires({
+          conversationId: threadId,
+          intent: "TIMER-WAITS",
+        });
         await fixture.mention({
           text: "PERSON-NOW",
           ts: LATER_TS,
@@ -335,9 +346,9 @@ describe.each(ENGINES)(
         fixture.model.reply(REPLY, "BURST-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         for (const intent of ["BURST-1", "BURST-2", "BURST-3"]) {
-          await fixture.timerFires({ conversationId, intent });
+          await fixture.timerFires({ conversationId: threadId, intent });
         }
         await fixture.drain();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000 + 1);

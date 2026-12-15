@@ -14,7 +14,7 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { FoldedNotice } from "./FoldedNotice";
 import { AutomationAlertDetails } from "./InboxAutomationRow";
 import { Pill } from "./inboxAsks";
-import { inboxItemKind, textRepeatsHead } from "./inboxModel";
+import { inboxItemKind, legacyTextRepeatsHead } from "./inboxModel";
 import { InboxItemActions } from "./InboxItemActions";
 import { InboxItemObjects } from "./InboxItemObjects";
 import {
@@ -49,8 +49,9 @@ export function InboxRowCard(props: {
   const { actions, item, onAction } = props;
   const text = inboxItemText(item);
   const showBody =
+    text.trim() !== "" &&
     (item.kind === "notice" || !inboxItemQuestion(item.request)) &&
-    !(props.headTitled && textRepeatsHead(item, text));
+    !(props.headTitled && legacyTextRepeatsHead(item, text));
   const kind = inboxItemKind(item);
   const look = props.primaryAction ? "narrow" : undefined;
   const notices = props.notices.map((notice) => (

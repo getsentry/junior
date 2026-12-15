@@ -70,14 +70,14 @@ function turn(resultText: string): PiMessage[] {
 }
 
 function args(
-  conversationId: string,
+  threadId: string,
   piMessages: PiMessage[],
   extra: Partial<ActiveContextCompactionArgs> = {},
 ): ActiveContextCompactionArgs {
   return {
     app: testApp(),
     contextWindowTokens: testApp().config.bot.contextWindowTokens,
-    conversationId,
+    conversationId: threadId,
     mode: "active",
     modelId: MODEL_ID,
     piMessages,
@@ -103,21 +103,20 @@ function keepingWrite() {
   return { plans, sources, write };
 }
 
-async function compactionEvents(conversationId: string) {
-  const events =
-    await testApp().stores.events.loadCurrentHistory(conversationId);
+async function compactionEvents(threadId: string) {
+  const events = await testApp().stores.events.loadCurrentHistory(threadId);
   return events.filter((event) => event.data.type === "compaction");
 }
 
 describe("compaction with a caller's write", () => {
   it("gives the swap's plan, fenced on its History version, and writes nothing", async () => {
-    const conversationId = "local:web:compaction-write-swap";
+    const threadId = "local:web:compaction-write-swap";
     const history = turn(OVERSIZED_TEXT);
     const committed = await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: history,
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -133,7 +132,7 @@ describe("compaction with a caller's write", () => {
     const { plans, write } = keepingWrite();
 
     const result = await compactWithPreparedSummary(
-      args(conversationId, history),
+      args(threadId, history),
       async () => ({ summary: "Unused." }),
       write,
     );
@@ -141,15 +140,15 @@ describe("compaction with a caller's write", () => {
     expect(result).toEqual({ compacted: true });
     expect(plans).toHaveLength(1);
     const [plan] = plans;
-    expect(write).toHaveBeenCalledWith(testApp(), conversationId, plan, "swap");
+    expect(write).toHaveBeenCalledWith(testApp(), threadId, plan, "swap");
     expect(plan!.expectedHistoryVersion).toBe(committed.historyVersion);
     expect(plan!.replacement.data.summary).toBe(SUMMARY);
-    expect(await compactionEvents(conversationId)).toHaveLength(0);
+    expect(await compactionEvents(threadId)).toHaveLength(0);
 
-    const written = await writeCompactionPlan(testApp(), conversationId, plan!);
+    const written = await writeCompactionPlan(testApp(), threadId, plan!);
     expect(written.compacted).toBe(true);
     const projection = await loadThreadProjection(testApp(), {
-      conversationId,
+      conversationId: threadId,
     });
     expect(projection.messages).toEqual(
       plan!.entries.map((entry) => entry.message),
@@ -158,13 +157,16 @@ describe("compaction with a caller's write", () => {
   });
 
   it("gives a summary's plan with its cost and writes nothing", async () => {
-    const conversationId = "local:web:compaction-write-summary";
+    const threadId = "local:web:compaction-write-summary";
     const history = turn(OVERSIZED_TEXT);
-    await commitMessages(testApp(), { conversationId, messages: history });
+    await commitMessages(testApp(), {
+      conversationId: threadId,
+      messages: history,
+    });
     const { plans, write } = keepingWrite();
 
     const result = await compactWithPreparedSummary(
-      args(conversationId, history),
+      args(threadId, history),
       async () => ({ summary: SUMMARY, costUsd: 0.25 }),
       write,
     );
@@ -177,18 +179,21 @@ describe("compaction with a caller's write", () => {
       summary: SUMMARY,
       costUsd: 0.25,
     });
-    expect(await compactionEvents(conversationId)).toHaveLength(0);
+    expect(await compactionEvents(threadId)).toHaveLength(0);
   });
 
   it("counts messages appended later toward the trigger, and leaves them out", async () => {
-    const conversationId = "local:web:compaction-write-appended";
+    const threadId = "local:web:compaction-write-appended";
     const history = turn("x".repeat(1_000_000));
-    await commitMessages(testApp(), { conversationId, messages: history });
+    await commitMessages(testApp(), {
+      conversationId: threadId,
+      messages: history,
+    });
     const appended = user("y".repeat(480_000), 5);
     const summarize = vi.fn(async () => ({ summary: SUMMARY }));
 
     const below = await compactWithPreparedSummary(
-      args(conversationId, history),
+      args(threadId, history),
       summarize,
       keepingWrite().write,
     );
@@ -196,7 +201,7 @@ describe("compaction with a caller's write", () => {
 
     const { plans, write } = keepingWrite();
     const result = await compactWithPreparedSummary(
-      args(conversationId, history, { appendedLater: [appended] }),
+      args(threadId, history, { appendedLater: [appended] }),
       summarize,
       write,
     );
@@ -213,15 +218,18 @@ describe("compaction with a caller's write", () => {
   it.each(["blocking", "active"] as const)(
     "counts the pending messages of a %s compaction and leaves them out, and main's write puts them back",
     async (mode) => {
-      const conversationId = `local:web:compaction-write-pending-${mode}`;
+      const threadId = `local:web:compaction-write-pending-${mode}`;
       const history = turn(OVERSIZED_TEXT);
-      await commitMessages(testApp(), { conversationId, messages: history });
+      await commitMessages(testApp(), {
+        conversationId: threadId,
+        messages: history,
+      });
       const instruction = user(
         "<current-instruction>And the checksum?</current-instruction>",
         5,
       );
       const { plans, sources, write } = keepingWrite();
-      const compaction = args(conversationId, history, {
+      const compaction = args(threadId, history, {
         mode,
         pendingMessages: [
           { message: instruction, provenance: { authority: "instruction" } },
@@ -253,12 +261,12 @@ describe("compaction with a caller's write", () => {
 
       await compat__writeCompactionPlan(compaction)(
         testApp(),
-        conversationId,
+        threadId,
         plan!,
         "summary",
       );
       const projection = await loadThreadProjection(testApp(), {
-        conversationId,
+        conversationId: threadId,
       });
       expect(projection.messages).toEqual(
         mode === "blocking"
@@ -269,13 +277,13 @@ describe("compaction with a caller's write", () => {
   );
 
   it("counts the pending messages of a swap and leaves them out, and main's write puts them last", async () => {
-    const conversationId = "local:web:compaction-write-pending-swap";
+    const threadId = "local:web:compaction-write-pending-swap";
     const history = turn(OVERSIZED_TEXT);
     const committed = await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: history,
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -293,7 +301,7 @@ describe("compaction with a caller's write", () => {
       5,
     );
     const { plans, sources, write } = keepingWrite();
-    const compaction = args(conversationId, history, {
+    const compaction = args(threadId, history, {
       mode: "active",
       pendingMessages: [
         { message: instruction, provenance: { authority: "instruction" } },
@@ -317,12 +325,12 @@ describe("compaction with a caller's write", () => {
 
     await compat__writeCompactionPlan(compaction)(
       testApp(),
-      conversationId,
+      threadId,
       plan!,
       "swap",
     );
     const projection = await loadThreadProjection(testApp(), {
-      conversationId,
+      conversationId: threadId,
     });
     expect(projection.messages).toEqual([...messages, instruction]);
   });

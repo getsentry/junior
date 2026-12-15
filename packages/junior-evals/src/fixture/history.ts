@@ -476,7 +476,7 @@ export async function loadHistory(
     ...(current?.provenance ?? []),
   ];
 
-  /* oxlint-disable no-await-in-loop -- History replays each Turn in order, like a real Conversation. */
+  /* oxlint-disable no-await-in-loop -- History replays each Turn in order, like a real Thread. */
   for (const [index, turn] of turns.entries()) {
     const message = await historyUserMessage(appContext, {
       conversation,

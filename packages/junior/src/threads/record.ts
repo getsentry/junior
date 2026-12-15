@@ -59,7 +59,7 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
       ? undefined
       : parseSessionSource(value.sessionSource);
   if (value.sessionSource !== null && !legacySessionSource) {
-    throw new Error("Conversation legacy source_json is invalid");
+    throw new Error("Thread legacy source_json is invalid");
   }
   const actorFullName = row.userDisplayName?.trim()
     ? row.userDisplayName

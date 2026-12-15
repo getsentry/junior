@@ -206,7 +206,7 @@ async function archiveThread(
   const db = app.sql.db();
   const access = await readThreadAccessFromSql(db, [threadId], viewer);
   if (!access.get(threadId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const { applyToChildren } = body;
   const result = await setThreadArchive(
@@ -235,9 +235,9 @@ async function archiveThread(
     case "restored":
       return { archivedAt: null };
     case "missing":
-      throwApiError(404, "Conversation not found.");
+      throwApiError(404, "Thread not found.");
     case "conflict":
-      throwApiError(409, "Conversation received new activity.");
+      throwApiError(409, "Thread received new activity.");
     case "unarchived_children":
       throwApiError(
         409,
@@ -248,7 +248,7 @@ async function archiveThread(
     case "archived_ancestor":
       throwApiError(
         409,
-        `Conversation ${result.archivedAncestorId} above this one is archived. Restore it first.`,
+        `Thread ${result.archivedAncestorId} above this one is archived. Restore it first.`,
       );
   }
 }
@@ -264,7 +264,7 @@ export async function archiveThreads(
   }
   const threads: ArchiveThreadsResponse["threads"] = [];
   for (const { threadId: conversationId, lastSeenAt } of body.threads ?? []) {
-    // oxlint-disable-next-line no-await-in-loop -- Conversations change in order, so a failure leaves the ones before it changed.
+    // oxlint-disable-next-line no-await-in-loop -- Threads change in order, so a failure leaves the ones before it changed.
     const { archivedAt } = await archiveThread(
       app,
       viewer,

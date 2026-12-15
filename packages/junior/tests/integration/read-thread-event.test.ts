@@ -128,7 +128,7 @@ async function recordSlackThread(args: {
   });
 }
 
-describe("readConversationEvent", () => {
+describe("readThreadEvent", () => {
   it("reads a large tool result from a replaced history version", async () => {
     await recordSlackThread({
       channelId: "C123",
@@ -170,7 +170,7 @@ describe("readConversationEvent", () => {
       const pages = [];
       let offset = 0;
       while (true) {
-        const page = await tools.readConversationEvent({
+        const page = await tools.readThreadEvent({
           seq: ${toolResult!.seq},
           offset,
           limit: 15000,
@@ -179,7 +179,7 @@ describe("readConversationEvent", () => {
         if (!page.has_more) break;
         offset += page.text.length;
       }
-      const whole = await tools.readConversationEvent({ seq: ${toolResult!.seq} });
+      const whole = await tools.readThreadEvent({ seq: ${toolResult!.seq} });
       return {
         first: { ...pages[0], text: undefined },
         pageCount: pages.length,
@@ -199,7 +199,7 @@ describe("readConversationEvent", () => {
     expect(value.whole).toEqual({ hasMore: false, text: log });
     expect(value.pageCount).toBe(Math.ceil(log.length / 15_000));
     expect(value.first).toMatchObject({
-      conversation_id: CURRENT_THREAD_ID,
+      thread_id: CURRENT_THREAD_ID,
       seq: toolResult!.seq,
       history_version: toolResult!.historyVersion,
       type: "tool_result",
@@ -212,18 +212,18 @@ describe("readConversationEvent", () => {
 
     const missing = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: 999 });
+        await tools.readThreadEvent({ seq: 999 });
       } catch (error) {
         return error.message;
       }
     `);
     expect(missing.value).toContain(
-      `Conversation event not found: seq 999 in ${CURRENT_THREAD_ID}`,
+      `Thread event not found: seq 999 in ${CURRENT_THREAD_ID}`,
     );
 
     const pastColumn = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
+        await tools.readThreadEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
       } catch (error) {
         return error.message;
       }
@@ -231,13 +231,13 @@ describe("readConversationEvent", () => {
     expect(pastColumn.value).toContain("Invalid tool arguments: seq");
     const atColumnMax = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: ${MAX_THREAD_EVENT_SEQ} });
+        await tools.readThreadEvent({ seq: ${MAX_THREAD_EVENT_SEQ} });
       } catch (error) {
         return error.message;
       }
     `);
     expect(atColumnMax.value).toContain(
-      `Conversation event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
+      `Thread event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
     );
   });
 
@@ -321,12 +321,12 @@ describe("readConversationEvent", () => {
     );
     expect(swap.compacted).toBe(true);
     const cleared = JSON.stringify(swap.piMessages);
-    const seq = /readConversationEvent\(\{ seq: (\d+) \}\)/.exec(cleared)?.[1];
+    const seq = /readThreadEvent\(\{ seq: (\d+) \}\)/.exec(cleared)?.[1];
     expect(cleared).not.toContain(log);
     expect(seq).toBeDefined();
 
     const result = await runScript(`
-      return await tools.readConversationEvent({ seq: ${seq} });
+      return await tools.readThreadEvent({ seq: ${seq} });
     `);
     expect(result.value).toMatchObject({ tool_name: "bash", text: log });
   });
@@ -337,31 +337,28 @@ describe("readConversationEvent", () => {
       conversationId: CURRENT_THREAD_ID,
       visibility: "public",
     });
-    const privateConversationId = "slack:D999:1700000000.300000";
+    const privateThreadId = "slack:D999:1700000000.300000";
     await recordSlackThread({
       channelId: "D999",
-      conversationId: privateConversationId,
+      conversationId: privateThreadId,
       visibility: "private",
     });
-    const [message] = await testApp().stores.events.append(
-      privateConversationId,
-      [
-        {
-          createdAtMs: 1,
-          data: {
-            type: "message",
-            messageId: "m-1",
-            role: "user",
-            text: "private text",
-          },
+    const [message] = await testApp().stores.events.append(privateThreadId, [
+      {
+        createdAtMs: 1,
+        data: {
+          type: "message",
+          messageId: "m-1",
+          role: "user",
+          text: "private text",
         },
-      ],
-    );
+      },
+    ]);
 
     const result = await runScript(`
       try {
-        return await tools.readConversationEvent({
-          conversation_id: ${JSON.stringify(privateConversationId)},
+        return await tools.readThreadEvent({
+          thread_id: ${JSON.stringify(privateThreadId)},
           seq: ${message!.seq},
         });
       } catch (error) {
@@ -370,7 +367,7 @@ describe("readConversationEvent", () => {
     `);
 
     expect(result.value).toContain(
-      `Conversation events are not accessible: ${privateConversationId}`,
+      `Thread events are not accessible: ${privateThreadId}`,
     );
     expect(JSON.stringify(result)).not.toContain("private text");
   });

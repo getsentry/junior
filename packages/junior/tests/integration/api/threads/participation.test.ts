@@ -73,9 +73,7 @@ async function person(name: string, teamId = "T1") {
       return threadFeedSchema.parse(await response.json()).threads;
     },
     async feed(query = "") {
-      return (await this.feedRows(query)).map(
-        (conversation) => conversation.threadId,
-      );
+      return (await this.feedRows(query)).map((thread) => thread.threadId);
     },
     async open() {
       const response = await api(`/${THREAD_ID}`);
