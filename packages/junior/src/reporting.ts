@@ -52,7 +52,6 @@ function readDescriptionText(home: string): string | undefined {
   }
 }
 
-/** Read discovered skills for runtime diagnostics and the Automation editor. */
 export async function readSkillReports(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
 ): Promise<SkillReport[]> {
@@ -68,10 +67,6 @@ export async function readSkillReports(
   );
 }
 
-/**
- * Read one discovered skill with the body its author wrote, so people can see
- * what the skill tells Junior. Returns null when no skill has that name.
- */
 export async function readSkillDetailReport(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   name: string,
@@ -94,7 +89,6 @@ export async function readSkillDetailReport(
   });
 }
 
-/** Read safe configured plugin metadata for authenticated runtime diagnostics. */
 export async function readPlugins(
   app: Pick<AppContext, "catalog">,
 ): Promise<Plugin[]> {
@@ -108,7 +102,6 @@ export async function readPlugins(
   );
 }
 
-/** Read authenticated runtime discovery data. */
 export async function readRuntimeInfoReport(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
 ): Promise<RuntimeInfoReport> {
@@ -127,7 +120,6 @@ export async function readRuntimeInfoReport(
   });
 }
 
-/** Read sanitized operational summaries contributed by plugins. */
 export async function readPluginOperationalReportFeed(
   app: Pick<
     AppContext,

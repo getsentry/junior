@@ -1,10 +1,3 @@
-/**
- * Watch ownership for the watch tools. A Conversation owns its own watches and
- * the watches of every child agent below it, at any depth. A child agent still
- * manages its own watches. It never owns the watches of its parent or of a
- * sibling. Delivery does not change: each watch still wakes the Conversation
- * that created it.
- */
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import {
@@ -19,14 +12,11 @@ import {
   type Watch,
 } from "@/chat/events/store";
 
-/** An active watch and the child agent that created it, if not the owner. */
 export type OwnedWatch = {
-  /** Absent when the current Conversation created the watch. */
   childAgent?: DescendantAgent;
   watch: Watch;
 };
 
-/** List the active watches that one Conversation owns, oldest first. */
 export async function listOwnedWatches(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadId: string,
@@ -45,10 +35,6 @@ export async function listOwnedWatches(
   );
 }
 
-/**
- * Find one watch by id in any status. Returns undefined when the Conversation
- * does not own it.
- */
 export async function findOwnedWatch(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   input: {
@@ -68,12 +54,6 @@ export async function findOwnedWatch(
     : undefined;
 }
 
-/**
- * Stop one watch that the Conversation owns. When the watch belongs to a child
- * agent below it, the child gets a Conversation note, so its next Turn knows
- * that the watch stopped. The note never starts a Turn. Returns the watch
- * after the stop, or undefined when it does not exist.
- */
 export async function stopOwnedWatch(
   app: Pick<AppContext, "config" | "state" | "stores">,
   input: {

@@ -21,6 +21,7 @@ description: Internal provider workflows
 | `config-keys`          | defaults/targets            | short tokens, qualified as `<plugin>.<key>`                                                       |
 | `env-vars`             | allowed deployment env refs | keys match `[A-Z_][A-Z0-9_]*`                                                                     |
 | `domains`              | header injection domains    | required with `api-headers`                                                                       |
+| `domains-audience`     | Guardian audience of `domains` | `internal` or `world` (default); `internal` only when every account behind them is the organization's own |
 | `api-headers`          | literal/env-backed headers  | values may use declared `${NAME}`                                                                 |
 | `credentials`          | token delivery              | `oauth-bearer` or `workload-identity` in `plugin.yaml`; code plugins can own egress with hooks    |
 | `oauth`                | user OAuth                  | requires `credentials.type: oauth-bearer` in `plugin.yaml`                                        |

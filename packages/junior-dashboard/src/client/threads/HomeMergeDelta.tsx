@@ -2,12 +2,6 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 
 import { cn } from "../styles";
 
-/**
- * Show how a merge count changed against an earlier period: a small chip with
- * the direction and size of the change, then the period, as in "↑2 vs last
- * Wed". A rise is green. A fall stays neutral, because fewer merges is not an
- * error.
- */
 export function HomeMergeDelta(props: {
   current: number;
   period: string;

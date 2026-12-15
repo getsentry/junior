@@ -42,15 +42,6 @@ const createdSchema = z.object({
 
 const aboutSchema = z.object({ user: z.object({ permissionId: z.string() }) });
 
-/**
- * Create a Google Doc, write its content, then hand it to the requester.
- *
- * Junior's account creates the Doc, so it is the owner at first. Any file
- * that account can open is readable through the read tools by anyone who
- * talks to Junior. So the tool makes the requester the owner and then removes
- * Junior's own access. Each failure after the create names the Doc and says
- * who can still open it, so a Doc is never reported private when it is not.
- */
 export const createGoogleDocTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -61,7 +52,6 @@ export const createGoogleDocTool = definePluginTool({
   description:
     "Create a Google Doc with optional Markdown content and hand it to the requester: they become the owner, Google emails them about it, and your own Google account loses access. You cannot read or edit the Doc afterward unless the requester shares it with that account again. Only works for requesters in the same Google Workspace organization as that account.",
   inputSchema,
-  // The new Doc goes to the requester, in the company's Workspace domains.
   describeProposal(input) {
     return `Create Google Doc "${input.title}"${input.content ? ` with ${input.content.length} characters of content` : ""}, make the requester its owner (Google emails them), and remove your own access.`;
   },
@@ -100,9 +90,7 @@ export const createGoogleDocTool = definePluginTool({
       error instanceof Error ? error.message : String(error);
 
     try {
-      // Write before the hand-over, while Junior's account can still edit.
       if (converted) {
-        // A new Doc body is one empty paragraph that starts at index 1.
         await batchUpdateDoc(
           ctx,
           file,
@@ -114,8 +102,6 @@ export const createGoogleDocTool = definePluginTool({
           created.revisionId,
         );
       }
-      // Google requires the email for an ownership transfer. Junior's
-      // account becomes a writer.
       await googleFileRequest(ctx, ref, {
         body: { emailAddress: requester, role: "owner", type: "user" },
         editable: file,
@@ -124,8 +110,6 @@ export const createGoogleDocTool = definePluginTool({
         query: { supportsAllDrives: "true", transferOwnership: "true" },
       });
     } catch (error) {
-      // Until the hand-over, the Doc lives only in Junior's shared account,
-      // where anyone who can talk to Junior can read it. Delete it instead.
       const deleted = await googleApiRequest(ctx, {
         editable: file,
         operation: "google.drive.file.delete",
@@ -144,8 +128,6 @@ export const createGoogleDocTool = definePluginTool({
     }
 
     try {
-      // Drive gives each account one permission id on every file. Deleting
-      // it by id does not depend on how a permission list shows the email.
       const about = await googleApiRequest(ctx, {
         operation: "google.drive.about.get",
         path: "/drive/v3/about",
@@ -161,8 +143,6 @@ export const createGoogleDocTool = definePluginTool({
         path: `/drive/v3/files/${ref.fileId}/permissions/${permissionId}`,
         query: { supportsAllDrives: "true" },
       });
-      // After the transfer the account is a writer, so anything other than
-      // a delete, such as a 404, leaves its access unknown.
       if (removed.status !== 204 && removed.status !== 200) {
         throw googleApiError("google.drive.permission.delete", removed);
       }

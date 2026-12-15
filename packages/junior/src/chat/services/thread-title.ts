@@ -15,18 +15,8 @@ import {
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 
-// The title model reads at most 500 chars of the source, at most 4 bytes each.
 const TITLE_ATTACHMENT_MAX_BYTES = 2_000;
 
-/**
- * Set-once conversation title from the earliest human message.
- *
- * One automatic generation path for every surface. Starts only from durable
- * transcript writes via `scheduleThreadTitle`. A dispatched run, such as
- * an automation run, has no human message, so its title comes from the run
- * input. Returns a newly persisted title, or undefined when the conversation
- * is already titled or generation does not apply.
- */
 async function ensureThreadTitle(
   app: Pick<
     AppContext,
@@ -63,7 +53,6 @@ async function ensureThreadTitle(
   return work;
 }
 
-/** Return the earliest user message, which is the input of a dispatched run. */
 function getRunInputMessage(thread: ThreadState): ThreadMessage | undefined {
   let earliest: ThreadMessage | undefined;
   for (const message of thread.messages) {
@@ -77,10 +66,6 @@ function getRunInputMessage(thread: ThreadState): ThreadMessage | undefined {
   return earliest;
 }
 
-/**
- * Return the start of a Message's first stored text file. The web composer
- * turns a long paste into a file, which leaves the Message with no text.
- */
 async function readAttachmentTitleText(
   app: Pick<AppContext, "attachmentStorage" | "sql">,
   args: { conversationId: string; message: ThreadMessage },
@@ -110,10 +95,6 @@ async function readAttachmentTitleText(
     .trim();
 }
 
-/**
- * Read config values for title context, such as a default repository. A
- * failed Location read keeps the install defaults, so the title still works.
- */
 async function resolveTitleConfiguration(
   app: Pick<AppContext, "config" | "sql">,
   destination: Destination | undefined,
@@ -153,7 +134,6 @@ async function ensureThreadTitleOnce(
     conversation: ThreadState;
     conversationId: string;
     conversationStore?: Pick<ThreadStore, "get" | "recordActivity">;
-    /** The bot's `fastModelId`, which writes the title. */
     modelId: string;
     nowMs?: number;
   },
@@ -169,14 +149,12 @@ async function ensureThreadTitleOnce(
   const store = args.conversationStore ?? app.stores.conversations;
   try {
     const stored = await store.get({ conversationId: args.conversationId });
-    // Already titled: generation is done.
     if (stored?.title?.trim()) {
       return undefined;
     }
     if (stored && !hasThreadMetadata(stored.kind)) {
       return undefined;
     }
-    // Only dispatched runs use bot-authored input as the title source.
     const titleSourceMessage =
       humanMessage ??
       (stored?.source === "plugin" ? runInputMessage : undefined);
@@ -196,7 +174,6 @@ async function ensureThreadTitleOnce(
     const kind = humanMessage ? "conversation" : "run";
     let title: string | undefined;
     try {
-      // Run input is task boilerplate; only human messages link objects.
       const context =
         kind === "conversation"
           ? await getPluginThreadTitleContext(app, {
@@ -221,8 +198,6 @@ async function ensureThreadTitleOnce(
           error instanceof Error ? error.message : String(error),
       });
     }
-    // Run input starts with task boilerplate, so a failed run title stays
-    // unset and the dashboard keeps its fallback label.
     if (!title && kind === "conversation") {
       title = fallbackShortTitle(sourceText, "Thread");
     }
@@ -231,8 +206,6 @@ async function ensureThreadTitleOnce(
       return undefined;
     }
 
-    // Keep lastActivityAtMs on the source message time. Title generation latency
-    // must not reorder conversations by recent activity.
     const activityAtMs = titleSourceMessage.createdAtMs;
     const nowMs = args.nowMs ?? Date.now();
     try {
@@ -254,10 +227,6 @@ async function ensureThreadTitleOnce(
   }
 }
 
-/**
- * Start title work after durable transcript writes. This is the only
- * entry that starts generation; `settleThreadTitleWork` joins it.
- */
 export function scheduleThreadTitle(
   app: Pick<
     AppContext,
@@ -287,10 +256,6 @@ export function scheduleThreadTitle(
   });
 }
 
-/**
- * Wait for title generation started for one Conversation. The queue worker
- * gives this to `waitUntil` so title work has an owner.
- */
 export async function settleThreadTitleWork(
   app: Pick<AppContext, "conversationTitles">,
   threadId: string,
@@ -298,10 +263,6 @@ export async function settleThreadTitleWork(
   await app.conversationTitles.get(threadId);
 }
 
-/**
- * Join in-flight generation when present, otherwise read the stored title.
- * Does not start generation; providers use this only to project a title.
- */
 export async function resolveThreadTitle(
   app: Pick<AppContext, "conversationTitles" | "stores">,
   args: {

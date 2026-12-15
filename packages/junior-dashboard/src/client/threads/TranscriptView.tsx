@@ -49,47 +49,28 @@ import {
   type TurnContextPanel,
 } from "./TranscriptTurnContextView";
 
-/** Render one conversation transcript as ordered message and tool events. */
 export function Transcript(props: {
   hasPreviousPage?: boolean;
   historyError?: Error | null;
   historyVersion?: string;
   live?: boolean;
-  /** The stored read position of the viewer. */
   lastReadSeq?: number | undefined;
-  /** Scroll to this Message once the loaded rows hold it. */
   linkedMessageId?: string | undefined;
-  /** The event seq of a `#event-<seq>` link. A Message link wins. */
   linkedRowSeq?: number | undefined;
   loadingPreviousPage?: boolean;
-  /**
-   * Newer pages between the read position and the latest. They load on
-   * scroll. Jump to latest skips them.
-   */
   newerHistory?: TranscriptHistory["newer"] | undefined;
   pinRequestVersion?: number;
   onLoadPreviousPage?: () => void;
-  /** Receive the last event sequence the reader saw in the transcript. */
   onRead?: ((seq: number) => void) | undefined;
-  /**
-   * Show the card of a question, such as one that an answer row quotes or
-   * one that the questions pill names.
-   */
   onShowQuestion?(question: WaitingQuestion): void;
-  /** The reader acted outside the transcript, such as in the composer. */
   readEngaged?: boolean;
   onSelectedEventSeqChange?(seq: number | undefined): void;
-  /** The reader's own sends to show at the end until history has them. */
   pendingMessages?: readonly ThreadMailboxMessage[] | undefined;
   responding?: boolean;
-  /** Show the card of this question. */
   revealAsk?: TranscriptAskReveal | undefined;
-  /** Keep the rows around this event seq mounted, so the page can show it. */
   revealSeq?: number | undefined;
-  /** Receives the function that shows a row, for jumps that the page owns. */
   showRowRef?: Ref<ShowTranscriptRow>;
   search?: string;
-  /** Index of the current search match. */
   searchMatch?: number;
   onSearchMatches?(count: number, prepended: number): void;
   selectedEventSeq?: number | undefined;
@@ -98,13 +79,9 @@ export function Transcript(props: {
     conversation: ThreadTranscript;
   }) => void;
   transcript?: ThreadTranscript | undefined;
-  /** Show turn context in the owner's panel. Without it, a drawer opens. */
   turnContextPanel?: TurnContextPanel;
-  /** Open where a link shows its row instead of the latest message. */
   startAtLink?: boolean;
-  /** Open at the "New" marker instead of the latest message. */
   startAtUnread?: boolean;
-  /** Rows that were unread when the Conversation opened get a marker. */
   unread?: TranscriptUnreadRange | undefined;
   view?: TranscriptViewMode;
 }) {
@@ -149,15 +126,12 @@ export function Transcript(props: {
     [revealAsk, showRow],
   );
   const showQuestion = props.onShowQuestion;
-  // Only the page's own transcript can show a card, so only it has a pill.
   const waitingQuestions = useWaitingQuestions(
     showQuestion && view === "rich" ? props.transcript?.threadId : undefined,
     props.transcript?.events,
   );
   const [questionsInView] = useState(createQuestionsInViewStore);
 
-  // Read positions follow the transcript rows, not the event log. Search
-  // results skip rows, so they do not move the read position.
   useTranscriptReadReporter({
     content: bottomPinning.contentElement,
     engaged: props.readEngaged,
@@ -185,7 +159,6 @@ export function Transcript(props: {
     onLoad: () => newer?.load(),
   });
   const jumpToLatest = () => {
-    // The latest page is in the detail, so the jump needs no request.
     newer?.showLatest();
     bottomPinning.jumpToBottom();
   };
@@ -204,7 +177,6 @@ export function Transcript(props: {
       onMatches={props.onSearchMatches}
       query={search}
     >
-      {/* The pinning hook holds the reader's place; browser anchoring would fight it. */}
       <div
         className="grid min-w-0 [overflow-anchor:none]"
         ref={bottomPinning.contentRef}
@@ -280,7 +252,6 @@ export function Transcript(props: {
                 Newer events could not be loaded.
               </div>
             ) : null}
-            {/* The bottom margin keeps the jump control off this row. */}
             <HistoryPageControl
               className="mb-12 mt-3"
               label="Load newer events"
@@ -299,10 +270,6 @@ export function Transcript(props: {
           className="h-px"
           ref={bottomPinning.anchorRef}
         />
-        {/* Sticky offsets count from inside the scroll region's bottom
-            padding (pb-4 / md:pb-6). The negative offsets cancel most of it,
-            so the pills sit 12px (16px on md) above the composer, centered
-            on the transcript. */}
         <div className="pointer-events-none sticky -bottom-2.5 z-20 flex h-0 justify-center gap-2 md:-bottom-5">
           {showQuestion && view === "rich" ? (
             <WaitingQuestionsPill
@@ -322,7 +289,6 @@ export function Transcript(props: {
   );
 }
 
-/** A divider with one control that loads another page of history. */
 function HistoryPageControl(props: {
   children: ReactNode;
   className: string;

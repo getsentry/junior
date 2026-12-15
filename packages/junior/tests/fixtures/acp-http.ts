@@ -11,10 +11,6 @@ import { createTestBuild } from "./test-build";
 
 export const ACP_TEST_URL = "http://junior.test/api/acp";
 
-/**
- * Create an app whose build has a dashboard that needs no sign-in and answers
- * 404 for every page. The build's system prompts use `botName`.
- */
 export async function createAcpTestApp({
   botName = "junior",
   ...options
@@ -31,7 +27,6 @@ export async function createAcpTestApp({
   });
 }
 
-/** Read the browser verification code shown by an ACP URL elicitation. */
 export function verificationCodeFromElicitation(
   params: acp.CreateElicitationRequest,
 ): string {
@@ -40,14 +35,12 @@ export function verificationCodeFromElicitation(
   return code;
 }
 
-/** Read the ACP connection cookie from an initialize response. */
 export function connectionCookie(response: Response): string {
   const value = response.headers.get("set-cookie")?.split(";", 1)[0];
   if (!value) throw new Error("ACP initialize returned no connection cookie");
   return value;
 }
 
-/** Read the next JSON-RPC message from a raw ACP event stream. */
 export async function readAcpSseMessage(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   buffer: { value: string },
@@ -72,7 +65,6 @@ export async function readAcpSseMessage(
   }
 }
 
-/** Route successive ACP transport requests across the supplied app instances. */
 export function appFetch(...apps: Hono[]): typeof globalThis.fetch {
   let nextApp = 0;
   return async (input, init) => {
@@ -83,7 +75,6 @@ export function appFetch(...apps: Hono[]): typeof globalThis.fetch {
   };
 }
 
-/** Build one ACP initialize request with browser authorization support. */
 export function initializeRequest(id: acp.JsonRpcId = 1): Request {
   return new Request(ACP_TEST_URL, {
     method: "POST",
@@ -135,7 +126,6 @@ async function authorizeFromElicitation(
   return { action: "accept" };
 }
 
-/** Open and authenticate a raw ACP connection for HTTP boundary assertions. */
 export async function openAuthenticatedAcpConnection(
   app: AppContext,
   args: {
@@ -224,7 +214,6 @@ export async function openAuthenticatedAcpConnection(
   return { connectionId, cookie };
 }
 
-/** Initialize and complete the ACP-advertised browser authentication method. */
 export async function initializeAndAuthenticate(
   context: acp.ClientContext,
 ): Promise<acp.InitializeResponse> {
@@ -238,7 +227,6 @@ export async function initializeAndAuthenticate(
   return initialized;
 }
 
-/** Run one callback through the official ACP Streamable HTTP client. */
 export async function withAcpClient<T>(
   app: AppContext,
   args: {
@@ -274,7 +262,6 @@ export async function withAcpClient<T>(
   }
 }
 
-/** Drive explicit JSON-RPC ids through the official HTTP transport. */
 export async function withRawAcpConnection<T>(
   app: AppContext,
   args: {

@@ -2,10 +2,6 @@ import { useState } from "react";
 
 import { cn } from "../styles";
 
-/**
- * Show an image of an object. The image route answers 404 to a viewer who
- * cannot see the source, so an image that fails to load does not render.
- */
 export function ObjectImage(props: {
   alt?: string;
   className?: string;

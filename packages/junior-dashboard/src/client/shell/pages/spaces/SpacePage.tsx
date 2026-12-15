@@ -9,11 +9,7 @@ import { useSpaceData } from "../../../spaces/queries";
 import { ThreadPage } from "../../threads/ThreadPage";
 import { ThreadDetailLoading } from "../../threads/ThreadWorkspaceLoading";
 
-/** One Space, which shows its Lead as a Conversation page. */
-export function SpacePage(props: {
-  /** The Lead's data, from the shell. */
-  detail: ThreadData;
-}) {
+export function SpacePage(props: { detail: ThreadData }) {
   const { spaceId } = useParams();
   const space = useSpaceData(spaceId);
   const leadId = space.data?.rootThreadId;

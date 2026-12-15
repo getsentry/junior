@@ -4,10 +4,6 @@ import { insertArtifact } from "@junior-evals/fixture/insert";
 import { toolCallsOf } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-// The artifacts suite hosts artifacts and has no skill, so these cases
-// show whether the tool catalog alone leads to artifacts. Evals cannot clone
-// the artifacts repository, so they check the choice of tool and slug, not
-// a finished publish.
 describe("Artifacts", () => {
   test("when asked for an interactive explainer to share, create an artifact", async ({
     run,
@@ -35,7 +31,6 @@ describe("Artifacts", () => {
     );
 
     expect(toolCallsOf("createArtifact", conversation)).toHaveLength(0);
-    // Calls from a codemode script have no input to check.
     const published = toolCallsOf("publishArtifact", conversation).filter(
       (call) => call.input,
     );

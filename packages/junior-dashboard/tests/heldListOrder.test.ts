@@ -52,7 +52,6 @@ describe("held list order", () => {
     expect(shown(view.sections)).toEqual([
       ["today", ["a", "b", "c, now unread"]],
     ]);
-    // c changed section, and one of a and b must move.
     expect(view.pending).toBe(2);
   });
 
@@ -66,7 +65,6 @@ describe("held list order", () => {
 
   it("adds rows after every held row without holding them", () => {
     const held = sectionOrder([section("today", a, b)]);
-    // The next page loads c, and a new row d arrives above b.
     const view = holdSectionOrder(held, [
       section("today", a, d, b, c),
       section("older", { ...c, id: "e", displayTitle: "e" }),

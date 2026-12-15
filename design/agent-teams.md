@@ -35,7 +35,7 @@ one update, and one end-of-Turn contract. A person can see and steer each agent.
   makes changes only when people want to steer that work as its own Thread.
 - `team` A team is an agent and its child agents. A team sets who manages
   an agent, not who can read it. Visibility and access come from the root,
-  as `../policies/conversation-access.md` states.
+  as `../policies/thread-access.md` states.
 - `one-toolset` An agent starts, messages, finds, stops, archives, and
   watches other agents with the same tools for every kind. The kind sets
   which arguments a Turn can use, not which tools exist.

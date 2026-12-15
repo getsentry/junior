@@ -1,6 +1,3 @@
-// What a parent of a child agent gets when the child stops: the `stopped`
-// result of a person's stop, the To-dos it drops, the child's unread
-// replies that the stop drops, and a task that never runs, on each engine.
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -30,10 +27,8 @@ import {
 } from "../../fixtures/engine";
 
 const STOPPED_TEXT = "A person stopped this task.";
-// The Slack person that the fixture mentions as, in the dashboard.
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
-// Each distinct agent result that the parent's requests show.
 function agentResults(prompts: readonly AgentPrompt[]): string[] {
   return [
     ...new Set(
@@ -47,10 +42,6 @@ function agentResults(prompts: readonly AgentPrompt[]): string[] {
   ];
 }
 
-/**
- * A web root that starts the child `worker` and gives it a To-do. The
- * child's first step waits until `whileHeld` ends, then goes on.
- */
 async function rootWithWorker(
   engine: Engine,
   whileHeld: (args: {
@@ -61,8 +52,6 @@ async function rootWithWorker(
 ) {
   const fixture = await createEngineFixture({ engine, ...options });
   const held = heldReply(calls(listAgents));
-  // The root's request after its To-do call waits too, so the To-do exists
-  // before the stop. A stop before it would leave it open on each engine.
   const started = heldReply("Started.");
   fixture.model.replyIn(STOPPED_TEXT, "STOP-NOTED", ...SPARE_STEPS);
   fixture.model.replyIn(
@@ -85,7 +74,7 @@ async function rootWithWorker(
     async () => {
       const childId = JSON.parse(
         rootResults(fixture.model.agentPrompts(), 1)[0]!,
-      ).conversation_id;
+      ).thread_id;
       await whileHeld({ childId, fixture });
       started.release();
       held.release();
@@ -126,7 +115,6 @@ describe.each(ENGINES)(
         );
         await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
         await spawn.requested;
-        // No Turn starts while the root starts the child and stops it.
         await fixture.together(async () => {
           spawn.release();
           await stopped.requested;
@@ -136,8 +124,7 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(JSON.parse(rootResults(prompts, 2)[0]!)).toEqual({
-          conversation_id: JSON.parse(rootResults(prompts, 1)[0]!)
-            .conversation_id,
+          thread_id: JSON.parse(rootResults(prompts, 1)[0]!).thread_id,
           stopped: true,
         });
         expect(requestsWith(prompts, "TASK-PENDING")).toBe(0);
@@ -150,7 +137,6 @@ describe.each(ENGINES)(
         const { prompts } = await rootWithWorker(
           engine,
           async ({ childId, fixture }) => {
-            // A retried stop reports nothing more.
             for (let attempt = 0; attempt < 2; attempt++) {
               await fixture.webRequest(
                 `/api/threads/${encodeURIComponent(childId)}/stop`,
@@ -179,16 +165,13 @@ describe.each(ENGINES)(
           "Started.",
           ...SPARE_STEPS,
         );
-        // A Slack root, so the person's timer Watch can reach the child.
         await fixture.mention({ text: PERSON_TEXT, ts: "root" });
         await fixture.drain();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
-        // The Event waits out its window, and the first stop's wake runs only
-        // after the second stop, so the second stop still finds the Event.
+        ).thread_id;
         await fixture.timerFires({ conversationId: childId, intent: "CHECK" });
         await fixture.drain();
         await fixture.together(async () => {
@@ -198,15 +181,12 @@ describe.each(ENGINES)(
               `/api/threads/${encodeURIComponent(childId)}/stop`,
               { method: "POST" },
             );
-            // Each dashboard stop takes its own stop time. `advanceTime`
-            // would wait for the held wakes.
             installTestClock().set(Date.now() + 1000);
           }
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        // The parent's last request holds every result that it got.
         const last = fixture.model.agentPrompts().at(-1)!;
         const stopped = messageTexts(last)
           .join("\n")
@@ -271,11 +251,10 @@ describe.each(ENGINES)(
           ...SPARE_STEPS,
         );
         await fixture.webMessage({ text: PERSON_TEXT });
-        // The reply waits out the Event window in the old engine's input.
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
 
         fixture.flipEngine();
         await fixture.webRequest(
@@ -292,7 +271,6 @@ describe.each(ENGINES)(
     describe("agent-teams:message-ends-child-stop", () => {
       it("ends an idle child's stop when its parent sends it new work", async () => {
         const fixture = await createEngineFixture({ engine });
-        // The root's thread routes first: its requests hold the child's texts.
         fixture.model.replyIn(
           "FOLLOW-UP",
           calls(messageAgent("idle", "MORE-IDLE")),
@@ -307,20 +285,18 @@ describe.each(ENGINES)(
           "Started.",
           ...SPARE_STEPS,
         );
-        // A Slack root, so the person's timer Watch can reach the child.
         await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
         await fixture.drain();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
         await fixture.dashboardRequest(
           SLACK_PERSON_EMAIL,
           `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
-        // The parent's message comes after the stop.
         installTestClock().set(Date.now() + 1000);
         await fixture.mention({
           text: "FOLLOW-UP",
@@ -330,7 +306,6 @@ describe.each(ENGINES)(
         await fixture.drain();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        // A stopped child would save the Event and start no Turn.
         await fixture.timerFires({
           conversationId: childId,
           intent: "TIMER-CHECK",
@@ -355,11 +330,10 @@ describe.each(ENGINES)(
           ...SPARE_STEPS,
         );
         await fixture.webMessage({ text: PERSON_TEXT });
-        // The reply waits out the Event window in the parent's input.
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
         await fixture.webRequest(
           `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
@@ -369,7 +343,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(promptWith(prompts, "TASK-QUICK")).toBeDefined();
-        // The child was idle, so its stop reports nothing either.
         expect(agentResults(prompts)).toEqual([]);
       });
     });

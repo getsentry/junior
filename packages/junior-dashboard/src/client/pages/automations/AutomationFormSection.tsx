@@ -10,14 +10,9 @@ function sectionAnchor(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/**
- * Keep section headings and fields aligned without nested form cards. The
- * read view and the editor use the same sections, so editing stays in place.
- */
 export function AutomationFormSection(props: {
   title: string;
   detail?: string;
-  /** Mark a section with unsaved edits. */
   changed?: boolean;
   children: ReactNode;
 }) {

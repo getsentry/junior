@@ -1,16 +1,9 @@
-/**
- * Rate-limits one Conversation's automated Turns in a sliding window, to stop
- * a runaway loop. At the limit, the Turn that reached it holds the
- * Conversation's automated input (`threads/automated-turn-limit.ts`).
- * A finished user Turn clears the count.
- */
 import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import type { Lock, StateAdapter } from "chat";
 import * as z from "zod";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 
-/** The automated-Turn budget: at most `maxTurns` in any `windowMs`. */
 export interface AutomatedTurnLimit {
   maxTurns: number;
   windowMs: number;
@@ -23,11 +16,6 @@ const AUTOMATED_TURN_LIMIT_LOCK_RETRY_MS = 25;
 
 const timeMsSchema = z.number().finite().nonnegative();
 
-/**
- * When one Conversation's latest automated Turns ended, at most the limit's
- * count of them. A stored count from before the sliding window, also of the
- * old pause, reads as Turns that all ended at its last update.
- */
 const automatedTurnLimitStateSchema = z.union([
   z.object({ turnEndedAtMs: z.array(timeMsSchema) }),
   z
@@ -45,9 +33,7 @@ const automatedTurnLimitStateSchema = z.union([
 type AutomatedTurnLimitState = z.output<typeof automatedTurnLimitStateSchema>;
 
 export type AutomatedTurnLimitUpdate = {
-  /** Automated Turns that ended in the window, this one included. */
   automatedTurns: number;
-  /** True when this Turn reached or passed the limit. */
   reached: boolean;
 };
 
@@ -106,10 +92,6 @@ async function withThreadLock<T>(
   }
 }
 
-/**
- * True when this Source starts an automated Turn rather than a user Turn. A
- * parent agent's task clears the count, as a person's Message does.
- */
 export function isAutomatedTurnSource(source: Source | undefined): boolean {
   if (!source) {
     return false;
@@ -122,7 +104,6 @@ export function isAutomatedTurnSource(source: Source | undefined): boolean {
   );
 }
 
-/** Read how many automated Turns one Conversation has stored. */
 export async function getAutomatedTurnLimitState(
   app: Pick<AppContext, "state">,
   args: {
@@ -136,10 +117,6 @@ export async function getAutomatedTurnLimitState(
   return { automatedTurns: stored?.turnEndedAtMs.length ?? 0 };
 }
 
-/**
- * Count one finished automated Turn toward the limit: the automated Turns
- * that ended in the last `windowMs`, this one included.
- */
 export async function countAutomatedTurn(
   app: Pick<AppContext, "state">,
   args: {
@@ -159,7 +136,6 @@ export async function countAutomatedTurn(
   const key = threadKey(args.conversationId);
   return await withThreadLock(state, key, async () => {
     const earlier = parseState(await state.get(key))?.turnEndedAtMs ?? [];
-    // The limit needs only the latest `maxTurns` Turns in the window.
     const turnEndedAtMs = [
       ...earlier.filter((endedAtMs) => nowMs - endedAtMs < windowMs),
       nowMs,
@@ -168,14 +144,11 @@ export async function countAutomatedTurn(
     await state.set(key, stored, JUNIOR_THREAD_STATE_TTL_MS);
     return {
       automatedTurns: turnEndedAtMs.length,
-      // Each Turn while the window stays full holds again, as the Turn that
-      // reached the limit did.
       reached: turnEndedAtMs.length >= maxTurns,
     };
   });
 }
 
-/** Clear the automated-turn count after a user-owned Turn. */
 export async function resetAutomatedTurnLimit(
   app: Pick<AppContext, "state">,
   args: {
@@ -192,10 +165,6 @@ export async function resetAutomatedTurnLimit(
   });
 }
 
-/**
- * Count one finished Turn against the app's automated-Turn budget. An
- * automated Turn counts on the Conversation, and a user Turn clears the count.
- */
 export async function recordFinishedTurnForAutomatedLimit(
   app: Pick<AppContext, "config" | "state">,
   args: {

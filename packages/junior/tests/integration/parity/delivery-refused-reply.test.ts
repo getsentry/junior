@@ -1,5 +1,3 @@
-// A reply that Slack refused stays out of later prompts, as main never
-// records a reply that it did not post.
 import { describe, expect, it } from "vitest";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";

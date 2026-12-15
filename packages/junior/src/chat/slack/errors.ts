@@ -1,6 +1,5 @@
 import { getHeaderString, SlackActionError } from "@/chat/slack/client";
 
-/** Extract Slack's stable API error code from Web API errors. */
 export function getSlackApiErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") {
     return undefined;
@@ -24,7 +23,6 @@ export function getSlackApiErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
-/** Convert Slack Web API error details into the repository's trace attributes. */
 export function getSlackErrorObservabilityAttributes(
   error: unknown,
 ): Record<string, string | number> {
@@ -66,14 +64,12 @@ export function getSlackErrorObservabilityAttributes(
 const TRANSIENT_SLACK_API_ERRORS = new Set([
   "fatal_error",
   "internal_error",
-  // chat.postMessage documents both spellings.
   "rate_limited",
   "ratelimited",
   "request_timeout",
   "service_unavailable",
 ]);
 
-/** Recover transient or ambiguous Slack failures, but stop on explicit rejection. */
 export function isRetryableSlackPostError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return true;
@@ -106,12 +102,9 @@ export function isRetryableSlackPostError(error: unknown): boolean {
     return error.code === "rate_limited" || error.code === "internal_error";
   }
 
-  // Without an API response, delivery is ambiguous. Recover the turn and
-  // accept the narrow possibility that Slack already accepted the message.
   return true;
 }
 
-/** Report whether Slack rejected assistant title updates for stable auth reasons. */
 export function isSlackTitlePermissionError(error: unknown): boolean {
   const code = getSlackApiErrorCode(error);
   return (

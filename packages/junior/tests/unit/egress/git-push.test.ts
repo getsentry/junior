@@ -18,7 +18,6 @@ function command(ref: string, input?: { caps?: string; newId?: string }) {
 }
 
 function body(text: string): ArrayBuffer {
-  // Pack bytes are binary; ref names are UTF-8.
   const bytes = Buffer.from(text, "utf8");
   return bytes.buffer.slice(
     bytes.byteOffset,

@@ -58,11 +58,6 @@ function reportTodo(
   };
 }
 
-/**
- * Load the To-dos of one Conversation: every open To-do, then every closed
- * one, newest first. Throws a standard API not-found error. Viewers who
- * cannot see private content get no titles, notes, or names.
- */
 export async function requireThreadTodos(
   app: Pick<
     AppContext,
@@ -74,7 +69,7 @@ export async function requireThreadTodos(
   const thread = await app.stores.conversations.get({
     conversationId: threadId,
   });
-  if (!thread) throwApiError(404, "Conversation not found.");
+  if (!thread) throwApiError(404, "Thread not found.");
 
   const [accessByConversation, todos] = await Promise.all([
     readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),

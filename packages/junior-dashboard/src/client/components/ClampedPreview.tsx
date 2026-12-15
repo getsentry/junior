@@ -11,15 +11,9 @@ import { cn } from "../styles";
 
 const FADE_LINES = 1.65;
 
-/**
- * Show the first `lines` lines of long content with a fade and a toggle that
- * expands it. Short content shows in full with no toggle. `className` sets
- * the line height that `lines` counts.
- */
 export function ClampedPreview(props: {
   children: ReactNode;
   className?: string;
-  /** What the toggle expands, for its accessible name. */
   label: string;
   lines: number;
 }) {
@@ -77,7 +71,6 @@ export function ClampedPreview(props: {
         id={id}
         onFocusCapture={(event) => {
           if (!collapsed) return;
-          // Keep focused links clear of both the clipping and the fade.
           const preview = event.currentTarget;
           const lineHeight = Number.parseFloat(
             getComputedStyle(preview).lineHeight,

@@ -3,10 +3,6 @@ import { MAX_FETCH_BYTES } from "@/chat/tool-support/web/constants";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readResponseBytes } from "@/chat/tool-support/web/network";
 
-// ---------------------------------------------------------------------------
-// Content extraction (HTML → markdown, JSON formatting)
-// ---------------------------------------------------------------------------
-
 const htmlToMarkdownConverter = new NodeHtmlMarkdown({
   bulletMarker: "-",
   codeBlockStyle: "fenced",
@@ -25,7 +21,6 @@ export type WebFetchResponse = {
   title?: string;
   content_type: string;
   source_bytes: number;
-  /** The page was over the byte limit, so the content stops early. */
   truncated: boolean;
 } & Record<string, unknown>;
 
@@ -119,7 +114,6 @@ function extractMainHtml(html: string): string {
   );
 }
 
-/** Extract readable content and metadata from a fetched response body. */
 export function extractContentDetails(
   body: string,
   contentType: string,
@@ -135,9 +129,7 @@ export function extractContentDetails(
         content: normalizeWhitespace(markdown),
         title: extractTitle(normalizedBody),
       };
-    } catch {
-      // Fall back to plain text extraction below.
-    }
+    } catch {}
   }
 
   if (loweredContentType.includes("json")) {
@@ -145,27 +137,16 @@ export function extractContentDetails(
       return {
         content: JSON.stringify(JSON.parse(normalizedBody), null, 2),
       };
-    } catch {
-      // Fall back to plain text extraction below.
-    }
+    } catch {}
   }
 
   return { content: normalizeWhitespace(normalizedBody) };
 }
 
-/** Extract readable content from a fetched response body, converting HTML to markdown. */
 export function extractContent(body: string, contentType: string): string {
   return extractContentDetails(body, contentType).content;
 }
 
-// ---------------------------------------------------------------------------
-// Response extraction
-// ---------------------------------------------------------------------------
-
-/**
- * Extract text content from a web fetch response, validating content type and
- * size. The tool pipeline cuts long content for the model.
- */
 export async function extractWebFetchResponse(
   url: URL,
   response: Response,
@@ -173,7 +154,6 @@ export async function extractWebFetchResponse(
   if (!response.ok) {
     await response.body?.cancel();
     const message = `fetch failed: ${response.status}`;
-    // Client-side misses are model-repairable. Upstream 5xx stays a system error.
     if (response.status >= 400 && response.status < 500) {
       throw new ToolInputError(
         `${message}. Check the URL, or use another source.`,
@@ -196,8 +176,6 @@ export async function extractWebFetchResponse(
     );
   }
 
-  // A page over the byte limit is cut, not rejected. Extraction keeps what was
-  // read, and the result says that the page stops early.
   const { bytes, truncated: sourceTruncated } = await readResponseBytes(
     response,
     MAX_FETCH_BYTES,

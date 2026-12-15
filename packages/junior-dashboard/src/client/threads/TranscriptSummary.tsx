@@ -3,18 +3,12 @@ import type { ComponentProps } from "react";
 import { CollapsibleTrigger } from "../components/ui/collapsible";
 import { cn } from "../styles";
 
-/**
- * Give a `Collapsible` trigger the padding, hover, and keyboard focus of a
- * transcript disclosure. The caller sets the display. Put only inline
- * elements, such as `span`, inside the trigger.
- */
 export function TranscriptSummaryTrigger({
   className,
   flush = false,
   ...props
 }: Omit<ComponentProps<typeof CollapsibleTrigger>, "className"> & {
   className?: string;
-  /** Extend padding around text that already sits on the transcript edge. */
   flush?: boolean;
 }) {
   return (

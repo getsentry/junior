@@ -1,6 +1,3 @@
-// A child Turn's update when a delivery fails, on each engine: a failed
-// delivery to the starter is tried again until the starter hears it once,
-// and a failed delivery to another Watch does not fail the child's work.
 import { describe, expect, it, vi } from "vitest";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { AGENT_RESOURCE_TYPE } from "@/threads/watch-events";
@@ -25,7 +22,6 @@ const testApp = useAppContext();
 
 const WATCHER_TS = "1712345.000050";
 
-// The agent results in one request that hold `text`, one per message.
 function resultsWith(prompt: AgentPrompt | undefined, text: string) {
   return (prompt ? messageTexts(prompt) : []).flatMap((message) =>
     (message.match(/<agent-result [^>]*>[^]*?<\/agent-result>/g) ?? []).filter(
@@ -39,12 +35,7 @@ describe.each(ENGINES)(
   { timeout: 120_000 },
   (engine) => {
     describe("agent-teams:result-starter-delivery-retries", () => {
-      // Intended difference: main marks its input handled before its end
-      // publishes (src/chat/runtime/turn-execution.ts:73-74), so the retry
-      // that the failed end asks for has nothing to run, and the starter
-      // never hears its child. Core retries the delivery.
       it("tries a failed delivery to the starter again on core; main loses it", async () => {
-        // The child's end marker is the first write of its starter delivery.
         await failFirstEventInsert(
           testApp().sql,
           `new.type = 'subagent_ended'`,
@@ -104,7 +95,7 @@ describe.each(ENGINES)(
         await settle();
         const childId: string = JSON.parse(
           resultsIn(fixture.model.agentPrompts(), PERSON_TEXT)[0]!,
-        ).conversation_id;
+        ).thread_id;
         const watch = await fixture.watch({
           conversationId: fixture.conversationId(WATCHER_TS),
           events: [AGENT_UPDATE_EVENT_TYPE],
@@ -115,7 +106,6 @@ describe.each(ENGINES)(
           namespace: CORE_EVENT_NAMESPACE,
           resourceType: AGENT_RESOURCE_TYPE,
         });
-        // Every delivery to the Watch fails at its lock.
         const acquireLock = fixture.state.acquireLock.bind(fixture.state);
         vi.spyOn(fixture.state, "acquireLock").mockImplementation(
           async (key, ttlMs) => {

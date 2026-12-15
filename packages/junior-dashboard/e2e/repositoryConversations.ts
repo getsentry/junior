@@ -1,10 +1,6 @@
 import type { Page } from "@playwright/test";
 import { mockFeedPage } from "./mock-reports";
 
-/**
- * List two Conversations in each repository Conversations feed: "Pinned
- * conversation", which the viewer pinned, and "Unpinned conversation".
- */
 export async function pinFirstRepositoryThread(page: Page) {
   await page.route(/\/api\/threads\?.*codeRepositoryId=/, async (route) => {
     const feed = await mockFeedPage(route);
@@ -30,7 +26,6 @@ export async function pinFirstRepositoryThread(page: Page) {
   });
 }
 
-/** Open the Conversations tab of the getsentry/junior repository. */
 export async function openRepositoryThreads(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/code?scope=all`);
   await page

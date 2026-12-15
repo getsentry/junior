@@ -5,7 +5,6 @@ import type { TestProject } from "vitest/node";
 import { assertLocalPostgresUrl } from "./config";
 import { cleanupPostgresHarness, setupPostgresTemplate } from "./template";
 
-// The Postgres from compose.yaml, like apps/example/.env.example.
 const COMPOSE_DATABASE_URL = "postgres://junior:junior@localhost:54322/junior";
 
 async function applyMigrations(
@@ -33,12 +32,6 @@ async function applyMigrations(
   }
 }
 
-/**
- * Vitest global setup for a package with SQL migrations. It applies every
- * migration folder in `<package>/migrations` to one template database, except
- * the folders in the `postgresSkipMigrations` provide value. Each worker
- * copies the template.
- */
 export default async function setup(
   project: TestProject,
 ): Promise<() => Promise<void>> {

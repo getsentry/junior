@@ -1,6 +1,3 @@
-// A provider plugin whose webhook route publishes deploy Events, for event
-// Automation tests on each engine. One delivery publishes one copy of the
-// Event for each scope that it names, with one event key.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
@@ -14,7 +11,6 @@ const deliverySchema = z.object({
   scopes: z.array(z.string()).min(1),
 });
 
-/** One webhook delivery of a deploy Event. */
 export type DeployDelivery = z.input<typeof deliverySchema>;
 
 export const deployEventsPlugin = defineJuniorPlugin({
@@ -66,7 +62,6 @@ export const deployEventsPlugin = defineJuniorPlugin({
   },
 });
 
-/** The provider delivers a deploy Event, and the runs that it starts end. */
 export async function deliverDeploy(
   fixture: {
     pluginRoute: (path: string, body: unknown) => Promise<void>;

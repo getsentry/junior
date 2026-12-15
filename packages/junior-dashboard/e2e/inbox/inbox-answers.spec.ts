@@ -10,7 +10,6 @@ function rollout(page: Page) {
 
 async function answerHold(page: Page, phone: boolean) {
   await rollout(page).locator('[aria-controls^="inbox-row-"]').first().click();
-  // A phone opens the row in a sheet.
   const card = (
     phone
       ? page.getByRole("dialog", { name: "Approve the payments-v42 rollout" })
@@ -18,7 +17,6 @@ async function answerHold(page: Page, phone: boolean) {
   ).getByRole("region", {
     name: "Approve the payments-v42 rollout",
   });
-  // A click picks the choice, and Send answers.
   await card.getByRole("button", { exact: true, name: "Hold" }).click();
   await card.getByRole("button", { exact: true, name: "Send" }).click();
 }
@@ -40,7 +38,6 @@ test.describe("new UI", () => {
     }) => {
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
-      // Hold the answer, so the row leaves before the server answers.
       await page.route(/\/api\/inbox-items\/[^/]+\/actions$/, async (route) => {
         await held;
         await route.fallback();
@@ -49,14 +46,10 @@ test.describe("new UI", () => {
       await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
       const phone = view.name === "phone";
       await answerHold(page, phone);
-      // The row leaving is the confirmation. Count at once: a toast that
-      // showed with the answer would still show now.
       await expect(rollout(page)).toHaveCount(0);
-      // The sheet closes with its row, back to the list.
       if (phone) await expect(page.getByRole("dialog")).toHaveCount(0);
       expect(await toasts(page).count()).toBe(0);
 
-      // The test ends after the answer that it held.
       const answered = page.waitForResponse(
         (response) =>
           /\/api\/inbox-items\/[^/]+\/actions$/.test(response.url()) &&

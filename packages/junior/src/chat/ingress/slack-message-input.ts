@@ -1,5 +1,3 @@
-// Persisting one Slack message: its Conversation, its mailbox input, and
-// its processing reaction, or the hold of core's reply decision.
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
   ThreadImpl as SlackThreadImpl,
@@ -36,7 +34,6 @@ import type { AppContext } from "@/app/context-types";
 import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
 import { writeThreadTitle } from "@/turn-steps/turn-end-tasks";
 
-/** The message with its thread id normalized, and that thread id. */
 export function normalizeMessageSlackThreadId(message: Message): {
   message: Message;
   slackThreadId: string;
@@ -73,10 +70,6 @@ async function buildSlackThread(args: {
   });
 }
 
-/**
- * The Thread of a Slack thread: its owner, or the Slack thread itself.
- * With `claimAtMs`, it claims an unowned Slack thread for that Thread.
- */
 export async function resolveThreadIdForSlackThread(
   app: Pick<
     AppContext,
@@ -84,7 +77,6 @@ export async function resolveThreadIdForSlackThread(
   >,
   args: {
     canonicalSlackThreadId: string;
-    /** Claim an unowned Slack thread for the Thread this message starts. */
     claimAtMs?: number;
     conversationStore?: ThreadStore | undefined;
     installation: SlackInstallationContext;
@@ -108,9 +100,6 @@ export async function resolveThreadIdForSlackThread(
   if (args.claimAtMs === undefined || !args.installation.teamId) {
     return args.canonicalSlackThreadId;
   }
-  // Claim the thread now, not at the first reply. Otherwise another
-  // Conversation that posts here first takes the thread, and later replies
-  // split between the two.
   return await threadStore.claimProviderConversation({
     atMs: args.claimAtMs,
     conversationId: args.canonicalSlackThreadId,
@@ -121,10 +110,6 @@ export async function resolveThreadIdForSlackThread(
   });
 }
 
-/**
- * Build the mailbox input for one Slack message. A message and a `stop` get
- * the same `inboundMessageId`, so each Slack message is handled once.
- */
 export async function buildSlackInput(
   app: Pick<AppContext, "config">,
   args: {
@@ -153,15 +138,9 @@ export async function buildSlackInput(
   };
 }
 
-// Persisting a Slack message appends it, and titles a thread whose request
-// ingress answered with no Turn.
 export type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
   Parameters<typeof writeThreadTitle>[0];
 
-/**
- * Appends one Slack message to its Conversation's mailbox with its
- * processing reaction, or holds it for core's reply decision.
- */
 export async function persistSlackMessage(
   app: PersistApp,
   args: {
@@ -195,9 +174,6 @@ export async function persistSlackMessage(
     ...args,
     conversationId: threadId,
   });
-  // On core, Junior decides after Slack's ack whether to answer a thread
-  // message with no mention, as main's worker does.
-  // A `!!` reply while a Turn runs steers instead, with main's receipt.
   const turnEngine = await compat__engineFor(app, threadId, {
     destination: inbound.destination,
   });
@@ -215,9 +191,6 @@ export async function persistSlackMessage(
     });
   let receipt: ProcessingReaction | undefined;
   if ((args.route === "mention" || coreSubscribed) && !(await isSaved())) {
-    // Ingress is serialized per thread. React before publishing new input
-    // so neither a fast worker nor a duplicate delivery can leave a stale
-    // reaction.
     receipt = await startProcessingReaction(app, {
       message: args.message,
       slackThread: thread,
@@ -233,16 +206,12 @@ export async function persistSlackMessage(
     state: args.state,
     turnEngine,
   }).catch(async (error: unknown) => {
-    // A failed queue send can follow a successful append. Keep that receipt:
-    // retries or heartbeat recovery can still process the saved input.
     const kept = await isSaved();
     if (!kept) {
       await receipt?.stop();
     }
     throw new SlackEventPersistenceError(error, kept);
   });
-  // As main's Slack Turn, a request that ingress answered with no Turn
-  // starts the title once its Messages are stored.
   if (appended.answered) {
     await writeThreadTitle(app, threadId);
   }

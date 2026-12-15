@@ -1,8 +1,3 @@
-// Compat: delete with main's mailbox. A Space or a Slack channel can run on
-// the other Turn engine than the install, through `turn.engine`. Each input
-// reads it again, and the exclusivity check hands the Conversation to the
-// new engine as the old engine's Turns end (`compat__whileCoreIdle`,
-// `compat__holdWhileMainRuns`).
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -16,25 +11,16 @@ import {
   juniorSpaceConfigurations,
 } from "@/db/schema";
 
-/** The configuration key that picks the Turn engine of a Space or channel. */
 export const compat__TURN_ENGINE_KEY = "turn.engine";
 
-/** The values that `turn.engine` takes. */
 export const compat__turnEngineSchema = z.enum(["main", "core"]);
 
 export type TurnEngine = z.output<typeof compat__turnEngineSchema>;
 
-// The layer that set the engine: the first that applies.
 type TurnEngineSource = "space" | "channel" | "default" | "env";
 
 const engineRoot = alias(juniorThreads, "turn_engine_root");
 
-/**
- * The Turn engine of a Conversation's next input, from the first layer that
- * sets `turn.engine`: the root's Space, the root's Slack channel, the
- * install defaults, then `JUNIOR_TURN_ENGINE`. Every child follows its root.
- * `destination` names the channel of a root that stores none yet.
- */
 export async function compat__engineFor(
   app: Pick<AppContext, "config" | "sql">,
   threadId: string,
@@ -50,7 +36,6 @@ export async function compat__engineFor(
     .from(juniorThreads)
     .innerJoin(
       engineRoot,
-      // An older root has no root id, so it matches by its own id.
       eq(
         engineRoot.conversationId,
         sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,

@@ -1,9 +1,3 @@
-/**
- * GitHub requests that webhook handling makes with installation tokens.
- *
- * A webhook delivery has no Turn and no egress context, so these requests
- * call GitHub directly. Other plugin code must use host egress.
- */
 import {
   graphqlReactionContent,
   pullRequestCommentReactionsPath,
@@ -41,18 +35,14 @@ import type { GitHubRead } from "../pull-request-review-again.js";
 import { githubErrorMessage } from "../tool-support/github-api.js";
 import { GITHUB_STACKS_API_VERSION } from "../tool-support/stack-pull-request.js";
 
-/** Environment variable names for the GitHub App installation. */
 export interface GitHubInstallationEnv {
   appIdEnv: string;
   installationIdEnv: string;
   privateKeyEnv: string;
-  /** Saved GET responses, as in `installationResponses`. */
   responses?: GitHubResponses | undefined;
-  /** Tokens to reuse, as in `reuseInstallationToken`. */
   tokens?: InstallationTokens | undefined;
 }
 
-/** Split `owner/name`, or throw an error that names the request. */
 export function splitRepository(fullName: string, label: string) {
   const [owner, name, ...extra] = fullName.split("/");
   if (!owner || !name || extra.length > 0) {
@@ -61,7 +51,6 @@ export function splitRepository(fullName: string, label: string) {
   return { owner, name };
 }
 
-/** Return a reader for pages of a pull request's commits, with a read-only token. */
 export async function loadPullRequestCommitPages(
   env: GitHubInstallationEnv,
   pullRequest: { number: number; repositoryFullName: string },
@@ -83,7 +72,6 @@ export async function loadPullRequestCommitPages(
     );
 }
 
-/** Read one pull request, with a read-only token. */
 export async function loadPullRequest(
   env: GitHubInstallationEnv,
   pullRequest: { number: number; repositoryFullName: string },
@@ -108,11 +96,6 @@ const rateLimitSchema = z.object({
   resources: z.object({ graphql: z.object({ reset: z.number().int() }) }),
 });
 
-/**
- * Read when the installation's GraphQL rate limit resets, with the same
- * read-only token as the pull request reads. GitHub does not count this
- * read against the rate limit.
- */
 export async function loadGraphqlRateLimitReset(
   env: GitHubInstallationEnv,
   repositoryFullName: string,
@@ -131,11 +114,6 @@ export async function loadGraphqlRateLimitReset(
   return new Date(response.resources.graphql.reset * 1000);
 }
 
-/**
- * Return a reader of repository full names by repository id, with one
- * metadata-only token for every repository of the installation. The reader
- * returns undefined when GitHub does not find the repository.
- */
 export async function loadRepositoryFullNames(
   env: GitHubInstallationEnv,
 ): Promise<(repositoryId: string) => Promise<string | undefined>> {
@@ -163,16 +141,13 @@ export async function loadRepositoryFullNames(
   };
 }
 
-/** One issue or pull request, by its repository and number. */
 export interface GitHubObjectRef {
-  /** `pull_request` reads the pull request; `issue` reads either. */
   kind: "issue" | "pull_request";
   name: string;
   number: number;
   owner: string;
 }
 
-/** GitHub's id of one issue or pull request, and its current link. */
 export interface GitHubObjectName {
   id: string;
   kind: "issue" | "pull_request";
@@ -182,28 +157,14 @@ export interface GitHubObjectName {
 const objectNameSchema = z.object({
   html_url: z.url(),
   id: z.number().int().positive(),
-  // The issues API also returns pull requests, with this field set.
   pull_request: z.object({}).optional(),
 });
 
-/** Reads of the current names of issues, pull requests, and repositories. */
 export interface GitHubObjectNameReader {
-  /** The object's id and current link, or undefined when GitHub has none. */
   readObject(ref: GitHubObjectRef): Promise<GitHubObjectName | undefined>;
-  /**
-   * The current full name of a repository, by a name that it had, or
-   * undefined when GitHub has none.
-   */
   readRepositoryName(fullName: string): Promise<string | undefined>;
 }
 
-/**
- * Return reads of current names with one read-only token for every
- * repository of the installation. GitHub answers an old name of a renamed
- * repository with a redirect to its new place, which a read follows. A
- * read returns undefined when GitHub does not find the object, also when
- * the App cannot read it.
- */
 export async function loadGitHubObjectNames(
   env: GitHubInstallationEnv,
 ): Promise<GitHubObjectNameReader> {
@@ -219,8 +180,6 @@ export async function loadGitHubObjectNames(
         }),
       );
     } catch (error) {
-      // GitHub answers 404 for a missing object or one that the App cannot
-      // read, and 410 for a deleted issue.
       if (
         error instanceof GitHubRequestError &&
         (error.status === 404 || error.status === 410)
@@ -244,7 +203,6 @@ export async function loadGitHubObjectNames(
           return { id: String(issue.id), kind: "issue", url: issue.html_url };
         }
       }
-      // A pull request's own id differs from its id in the issues API.
       const pull = await readOf("pulls", ref);
       return (
         pull && {
@@ -265,7 +223,6 @@ export async function loadGitHubObjectNames(
   };
 }
 
-/** GitHub cannot reach a repository: it is gone, or the installation lost it. */
 export class GitHubRepositoryUnreachableError extends Error {
   constructor(repositoryId: number) {
     super(`GitHub repository ${repositoryId} is not reachable`);
@@ -273,15 +230,8 @@ export class GitHubRepositoryUnreachableError extends Error {
   }
 }
 
-// GitHub answers a token request for a repository that the installation
-// cannot reach with 422 and this message.
 const UNREACHABLE_REPOSITORY_MESSAGE = /does not exist or is not accessible/i;
 
-/**
- * Read the lifecycle of some pull requests of one repository in one GraphQL
- * query, with a read-only token. Each pull request has the alias `pr<index>`.
- * The repository is found by its id, because a rename changes its name.
- */
 export async function loadPullRequestLifecycles(
   env: GitHubInstallationEnv,
   input: { numbers: number[]; repositoryId: number },
@@ -331,10 +281,6 @@ export async function loadPullRequestLifecycles(
   });
 }
 
-/**
- * Read one page of a repository's open pull requests by one author, with
- * their mergeability, through GraphQL search and a read-only token.
- */
 export async function searchOpenPullRequestMergeability(
   env: GitHubInstallationEnv,
   input: {
@@ -364,10 +310,6 @@ export async function searchOpenPullRequestMergeability(
   });
 }
 
-/**
- * Read the merge state and check counts of pull requests by repository and
- * number, in one aliased query, with a read-only token.
- */
 export async function loadPullRequestHeadFacts(
   env: GitHubInstallationEnv,
   refs: PullRequestRef[],
@@ -385,10 +327,6 @@ export async function loadPullRequestHeadFacts(
   });
 }
 
-/**
- * Read the cards of pull requests by repository and number, in one aliased
- * query, with a read-only token.
- */
 export async function loadPullRequestCards(
   env: GitHubInstallationEnv,
   refs: PullRequestRef[],
@@ -406,7 +344,6 @@ export async function loadPullRequestCards(
   });
 }
 
-/** Read the merge conflict history of one pull request, with a read-only token. */
 export async function loadPullRequestConflictHistory(
   env: GitHubInstallationEnv,
   pullRequest: { number: number; repositoryFullName: string },
@@ -429,10 +366,6 @@ export async function loadPullRequestConflictHistory(
   });
 }
 
-/**
- * Read the merge conflict histories of pull requests in one aliased query,
- * with a read-only token.
- */
 export async function loadPullRequestConflictHistories(
   env: GitHubInstallationEnv,
   pullRequests: Array<{ number: number; repositoryFullName: string }>,
@@ -458,7 +391,6 @@ export async function loadPullRequestConflictHistories(
   });
 }
 
-/** Read the stacks that hold one pull request, with a read-only token. */
 export async function loadPullRequestStacks(
   env: GitHubInstallationEnv,
   pullRequest: { number: number; repositoryFullName: string },
@@ -483,7 +415,6 @@ export async function loadPullRequestStacks(
   );
 }
 
-/** Ask people to review one pull request, with a pull request write token. */
 export async function requestPullRequestReviewers(
   env: GitHubInstallationEnv,
   input: { number: number; repositoryFullName: string; reviewers: string[] },
@@ -508,7 +439,6 @@ export async function requestPullRequestReviewers(
   );
 }
 
-/** Mark one draft pull request ready for review, by its node id. */
 export async function markPullRequestReady(
   env: GitHubInstallationEnv,
   input: { id: string; repositoryFullName: string },
@@ -528,10 +458,6 @@ export async function markPullRequestReady(
   });
 }
 
-/**
- * Return a read-only GitHub reader for one repository, for the review-again
- * check: GraphQL for the pull request, and REST for the branch rules.
- */
 export async function loadReviewAgainReader(
   env: GitHubInstallationEnv,
   repositoryFullName: string,
@@ -556,7 +482,6 @@ export async function loadReviewAgainReader(
     });
 }
 
-/** Add the "reviewing" reaction to one pull request comment or review body. */
 export async function markPullRequestFeedbackReviewing(
   env: GitHubInstallationEnv,
   target: {
@@ -573,7 +498,6 @@ export async function markPullRequestFeedbackReviewing(
   });
   const content = pullRequestFeedbackReactionContent("reviewing");
   if (target.commentKind === "review_body") {
-    // A review body has no REST reactions endpoint, so react to its node.
     const review = z.object({ node_id: z.string().min(1) }).parse(
       await githubRequest(
         "https://api.github.com",
@@ -586,7 +510,6 @@ export async function markPullRequestFeedbackReviewing(
         { token: token.token },
       ),
     );
-    // GraphQL reports errors with HTTP 200.
     const result = z.object({ errors: z.array(z.unknown()).optional() }).parse(
       await githubRequest("https://api.github.com", "/graphql", {
         body: {
@@ -628,24 +551,13 @@ const repositoryPermissionSchema = z.object({
   role_name: z.string().optional(),
 });
 
-// Roles change rarely. A removed maintainer can keep their role this long.
 const REPOSITORY_ROLE_TTL_MS = 10 * 60 * 1000;
 
-/**
- * One user's access to a repository. `role` is GitHub's `role_name`, which
- * includes maintain, triage, and custom roles. `permission` is the base
- * role that it maps to: admin, write, read, or none.
- */
 interface RepositoryPermission {
   permission: string;
   role: string;
 }
 
-/**
- * Read one user's access to a repository, with a metadata-only token.
- * GitHub returns "none" for accounts without access, such as most bots. It
- * is cached for ten minutes.
- */
 async function loadRepositoryPermission(
   env: GitHubInstallationEnv,
   cache: PluginCache,
@@ -683,7 +595,6 @@ async function loadRepositoryPermission(
   );
 }
 
-/** Read one user's role on a repository, such as "maintain" or "none". */
 export async function loadRepositoryRole(
   env: GitHubInstallationEnv,
   cache: PluginCache,
@@ -692,10 +603,6 @@ export async function loadRepositoryRole(
   return (await loadRepositoryPermission(env, cache, target)).role;
 }
 
-/**
- * Whether one user can merge pull requests on a repository: their base role
- * is write or admin. Maintain and custom roles map to one of these.
- */
 export async function loadRepositoryMergeAccess(
   env: GitHubInstallationEnv,
   cache: PluginCache,

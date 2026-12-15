@@ -57,12 +57,10 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** A fragment message with context authority. Core sets its timestamp. */
 function contextNote(text: string): FragmentMessage {
   return { role: "user", content: [{ type: "text", text }] };
 }
 
-// A lease that has expired by the next statement.
 const EXPIRED_LEASE_MS = 0;
 
 let harness: TurnHarness;
@@ -74,10 +72,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/**
- * A step whose model request runs `interrupt`, then waits until the step's
- * signal aborts. The request ends only through the abort.
- */
 function interruptedStep(interrupt: () => Promise<unknown>): Step {
   const model = fakeModelClient([
     { type: "text", text: "Too late.", waitFor: "abort" },
@@ -92,12 +86,6 @@ function interruptedStep(interrupt: () => Promise<unknown>): Step {
   };
 }
 
-/**
- * Injected fault: ends the lease of the step that runs now, as the host does
- * when it stops an invocation at its max duration. A lease short enough to
- * end during the step would also put the step past its deadline, so the
- * test ends it by hand.
- */
 async function expireLease(forTurnId: string) {
   await fixture.sql
     .db()
@@ -106,12 +94,9 @@ async function expireLease(forTurnId: string) {
     .where(eq(juniorTurns.id, forTurnId));
 }
 
-/** Waits until a lease check that started after `after` waits on a lock. */
 async function blockedLeaseCheck(after?: string) {
   const deadline = Date.now() + 10_000;
   for (;;) {
-    // Its own session: a transaction would see one snapshot of
-    // pg_stat_activity. Text keeps the microseconds that a Date would drop.
     const [check] = await fixture.sql.queryIsolated<{
       pid: number;
       queryStart: string;
@@ -137,20 +122,15 @@ async function blockedLeaseCheck(after?: string) {
   }
 }
 
-/** Matches a system prompt that starts with a layout's sections in order. */
 function startsWith(layout: PromptLayout): RegExp {
   const text = layout.systemPrompt.map((section) => section.text).join("\n\n");
   return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 }
 
-/** The wakes that wait for a delivery. */
 function pendingWakes() {
   return harness.queue.pending(TURN_WAKE_TOPIC).length;
 }
 
-// The real path: an input goes through appendInput, and the host's wake
-// consumer places it and runs the steps from the queue with the host's
-// prompt layout of the Turn's platform.
 describe("advanceTurn", () => {
   beforeEach(async () => {
     harness = await createTurnHarness(testApp());
@@ -162,7 +142,6 @@ describe("advanceTurn", () => {
 
   it("does nothing for a second wake while another invocation runs the Turn", async () => {
     const { turnId } = await harness.send({ text: "How many Turns?" });
-    // Another invocation holds the Turn's lease.
     await claimTurn({ ...harness.engineCtx, owner: "worker-b" }, turnId);
     const before = await harness.turn(turnId);
 
@@ -178,7 +157,6 @@ describe("advanceTurn", () => {
     const reply = createAssistantMessage({ type: "text", text: "Three." });
     await setModelReplies([reply]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
-    // An invocation claims the step, then dies, and its lease runs out.
     await claimTurn(
       { ...harness.engineCtx, owner: "worker-dead", leaseMs: EXPIRED_LEASE_MS },
       turnId,
@@ -226,7 +204,6 @@ describe("advanceTurn", () => {
     const second = createAssistantMessage({ type: "text", text: "Four." });
     await setModelReplies([first, second]);
     const { turnId: firstId } = await harness.send({ text: "How many Turns?" });
-    // Another Source's input waits behind the first Turn.
     const later = await harness.append({
       text: "And now?",
       source: {
@@ -244,7 +221,6 @@ describe("advanceTurn", () => {
     });
     const secondId = await harness.inputTurn(later);
     expect(secondId).not.toBe(firstId);
-    // The second Turn waits for the first Turn's Turn-ended work.
     await expect(harness.turn(secondId!)).resolves.toMatchObject({
       state: "queued",
     });
@@ -272,8 +248,6 @@ describe("advanceTurn", () => {
       .select()
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.id, inputId));
-    // Another group's input waits with no Turn. Placement leaves it behind
-    // the open Turn, and the Turn's end is the last step this wake runs.
     await db.insert(juniorTurnInbox).values({
       ...sent!,
       id: randomUUID(),
@@ -321,9 +295,6 @@ describe("advanceTurn", () => {
     await expect(harness.inputTurn(second)).resolves.toBeUndefined();
     await expect(modelCalls()).resolves.toEqual([]);
 
-    // Placement reads the window on the database clock, so the Events
-    // arrive the longest window earlier, and the queue delivers the hold's
-    // wake.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurnInbox)
@@ -353,7 +324,6 @@ describe("advanceTurn", () => {
 
     await harness.runWake();
 
-    // The capability sections fold in after the layout's system prompt.
     const [call] = await modelCalls();
     expect(systemPromptOf(call)).toMatch(
       startsWith(layouts.slack.conversation),
@@ -435,11 +405,9 @@ describe("advanceTurn", () => {
       }
       const before = await harness.turn(turnId);
 
-      // A stop also wakes the Conversation, to place what waits.
       await harness.runUntilIdle();
 
       await expect(modelCalls()).resolves.toEqual([]);
-      // Only the stopped Turn's Turn-ended work changes its row.
       const { endHandleAttempts, endHandledAt } = before;
       await expect(harness.turn(turnId)).resolves.toEqual({
         ...before,
@@ -471,8 +439,6 @@ describe("advanceTurn", () => {
       storedReply(reply),
     ]);
     const events = await harness.events();
-    // Compat: main's visible message and turn_started come first. Memory
-    // recall then records what the Turn context recalled.
     expect(events.map((event) => event.idempotencyKey)).toEqual([
       `message:inbox:${inputId}`,
       `turn:${turnId}:started`,
@@ -510,11 +476,6 @@ describe("advanceTurn", () => {
   });
 });
 
-// These cases need a fault, a timing or a layout that no edge can give, so
-// they run one step at a time with a test step: model settings that throw,
-// a layout with fragments around the inputs, an input or a change to the
-// Turn while the model request runs, or a model request that ends only
-// through its abort.
 describe("advanceTurn with a test step", () => {
   beforeEach(async () => {
     engine = await startTurnEngine(testApp());
@@ -525,7 +486,6 @@ describe("advanceTurn with a test step", () => {
     await engine.close();
   });
 
-  /** A layout with a fragment message before the inputs and one after them. */
   function promptAroundInputs() {
     return promptForEveryTurn(
       testPrompt([
@@ -551,7 +511,6 @@ describe("advanceTurn with a test step", () => {
   it("places a waiting input before it claims the Turn, so the step reads it", async () => {
     await engine.addTestInput("How many Turns?");
     const waitingId = await engine.addTestInput("And how many failed?");
-    // The input waits with no Turn, as it does once the worker places inputs.
     await fixture.sql
       .db()
       .update(juniorTurnInbox)
@@ -605,8 +564,6 @@ describe("advanceTurn with a test step", () => {
       expect.objectContaining({ provenance: { authority: "context" } }),
       expect.anything(),
     ]);
-    // Both fragment messages get the one time of the step, and the input
-    // keeps its send time.
     const [before, input, after] = events;
     expect(before?.createdAtMs).toBeGreaterThanOrEqual(stepStart);
     expect(before?.createdAtMs).toBeLessThanOrEqual(stepEnd);
@@ -663,7 +620,6 @@ describe("advanceTurn with a test step", () => {
     await engine.advance({ ...stepWith(testApp(), [reply]), prompt });
     const written = await eventKeys();
 
-    // The queue delivers the same message again after the step committed.
     await engine.advance({ ...stepWith(testApp(), [reply]), prompt });
 
     await expect(eventKeys()).resolves.toEqual(written);
@@ -698,7 +654,6 @@ describe("advanceTurn with a test step", () => {
       ...stepWith(testApp(), [sendCallReply()]),
       tools,
     });
-    // The tool step: the history has read both inputs by now.
     await engine.advance({ ...stepWith(testApp(), []), tools });
 
     expect(executed).toEqual(["call-1"]);
@@ -738,7 +693,6 @@ describe("advanceTurn with a test step", () => {
     await engine.advance({ ...stepWith(testApp(), []), tools });
     await engine.advance({ ...stepWith(testApp(), [reply]), tools });
 
-    // A reply with tool calls gets its host messages after its batch.
     expect(seen).toEqual(["toolResult", "assistant"]);
     await expect(engine.loadHistory()).resolves.toEqual([
       userText("How many Turns?"),
@@ -785,8 +739,6 @@ describe("advanceTurn with a test step", () => {
     });
 
     expect(executed).toEqual(["call-1"]);
-    // A tool step picks no prompt layout, so the host reads no Location. It
-    // builds no prompt and reads no model settings.
     expect(pickPrompt).not.toHaveBeenCalled();
     expect(load).not.toHaveBeenCalled();
     expect(modelSettings).not.toHaveBeenCalled();
@@ -815,7 +767,6 @@ describe("advanceTurn with a test step", () => {
       leaseOwner: null,
     });
     await expect(engine.loadHistory()).resolves.toEqual([]);
-    // The stop's wake, which places any input left waiting.
     expect(engine.sentWakes()).toBe(1);
   });
 
@@ -838,12 +789,10 @@ describe("advanceTurn with a test step", () => {
       state: "cancelled",
     });
     await expect(engine.loadHistory()).resolves.toEqual([]);
-    // The stop's wake, which places any input left waiting.
     expect(engine.sentWakes()).toBe(1);
   });
 
   it("stops the step when another invocation takes over the Turn during it, and writes nothing", async () => {
-    // The lease of this invocation expires, so a redelivery claims it.
     const step = interruptedStep(async () => {
       await expireLease(turnId);
       return claimTurn({ ...engine.engineCtx, owner: "worker-b" }, turnId);
@@ -870,8 +819,6 @@ describe("advanceTurn with a test step", () => {
       ...step,
       client: {
         complete: async (request, signal) => {
-          // Injected fault: a lease check fails. A table lock holds the
-          // check, and the test cancels its query.
           await fixture.sql.transaction(async () => {
             await fixture.sql.execute(
               "LOCK TABLE junior_turns IN ACCESS EXCLUSIVE MODE",
@@ -880,8 +827,6 @@ describe("advanceTurn with a test step", () => {
             await fixture.sql.query("select pg_cancel_backend($1)", [
               failed.pid,
             ]);
-            // Checks do not overlap, so a later check means the failed one
-            // has ended.
             await blockedLeaseCheck(failed.queryStart);
           });
           abortedAfterFailedCheck = signal.aborted;
@@ -911,7 +856,6 @@ describe("advanceTurn with a test step", () => {
     [
       "taken over",
       async () => {
-        // The lease of this invocation expires, so a redelivery can claim it.
         await expireLease(turnId);
         return claimTurn({ ...engine.engineCtx, owner: "worker-b" }, turnId);
       },
@@ -960,7 +904,6 @@ describe("advanceTurn with a test step", () => {
     await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
       expect.objectContaining({ inputId: lateInputId }),
     ]);
-    // The wake's loop runs the next step, so the step sends no wake.
     expect(engine.sentWakes()).toBe(0);
   });
 });

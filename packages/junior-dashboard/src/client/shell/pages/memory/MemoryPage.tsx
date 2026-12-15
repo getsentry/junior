@@ -51,20 +51,14 @@ import {
   fadeWhenOverflowing,
 } from "../../../textFade";
 
-/**
- * Leading memory column flexes; type and date columns stay equal fixed
- * widths on `sm` and up. Below `sm` those columns are hidden.
- */
 const MEMORY_GRID = "grid-cols-1 sm:grid-cols-[minmax(0,1fr)_7rem_9rem]";
 
-// The memory plugin page lists archived memories under this filter.
 const ARCHIVED_FILTER = "archived";
 const MEMORY_FILTERS = [
   { label: "Active", value: "" },
   { label: "Archived", value: ARCHIVED_FILTER },
 ] as const;
 
-/** Render the temporary first-class dashboard experience for memory. */
 export function MemoryPage(props: { page: PluginUserPageLink }) {
   const [range, setRange] = useState<TimeRangeDays>(30);
   const location = useLocation();
@@ -186,7 +180,6 @@ function MemoryLibrary(props: {
     (trigger ?? listRef.current)?.focus();
   };
   const runRecordAction = (recordAction: PluginUserPageRecordAction) => {
-    // Forget and restore move the row out of this list, so focus the list.
     void navigate(memoryPath(props.libraryPath));
     listRef.current?.focus();
     runAction(recordAction);
@@ -198,8 +191,6 @@ function MemoryLibrary(props: {
   };
 
   useEffect(() => {
-    // An action leaves the shared mutation in success or error. Clear it when
-    // another memory opens, so old action feedback does not stay visible.
     if (memoryId) {
       action.reset();
       restore.reset();
@@ -208,8 +199,6 @@ function MemoryLibrary(props: {
   }, [memoryId]);
 
   useEffect(() => {
-    // Drop stale permalinks after a forget/archive or unknown id once the
-    // direct memory read has settled without a record.
     if (
       !memoryId ||
       selectedRecord ||

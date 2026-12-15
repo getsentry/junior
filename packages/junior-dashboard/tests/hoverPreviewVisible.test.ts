@@ -4,8 +4,6 @@ import { hoverPreviewVisible } from "../src/client/components/ui/hover-preview";
 
 type Render = { allowed: boolean; open: boolean };
 
-// Each render gets the last render's result as `shown`, as `HoverPreview`
-// keeps it.
 function renders(steps: Render[]): boolean[] {
   let shown = false;
   return steps.map((step) => {

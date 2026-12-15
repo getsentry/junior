@@ -1,7 +1,3 @@
-// A signed core queue topic. Each message is signed, so the public callback
-// runs only messages that this deployment sent. Publish and consume record the
-// same spans and attributes for every topic. Core's Turn and outbox rows own
-// each attempt limit, so the queue retries a failed message without a limit.
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
@@ -16,23 +12,17 @@ import type {
 } from "@/core/engine-context";
 import type { SpanAttributes, TraceContext } from "@/core/telemetry";
 
-// The queue sends a message again only after the host stops a run that takes
-// too long, so a live run is not delivered twice.
 const VISIBILITY_TIMEOUT_BUFFER_SECONDS = 30;
 
 type Signed = { traceContext?: TraceContext };
 
-/** Defines one signed topic. Returns its publish function and its consumer. */
 export function signedTopic<Message extends object>(def: {
-  /** The topic, or how to read it from the queue, such as its wake topic. */
   topic: string | ((queue: EngineQueue) => string);
   sign: QueueSignConfig<Message & Signed, "v1">;
-  /** Logs a message with a bad or expired signature. The queue drops it. */
   onRejected: (
     attributes: Record<string, string | number>,
     log: EngineLogger,
   ) => void;
-  /** Ids of the message, set on both the publish and the process span. */
   attributes: (message: Message) => SpanAttributes;
 }) {
   const publish = async (
@@ -59,7 +49,6 @@ export function signedTopic<Message extends object>(def: {
           def.sign,
           traceContext ? { ...message, traceContext } : message,
         );
-        // The queue sends the payload as these UTF-8 JSON bytes.
         span.setAttribute(
           "messaging.message.body.size",
           Buffer.byteLength(JSON.stringify(payload)),
@@ -70,7 +59,6 @@ export function signedTopic<Message extends object>(def: {
               ? Math.ceil(options.delayMs / 1000)
               : undefined,
           idempotencyKey: options.idempotencyKey,
-          // A message older than its signature is rejected, so the queue drops it.
           retentionSeconds: QUEUE_SIGNATURE_MAX_AGE_MS / 1000,
         });
         if (result.messageId) {
@@ -91,7 +79,6 @@ export function signedTopic<Message extends object>(def: {
       EngineContext,
       "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
     >,
-    // Gets the verified message with its trace context.
     run: (
       message: Message & Signed,
       metadata: QueueMessageMetadata,
@@ -99,10 +86,6 @@ export function signedTopic<Message extends object>(def: {
     {
       skip,
     }: {
-      /**
-       * Acknowledges a message before its signature check, so a kill switch
-       * does not depend on the signing secret.
-       */
       skip?: (metadata: QueueMessageMetadata) => boolean;
     } = {},
   ): QueueConsumer => ({

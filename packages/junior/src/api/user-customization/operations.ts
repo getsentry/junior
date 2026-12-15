@@ -1,7 +1,3 @@
-/**
- * Own the operations on the viewer's customization. They answer 404 unless
- * the app enables the `user-customization` experiment.
- */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { isExperimentalFeatureEnabled } from "../../chat/experimental";
@@ -24,7 +20,6 @@ function requireExperiment(app: AppContext): void {
   }
 }
 
-/** Read the viewer's customization. */
 export const getUserCustomizationOperation = defineOperation({
   name: "getUserCustomization",
   description: "Read your saved customization of the agent's replies.",
@@ -40,7 +35,6 @@ export const getUserCustomizationOperation = defineOperation({
   api: { method: "GET", path: "/api/user-customization" },
 });
 
-/** Replace the viewer's customization. */
 export const saveUserCustomizationOperation = defineOperation({
   name: "saveUserCustomization",
   description: "Replace your saved customization of the agent's replies.",
@@ -57,7 +51,6 @@ export const saveUserCustomizationOperation = defineOperation({
   api: { method: "PUT", path: "/api/user-customization" },
 });
 
-/** Every user customization operation. */
 export const userCustomizationOperations: readonly SignedInOperation[] = [
   getUserCustomizationOperation,
   saveUserCustomizationOperation,

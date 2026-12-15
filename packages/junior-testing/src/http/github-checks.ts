@@ -3,7 +3,6 @@ import {
   pullRequestCardsResponse,
 } from "./github-pull-request-cards";
 
-// The watch event and every read of its PR must describe the same failed run.
 const repo = "getsentry/junior";
 const sha = "abcdef1234567890abcdef1234567890abcdef12";
 const web = `https://github.com/${repo}`;
@@ -29,8 +28,6 @@ const pullRequest = {
   draft: false,
   merged: false,
   html_url: `${web}/pull/691`,
-  // The eval bot opened it. Its id comes from the eval `GITHUB_APP_BOT_EMAIL`,
-  // and feedback tools work only on pull requests that the bot authored.
   user: { id: 12_345, login: "junior-eval[bot]", type: "Bot" },
   head: { ref: "fix/cache-refresh", sha },
   base: { ref: "main" },
@@ -50,15 +47,12 @@ const run = {
   check_suite_id: 42,
   pull_requests: [pullRequest],
 };
-// The reviews that the review Watch evals send for this PR, by id, with the
-// login that wrote each one.
 const reviewers = new Map([
   [9_002, "octo-reviewer"],
   [9_003, "octo-requester"],
   [9_004, "octo-requester"],
   [9_005, "octo-requester"],
 ]);
-// The cache card of the PR, which a check event reads when it has none.
 const card = {
   additions: 12,
   author: { login: pullRequest.user.login },
@@ -96,7 +90,6 @@ const job = {
   ],
 };
 
-/** Serve the watch scenario's PR, checks, and logs without reading live GitHub. */
 export async function interceptTestGitHubChecksHttp(
   request: Request,
   url: URL,
@@ -136,8 +129,6 @@ export async function interceptTestGitHubChecksHttp(
     );
     if (cards) return cards;
     const query = body.query ?? "";
-    // A review body has no REST reactions endpoint, so its reactions go
-    // through GraphQL on the review's node id.
     const reviewNodeId = /^PRR_eval(\d+)$/.exec(
       body.variables?.subjectId ?? "",
     )?.[1];
@@ -212,7 +203,6 @@ export async function interceptTestGitHubChecksHttp(
     }
     return undefined;
   }
-  // Nobody has a pending review request, so Junior can ask the requester.
   if (url.pathname === `${api}/pulls/691/requested_reviewers`) {
     if (request.method === "GET") {
       return Response.json({ users: [], teams: [] });
@@ -221,7 +211,6 @@ export async function interceptTestGitHubChecksHttp(
       return Response.json(pullRequest, { status: 201 });
     }
   }
-  // A review Watch marks each PR conversation comment as being reviewed.
   const commentId = url.pathname.match(
     new RegExp(`^${api}/issues/comments/(\\d+)/reactions$`),
   )?.[1];
@@ -246,15 +235,11 @@ export async function interceptTestGitHubChecksHttp(
         })
       : Response.json({ message: "Not Found" }, { status: 404 });
   }
-  // The PR has reviews but no inline review comments, so GitHub finds no
-  // review comment for a review id.
   if (url.pathname.startsWith(`${api}/pulls/comments/`)) {
     return Response.json({ message: "Not Found" }, { status: 404 });
   }
   // oxlint-disable-next-line junior/no-value-switch -- A fake server routes by URL path, not by type.
   switch (url.pathname) {
-    // GitHub's issue endpoint also returns pull requests. Title generation
-    // reads a plain owner/repo#number reference through this endpoint.
     case `${api}/issues/691`:
     case `${api}/pulls/691`:
       return Response.json(pullRequest);

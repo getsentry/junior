@@ -5,7 +5,6 @@ import { findUserByEmail } from "@/chat/plugins/viewer";
 import { readPersonCodeOverview } from "@/api/code/overview";
 import type { CodePersonReport } from "@/api/schema/code";
 
-/** Read person-scoped native code activity for one People profile. */
 export async function readPeopleCode(
   app: Pick<AppContext, "plugins" | "sql" | "state">,
   db: JuniorDatabase,

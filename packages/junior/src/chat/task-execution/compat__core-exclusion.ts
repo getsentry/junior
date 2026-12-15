@@ -11,7 +11,6 @@ import type { WriteWhileOtherEngineIdle } from "@/chat/task-execution/state";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { logException } from "@/chat/logging";
 
-/** True while the Conversation has a queued, running, or waiting core Turn. */
 export async function compat__coreTurnOpen(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -20,13 +19,6 @@ export async function compat__coreTurnOpen(
   return open.length > 0;
 }
 
-/**
- * Main's lease write, under the lock that core places Turns under, only
- * while no core Turn runs. Queue sends stay on the deployment that sent
- * them, so both engines run after a flip of `JUNIOR_TURN_ENGINE`. A person's
- * input ends core Turns that only wait, such as for a sign-in, as main's new
- * input ends its own (`supersedeOpenMailboxTurns`).
- */
 export function compat__whileCoreIdle(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   threadId: string,
@@ -49,9 +41,6 @@ export function compat__whileCoreIdle(
       return "waits_ended";
     });
     if (written === "waits_ended") {
-      // Core's end work of each ended Turn, as for its own superseded waits.
-      // The lease is written, so a failure must not fail its write: core's
-      // sweep sends the ends that no call sent (`core/turn/sweep.ts`).
       await publishEndedTurns(createEngineContext(app), threadId).catch(
         (error: unknown) => {
           logException(error, "conversation.core_turn_end.publish_failed", {
@@ -64,8 +53,6 @@ export function compat__whileCoreIdle(
   };
 }
 
-// Ends the Conversation's waiting core Turns as superseded and drops their
-// unread inputs, as core's newer wait ends an older one (`cancelOlderWaits`).
 async function endWaits(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -88,12 +75,6 @@ async function endWaits(
   await dropUnreadInputs({ executor: app.sql }, ended);
 }
 
-/**
- * Wakes core after main's Run ends when core inputs wait, which core held
- * while the Run held the Conversation (`compat__holdWhileMainRuns`). Its
- * failure is logged here, so it never fails the Run that already finished;
- * core's sweep wakes the waiting inputs later.
- */
 export async function compat__wakeCoreAfterMainRun(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   threadId: string,

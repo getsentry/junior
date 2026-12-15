@@ -5,10 +5,6 @@ import {
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 
-/**
- * The eval OAuth plugin, whose read-only `issues` tool needs the person to
- * sign in. Its endpoints match the shared eval-oauth MSW handlers.
- */
 export const evalOAuthPlugin = defineJuniorPlugin({
   manifest: {
     name: "eval-oauth",

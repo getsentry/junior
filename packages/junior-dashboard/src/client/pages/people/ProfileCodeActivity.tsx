@@ -37,7 +37,6 @@ function hasCodeActivity(report: CodePersonReport): boolean {
   );
 }
 
-/** Render person-scoped native code change activity and recent code changes. */
 export function ProfileCodeActivity(props: {
   range: TimeRangeDays;
   report: CodePersonReport;

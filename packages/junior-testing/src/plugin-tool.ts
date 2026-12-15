@@ -7,10 +7,6 @@ type BoundExecute<TTool extends PluginToolLike> = (
   options: Parameters<NonNullable<TTool["execute"]>>[1],
 ) => ReturnType<NonNullable<TTool["execute"]>>;
 
-/**
- * Give a plugin tool the Turn context that the host passes to `execute`, so a
- * test can call `execute(input, options)` like the host does in one Turn.
- */
 export function bindPluginTool<TTool extends PluginToolLike>(
   tool: TTool | undefined,
   ctx: Parameters<NonNullable<TTool["execute"]>>[2],
@@ -28,7 +24,6 @@ export function bindPluginTool<TTool extends PluginToolLike>(
   };
 }
 
-/** Bind every tool from a plugin `tools()` hook to one Turn context. */
 export function bindPluginTools<TTool extends PluginToolLike>(
   tools: Record<string, TTool> | undefined,
   ctx: Parameters<NonNullable<TTool["execute"]>>[2],

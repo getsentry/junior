@@ -12,7 +12,6 @@ import { GITHUB_RELEASE_EVENTS } from "./release.js";
 
 const NEEDS_REPO: EventReach = { anyOf: ["repo"] };
 
-/** How each Event reads after the name of its pull request or issue. */
 const GITHUB_EVENT_PHRASES: Record<string, string> = {
   "issue.closed": "is closed",
   "issue.comment.created": "gets a new comment",
@@ -40,11 +39,6 @@ const GITHUB_EVENT_PHRASES: Record<string, string> = {
   "pull_request.synchronized": "gets new commits",
 };
 
-/**
- * `checks.completed` also fires when every suite passes, with the passing
- * count. `checks.recovered` fires once for each passing suite, and the
- * commit-wide events report the whole pull request, also after a fix.
- */
 const GITHUB_CHECK_EVENT_COVERS: Partial<
   Record<GitHubPullRequestEvent, GitHubPullRequestEvent[]>
 > = {
@@ -55,21 +49,6 @@ const GITHUB_CHECK_EVENT_COVERS: Partial<
   ],
 };
 
-/**
- * Declare the reach and guidance of every GitHub event.
- *
- * - Deployment events reach every repository. They carry status facts,
- *   Junior adds no reaction, and they load nothing from GitHub.
- * - Release, issue, and pull request events need a `repo` filter. They carry
- *   release notes, titles, bodies, comments, or reviews from repositories
- *   that can be private, and comments and reviews make Junior add a
- *   reaction. The filter limits how many repositories a trigger covers. It
- *   does not check that the person can see the repository.
- *
- * Pull request filters such as `authors` and `openerRole` load data from
- * GitHub. Core skips a trigger with no identifier when its `repo` filter does
- * not match the event, so it loads nothing for other repositories.
- */
 export function gitHubEventDeclarations(
   pullRequestGuidance: Partial<Record<GitHubPullRequestEvent, string>>,
 ): Record<string, PluginEventDeclaration> {

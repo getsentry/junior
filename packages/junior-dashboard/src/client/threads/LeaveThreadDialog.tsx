@@ -8,7 +8,6 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog";
 
-/** Confirm leaving a private conversation, which removes the viewer's access. */
 export function LeaveThreadDialog(props: {
   onClose(): void;
   onConfirm(): void;

@@ -18,7 +18,6 @@ describe("heldRows", () => {
 
   it("keeps held rows in the order and section time the reader saw", () => {
     const held = rowPlaces([row("a", "3"), row("b", "2"), row("c", "1")]);
-    // A refresh: new activity on "c" moves it to the top.
     const latest = [row("c", "9"), row("a", "3"), row("b", "2")];
     expect(shown(heldRows(latest, held))).toEqual(["a@3", "b@2", "c@1"]);
   });

@@ -1,25 +1,25 @@
 # GitHub
 
-A user asks Junior to work in a GitHub repository: read code, change it, open and follow pull requests, and work on issues. Junior does this as its GitHub App, so the user needs no token. GitHub activity can wake a Conversation that watches it. Intent and rules: `design/github.md`.
+A user asks Junior to work in a GitHub repository: read code, change it, open and follow pull requests, and work on issues. Junior does this as its GitHub App, so the user needs no token. GitHub activity can wake a Thread that watches it. Intent and rules: `design/github.md`.
 
 ## Sub-features
 
 - `pr-draft` A user asks for a code change. Junior pushes a branch and opens a draft PR without asking first.
 - `pr-assign` The new PR is assigned to the user's linked GitHub account, and review goes to the user or the reviewers they named when it is ready.
-- `attribution` The body of a PR or issue that Junior creates names the requester and links back to the Conversation.
+- `attribution` The body of a PR or issue that Junior creates names the requester and links back to the Thread.
 - `pr-follow` A check fails or a person leaves review feedback on a Junior PR. Junior pushes a fix and replies on GitHub.
 - `draft-ready` The required checks of a Junior draft pass and no decision is open. Junior marks it ready.
 - `feedback-status` A person comments on a Junior PR. The comment gets 👀, then 👍 when Junior addresses it or 👎 when Junior declines it.
 - `issues` A user asks to create, update, or comment on an issue. Junior does it, with the same attribution.
-- `watch` A user asks Junior to watch a PR. Matching activity wakes the Conversation, and Junior does not poll.
+- `watch` A user asks Junior to watch a PR. Matching activity wakes the Thread, and Junior does not poll.
 - `default-repo` A user sets a default repo once. Later requests use it, and a named `owner/repo` wins.
-- `cards` A Conversation that links a PR or issue shows its card only when the viewer's linked GitHub account can see the repo.
+- `cards` A Thread that links a PR or issue shows its card only when the viewer's linked GitHub account can see the repo.
 
 ## How to get to it (user POV)
 
-- Ask Junior in a dashboard Conversation or in Slack.
-- GitHub: comments, reviews, and checks on Junior PRs, and the Conversation link in a PR or issue body.
-- Dashboard: `Settings`, `Identities`, to link a GitHub account; PR and issue cards in a Conversation.
+- Ask Junior in a dashboard Thread or in Slack.
+- GitHub: comments, reviews, and checks on Junior PRs, and the Thread link in a PR or issue body.
+- Dashboard: `Settings`, `Identities`, to link a GitHub account; PR and issue cards in a Thread.
 
 ## Driving it with browse.mjs and gh
 
@@ -30,12 +30,12 @@ Preconditions:
 - Code work needs a Sandbox. Without Vercel Sandbox credentials, launch with `JUNIOR_SANDBOX_PROVIDER=docker node $S/instance.mjs launch` (no `--mock`). Inside a Vercel Sandbox, also set the extra CA that the `junior-qa` skill names. `instance.mjs doctor` passes.
 - `gh` is signed in as the linked account, and is used only to read and to act as that person. `E=$RUN_DIR/evidence/github`.
 
-- **Draft PR (`pr-draft`, `pr-assign`, `attribution`).** Run `node $S/browse.mjs --out $E/pr --timeout 600000 --goto / --fill "role=textbox[name=\"Start a conversation\"]=In $REPO, add a line 'verify-junior' to the end of README.md and open a PR." --press Enter --idle --expect 'text=/pull\/\d+/' --snap reply`. Then run `gh pr list -R $REPO --author app/<app slug> --json number,isDraft,assignees,body,url > $E/pr/prs.json`. One PR is a draft, assigned to the linked account, and its body names the requester and links the Conversation URL from `reply.url.txt`. Junior asked no question first.
+- **Draft PR (`pr-draft`, `pr-assign`, `attribution`).** Run `node $S/browse.mjs --out $E/pr --timeout 600000 --goto / --fill "role=textbox[name=\"Start a thread\"]=In $REPO, add a line 'verify-junior' to the end of README.md and open a PR." --press Enter --idle --expect 'text=/pull\/\d+/' --snap reply`. Then run `gh pr list -R $REPO --author app/<app slug> --json number,isDraft,assignees,body,url > $E/pr/prs.json`. One PR is a draft, assigned to the linked account, and its body names the requester and links the Thread URL from `reply.url.txt`. Junior asked no question first.
 - **Card (`cards`).** Run `node $S/browse.mjs --out $E/cards --goto "$(cat $E/pr/reply.url.txt)" --expect "text=$REPO" --snap card`. The PR card shows. Unlink the GitHub account and load the page again: the card does not show.
 - **Feedback (`feedback-status`, `pr-follow`).** Comment `gh pr comment <n> -R $REPO -b "Please also add a trailing newline."`. Within a minute the comment has 👀. After Junior's push, it has 👍, and `gh pr view <n> -R $REPO --json commits` shows a new commit.
 - **Ready (`draft-ready`).** When the checks of the draft pass, `gh pr view <n> -R $REPO --json isDraft` returns `false`.
 - **Issue (`issues`).** Ask `In $REPO, open an issue titled "verify-junior issue" that says the README needs a section on setup.` Then ask `Comment on that issue: done in the PR.` `gh issue view -R $REPO "verify-junior issue" --json body,comments` shows the attribution footer and the comment.
-- **Watch (`watch`).** Ask `Watch PR <n> in $REPO and tell me here when it is merged.` Merge it with `gh pr merge <n> -R $REPO --squash`. The Conversation gets a new message about the merge, and its event log has no repeated polling tool calls.
+- **Watch (`watch`).** Ask `Watch PR <n> in $REPO and tell me here when it is merged.` Merge it with `gh pr merge <n> -R $REPO --squash`. The Thread gets a new message about the merge, and its event log has no repeated polling tool calls.
 - **Default repo (`default-repo`).** Ask `Use $REPO as my default repo.`, then in the next message `How many open issues are there?`. Junior answers for `$REPO` without asking which repo.
 
 ## Gotchas

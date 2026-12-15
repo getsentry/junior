@@ -64,14 +64,8 @@ export interface ThreadWorkerContext {
   checkIn(): Promise<boolean>;
   conversationId: string;
   destination?: Destination | undefined;
-  /** True when the current execution slice must stop at its next safe boundary. */
   shouldYield(): boolean;
-  /** Return an AbortSignal backed by the durable Conversation stop request. */
   stopSignal?(): AbortSignal;
-  /**
-   * Read the stored stop of the Conversation once, and abort `stopSignal`
-   * when it stopped during this attempt. A Run calls it at each step.
-   */
   checkStop?(): Promise<void>;
 }
 
@@ -79,28 +73,16 @@ export interface InboxAttempt {
   ack(): Promise<void>;
   conversationId: string;
   destination?: Destination | undefined;
-  /**
-   * Give pending mailbox messages to the active Turn. By default only
-   * `interrupt` messages for this attempt are offered. With `deferred`, every
-   * pending message is offered, and the handler owns Actor and Source scoping.
-   */
   drain(
     handle: (messages: InboundMessage[]) => Promise<readonly string[] | void>,
     options?: { deferred?: boolean },
   ): Promise<InboundMessage[]>;
-  /**
-   * True when a failure of this attempt can end the work: the worker gives up
-   * and drops the mailbox. The adapter must record its own failure first.
-   * Resume attempts, which have no messages, can also be final.
-   */
   isFinalAttempt: boolean;
   messages: InboundMessage[];
 }
 
 export interface ThreadWorkerResult {
-  /** `paused` waits for an external wake but must resume if a stop raced it. */
   status: "completed" | "deferred" | "lost_lease" | "paused" | "yielded";
-  /** Wait before the next wake attempt. Only meaningful when `status` is `deferred`. */
   delayMs?: number;
 }
 
@@ -119,7 +101,6 @@ export interface ProcessThreadWorkOptions {
   beforeWorkStops?: BeforeWorkStops | undefined;
   checkInIntervalMs?: number | undefined;
   conversationStore?: ThreadStore | undefined;
-  /** Slack installation lookup for work that runs after the Run ends. */
   getSlackAdapter?: (() => SlackAdapter) | undefined;
   nowMs?: (() => number) | undefined;
   queue: ThreadWorkQueue;
@@ -132,12 +113,6 @@ function now(options: ProcessThreadWorkOptions): number {
   return options.nowMs?.() ?? Date.now();
 }
 
-/**
- * Record one failed delivery attempt and surface dead-lettered messages.
- *
- * Consumption is logged here so every dead-lettered message leaves a
- * `conversation.work.dead_lettered` trail with its terminal attempt count.
- */
 async function recordFailedDeliveryAttempt(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -167,7 +142,6 @@ async function recordFailedDeliveryAttempt(
   return failure;
 }
 
-/** True only when this attempt dead-lettered messages and left no further pending work. */
 function isTerminalFailure(failure: AttemptFailure): boolean {
   return (
     failure.status === "recorded" &&
@@ -176,11 +150,6 @@ function isTerminalFailure(failure: AttemptFailure): boolean {
   );
 }
 
-/**
- * Return whether a failure of this attempt can end the conversation work. The
- * retry limit applies to every attempt, also one with no messages, such as a
- * resume. A message also ends it at its own delivery limit.
- */
 function isLastThreadAttempt(
   work: ThreadWorkState,
   messages: readonly InboundMessage[],
@@ -233,11 +202,6 @@ function startLeaseCheckIn(args: {
   return timer;
 }
 
-/**
- * Poll the run-scoped stop marker only when an adapter observes remote stops.
- * The stored stop time of the Conversation is the source of truth. The stop
- * marker only makes a running model call end sooner.
- */
 function createThreadStopSignal(
   app: Pick<AppContext, "sql">,
   args: {
@@ -256,7 +220,7 @@ function createThreadStopSignal(
 
   const requestStop = (): void => {
     if (!controller.signal.aborted) {
-      controller.abort(new Error("Conversation work stopped"));
+      controller.abort(new Error("Thread work stopped"));
     }
   };
   if (args.initiallyStopped) requestStop();
@@ -309,7 +273,6 @@ function createThreadStopSignal(
   };
 }
 
-/** Process one queue wake-up for a conversation. */
 export async function processThreadWork(
   app: Pick<
     AppContext,
@@ -339,12 +302,10 @@ async function processThreadWorkInContext(
       state: options.state,
     });
   } catch (error) {
-    // Redelivery cannot repair a permanently invalid record, so the delivery
-    // is acknowledged as rejected instead of retried until retention expiry.
     if (isInvalidThreadRecordError(error)) {
       throw new ThreadQueueMessageRejectedError(
         "invalid_record",
-        `Conversation record failed validation for ${threadId}`,
+        `Thread record failed validation for ${threadId}`,
         { conversationId: threadId },
       );
     }
@@ -363,9 +324,6 @@ async function processThreadWorkInContext(
     }
     return { status: "no_work" };
   }
-  // Mailbox wakes may omit Destination. Read it only from a root. A child
-  // stores its root's Destination, but its work keeps none, so invocation
-  // and dispatch workers stay free of provider Destinations.
   let destination = initial.destination;
   if (!destination && options.conversationStore) {
     const stored = await options.conversationStore.get({
@@ -391,8 +349,6 @@ async function processThreadWorkInContext(
     });
     return { status: "no_work" };
   }
-  // Compat: `deferred` is a core Turn that holds the Conversation. Main
-  // waits for it as for its own Run, and the Turn's end wakes it sooner.
   if (lease.status === "active" || lease.status === "deferred") {
     const nudgeNowMs = now(options);
     await ensureThreadWake(app, {
@@ -410,7 +366,6 @@ async function processThreadWorkInContext(
         "app.lease.expires_at_ms": lease.leaseExpiresAtMs,
       });
     } else {
-      // Main waits on the other engine.
       logWarn("conversation.work.nudge.deferred", {
         "app.lease.held_by": "core",
       });
@@ -450,10 +405,6 @@ async function processThreadWorkInContext(
       leaseToken: lease.leaseToken,
       conversationStore: options.conversationStore,
       handle: async (messages) => {
-        // Interrupts that were pending but not selected when the attempt
-        // started belong to a later actor-scoped attempt. Selected, newly
-        // arrived, and newly steered interrupts remain eligible for this
-        // attempt's drain. A `deferred` drain scopes the messages itself.
         const candidates = drainOptions?.deferred
           ? messages
           : messages.filter(
@@ -476,12 +427,8 @@ async function processThreadWorkInContext(
 
   const requestDeadlineAtMs = getTurnRequestDeadline()?.deadlineAtMs;
   const shouldYield = (): boolean =>
-    // Lease ownership is no longer confirmed, so this worker must stop.
     leaseLost ||
-    // The worker soft limit reserves time to persist state and release the lease.
     now(options) >= softYieldDeadlineMs ||
-    // Nested work can inherit an older host request deadline. Stop after that
-    // absolute deadline, even if this worker acquired its lease later.
     (requestDeadlineAtMs !== undefined && Date.now() >= requestDeadlineAtMs);
   const checkIn = async (): Promise<boolean> => {
     const checkedIn = await checkInThreadWork({
@@ -553,7 +500,7 @@ async function processThreadWorkInContext(
       const attemptMessages = selectAttemptMessages(leasedWork);
       const runId = leasedWork.execution.runId;
       if (!runId) {
-        throw new Error(`Conversation run is missing for ${threadId}`);
+        throw new Error(`Thread run is missing for ${threadId}`);
       }
       attemptStartInterruptIds = new Set(
         leasedWork.messages
@@ -592,12 +539,7 @@ async function processThreadWorkInContext(
       attemptMessageIds = attemptMessages.map(
         (message) => message.inboundMessageId,
       );
-      // A stop can take Event input between this read and the claim. Then
-      // select again, so the Turn never runs input that the stop held.
       if (attemptMessageIds.length > 0) {
-        // A stop saves its hold before it takes the mailbox lock, so this
-        // claim can win that lock first. Hold the Events here then: the
-        // claim below sees them gone or held and starts no Turn on them.
         if (
           attemptMessages.some((message) => message.source === "event") &&
           (await isHoldingAutomatedInput(app, threadId))
@@ -638,7 +580,7 @@ async function processThreadWorkInContext(
         if (!acknowledged) {
           markLeaseLost();
           throw new Error(
-            `Conversation work lease lost before inbox ack for ${threadId}`,
+            `Thread work lease lost before inbox ack for ${threadId}`,
           );
         }
       };
@@ -764,8 +706,6 @@ async function processThreadWorkInContext(
           : { status: "completed" };
       }
 
-      // A run that returns without durably handling any attempted message is a
-      // failed delivery attempt, even when the runner swallowed its error.
       if (attemptMessageIds.length > 0) {
         const failure = await recordFailedDeliveryAttempt(app, {
           conversationId: threadId,
@@ -778,7 +718,7 @@ async function processThreadWorkInContext(
           if (failure.retryCount >= THREAD_WORK_MAX_RETRIES) {
             logRetryExhausted({
               error: new Error(
-                "Conversation work stopped after repeated failed attempts",
+                "Thread work stopped after repeated failed attempts",
               ),
               retryCount: failure.retryCount,
               work: leasedWork,
@@ -826,7 +766,6 @@ async function processThreadWorkInContext(
       conversationId: threadId,
       leaseToken: lease.leaseToken,
       madeProgress: !failedWithoutProgress,
-      // A stop that raced an external pause must reach the paused Turn.
       resumeIfStopped,
       conversationStore: options.conversationStore,
       getSlackAdapter: options.getSlackAdapter,
@@ -858,10 +797,6 @@ async function processThreadWorkInContext(
     return { status: "completed" };
   } catch (error) {
     const errorNowMs = now(options);
-    // A failed run must not both NACK the queue delivery and schedule a
-    // recovery nudge. Once durable recovery state is recorded and one nudge is
-    // sent, the delivery is acknowledged; only when recording recovery state
-    // itself fails is the error rethrown so plain redelivery retries it.
     let recoveryRecorded = false;
     try {
       const failure =

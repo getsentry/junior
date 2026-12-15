@@ -8,7 +8,6 @@ import {
 
 declare module "vitest" {
   interface TaskMeta {
-    /** The test opted into the worker database with `useDatabase()`. */
     database?: boolean;
   }
 }
@@ -22,7 +21,6 @@ const statements = harnessConfig
   ? await connectWorkerDatabase(harnessConfig)
   : undefined;
 
-/** Point this worker at its database and count the statements sent to it. */
 async function connectWorkerDatabase(
   config: NonNullable<typeof harnessConfig>,
 ) {
@@ -38,8 +36,6 @@ async function connectWorkerDatabase(
     const client = (message as { self?: { database?: unknown } }).self;
     if (client?.database === workerDatabase) count += 1;
   };
-  // Sentry's `--import` hook injects this channel. Its `self` is the `pg`
-  // client.
   diagnosticsChannel.subscribe(QUERY_START_CHANNEL, onQueryStart);
   return {
     read: () => count,
@@ -55,8 +51,6 @@ beforeEach(() => {
   statements?.reset();
 });
 
-// Only tests that call `useDatabase()` empty the tables first. A test that
-// sends SQL without it reads the rows that an earlier test left, so it fails.
 afterEach(({ task }) => {
   const sent = statements?.read();
   if (sent && !task.meta.database) {

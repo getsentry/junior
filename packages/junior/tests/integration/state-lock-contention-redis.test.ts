@@ -15,8 +15,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Chat config reads the state adapter when it loads, so set it first. CI
-// runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
 const previousEnv = vi.hoisted(() => {
   const previous = {
     JUNIOR_STATE_ADAPTER: process.env["JUNIOR_STATE_ADAPTER"],
@@ -30,7 +28,6 @@ const previousEnv = vi.hoisted(() => {
   return previous;
 });
 
-// Later files in the same worker must not run on this file's Redis state.
 afterAll(() => {
   for (const [key, value] of Object.entries(previousEnv)) {
     if (value === undefined) delete process.env[key];
@@ -40,14 +37,13 @@ afterAll(() => {
 
 describe("Redis lock contention", () => {
   it("creates Watches and a timer in parallel in one Conversation", async () => {
-    const conversationId = `conversation-${randomUUID()}`;
+    const threadId = `conversation-${randomUUID()}`;
     const expiresAtMs = Date.now() + 60 * 60 * 1000;
 
-    // One agent step can call watchEvents and watchTimer at the same time.
     await Promise.all([
       ...Array.from({ length: 6 }, (_, index) =>
         createWatch(testApp(), {
-          conversationId,
+          conversationId: threadId,
           events: ["pull_request.merged"],
           expiresAtMs,
           identifier: `getsentry/junior#${index}`,
@@ -59,14 +55,14 @@ describe("Redis lock contention", () => {
       ),
       createTimerWatch(testApp(), {
         afterMs: 60_000,
-        conversationId,
+        conversationId: threadId,
         intent: "Check back.",
         toolCallId: "tool-timer",
       }),
     ]);
 
     await expect(
-      listWatches(testApp(), { conversationId }),
+      listWatches(testApp(), { conversationId: threadId }),
     ).resolves.toHaveLength(7);
   });
 
@@ -76,7 +72,6 @@ describe("Redis lock contention", () => {
       `lock-contention-${randomUUID()}`,
     );
 
-    // Duplicate Conversation work deliveries mark the same dispatch running.
     await Promise.all(
       Array.from({ length: 6 }, () =>
         markDispatchRunning(testApp(), dispatch.id),

@@ -12,8 +12,6 @@ function reach(overrides: Partial<ThreadReach> = {}): ThreadReach {
   };
 }
 
-// One case for each row in policies/conversation-access.md, and the edges
-// that fall through to a deny.
 const scenarios: [
   scenario: string,
   requester: ThreadReach,

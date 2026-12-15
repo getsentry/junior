@@ -1,11 +1,3 @@
-/**
- * Worker continue for paused turns under the conversation lease.
- *
- * Lives with mailbox + lease + checkpoint. Queue workers reach this through
- * app composition. Expected-version checks drop stale callbacks before
- * generation; started continues must durably record success, failure, auth
- * pause, or another safe pause boundary.
- */
 import type { AppContext } from "@/app/context-types";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { withHeldInput } from "@/threads/held-input";
@@ -87,35 +79,27 @@ import { requireSlackDestination } from "@/chat/destination";
 import { latestProgressStatus } from "@/chat/runtime/report-progress";
 import { resolveResumeExecutionIdentity } from "@/chat/task-execution/resume-identity";
 
-/** Runtime ports for paused turn scheduling. */
 export interface PausedTurnOptions {
   agentRunner: AgentRunner;
   app: AppContext;
-  /** Exact persisted input ids accepted while running the paused turn. */
   inputMessageIds?: readonly string[];
   routingContext?: Pick<
     AgentRun,
     "actor" | "credentialContext" | "dispatch" | "surface"
   >;
-  /** Sends the plugin tasks of a completed Turn. */
   sendPluginTask: SendPluginTask;
-  /** Paused Turns of the app, on the queue that the app chose. */
   pausedTurns: PausedTurns;
 }
 
-/** Per-worker controls for one paused turn. */
 export interface PausedTurnRunOptions {
-  /** Builds the steering drain of the resumed Run for its Turn. */
   drainSteeringMessages?: (
     turn: TurnRecord,
   ) => AgentDurability["drainSteeringMessages"];
   shouldYield?: (() => boolean) | undefined;
   checkIn?: (() => Promise<boolean>) | undefined;
-  /** Aborts the resumed Run when someone stops the Conversation. */
   stopSignal?: AbortSignal | undefined;
 }
 
-/** Persist a delivered paused-turn reply as the terminal thread state. */
 async function persistCompletedReplyState(
   app: Pick<
     AppContext,
@@ -156,7 +140,6 @@ async function persistCompletedReplyState(
   });
 }
 
-/** Mark the run record failed without masking the original paused-turn error. */
 async function failTurnBestEffort(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
@@ -183,7 +166,6 @@ async function failTurnBestEffort(
   }
 }
 
-/** Persist failed thread and turn state after a paused run cannot finish. */
 async function persistFailedReplyState(
   app: Pick<
     AppContext,
@@ -225,7 +207,6 @@ async function persistFailedReplyState(
   });
 }
 
-/** Close a paused turn that was stopped before it delivered a reply. */
 async function persistStoppedTurnState(
   app: Pick<
     AppContext,
@@ -270,7 +251,6 @@ async function persistStoppedTurnState(
   });
 }
 
-/** Convert startup failures into durable failed state before rethrowing. */
 async function failPausedTurnStart(
   app: Pick<
     AppContext,
@@ -337,11 +317,6 @@ async function failPausedTurn(
   await recordFailedDispatchTurn(app, failed);
 }
 
-/**
- * Continue one paused Slack agent run from durable conversation state.
- *
- * Returns false when the session became stale before generation began.
- */
 export async function runPausedTurn(
   payload: PausedTurnRequest,
   options: PausedTurnOptions,
@@ -435,7 +410,6 @@ async function runPausedTurnInContext(
         const userMessage =
           getTurnUserMessage(thread, payload.turnId) ?? dispatchUserMessage;
         if (!userMessage) {
-          // Never throw out of beforeStart (issue #727); fail the session visibly.
           await failStrandedTurnWithFallback(options.app, {
             conversationId: payload.conversationId,
             errorMessage: `Unable to locate the persisted user message for paused turn "${payload.turnId}"`,
@@ -567,10 +541,7 @@ async function runPausedTurnInContext(
           run: {
             instruction: {
               ...(instructionActor ? { actor: instructionActor } : undefined),
-              // Attachment fields come from the turn user message context helper.
               ...getTurnUserReplyAttachmentContext(userMessage),
-              // A pause before the first prompt checkpoint saves no prompt,
-              // so held input is added again here.
               ...(await withHeldInput(
                 options.app,
                 {
@@ -587,9 +558,6 @@ async function runPausedTurnInContext(
                 }),
               )),
             },
-            // A dispatch reads only history saved for this Turn. Other input
-            // must not become part of a system Turn. Other Turns read
-            // Conversation history. This keeps queued steering visible.
             history: dispatchId
               ? {
                   messages: activeTurn.piMessages,
@@ -599,8 +567,6 @@ async function runPausedTurnInContext(
                   conversationId: payload.conversationId,
                 }),
             actor,
-            // Each slice of an app's Turn sees no person, as the first did.
-            // An Event message also has a bot author, but a system Actor.
             ...(!dispatchId &&
             !isEventThreadMessage(userMessage) &&
             userMessage.author?.isBot === true
@@ -703,7 +669,6 @@ async function runPausedTurnInContext(
   });
 }
 
-/** Terminally fail a stranded turn and post the standard visible fallback. */
 async function failStrandedTurnWithFallback(
   app: Pick<
     AppContext,
@@ -754,7 +719,6 @@ async function failStrandedTurnWithFallback(
     "app.ai.conversation_id": args.conversationId,
     "app.ai.session_id": failed.turnId,
   });
-  // Record the failure in history so the next turn knows about it.
   await createTurnLifecycle(app).fail({
     conversationId: args.conversationId,
     createdAtMs: Date.now(),
@@ -764,8 +728,6 @@ async function failStrandedTurnWithFallback(
   });
   let replyAttribution: ReplyAttribution | undefined;
   if (failed.dispatchId) {
-    // The dispatch record owns the routing of a dispatch Conversation. Its
-    // Conversation has no Slack session Source.
     const dispatch = await getDispatchRecord(app, failed.dispatchId);
     await recordTurnSummary(app, {
       conversationId: args.conversationId,
@@ -778,7 +740,6 @@ async function failStrandedTurnWithFallback(
       state: "failed",
       surface: failed.surface,
     });
-    // A dispatch whose record is gone has no known outputs.
     if (
       !dispatch ||
       !postsRunNotices(buildDispatchRoutingContext(dispatch).dispatch)
@@ -823,7 +784,6 @@ async function failStrandedTurnWithFallback(
 const LOST_WORKER_FAILURE =
   "Turn lost its worker before reaching a safe boundary";
 
-/** Resume the first valid paused Slack session for an idle conversation. */
 export async function runNextPausedTurn(
   threadId: string,
   options: PausedTurnOptions,
@@ -848,8 +808,6 @@ async function runNextPausedTurnInContext(
   });
   const newest = summaries[0];
 
-  // SQL can already report completion while Redis still contains a running
-  // cursor for the same turn. Inspect both before deciding recovery is done.
   const running = newest
     ? await getTurnRecord(options.app, threadId, newest.turnId)
     : undefined;
@@ -881,10 +839,6 @@ async function runNextPausedTurnInContext(
       return false;
     }
 
-    // An expired lease means the worker stopped checking in. Its process may
-    // be dead or blocked, and recovery cannot tell which. Resume the turn once
-    // from its last save. A second loss fails the turn, so one bad turn cannot
-    // block one instance after another.
     if (
       !(await pauseLostWorkerTurn(
         options.app,
@@ -908,8 +862,6 @@ async function runNextPausedTurnInContext(
     if (!isPausedTurn(summary)) {
       continue;
     }
-    // Recovery runs the resumed turn right away. If a later wake still finds
-    // the resume message, the resumed run lost its worker before it saved.
     if (summary.turnId !== resumedTurnId && summary.resumeReason === "retry") {
       const turn = await getTurnRecord(options.app, threadId, summary.turnId);
       if (turn && lostWorkerBeforeFirstSave(turn)) {

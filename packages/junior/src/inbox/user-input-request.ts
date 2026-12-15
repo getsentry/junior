@@ -1,14 +1,8 @@
 import * as z from "zod";
 
-// Slack limits set these values, so one request renders the same on every
-// surface. Buttons and option text allow 75 characters. Radio buttons and
-// checkboxes allow 10 options.
-// https://docs.slack.dev/reference/block-kit/composition-objects/option-object
 export const USER_INPUT_LIMITS = {
   maxButtonOptions: 5,
   maxDescriptionChars: 200,
-  // A field's help text can hold a whole question. Slack allows 2,000
-  // characters in an input hint.
   maxFieldDescriptionChars: 1_000,
   maxFields: 4,
   maxLabelChars: 75,
@@ -40,8 +34,6 @@ const fieldBase = {
   description: descriptionSchema(USER_INPUT_LIMITS.maxFieldDescriptionChars),
 };
 
-// A plugin item can have one choice, such as Resume, so a choice field can
-// have one option.
 const optionsSchema = z
   .array(optionSchema)
   .min(1)
@@ -57,11 +49,6 @@ const userInputFieldSchema = z.discriminatedUnion("kind", [
   z.object({ ...fieldBase, kind: z.literal("text") }),
 ]);
 
-/**
- * A saved request: an optional question that its fields share, and the
- * fields. A question that an agent asks has no shared question: each field
- * holds its own question.
- */
 export const savedUserInputRequestSchema = z
   .object({
     question: z
@@ -105,38 +92,21 @@ export const savedUserInputRequestSchema = z
     }
   });
 
-/**
- * Label and help text of the free-text input that every form adds after the
- * fields. The text goes with the picked answers and does not replace them, so
- * every surface says that in the same words.
- */
 export const USER_INPUT_NOTE = {
   label: "Additional notes",
   description: "Optional. Sent with your answers.",
 } as const;
 
-/** One field of a user input request. */
 export type UserInputField = UserInputRequest["fields"][number];
 
-/** A question with one or more fields for a person to answer. */
 export type UserInputRequest = z.output<typeof savedUserInputRequestSchema>;
 
-/**
- * A person's answer to one user input request. `values` maps field ids to
- * the picked option labels or the typed text. `other` is the card's
- * additional notes, where the person can also write an answer that no
- * choice fits.
- */
 export interface UserInputAnswer {
   other?: string | undefined;
   requestId: string;
   values: Record<string, string[]>;
 }
 
-/**
- * Return the text that a request asks: its shared question, else the
- * question of each field, one paragraph each.
- */
 export function userInputQuestionText(request: UserInputRequest): string {
   return (
     request.question ??
@@ -144,10 +114,6 @@ export function userInputQuestionText(request: UserInputRequest): string {
   );
 }
 
-/**
- * Return the single choice field of a request that a surface can show as
- * one row of buttons, where one click is the whole answer.
- */
 export function buttonUserInputField(
   request: UserInputRequest,
 ): Extract<UserInputField, { kind: "choice" }> | undefined {
@@ -158,10 +124,6 @@ export function buttonUserInputField(
     : undefined;
 }
 
-/**
- * Keep only answer values that match the request: known field ids, known
- * option labels, one value for a `choice` field, and trimmed text.
- */
 export function normalizeUserInputAnswer(
   request: UserInputRequest,
   answer: UserInputAnswer,
@@ -190,14 +152,10 @@ export function normalizeUserInputAnswer(
   };
 }
 
-/** Return true when an answer has no value and no free text. */
 export function isEmptyUserInputAnswer(answer: UserInputAnswer): boolean {
   return !answer.other && Object.keys(answer.values).length === 0;
 }
 
-// Slack parses input text as mrkdwn, which drops list markers and blank
-// lines. Plain lines keep the same text on every surface. Split instead of a
-// regular expression, so long runs of spaces cannot make this slow.
 function answerLine(text: string): string {
   return text
     .split("\n")
@@ -206,11 +164,6 @@ function answerLine(text: string): string {
     .join("\n");
 }
 
-/**
- * Write the fields of an answer, one `Label (field_id): value` line each.
- * Slack, the web dashboard, and the prompt all use this text, so the model
- * reads one format.
- */
 export function formatUserInputAnswer(
   request: UserInputRequest,
   answer: UserInputAnswer,

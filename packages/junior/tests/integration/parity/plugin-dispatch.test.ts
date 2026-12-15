@@ -1,6 +1,3 @@
-// A plugin's dispatch on each engine: it is saved once, and runs as one
-// input with the dispatch's text and Destination, also when its input append
-// failed after the save.
 import {
   defineJuniorPlugin,
   type DispatchResult,
@@ -14,11 +11,9 @@ import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
 
 const testApp = useAppContext();
 
-// Text that a Markdown round trip would change.
 const INPUT = "Post snake_case as written.\n- Keep this bullet.";
 const REPLY = "Posted as written.";
 
-/** A plugin whose heartbeat dispatches the same work on its first `runs`. */
 function dispatchPlugin(runs: number) {
   const results: DispatchResult[] = [];
   let run = 0;
@@ -86,8 +81,6 @@ describe.each(ENGINES)(
           plugins: [digest.plugin],
         });
         fixture.model.reply(REPLY);
-        // The dispatch is saved, and its Conversation write fails before the
-        // input is appended.
         await failFirstThreadWrite(
           testApp().sql,
           `new.conversation_id like 'agent-dispatch:%'`,

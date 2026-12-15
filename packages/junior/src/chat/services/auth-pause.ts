@@ -1,13 +1,8 @@
 export type AuthorizationPauseKind = "mcp" | "plugin";
 
-/** The start of every core Turn's sign-in wait reason. */
 export const AUTH_WAIT_REASON_PREFIX = "auth:";
 export type AuthorizationPauseDisposition = "link_already_sent" | "link_sent";
 
-/**
- * Runtime-owned signal that the current turn must park until the user
- * completes an external authorization step.
- */
 export class AuthorizationPauseError extends Error {
   readonly disposition: AuthorizationPauseDisposition;
   readonly kind: AuthorizationPauseKind;
@@ -39,7 +34,6 @@ export class AuthorizationPauseError extends Error {
   }
 }
 
-/** Error indicating an authorization pause could not be made durable. */
 export class AuthPausePersistenceError extends Error {
   constructor(threadId: string, turnId: string, cause?: unknown) {
     super(
@@ -50,10 +44,6 @@ export class AuthPausePersistenceError extends Error {
   }
 }
 
-/**
- * Why a run that cannot start a sign-in is blocked on `provider`. A run on
- * system credentials has no account to connect, so this names the real fix.
- */
 export function missingAuthorizationReason(
   provider: string,
   { personCredentials }: { personCredentials: boolean },
@@ -63,7 +53,6 @@ export function missingAuthorizationReason(
     : `This run uses system credentials, which have no ${provider} access. Switch it to creator credentials and connect a ${provider} account.`;
 }
 
-/** Error indicating this turn cannot start an external authorization flow. */
 export class AuthorizationFlowDisabledError extends Error {
   readonly kind: AuthorizationPauseKind;
   readonly provider: string;

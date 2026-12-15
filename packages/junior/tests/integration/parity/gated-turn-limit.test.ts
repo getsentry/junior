@@ -1,5 +1,3 @@
-// A gated Turn, such as an Automation run, past its tool-call limit: its
-// answer tools still run, and two failed answer calls end it.
 import { describe, expect, it } from "vitest";
 import { GATED_TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -14,7 +12,6 @@ const call = (name: string, args: Record<string, unknown> = {}) => ({
 });
 const TIME = call("systemTime");
 
-// A Scheduled automation comes due and its run ends. Returns its id.
 async function runToEnd(fixture: Fixture): Promise<string> {
   const automationId = await fixture.scheduledRunDue("Post the weekly digest.");
   await fixture.drain();

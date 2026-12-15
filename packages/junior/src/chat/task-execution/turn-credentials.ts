@@ -5,12 +5,6 @@ import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { readThreadLineage } from "@/threads/lineage";
 import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
 
-/**
- * Return a saved timer creator subject when it is still valid here. The
- * timer's Watch belongs to this Conversation. It may also belong to an
- * ancestor when `fromParent`: the input is a parent message that passed its
- * sender check, so the child continues the work of the parent's timer Turn.
- */
 export async function verifiedTimerWatchSubject(
   app: Pick<AppContext, "config" | "sql">,
   threadId: string,
@@ -39,7 +33,6 @@ export async function verifiedTimerWatchSubject(
     : undefined;
 }
 
-/** Return the delegated subject that every input of a batch carries, if any. */
 export function sharedDelegatedSubject(
   batch: readonly MailboxTurnInput[],
 ): CredentialSubject | undefined {

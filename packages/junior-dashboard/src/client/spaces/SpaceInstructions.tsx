@@ -4,11 +4,6 @@ import { ClampedPreview } from "../components/ClampedPreview";
 import { DisplayText } from "../display-text/DisplayText";
 import { useSpaceData } from "./queries";
 
-/**
- * Show a Space's instructions, which every Conversation in it follows, in
- * its root's details. Only a member can edit them: a reader who left a
- * public Space is still a Participant of its root.
- */
 export function SpaceInstructions(props: { onEdit(): void; spaceId: string }) {
   const space = useSpaceData(props.spaceId).data;
   const instructions = space?.instructions;

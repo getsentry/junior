@@ -1,11 +1,3 @@
-/**
- * Per-run prompt assembly.
- *
- * Builds the user-turn content parts (text, attachments, omitted-image
- * notices) and the full prompt for one run slice: system instructions, plugin
- * contributions, bootstrap turn context, resume-safe history trimming, and
- * the optional canonical telemetry view of public input messages.
- */
 import type { BotNames } from "@/chat/bot-name";
 import type { AppContext } from "@/app/context-types";
 import { listReferenceFiles } from "@/chat/discovery";
@@ -71,16 +63,13 @@ export type UserContentPart =
   | { type: "text"; text: string }
   | { type: "image"; data: string; mimeType: string };
 
-/** User-turn content parts plus the thread context sent beside them. */
 export interface PromptInput {
   contextContentParts: UserContentPart[];
   userContentParts: UserContentPart[];
 }
 
-/** Fully assembled prompt state for one run slice. */
 export interface PromptAssembly {
   baseInstructions: string;
-  /** Platform that `baseInstructions` was built for. */
   platform: Platform;
   contextContentParts: UserContentPart[];
   inputMessages: Array<{
@@ -90,22 +79,16 @@ export interface PromptAssembly {
   inputMessagesAttribute: string | undefined;
   promptTimestamp?: number;
   promptHistoryMessages: PiMessage[];
-  /**
-   * A system message with the capability sections that changed since the
-   * history, for a new prompt. It goes before the Turn's context message.
-   */
   sectionsMessage?: SystemMessage;
   shouldPromptAgent: boolean;
   turnContexts: PluginTurnContext[];
   userContentParts: UserContentPart[];
 }
 
-/** Context that plugin prompt hooks and the user customization read. */
 export type PromptHookContext = Parameters<
   typeof getPluginUserPromptContributions
 >[1]["context"];
 
-/** Per-Turn prompt context that `assemblePrompt` adds to a new prompt. */
 export interface PromptTurnContext {
   conversationNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
   pluginUserPromptContributions: Awaited<
@@ -113,26 +96,16 @@ export interface PromptTurnContext {
   >;
   userCustomization?: string | undefined;
   workspaces?: Workspace[];
-  /** IANA timezone of the person who asked, from `findActorTimezone`. */
   askerTimezone?: string | undefined;
 }
 
 interface PromptReplayArgs {
-  /** Saved messages of this Turn, from `savedTurnMessages`. */
   existingTurnMessages: PiMessage[];
-  /** From `TurnRecord.promptSaved`. */
   promptSaved: boolean;
   resumedFromSessionRecord: boolean;
   userContentParts: UserContentPart[];
 }
 
-/**
- * Keep host-owned thread history as one evidence-only block.
- *
- * Producers already emit `<thread-context>`. Only wrap plain unstructured
- * background text so ambient messages never look like more instruction.
- * Other people wrote that text, so it is escaped.
- */
 function renderThreadContextForPrompt(context: string): string {
   if (startsWithTag(context, THREAD_CONTEXT_TAGS)) {
     return context;
@@ -140,7 +113,6 @@ function renderThreadContextForPrompt(context: string): string {
   return renderThreadContext([escapeTagText(context)]);
 }
 
-/** Render the current actor's instruction without host-owned thread context. */
 export function buildUserTurnText(
   userInput: string,
   actor?: AgentInstructionActor,
@@ -148,12 +120,6 @@ export function buildUserTurnText(
   return renderCurrentInstruction(userInput, actor);
 }
 
-/**
- * Return the author of a person's instruction, or undefined for a system
- * actor. Every Turn path that renders `<current-instruction>` sets it, so the
- * model knows who asks now even when the speaker changed after the first
- * Turn, whose `<actor>` block is not sent again.
- */
 export function instructionActorFor(
   actor: Actor,
   slackTs?: string,
@@ -167,10 +133,6 @@ export function instructionActorFor(
   };
 }
 
-/**
- * Build the instruction for Turn inputs. Each input keeps its own prompt
- * content part, and `text` joins them for action review.
- */
 export function instructionForInputs(
   inputs: readonly AgentInstructionInput[],
 ): Pick<AgentInstruction, "inputs" | "text"> {
@@ -183,18 +145,10 @@ export function instructionForInputs(
   };
 }
 
-/**
- * Return the request of a Run, for context that must follow what was asked,
- * such as memory recall: person input, the `requestText` of runtime inputs,
- * or the instructions of an Automation run. Runtime tags, generic
- * instructions, and Event text are not in it.
- */
 export function turnRequestText(
   run: Pick<AgentRun, "dispatch" | "instruction">,
 ): string {
   const { instruction } = run;
-  // An Automation run's task instructions are its creator's request. Another
-  // dispatch, such as a plugin dispatch, has no request.
   if (run.dispatch) {
     return dispatchInstructionsInvokeSkills(run.dispatch)
       ? (readTaskInstructions(instruction.text) ?? "")
@@ -211,8 +165,6 @@ export function turnRequestText(
     .join("\n\n");
 }
 
-// Render one prompt text part per input, in order. Inputs are never joined.
-// A batch has one Actor, so every person part has the same attributes.
 function renderInputParts(instruction: AgentInstruction): string[] {
   const inputs = instruction.inputs ?? [
     { kind: "person" as const, text: instruction.text },
@@ -224,7 +176,6 @@ function renderInputParts(instruction: AgentInstruction): string[] {
   );
 }
 
-/** Redact image data from prompt content parts for observability. */
 export function toObservablePromptPart(
   part: UserContentPart,
 ): Record<string, unknown> {
@@ -263,10 +214,6 @@ function buildUserTurnInput(args: {
   return { contextContentParts: [], userContentParts };
 }
 
-/**
- * The prompt parts that follow a user turn's text: the omitted-image notice,
- * then each attachment's note, stored-file pointer, or inline image.
- */
 export function attachmentContentParts(args: {
   omittedImageAttachmentCount: number;
   userAttachments?: readonly AgentAttachment[] | undefined;
@@ -307,18 +254,12 @@ export function attachmentContentParts(args: {
       continue;
     }
 
-    // Producers give every non-image file a loadAttachment pointer.
     throw new Error("Non-image attachment is missing its prompt text");
   }
 
   return userContentParts;
 }
 
-/**
- * Build the prompt-facing user input: each input's part, then the
- * `<invoked-skill>` parts of the skills that the inputs invoke, then the
- * attachments.
- */
 export function buildPromptInput(args: {
   instruction: AgentInstruction;
   invokedSkills?: readonly string[] | undefined;
@@ -343,11 +284,6 @@ export function buildPromptInput(args: {
   };
 }
 
-/**
- * Convert a mid-run user message into the Pi user message shape used for
- * steering injection and parked-conversation event-log appends, so both
- * paths store identical durable history.
- */
 export function buildSteeringPiMessage(
   message: AgentSteeringMessage,
 ): PiMessage {
@@ -367,11 +303,6 @@ export function buildSteeringPiMessage(
   };
 }
 
-/**
- * Return a stable key for one steering message. Resolved attachments may change
- * when Junior retries a mailbox delivery, so only the message time and text
- * form the key.
- */
 function steeringMessageKey(message: PiMessage): string | undefined {
   if (message.role !== "user") {
     return undefined;
@@ -384,10 +315,6 @@ function steeringMessageKey(message: PiMessage): string | undefined {
   return `${message.timestamp}:${text}`;
 }
 
-/**
- * Remove steering messages that saved history already holds. A repeated
- * mailbox delivery can contain saved and unsaved messages.
- */
 export function withoutSavedSteeringMessages<T>(
   saved: readonly PiMessage[],
   entries: readonly T[],
@@ -442,8 +369,6 @@ function withoutTrailingUncheckpointedUserPrompt(
   return { messages: withoutPrompt, promptTimestamp };
 }
 
-// Deep equality, not serialized-string equality: durable history round-trips
-// through jsonb, which does not preserve object key order.
 function userPromptContentMatches(
   storedContent: unknown,
   currentContent: UserContentPart[],
@@ -467,10 +392,6 @@ function isUserContentPart(value: unknown): value is UserContentPart {
   );
 }
 
-/**
- * Load the saved text of the person who sent this Turn, so each person in a
- * shared thread gets only their own customization.
- */
 export async function loadUserCustomization(
   app: Pick<AppContext, "config" | "sql">,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
@@ -481,11 +402,6 @@ export async function loadUserCustomization(
   return user ? await readUserCustomization(app, user.id) : undefined;
 }
 
-/**
- * Load the timezone of the person who sent this Turn, for its Turn context.
- * Turn context is not part of the prompt identity that replay compares, so
- * a lookup that fails on one slice does not duplicate the instruction.
- */
 export async function loadAskerTimezone(
   app: Pick<AppContext, "config" | "slackUsers" | "sql">,
   actor: Actor | undefined,
@@ -500,10 +416,6 @@ export async function loadAskerTimezone(
   });
 }
 
-/**
- * Record the customization with the Turn input, so the dashboard can show it
- * beside plugin context such as recalled memories.
- */
 export function userCustomizationTurnContext(text: string): PluginTurnContext {
   return {
     pluginName: "junior",
@@ -514,8 +426,6 @@ export function userCustomizationTurnContext(text: string): PluginTurnContext {
   };
 }
 
-// A failed input acknowledgement redelivers the same running checkpoint.
-// Reuse its exact prompt so plugin context cannot diverge from its durable event.
 function checkpointedPrompt(args: {
   turnMessages: PiMessage[];
   userContentParts: UserContentPart[];
@@ -556,8 +466,6 @@ function checkpointedPrompt(args: {
   };
 }
 
-// A resumed slice continues its checkpointed prompt. A redelivered prompt
-// reuses its checkpointed copy. Only a new prompt gets new Turn context.
 function planPromptReplay(args: PromptReplayArgs) {
   const hasPromptCheckpoint = args.resumedFromSessionRecord && args.promptSaved;
   const shouldPromptAgent =
@@ -576,13 +484,6 @@ function planPromptReplay(args: PromptReplayArgs) {
   };
 }
 
-/**
- * Load the Turn context for a new prompt: plugin prompt hooks, such as
- * memory recall, Conversation notes, and the user customization.
- *
- * It needs no tool wiring, so the caller can run it while sandbox setup
- * runs.
- */
 export async function loadPromptTurnContext(
   app: Pick<
     AppContext,
@@ -591,7 +492,6 @@ export async function loadPromptTurnContext(
   args: PromptReplayArgs & {
     context: PromptHookContext;
     currentActor?: Actor | undefined;
-    /** The saved history, as `assemblePrompt` gets it. */
     priorPiMessages?: PiMessage[] | undefined;
     turnId: string;
   },
@@ -635,20 +535,11 @@ export async function loadPromptTurnContext(
   };
 }
 
-/** Choose the platform whose system prompt a Turn gets. */
 export function promptPlatform(
   run: Pick<AgentRun, "delivery" | "location">,
   promptMode: PromptMode,
 ): Platform {
-  // A child agent's final text goes to its parent, not to Slack. So every
-  // child Turn is local, also on a path that has a Delivery, and its system
-  // prompt stays the same on every path.
   if (promptMode === "child_agent") return "local";
-  // Every Turn of a Thread, an Automation Conversation, or a Lead has one
-  // system prompt, so its Location picks the platform. A person's Turn in a
-  // Slack-located one keeps the Slack rules that it had. The other Turns have
-  // no Delivery: an agent's Turn on a parent message, and an Automation
-  // run, whose `reply` text still goes to Slack. They get the same prompt.
   if (
     promptMode === "thread" ||
     promptMode === "automation" ||
@@ -659,7 +550,6 @@ export function promptPlatform(
   return run.delivery && run.location?.provider === "slack" ? "slack" : "local";
 }
 
-/** Assemble prompt history, instructions, and telemetry input for one slice. */
 export async function assemblePrompt(
   app: Pick<
     AppContext,
@@ -675,24 +565,19 @@ export async function assemblePrompt(
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
     bot: BotNames;
-    /** From `loadForkPromptLocation`: the Turn gets Slack's system prompt. */
     forkPromptLocation?: SlackLocation | undefined;
     currentActor?: Actor | undefined;
     availableSkills: SkillMetadata[];
     configurationValues: Record<string, unknown>;
     contextContentParts: UserContentPart[];
     conversationPrivacy?: ThreadPrivacy | undefined;
-    /** The Space that the Conversation is in. */
     space?: ThreadSpace | undefined;
     existingSessionPiMessages?: PiMessage[] | undefined;
     existingTurnMessages: PiMessage[];
     priorPiMessages?: PiMessage[] | undefined;
     promptSaved: boolean;
-    /** From `turnBehavior`. */
     promptMode: PromptMode;
-    /** From `turnBehavior`. */
     sender?: TurnInputSender | undefined;
-    /** AGENTS.md read from the sandbox when this slice started. */
     repositoryInstructions?: RepositoryInstructions | undefined;
     resumedFromSessionRecord: boolean;
     run: Pick<
@@ -705,14 +590,12 @@ export async function assemblePrompt(
       | "delivery"
     >;
     spanContext: LogContext;
-    /** The tools that a Code Mode script can call, from `renderScriptTools`. */
     scriptTools: string;
     toolGuidance: Array<{
       name: string;
       promptGuidelines: AnyToolDefinition["promptGuidelines"];
       promptSnippet: AnyToolDefinition["promptSnippet"];
     }>;
-    /** Result of `loadPromptTurnContext` for the same prompt arguments. */
     turnContext: PromptTurnContext;
     userContentParts: UserContentPart[];
   },
@@ -721,10 +604,6 @@ export async function assemblePrompt(
   const { loadsTurnContext, replayedPrompt, shouldPromptAgent } =
     planPromptReplay(args);
   const requestContentParts = args.userContentParts;
-  // Every re-prompt shape must trim a trailing checkpointed copy of the same
-  // user prompt, including redelivery of the same inbound message after a
-  // lost input commit against a still-`running` record; otherwise the prompt
-  // appears twice in Pi history.
   const trimmedPrompt = shouldPromptAgent
     ? withoutTrailingUncheckpointedUserPrompt(
         args.priorPiMessages,
@@ -745,8 +624,6 @@ export async function assemblePrompt(
     args.promptMode,
     args.bot,
   );
-  // A replayed or checkpointed prompt already holds the context of this Turn,
-  // so `loadPromptTurnContext` returns nothing for it.
   const {
     askerTimezone,
     conversationNotes,
@@ -754,9 +631,6 @@ export async function assemblePrompt(
     userCustomization,
     workspaces,
   } = args.turnContext;
-  // Before the first assistant message, the request folds it into the
-  // system prompt. Later, Pi sends it right before the next assistant
-  // message, after this prompt. A resumed slice already holds it.
   const sectionsMessage = loadsTurnContext
     ? systemSectionsUpdate(
         promptHistoryMessages,
@@ -771,7 +645,6 @@ export async function assemblePrompt(
         trimmedPrompt.promptTimestamp ?? Date.now(),
       )
     : undefined;
-  // It returns nothing when no section has news for this Turn.
   const turnContextPrompt = loadsTurnContext
     ? buildTurnContextPrompt({
         askerTimezone,

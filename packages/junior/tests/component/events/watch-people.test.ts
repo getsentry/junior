@@ -72,8 +72,6 @@ describe("Watch Event people", () => {
       email: "coauthor@example.com",
       slackUserId: "U456",
     });
-    // The same person in another Slack workspace is neither ambiguous nor
-    // mentioned.
     await seedLinkedPerson(created.context, {
       email: "coauthor@example.com",
       slackTeamId: "T999",
@@ -115,10 +113,7 @@ describe("Watch Event people", () => {
           namespace: "demo",
           identifier: "job-1",
           trustedSummary: `Demo job 1: ${eventType}.`,
-          // The trust decision names the author by account id. The Event
-          // still calls them by its own handle.
           author: { handle: "REQUESTER", subjectId: "demo-Requester" },
-          // Handles match without case. Unlinked people and repeats drop out.
           people: [
             { provider: "demo", handle: "requester" },
             { email: "CoAuthor@example.com" },
@@ -140,14 +135,11 @@ describe("Watch Event people", () => {
     const [succeeded, failed] = (work?.messages ?? []).map(
       (message) => message.input.text,
     );
-    // The doer is in the people involved, so they are listed once, with the
-    // handle that the Event uses for them.
     expect(succeeded).toContain(
       '<people><@U123> (did what this Event describes; called "REQUESTER" in the Event data), <@U456></people>\n',
     );
     expect(succeeded).not.toContain("<done-by>");
     expect(succeeded).toContain("Tell the people involved.");
-    // Watch guidance applies only to its own event type.
     expect(failed).toContain(
       '<people><@U123> (did what this Event describes; called "REQUESTER" in the Event data), <@U456></people>\n',
     );

@@ -40,14 +40,7 @@ type ProfileMenuProps = {
   identity: Identity;
   onSignOut(): Promise<void>;
   spend?: PersonalSpendReport | undefined;
-  /** Pages that live in this menu instead of the primary nav. */
   pages: DashboardHeaderNavItem[];
-  /**
-   * `popover` is the profile row at the bottom of the desktop pane.
-   * `sheet-spend` is the vertical spend callout at the top of the mobile sheet.
-   * `sheet-links` is plain account destinations for the mobile nav sheet.
-   * `sheet-identity` is the quiet signed-in strip at the bottom of that sheet.
-   */
   variant?: "popover" | "sheet-spend" | "sheet-links" | "sheet-identity";
 };
 
@@ -66,7 +59,6 @@ function initials(name: string | null | undefined, email: string): string {
   return email.slice(0, 1).toUpperCase();
 }
 
-/** Show the viewer's photo, with initials while it loads or when there is none. */
 function ProfileAvatar({
   className,
   size,
@@ -97,10 +89,6 @@ const SPEND_WINDOWS = [
   { days: 30, key: "thirtyDaysUsd", label: "Last 30 days" },
 ] as const;
 
-/**
- * Show one spend total. When the total changes, count up from the last shown
- * value and tint the figure until the count ends.
- */
 function SpendAmount({
   compact,
   value,
@@ -164,18 +152,12 @@ const COMPACT_USD = new Intl.NumberFormat("en-US", {
   style: "currency",
 });
 
-/** Format a spend total; `compact` shortens $1,000 and up to "$2.1K". */
 function formatSpend(total: number, compact?: boolean): string {
   return compact && Math.abs(total) >= 1000
     ? COMPACT_USD.format(total)
     : formatCostSummary({ total });
 }
 
-/**
- * The spend meter under the name in the pane footer: one line, with each
- * amount before its window, such as "$119.72 7d/$1.1K 30d". Amounts of
- * $1,000 and up are shortened; the tooltip keeps the exact amounts.
- */
 function PaneSpendMeter({ spend }: { spend?: PersonalSpendReport }) {
   const amountClass = "font-semibold text-dashboard-text";
   return (
@@ -203,21 +185,14 @@ function PaneSpendMeter({ spend }: { spend?: PersonalSpendReport }) {
   );
 }
 
-/** Format one spend total in full, or a dash while it loads. */
 function exactSpend(value?: number): string {
   return value === undefined ? "—" : formatCostSummary({ total: value });
 }
 
-/** Name the 7-day and 30-day spend totals for assistive tech. */
 function personalSpendLabel(spend?: PersonalSpendReport): string {
   return `Personal model spend: 7 days ${exactSpend(spend?.sevenDaysUsd)}, 30 days ${exactSpend(spend?.thirtyDaysUsd)}`;
 }
 
-/**
- * Keep the running 7-day and 30-day spend totals in view, in one compact row.
- * `labelled` names the row as a group; leave it off inside a control that
- * already says the spend in its own label.
- */
 export function SpendSummary(props: {
   labelled?: boolean;
   spend?: PersonalSpendReport;
@@ -249,7 +224,6 @@ export function SpendSummary(props: {
   );
 }
 
-/** Group the signed-in identity, personal profile, and session actions. */
 export function ProfileMenu({
   identity,
   onSignOut,
@@ -262,10 +236,7 @@ export function ProfileMenu({
   const email = identity.user.email;
   const name = identity.user.name?.trim() || email;
   const profile = myProfilePage(email);
-  // Without a DSN, the dashboard sends no feedback, so it offers none.
   const feedback = canSendFeedback();
-  // The menu or the mobile sheet stays mounted under the dialog, so the
-  // dialog lives here, not in the closed menu.
   const feedbackDialog = feedbackOpen ? (
     <FeedbackDialog
       onClose={() => setFeedbackOpen(false)}
@@ -273,7 +244,6 @@ export function ProfileMenu({
     />
   ) : null;
 
-  // Plain content, not a group label: it names no menu items.
   const identityBlock = (
     <div className="px-2 py-1.5">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -304,8 +274,6 @@ export function ProfileMenu({
     </div>
   );
 
-  // Each total opens the viewer's usage on their profile, for its window. The
-  // card has the shape of the theme and density controls under it.
   const spendCard = (
     <div className="mx-2 mb-1.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch rounded-lg border border-dashboard-border p-0.5">
       {SPEND_WINDOWS.map((spendWindow, index) => (
@@ -372,7 +340,6 @@ export function ProfileMenu({
   );
 
   if (variant === "sheet-spend") {
-    // Vertical mobile callout pinned above every sheet destination.
     return (
       <div
         aria-label={personalSpendLabel(spend)}
@@ -396,7 +363,6 @@ export function ProfileMenu({
   }
 
   if (variant === "sheet-links") {
-    // Match primary sheet rows exactly.
     const sheetItemClass = cn(
       "rounded-lg border-0 bg-transparent px-3 py-3 text-left font-sans text-sm font-medium no-underline transition-colors hover:bg-dashboard-fill-soft focus-visible:bg-dashboard-fill-soft focus-visible:outline-none",
       dashboardInteractiveTextClass,
@@ -484,12 +450,9 @@ export function ProfileMenu({
     openOnHover: true,
   };
   return (
-    // Not modal, so the page keeps scrolling while the menu is open.
     <DropdownMenu
       modal={false}
       onOpenChange={(nextOpen, details) => {
-        // A mouse click always keeps the menu open, also after hover opened it.
-        // A keyboard press (detail 0) still toggles it.
         const mouseClick =
           details.event instanceof MouseEvent && details.event.detail > 0;
         if (!nextOpen && details.reason === "trigger-press" && mouseClick) {
@@ -502,8 +465,6 @@ export function ProfileMenu({
       <DropdownMenuTrigger
         aria-label={`${open ? "Close" : "Open"} profile menu for ${name}. ${personalSpendLabel(spend)}.`}
         className={cn(
-          // The sidebar row grid: the avatar on the icon axis, the name on
-          // the label edge, the chevron on the right content edge.
           SIDEBAR_ROW_GRID_CLASS,
           "min-h-12 w-full min-w-0 cursor-pointer items-center rounded-lg py-1.5 border-0 bg-transparent text-left font-sans text-sm text-dashboard-text transition-colors hover:bg-dashboard-fill-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-dashboard-focus/70",
           open && "bg-dashboard-fill-hover",

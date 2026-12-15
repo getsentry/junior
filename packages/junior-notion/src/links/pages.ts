@@ -1,12 +1,3 @@
-/**
- * Link cards for Notion pages and databases.
- *
- * The viewer's own Notion MCP login reads the page with `notion-fetch`, so
- * Notion decides who sees the card. A viewer without a login or without
- * access gets the public web page card of the link, which shows only what
- * Notion shows anyone signed out. One cached read serves the access check,
- * the card, and the cover image.
- */
 import {
   markdownText,
   objectSummary,
@@ -18,8 +9,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-// Long enough that the access check, the card, and its cover share one
-// read. A changed page shows within the card cache time.
 const PAGE_READ_TTL_MS = 30_000;
 
 const PAGE_ID_PATTERN =
@@ -30,13 +19,9 @@ const DISPLAY_TYPES = {
   page: "Notion page",
 } as const;
 
-// `notion-fetch` returns JSON text. `null` means none, and a missing field
-// means unknown.
 const fetchedSchema = z.object({
   metadata: z.object({ type: z.string() }),
   title: z.string(),
-  // A card needs only the title, so other fields are dropped when they
-  // change shape.
   text: z.string().optional().catch(undefined),
   icon: z.unknown().optional(),
   cover: z.unknown().optional(),
@@ -55,19 +40,13 @@ const coverSchema = z.discriminatedUnion("type", [
     type: z.literal("external"),
     external: z.object({ url: z.string() }),
   }),
-  // Notion signs uploaded files for about an hour.
   z.object({ type: z.literal("file"), file: z.object({ url: z.string() }) }),
 ]);
 
-/**
- * A cover image. An uploaded cover keeps only its address without the
- * signature, so no signed URL is stored: the image read asks Notion again.
- */
 export type NotionCover =
   | { type: "external"; url: string }
   | { type: "file"; url: string };
 
-/** What a card and its cover need from one page read. */
 export interface NotionPage {
   cover?: NotionCover;
   editedAt?: string;
@@ -82,15 +61,11 @@ type ViewerReadContext = Pick<
   "cache" | "viewer" | "viewerMcp"
 >;
 
-/** Return whether an image ref is a page id from `notionPageId`. */
 export function isNotionPageId(value: string): boolean {
   return /^[0-9a-f]{32}$/.test(value);
 }
 
-/** Return the page id of a Notion link. A peeked page `?p=` wins. */
 export function notionPageId(url: URL): string | undefined {
-  // Link filters ignore a trailing slash, so the id is in the last segment
-  // that is not empty.
   const segment =
     url.searchParams.get("p") ?? url.pathname.split("/").filter(Boolean).at(-1);
   const match = segment?.match(PAGE_ID_PATTERN)?.[1];
@@ -102,7 +77,6 @@ function httpsUrl(value: string): URL | undefined {
   return url?.protocol === "https:" ? url : undefined;
 }
 
-/** Read the cover with the signature dropped from an uploaded file. */
 function parseCover(value: unknown): NotionCover | undefined {
   const cover = coverSchema.safeParse(value);
   if (!cover.success) return undefined;
@@ -116,31 +90,21 @@ function parseCover(value: unknown): NotionCover | undefined {
     : undefined;
 }
 
-// The prose of one body line, or "" when the line is not body prose:
-// headings, rules, code fences, and lines that hold only a block tag such as
-// `<p />` or `<callout ...>`. List and quote markers drop, also nested ones.
 function lineProse(line: string): string {
   let [node] = parseMarkdown(line).children;
   while (node?.type === "list" || node?.type === "blockquote") {
     node =
       node.type === "list" ? node.children[0]?.children[0] : node.children[0];
   }
-  // Inline tags such as `<span>` drop.
   return node?.type === "paragraph"
     ? markdownText(node, { proseOnly: true })
     : "";
 }
 
-/**
- * Return the first body paragraph of a page as plain text. Notion returns
- * the body as Notion-flavored Markdown inside `<content>`.
- */
 function pageSummary(text: string | undefined): string | undefined {
   // oxlint-disable-next-line junior/no-prompt-tag-matching -- Notion's response format
   const body = text?.match(/<content>([\s\S]*?)<\/content>/)?.[1] ?? "";
   for (const line of body.split("\n")) {
-    // A stray angle bracket from a cut or nested tag drops too, so the
-    // summary is plain text.
     const summary = objectSummary(lineProse(line).replace(/[<>]/g, ""));
     if (summary) return summary;
   }
@@ -157,7 +121,6 @@ function parseJsonText(content: Array<{ type: string; text?: string }>) {
   }
 }
 
-/** Call `notion-fetch` as the viewer. Nothing without a login or access. */
 async function notionFetch(
   ctx: ViewerReadContext,
   id: string,
@@ -166,7 +129,6 @@ async function notionFetch(
     name: "notion-fetch",
     arguments: { id },
   });
-  // Notion answers a page that the viewer cannot open with an error.
   if (result.status !== "success") return undefined;
   return fetchedSchema.safeParse(
     result.structuredContent ?? parseJsonText(result.content),
@@ -186,7 +148,6 @@ async function fetchPage(
   return {
     id,
     type,
-    // Notion puts an emoji icon at the start of the title.
     title:
       icon.success && !title.startsWith(icon.data.emoji)
         ? `${icon.data.emoji} ${title}`
@@ -199,15 +160,10 @@ async function fetchPage(
   };
 }
 
-/**
- * Read one page as the viewer, through the plugin cache. Nothing when the
- * viewer has no Notion login or cannot open the page.
- */
 export async function readViewerPage(
   ctx: ViewerReadContext,
   id: string,
 ): Promise<NotionPage | undefined> {
-  // Each viewer has their own entry: a page holds only what they can see.
   const page = await ctx.cache.getOrLoad(
     `page:${ctx.viewer.id}:${id}`,
     async () => ({ value: await fetchPage(ctx, id), ttlMs: PAGE_READ_TTL_MS }),
@@ -215,10 +171,6 @@ export async function readViewerPage(
   return page ?? undefined;
 }
 
-/**
- * Read the address of an uploaded cover again, uncached, because Notion
- * signs it for a short time. Nothing when the cover changed.
- */
 export async function readSignedCoverUrl(
   ctx: ViewerReadContext,
   page: NotionPage,
@@ -270,9 +222,7 @@ async function resolveNotionLink(
   };
 }
 
-/** Notion page and database links that resolve to document cards. */
 export const notionPageLinks: PluginObjectLinkDefinition = {
-  // Pages are read through MCP, not egress, so Junior keeps the card.
   cacheCards: true,
   filters: [
     { host: "notion.so" },

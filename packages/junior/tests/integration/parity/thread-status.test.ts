@@ -1,6 +1,3 @@
-// The stored Conversation status that a Turn's end sets, and the execution
-// state that readers show, on both Turn engines, read through the dashboard
-// API.
 import { eq } from "drizzle-orm";
 import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -56,17 +53,15 @@ const NO_REPLY: AgentStep = {
   toolCalls: [{ name: "noReply", arguments: {} }],
 };
 
-/** A new private web Conversation whose first Turn ran to its end. */
 async function webThread(engine: Engine, ...steps: AgentStep[]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(...(steps.length ? steps : ["FIRST-DONE"]));
-  const conversationId = await startWebThread(fixture);
+  const threadId = await startWebThread(fixture);
   await fixture.drain();
-  return { conversationId, fixture };
+  return { conversationId: threadId, fixture };
 }
 
-/** The stored status and the active state that readers show. */
-async function readerStatus(conversationId: string) {
+async function readerStatus(threadId: string) {
   const [row] = await testApp()
     .sql.db()
     .select({
@@ -75,11 +70,10 @@ async function readerStatus(conversationId: string) {
       status: juniorThreads.status,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row;
 }
 
-/** The person starts a private web Conversation. */
 async function startWebThread(fixture: Fixture) {
   const response = await fixture.webRequest("/api/threads", {
     method: "POST",
@@ -96,16 +90,14 @@ async function startWebThread(fixture: Fixture) {
   return conversationId;
 }
 
-/** The person sends a second message, and its Turn runs to its end. */
-async function sendSecondMessage(fixture: Fixture, conversationId: string) {
-  await postSecondMessage(fixture, conversationId);
+async function sendSecondMessage(fixture: Fixture, threadId: string) {
+  await postSecondMessage(fixture, threadId);
   await fixture.drain();
 }
 
-/** The person sends a second message, with no drain. */
-async function postSecondMessage(fixture: Fixture, conversationId: string) {
+async function postSecondMessage(fixture: Fixture, threadId: string) {
   await fixture.webRequest(
-    `/api/threads/${encodeURIComponent(conversationId)}/messages`,
+    `/api/threads/${encodeURIComponent(threadId)}/messages`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -114,10 +106,9 @@ async function postSecondMessage(fixture: Fixture, conversationId: string) {
   );
 }
 
-/** The Conversation's detail, as the dashboard reads it. */
-async function detail(fixture: Fixture, conversationId: string) {
+async function detail(fixture: Fixture, threadId: string) {
   const response = await fixture.webRequest(
-    `/api/threads/${encodeURIComponent(conversationId)}`,
+    `/api/threads/${encodeURIComponent(threadId)}`,
     { method: "GET" },
   );
   return (await response.json()) as { lastProgressAt: string; status: string };
@@ -149,11 +140,10 @@ describe.each(ENGINES)(
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
         fixture.model.reply(step, "WATCHING");
-        const conversationId = await startWebThread(fixture);
+        const threadId = await startWebThread(fixture);
         await step.requested;
-        // The Turn starts a Watch, as `watchEvents` does.
         await fixture.watch({
-          conversationId,
+          conversationId: threadId,
           events: ["deploy.finished"],
           expiresAtMs: Date.now() + 3_600_000,
           identifier: "deploy-1",
@@ -165,16 +155,14 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        expect((await detail(fixture, conversationId)).status).toBe("idle");
+        expect((await detail(fixture, threadId)).status).toBe("idle");
       });
     });
 
     describe("turn-lifecycle:status-watch-read-after-reply-posts", () => {
-      // Main's run posts a Slack reply, then main reads the Watches
-      // (chat/runtime/turn-execution.ts:executeTurn).
       it("is done when the person cancels its Watch while its reply posts", async () => {
         const fixture = await createEngineFixture({ engine });
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         const step = heldReply({
           text: "",
           toolCalls: [{ name: "systemTime", arguments: {} }],
@@ -186,7 +174,7 @@ describe.each(ENGINES)(
         const watched = step.requested.then(async () => {
           watchId = (
             await fixture.watch({
-              conversationId,
+              conversationId: threadId,
               events: ["deploy.finished"],
               expiresAtMs: Date.now() + 3_600_000,
               identifier: "deploy-1",
@@ -204,12 +192,11 @@ describe.each(ENGINES)(
             async ({ request }) => {
               if ((await request.clone().text()).includes("WATCHING")) {
                 const response = await fixture.webRequest(
-                  `/api/threads/${encodeURIComponent(conversationId)}/watches/${encodeURIComponent(watchId)}`,
+                  `/api/threads/${encodeURIComponent(threadId)}/watches/${encodeURIComponent(watchId)}`,
                   { method: "DELETE" },
                 );
                 cancelled = response.ok;
               }
-              // Falls through to the Slack handler, which records the post.
               return undefined;
             },
             { once: true },
@@ -221,7 +208,7 @@ describe.each(ENGINES)(
 
         expect(cancelled).toBe(true);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["WATCHING"]);
-        expect((await detail(fixture, conversationId)).status).toBe("done");
+        expect((await detail(fixture, threadId)).status).toBe("done");
       });
     });
 
@@ -232,17 +219,15 @@ describe.each(ENGINES)(
         fixture.model.reply(step, "SECOND-DONE");
         let sentAt = 0;
         let last = 0;
-        let conversationId = "";
+        let threadId = "";
         const sent = step.requested.then(async () => {
           await new Promise((resolve) => setTimeout(resolve, 20));
           sentAt = Date.now();
-          await postSecondMessage(fixture, conversationId);
-          last = Date.parse(
-            (await detail(fixture, conversationId)).lastProgressAt,
-          );
+          await postSecondMessage(fixture, threadId);
+          last = Date.parse((await detail(fixture, threadId)).lastProgressAt);
           step.release();
         });
-        conversationId = await startWebThread(fixture);
+        threadId = await startWebThread(fixture);
         await fixture.drain();
         await sent;
         await fixture.drain();
@@ -258,21 +243,19 @@ describe.each(ENGINES)(
         fixture.model.reply(step, "SECOND-DONE");
         let stoppedAt = 0;
         let last = 0;
-        let conversationId = "";
+        let threadId = "";
         const stopped = step.requested.then(async () => {
-          await postSecondMessage(fixture, conversationId);
+          await postSecondMessage(fixture, threadId);
           await new Promise((resolve) => setTimeout(resolve, 20));
           stoppedAt = Date.now();
           await fixture.webRequest(
-            `/api/threads/${encodeURIComponent(conversationId)}/stop`,
+            `/api/threads/${encodeURIComponent(threadId)}/stop`,
             { method: "POST" },
           );
-          last = Date.parse(
-            (await detail(fixture, conversationId)).lastProgressAt,
-          );
+          last = Date.parse((await detail(fixture, threadId)).lastProgressAt);
           step.release();
         });
-        conversationId = await startWebThread(fixture);
+        threadId = await startWebThread(fixture);
         await fixture.drain();
         await stopped;
         await fixture.drain();
@@ -303,8 +286,6 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:status-failed-execution-reset", () => {
       it("archives as done after a later Turn ends main's failed execution", async () => {
         const { conversationId, fixture } = await webThread(engine);
-        // Main's execution ran out of retries before this Turn, such as one
-        // left from before a switch of the Turn engine.
         await testApp()
           .sql.db()
           .update(juniorThreads)
@@ -345,7 +326,7 @@ describe.each(ENGINES)(
         fixture.model.reply("Deploy is done.");
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         fixture.model.decide({ route: "stay_quiet" });
         let held: Awaited<ReturnType<typeof readerStatus>>;
         await fixture.together(async () => {
@@ -354,7 +335,7 @@ describe.each(ENGINES)(
             ts: CHATTER_TS,
             threadTs: THREAD_TS,
           });
-          held = await readerStatus(conversationId);
+          held = await readerStatus(threadId);
         });
         await fixture.drain();
 
@@ -363,8 +344,7 @@ describe.each(ENGINES)(
           execution: "pending",
           status: "working",
         });
-        // As main's work that ends with no Turn end, a skip leaves `idle`.
-        expect(await readerStatus(conversationId)).toEqual({
+        expect(await readerStatus(threadId)).toEqual({
           active: false,
           execution: "idle",
           status: "idle",
@@ -379,7 +359,7 @@ describe.each(ENGINES)(
         fixture.model.reply("Deploy is done.");
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         const first = fixture.model.decideHeld({ route: "stay_quiet" });
         const second = fixture.model.decideHeld({ route: "stay_quiet" });
         await fixture.threadMessage({
@@ -396,17 +376,15 @@ describe.each(ENGINES)(
         });
         first.release();
         await second.requested;
-        const held = await readerStatus(conversationId);
+        const held = await readerStatus(threadId);
         second.release();
         await drained;
 
-        // Main's worker decides the later message in the same run, so its
-        // execution reads `running`; core's reads `pending`.
         expect({ active: held?.active, status: held?.status }).toEqual({
           active: true,
           status: "working",
         });
-        expect(await readerStatus(conversationId)).toEqual({
+        expect(await readerStatus(threadId)).toEqual({
           active: false,
           execution: "idle",
           status: "idle",

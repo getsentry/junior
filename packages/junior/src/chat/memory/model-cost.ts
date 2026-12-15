@@ -5,19 +5,15 @@ import type {
 import { pluginModelCostEventNames } from "@sentry/junior-plugin-api";
 
 type MemoryCostFlow = {
-  /** Memory event that one run of the flow emits. */
   eventName: "memories_captured" | "memories_recalled";
-  /** Plugin context whose model calls the flow makes. */
   source: "task" | "userPrompt";
 };
 
-/** Passive extraction runs in a plugin task. */
 export const extractionCostFlow: MemoryCostFlow = {
   eventName: "memories_captured",
   source: "task",
 };
 
-/** Automatic recall runs in the `userPrompt` hook. */
 export const recallCostFlow: MemoryCostFlow = {
   eventName: "memories_recalled",
   source: "userPrompt",
@@ -27,15 +23,12 @@ function withModelCost(
   eventDays: PluginThreadEventCostDay[],
   modelDays: PluginThreadEventCostDay[],
 ): PluginThreadEventCostDay[] {
-  // Junior records the model cost of each call. Memory events stored before
-  // that carry their own cost, so add both.
   return eventDays.map((day, index) => ({
     ...day,
     costUsd: day.costUsd + (modelDays[index]?.costUsd ?? 0),
   }));
 }
 
-/** Read daily run counts and model cost of one memory flow. */
 export async function memoryCostsByDay(
   stats: PluginThreadEventStats,
   flow: MemoryCostFlow,
@@ -51,7 +44,6 @@ export async function memoryCostsByDay(
   return withModelCost(eventDays, modelDays);
 }
 
-/** Read hourly run counts and model cost of one memory flow. */
 export async function memoryCostsByHour(
   stats: PluginThreadEventStats,
   flow: MemoryCostFlow,

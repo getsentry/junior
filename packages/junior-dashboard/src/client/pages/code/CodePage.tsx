@@ -14,7 +14,6 @@ import { CodeChangeRows } from "./CodeChangeRow";
 import { formatCodeCost, formatMergeRate } from "./CodeSummaryCards";
 import { codeRepositoryPath } from "./codeRepositoryRoutes";
 
-/** Every repository with code changes, with its numbers. */
 export function CodeRepositoriesCard(props: {
   repositories: CodeOverviewReport["repositories"];
 }) {
@@ -79,7 +78,6 @@ export function CodeRepositoriesCard(props: {
   );
 }
 
-/** The newest code changes, when there are any. */
 export function CodeRecentChanges(props: {
   changes: CodeOverviewReport["changes"];
 }) {

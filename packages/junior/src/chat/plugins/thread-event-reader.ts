@@ -25,7 +25,6 @@ function registeredEventName(
   return eventName;
 }
 
-/** Create Conversation event reads bound to one plugin namespace. */
 export function createPluginThreadEventReader(
   app: Pick<AppContext, "sql">,
   plugin: PluginRegistration,
@@ -49,10 +48,6 @@ export function createPluginThreadEventReader(
   };
 }
 
-/**
- * Create event reads bound to one plugin namespace and one Turn. A plugin
- * task reads what the plugin emitted earlier in the Turn that it processes.
- */
 export function createPluginTurnEventReader(
   app: Pick<AppContext, "sql">,
   args: {

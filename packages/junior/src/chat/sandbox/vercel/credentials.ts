@@ -6,10 +6,6 @@ interface VercelSandboxCredentials {
   token: string;
 }
 
-/**
- * Resolve explicit Vercel Sandbox credentials, or return undefined to let
- * the SDK read ambient Vercel auth from its own environment detection.
- */
 export function getVercelSandboxCredentials(
   app: Pick<AppContext, "config">,
 ): VercelSandboxCredentials | undefined {
@@ -19,7 +15,5 @@ export function getVercelSandboxCredentials(
     return { token, teamId, projectId };
   }
 
-  // Let the SDK read ambient auth itself unless we're intentionally using the
-  // documented explicit token/team/project fallback.
   return undefined;
 }

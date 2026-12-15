@@ -6,7 +6,6 @@ import { threadKindFromRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
 import { threadSubtree, threadSubtreeColumns } from "./subtree";
 
-/** One Conversation in a tree, with the fields that archive rules read. */
 export type ThreadTreeNode = {
   archivedAt: Date | null;
   conversationId: string;
@@ -15,11 +14,6 @@ export type ThreadTreeNode = {
   rootConversationId?: string;
 };
 
-/**
- * Read each given Conversation and every descendant at any depth. A root
- * reads its whole tree in one indexed read. A Space root's child reads only
- * its own subtree, not the root's whole tree.
- */
 export async function readThreadTrees(
   db: JuniorDatabase,
   threadIds: readonly string[],
@@ -56,7 +50,6 @@ export async function readThreadTrees(
   );
 }
 
-/** List the ancestors of one Conversation, nearest first, root last. */
 export function threadAncestors(
   tree: ReadonlyMap<string, ThreadTreeNode>,
   threadId: string,
@@ -74,7 +67,6 @@ export function threadAncestors(
   return ancestors;
 }
 
-/** List every descendant of one Conversation, at any depth. */
 export function threadDescendants(
   tree: ReadonlyMap<string, ThreadTreeNode>,
   threadId: string,
@@ -100,11 +92,6 @@ export function threadDescendants(
   return descendants;
 }
 
-/**
- * List one Conversation, its ancestors up to its root, and its descendants:
- * the Conversations whose work it serves or hands down. Its siblings are not
- * in the list.
- */
 export async function readAncestorAndDescendantIds(
   db: JuniorDatabase,
   threadId: string,
@@ -123,12 +110,6 @@ export async function readAncestorAndDescendantIds(
   return [threadId, ...relatives.map((node) => node.conversationId)];
 }
 
-/**
- * Set or clear the shared archive and return the ids written. This is the
- * only write of `archived_at`. `conversations` names the rows by id or by a
- * condition. `guard` is a condition that each row must still meet when it is
- * written, so a stale read loses to a newer change.
- */
 export async function setArchivedAt(
   db: JuniorDatabase,
   threads: readonly string[] | SQL,
@@ -151,10 +132,6 @@ export async function setArchivedAt(
   return updated.map((row) => row.conversationId);
 }
 
-/**
- * Restore one archived Conversation and its archived ancestors, so it shows
- * again. Its descendants keep their archive.
- */
 export async function restoreArchivedPath(
   db: JuniorDatabase,
   threadId: string,
@@ -169,7 +146,6 @@ export async function restoreArchivedPath(
     .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   if (!row) return;
-  // Most messages land in a root, so skip the tree read there.
   if (!row.parentConversationId || !row.rootConversationId) {
     if (row.archivedAt) await setArchivedAt(db, [threadId], null);
     return;

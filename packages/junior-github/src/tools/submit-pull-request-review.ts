@@ -87,7 +87,6 @@ function throwReviewError(status: number, body: unknown): never {
   throw new Error(message);
 }
 
-/** Submit a comment or change-request review through GitHub's REST API. */
 export const gitHubSubmitPullRequestReviewTool = definePluginTool({
   annotations: {
     destructiveHint: true,

@@ -12,7 +12,6 @@ export type StatusChipTone =
 
 export type StatusChipSize = "default" | "compact";
 
-/** Text color for each tone, for status shown as an icon instead of a chip. */
 export const statusToneClass: Record<StatusChipTone, string> = {
   accent: "text-dashboard-accent",
   danger: "text-rose-300",
@@ -27,7 +26,6 @@ const sizeClass: Record<StatusChipSize, string> = {
   default: "text-sm",
 };
 
-/** Show status as quiet text, not a button-shaped badge. */
 export function StatusChip(props: {
   children: ReactNode;
   className?: string;

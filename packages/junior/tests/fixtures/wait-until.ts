@@ -1,6 +1,5 @@
 import type { WaitUntilFn } from "@/handlers/types";
 
-/** Collect waitUntil tasks so tests can assert and flush background work explicitly. */
 export class WaitUntilCollector {
   #tasks: Promise<unknown>[] = [];
 
@@ -19,7 +18,6 @@ export class WaitUntilCollector {
   }
 }
 
-/** Create a waitUntil collector for handler and webhook tests. */
 export function createWaitUntilCollector(): WaitUntilCollector {
   return new WaitUntilCollector();
 }

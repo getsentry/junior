@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-tts",
-  "version": "0.345.0",
+  "version": "0.347.0",
   "private": false,
   "publishConfig": {
     "access": "public"

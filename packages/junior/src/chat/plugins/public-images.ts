@@ -3,12 +3,6 @@ import type { PluginPublicImages } from "@sentry/junior-plugin-api";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { publishImage, unpublishImage } from "@/chat/files/store";
 
-/**
- * Give plugin tools the conversation's public images.
- *
- * Returns undefined when the install has no storage or public base URL, so a
- * plugin tool can refuse instead of guessing at a link.
- */
 export function createPluginPublicImages(
   app: Pick<AppContext, "config" | "sql">,
   storage: AttachmentStorage | undefined,

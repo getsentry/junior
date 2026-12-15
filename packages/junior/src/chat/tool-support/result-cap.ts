@@ -4,10 +4,8 @@ import { logWarn } from "@/chat/logging";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
-/** Default limit for the text that the model sees from one tool result. */
 export const TOOL_RESULT_MAX_CHARS = 32_000;
 
-// The path goes into every cut note that the model reads, so keep it short.
 const FULL_RESULT_DIR = `${SANDBOX_SCRATCH_ROOT}/spills`;
 
 type ToolContent = Array<TextContent | ImageContent>;
@@ -25,7 +23,6 @@ function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff;
 }
 
-/** Cut at code point boundaries, so neither part holds half a pair. */
 function headAndTail(
   text: string,
   chars: number,
@@ -42,10 +39,6 @@ function headAndTail(
   };
 }
 
-/**
- * Pretty-print JSON so the saved file has many lines. readFile pages by line,
- * so one long line is hard to read.
- */
 function fileText(text: string): string {
   try {
     return JSON.stringify(JSON.parse(text), null, 2);
@@ -62,7 +55,6 @@ async function saveFullText(
   if (!workspace) return undefined;
   const path = fullResultPath(toolCallId);
   try {
-    // Sandbox writes create missing parent directories.
     await workspace.writeFiles([{ content: fileText(text), path }]);
     return path;
   } catch (error) {
@@ -73,11 +65,6 @@ async function saveFullText(
   }
 }
 
-/**
- * The chars of text that the model reads in one tool result, as
- * `app.tool_call.result.model_chars`. `gen_ai.tool.call.result.size_chars`
- * measures `details` instead, which can hold more fields than the text.
- */
 export function toolResultModelChars(content: ToolContent): number {
   let chars = 0;
   for (const part of content) {
@@ -86,12 +73,6 @@ export function toolResultModelChars(content: ToolContent): number {
   return chars;
 }
 
-/**
- * Cut the model-facing text of one tool result to `maxChars`. Keep half from
- * the start and half from the end, with the cut note between them, as Codex
- * does. The full text goes to a short Sandbox path that the note names.
- * `details` never changes. When the write fails, the note says so.
- */
 export async function capToolResult<TResult extends { content: ToolContent }>(
   result: TResult,
   options: {

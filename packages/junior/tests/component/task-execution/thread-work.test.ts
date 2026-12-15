@@ -65,7 +65,6 @@ useDatabase();
 const testApp = useAppContext();
 const records = useLogRecords();
 
-/** Each log of `eventName`, with its level and the engine that logged it. */
 function logsNamed(eventName: string) {
   return records
     .filter((record) => record.eventName === eventName)
@@ -80,7 +79,7 @@ const OTHER_SLACK_DESTINATION = {
   teamId: "T123",
   channelId: "C456",
 } as const;
-const CONVERSATION_WORK_STATE_KEY = `junior:conversation:v2:${THREAD_ID}`;
+const THREAD_WORK_STATE_KEY = `junior:conversation:v2:${THREAD_ID}`;
 
 function failingMetadataStore(): ThreadStore {
   return {
@@ -264,7 +263,7 @@ describe("conversation work execution", () => {
       lastActivityAtMs: 1_000,
       updatedAtMs: 1_000,
     };
-    await state.set(CONVERSATION_WORK_STATE_KEY, legacyWork);
+    await state.set(THREAD_WORK_STATE_KEY, legacyWork);
 
     await expect(
       appendInboundMessage(testApp(), {
@@ -272,11 +271,9 @@ describe("conversation work execution", () => {
         nowMs: 2_000,
         state,
       }),
-    ).rejects.toThrow("Conversation record is invalid");
+    ).rejects.toThrow("Thread record is invalid");
 
-    await expect(state.get(CONVERSATION_WORK_STATE_KEY)).resolves.toEqual(
-      legacyWork,
-    );
+    await expect(state.get(THREAD_WORK_STATE_KEY)).resolves.toEqual(legacyWork);
   });
 
   it("rejects unknown mailbox delivery without dropping pending work", async () => {
@@ -287,16 +284,16 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    const raw = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
+    const raw = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: { pendingMessages: Array<Record<string, unknown>> };
     };
     raw.execution.pendingMessages[0]!["delivery"] = "future-mode";
-    await state.set(CONVERSATION_WORK_STATE_KEY, raw);
+    await state.set(THREAD_WORK_STATE_KEY, raw);
 
     await expect(
       getThreadWorkState({ conversationId: THREAD_ID, state }),
-    ).rejects.toThrow(`Conversation record is invalid for ${THREAD_ID}`);
-    await expect(state.get(CONVERSATION_WORK_STATE_KEY)).resolves.toEqual(raw);
+    ).rejects.toThrow(`Thread record is invalid for ${THREAD_ID}`);
+    await expect(state.get(THREAD_WORK_STATE_KEY)).resolves.toEqual(raw);
   });
 
   it("repairs duplicate inbound work when no queue marker was recorded", async () => {
@@ -369,7 +366,6 @@ describe("conversation work execution", () => {
       }),
     ]);
 
-    // A later attachment-less twin must not downgrade the stored payload.
     await expect(
       appendInboundMessage(testApp(), {
         state: testApp().state,
@@ -560,7 +556,7 @@ describe("conversation work execution", () => {
   it("keeps stale active conversation ids when the active index exceeds the activity feed cap", async () => {
     const state = testApp().state;
     await state.connect();
-    const staleConversationId = "conversation-stale";
+    const staleThreadId = "conversation-stale";
     await state.set(
       THREAD_ACTIVE_INDEX_KEY,
       Array.from({ length: 10_000 }, (_, index) => ({
@@ -571,14 +567,14 @@ describe("conversation work execution", () => {
     );
 
     await requestThreadWork(testApp(), {
-      conversationId: staleConversationId,
+      conversationId: staleThreadId,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
 
     const ids = await listActiveThreadIds({ state });
-    expect(ids).toContain(staleConversationId);
+    expect(ids).toContain(staleThreadId);
     expect(ids).toHaveLength(10_001);
 
     await expect(
@@ -586,7 +582,7 @@ describe("conversation work execution", () => {
         staleBeforeMs: 1_000,
         state,
       }),
-    ).resolves.toEqual([staleConversationId]);
+    ).resolves.toEqual([staleThreadId]);
   });
 
   it("normalizes malformed emulated conversation indexes", async () => {
@@ -605,7 +601,7 @@ describe("conversation work execution", () => {
     const state = testApp().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
-    await state.set(CONVERSATION_WORK_STATE_KEY, {
+    await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
       conversationId: THREAD_ID,
       createdAtMs: 1_000,
@@ -658,7 +654,7 @@ describe("conversation work execution", () => {
       lastActivityAtMs: 1_000,
       updatedAtMs: 1_000,
     };
-    await state.set(CONVERSATION_WORK_STATE_KEY, stored);
+    await state.set(THREAD_WORK_STATE_KEY, stored);
 
     await expect(
       recordThreadActivity(testApp(), {
@@ -668,9 +664,7 @@ describe("conversation work execution", () => {
         state,
       }),
     ).rejects.toThrow("idle cannot have pending messages");
-    await expect(state.get(CONVERSATION_WORK_STATE_KEY)).resolves.toEqual(
-      stored,
-    );
+    await expect(state.get(THREAD_WORK_STATE_KEY)).resolves.toEqual(stored);
   });
 
   it("keeps failed execution metadata when pending mailbox work remains", async () => {
@@ -682,13 +676,12 @@ describe("conversation work execution", () => {
       state,
     });
 
-    // Seed the residue of a failed Run that still has mailbox work.
-    const raw = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
+    const raw = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: { status: string; updatedAtMs: number };
     };
     raw.execution.status = "failed";
     raw.execution.updatedAtMs = 2_000;
-    await state.set(CONVERSATION_WORK_STATE_KEY, raw);
+    await state.set(THREAD_WORK_STATE_KEY, raw);
 
     await expect(
       getThreadWorkState({ conversationId: THREAD_ID, state }),
@@ -704,7 +697,7 @@ describe("conversation work execution", () => {
     const state = testApp().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
-    await state.set(CONVERSATION_WORK_STATE_KEY, {
+    await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
       conversationId: THREAD_ID,
       createdAtMs: 1_000,
@@ -728,7 +721,7 @@ describe("conversation work execution", () => {
 
     await expect(
       getThreadWorkState({ conversationId: THREAD_ID, state }),
-    ).rejects.toThrow(`Conversation record is invalid for ${THREAD_ID}`);
+    ).rejects.toThrow(`Thread record is invalid for ${THREAD_ID}`);
   });
 
   it("keeps stored trace context and author Identity ids, and strips unknown trace keys through rewrites", async () => {
@@ -738,7 +731,7 @@ describe("conversation work execution", () => {
       sentryTrace: "0123456789abcdef0123456789abcdef-0123456789abcdef-1",
       baggage: "sentry-trace_id=0123456789abcdef0123456789abcdef",
     };
-    await state.set(CONVERSATION_WORK_STATE_KEY, {
+    await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
       conversationId: THREAD_ID,
       createdAtMs: 1_000,
@@ -789,7 +782,7 @@ describe("conversation work execution", () => {
       traceContext,
       undefined,
     ]);
-    const stored = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
+    const stored = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: { pendingMessages: InboundMessage[] };
     };
     expect(
@@ -809,7 +802,7 @@ describe("conversation work execution", () => {
     const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
-    await state.set(CONVERSATION_WORK_STATE_KEY, {
+    await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
       conversationId: THREAD_ID,
       createdAtMs: 1_000,
@@ -842,7 +835,7 @@ describe("conversation work execution", () => {
       state,
     });
 
-    const stored = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
+    const stored = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: { pendingMessages: Array<Record<string, unknown>> };
     };
     for (const message of stored.execution.pendingMessages) {
@@ -1075,7 +1068,7 @@ describe("conversation work execution", () => {
         leaseToken: lease.leaseToken,
         nowMs: 3_000,
       }),
-    ).rejects.toThrow("Conversation destination changed");
+    ).rejects.toThrow("Thread destination changed");
     await expect(
       requestAnotherSlice(testApp(), {
         state: testApp().state,
@@ -1315,7 +1308,7 @@ describe("conversation work execution", () => {
     });
 
     const state = testApp().state;
-    const stored = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
+    const stored = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: { pendingMessages: Array<Record<string, unknown>> };
     };
     expect(stored.execution.pendingMessages).toEqual([
@@ -1535,9 +1528,6 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
     });
 
-    // Deterministic pre-ack failure: the runner returns without durably
-    // handling the attempted message, which requeued forever before
-    // attempts were bounded.
     const runSlice = () =>
       processThreadWork(testApp(), threadQueueMessage(), {
         state: testApp().state,
@@ -1588,7 +1578,6 @@ describe("conversation work execution", () => {
       }),
     ).resolves.toEqual([]);
 
-    // Source retries of the consumed message stay duplicates.
     await expect(
       appendInboundMessage(testApp(), {
         state: testApp().state,
@@ -1608,7 +1597,7 @@ describe("conversation work execution", () => {
     const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
-    await state.set(CONVERSATION_WORK_STATE_KEY, {
+    await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
       conversationId: THREAD_ID,
       createdAtMs: 1_000,
@@ -1705,7 +1694,6 @@ describe("conversation work execution", () => {
     expect(state?.needsRun).toBe(false);
     expect(state ? countPendingThreadMessages(state) : 0).toBe(0);
     expect(queue.sentRecords()).toHaveLength(4);
-    // The owner of the work ends what it owns, such as a dispatch.
     expect(beforeWorkStops).toHaveBeenCalledOnce();
     expect(beforeWorkStops).toHaveBeenCalledWith(THREAD_ID, ["m1"]);
   });
@@ -1815,7 +1803,6 @@ describe("conversation work execution", () => {
       }),
       nowMs: 3_100,
     });
-    // Each entry is the run number and the ids that run drained.
     const drained: string[] = [];
     let runs = 0;
     const drain = (context: ThreadWorkerContext) =>
@@ -1832,7 +1819,6 @@ describe("conversation work execution", () => {
         run: async (context) => {
           runs += 1;
           await drain(context);
-          // A queued message steered after the attempt started joins it.
           await steerWebPendingMessages({
             state: testApp().state,
             authorIds: ["dashboard:reader"],
@@ -1880,7 +1866,6 @@ describe("conversation work execution", () => {
       },
     });
 
-    // Neither message can show that it has the other's Actor.
     expect(attempts).toEqual([["n1"], ["n2"]]);
   });
 
@@ -1919,7 +1904,6 @@ describe("conversation work execution", () => {
         return { status: "yielded" };
       },
     });
-    // A dashboard send arrives as an interrupt after the Turn yields.
     await appendInboundMessage(testApp(), {
       state: testApp().state,
       message: inboundMessage("b2", {
@@ -1941,24 +1925,23 @@ describe("conversation work execution", () => {
       },
     });
 
-    // A second Turn must not start while the first waits to resume.
     expect(attempts).toEqual([["a1"], [], ["b1", "b2"]]);
   });
 
   it("does not rewrite mailbox state for an empty drain result", async () => {
     const events: string[] = [];
-    const conversationStore = metadataEventsStore(events);
+    const threadStore = metadataEventsStore(events);
     const state = testApp().state;
     await state.connect();
     await appendInboundMessage(testApp(), {
-      conversationStore,
+      conversationStore: threadStore,
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
     });
     const lease = await startThreadWork(testApp(), {
       conversationId: THREAD_ID,
-      conversationStore,
+      conversationStore: threadStore,
       nowMs: 2_000,
       state,
     });
@@ -1967,7 +1950,7 @@ describe("conversation work execution", () => {
       throw new Error("Expected conversation work lease");
     }
     await appendInboundMessage(testApp(), {
-      conversationStore,
+      conversationStore: threadStore,
       message: inboundMessage("m2", {
         createdAtMs: 2_100,
         delivery: "defer",
@@ -1985,7 +1968,7 @@ describe("conversation work execution", () => {
     await expect(
       drainThreadMailbox(testApp(), {
         conversationId: THREAD_ID,
-        conversationStore,
+        conversationStore: threadStore,
         handle: async () => [],
         leaseToken: lease.leaseToken,
         nowMs: 3_000,
@@ -2027,7 +2010,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "failed" });
 
     expect(String(drainError)).toContain(
-      "Conversation mailbox drain result is not pending for",
+      "Thread mailbox drain result is not pending for",
     );
 
     const state = await getThreadWorkState({
@@ -2177,7 +2160,7 @@ describe("conversation work execution", () => {
       run: async (context) => {
         await context.attempt.ack();
         const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
+        if (!signal) throw new Error("Expected a Thread stop signal");
         if (signal.aborted) {
           stopObserved.resolve();
         } else {
@@ -2193,8 +2176,8 @@ describe("conversation work execution", () => {
     });
 
     await entered.promise;
-    const conversationReadsBeforeStop = workerGetKeys.filter(
-      (key) => key === CONVERSATION_WORK_STATE_KEY,
+    const threadReadsBeforeStop = workerGetKeys.filter(
+      (key) => key === THREAD_WORK_STATE_KEY,
     ).length;
     await appendInboundMessage(testApp(), {
       message: inboundMessage("m2", {
@@ -2215,16 +2198,14 @@ describe("conversation work execution", () => {
     await vi.advanceTimersByTimeAsync(500);
     await stopObserved.promise;
     expect(
-      workerGetKeys.filter((key) => key === CONVERSATION_WORK_STATE_KEY),
-    ).toHaveLength(conversationReadsBeforeStop);
+      workerGetKeys.filter((key) => key === THREAD_WORK_STATE_KEY),
+    ).toHaveLength(threadReadsBeforeStop);
     expect(
       workerGetKeys.includes(`junior:conversation:v2:stop:${THREAD_ID}`),
     ).toBe(true);
 
     await appendInboundMessage(testApp(), {
       message: inboundMessage("m3", {
-        // The append happens after the stop. Equal timestamps must not make
-        // this later message part of the stop request.
         createdAtMs: 2_000,
         receivedAtMs: 2_000,
       }),
@@ -2287,7 +2268,7 @@ describe("conversation work execution", () => {
         queue,
         run: async (context) => {
           const signal = context.stopSignal?.();
-          if (!signal) throw new Error("Expected a Conversation stop signal");
+          if (!signal) throw new Error("Expected a Thread stop signal");
           expect(signal.aborted).toBe(false);
           await context.attempt.ack();
           return { status: "completed" };
@@ -2315,7 +2296,7 @@ describe("conversation work execution", () => {
       run: async (context) => {
         await context.attempt.ack();
         const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
+        if (!signal) throw new Error("Expected a Thread stop signal");
         expect(signal.aborted).toBe(false);
         entered.resolve();
         await finish.promise;
@@ -2355,7 +2336,7 @@ describe("conversation work execution", () => {
         queue,
         run: async (context) => {
           const signal = context.stopSignal?.();
-          if (!signal) throw new Error("Expected a Conversation stop signal");
+          if (!signal) throw new Error("Expected a Thread stop signal");
           expect(signal.aborted).toBe(true);
           return { status: "completed" };
         },
@@ -2406,7 +2387,7 @@ describe("conversation work execution", () => {
       state: workerState,
       run: async (context) => {
         const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
+        if (!signal) throw new Error("Expected a Thread stop signal");
         expect(signal.aborted).toBe(false);
         holdCompletion = true;
         return { status: "completed" };
@@ -2443,7 +2424,7 @@ describe("conversation work execution", () => {
         state: workerState,
         run: async (context) => {
           const signal = context.stopSignal?.();
-          if (!signal) throw new Error("Expected a Conversation stop signal");
+          if (!signal) throw new Error("Expected a Thread stop signal");
           expect(signal.aborted).toBe(true);
           return { status: "completed" };
         },
@@ -2681,8 +2662,7 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    // A failed Run that left its active index entry behind.
-    const raw = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
+    const raw = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: Record<string, unknown>;
     };
     raw.execution = {
@@ -2691,7 +2671,7 @@ describe("conversation work execution", () => {
       pendingMessages: [],
       status: "failed",
     };
-    await state.set(CONVERSATION_WORK_STATE_KEY, raw);
+    await state.set(THREAD_WORK_STATE_KEY, raw);
 
     await expect(
       recoverThreadWork({ ...testApp(), state }, { nowMs: 62_000, queue }),
@@ -2734,17 +2714,17 @@ describe("conversation work execution", () => {
     const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
-    const unreadableConversationId = "slack:C123:9999.0001";
+    const unreadableThreadId = "slack:C123:9999.0001";
 
     await requestThreadWork(testApp(), {
-      conversationId: unreadableConversationId,
+      conversationId: unreadableThreadId,
       destination: SLACK_DESTINATION,
       nowMs: 500,
       state,
     });
-    await state.set(`junior:conversation:v2:${unreadableConversationId}`, {
+    await state.set(`junior:conversation:v2:${unreadableThreadId}`, {
       schemaVersion: 2,
-      conversationId: unreadableConversationId,
+      conversationId: unreadableThreadId,
       createdAtMs: 500,
       destination: SLACK_DESTINATION,
       execution: { status: "bogus" },
@@ -2767,7 +2747,7 @@ describe("conversation work execution", () => {
     const activeIds = await listActiveThreadIds({
       state,
     });
-    expect(activeIds).not.toContain(unreadableConversationId);
+    expect(activeIds).not.toContain(unreadableThreadId);
     expect(activeIds).toContain(THREAD_ID);
   });
 
@@ -2786,7 +2766,7 @@ describe("conversation work execution", () => {
         if (prop === "get") {
           return async (key: string) => {
             const value = await target.get(key);
-            if (stealLockOnNextRead && key === CONVERSATION_WORK_STATE_KEY) {
+            if (stealLockOnNextRead && key === THREAD_WORK_STATE_KEY) {
               stealLockOnNextRead = false;
               await target.forceReleaseLock(
                 `junior:conversation:v2:mutation:${THREAD_ID}`,
@@ -2810,7 +2790,7 @@ describe("conversation work execution", () => {
         nowMs: 2_000,
         state: proxied,
       }),
-    ).rejects.toThrow("Conversation mutation lock was lost before write");
+    ).rejects.toThrow("Thread mutation lock was lost before write");
 
     const work = await getThreadWorkState({
       conversationId: THREAD_ID,
@@ -3224,6 +3204,6 @@ describe("conversation work execution", () => {
         queue,
         run: async () => ({ status: "completed" }),
       }),
-    ).rejects.toThrow("Conversation queue message is malformed");
+    ).rejects.toThrow("Thread queue message is malformed");
   });
 });

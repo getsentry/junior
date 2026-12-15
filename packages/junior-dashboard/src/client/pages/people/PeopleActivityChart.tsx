@@ -20,7 +20,6 @@ import { CardHeader } from "../../components/layout/CardHeader";
 import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 import { formatActivityChartAverage } from "../../format";
 
-/** Plot distinct verified people with recorded conversation activity each day. */
 export function PeopleActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 

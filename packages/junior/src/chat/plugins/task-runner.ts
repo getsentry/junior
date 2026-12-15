@@ -1,10 +1,3 @@
-/**
- * Plugin background-task orchestration.
- *
- * Core schedules tasks from completed sessions and exposes plugins only a
- * bounded run projection rather than live runtime internals or queue
- * payloads.
- */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { createPluginCache } from "@/chat/plugins/cache";
@@ -71,15 +64,10 @@ import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
 
-// Plugin task messages that one run sends at once.
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;
 
 const PLUGIN_TASK_LOCK_TTL_MS = 5 * 60 * 1000;
 
-/**
- * Send one plugin task to its queue. The app chooses the queue: Vercel Queue
- * by default, or an in-process queue.
- */
 export type SendPluginTask = (
   message: PluginTaskQueueMessage,
   options?: PluginTaskSendOptions,
@@ -87,13 +75,9 @@ export type SendPluginTask = (
 
 interface ProcessPluginTaskOptions {
   app: AppContext;
-  /** Queue delivery of this message, when the queue reports it. */
   deliveryCount?: number | undefined;
-  /** Publishes the Events of a started task. */
   events?: AppEventPublisher | undefined;
-  /** Sends the tasks that a started task starts. */
   sendPluginTask?: SendPluginTask | undefined;
-  /** Shows an Inbox item that a started task changed. */
   showInboxItem?: ShowInboxItem | undefined;
   signal?: AbortSignal;
 }
@@ -131,25 +115,21 @@ function toolResultText(message: PiMessage): string {
 }
 
 function sanitizeText(text: string): string {
-  return (
-    text
-      // Provider tool output, not a Junior prompt tag: redact its payload.
-      .replace(
-        // oxlint-disable-next-line junior/no-prompt-tag-matching
-        /<data_base64>[\s\S]*?<\/data_base64>/g,
-        // oxlint-disable-next-line junior/no-hand-built-prompt-tags
-        "<data_base64>[omitted]</data_base64>",
-      )
-      .replace(
-        /data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi,
-        "[image data omitted]",
-      )
-      .replaceAll("\u0000", " ")
-      .trim()
-  );
+  return text
+    .replace(
+      // oxlint-disable-next-line junior/no-prompt-tag-matching
+      /<data_base64>[\s\S]*?<\/data_base64>/g,
+      // oxlint-disable-next-line junior/no-hand-built-prompt-tags
+      "<data_base64>[omitted]</data_base64>",
+    )
+    .replace(
+      /data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi,
+      "[image data omitted]",
+    )
+    .replaceAll("\u0000", " ")
+    .trim();
 }
 
-/** Build the transcript provenance for a user message from its Pi provenance. */
 function messageProvenance(
   provenance: ThreadMessageProvenance,
 ): PluginRunTranscriptProvenance {
@@ -166,9 +146,6 @@ function runTranscriptEntry(
 ): PluginRunTranscriptEntry | undefined {
   const role = getPiMessageRole(message);
   if (role === "user" || role === "assistant") {
-    // User entries are instruction-authority evidence, so they must expose only
-    // this turn's actual instruction — never the prior-thread context blocks the
-    // runtime embeds alongside it, which carry other participants' verbatim text.
     const text =
       role === "user"
         ? instructionTextForProjection(messageText(message))
@@ -204,11 +181,6 @@ function runTranscriptEntry(
   };
 }
 
-/**
- * The current turn's Pi messages with their aligned provenance, without
- * runtime turn context. Stripping can drop or rewrite messages, so each
- * surviving message keeps the exact provenance recorded for it.
- */
 function turnMessagesWithProvenance(
   record: CompletedTurn,
 ): Array<{ message: PiMessage; provenance: ThreadMessageProvenance }> {
@@ -220,7 +192,6 @@ function turnMessagesWithProvenance(
   );
 }
 
-/** Recover the Slack context author identity from a persisted thread message. */
 function slackContextAuthor(
   location: { teamId: string },
   message: ThreadMessage,
@@ -268,14 +239,6 @@ function messageExistedAtRunCompletion(
   );
 }
 
-/**
- * Project bounded public-thread context into the run transcript.
- *
- * Prior public Slack messages from the current Conversation are durable
- * evidence a completed run may have acted on, so passive consumers can cite
- * them. They are always context authority (never instruction), and private or
- * local Conversations add nothing here.
- */
 async function loadThreadContextTranscriptEntries(
   app: Pick<AppContext, "state" | "stores">,
   record: CompletedTurn,
@@ -341,7 +304,6 @@ async function withPluginTaskLock<T>(
   }
 }
 
-/** Load the bounded completed-run projection exposed to plugin tasks. */
 async function loadPluginRun(
   app: Pick<
     AppContext,
@@ -364,11 +326,13 @@ async function loadPluginRun(
   });
   if (!routing) {
     throw new Error(
-      `Conversation ${params.conversationId} is missing durable routing metadata`,
+      `Thread ${params.conversationId} is missing durable routing metadata`,
     );
   }
-  // TODO(dcramer): Remove the session Source fallback after every deployed
-  // Turn cursor stores Source.
+  /*
+   * TODO(dcramer): Remove the session Source fallback after every deployed Turn
+   * cursor stores Source.
+   */
   const source = record.source ?? routing.source;
   if (!source) {
     throw new Error("Completed plugin task session record is missing Source");
@@ -376,9 +340,10 @@ async function loadPluginRun(
   const thread = await threadStore.get({
     conversationId: params.conversationId,
   });
-  // The Turn Actor owns the run.
-  // TODO(dcramer): Remove the provenance and dispatch Actor fallbacks after no
-  // deployed Turn cursor can omit Actor.
+  /*
+   * TODO(dcramer): Remove the provenance and dispatch Actor fallbacks after no
+   * deployed Turn cursor can omit Actor.
+   */
   const runActor =
     record.actor ??
     record.actors[0] ??
@@ -415,8 +380,6 @@ async function loadPluginRun(
     threadId: record.conversationId,
     destination: routing.destination,
     ...(routing.location ? { locationId: routing.location.id } : undefined),
-    // Read Actors from the full run record, not the shorter transcript.
-    // This includes every Actor that supplied an instruction.
     actors: record.actors,
     ...(runActor ? { actor: runActor } : undefined),
     runId: record.turnId,
@@ -425,7 +388,6 @@ async function loadPluginRun(
   });
 }
 
-/** Build the plugin-facing context for one claimed task attempt. */
 function taskPluginContext(
   plugin: PluginRegistration,
   message: SessionPluginTaskMessage,
@@ -495,14 +457,9 @@ function findPluginTask(
     return undefined;
   }
   const task = plugin.tasks[message.name];
-  // A task with a payload runs only when its plugin starts it.
   return task && !task.payload ? { plugin, task } : undefined;
 }
 
-/**
- * Schedule the Conversation metadata task and all plugin tasks interested in
- * a completed agent-run session.
- */
 export async function scheduleSessionCompletedPluginTasks(
   app: Pick<
     AppContext,
@@ -542,17 +499,12 @@ export async function scheduleSessionCompletedPluginTasks(
   );
 }
 
-/**
- * Execute one parsed plugin task request in a `plugin.task` span. The span
- * includes the lock wait, because both delay the work that runs the task.
- */
 export async function processPluginTask(
   message: PluginTaskQueueMessage,
   options: ProcessPluginTaskOptions,
 ): Promise<void> {
   if ("payload" in message) {
     const { events, sendPluginTask } = options;
-    // Only the app's queue consumers deliver started tasks, and they pass both.
     if (!events || !sendPluginTask) {
       throw new Error(
         "A started plugin task needs the app event publisher and task sender",

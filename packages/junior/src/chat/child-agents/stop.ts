@@ -28,14 +28,6 @@ import { parentResultActor } from "@/threads/kind-behavior";
 import { isStopResult } from "./child-input";
 import { getChildAgentLockName } from "./ids";
 
-/**
- * Stop one child agent of a parent Conversation and every child agent below
- * it. The parent gets no result. Each Conversation in the tree stops through
- * `stopThreadTree`, which keeps their Watches and holds their
- * automated input.
- *
- * Returns undefined when the child does not belong to the parent.
- */
 export async function stopChildAgent(
   app: Pick<
     AppContext,
@@ -56,14 +48,9 @@ export async function stopChildAgent(
     childConversationId: string;
     parentConversationId: string;
     state?: StateAdapter;
-    /**
-     * When the stop was asked for, such as an archive. Person input sent after
-     * it keeps running. Without it, the stop is now and drops all person input.
-     */
     sentAtMs?: number;
   },
 ): Promise<{ stopped: boolean } | undefined> {
-  // A child is stopped until new input clears its stop.
   const wasStopped =
     (await getThreadStoppedAtMs(app, args.childConversationId)) !== undefined;
   const threadIds = await lockOwnedChildAgentTree(app, args);
@@ -84,22 +71,6 @@ export async function stopChildAgent(
   return { stopped: !wasStopped };
 }
 
-/**
- * Stop the child agents of a Conversation whose run saw its stop. The work
- * path in `app/thread-work.ts` calls it after the run, for a root or a
- * child agent. So this sends no stop request to that Conversation.
- *
- * The run can see its stop late. The stop already reached every child agent
- * that existed then, so this stops only child agents that this Conversation
- * spawned after its stop, even when they already finished, and everything
- * below them. A child that a person resumed after the stop keeps running.
- * When the stop already ended, because a person or the parent gave the
- * Conversation new input, this does nothing.
- *
- * Only a person's stop of this Conversation itself leaves child agents to
- * stop here: an agent stop, or a stop of a Conversation above it, stops this
- * Conversation first under its lock, so it cannot spawn more.
- */
 export async function stopChildAgentsOf(
   app: Pick<
     AppContext,
@@ -127,8 +98,6 @@ export async function stopChildAgentsOf(
   const threadIds = await lockChildAgentTree(app, threadId, {
     createdAfterMs: stoppedAtMs,
   });
-  // They take the stop of this Conversation, so input that ends it ends
-  // theirs too.
   const stoppedIds = threadIds.filter((id) => id !== threadId);
   await finishStoppedTree(app, stoppedIds, {
     nowMs,
@@ -139,16 +108,6 @@ export async function stopChildAgentsOf(
   await dropOwnUnreadLoopReplies(app, threadId, state);
 }
 
-/**
- * Stop every child agent below a Conversation that a person stops. Call it
- * through `stopThread`, which cancels the Conversation's own waiting
- * parent messages and stops its Turn next.
- *
- * The Conversation's run sees its stop only at its next stop signal check.
- * When it does, `stopChildAgentsOf` stops the child agents that it spawned
- * after this stop, at the time of this stop. So
- * input that ends this stop ends theirs too.
- */
 export async function stopChildAgentsBelow(
   app: Pick<
     AppContext,
@@ -168,9 +127,7 @@ export async function stopChildAgentsBelow(
   threadId: string,
   options: {
     nowMs: number;
-    /** Delivers each child agent's stop to its Watches. */
     queue?: ThreadWorkQueue | undefined;
-    /** Stop only person input sent at or before this time. */
     sentAtOrBeforeMs?: number | undefined;
     stoppedAtMs: number;
     state?: StateAdapter | undefined;
@@ -189,25 +146,13 @@ export async function stopChildAgentsBelow(
   await dropUnreadLoopReplies(app, threadIds, stoppedIds, state ?? app.state);
 }
 
-/**
- * Drop the unread replies that the stopped Conversations left in each
- * mailbox of `mailboxIds`, by their sender fields.
- * A reply sent after the stop is dropped when it is read, while the sender
- * is stopped. Call this after the stop is stored.
- *
- * A reply that a running Turn already took leaves the mailbox like one that
- * it read: the Turn's own ack removes nothing more.
- */
 async function dropUnreadLoopReplies(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
   state: StateAdapter,
 ): Promise<void> {
-  // A stop of one Conversation with no child agents stops no sender.
   if (stoppedIds.length === 0) return;
-  // Both engines: a reply sent before a flip of the configured engine
-  // waits in the old engine's mailbox.
   const stopped = new Set(stoppedIds);
   await mapBounded(mailboxIds, async (threadId) => {
     await dropWaitingAgentUpdates(app, threadId, stoppedIds);
@@ -216,7 +161,6 @@ async function dropUnreadLoopReplies(
         ?.messages ?? [];
     const inboundMessageIds = messages.flatMap((message) => {
       const sender = readInboundMessageSender(message);
-      // The `stopped` result of the stop itself stays: it reports the stop.
       return sender &&
         !isStopResult(message) &&
         stopped.has(sender.conversationId)
@@ -233,17 +177,11 @@ async function dropUnreadLoopReplies(
   });
 }
 
-/**
- * Drop the unread loop replies that a Conversation that a person stopped
- * left in its parent's mailbox, outside its tree. Call this after its stop
- * is stored: the parent mailbox lock then drops a later reply.
- */
 export async function dropOwnUnreadLoopReplies(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadId: string,
   state?: StateAdapter,
 ): Promise<void> {
-  // A child agent has one parent, so this finds at most one mailbox.
   const parents = await app.sql
     .db()
     .select({ id: juniorThreads.parentConversationId })
@@ -257,10 +195,6 @@ export async function dropOwnUnreadLoopReplies(
   );
 }
 
-/**
- * Finish the stop of each Conversation in a stopped tree: cancel its waiting
- * parent messages, then stop it through `stopThreadTree`.
- */
 async function finishStoppedTree(
   app: Pick<
     AppContext,
@@ -289,11 +223,6 @@ async function finishStoppedTree(
   await stopThreadTree(app, threadIdsToStop, options);
 }
 
-/**
- * Cancel the parent messages that wait for a Conversation that stops: end
- * their markers and drop them. Call it before the stop request is saved, so
- * none of them runs after the stop and no stop request outlives the stop.
- */
 export async function cancelWaitingParentMessages(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadId: string,
@@ -303,15 +232,6 @@ export async function cancelWaitingParentMessages(
   await dropWaitingParentMessages(app, threadId, options.state ?? app.state);
 }
 
-/**
- * Tell the parent of a child agent that a person stops it, when the stop
- * cuts work: waiting input or a running Turn, whoever started it. Call it
- * before the stop request is saved, so a failure leaves the stop to be
- * retried. An idle child already sent its result, so it stays quiet, and so
- * does a run that an earlier stop already cut. The result is keyed by the
- * stop time, which a redelivery of the same stop keeps, so a retry adds
- * nothing even when a worker took the waiting work in between.
- */
 export async function reportPersonStopToParent(
   app: Pick<
     AppContext,
@@ -333,9 +253,6 @@ export async function reportPersonStopToParent(
   if (!thread) {
     return;
   }
-  // Either engine can hold the cut work after a flip of the configured
-  // engine. Core input that waits while a main Run holds the Conversation
-  // is not the cut work.
   const starter =
     (await findMailboxCutWorkActor(app, threadId, options.state)) ??
     (await findCutWorkActor(app, threadId));
@@ -358,12 +275,6 @@ export async function reportPersonStopToParent(
   );
 }
 
-/**
- * The Actor of the work that a stop cuts on main's Turn engine: its running
- * Turn's, else its first waiting parent message's, else the Event system
- * Actor. Undefined when the mailbox has no run and no message, or an earlier
- * stop already cut its run.
- */
 async function findMailboxCutWorkActor(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadId: string,
@@ -385,18 +296,11 @@ async function findMailboxCutWorkActor(
   if (!runId && !work?.messages.length) {
     return undefined;
   }
-  // A waiting parent message keeps the Actor of the agent that sent it.
   return turn?.actor
     ? parentResultActor(turn.actor, turn.source?.kind)
     : (firstWaiting?.actor ?? EVENT_SYSTEM_ACTOR);
 }
 
-/**
- * List one Conversation and every child agent below it, the Conversation
- * first. It takes the create lock of each Conversation before it reads that
- * Conversation's children, so no child agent can start in the tree until the
- * caller's transaction ends. Each child agent stores its agent config.
- */
 async function lockAgentThreadTree(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -431,12 +335,6 @@ async function lockAgentThreadTree(
   return threadIds;
 }
 
-/**
- * Keep a Conversation, its child agents created after `createdAfterMs`, and
- * every Conversation below those child agents. A stopped parent gives a
- * child agent no work, so only a spawn that raced the stop created one after
- * it.
- */
 async function withChildAgentsCreatedAfter(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -474,10 +372,6 @@ async function withChildAgentsCreatedAfter(
   return kept;
 }
 
-/**
- * Lock the tree of one direct child agent of a parent. Returns undefined
- * when the child does not belong to the parent.
- */
 async function lockOwnedChildAgentTree(
   app: Pick<AppContext, "sql">,
   args: {
@@ -501,13 +395,6 @@ async function lockOwnedChildAgentTree(
     : undefined;
 }
 
-/**
- * List one agent Conversation and every child agent below it, under the
- * create locks of the tree, so the read sees every spawn that committed
- * before it. With
- * `createdAfterMs`, only the direct child agents created after that time,
- * and the Conversations below them, are listed.
- */
 async function lockChildAgentTree(
   app: Pick<AppContext, "sql">,
   threadId: string,

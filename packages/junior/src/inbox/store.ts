@@ -76,41 +76,28 @@ export type { InboxItemSubject } from "./subjects";
 
 type InboxItemKind = "notice" | "action";
 
-/**
- * Close reason of an action item that a person answered with a reply in
- * its thread instead of on the card or the Inbox.
- */
 export const INBOX_ITEM_REPLIED_REASON = "Replied in thread";
 export type InboxItemStatus = "open" | "done" | "dismissed";
 export type InboxItemVisibility = "public" | "private";
 
-/** One assigned User of an Inbox item. */
 export interface InboxItemAssignee {
-  /** Junior API path of the profile photo. */
   avatarUrl?: string;
   displayName?: string;
   email: string;
   userId: string;
 }
 
-/**
- * What an Inbox item belongs to, like a parent: the Conversation of the
- * agent or plugin that added it, or the Automation of an Automation alert.
- * The item stores it, and its subject names the same owner (`owner.ts`).
- */
 export interface InboxItemOwner {
   id: string;
   kind: InboxItemOwnerKind;
 }
 
-/** Return the Conversation that owns an item, or undefined for another owner. */
 export function ownerThreadId(
   item: Pick<InboxItem, "owner">,
 ): string | undefined {
   return item.owner.kind === "conversation" ? item.owner.id : undefined;
 }
 
-/** The owner Conversations, whose detail versions an item change moves. */
 function ownerThreadIds(
   owners: readonly { ownerConversationId: string | null }[],
 ): string[] {
@@ -123,40 +110,23 @@ function ownerThreadIds(
   ];
 }
 
-// Read in RETURNING, so a change moves the detail version of its owner.
 function ownerColumns() {
   return { ownerConversationId: inboxItemOwnerThreadId() };
 }
 
-/** An Inbox item with its assignees and linked Conversations. */
 export interface InboxItem {
-  /** Turn that added the item. Unset for a plugin item. */
   addedByTurnId?: string;
   answer?: UserInputAnswer;
   assignedToEveryone: boolean;
   assignees: InboxItemAssignee[];
-  /**
-   * The Automation whose run added the item, read from the run of the
-   * owner Conversation. Its later runs can read and change the item.
-   */
   addedByAutomationId?: string;
-  /**
-   * Who answered. A question holds it; another kind that takes an answer
-   * reads it from its close.
-   */
   answeredBy?: InboxItemAssignee;
-  /** The id of the subject kind's action that closed it, such as `resume`. */
   closeAction?: string;
   closeReason?: string;
   closedAt?: Date;
   closedBy?: InboxItemAssignee;
   conversationIds: string[];
   createdAt: Date;
-  /**
-   * The stored root of the Conversation that owns the item. Only a search
-   * sets it; unset means unknown, and null means none, such as for an
-   * Automation owner.
-   */
   ownerRootConversationId?: string | null;
   id: string;
   kind: InboxItemKind;
@@ -164,24 +134,15 @@ export interface InboxItem {
   request?: InboxItemRequest | InboxItemNoticeRequest;
   status: InboxItemStatus;
   subject: InboxItemSubject;
-  /** Provider tenant of the item's owner. */
   tenant?: ProviderTenant;
-  /**
-   * A question item's title. A surface shows `inboxItemHeadline(item)`,
-   * which names another kind from its subject (`subject-heads.ts`).
-   */
   title: string;
-  /** What an open plugin item asks, from its kind's registered `ask`. */
   ask?: string;
-  /** The name of a code change subject, from the code change. */
   subjectName?: string;
   body: string;
   updatedAt: Date;
-  /** Live from the Destination of the item's owner. */
   visibility: InboxItemVisibility;
 }
 
-/** The fields an agent sets when it adds or changes an Inbox item. */
 export interface InboxItemContent {
   assignedToEveryone: boolean;
   assigneeUserIds: string[];
@@ -190,15 +151,9 @@ export interface InboxItemContent {
   kind: InboxItemKind;
   request?: InboxItemRequest | InboxItemNoticeRequest;
   subject: InboxItemSubject;
-  /** A question's title. Another kind is named by its subject. */
   title?: string;
 }
 
-/**
- * One stored item, with the Automation whose run owns it, and the question
- * of a question item. The run of the owner Conversation names that
- * Automation, so the item stores no copy.
- */
 interface ItemRow {
   addedByAutomationId: string | null;
   item: typeof juniorInboxItems.$inferSelect;
@@ -212,7 +167,6 @@ interface ItemRow {
   question: typeof juniorQuestions.$inferSelect | null;
 }
 
-// The fields of an item row (`ItemRow`).
 function itemRowFields() {
   return {
     addedByAutomationId: juniorAutomationRuns.automationId,
@@ -228,15 +182,10 @@ function itemRowFields() {
   };
 }
 
-/** The join that reads the Automation of an item's owner run. */
 function ownerRun(): SQL {
   return inboxItemOwnedByThread(juniorAutomationRuns.conversationId);
 }
 
-/**
- * Select item rows with their owner, the Automation of their owner run, and
- * the question of a question item.
- */
 function selectItemRows(db: JuniorDatabase) {
   return joinInboxItemOwner(
     db
@@ -248,13 +197,8 @@ function selectItemRows(db: JuniorDatabase) {
   );
 }
 
-// The links and the Users of the items, when they were read beside the rows.
 type ItemReads = { links: ItemLinks; users: Map<string, InboxItemAssignee> };
 
-/**
- * Build items from their rows. A caller that knows the item ids before it
- * reads the rows passes `reads`, read beside the rows.
- */
 async function hydrate(
   db: JuniorDatabase,
   itemRows: readonly ItemRow[],
@@ -275,8 +219,6 @@ async function hydrate(
         question?.answeredByUserId ? [question.answeredByUserId] : [],
       ),
     ];
-    // A change between the reads beside each other can name a User that
-    // the Users read missed, so read only those.
     const known = reads?.users ?? new Map<string, InboxItemAssignee>();
     const missed = await readItemUsers(
       db,
@@ -287,7 +229,6 @@ async function hydrate(
   };
   const [{ assigneeRows, conversationRows, users }, heads] = await Promise.all([
     readLinkUsers(),
-    // A question has no head, so a page of questions reads nothing.
     readInboxItemHeads(
       db,
       rows.flatMap((row) =>
@@ -297,7 +238,6 @@ async function hydrate(
   ]);
   return rows.map((row, index) => {
     const { addedByAutomationId, owner, question } = itemRows[index]!;
-    // A question item's content and answer are its question's.
     const content = question ?? row;
     const closedBy = row.closedByUserId
       ? users.get(row.closedByUserId)
@@ -354,7 +294,6 @@ function isQuestion(subject: InboxItemSubject): boolean {
   return subject.kind === INBOX_SUBJECT_KINDS.question;
 }
 
-// A question item stores no content: its question holds it.
 function contentColumns(content: InboxItemContent) {
   const own = !isQuestion(content.subject);
   return {
@@ -392,17 +331,16 @@ async function replaceLinks(
       .insert(juniorInboxItemAssignees)
       .values(userIds.map((userId) => ({ itemId, userId })));
   }
-  const conversationIds = [...new Set(content.conversationIds)];
-  if (conversationIds.length > 0) {
+  const threadIds = [...new Set(content.conversationIds)];
+  if (threadIds.length > 0) {
     await db
       .insert(juniorInboxItemThreads)
       .values(
-        conversationIds.map((conversationId) => ({ itemId, conversationId })),
+        threadIds.map((threadId) => ({ itemId, conversationId: threadId })),
       );
   }
 }
 
-/** Read one Inbox item by id. */
 export async function getInboxItem(
   db: JuniorDatabase,
   id: string,
@@ -415,11 +353,6 @@ export async function getInboxItem(
   return (await hydrate(db, rows, { links, users }))[0];
 }
 
-/**
- * Return `item` when its row did not change since it was read, or else read
- * it again. Every change of an item, its links and its assignees included,
- * moves its `updatedAt`, so the check reads only that and the status.
- */
 export async function readLatestInboxItem(
   db: JuniorDatabase,
   item: InboxItem,
@@ -442,7 +375,6 @@ export async function readLatestInboxItem(
   return await getInboxItem(db, item.id);
 }
 
-/** Return whether one Inbox item is open. */
 export async function isInboxItemOpen(
   db: JuniorDatabase,
   id: string,
@@ -457,20 +389,13 @@ export async function isInboxItemOpen(
   return rows.length > 0;
 }
 
-/**
- * Read the action items that the agent added in one Conversation and that a
- * reply can answer: the open items, and the items that a reply closed. A
- * plugin's items are left out: the plugin closes them when its provider
- * state changes, such as when a pull request merges. A To-do's items are
- * left out too: they close when the To-do does.
- */
 export async function listReplyActionItems(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboxItem[]> {
   const rows = await selectItemRows(db).where(
     and(
-      inboxItemOwnedByThread(conversationId),
+      inboxItemOwnedByThread(threadId),
       eq(juniorInboxItems.kind, "action"),
       eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
       or(
@@ -482,10 +407,6 @@ export async function listReplyActionItems(
   return await hydrate(db, rows);
 }
 
-/**
- * Read the open Inbox item of one subject, if there is one. The subject
- * names at most one open item.
- */
 export async function getOpenInboxItemBySubject(
   db: JuniorDatabase,
   subject: InboxItemSubject,
@@ -496,7 +417,6 @@ export async function getOpenInboxItemBySubject(
   return (await hydrate(db, rows))[0];
 }
 
-/** Read the open Inbox items of some questions, by question id. */
 export async function listOpenQuestionItems(
   db: JuniorDatabase,
   questionIds: readonly string[],
@@ -511,7 +431,6 @@ export async function listOpenQuestionItems(
   return await hydrate(db, rows);
 }
 
-/** Read every Inbox item of one subject, open and closed, newest first. */
 export async function listInboxItemsBySubject(
   db: JuniorDatabase,
   subject: InboxItemSubject,
@@ -529,11 +448,6 @@ function subjectIs(subject: InboxItemSubject): SQL | undefined {
   );
 }
 
-/**
- * Add one open Inbox item. Return undefined when another open item already
- * has its subject. `owner` is the owner that the subject names: a question
- * stores it as the Conversation that asked.
- */
 export async function insertInboxItem(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
@@ -547,9 +461,8 @@ export async function insertInboxItem(
   const id = await db.transaction(async (tx) => {
     if (isQuestion(input.subject)) {
       if (input.owner.kind !== "conversation") {
-        throw new Error("Only a Conversation asks a question");
+        throw new Error("Only a Thread asks a question");
       }
-      // A concurrent add of the same question adds it first.
       const asked = await tx
         .insert(juniorQuestions)
         .values({
@@ -576,13 +489,9 @@ export async function insertInboxItem(
         status: "open",
         updatedAt: now,
       })
-      // The only possible conflict is the open subject index.
       .onConflictDoNothing()
       .returning({ id: juniorInboxItems.id });
     if (!inserted[0]) return undefined;
-    // The subject names the owner. An item whose subject names another
-    // owner, or none, such as a plugin subject with no owner row, would
-    // show to the wrong people or to nobody.
     const [owned] = await tx
       .select({ ownerId: subjectOwnerId(app) })
       .from(juniorInboxItems)
@@ -604,11 +513,6 @@ export async function insertInboxItem(
   return item;
 }
 
-/**
- * Replace the content of one open Inbox item. Return false when closed.
- * `addedByTurnId` moves the Turn pointer to the Turn that added the item
- * again; omit it to keep the stored Turn.
- */
 export async function updateInboxItemContent(
   db: JuniorDatabase,
   input: InboxItemContent & {
@@ -618,8 +522,6 @@ export async function updateInboxItemContent(
   },
 ): Promise<boolean> {
   return await db.transaction(async (tx) => {
-    // Lock the open item first, so a close cannot land between the
-    // question write and the item write. A close locks in the same order.
     const open = await tx
       .select({ id: juniorInboxItems.id })
       .from(juniorInboxItems)
@@ -631,8 +533,6 @@ export async function updateInboxItemContent(
       )
       .for("update");
     if (!open[0]) return false;
-    // The question changes first: the item write copies its content onto
-    // the item for the release before this one (`20261126154025_inbox_item_owners`).
     if (isQuestion(input.subject)) {
       await tx
         .update(juniorQuestions)
@@ -668,13 +568,6 @@ export async function updateInboxItemContent(
   });
 }
 
-/**
- * Dismiss open Inbox items by id, or the ones an Automation or Conversations
- * added, when no agent can act on them. It sends nothing. A close by
- * Conversations skips Automation items, which a later run can still change.
- * Run it in the caller's transaction, so its questions close with it. It
- * opens none: one nested in a purge's executor transaction commits early.
- */
 export async function dismissOpenInboxItems(
   db: JuniorDatabase,
   input: { nowMs: number; reason: string } & (
@@ -721,10 +614,6 @@ export async function dismissOpenInboxItems(
   await touchThreadDetail(db, ownerThreadIds(dismissed));
 }
 
-/**
- * Make one User the only assignee of an open Inbox item. Return false when
- * the item is closed.
- */
 export async function takeInboxItem(
   db: JuniorDatabase,
   input: { id: string; nowMs: number; userId: string },
@@ -747,7 +636,6 @@ export async function takeInboxItem(
     await tx
       .insert(juniorInboxItemAssignees)
       .values({ itemId: input.id, userId: input.userId });
-    // The taker is now an assignee, but needs no push for their own take.
     await claimInboxItemPush(tx, {
       itemId: input.id,
       nowMs: input.nowMs,
@@ -759,9 +647,6 @@ export async function takeInboxItem(
   });
 }
 
-// The items whose subject's name, which the item does not copy, matches
-// the query: a pull request's, To-do's, or Automation's title. Each reads
-// its table's search index once for the whole search.
 function subjectNameMatches(query: string): SQL[] {
   const typed = parseTypedQuery(query);
   if (!typed) return [];
@@ -836,8 +721,6 @@ function searchConditions(
     );
   }
   if (filters.closedBefore) {
-    // A row comparison, so `junior_inbox_items_closed_idx` starts the scan at
-    // the position.
     conditions.push(
       sql`(${juniorInboxItems.closedAt}, ${juniorInboxItems.id}) < (${filters.closedBefore.closedAt}::timestamptz, ${filters.closedBefore.id})`,
     );
@@ -883,17 +766,6 @@ function searchConditions(
   return conditions;
 }
 
-/**
- * Find the Inbox items that a reader can see. Open items come first, so
- * the limit never drops an open item for a closed one. Then the newest
- * change comes first: `updated_at`, then `id`, both descending. With
- * `order: "oldest"`, the oldest item comes first: `created_at`, then `id`,
- * both ascending. `after` pages through that order. With `order: "closed"`,
- * the item closed last comes first: `closed_at`, then `id`, both
- * descending. `closedBefore` pages through that order. With
- * `order: { needsUserId }`, the items that need the User come first, then
- * `created_at` and `id`, both descending. `afterWaiting` pages through it.
- */
 export async function searchInboxItems(
   db: JuniorDatabase,
   reader: InboxItemReader,
@@ -912,9 +784,6 @@ export async function searchInboxItems(
   )
     .where(and(...searchConditions(reader, filters)))
     .orderBy(
-      // An open item has no `closed_at`, and `desc` puts nulls first, so the
-      // close order needs no open-first key. Without it the order matches
-      // `junior_inbox_items_closed_idx`.
       ...(filters.order === "closed"
         ? [desc(juniorInboxItems.closedAt), desc(juniorInboxItems.id)]
         : [

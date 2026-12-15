@@ -56,13 +56,6 @@ import {
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
 
-/**
- * Accept automated input, such as a Watch Event, a message from another
- * agent, or a child result. This is the only place that holds input, while
- * `isHoldingAutomatedInput`. It checks the hold under the mailbox lock, so
- * it cannot race a stop: held input is saved as a skipped Message and never
- * reaches `pending`, and the stop holds input that was appended before it.
- */
 export async function enqueueAutomatedInput(
   app: Pick<
     AppContext,
@@ -77,8 +70,6 @@ export async function enqueueAutomatedInput(
     destination: args.message.destination,
   });
   if (turnEngine === "core") {
-    // Core's placement keeps the Event as a note for the next Turn while
-    // this hold lasts (turn-steps/placement-rules.ts), so report it as held.
     const result = await appendAndEnqueueInboundMessage(app, {
       ...args,
       turnEngine,
@@ -102,8 +93,6 @@ export async function enqueueAutomatedInput(
       ) {
         return text;
       }
-      // Save before the mailbox records the id, so a retry after a failed
-      // save holds the input again.
       await saveHeldInput(app, args.message.conversationId, [
         { ...args.message, input: { ...args.message.input, text } },
       ]);
@@ -114,11 +103,6 @@ export async function enqueueAutomatedInput(
   return held ? { status: "held" } : result;
 }
 
-/**
- * Hold the automated input that waits in a Conversation's mailbox. A hold
- * calls this after it is saved, so input appended before the hold is held
- * too.
- */
 export async function holdPendingInput(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   threadId: string,
@@ -139,17 +123,6 @@ export async function holdPendingInput(
   }
 }
 
-/**
- * Stop each Conversation of a tree until a person sends it input or its
- * parent gives it new work. Every stop path ends here: a person's stop and
- * `stopAgent`. It writes the stop in one
- * transaction with row locks, holds the automated input that already waits
- * in each mailbox, ends a Turn that waits for sign-in, and asks each running
- * Turn to stop. Each Turn it ends records one cancelled `turn_completed`.
- * Watches stay, and each Conversation that this stop starts reports
- * a `stopped` agent update to them. A Conversation that already stopped later
- * keeps that stop, so a retried or cascaded stop does not move it back.
- */
 export async function stopThreadTree(
   app: Pick<
     AppContext,
@@ -170,11 +143,8 @@ export async function stopThreadTree(
   options: {
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
-    /** Run once the running Turn's stop is saved. */
     onStopSaved?: () => void;
-    /** Delivers each new stop to the Watches on its Conversation. */
     queue?: ThreadWorkQueue | undefined;
-    /** Stop only person input sent at or before this time. */
     sentAtOrBeforeMs?: number;
     state?: StateAdapter | undefined;
     stoppedAtMs: number;
@@ -188,18 +158,11 @@ export async function stopThreadTree(
   const coreStops = new Map<string, UnsettledStop>();
   const priorStoppedAt = new Map<string, number | undefined>();
   const reported = await app.sql.transaction(async () => {
-    // The executor's transaction nests as a savepoint inside a caller's
-    // lock. A Drizzle transaction would commit the caller's.
     const tx = app.sql.db();
-    // Each Conversation's lock before its row, as placement takes them, so
-    // core's cancel commits with the stop: placement never sees the stop
-    // before the cancel and drops waiting person input on its own.
     for (const threadId of [...threadIds].sort()) {
       // oxlint-disable-next-line no-await-in-loop -- Locks go in id order.
       await withThreadEventLock(app.sql, threadId, async () => {});
     }
-    // Lock in id order, as `resumeThreadTree` does, so a stop and a
-    // resume of overlapping trees cannot deadlock.
     const locked = await tx
       .select({
         conversationId: juniorThreads.conversationId,
@@ -225,7 +188,7 @@ export async function stopThreadTree(
     for (const threadId of threadIds) {
       coreStops.set(
         threadId,
-        // oxlint-disable-next-line no-await-in-loop -- One stop per Conversation, under its held lock.
+        // oxlint-disable-next-line no-await-in-loop -- One stop per Thread, under its held lock.
         await stopTurnsInTransaction(
           engine,
           threadId,
@@ -236,10 +199,6 @@ export async function stopThreadTree(
     for (const row of locked) {
       priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
     }
-    // A Conversation that was running reports this stop. A retry of a stop
-    // that failed before its report finds its own stop time and reports it
-    // again; the Event key holds the stop time, so it delivers once. A later
-    // stop of a stopped Conversation reports nothing.
     return locked.flatMap((row) =>
       !row.stoppedAt || row.stoppedAt.getTime() === stoppedAt.getTime()
         ? [row.conversationId]
@@ -247,15 +206,11 @@ export async function stopThreadTree(
     );
   });
   const state = options.state ?? app.state;
-  // Core's cut is committed, so a failure from here on must not let a retry
-  // apply its cutoff again. Main's saved stop counts the same way.
   const onStopSaved = once(options.onStopSaved);
   const owed = new Map<string, CoreStopRecord>();
   for (const [conversationId, stopped] of coreStops) {
     if (stopped.turnIds.length === 0 && stopped.dropped.length === 0) continue;
     onStopSaved();
-    // A waiting Turn is no work to stop, as main's Turn paused for a sign-in
-    // is not runnable (`chat/task-execution/state.ts:stopThreadWork`).
     const worked = stopped.turnIds.filter(
       (turnId) => !stopped.waitingTurnIds.includes(turnId),
     );
@@ -267,7 +222,6 @@ export async function stopThreadTree(
       inputIds: unclaimedOf(stopped).map((input) => input.inputId),
     });
   }
-  // A retry of a stop that failed after its cut gets that cut's result.
   await mapBounded(threadIds, async (threadId) => {
     const record = owed.get(threadId);
     if (record) {
@@ -281,7 +235,6 @@ export async function stopThreadTree(
     );
     if (earlier) owed.set(threadId, earlier);
   });
-  // Its sends log their own failures, so a stop that committed returns.
   const settled = new Map(
     await mapBounded(
       [...coreStops],
@@ -301,8 +254,6 @@ export async function stopThreadTree(
       {
         nowMs: stoppedAt.getTime(),
         queue,
-        // Whoever stopped the tree knows. A person's stop of a child agent
-        // tells its starter in `reportPersonStopToParent`.
         starter: false,
         state: options.state,
         update: async () => ({
@@ -318,8 +269,6 @@ export async function stopThreadTree(
     try {
       await holdPendingInput(app, threadId, options);
       await cancelSignInWait(app, threadId, options.state);
-      // Both engines: after a flip of the configured engine, the old one's
-      // work runs on (`compat__whileCoreIdle`), and the stop must end it.
       const main = await stopThreadWork(app, {
         conversationId: threadId,
         conversationStore: options.conversationStore,
@@ -365,8 +314,6 @@ function once(callback: (() => void) | undefined): () => void {
   };
 }
 
-// One engine at a time runs a Conversation, so at most one stop finds work.
-// A main Run and core input that it holds can both, so both report.
 function bothStops(
   main: StopThreadWorkResult,
   core: StopThreadWorkResult,
@@ -380,29 +327,15 @@ function bothStops(
   };
 }
 
-/**
- * How core's stop of a Conversation treats its inputs, by sent time when the
- * stop has a cutoff. Dropped person input that no attempt claimed comes back
- * as main's pending messages; person input after the cutoff waits and ends
- * the stop.
- */
 function coreStopOptions(
   app: Pick<AppContext, "sql" | "state">,
   threadId: string,
   options: { sentAtOrBeforeMs?: number | undefined },
 ): StopTurnsOptions {
   return {
-    // With no cutoff, as main's stop, all waiting person input drops.
     sentAtOrBeforeMs: options.sentAtOrBeforeMs,
-    // Automated input sent after the stop drops: it would run while the
-    // Conversation stays stopped.
     canMove: (input) => isPersonInput(input.source.kind),
-    // An Event waiting at the stop, or in a Turn that never started, is held
-    // at the next placement, as main saves its pending Events as held input.
     keepWaiting: (input) => input.source.kind === "event",
-    // Compat: with no Turn running, main runs a web input that waits at
-    // the stop as a Turn that ends cancelled, which main's readers show.
-    // A stop that finds work moves main's execution time, as main's does.
     inTransaction: async (stopped) => {
       await compat__writeStoppedTurn(
         { executor: app.sql, state: app.state },
@@ -417,25 +350,17 @@ function coreStopOptions(
   };
 }
 
-/**
- * Finish core's committed stop of a Conversation. The first stopped Turn,
- * else a new id as on main, stands in for main's run.
- */
 async function finishCoreStop(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
   threadId: string,
   { returned }: StoppedTurns,
   owed: CoreStopRecord | undefined,
 ): Promise<StopThreadWorkResult> {
-  // As main's stop, clear the receipt of input that no attempt claimed: no
-  // Turn reads it, so no Turn settles its receipt.
   const unclaimed = await findSourcedInputsById(
     { executor: app.sql },
     owed?.inputIds ?? [],
   );
   await clearSlackReceipts(app, unclaimed);
-  // Person input sent after the cutoff ends the stop, also when the stop
-  // found nothing else to cancel. If this fails, its placement ends it.
   if (returned.length > 0) {
     await resumeThreadTree(
       app,
@@ -449,32 +374,21 @@ async function finishCoreStop(
   return {
     status: "requested",
     runId: owed.runId,
-    // A claimed input is in the transcript already, as main's drained one is.
     pendingMessages: compat__personInputMessages(threadId, unclaimed),
   };
 }
 
-/**
- * Resume a stopped Conversation and end its automated-turn limit hold when
- * an attempt runs new work: a person's input or a parent message. Known
- * gap on main's Turn engine: input sent before the stop but received after
- * it still runs, and the Conversation stays stopped. The core Turn engine's
- * placement rules drop that input (`turn-steps/placement-rules.ts`).
- */
 export async function resumeForPersonInput(
   app: Pick<AppContext, "sql">,
   threadId: string,
   messages: readonly InboundMessage[],
 ): Promise<void> {
-  // At run time, not at append, so a hold set after the append still ends.
   const newWork = messages.filter(
     (message) => isPersonInput(message.source) || readParentMessage(message),
   );
   if (newWork.length === 0) {
     return;
   }
-  // A Slack stop takes its time from Slack, so this compares the time each
-  // message was sent, not when Junior received it.
   await resumeThreadTree(
     app,
     threadId,
@@ -482,12 +396,6 @@ export async function resumeForPersonInput(
   );
 }
 
-/**
- * Save held input as one skipped Message, the Message that a Turn would save
- * for it. The next Turn gets it as Turn input (`withHeldInput`). The append
- * is idempotent by Message id, and the Message takes the id of the first
- * input.
- */
 export async function saveHeldInput(
   app: Pick<AppContext, "plugins" | "sql" | "stores">,
   threadId: string,

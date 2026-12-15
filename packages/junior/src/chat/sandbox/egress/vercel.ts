@@ -14,35 +14,20 @@ import {
 import type { SandboxNetworkPolicy } from "@/chat/sandbox/workspace";
 import type { JWTPayload } from "jose";
 
-// Module overview: Vercel Sandbox egress.
-//
-// Outbound: turn Junior's provider-neutral network policy into Vercel network
-// rules. Credentialed domains get a `forwardURL` that points back to Junior's
-// egress route, with the signed credential token in the path.
-//
-// Inbound: Vercel's network layer forwards those requests to that route. It
-// adds an OIDC token that names the sandbox VM, and `vercel-forwarded-*`
-// headers that describe the original upstream URL. This module verifies the
-// token, rebuilds the URL, and hands the request to the shared
-// `executeSandboxEgressRequest`.
-
 const OIDC_TOKEN_HEADER = "vercel-sandbox-oidc-token";
 const FORWARDED_HOST_HEADER = "vercel-forwarded-host";
 const FORWARDED_SCHEME_HEADER = "vercel-forwarded-scheme";
 const FORWARDED_PORT_HEADER = "vercel-forwarded-port";
 const FORWARDED_PATH_HEADER = "vercel-forwarded-path";
 
-/** One outbound rule for a domain in a Vercel Sandbox network policy. */
 type VercelSandboxNetworkRule =
   | { forwardURL: string }
   | { transform: Array<{ headers: Record<string, string> }> };
 
-/** The Vercel Sandbox network policy shape that Junior uses. */
 type VercelSandboxNetworkPolicy =
   | "allow-all"
   | { allow: Record<string, VercelSandboxNetworkRule[]> };
 
-/** Runtime dependencies for the Vercel side of the sandbox egress proxy. */
 export interface VercelSandboxEgressProxyDeps extends SandboxEgressProxyDeps {
   verifyOidc?: ((token: string) => Promise<JWTPayload>) | undefined;
 }
@@ -72,12 +57,6 @@ function forwardUrl(
   ).toString();
 }
 
-/**
- * Turn Junior's network policy into Vercel Sandbox network rules.
- *
- * Every other domain stays open through the `*` rule. Credentialed domains
- * forward to Junior's egress route, and trace domains get a header transform.
- */
 export function toVercelNetworkPolicy(
   app: Pick<AppContext, "config">,
   policy: SandboxNetworkPolicy,
@@ -111,7 +90,6 @@ export function toVercelNetworkPolicy(
   };
 }
 
-/** Read the signed credential token from the forward URL path. */
 function credentialTokenFromRequest(request: Request): string | undefined {
   const pathname = new URL(request.url).pathname;
   const prefix = `${SANDBOX_EGRESS_PROXY_PATH}/`;
@@ -187,16 +165,9 @@ function upstreamPath(request: Request): UpstreamPathResult {
     return { ok: false, error: "Missing forwarded path" };
   }
 
-  // Vercel may normalize request.url; this header carries the original target.
   return normalizedForwardedPath(forwardedPath.trim());
 }
 
-/**
- * Rebuild the HTTPS upstream URL from Vercel forwarding headers.
- *
- * This is the proxy's wire-format boundary for forwarded requests: host, path,
- * scheme, and port must normalize before the request can reach provider egress.
- */
 function buildUpstreamUrl(request: Request): UpstreamUrlResult {
   const forwardedHost = request.headers.get(FORWARDED_HOST_HEADER);
   if (!forwardedHost?.trim()) {
@@ -233,14 +204,6 @@ function buildUpstreamUrl(request: Request): UpstreamUrlResult {
   }
 }
 
-/**
- * Return whether a request carries the forwarding headers expected from Vercel.
- *
- * This is only a cheap classifier for routing into the proxy handler. Real
- * authentication happens in `proxyVercelSandboxEgressRequest`, which verifies
- * the OIDC token, and in `executeSandboxEgressRequest`, which verifies the
- * signed Junior credential context.
- */
 export function isVercelSandboxEgressRequest(request: Request): boolean {
   return Boolean(
     request.headers.get(OIDC_TOKEN_HEADER)?.trim() &&
@@ -249,14 +212,6 @@ export function isVercelSandboxEgressRequest(request: Request): boolean {
   );
 }
 
-/**
- * Handle one sandbox egress request that Vercel's network layer forwarded.
- *
- * This is the Vercel side of the proxy boundary. It rejects requests without a
- * valid Vercel Sandbox OIDC token and rejects invalid forwarded URLs. Then it
- * hands the verified VM id, upstream URL, and credential token to the shared
- * `executeSandboxEgressRequest`.
- */
 export async function proxyVercelSandboxEgressRequest(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   request: Request,
@@ -269,10 +224,6 @@ export async function proxyVercelSandboxEgressRequest(
 
   let oidcPayload: JWTPayload;
   try {
-    // Lint exception (.oxlintrc.json): the eval egress process replaces
-    // `Date` to check tokens that eval workers make with the eval clock.
-    // Vercel signs this token with real time, so evals pass a verifier with
-    // the real clock. Production never passes one.
     oidcPayload = await (deps.verifyOidc ?? verifyVercelSandboxOidcToken)(
       oidcToken,
     );

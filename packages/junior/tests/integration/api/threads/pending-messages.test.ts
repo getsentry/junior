@@ -35,8 +35,6 @@ describe("conversation pending messages API", () => {
       },
       { conversationStore, queue, state },
     );
-    // The row names its author, so the client can read the author photo from
-    // the Conversation authors before the Message reaches history.
     const [author] = await testApp()
       .sql.db()
       .select({ id: juniorIdentities.id })
@@ -77,7 +75,6 @@ describe("conversation pending messages API", () => {
       },
     ]);
 
-    // A first load reads the same mailbox with the detail in one request.
     const detailResponse = await app.request(
       `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}?mailbox=true`,
     );
@@ -106,7 +103,7 @@ describe("conversation pending messages API", () => {
         realName: "Mentioned Person",
       }),
     });
-    const conversationId = "slack:C123:1712345.0001";
+    const threadId = "slack:C123:1712345.0001";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "owner@example.com",
@@ -114,7 +111,7 @@ describe("conversation pending messages API", () => {
         slackUserId: "UOWNER",
         teamId: "T123",
       },
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -128,7 +125,7 @@ describe("conversation pending messages API", () => {
 
     await appendInboundMessage(testApp(), {
       message: {
-        conversationId,
+        conversationId: threadId,
         createdAtMs: 3_000,
         delivery: "interrupt",
         destination: {
@@ -154,7 +151,6 @@ describe("conversation pending messages API", () => {
                 dateSent: new Date(3_000).toISOString(),
                 edited: false,
               },
-              // The SDK text drops the `<@U…>` token that Slack sent.
               raw: { text: "<@U0MENTIONED> slack interrupt :smile:" },
               text: "@U0MENTIONED slack interrupt :smile:",
               threadId: "1712345.0001",
@@ -180,7 +176,7 @@ describe("conversation pending messages API", () => {
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = threadPendingMessagesReportSchema.parse(

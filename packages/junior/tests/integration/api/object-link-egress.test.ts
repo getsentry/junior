@@ -106,7 +106,6 @@ it("reads link cards through plugin-owned credentials as a system Actor", async 
       object: { objectType: "document", plugin: "docs", title: "Launch plan" },
     },
   ]);
-  // The viewer is never the credential subject.
   expect(issued.map((ctx) => [ctx.actor, ctx.credentialSubject])).toEqual([
     [{ platform: "system", name: "object-link" }, undefined],
   ]);
@@ -132,8 +131,6 @@ const oauthManifest = {
 };
 
 it("checks link access with only the viewer's own OAuth token", async () => {
-  // An app token and an environment token exist. Neither may reach the
-  // viewer check.
   vi.stubEnv("TRACKER_TOKEN", "env-token");
   const checks: Array<string | null> = [];
   const statuses: number[] = [];
@@ -221,15 +218,11 @@ it("checks link access with only the viewer's own OAuth token", async () => {
   expect(await read(alice)).toMatchObject([
     { url, object: { plugin: "tracker", title: "Fix the login page" } },
   ]);
-  // Bob has no token. He gets 401 and no card: the request never leaves
-  // with Alice's token, the app token, or the environment token, and the
-  // link read does not ask him to connect.
   expect(await read(bob)).toEqual([]);
   expect(checks).toEqual(["Bearer alice-token"]);
   expect(statuses).toEqual([200, 401]);
 });
 
-/** Read `/api/objects` for one URL as one viewer. */
 async function readCards(app: AppContext, viewer: User, url: string) {
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (context, next) => {
@@ -244,7 +237,6 @@ async function readCards(app: AppContext, viewer: User, url: string) {
   return objectLinksReportSchema.parse(await response.json()).objects;
 }
 
-/** The docs plugin, whose card reads the file title as the system Actor. */
 async function createDocsApp(): Promise<AppContext> {
   const created = await createTestApp({
     dashboard: { disabled: true },
@@ -272,8 +264,6 @@ async function createDocsApp(): Promise<AppContext> {
             objectTypes: ["document"],
             canView: async () => true,
             async resolve(ctx, url) {
-              // Like Sentry and Google, the plugin keeps its own copy of
-              // what it read.
               const file = await ctx.cache.getOrLoad(
                 `file:${url.pathname}`,
                 async () => {
@@ -320,8 +310,7 @@ it("serves a card read from the HTTP cache within its TTL, then revalidates it, 
             { title: "Launch plan" },
             { headers: { etag: '"v1"' } },
           )
-        : // A 304 carries the ETag that the 200 had (RFC 9110).
-          new HttpResponse(null, { status: 304, headers: { etag: '"v1"' } });
+        : new HttpResponse(null, { status: 304, headers: { etag: '"v1"' } });
     }),
   );
   const alice = testViewer("alice@example.com");
@@ -332,15 +321,12 @@ it("serves a card read from the HTTP cache within its TTL, then revalidates it, 
     expect(await readCards(app, alice, url)).toMatchObject([
       { object: { title: "Launch plan" } },
     ]);
-    // Within the TTL, the entry serves with no request.
     vi.setSystemTime(start + 30_000);
     expect(await readCards(app, alice, url)).toMatchObject([
       { object: { title: "Launch plan" } },
     ]);
     expect(sent).toEqual([null]);
 
-    // After the TTL, Junior asks with the entry's ETag. The 304 keeps the
-    // entry, so the next minute needs no request either.
     answer = "not_modified";
     vi.setSystemTime(start + 61_000);
     const revalidated = await readCards(app, alice, url);
@@ -373,13 +359,11 @@ it("shows the last card with when it was fetched only after its TTL, when the pr
     expect(fresh).toMatchObject([{ object: { title: "Roadmap" } }]);
     expect(fresh[0]?.object).not.toHaveProperty("fetchedAt");
 
-    // Within the TTL, the card is fresh, even with the provider down.
     status = 503;
     vi.setSystemTime(start + 30_000);
     const cached = await readCards(app, alice, url);
     expect(cached[0]?.object).not.toHaveProperty("fetchedAt");
 
-    // After the TTL, the failed read shows the last card and its age.
     vi.setSystemTime(start + 5 * 60_000);
     expect(await readCards(app, alice, url)).toMatchObject([
       {
@@ -389,15 +373,12 @@ it("shows the last card with when it was fetched only after its TTL, when the pr
         },
       },
     ]);
-    // The plugin did not save the old body as a fresh copy, so the next
-    // read still shows its age. A rate limit also keeps the last card.
     status = 429;
     vi.setSystemTime(start + 5 * 60_000 + 10_000);
     expect(await readCards(app, alice, url)).toMatchObject([
       { object: { fetchedAt: new Date(start).toISOString() } },
     ]);
 
-    // A good read again shows a current card.
     status = 200;
     const current = await readCards(app, alice, url);
     expect(current[0]?.object).not.toHaveProperty("fetchedAt");
@@ -502,8 +483,6 @@ it("shares a cached response only within one credential: viewers share the app's
       { object: { title: "Fix the login page" } },
     ]);
   }
-  // Alice's access answer is fresh, but Bob's check sends his own token.
   expect(access).toEqual(["Bearer alice-token", "Bearer bob-token"]);
-  // The viewers share the one read with the app's credential.
   expect(appReads).toEqual(["Bearer app-token"]);
 });

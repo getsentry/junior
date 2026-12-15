@@ -1,7 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { ComponentProps } from "react";
 
-/** Mark a link that opens in a new tab. Sizes with the link text. */
 export function OutboundIcon() {
   return (
     <ExternalLink
@@ -11,7 +10,6 @@ export function OutboundIcon() {
   );
 }
 
-/** Open a link in a new tab, with the outbound icon after its content. */
 export function OutboundLink({
   children,
   ...props

@@ -13,11 +13,6 @@ function isStepLabel(
   return Object.hasOwn(AUTOMATION_ALERT_STEPS, label);
 }
 
-/**
- * Take the step that a person picked on an Automation alert, Run again or
- * Pause, so core does the work. The answer starts no Turn. Throws when the
- * step fails, so the person can retry the same answer.
- */
 export async function answerAutomationAlert(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {

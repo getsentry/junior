@@ -6,7 +6,6 @@ import { usePinThread } from "../threads/usePinThread";
 import type { Thread } from "../types";
 import { ButtonLabel, LOOK_CLASSES, type ButtonLook } from "./RowDismissButton";
 
-/** Pin the Conversation from the open row. There is one pin: its own. */
 export function ExpandedPin(props: {
   conversation: Thread;
   look?: ButtonLook | undefined;

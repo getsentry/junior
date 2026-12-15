@@ -1,17 +1,12 @@
 import { runNonInteractiveCommand } from "@/chat/sandbox/noninteractive-command";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
-/** Docker daemon config for Vercel sandbox guests (nested containers). */
 export const DOCKER_DAEMON_JSON = `{
   "storage-driver": "overlay2",
   "live-restore": false
 }
 `;
 
-/**
- * Start dockerd when the socket is missing and wait until `docker info` works.
- * Re-execs through sudo so the sandbox user can call it without root.
- */
 export const DOCKER_ENSURE_SCRIPT = `#!/bin/sh
 set -eu
 
@@ -71,7 +66,6 @@ fi
 exit 1
 `;
 
-/** PATH wrapper so plain `docker` starts the daemon on first use. */
 export const DOCKER_CLI_WRAPPER_SCRIPT = `#!/bin/sh
 set -eu
 if command -v junior-ensure-docker >/dev/null 2>&1; then
@@ -80,7 +74,6 @@ fi
 exec /usr/bin/docker "$@"
 `;
 
-/** PATH wrapper so plain `docker-compose` starts the daemon on first use. */
 export const DOCKER_COMPOSE_CLI_WRAPPER_SCRIPT = `#!/bin/sh
 set -eu
 if command -v junior-ensure-docker >/dev/null 2>&1; then
@@ -89,10 +82,6 @@ fi
 exec /usr/libexec/docker/cli-plugins/docker-compose "$@"
 `;
 
-/**
- * Best-effort dockerd start during sandbox prepare.
- * Missing helper is a no-op so tests and base sandboxes stay green.
- */
 export async function ensureDockerDaemon(
   sandbox: Pick<SandboxWorkspace, "runCommand">,
   signal?: AbortSignal,

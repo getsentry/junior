@@ -30,13 +30,11 @@ function heartbeatIdempotencyKey(
   return `heartbeat:${reason}:${threadId}:${nowMs}`;
 }
 
-/** Requeue expired leases and stranded mailbox work without running the agent. */
 export async function recoverThreadWork(
   app: Pick<AppContext, "config" | "plugins" | "stores"> & {
     state: StateAdapter;
   },
   args: {
-    /** Ends what a conversation owns when its last attempt loses its worker. */
     beforeWorkStops?: BeforeWorkStops;
     limit?: number;
     nowMs: number;
@@ -59,7 +57,7 @@ export async function recoverThreadWork(
   });
 
   for (const threadId of ids) {
-    // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Conversation at a time keeps lock waits short.
+    // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Thread at a time keeps lock waits short.
     await withLogContext(
       { conversationId: threadId, turnEngine: "main" },
       async () => {
@@ -71,8 +69,6 @@ export async function recoverThreadWork(
           });
         } catch (error) {
           logException(error, "conversation.work.recovery.failed");
-          // An invalid record can never become runnable again. Prune it like a
-          // missing one, so it cannot starve the bounded oldest-first scan.
           if (!isInvalidThreadRecordError(error)) {
             return;
           }
@@ -101,9 +97,7 @@ export async function recoverThreadWork(
             }
             if (recovery === "stopped") {
               logException(
-                new Error(
-                  "Conversation work stopped after repeated failed attempts",
-                ),
+                new Error("Thread work stopped after repeated failed attempts"),
                 "conversation.work.retry.exhausted",
                 {
                   "app.run.id": work.execution.runId ?? "unknown",

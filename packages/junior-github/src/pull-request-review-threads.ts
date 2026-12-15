@@ -32,10 +32,6 @@ const reviewThreadsSchema = z.object({
   }),
 });
 
-/**
- * Return the review thread of a pull request whose first comment is
- * `rootCommentId`, or `undefined` when GitHub shows no such thread.
- */
 export async function findReviewThread(
   egress: PluginEgress,
   input: { name: string; number: number; owner: string; rootCommentId: number },
@@ -91,10 +87,6 @@ const resolveResultSchema = z
   })
   .passthrough();
 
-/**
- * Resolve one review thread in `repo`, and throw unless GitHub resolved it.
- * The caller proves that the bot authored the thread's pull request.
- */
 export async function resolveReviewThread(
   egress: PluginEgress,
   repo: string,
@@ -113,8 +105,6 @@ export async function resolveReviewThread(
   }
   const result = resolveResultSchema.safeParse(response.body);
   if (!result.success) {
-    // The mutation was sent, so it may have succeeded despite the
-    // unexpected response shape.
     throw new Error(
       "GitHub review thread resolution returned an unexpected response shape.",
       { cause: result.error },

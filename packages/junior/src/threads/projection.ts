@@ -1,11 +1,4 @@
 import type { StateAdapter } from "chat";
-/**
- * Conversation projection orchestration.
- *
- * Materializes Pi agent history and derived run facts such as connected
- * providers. Storage and commit lifecycle stay in the conversations domain;
- * the Pi adapter owns event reduction and opaque-message validation.
- */
 import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
@@ -42,7 +35,6 @@ import type { ThreadState } from "@/chat/state/thread";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { appendThreadMessages } from "./messages";
 
-/** Distinct MCP providers one credential subject connected in the given events, sorted. */
 function connectedMcpProvidersFromEvents(
   events: ThreadEvent[],
   credentialSubjectId: string,
@@ -63,7 +55,6 @@ function isUserMessage(message: PiMessage): boolean {
   return (message as { role?: unknown }).role === "user";
 }
 
-/** A checkpoint tried to replace already committed agent history. */
 export class AgentHistoryBranchError extends Error {
   constructor(threadId: string) {
     super(
@@ -73,18 +64,10 @@ export class AgentHistoryBranchError extends Error {
   }
 }
 
-/** Snapshot Pi's JSON message without changing text or nested object order. */
 function normalizeDurableMessage(message: PiMessage): PiMessage {
   return piMessageSchema.parse(JSON.parse(JSON.stringify(message)));
 }
 
-/**
- * Identity used for append-only prefix checks.
- *
- * Pi may mutate already-committed assistant envelopes in place (usage,
- * stopReason, provider metadata). Append checkpoints must still accept the
- * new suffix when role, timestamp, and durable content match.
- */
 function durableMessageIdentity(message: PiMessage): unknown {
   const record = message as {
     role?: unknown;
@@ -94,7 +77,6 @@ function durableMessageIdentity(message: PiMessage): unknown {
     toolName?: unknown;
     isError?: unknown;
   };
-  // A system message is never changed after it is sent, so all of it counts.
   if (record.role === "system") {
     return message;
   }
@@ -115,13 +97,6 @@ function durableMessageIdentity(message: PiMessage): unknown {
   };
 }
 
-/**
- * Count how much of `current` is a durable prefix of `next`.
- *
- * Returns `current.length` only when every committed message still matches by
- * durable identity. A shorter `next` or a content/role/timestamp change is a
- * branch that only compaction may perform.
- */
 function countDurablePrefix(current: PiMessage[], next: PiMessage[]): number {
   if (next.length < current.length) {
     return countMatchingDeepPrefix(current, next);
@@ -152,14 +127,6 @@ function countMatchingDeepPrefix(
   return limit;
 }
 
-/**
- * Resolve the aligned provenance to persist for `nextMessages`.
- *
- * Explicit per-message provenance always wins; otherwise the unchanged prefix
- * reuses its committed provenance, new messages default to unauthored context,
- * and any new-user-message default (the turn author's instruction) attaches to
- * the last new user message — the current turn's input.
- */
 function resolveCommitProvenance(args: {
   existing: Pick<PiThreadProjection, "messages" | "provenance">;
   nextMessages: PiMessage[];
@@ -201,9 +168,6 @@ function resolveCommitProvenance(args: {
         "trailing commit provenance cannot exceed committed messages",
       );
     }
-    // A redelivered Turn can commit input that is already committed. That
-    // input keeps its committed provenance; only new messages take the
-    // trailing provenance.
     const start = provenance.length - args.trailingMessageProvenance.length;
     for (const [offset, entry] of args.trailingMessageProvenance.entries()) {
       if (start + offset >= matchingPrefix) {
@@ -218,10 +182,6 @@ interface ScopedThread {
   conversationId: string;
 }
 
-/**
- * Pi projection of one history version through `throughSeq`, as read from
- * the event store. A checkpoint commit can reuse it as its committed base.
- */
 export interface StoredProjection extends PiThreadEventProjection {
   historyVersion: number;
   throughSeq: number;
@@ -236,7 +196,6 @@ function storedProjection(events: ThreadEvent[]): StoredProjection {
   };
 }
 
-/** Load current Pi context with aligned provenance and source event sequences. */
 export async function loadThreadProjection(
   app: Pick<AppContext, "stores">,
   args: ScopedThread,
@@ -247,7 +206,6 @@ export async function loadThreadProjection(
   return projectThreadEvents(events);
 }
 
-/** Load the active Pi projection before a conversation's next request. */
 export async function openThreadProjection(
   app: Pick<AppContext, "stores">,
   args: ScopedThread,
@@ -258,17 +216,6 @@ export async function openThreadProjection(
   return projectThreadEvents(events);
 }
 
-/**
- * Load a turn's committed Pi projection from the durable event store.
- *
- * The record stays pinned to the history version containing its committed
- * boundary, so later compaction cannot rewrite what a stale record resumes
- * from. Unfinished records (`includeTail`) also see that version's tail so
- * parked input appended after the last safe boundary is model-visible. Terminal records
- * reproduce exactly the boundary they committed by cutting at `committedSeq`.
- * Returns undefined when the committed boundary no longer exists (purged
- * history) so callers fail closed.
- */
 export async function loadTurnProjection(
   app: Pick<AppContext, "stores">,
   args: {
@@ -278,8 +225,6 @@ export async function loadTurnProjection(
   },
 ): Promise<StoredProjection | undefined> {
   const eventStore = app.stores.events;
-  // A record that committed no messages materializes the live projection, the
-  // same way count-based records with a zero cursor did.
   if (args.committedSeq < 0) {
     return storedProjection(
       await eventStore.loadCurrentHistory(args.conversationId),
@@ -296,7 +241,6 @@ export async function loadTurnProjection(
   return storedProjection(historyEvents);
 }
 
-/** Load MCP providers the credential subject connected in this conversation. */
 export async function loadConnectedMcpProviders(
   app: Pick<AppContext, "stores">,
   args: {
@@ -304,8 +248,6 @@ export async function loadConnectedMcpProviders(
     credentialSubjectId: string;
   },
 ): Promise<string[]> {
-  // Every turn start calls this. Load only connection events: a long
-  // Conversation's full log holds every compaction's replacement history.
   const events = await app.stores.events.loadEventsOfType(
     args.conversationId,
     "mcp_provider_connected",
@@ -318,48 +260,25 @@ function messageTimestamp(message: PiMessage): number {
   return typeof timestamp === "number" ? timestamp : Date.now();
 }
 
-/**
- * Append newly stable native history items.
- *
- * Checkpoints are append-only against the durable identity of the committed
- * prefix (role, timestamp, content; tool results also match call id; system
- * messages match in full). A shorter history or a true content branch is
- * rejected — only compaction may intentionally replace active model history.
- * In-place Pi mutations of already committed assistant envelopes
- * (usage/stopReason) do not block the suffix.
- */
 export async function commitMessages(
   app: Pick<AppContext, "sql" | "state">,
   args: {
     conversationId: string;
     messages: PiMessage[];
-    /** Explicit per-message provenance aligned one-to-one with `messages`. */
     provenance?: ThreadMessageProvenance[];
-    /** Explicit provenance for the trailing newly committed messages. */
     trailingMessageProvenance?: ThreadMessageProvenance[];
-    /** Default applied to the last new user message when no explicit array. */
     newMessageProvenance?: ThreadMessageProvenance;
-    /**
-     * Structured plugin context committed atomically with this turn's input.
-     */
     turnContext?: {
       contexts: PluginTurnContext[];
       turnId: string;
     };
-    /** SQL authority for the atomic commit; defaults to `app.sql`. */
     executor?: JuniorSqlDatabase;
-    /**
-     * Projection read before the commit; the commit then reads only later
-     * events.
-     */
     storedProjection?: StoredProjection;
   },
 ): Promise<{
   committedSeq: number;
   historyVersion: number;
-  /** Event sequence for every projected agent history item. */
   messageSeqs: number[];
-  /** Normalized durable messages committed as exact model history. */
   messages: PiMessage[];
   provenance: ThreadMessageProvenance[];
 }> {
@@ -371,13 +290,6 @@ export async function commitMessages(
   );
 }
 
-/**
- * Commit an accepted agent reply and its visible message in causal order.
- *
- * The destination has already accepted the reply. One transaction prevents
- * reporting from observing the visible reply before the agent message that
- * produced it.
- */
 export async function commitAcceptedReply(
   app: Pick<AppContext, "sql" | "state">,
   args: {
@@ -418,8 +330,6 @@ export async function commitAcceptedReply(
       /* oxlint-disable no-await-in-loop -- Claims share one transaction and run in binding order. */
       for (const reference of args.providerConversationBindings ?? []) {
         const binding = { conversationId: args.conversationId, ...reference };
-        // A Conversation claims its thread when it starts. A reply into a
-        // thread that another Conversation started in leaves it with that one.
         if (await claimProviderThread(executor, binding)) {
           await startLocationSlackThread(executor, binding);
         }
@@ -429,14 +339,6 @@ export async function commitAcceptedReply(
   );
 }
 
-/**
- * Load the current projection under the commit lock.
- *
- * Within one history version, projection only appends. So an earlier stored
- * projection plus the projection of every later event is the current one
- * while all later events belong to its version. A later event in a newer
- * version means a history replacement, so read the current history again.
- */
 async function loadCurrentProjection(
   eventStore: ThreadEventStore,
   threadId: string,
@@ -444,7 +346,6 @@ async function loadCurrentProjection(
 ): Promise<StoredProjection> {
   if (base) {
     const later = await eventStore.loadEventsAfter(threadId, base.throughSeq);
-    // Only a full read puts in the source rows of a History base.
     if (
       later.every(
         (event) =>
@@ -542,11 +443,6 @@ async function commitMessagesLocked(
   throw new AgentHistoryBranchError(args.conversationId);
 }
 
-/**
- * Append one host fact once. The idempotency key dedupes across every history
- * version, as the readers do. Rows written before these keys existed have
- * none, so a matching keyless row also counts.
- */
 async function appendHostFactOnce(
   app: Pick<AppContext, "stores">,
   args: {
@@ -584,7 +480,6 @@ async function appendHostFactOnce(
   ]);
 }
 
-/** Record a successful MCP provider connection for one credential subject without duplicating it. */
 export async function recordMcpProviderConnected(
   app: Pick<AppContext, "stores">,
   args: {
@@ -608,7 +503,6 @@ export async function recordMcpProviderConnected(
   });
 }
 
-/** Record once that `loadSkill` loaded a manual-only skill in this Conversation. */
 export async function recordSkillLoaded(
   app: Pick<AppContext, "stores">,
   args: {
@@ -625,7 +519,6 @@ export async function recordSkillLoaded(
   });
 }
 
-/** Load the manual-only skills that `loadSkill` loaded in this Conversation. */
 export async function loadThreadSkillNames(
   app: Pick<AppContext, "stores">,
   threadId: string,
@@ -643,10 +536,6 @@ export async function loadThreadSkillNames(
   ];
 }
 
-/**
- * Record that an OAuth/MCP authorization link was delivered or reused. A core
- * Turn sets `link`, so each new link of the same request gets its own event.
- */
 export async function recordAuthorizationRequested(
   app: Pick<AppContext, "stores">,
   args: {
@@ -684,7 +573,6 @@ export async function recordAuthorizationRequested(
   });
 }
 
-/** Record completed authorization as a chronological host observation for Pi. */
 export async function recordAuthorizationCompleted(
   app: Pick<AppContext, "stores">,
   args: {
@@ -693,7 +581,6 @@ export async function recordAuthorizationCompleted(
     provider: string;
     actorId: string;
     authorizationId: string;
-    /** A core request's link expiry: the completion closes that request. */
     expiresAtMs?: number;
   },
 ): Promise<void> {
@@ -740,7 +627,6 @@ function authenticationLinkedIdempotencyKey(args: {
   );
 }
 
-/** Record a successful conversation-bound account link as host transcript metadata. */
 export async function recordAuthenticationLinked(
   app: Pick<AppContext, "stores">,
   args: AuthenticationLinkedArgs,
@@ -770,7 +656,6 @@ export async function recordAuthenticationLinked(
   ]);
 }
 
-/** Record a model-backed subscribed reply route, including no-reply outcomes. */
 export async function recordSubscribedReplyRoute(
   app: Pick<AppContext, "stores">,
   args: {
@@ -804,13 +689,11 @@ export async function recordSubscribedReplyRoute(
   ]);
 }
 
-/** Record a host-observed parent tool start without adding it to Pi replay. */
 export async function recordToolExecutionStarted(
   app: Pick<AppContext, "stores">,
   args: {
     conversationId: string;
     createdAtMs?: number;
-    /** Writes the start once per key. Undefined writes it each time. */
     idempotencyKey: string | undefined;
     toolCallId: string;
     toolName: string;
@@ -829,7 +712,6 @@ export async function recordToolExecutionStarted(
   ]);
 }
 
-/** Stable write key so retries do not mint duplicate delivery rows. */
 function attachmentsDeliveredIdempotencyKey(args: {
   attachments: Array<{ id: string }>;
   conversationId: string;
@@ -857,7 +739,6 @@ function attachmentsDeliveredIdempotencyKey(args: {
   );
 }
 
-/** Record files delivered for humans without adding them to Pi replay. */
 export async function recordAttachmentsDelivered(
   app: Pick<AppContext, "stores">,
   args: {
@@ -876,7 +757,6 @@ export async function recordAttachmentsDelivered(
   if (args.attachments.length === 0) return;
   await app.stores.events.append(args.conversationId, [
     {
-      // Retries after a successful Slack upload must not create duplicate rows.
       idempotencyKey: attachmentsDeliveredIdempotencyKey({
         attachments: args.attachments,
         conversationId: args.conversationId,
@@ -899,7 +779,6 @@ export async function recordAttachmentsDelivered(
   ]);
 }
 
-/** Record one privacy-safe Guardian decision before the reviewed action continues. */
 export async function recordGuardianActionReviewed(
   app: Pick<AppContext, "stores">,
   args: {

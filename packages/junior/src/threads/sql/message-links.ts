@@ -16,11 +16,6 @@ type EventRow = {
   type: string;
 };
 
-/**
- * The stored seqs of the Messages that new `message_updated` rows edit, so
- * their links can be replaced. An edit of a Message that is not stored yet
- * finds no seq here.
- */
 async function readEditedMessageSeqs(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -46,15 +41,9 @@ async function readEditedMessageSeqs(
       ),
     )
     .orderBy(desc(e.seq));
-  // Newest first, so the first save of a duplicate id wins.
   return new Map(stored.map((row) => [row.messageId, row.seq]));
 }
 
-/**
- * Store the web links of new message events as `url` Attachments of their
- * Conversation, and where each message uses them. Call it in the transaction
- * that inserts the events, so a message is never stored without its links.
- */
 export async function writeMessageLinks(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -124,7 +113,6 @@ async function insertLinks(
     .onConflictDoNothing();
 }
 
-/** Delete where purged messages use Attachments, with the messages. */
 export async function deleteMessageLinks(
   executor: JuniorSqlDatabase,
   threadIds: readonly string[],

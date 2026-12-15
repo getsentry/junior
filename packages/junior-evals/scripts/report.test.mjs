@@ -112,7 +112,6 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   await writeFile(report, JSON.stringify(artifact));
   const second = await reportFile(root, "second.json");
   const shard = JSON.parse(await readFile(second, "utf8"));
-  // Each shard runs different eval files.
   shard.testResults[0].name = shard.testResults[0].name.replace(
     "evals/guardian/review.eval.ts",
     "evals/guardian/review-other.eval.ts",
@@ -293,7 +292,6 @@ test("rejects a silently ignored scenario", async (t) => {
   );
 });
 
-/** Serve Sentry Evals on localhost and route the uploader's fetches to it. */
 async function localSentryEvals(t, { failFirstBatch = false } = {}) {
   const state = { names: [], batches: [], inFlight: 0, maxInFlight: 0 };
   const server = createServer(async (request, response) => {
@@ -318,8 +316,6 @@ async function localSentryEvals(t, { failFirstBatch = false } = {}) {
     }
     state.inFlight++;
     state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
-    // Hold each accepted batch open, so concurrent uploads overlap and the
-    // failed batch answers first.
     await new Promise((resolve) => setTimeout(resolve, 50));
     state.inFlight--;
     send(200, {
@@ -338,7 +334,6 @@ async function localSentryEvals(t, { failFirstBatch = false } = {}) {
   return state;
 }
 
-/** Write one eval file whose tests have outputs of the given sizes. */
 async function sizedReport(root, outputSizes) {
   const file = path.join(root, "sized.json");
   await writeFile(
@@ -411,7 +406,6 @@ test("starts no batch after a failed batch and fails the upload", async (t) => {
     reportEvals("guardian-agent", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
     { message: "Sentry Evals POST /api/runs/run-1/cases failed (HTTP 503)" },
   );
-  // Only the four batches already in flight reached the server.
   assert.equal(state.batches.length, 4);
   assert.equal(state.inFlight, 0);
 });

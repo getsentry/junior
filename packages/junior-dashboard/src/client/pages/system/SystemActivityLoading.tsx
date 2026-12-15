@@ -17,20 +17,12 @@ import { StatCard } from "../../components/metrics/StatCard";
 import { StatTile } from "../../components/metrics/StatTile";
 import { Skeleton, SkeletonText } from "../../components/ui/skeleton";
 
-// This file has no chart code, so the route fallback can show it before the
-// System page chunk loads. It repeats the static titles and copy of the
-// SystemActivity charts, so each box wraps and sizes like the loaded one.
-
 const ROLLING_WINDOW_LABEL: Record<TimeRangeBucketUnit, string> = {
   "6hour": "1-day",
   day: "7-day",
   hour: "6-hour",
 };
 
-/**
- * Hold the layout of SystemActivity while conversation stats load: the same
- * grids, cards, headers, and chart heights, so the sections below stay put.
- */
 export function SystemActivityLoading(props: { range: TimeRangeDays }) {
   const bucketUnit = timeRangeBucketUnit(props.range);
   const per = bucketUnit === "6hour" ? "6 hours" : bucketUnit;

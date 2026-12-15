@@ -1,9 +1,3 @@
-/**
- * Delivery for plugin-registered tasks.
- *
- * Plugins register named tasks. This module owns the shared signed message,
- * send path, and HTTP/local callback. Core keeps one topic and one runner.
- */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import * as z from "zod";
@@ -20,15 +14,11 @@ import {
 } from "@/queue/sign";
 import { PLUGIN_TASK_QUEUE_TOPIC } from "@/chat/queue/topics";
 
-/** Options for one plugin task send. */
 export interface PluginTaskSendOptions {
-  /** Seconds before the first delivery of a started task. */
   delaySeconds?: number | undefined;
-  /** Queue dedupe key of a started task. A session task derives its own. */
   idempotencyKey?: string;
 }
 
-/** Queue deliveries of one plugin task before it stops. */
 export const PLUGIN_TASK_MAX_DELIVERIES = 5;
 const PLUGIN_TASK_SIGN_CONTEXT = "junior.plugin_task_queue.v1";
 const PLUGIN_TASK_SIGN_VERSION = "v1" as const;
@@ -54,7 +44,6 @@ export type SessionPluginTaskMessage = z.output<
   typeof sessionPluginTaskMessageSchema
 >;
 
-/** A task that a plugin started with `tasks.start`, with its JSON payload. */
 const startedPluginTaskMessageSchema = z
   .object({
     name: z.string().min(1),
@@ -80,8 +69,6 @@ const pluginTaskSign = {
   context: PLUGIN_TASK_SIGN_CONTEXT,
   schema: pluginTaskQueueMessageSchema,
   signatureVersion: PLUGIN_TASK_SIGN_VERSION,
-  // JSON text has no raw null byte, so the parts of a started task cannot
-  // match the parts of a session task message.
   parts: (message: PluginTaskQueueMessage) =>
     "payload" in message
       ? [message.plugin, message.name, JSON.stringify(message.payload)]
@@ -93,15 +80,10 @@ const pluginTaskSign = {
         ],
 };
 
-/**
- * Seconds before the queue delivers a failed plugin task again: 30, 60, 120,
- * then 240. One fixed backoff for every task.
- */
 export function pluginTaskRetryDelaySeconds(deliveryCount: number): number {
   return 30 * 2 ** (Math.min(Math.max(deliveryCount, 1), 4) - 1);
 }
 
-/** Build the stable id used for delivery dedupe and tracing. */
 export function pluginTaskId(args: {
   name: string;
   params: PluginTaskParams;
@@ -120,10 +102,6 @@ export function pluginTaskId(args: {
   return `plugin-task_${digest}`;
 }
 
-/**
- * Build the queue idempotency key of a started task. Vercel Queues accepts
- * at most 256 characters, so send a hash, never the plugin's key.
- */
 export function startedPluginTaskIdempotencyKey(args: {
   key: string;
   name: string;
@@ -139,7 +117,6 @@ export function startedPluginTaskIdempotencyKey(args: {
   return `plugin-task-start_${digest}`;
 }
 
-/** Sign a plugin task message for tests and local checks. */
 export function signPluginTaskQueueMessage(
   app: Pick<AppContext, "config">,
   message: PluginTaskQueueMessage,
@@ -191,7 +168,6 @@ function pluginTaskCallback(options: PluginTaskCallbackOptions) {
     maxDeliveries: PLUGIN_TASK_MAX_DELIVERIES,
     onRejected: logPluginTaskQueueMessageRejected,
     retryDelaySeconds: pluginTaskRetryDelaySeconds,
-    // Load the runner on first use so this module can send without a cycle.
     run: async (message, metadata) => {
       const { processPluginTask } = await import("./task-runner");
       await processPluginTask(message, {
@@ -203,7 +179,6 @@ function pluginTaskCallback(options: PluginTaskCallbackOptions) {
   });
 }
 
-/** Send plugin tasks through the app queue on the shared signed path. */
 export function createVercelPluginTaskSender(
   app: Pick<AppContext, "config" | "queue">,
 ): SendPluginTask {
@@ -221,7 +196,6 @@ export function createVercelPluginTaskSender(
   };
 }
 
-/** Create the HTTP callback for plugin tasks. */
 export function createVercelPluginTaskCallback(
   options: PluginTaskCallbackOptions,
 ): (request: Request) => Promise<Response> {

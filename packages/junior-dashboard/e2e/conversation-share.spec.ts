@@ -17,7 +17,6 @@ for (const touch of [false, true]) {
         await context.grantPermissions(["clipboard-read", "clipboard-write"], {
           origin: dashboard.baseURL,
         });
-        // A tablet uses native sharing; a narrow desktop window still copies.
         await page.setViewportSize({ width: touch ? 1024 : 390, height: 900 });
         const url = `${dashboard.baseURL}/ops/conversations/${encodeURIComponent(THREAD_ID)}`;
         await page.goto(`${url}?view=raw#event-0`);
@@ -47,7 +46,6 @@ for (const touch of [false, true]) {
             await page.evaluate(() => navigator.clipboard.readText()),
           ).toBe("unchanged");
 
-          // Dismissing the native sheet is silent and does not copy the URL.
           await page.evaluate(() => {
             Object.defineProperty(navigator, "share", {
               configurable: true,
@@ -64,7 +62,6 @@ for (const touch of [false, true]) {
             await page.evaluate(() => navigator.clipboard.readText()),
           ).toBe("unchanged");
 
-          // A real share failure offers a retry rather than silently copying.
           await page.evaluate(() => {
             Object.defineProperty(navigator, "share", {
               configurable: true,
@@ -80,7 +77,6 @@ for (const touch of [false, true]) {
             await page.evaluate(() => navigator.clipboard.readText()),
           ).toBe("unchanged");
 
-          // Mobile browsers without Web Share can still copy the link.
           await page.evaluate(() => {
             Object.defineProperty(navigator, "share", {
               configurable: true,

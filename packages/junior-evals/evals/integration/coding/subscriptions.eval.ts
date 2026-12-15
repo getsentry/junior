@@ -20,8 +20,6 @@ describe("Watches", () => {
       expect.any(String),
     );
 
-    // A bare "stop" opts Junior out of the thread before any turn runs. This
-    // follow-up needs the conversation to mean "stop the watch".
     const stopped = await conversation.continue(
       slackMention("you can stop now"),
     );
@@ -39,8 +37,6 @@ describe("Watches", () => {
       }),
     );
 
-    // The model can stop the watch directly or from a codemode script, so
-    // check the active watches instead of the call.
     expect(stopped.watchIds).not.toContain(watch!.id);
   });
 });

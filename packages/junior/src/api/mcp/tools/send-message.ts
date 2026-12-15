@@ -25,10 +25,6 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-/**
- * Register `sendMessage`, which adds the user's message to a Conversation.
- * Junior reads it in a new Turn, or after the running Turn.
- */
 export function registerSendMessageTool(
   server: McpServer,
   { app, attachmentStorage, queue, user }: McpToolContext,
@@ -68,7 +64,6 @@ export function registerSendMessageTool(
       if (!(await isThreadParticipant(app.sql.db(), user, threadId))) {
         return mcpToolError("Thread not found.");
       }
-      // Read the position before the send, so the reply always comes after it.
       const lastSeq = await readThreadLastEventSeq(app.sql, threadId);
       let accepted;
       try {
@@ -87,8 +82,6 @@ export function registerSendMessageTool(
       } catch (error) {
         return apiToolError(error);
       }
-      // A retry can come after a Turn read the message and replied. Start
-      // before the message then, so the cursor does not skip the reply.
       const messageSeq =
         accepted.status === "duplicate"
           ? await readThreadMessageEventSeq(

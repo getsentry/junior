@@ -13,7 +13,6 @@ import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 
-/** Create production-backed services for Slack webhook ingress. */
 export function createProductionSlackWebhookServices(options: {
   app: AppContext;
   queue: ThreadWorkQueue;
@@ -24,8 +23,6 @@ export function createProductionSlackWebhookServices(options: {
     app: options.app,
     getSlackAdapter: () => options.app.slackAdapter(),
     pausedTurns: createPausedTurns(options.app),
-    // Webhook ingress only starts and refreshes assistant threads. Turns run
-    // in conversation work, so this runtime never sends a plugin task.
     sendPluginTask: createVercelPluginTaskSender(options.app),
     services: options.services,
   });
@@ -39,7 +36,6 @@ export function createProductionSlackWebhookServices(options: {
   };
 }
 
-/** Return the production queue callback options for conversation work. */
 export function createProductionThreadWorkOptions(options: {
   agentRunner: AgentRunner;
   app: AppContext;

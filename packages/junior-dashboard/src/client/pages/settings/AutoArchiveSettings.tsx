@@ -24,7 +24,6 @@ import type { DashboardCoreData } from "../../types";
 
 const dashboardCoreQueryKey = ["dashboard", "core"] as const;
 
-/** Grace periods offered in Settings, in hours. */
 const AUTO_ARCHIVE_GRACE_OPTIONS = [1, 6, 24, 72, AUTO_ARCHIVE_MAX_GRACE_HOURS];
 
 function formatArchivedCount(count: number): string {
@@ -41,10 +40,6 @@ function formatGraceHours(hours: number): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-/**
- * Let the user turn auto-archive on for their conversations and pick how long
- * finished work must stay quiet before Junior archives it.
- */
 export function AutoArchiveSettings({
   identity,
 }: {
@@ -68,7 +63,6 @@ export function AutoArchiveSettings({
   const archiveDone = useArchiveDoneThreads();
   const enabled = identity.autoArchiveDefault ?? false;
   const graceHours = identity.autoArchiveGraceHours ?? 24;
-  // Keep a saved value that is not a preset, so the select shows the truth.
   const graceOptions = AUTO_ARCHIVE_GRACE_OPTIONS.includes(graceHours)
     ? AUTO_ARCHIVE_GRACE_OPTIONS
     : [...AUTO_ARCHIVE_GRACE_OPTIONS, graceHours].sort((a, b) => a - b);

@@ -22,7 +22,6 @@ import { useDatabase } from "../../fixtures/sql";
 import { mockTitleModel } from "../../fixtures/title-model";
 
 useDatabase();
-// Prompt hooks embed the Turn input for recall.
 beforeEach(() => {
   mockEmbeddings(() => [1, 0]);
 });
@@ -33,7 +32,6 @@ const LOCAL_DESTINATION = {
 } satisfies Destination;
 const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
 
-// The texts that the user prompt hook got, oldest first.
 const userPromptTexts: string[] = [];
 
 type ModelMessage = {
@@ -41,7 +39,6 @@ type ModelMessage = {
   content: string | Array<{ type: string; text?: string }>;
 };
 
-/** Answer each model request with "Done." and keep the requests. */
 function recordedModel(): Array<{ messages: ModelMessage[] }> {
   const requests: Array<{ messages: ModelMessage[] }> = [];
   mockTitleModel("Done.", {
@@ -51,7 +48,6 @@ function recordedModel(): Array<{ messages: ModelMessage[] }> {
   return requests;
 }
 
-/** The text of the last user message of a model request. */
 function lastUserText(request: { messages: ModelMessage[] } | undefined) {
   const message = request?.messages
     .filter(({ role }) => role === "user")
@@ -123,7 +119,6 @@ describe("plugin prompt hook composition", () => {
       }),
       renderPrompt: ({ memories }) => memories[0]!.content,
     });
-    // A plain method that reads `this`, not a definePromptContext closure.
     const note: PromptContextContribution = {
       context: {
         kind: "note",
@@ -414,7 +409,6 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     });
 
-    // The run continues from the checkpointed prompt and sends no new one.
     expect(userPromptTexts).toEqual([]);
     expect(lastUserText(requests[0])).toBe("checkpointed prompt");
     expect(JSON.stringify(requests[0]?.messages)).not.toContain(

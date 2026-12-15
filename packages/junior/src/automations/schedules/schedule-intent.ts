@@ -1,7 +1,3 @@
-/**
- * Owns model-facing schedule intent and materializes it against the trusted
- * server clock into the canonical schedule persisted by core.
- */
 import * as z from "zod";
 import {
   getFirstRunAtMs,
@@ -30,7 +26,6 @@ const timezoneSchema = z
   )
   .nullable()
   .optional();
-/** Weekday names in `Date#getDay` order. */
 export const weekdaySchema = z.enum([
   "sunday",
   "monday",
@@ -204,8 +199,6 @@ const recurringScheduleIntentSchema = z
     ),
   );
 
-// Tool inputs use snake_case keys. The dashboard API keeps camelCase, so
-// `scheduleIntentFromTool` maps this shape to `ScheduleIntent`.
 const recurringToolScheduleIntentSchema = z
   .object({
     ...recurringScheduleFields,
@@ -227,14 +220,12 @@ export const scheduleIntentSchema = z.union([
 ]);
 export type ScheduleIntent = z.infer<typeof scheduleIntentSchema>;
 
-/** Model-facing schedule intent of the Automation tools. */
 export const toolScheduleIntentSchema = z.union([
   oneOffScheduleIntentSchema,
   recurringToolScheduleIntentSchema,
 ]);
 type ToolScheduleIntent = z.infer<typeof toolScheduleIntentSchema>;
 
-/** Map a tool schedule intent to the shape that core compiles and saves. */
 export function scheduleIntentFromTool(
   intent: ToolScheduleIntent,
 ): ScheduleIntent {
@@ -323,7 +314,6 @@ export interface CompiledScheduleIntent {
 
 export class ScheduleIntentError extends Error {}
 
-/** Materialize model-interpreted schedule intent against the trusted server clock. */
 export function compileScheduleIntent(args: {
   defaultTimezone: string;
   intent: ScheduleIntent;

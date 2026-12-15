@@ -170,7 +170,6 @@ describe("ConversationUsageBreakdown", () => {
 
 describe("conversationCost", () => {
   it("shows a cost that only per-model usage records", () => {
-    // The details footer shows this cost beside Usage.
     const report = detail({
       modelUsage: [
         {

@@ -1,6 +1,3 @@
-// Child agents, Threads and agent messages where a Slack channel or a Space
-// sets `turn.engine` to the engine that the install does not run. A child
-// runs on its root's engine, and an agent message runs on its target's.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -42,10 +39,9 @@ const settle = async (fixture: Fixture) => {
   await fixture.drain();
 };
 
-/** The Conversation id of the child that a root step's first result names. */
 const childOf = (fixture: Fixture, step: number) =>
   JSON.parse(rootResults(fixture.model.agentPrompts(), step)[0]!)
-    .conversation_id as string;
+    .thread_id as string;
 
 describe.each(ENGINES)(
   "agent teams in a %s install with a place on the other engine",
@@ -204,7 +200,6 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:tree-stop-across-engines", () => {
       it("stops a tree whose children run on both engines after its channel moves", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
-        // Each held step calls a tool, so a Turn that goes on asks again.
         const first = heldReply(calls(listAgents));
         const second = heldReply(calls(listAgents));
         fixture.model.replyIn(
@@ -241,8 +236,6 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await second.requested;
-        // Slack's stop is handled after its ack. Release the held steps only
-        // once the stop is stored, so each Turn's next step check sees it.
         await fixture.settleNewWork(() =>
           fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS }),
         );
@@ -251,7 +244,6 @@ describe.each(ENGINES)(
         await settle(fixture);
 
         const prompts = fixture.model.agentPrompts();
-        // Neither stopped Turn takes another step.
         expect(requestsWith(prompts, "TASK-FIRST")).toBe(1);
         expect(requestsWith(prompts, "TASK-SECOND")).toBe(1);
         expect(promptWith(prompts, "FIRST-DONE")).toBeUndefined();
@@ -260,7 +252,7 @@ describe.each(ENGINES)(
           messageTexts(prompt).some((text) => text.includes(PERSON_TEXT)),
         );
         const firstChild = JSON.parse(rootResults(rootPrompts, 1)[0]!)
-          .conversation_id as string;
+          .thread_id as string;
         const secondChild = JSON.parse(
           rootResults(
             rootPrompts,
@@ -268,7 +260,7 @@ describe.each(ENGINES)(
               messageTexts(prompt).some((text) => text.includes("MORE-WORK")),
             ) + 1,
           )[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         expect(await turnEngines(testApp(), firstChild)).toEqual([engine]);
         expect(await turnEngines(testApp(), secondChild)).toEqual([other]);
         for (const child of [firstChild, secondChild]) {

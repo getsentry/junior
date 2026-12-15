@@ -8,7 +8,6 @@ import {
 } from "../schema/workspace";
 import { updateWorkspace } from "../store";
 
-/** Replace one Workspace recipe. */
 export const updateWorkspaceOperation = defineOperation({
   name: "updateWorkspace",
   description: "Replace one workspace recipe.",

@@ -7,10 +7,8 @@ import { nextDetailVersion } from "./detail-version";
 
 const privacyRoot = alias(juniorThreads, "privacy_root");
 
-/** Root conversation identity and its stored visibility. */
 export interface RootThreadVisibility {
   rootConversationId: string;
-  /** Null is private. */
   visibility: ThreadPrivacy | null;
 }
 
@@ -19,7 +17,6 @@ interface PrivacyRoot {
   rootConversationId: string;
 }
 
-/** Accept only a structurally valid persisted root as privacy authority. */
 async function readRoot(
   executor: Pick<JuniorSqlDatabase, "db">,
   threadId: string,
@@ -56,14 +53,6 @@ async function readRoot(
     : undefined;
 }
 
-/**
- * Resolve a conversation's privacy authority from its persisted root.
- *
- * Missing or structurally invalid root metadata fails closed. The share
- * lock from `lockRootDestination` gives callers that keep the transaction
- * open a stable decision. Locking the root row instead would deadlock two child writes that
- * both update the root later in their transactions.
- */
 export async function resolveRootVisibility(
   executor: Pick<JuniorSqlDatabase, "db">,
   threadId: string,
@@ -84,19 +73,10 @@ export async function resolveRootVisibility(
   };
 }
 
-/**
- * True when the Conversation row of `table` is public. Every row of a tree
- * stores its root's visibility, so a query checks the row it reads. Missing
- * visibility is private. Use this instead of comparing the column.
- */
 export function isPublicThread(table: { visibility: AnyPgColumn }): SQL {
   return eq(table.visibility, "public");
 }
 
-/**
- * Give the rows of a tree that have no visibility yet the root's value,
- * once the root first gets one. Rows that have a value keep it.
- */
 export async function fillMissingTreeVisibility(
   executor: Pick<JuniorSqlDatabase, "db">,
   rootThreadId: string,
@@ -119,12 +99,6 @@ export async function fillMissingTreeVisibility(
     );
 }
 
-/**
- * Lock the root's Destination row. A new child copies its root's
- * visibility under the share lock, and every write to a tree's visibility
- * takes the update lock, so no child copies a value that a concurrent
- * write replaces. A root with no Destination has no row to lock.
- */
 async function lockRootDestination(
   executor: Pick<JuniorSqlDatabase, "db">,
   destinationId: string | null,

@@ -30,22 +30,12 @@ import {
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
 } from "@/deployment";
 
-// Only build code reads this list: the Vercel queue triggers and the dev
-// queue server. So it lives in build/ and may name the topics of chat and of
-// core and delivery, and chat/ never imports core.
-
-/**
- * Return the callback route of each queue consumer group. The queue pushes
- * each message of a topic to every route of that topic. `env` is the build's
- * env.
- */
 export function queueCallbackRoutes(
   env: Env,
 ): { route: string; topic: string }[] {
   return [
     {
       route: JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
-      // The runtime resolves the same env var in its queue config.
       topic:
         env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() ||
         DEFAULT_THREAD_WORK_QUEUE_TOPIC,
@@ -72,12 +62,9 @@ export function queueCallbackRoutes(
     },
     {
       route: JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
-      // The runtime names the same topic in its engine context.
       topic: compat__wakeTopic(env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]),
     },
     { route: JUNIOR_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
-    // The steps that read a Turn's sent replies and end event. The Turn-ended
-    // consumer sends each Turn-settled message once it writes them.
     {
       route: JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
       topic: TURN_SETTLED_TOPIC,

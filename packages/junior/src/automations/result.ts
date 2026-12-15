@@ -1,4 +1,3 @@
-/** Result fields and the card that scheduled and event Automations share. */
 import type { AppContext } from "@/app/context-types";
 import type { AnnotatedObject, TaskOutcome } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -12,7 +11,6 @@ import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
 import { automationTaskDescription, type AutomationTask } from "./task";
 
-/** Model-facing fields that every Automation result has. */
 export const automationResultFieldSchemas = {
   destination: z
     .object({
@@ -46,7 +44,6 @@ export const automationResultFieldSchemas = {
     .strict(),
 };
 
-/** Project the fields that every Automation has into its result shape. */
 export function automationResultFields(
   task: {
     createdBy: { fullName?: string | undefined; userName?: string | undefined };
@@ -80,15 +77,11 @@ export function automationResultFields(
   };
 }
 
-/**
- * Save the Annotation of an Automation that a tool changed, and return the
- * tool result. The card reads the Automation live.
- */
 export async function saveAutomationCardResult<
   T extends { id: string; title: string | null; url: string | null },
 >(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   automation: T,
   card: { task: AutomationTask; fallbackTitle: string },
   action: AnnotatedObject["action"],
@@ -112,7 +105,7 @@ export async function saveAutomationCardResult<
     automation,
     objectCards: await saveObjectAnnotations(
       app,
-      conversationId,
+      threadId,
       CORE_ANNOTATION_PLUGIN,
       [annotation],
     ),

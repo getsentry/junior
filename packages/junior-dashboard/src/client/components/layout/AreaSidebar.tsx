@@ -6,32 +6,18 @@ import { useCurrentAnchor } from "./AnchorHeading";
 import { usePaneBack, usePaneNavItems } from "./PaneNav";
 import { NAV_PAGES } from "../../navPages";
 
-/** One page in an area, such as "Users" in System, or a section of one. */
 type AreaItem = {
-  /**
-   * The section's heading id, when the item is a section of the page in
-   * `to`. A section of a listed page shows under that page's row.
-   */
   anchor?: string;
-  /** Match only this exact path, as for an area's first page. */
   end?: boolean;
-  /** A second line, such as a repository's provider. */
   detail?: string;
   isActive?(pathname: string): boolean;
   label: string;
   to: string;
 };
 
-/**
- * A part of the dashboard outside the pane's destinations, such as Settings
- * or System.
- * Its pages list in the pane, like Android settings, so the pane is never
- * empty. The main pane shows the page that is picked.
- */
 export type Area = {
   items: AreaItem[];
   label: string;
-  /** The area's first page. On phones it shows the list instead. */
   root: string;
 };
 
@@ -39,18 +25,12 @@ function itemPage(item: AreaItem): string {
   return item.to.split("#")[0]!;
 }
 
-/**
- * True when the area's first page is not a page of sections. A first page
- * of sections, such as Settings or the Memories Overview, shows itself on
- * phones, since the page is the list.
- */
 export function areaListsPages(area: Area): boolean {
   return !area.items.some(
     (item) => item.anchor && itemPage(item) === area.root,
   );
 }
 
-/** On phones the root shows the list, so its own page opens with this. */
 export const AREA_PAGE_PARAM = "page";
 
 function itemActive(item: AreaItem, pathname: string): boolean {
@@ -59,17 +39,12 @@ function itemActive(item: AreaItem, pathname: string): boolean {
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
-/** Where a list row goes. On phones the root row opens its page. */
 function areaItemHref(area: Area, item: AreaItem, phone: boolean) {
   return phone && item.to === area.root
     ? `${item.to}?${AREA_PAGE_PARAM}=1`
     : item.to;
 }
 
-/**
- * List an area's pages in the pane, under the way back to the row the
- * reader came from. On phones the same list is the area's first screen.
- */
 export function AreaSidebar(props: { area: Area; phone?: boolean }) {
   const { pathname } = useLocation();
   const back = usePaneBack();
@@ -77,8 +52,6 @@ export function AreaSidebar(props: { area: Area; phone?: boolean }) {
     (item) => item.key === "inbox",
   )?.count;
   const { area } = props;
-  // Sections of the page that shows mark the one in view; pages mark the
-  // one that shows.
   const currentAnchor = useCurrentAnchor(
     area.items.flatMap((item) =>
       item.anchor && itemPage(item) === pathname ? [item.anchor] : [],
@@ -93,9 +66,6 @@ export function AreaSidebar(props: { area: Area; phone?: boolean }) {
         !props.phone && "border-r border-dashboard-border",
       )}
     >
-      {/* The way out is the parent in a path to the area, with the Inbox
-          count, which every pane keeps in view. On touch screens both links
-          reach 44px into the padding, so the row keeps its look. */}
       <nav
         aria-label="Primary"
         className="flex min-w-0 items-center gap-2 px-3.5 pt-3.5 pb-2.5"
@@ -125,13 +95,11 @@ export function AreaSidebar(props: { area: Area; phone?: boolean }) {
       </nav>
       <ul className="thin-scrollbar m-0 grid min-h-0 content-start gap-0.5 overflow-y-auto px-1.5 pb-4">
         {area.items.map((item) => {
-          // On phones the list is its own screen, so nothing is picked.
           const active =
             !props.phone &&
             (item.anchor
               ? itemPage(item) === pathname && item.anchor === currentAnchor
               : itemActive(item, pathname));
-          // Sections under a page row step in, so they read as its parts.
           const nested = Boolean(item.anchor) && hasPages;
           return (
             <li className="list-none" key={item.to}>

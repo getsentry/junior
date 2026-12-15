@@ -48,16 +48,8 @@ import {
 const table = juniorThreadAnnotations;
 const otherRow = alias(juniorThreadAnnotations, "other_annotation");
 
-/** The plugin name of core's own Annotations, such as Automation cards. */
 export const CORE_ANNOTATION_PLUGIN = "junior";
 
-/**
- * The core subject kinds of Annotations. An Annotation of a plugin object
- * uses the Inbox form of the plugin's own kind, `<plugin>:<kind>`.
- * - `automation`: an Automation, by its id, as for an Automation alert.
- * - `link`: an object whose provider id is not known, such as an attached
- *   link that no plugin names. The id is the link.
- */
 export const ANNOTATION_SUBJECT_KINDS = {
   artifact: "artifact",
   artifactPreview: "artifact_preview",
@@ -65,11 +57,6 @@ export const ANNOTATION_SUBJECT_KINDS = {
   link: "link",
 } as const;
 
-/**
- * Return the stored subject of an object Annotation from its own subject:
- * a core kind for core's own objects, else the plugin's kind in the Inbox
- * form. Undefined when the plugin did not name the object's provider id.
- */
 export function annotationSubject(
   plugin: string,
   annotation: ThreadAnnotationInput,
@@ -85,8 +72,6 @@ export function annotationSubject(
   };
 }
 
-// The JSON holds the shape and the type of the object. A row that an older
-// release saved can also hold `objectId`, which no reader uses.
 const savedAnnotationJsonSchema = z.looseObject({
   key: z.string(),
   kind: z.enum(["object", "resource_link"]),
@@ -113,8 +98,6 @@ function annotationFromRow(row: {
       : { key, kind, objectType, url: row.url },
   );
   if (!parsed.success) return undefined;
-  // The inverse of `annotationSubject`. A `link` subject names no provider
-  // id, so the annotation gets none.
   const ownKind =
     row.plugin === CORE_ANNOTATION_PLUGIN
       ? row.subjectKind === ANNOTATION_SUBJECT_KINDS.link
@@ -134,11 +117,6 @@ function annotationFromRow(row: {
   };
 }
 
-/**
- * Move the Annotations of one plugin subject from one provider id to
- * another, only those whose url starts with `urlPrefix` when it is set.
- * Only the subject id changes: the saved card and its update time stay.
- */
 export async function replaceAnnotationSubjectId(
   db: JuniorDatabase,
   args: {
@@ -165,12 +143,6 @@ export async function replaceAnnotationSubjectId(
     );
 }
 
-/**
- * Add or replace one annotation of a plugin, and mark the Conversation detail
- * changed in the same statement. `subject` overrides the annotation's, such
- * as for an attached link; without it or an `action`, the database fills
- * them from the saved JSON. A later change keeps `created`.
- */
 export async function upsertPluginAnnotation(
   db: JuniorDatabase,
   args: {
@@ -183,7 +155,6 @@ export async function upsertPluginAnnotation(
 ): Promise<void> {
   const parsed = threadAnnotationInputSchema.parse(args.annotation);
   const subject = args.subject ?? annotationSubject(args.plugin, parsed);
-  // The columns hold the subject, the title, and the link.
   const annotation: StoredAnnotationJson = {
     key: parsed.key,
     kind: parsed.kind,
@@ -237,7 +208,6 @@ export async function upsertPluginAnnotation(
           : undefined),
         ...action,
       },
-      // A row of another object keeps its key and subject.
       ...(subject
         ? {
             setWhere: or(
@@ -252,8 +222,6 @@ export async function upsertPluginAnnotation(
     })
     .returning({ key: table.key });
   if (saved.length > 0 || !subject) return;
-  // Another object has the new key here, so the rekey left this object on
-  // its old key. The object's row there gets the new content.
   const updated = await db
     .with(threadDetailTouch(db, [args.conversationId]))
     .update(table)
@@ -269,10 +237,6 @@ export async function upsertPluginAnnotation(
     )
     .returning({ key: table.key });
   if (updated.length > 0) return;
-  // This object has no row here yet. The provider gives it the key now, so
-  // the row of the other object there is stale. This object takes it as a
-  // new Annotation, so the other object's time and action do not make this
-  // Conversation its first one.
   await db
     .with(threadDetailTouch(db, [args.conversationId]))
     .update(table)
@@ -296,10 +260,6 @@ export async function upsertPluginAnnotation(
     );
 }
 
-// A move at the provider, such as a repository rename, changes the key of
-// an object but not its subject. Give the Annotation that names the object
-// in this Conversation the new key, so that the upsert changes it and adds
-// no second Annotation. It keeps its key when the new key is taken.
 async function rekeyBySubject(
   db: JuniorDatabase,
   target: { conversationId: string; key: string; kind: string; plugin: string },
@@ -348,17 +308,11 @@ async function rekeyBySubject(
     );
 }
 
-/**
- * Mark each Conversation that annotates one object of a plugin as changed,
- * so its detail and its row read the live card again. Writes no Annotation.
- */
 export async function touchAnnotatedThreads(
   db: JuniorDatabase,
   plugin: string,
   subject: ObjectSubject,
 ): Promise<void> {
-  // Lock in id order, as other writes of several Conversation rows do, so
-  // concurrent touches of objects that share Conversations cannot deadlock.
   const annotated = db.$with("annotated_conversations").as(
     db
       .select({ conversationId: juniorThreads.conversationId })
@@ -392,13 +346,6 @@ export async function touchAnnotatedThreads(
     );
 }
 
-// Plugin writes that repair the stored names of objects across
-// Conversations: the provider id that an old row lacks, and the keys and
-// links of objects that the provider moved. The plugin reads the provider,
-// and core owns the rows (`policies/provider-boundaries.md`).
-
-// List the keys of a plugin's Annotations whose subject names a provider
-// id, or whose subject is only a link.
 async function listAnnotationObjects(
   db: JuniorDatabase,
   plugin: string,
@@ -422,11 +369,6 @@ async function listAnnotationObjects(
     .limit(limit);
 }
 
-/**
- * Give each Annotation of a plugin with this key and only a link subject
- * the object's subject and current link. Its update time stays, so the
- * Annotation keeps its place in the Conversation.
- */
 async function nameAnnotationObject(
   db: JuniorDatabase,
   plugin: string,
@@ -457,11 +399,6 @@ async function nameAnnotationObject(
   });
 }
 
-/**
- * Replace the key prefix and the link prefix of a plugin's moved objects.
- * A key moves only when its Conversation has no Annotation of the same
- * kind with the new key, so the primary key holds.
- */
 async function moveAnnotationObjects(
   db: JuniorDatabase,
   plugin: string,
@@ -492,7 +429,6 @@ async function moveAnnotationObjects(
       .update(table)
       .set({
         key: sql`case when ${keyMoves} then ${movedKey} else ${table.key} end`,
-        // The saved Annotation names its key too, and lists read it there.
         annotation: sql`case when ${keyMoves} then jsonb_set(${table.annotation}, '{key}', to_jsonb(${movedKey})) else ${table.annotation} end`,
         url: sql`case when ${urlMatches} then ${to.url}::text || substr(${table.url}, length(${from.url}::text) + 1) else ${table.url} end`,
       })
@@ -504,7 +440,6 @@ async function moveAnnotationObjects(
   });
 }
 
-/** Create the Annotations capability of one plugin. */
 export function createPluginThreadAnnotations(args: {
   db: () => JuniorDatabase;
   plugin: string;
@@ -569,10 +504,6 @@ export function createPluginAnnotations(args: {
   };
 }
 
-/**
- * Load stored annotations for one conversation, newest update first. A root
- * Conversation also reads the annotations of its child Conversations.
- */
 export async function listThreadAnnotations(
   db: JuniorDatabase,
   threadId: string,
@@ -581,13 +512,6 @@ export async function listThreadAnnotations(
   return byThread.get(threadId) ?? [];
 }
 
-/**
- * Load stored annotations for a bounded set of conversations, newest update
- * first. Child agents save annotations in their own Conversation, but people
- * see the top-level Conversation. So each Conversation also reads the
- * annotations of every Conversation below it. The newest annotation wins for
- * each object.
- */
 export async function listThreadAnnotationsById(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,

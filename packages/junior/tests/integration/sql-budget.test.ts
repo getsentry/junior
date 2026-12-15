@@ -8,7 +8,6 @@ const testApp = useAppContext();
 describe("SQL budget measurement", () => {
   it("counts statements that start together as one round", async () => {
     const executor = testApp().sql;
-    // More reads than the pool has connections still share one round.
     const { sql: budget } = await measureSql(() =>
       Promise.all(
         Array.from({ length: 5 }, () =>

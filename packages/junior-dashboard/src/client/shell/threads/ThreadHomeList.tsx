@@ -34,7 +34,6 @@ import { formatActivityDay, formatTime } from "../../time";
 import { fadeTextClass } from "../../textFade";
 import { threadTurnIsActive } from "../../threads/turnActivity";
 
-/** Render grouped conversation cards on the dashboard home page. */
 export function ThreadHomeList(props: {
   conversations: Thread[];
   emptyLabel?: string | undefined;
@@ -44,10 +43,7 @@ export function ThreadHomeList(props: {
   const { collapsedKeys, toggle: toggleSection } = useCollapsedThreadSections();
   const { showArchiveError, showArchived } = useThreadActionToasts();
 
-  // The list stays mounted through the first load, so a pointer that rests
-  // on it then still holds the order.
   return (
-    // The cards read the live status of their linked work in one request.
     <MessageObjectsProvider>
       <ThreadSectionList
         conversations={props.conversations}
@@ -84,7 +80,6 @@ export function ThreadHomeList(props: {
   );
 }
 
-/** Match the grouped card list while its first feed request is pending. */
 function ThreadHomeListLoading(props: { label?: string }) {
   return (
     <div
@@ -155,8 +150,6 @@ function ThreadCardSection(props: {
   return (
     <section aria-labelledby={`conversation-section-${props.section.key}`}>
       <ThreadSectionHeading
-        // The label stays at the top while its cards scroll under it, like a
-        // native grouped list. The fill covers the cards that pass below.
         className={cn(
           "sticky top-0 z-10 -mx-1 bg-dashboard-bg px-2 py-1.5",
           !props.collapsed && "mb-0.5",
@@ -188,7 +181,6 @@ type ThreadCardProps = {
   conversation: Thread;
   onArchiveError(conversation: Thread, wasArchiving: boolean): void;
   onArchived(conversation: Thread): void;
-  /** Lets the list show the result of a row action at once. */
   onRowAction(): void;
 };
 
@@ -247,8 +239,6 @@ function ThreadCard(props: ThreadCardProps) {
             state={statusIndicatorState(conversation)}
           />
           {running ? (
-            // Like the sidebar row: a running row shows that it runs, not
-            // when its last Event came, so the feed token can skip it.
             <span className="min-w-14" />
           ) : (
             <time
@@ -304,7 +294,6 @@ function ThreadCard(props: ThreadCardProps) {
           </p>
         ) : null}
         {tags ? (
-          // Only the tag links take clicks. The gaps open the card.
           <div className="pointer-events-none relative z-[1] mt-1 min-w-0 overflow-hidden [&_a]:pointer-events-auto">
             {tags}
           </div>

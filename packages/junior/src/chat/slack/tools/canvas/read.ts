@@ -26,7 +26,6 @@ const slackCanvasReadOutputSchema = juniorToolOutputSchema
   })
   .strict();
 
-/** Pick the requested lines. With no range, keep the whole canvas. */
 function canvasLines(content: string, offset?: number, limit?: number) {
   const lines = content.length === 0 ? [] : content.split("\n");
   const startLine = offset ?? 1;
@@ -71,15 +70,6 @@ export const slackCanvasReadToolDefinition = zodToolDefinition({
   outputSchema: slackCanvasReadOutputSchema,
 });
 
-/**
- * Create a tool that reads a Slack canvas the bot has access to. Accepts
- * either a canvas/file ID (`F...`) or a Slack canvas/docs URL and returns the
- * canvas body downloaded via the bot's file access.
- *
- * Each read downloads the whole canvas, so the default returns all of it.
- * The tool pipeline cuts a long canvas for the model and saves the full text
- * to a Sandbox file.
- */
 export function createSlackCanvasReadTool(app: Pick<AppContext, "config">) {
   return zodTool({
     ...slackCanvasReadToolDefinition,

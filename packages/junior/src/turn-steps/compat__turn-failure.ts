@@ -1,7 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. Main's events, failure notices and telemetry use
-// main's failure labels and wording, so this maps a core Turn's stored
-// failure to them.
 import {
   type ThreadTurnFailureCode,
   type ThreadTurnFailureReason,
@@ -16,7 +12,6 @@ import type { TurnRecord } from "@/core/turn/state";
 import type { TurnFailureCode } from "@/db/schema/turns";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
 
-/** Main's failure labels for a core Turn's stored failure. */
 export function compat__turnFailureLabels(failure: {
   failureCode?: TurnFailureCode | null;
   failureReason?: string | null;
@@ -24,17 +19,11 @@ export function compat__turnFailureLabels(failure: {
   failureCode: ThreadTurnFailureCode;
   failureReason?: ThreadTurnFailureReason;
 } {
-  // Main fails a Turn whose post failed with no reason
-  // (src/chat/providers/slack/turn.ts:897-912).
   if (failure.failureReason === REPLY_REFUSED_FAILURE_REASON) {
     return { failureCode: "delivery_failed" };
   }
   const reason = threadTurnFailureReasonSchema.safeParse(failure.failureReason);
-  // Main has no label for some core reasons, such as the time limit: main
-  // stores its slice limit as `agent_run_failed` with no reason.
   const failureReason = reason.success ? reason.data : undefined;
-  // Main ends a run whose action review cannot run as a failed model
-  // execution.
   const failureCode =
     failure.failureCode === "model_failed" ||
     failureReason === "action_review_unavailable"
@@ -43,12 +32,6 @@ export function compat__turnFailureLabels(failure: {
   return failureReason ? { failureCode, failureReason } : { failureCode };
 }
 
-/**
- * Main's agent update for a core Turn that failed. For a failed model
- * request, main passes the reply's error text, or else its text, as the
- * failure text, and the cut-off error for final text that hit the output
- * limit (src/chat/task-execution/thread-turn.ts:846).
- */
 export async function compat__failedTurnUpdate(
   engineCtx: Pick<EngineContext, "executor">,
   turn: Pick<TurnRecord, "turnId" | "failureCode" | "failureReason">,
