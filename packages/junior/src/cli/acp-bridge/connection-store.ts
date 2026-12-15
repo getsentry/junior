@@ -1,12 +1,10 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as z from "zod";
 
 const CONNECTION_TTL_MS = 24 * 60 * 60 * 1000;
-const LOCK_STALE_MS = 10_000;
-const LOCK_WAIT_MS = 5_000;
-const LOCK_RETRY_MS = 25;
 
 const storedConnectionSchema = z.object({
   connectionId: z.string().min(1),
@@ -15,21 +13,14 @@ const storedConnectionSchema = z.object({
   initializeResult: z.record(z.string(), z.unknown()),
 });
 
-const storeFileSchema = z.object({
-  version: z.literal(1),
-  connections: z.record(z.string(), z.array(storedConnectionSchema)),
-});
-
 export type StoredAcpConnection = z.output<typeof storedConnectionSchema>;
 
-export interface AcpConnectionStore {
-  load(url: string): Promise<StoredAcpConnection | undefined>;
-  save(url: string, connection: StoredAcpConnection): Promise<void>;
-  renew(url: string, connectionId: string): Promise<void>;
-  remove(url: string, connectionId: string): Promise<void>;
-}
-
-type StoreFile = z.output<typeof storeFileSchema>;
+export type AcpConnectionStore = {
+  load(): Promise<StoredAcpConnection | undefined>;
+  save(connection: StoredAcpConnection): Promise<void>;
+  renew(connectionId: string): Promise<void>;
+  remove(connectionId: string): Promise<void>;
+};
 
 export function defaultAcpConfigDir(env: NodeJS.ProcessEnv): string {
   const base =
@@ -37,125 +28,60 @@ export function defaultAcpConfigDir(env: NodeJS.ProcessEnv): string {
   return path.join(base, "junior");
 }
 
+export function acpUrlPaths(
+  configDir: string,
+  url: string,
+): { connection: string; socket: string } {
+  const digest = createHash("sha256").update(url).digest("hex").slice(0, 16);
+  return {
+    connection: path.join(configDir, `acp-${digest}.json`),
+    socket: path.join(configDir, `acp-${digest}.sock`),
+  };
+}
+
 export function connectionExpiry(nowMs = Date.now()): number {
   return nowMs + CONNECTION_TTL_MS;
 }
 
-function errorCode(error: unknown): string | undefined {
-  return error instanceof Error &&
-    "code" in error &&
-    typeof error.code === "string"
-    ? error.code
-    : undefined;
-}
-
-export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
-  const filePath = path.join(dir, "acp-connections.json");
-  const lockPath = `${filePath}.lock`;
-
-  async function acquireLock(): Promise<void> {
-    const deadline = Date.now() + LOCK_WAIT_MS;
-    /* oxlint-disable no-await-in-loop -- Retry the lock until it is free. */
-    while (true) {
-      try {
-        const handle = await fs.open(lockPath, "wx", 0o600);
-        await handle.close();
-        return;
-      } catch (error) {
-        if (errorCode(error) !== "EEXIST") throw error;
-      }
-      const stat = await fs.stat(lockPath).catch(() => undefined);
-      if (stat && Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-        await fs.rm(lockPath, { force: true });
-        continue;
-      }
-      if (Date.now() > deadline) {
-        throw new Error(`Timed out waiting for ${lockPath}`);
-      }
-      await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+export function createFileAcpConnectionStore(
+  filePath: string,
+): AcpConnectionStore {
+  async function load(): Promise<StoredAcpConnection | undefined> {
+    const text = await fs.readFile(filePath, "utf8").catch(() => "");
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      return undefined;
     }
-    /* oxlint-enable no-await-in-loop */
+    const parsed = storedConnectionSchema.safeParse(value);
+    return parsed.success && parsed.data.expiresAtMs > Date.now()
+      ? parsed.data
+      : undefined;
   }
 
-  const io = {
-    read: async (): Promise<StoreFile> => {
-      const text = await fs.readFile(filePath, "utf8").catch((error) => {
-        if (errorCode(error) === "ENOENT") return "";
-        throw error;
-      });
-      if (!text) return { version: 1, connections: {} };
-      const parsed = storeFileSchema.safeParse(JSON.parse(text));
-      return parsed.success ? parsed.data : { version: 1, connections: {} };
-    },
-    write: async (next: StoreFile) => {
-      const temporaryPath = `${filePath}.${process.pid}.tmp`;
-      await fs.writeFile(temporaryPath, JSON.stringify(next, null, 2), {
-        mode: 0o600,
-      });
-      await fs.chmod(temporaryPath, 0o600);
-      await fs.rename(temporaryPath, filePath);
-    },
-    withLock: async <T>(run: () => Promise<T>): Promise<T> => {
-      await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-      await acquireLock();
-      try {
-        return await run();
-      } finally {
-        await fs.rm(lockPath, { force: true });
-      }
-    },
-  };
-
-  async function update<T>(
-    url: string,
-    change: (entries: StoredAcpConnection[]) => {
-      entries: StoredAcpConnection[];
-      value: T;
-    },
-  ): Promise<T> {
-    return await io.withLock(async () => {
-      const file = await io.read();
-      const now = Date.now();
-      const live = (file.connections[url] ?? []).filter(
-        (entry) => entry.expiresAtMs > now,
-      );
-      const { entries, value } = change(live);
-      if (entries.length > 0) {
-        file.connections[url] = entries;
-      } else {
-        delete file.connections[url];
-      }
-      await io.write(file);
-      return value;
+  async function save(connection: StoredAcpConnection): Promise<void> {
+    await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    const temporaryPath = `${filePath}.${process.pid}.tmp`;
+    await fs.writeFile(temporaryPath, JSON.stringify(connection), {
+      mode: 0o600,
     });
+    await fs.rename(temporaryPath, filePath);
   }
 
   return {
-    load: async (url) =>
-      await update(url, (entries) => ({ entries, value: entries.at(-1) })),
-    save: async (url, connection) =>
-      await update(url, (entries) => ({
-        entries: [
-          ...entries.filter(
-            (entry) => entry.connectionId !== connection.connectionId,
-          ),
-          connection,
-        ],
-        value: undefined,
-      })),
-    renew: async (url, connectionId) =>
-      await update(url, (entries) => ({
-        entries: entries.map((entry) =>
-          entry.connectionId === connectionId
-            ? { ...entry, expiresAtMs: connectionExpiry() }
-            : entry,
-        ),
-        value: undefined,
-      })),
-    remove: async (url, connectionId) =>
-      await update(url, (entries) => ({
-        entries: entries.filter((entry) => entry.connectionId !== connectionId),
-        value: undefined,
-      })),
+    load,
+    save,
+    renew: async (connectionId) => {
+      const stored = await load();
+      if (stored?.connectionId !== connectionId) return;
+      await save({ ...stored, expiresAtMs: connectionExpiry() });
+    },
+    remove: async (connectionId) => {
+      const stored = await load();
+      if (stored?.connectionId === connectionId) {
+        await fs.rm(filePath, { force: true });
+      }
+    },
   };
 }

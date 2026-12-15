@@ -3,11 +3,11 @@ import path from "node:path";
 import type net from "node:net";
 import { createAcpBridge } from "./acp-bridge/bridge";
 import {
+  acpUrlPaths,
   createFileAcpConnectionStore,
   defaultAcpConfigDir,
 } from "./acp-bridge/connection-store";
 import {
-  acpDaemonSocketPath,
   connectToAcpDaemon,
   runAcpDaemon,
   spawnAcpDaemon,
@@ -75,24 +75,24 @@ export async function runAcp(
   }
   const configDir = defaultAcpConfigDir(env);
   const log = createLog(configDir);
-  const socketPath = acpDaemonSocketPath(configDir, url);
+  const paths = acpUrlPaths(configDir, url);
   if (env["JUNIOR_ACP_DAEMON"] === "1") {
     await runAcpDaemon({
       bridge: createAcpBridge({
         log,
         signIn: createDesktopSignIn(log),
-        store: createFileAcpConnectionStore(configDir),
+        store: createFileAcpConnectionStore(paths.connection),
         url,
       }),
       idleMs: DAEMON_IDLE_MS,
       log,
-      socketPath,
+      socketPath: paths.socket,
     });
     return 0;
   }
   const socket = await connectToAcpDaemon({
     log,
-    socketPath,
+    socketPath: paths.socket,
     startDaemon: () => spawnAcpDaemon(env),
   });
   await pipeStdio(socket);

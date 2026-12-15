@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAcpThreads } from "@/api/acp/threads";
 import {
+  completeAcpRequest,
+  createAcpConnection,
+  openAcpSse,
+} from "@/api/acp/transport";
+import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
@@ -28,6 +33,20 @@ const NO_DESTINATION: Delivery = {
 
 const testApp = useAppContext();
 
+async function readSseUntil(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  text: string,
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let read = "";
+  while (!read.includes(text)) {
+    const chunk = await reader.read();
+    if (chunk.done) throw new Error(`ACP stream ended before ${text}`);
+    read += decoder.decode(chunk.value, { stream: true });
+  }
+  return read;
+}
+
 describe("ACP prompts on the core Turn engine", () => {
   let queueServer: LocalVercelQueueServer;
 
@@ -39,7 +58,7 @@ describe("ACP prompts on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  it("finds a prompt's Turn by its input once placement gives it one", async () => {
+  it("finds a prompt's Turn by its input once placement gives it one and resumes its stream", async () => {
     const configured = patchConfig(testApp(), {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
@@ -79,6 +98,47 @@ describe("ACP prompts on the core Turn engine", () => {
       cursor: prompt.afterCursor,
       messages: [],
     });
+    const { connectionId } = await createAcpConnection(state, "0".repeat(64));
+    await completeAcpRequest({
+      connectionId,
+      receipt: {
+        outputs: [
+          {
+            afterSeq: prompt.afterCursor,
+            kind: "prompt",
+            messageId: prompt.messageId,
+            requestId: "prompt",
+            turnId: prompt.turnId,
+          },
+        ],
+        sessionId: threadId,
+      },
+      requestKey: "core-prompt",
+      state,
+    });
+    let turnReads = 0;
+    const openSessionStream = async () => {
+      const response = await openAcpSse({
+        conversations: {
+          ...threads,
+          readTurn: async (args) => {
+            turnReads += 1;
+            return await threads.readTurn(args);
+          },
+        },
+        requestSignal: new AbortController().signal,
+        route: { connectionId, sessionId: threadId },
+        state,
+      });
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("ACP GET returned no stream body");
+      return reader;
+    };
+    const ended = await openSessionStream();
+    await vi.waitFor(() => {
+      expect(turnReads).toBeGreaterThan(0);
+    });
+    await ended.cancel();
 
     const engineCtx = createEngineContext(configured);
     const model = fakeModelClient([
@@ -122,6 +182,11 @@ describe("ACP prompts on the core Turn engine", () => {
       messages: [{ role: "assistant", text: "The deploy is green." }],
       terminal: { outcome: "completed", status: "completed" },
     });
+    const resumed = await openSessionStream();
+    const streamed = await readSseUntil(resumed, '"stopReason"');
+    await resumed.cancel();
+    expect(streamed).toContain("The deploy is green.");
+    expect(streamed).toContain('"id":"prompt"');
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {

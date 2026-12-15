@@ -10,14 +10,11 @@ import type { Hono } from "hono";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createAcpBridge, type AcpBridge } from "@/cli/acp-bridge/bridge";
 import {
+  acpUrlPaths,
   createFileAcpConnectionStore,
   type AcpConnectionStore,
 } from "@/cli/acp-bridge/connection-store";
-import {
-  acpDaemonSocketPath,
-  nodeReadableStream,
-  runAcpDaemon,
-} from "@/cli/acp-bridge/daemon";
+import { nodeReadableStream, runAcpDaemon } from "@/cli/acp-bridge/daemon";
 import { createThreadFixture } from "../fixtures/thread";
 import {
   ACP_TEST_URL,
@@ -211,7 +208,9 @@ async function tempDir(): Promise<string> {
 }
 
 async function tempConnectionStore(): Promise<AcpConnectionStore> {
-  return createFileAcpConnectionStore(await tempDir());
+  return createFileAcpConnectionStore(
+    path.join(await tempDir(), "connection.json"),
+  );
 }
 
 async function connectSocket(socketPath: string): Promise<net.Socket> {
@@ -267,13 +266,14 @@ describe("ACP stdio bridge", () => {
   it("frames newline-delimited JSON-RPC over the daemon socket and stops when idle", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const dir = await tempDir();
-    const socketPath = acpDaemonSocketPath(dir, ACP_TEST_URL);
+    const paths = acpUrlPaths(dir, ACP_TEST_URL);
+    const socketPath = paths.socket;
     const { bridge, signIns } = startBridge({
       appContext,
       email: fixture.actor.email,
       fetch: cuttableFetch(app).fetch,
       state: appContext.state,
-      store: createFileAcpConnectionStore(dir),
+      store: createFileAcpConnectionStore(paths.connection),
     });
     const daemon = runAcpDaemon({
       bridge,
@@ -285,7 +285,7 @@ describe("ACP stdio bridge", () => {
     const reader = nodeReadableStream(socket).getReader();
     const decoder = new TextDecoder();
     let buffered = "";
-    const nextLine = async (): Promise<Record<string, unknown>> => {
+    const nextLine = async (): Promise<unknown> => {
       while (!buffered.includes("\n")) {
         const chunk = await reader.read();
         if (chunk.done) throw new Error("Daemon output ended");
@@ -294,7 +294,8 @@ describe("ACP stdio bridge", () => {
       const newline = buffered.indexOf("\n");
       const line = buffered.slice(0, newline);
       buffered = buffered.slice(newline + 1);
-      return JSON.parse(line) as Record<string, unknown>;
+      const message: unknown = JSON.parse(line);
+      return message;
     };
     const initialize = JSON.stringify({
       jsonrpc: "2.0",
@@ -366,41 +367,64 @@ describe("ACP stdio bridge", () => {
     expect(signIns).toHaveLength(0);
   });
 
-  it("shares one signed-in connection between clients and reuses it after a restart", async () => {
+  it("shares one signed-in connection between clients and keeps it through an outage and a restart", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const store = await tempConnectionStore();
-    const start = () =>
+    const start = (fetch: typeof globalThis.fetch) =>
       startBridge({
         appContext,
         email: fixture.actor.email,
-        fetch: cuttableFetch(app).fetch,
+        fetch,
         state: appContext.state,
         store,
       });
+    const elicitations: acp.CreateElicitationRequest[] = [];
 
-    const first = start();
-    const sessions = await Promise.all([
-      withBridgeClient(first.bridge, async (context) => {
+    const first = start(cuttableFetch(app).fetch);
+    const sessions = await withBridgeClient(
+      first.bridge,
+      async (context) => {
         await context.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { elicitation: { url: {} } },
         });
-        return await newSession(context);
-      }),
-      withBridgeClient(first.bridge, async (context) => {
-        await initializeWithoutElicitation(context);
-        return await newSession(context);
-      }),
-    ]);
+        const own = await newSession(context);
+        const other = await withBridgeClient(first.bridge, async (second) => {
+          await initializeWithoutElicitation(second);
+          return await newSession(second);
+        });
+        return [own, other];
+      },
+      {
+        onElicitation: async (params) => {
+          elicitations.push(params);
+          return await authorizeFromElicitation(appContext, {
+            email: fixture.actor.email,
+            params,
+            state: appContext.state,
+          });
+        },
+      },
+    );
     first.bridge.close();
-    const second = start();
+    let offline = true;
+    const transport = cuttableFetch(app);
+    const second = start(async (input, init) => {
+      if (offline && init?.method === "GET") throw new TypeError("offline");
+      return await transport.fetch(input, init);
+    });
     const restarted = await withBridgeClient(second.bridge, async (context) => {
       await initializeWithoutElicitation(context);
-      return await loadSession(context, sessions[0]);
+      await expect(newSession(context)).rejects.toThrow(
+        "remote ACP connection closed",
+      );
+      offline = false;
+      return await loadSession(context, sessions[0] ?? "");
     });
 
     expect(new Set(sessions).size).toBe(2);
-    expect(first.signIns).toHaveLength(1);
+    expect(elicitations).toHaveLength(1);
+    expect(first.signIns).toHaveLength(0);
     expect(restarted).toEqual({});
     expect(second.signIns).toHaveLength(0);
   });
@@ -456,9 +480,9 @@ describe("ACP stdio bridge", () => {
       state: appContext.state,
       store: {
         ...store,
-        save: async (url, connection) => {
+        save: async (connection) => {
           connectionId = connection.connectionId;
-          await store.save(url, connection);
+          await store.save(connection);
         },
       },
     });

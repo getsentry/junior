@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
@@ -10,11 +9,6 @@ import type { AcpBridge } from "./bridge";
 
 const DAEMON_START_WAIT_MS = 15_000;
 const DAEMON_START_RETRY_MS = 100;
-
-export function acpDaemonSocketPath(configDir: string, url: string): string {
-  const digest = createHash("sha256").update(url).digest("hex").slice(0, 16);
-  return path.join(configDir, `acp-${digest}.sock`);
-}
 
 export function nodeReadableStream(
   source: Readable,

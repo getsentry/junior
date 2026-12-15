@@ -331,23 +331,26 @@ Some ACP clients, such as T3 Code, can only start a local command. Use
 `junior acp --url https://<host>/api/acp` as that command, or set
 `JUNIOR_ACP_URL`. The command sends ACP messages from stdin to the remote
 endpoint and writes the replies to stdout. In T3 Code, open Settings, then
-Providers, then ACP Registry. Set the ACP source to "Local command" and set the
-executable path to the command. In a checkout of this repository, use the
-absolute path of `packages/junior/scripts/junior-acp`.
+Providers, then ACP Registry. Set the ACP source to "Local command". Set the
+executable path to the command and the arguments to `--url <url>`. In a checkout
+of this repository, use the absolute path of
+`packages/junior/scripts/junior-acp`.
 
 The first command starts a background process for that URL. The background
 process keeps one signed-in connection and serves each command through a socket
 in `~/.config/junior`. Thus restarts and clients that start more than one
 command use the same connection. The background process stops after 12 hours
-with no commands.
+with no commands. After you update Junior, stop it, and the next command starts
+the new version.
 
-When the client supports URL elicitation, the client shows the sign-in request.
-When it does not, the command opens the sign-in page in your browser and shows
-the verification code in a desktop notification. It also writes the code to
-`~/.config/junior/acp-bridge.log`. The command keeps the signed-in connection in
-`~/.config/junior/acp-connections.json`, which only your user can read. The
-connection is valid for 24 hours. When a live stream ends, the command opens it
-again, and a prompt in progress continues on the new stream.
+When a request needs sign-in and the client supports URL elicitation, the client
+shows the sign-in request. When it does not, the command opens the sign-in page
+in your browser and shows the verification code in a desktop notification. It
+also writes the code to `~/.config/junior/acp-bridge.log`. The command keeps the
+signed-in connection in `~/.config/junior`, in a file that only your user can
+read. The connection is valid for 24 hours. When a live stream ends during a
+request, the command opens it again, and a prompt in progress continues on the
+new stream.
 
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.

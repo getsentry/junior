@@ -13,7 +13,6 @@ const SESSION_HEADER = "Acp-Session-Id";
 const DEFAULT_AUTH_METHOD_ID = "junior";
 const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
 const REMOTE_LOST = "AcpRemoteLost";
-const STORED_STREAM_WAIT_MS = 5_000;
 
 export type AcpBridgeOptions = {
   fetch?: typeof globalThis.fetch;
@@ -28,9 +27,10 @@ type Remote = {
   abort: AbortController;
   connectionId: string;
   cookie: string;
+  expired: boolean;
   initializeResult: Record<string, unknown>;
   lost: boolean;
-  sessionStreams: Map<string, Promise<void>>;
+  streams: Map<string, Promise<void>>;
 };
 
 export type AcpBridge = {
@@ -44,9 +44,10 @@ type Client = {
   send: (message: acp.AnyMessage) => void;
 };
 
+type Origin = { client: Client; id: acp.JsonRpcId };
+
 type Pending = {
-  client?: Client;
-  clientId?: acp.JsonRpcId;
+  origin?: Origin;
   remote: Remote;
   resolve: (response: acp.AnyResponse) => void;
   sessionId?: string;
@@ -245,15 +246,18 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     }
   }
 
-  function loseRemote(target: Remote, reason: string): void {
+  function loseRemote(target: Remote, reason: string, expired = false): void {
     if (target.lost) return;
     target.lost = true;
+    target.expired = expired;
     target.abort.abort();
     if (remote === target) remote = undefined;
     options.log(`ACP connection lost: ${reason}`);
-    void options.store
-      .remove(options.url, target.connectionId)
-      .catch(() => undefined);
+    if (expired) {
+      void options.store.remove(target.connectionId).catch((error: unknown) => {
+        options.log(`Could not remove the stored connection: ${String(error)}`);
+      });
+    }
     resolvePending(
       (entry) => entry.remote === target,
       `The remote ACP connection closed: ${reason}`,
@@ -277,7 +281,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       });
       if (response.status === 401 || response.status === 404) {
         await response.body?.cancel();
-        loseRemote(target, `HTTP ${response.status}`);
+        loseRemote(target, `HTTP ${response.status}`, true);
         throw remoteLostError(`HTTP ${response.status}`);
       }
       if (!response.ok) {
@@ -308,19 +312,18 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
 
   function handleElicitation(target: Remote, message: acp.AnyRequest): void {
     const parsed = forwardedElicitationSchema.safeParse(message.params);
-    const entry = parsed.success
-      ? pending.get(idKey(parsed.data.requestId))
+    const origin = parsed.success
+      ? pending.get(idKey(parsed.data.requestId))?.origin
       : undefined;
     if (
       parsed.success &&
-      entry?.client?.handlesUrlElicitation &&
-      clients.has(entry.client) &&
-      entry.clientId !== undefined
+      origin?.client.handlesUrlElicitation &&
+      clients.has(origin.client)
     ) {
-      elicitationOwners.set(parsed.data.elicitationId, entry.client);
-      entry.client.send({
+      elicitationOwners.set(parsed.data.elicitationId, origin.client);
+      origin.client.send({
         ...message,
-        params: { ...parsed.data, requestId: entry.clientId },
+        params: { ...parsed.data, requestId: origin.id },
       });
       return;
     }
@@ -337,7 +340,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
 
   function ownerOf(message: acp.AnyRequest | acp.AnyNotification) {
     const sessionId = sessionIdOf(message.params);
-    return sessionId ? sessionOwners.get(sessionId) : [...clients].at(-1);
+    return sessionId ? sessionOwners.get(sessionId) : undefined;
   }
 
   function handleServerMessage(target: Remote, message: acp.AnyMessage): void {
@@ -382,11 +385,13 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     entry.resolve(message);
   }
 
-  function openStream(
-    target: Remote,
-    sessionId?: string,
-    firstOpenWaitMs = retry.maxWaitMs,
-  ): Promise<void> {
+  function hasPending(target: Remote, sessionId: string | undefined) {
+    return [...pending.values()].some(
+      (entry) => entry.remote === target && entry.sessionId === sessionId,
+    );
+  }
+
+  function openStream(target: Remote, sessionId?: string): Promise<void> {
     return new Promise<void>((resolveOpen, rejectOpen) => {
       let opened = false;
       void (async () => {
@@ -402,18 +407,17 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
             signal: target.abort.signal,
           }).catch(() => undefined);
           if (target.lost || closed) {
-            await response?.body?.cancel();
+            await response?.body?.cancel().catch(() => undefined);
             break;
           }
           if (response?.status === 401 || response?.status === 404) {
-            await response.body?.cancel();
-            loseRemote(target, `HTTP ${response.status}`);
+            await response.body?.cancel().catch(() => undefined);
+            loseRemote(target, `HTTP ${response.status}`, true);
             break;
           }
           if (!response?.ok || !response.body) {
-            await response?.body?.cancel();
-            const waitMs = opened ? retry.maxWaitMs : firstOpenWaitMs;
-            if (Date.now() - windowStartedAt > waitMs) {
+            await response?.body?.cancel().catch(() => undefined);
+            if (Date.now() - windowStartedAt > retry.maxWaitMs) {
               loseRemote(
                 target,
                 `stream unavailable (HTTP ${response?.status ?? "error"})`,
@@ -440,18 +444,12 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
             }
           } catch {}
           if (target.lost || closed) break;
-          attempt = 0;
-          windowStartedAt = Date.now();
-          if (
-            sessionId &&
-            ![...pending.values()].some(
-              (entry) =>
-                entry.remote === target && entry.sessionId === sessionId,
-            )
-          ) {
-            target.sessionStreams.delete(sessionId);
+          if (!hasPending(target, sessionId)) {
+            target.streams.delete(sessionId ?? "");
             break;
           }
+          attempt = 0;
+          windowStartedAt = Date.now();
           options.log("ACP stream ended; reconnecting");
         }
         /* oxlint-enable no-await-in-loop */
@@ -460,18 +458,14 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     });
   }
 
-  async function ensureSessionStream(
-    target: Remote,
-    sessionId: string,
-  ): Promise<void> {
-    let ready = target.sessionStreams.get(sessionId);
+  async function ensureStream(target: Remote, sessionId?: string) {
+    const key = sessionId ?? "";
+    let ready = target.streams.get(key);
     if (!ready) {
       ready = openStream(target, sessionId);
-      target.sessionStreams.set(sessionId, ready);
+      target.streams.set(key, ready);
       ready.catch(() => {
-        if (target.sessionStreams.get(sessionId) === ready) {
-          target.sessionStreams.delete(sessionId);
-        }
+        if (target.streams.get(key) === ready) target.streams.delete(key);
       });
     }
     await ready;
@@ -482,9 +476,10 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       abort: new AbortController(),
       connectionId: stored.connectionId,
       cookie: stored.cookie,
+      expired: false,
       initializeResult: stored.initializeResult,
       lost: false,
-      sessionStreams: new Map(),
+      streams: new Map(),
     };
   }
 
@@ -527,23 +522,21 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       initializeResult: body.result,
     };
     const target = createRemote(stored);
-    await openStream(target);
-    await options.store.save(options.url, stored);
+    await ensureStream(target);
+    await options.store.save(stored);
     return target;
   }
 
   async function initializeRemote(): Promise<Remote> {
-    const stored = await options.store.load(options.url);
+    const stored = await options.store.load();
     if (stored) {
       const target = createRemote(stored);
       try {
-        await openStream(
-          target,
-          undefined,
-          Math.min(STORED_STREAM_WAIT_MS, retry.maxWaitMs),
-        );
+        await ensureStream(target);
         return target;
-      } catch {}
+      } catch (error) {
+        if (!target.expired) throw error;
+      }
     }
     return await initializeFreshRemote();
   }
@@ -563,7 +556,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
 
   async function call(
     message: Omit<acp.AnyRequest, "id">,
-    origin?: { client: Client; id: acp.JsonRpcId },
+    origin?: Origin,
   ): Promise<acp.AnyResponse> {
     const target = await connect();
     nextId += 1;
@@ -571,32 +564,41 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     const sessionId = sessionIdOf(message.params);
     const response = new Promise<acp.AnyResponse>((resolve) => {
       const entry: Pending = { remote: target, resolve };
-      if (origin) {
-        entry.client = origin.client;
-        entry.clientId = origin.id;
-      }
+      if (origin) entry.origin = origin;
       if (sessionId) entry.sessionId = sessionId;
       pending.set(idKey(id), entry);
     });
     try {
-      if (sessionId) await ensureSessionStream(target, sessionId);
+      await ensureStream(target, sessionId);
       await post(target, { ...message, id }, sessionId);
     } catch (error) {
       pending.delete(idKey(id));
       throw error;
     }
-    return await response;
+    const result = await response;
+    if (
+      message.method === acp.methods.agent.authenticate &&
+      "result" in result
+    ) {
+      await options.store.renew(target.connectionId).catch((error: unknown) => {
+        options.log(`Could not renew the stored connection: ${String(error)}`);
+      });
+    }
+    return result;
   }
 
-  async function authenticate(): Promise<acp.AnyResponse> {
+  async function authenticate(origin: Origin): Promise<acp.AnyResponse> {
     authenticating ??= connect()
       .then(
         async (target) =>
-          await call({
-            jsonrpc: "2.0",
-            method: acp.methods.agent.authenticate,
-            params: { methodId: authMethodId(target.initializeResult) },
-          }),
+          await call(
+            {
+              jsonrpc: "2.0",
+              method: acp.methods.agent.authenticate,
+              params: { methodId: authMethodId(target.initializeResult) },
+            },
+            origin,
+          ),
       )
       .finally(() => {
         authenticating = undefined;
@@ -608,7 +610,8 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     client: Client,
     message: acp.AnyRequest,
   ): Promise<acp.AnyResponse> {
-    const send = async () => await call(message, { client, id: message.id });
+    const origin = { client, id: message.id };
+    const send = async () => await call(message, origin);
     const response = await send().catch(async (error: unknown) => {
       if (!isRemoteLost(error)) throw error;
       return await send();
@@ -619,7 +622,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     ) {
       return response;
     }
-    const signedIn = await authenticate();
+    const signedIn = await authenticate(origin);
     return "error" in signedIn ? signedIn : await send();
   }
 
@@ -636,16 +639,8 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       response = errorResponse(message.id, toRequestError(error));
     }
     const created = sessionResultSchema.safeParse(response);
-    if (created.success)
+    if (created.success) {
       sessionOwners.set(created.data.result.sessionId, client);
-    if (
-      message.method === acp.methods.agent.authenticate &&
-      "result" in response &&
-      remote
-    ) {
-      await options.store
-        .renew(options.url, remote.connectionId)
-        .catch(() => undefined);
     }
     client.send({ ...response, id: message.id });
   }
@@ -660,7 +655,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     try {
       const cached =
         remote?.initializeResult ??
-        (await options.store.load(options.url))?.initializeResult;
+        (await options.store.load())?.initializeResult;
       const result = cached ?? (await connect()).initializeResult;
       client.send({ jsonrpc: "2.0", id: message.id, result });
       if (cached) {
