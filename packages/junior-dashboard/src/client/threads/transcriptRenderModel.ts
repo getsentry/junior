@@ -18,6 +18,7 @@ import type {
   TranscriptViewTextPart,
   TranscriptViewToolCallPart,
 } from "../types";
+import { isThreadCard } from "./liveThreadCard";
 import { memoryRecallContent } from "./turnContext";
 
 export function isChildResultMessage(
@@ -45,6 +46,18 @@ export function childCardIds(
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.type === "subagent") ids.add(part.childThreadId);
+    }
+  }
+  return ids;
+}
+
+function threadCardIds(
+  messages: readonly Pick<TranscriptViewMessage, "cards">[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const card of message.cards ?? []) {
+      if (card.kind === "object" && isThreadCard(card)) ids.add(card.key);
     }
   }
   return ids;
@@ -84,6 +97,7 @@ export type RenderedSubagentEntry = {
   key: string;
   kind: "subagent";
   part: TranscriptViewSubagentPart;
+  replyCard: boolean;
   timestamp?: number | undefined;
 };
 
@@ -136,6 +150,7 @@ export function groupTranscriptMessages(
 ): RenderedTranscriptEntry[] {
   const entries: RenderedTranscriptEntry[] = [];
   const cardChildIds = childCardIds(messages);
+  const replyCardIds = threadCardIds(messages);
 
   for (const message of messages) {
     if (
@@ -193,6 +208,7 @@ export function groupTranscriptMessages(
           kind: "subagent",
           ...source,
           part,
+          replyCard: replyCardIds.has(part.childThreadId),
           timestamp: message.timestamp,
         });
       } else if (part.type === "structured_event") {
