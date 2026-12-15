@@ -16,7 +16,7 @@ import {
 import type { ToolDefinition } from "@/core/tool";
 import { juniorThreads } from "@/db/schema";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
-import { withAuthGate } from "@/turn-steps/auth-gate";
+import { createAuthGate } from "@/turn-steps/auth-gate";
 import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
 import { mswServer } from "../msw/server";
 import { EVAL_OAUTH_CODE } from "../msw/handlers/eval-oauth";
@@ -151,7 +151,11 @@ export async function createSignInHarness(
     tools: async (turn) => {
       const deps = { executor: app.sql, app };
       const requester = await findTurnRequester(deps, turn);
-      const gated = withAuthGate(deps, turn, requester, tool(requester));
+      const gated = createAuthGate(
+        deps,
+        turn,
+        requester,
+      )(tool(requester), "sandbox");
       return {
         definitions: [
           {

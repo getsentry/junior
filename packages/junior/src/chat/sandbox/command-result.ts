@@ -23,6 +23,8 @@ export interface SandboxCommandOutcome {
 /**
  * The model already has the command in its own tool call, and a null or false
  * field says only that nothing happened, so the model text leaves both out.
+ * An `auth_required` signal may come from another command that ran at the
+ * same time, so the sign-in gate tells the model about it instead.
  */
 function modelFields(details: Record<string, unknown>) {
   return Object.fromEntries(
@@ -30,6 +32,7 @@ function modelFields(details: Record<string, unknown>) {
       ([key, value]) =>
         key !== "command" &&
         key !== "target" &&
+        key !== "auth_required" &&
         value !== null &&
         value !== false,
     ),

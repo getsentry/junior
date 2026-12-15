@@ -2,7 +2,7 @@
 // the host decides from the Turn requester what the Turn does. A person in a
 // Thread that waits for sign-in gets main's private link, and the Turn
 // waits on `auth:<kind>:<provider>` with no end, as main's does. Any other
-// requester, such as a dispatch or a child agent, gets main's failed result.
+// requester, such as a dispatch or a child agent, gets main's failure text.
 import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
@@ -107,18 +107,48 @@ export async function signInWaitResult(
     details: ToolResult["details"];
   },
 ): Promise<ToolResult> {
-  const { providerLabel: label } = args;
   await postAuthPauseNotice(deps, turn, args);
+  return callWaitResult(args);
+}
+
+function callWaitResult(args: {
+  providerLabel: string;
+  reused: boolean;
+  reason: string;
+  details: ToolResult["details"];
+}): ToolResult {
   return {
     content: [
       {
         type: "text",
-        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
+        text: `${args.providerLabel} needs the person to sign in. ${linkText(args.reused)}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
       },
     ],
     details: args.details,
     waits: { reason: args.reason },
   };
+}
+
+// A sandbox call keeps its own output: egress records one signal for every
+// command of the session, so this command may not be the one that failed.
+function sandboxWaitResult(
+  result: ToolResult,
+  args: { providerLabel: string; reused: boolean; reason: string },
+): ToolResult {
+  const label = args.providerLabel;
+  return {
+    ...withNote(
+      result,
+      `${label} needs the person to sign in: a request from the Sandbox had no ${label} access while this command ran, so the commands that used ${label} failed. ${linkText(args.reused)}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.`,
+    ),
+    waits: { reason: args.reason },
+  };
+}
+
+function linkText(reused: boolean): string {
+  return reused
+    ? "The private sign-in link that they already have still works"
+    : "The runtime sent them a private sign-in link";
 }
 
 /** The kind and provider of a sign-in wait reason, else undefined. */
@@ -137,70 +167,113 @@ export function parseAuthWaitReason(
 }
 
 /**
- * Wraps `tool`: when its result has an `auth_required` signal, the gate
- * gives the result instead.
+ * The sign-in gate of one step's tools. A call with an `auth_required`
+ * signal waits for the person's sign-in, or fails when the Turn cannot wait.
+ * A sandbox call keeps its output and gets the gate's text after it; any
+ * other call gets the gate's text instead.
  */
-export function withAuthGate(
+export function createAuthGate(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
   turnRequester: TurnRequester,
-  tool: ToolDefinition,
-): ToolDefinition {
+): (tool: ToolDefinition, kind: "sandbox" | "call") => ToolDefinition {
   const { requester } = turnRequester;
+  const links = new Map<string, Promise<{ reused: boolean } | string>>();
+  return (tool, kind) => {
+    const failed = (result: ToolResult, text: string): ToolResult =>
+      kind === "sandbox"
+        ? withNote(result, text)
+        : {
+            content: [{ type: "text", text }],
+            details: result.details,
+            isError: true,
+          };
+    return {
+      ...tool,
+      async execute(args, context) {
+        const result = await tool.execute(args, context);
+        const signal = pluginAuthRequiredSignal(result.details);
+        if (!signal) {
+          return result;
+        }
+        const target = pluginAuthTarget(deps.app, signal);
+        if (target instanceof PluginCredentialFailureError) {
+          return failed(result, target.message);
+        }
+        const waiter = await signInWaiter(turnRequester, () =>
+          waitsForSignIn(deps, turn.conversationId),
+        );
+        // Main turns interactive auth off for a Turn that cannot wait and for
+        // a bot author, so the sign-in fails with main's text. With no
+        // credential user, main names the signal's provider before its OAuth
+        // app check.
+        if (
+          !waiter &&
+          !credentialUserSubjectId(turnRequester.credentialContext)
+        ) {
+          return failed(
+            result,
+            new AuthorizationFlowDisabledError("plugin", signal.provider)
+              .message,
+          );
+        }
+        const unconfigured = unconfiguredOAuthFailure(
+          deps.app,
+          signal,
+          target.provider,
+        );
+        if (unconfigured) {
+          return failed(result, unconfigured.message);
+        }
+        if (!waiter || requester.payload.authorIsBot) {
+          return failed(
+            result,
+            new AuthorizationFlowDisabledError("plugin", target.provider)
+              .message,
+          );
+        }
+        const providerLabel = formatProviderLabel(deps.app, target.provider);
+        const reason = signInWaitReason(
+          "plugin",
+          target.provider,
+          waiter.userId,
+        );
+        // Calls of one step that need the same sign-in run at the same time,
+        // so the first one sends the link and the others share its outcome.
+        let link = links.get(reason);
+        if (!link) {
+          link = sendLink(deps, turn, { ...waiter, ...target }).then(
+            async (sent) => {
+              if (typeof sent !== "string") {
+                await postAuthPauseNotice(deps, turn, {
+                  actor: waiter.actor,
+                  providerLabel,
+                  request: requestText([requester]),
+                });
+              }
+              return sent;
+            },
+          );
+          links.set(reason, link);
+        }
+        const sent = await link;
+        if (typeof sent === "string") {
+          return failed(result, sent);
+        }
+        const wait = { providerLabel, reused: sent.reused, reason };
+        return kind === "sandbox"
+          ? sandboxWaitResult(result, wait)
+          : callWaitResult({ ...wait, details: result.details });
+      },
+    };
+  };
+}
+
+// The call's own result, with the gate's text after it.
+function withNote(result: ToolResult, text: string): ToolResult {
   return {
-    ...tool,
-    async execute(args, context) {
-      const result = await tool.execute(args, context);
-      const signal = pluginAuthRequiredSignal(result.details);
-      if (!signal) {
-        return result;
-      }
-      const target = pluginAuthTarget(deps.app, signal);
-      if (target instanceof PluginCredentialFailureError) {
-        return failed(result, target.message);
-      }
-      const waiter = await signInWaiter(turnRequester, () =>
-        waitsForSignIn(deps, turn.conversationId),
-      );
-      // Main turns interactive auth off for a Turn that cannot wait and for a
-      // bot author, so the sign-in fails with main's text. With no credential
-      // user, main names the signal's provider before its OAuth app check.
-      if (
-        !waiter &&
-        !credentialUserSubjectId(turnRequester.credentialContext)
-      ) {
-        return failed(
-          result,
-          new AuthorizationFlowDisabledError("plugin", signal.provider).message,
-        );
-      }
-      const unconfigured = unconfiguredOAuthFailure(
-        deps.app,
-        signal,
-        target.provider,
-      );
-      if (unconfigured) {
-        return failed(result, unconfigured.message);
-      }
-      if (!waiter || requester.payload.authorIsBot) {
-        return failed(
-          result,
-          new AuthorizationFlowDisabledError("plugin", target.provider).message,
-        );
-      }
-      const link = await sendLink(deps, turn, { ...waiter, ...target });
-      if (typeof link === "string") {
-        return failed(result, link);
-      }
-      return await signInWaitResult(deps, turn, {
-        actor: waiter.actor,
-        providerLabel: formatProviderLabel(deps.app, target.provider),
-        request: requestText([requester]),
-        reused: link.reused,
-        reason: signInWaitReason("plugin", target.provider, waiter.userId),
-        details: result.details,
-      });
-    },
+    ...result,
+    content: [...result.content, { type: "text", text }],
   };
 }
 
@@ -233,14 +306,6 @@ async function postAuthPauseNotice(
       "gen_ai.conversation.id": turn.conversationId,
     });
   }
-}
-
-function failed(result: ToolResult, text: string): ToolResult {
-  return {
-    content: [{ type: "text", text }],
-    details: result.details,
-    isError: true,
-  };
 }
 
 // Main's rule: a Turn waits for a sign-in only when its Thread kind
