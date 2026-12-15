@@ -26,9 +26,6 @@ const THREAD_ID = "slack:C-transcribe-audio:1";
 const OTHER_THREAD_ID = "slack:D-transcribe-audio:other";
 const TRANSCRIPTION_MODEL_URL =
   "https://ai-gateway.vercel.sh/v4/ai/transcription-model";
-// A bearer credential in production. It must stay inside the tool call.
-// The key holds "timeout", so a failure message with the URL looks like a
-// timeout unless the URL is removed first.
 const SIGNED_URL =
   "https://blob.example.test/conversations/standup-timeout.m4a?signature=secret-signature";
 const MIB = 1024 * 1024;
@@ -40,7 +37,6 @@ type TranscriptionRequest = {
   };
 };
 
-/** Fake AI Gateway transcription endpoint that records each request body. */
 function gatewayTranscription(response: () => Response) {
   const requests: TranscriptionRequest[] = [];
   mswServer.use(
@@ -60,7 +56,6 @@ type ScribeWord = {
   type: "audio_event" | "spacing" | "word";
 };
 
-/** One ElevenLabs Scribe token, as AI Gateway returns it. */
 function token(
   type: ScribeWord["type"],
   text: string,
@@ -70,7 +65,6 @@ function token(
   return { end: start + 0.3, speaker_id: speaker, start, text, type };
 }
 
-/** Words of one sentence, with spaces between them. */
 function sentence(text: string, start: number, speaker?: string | null) {
   return text
     .split(" ")
@@ -94,7 +88,6 @@ function scribeResponse(words: ScribeWord[], durationInSeconds = 8) {
     });
 }
 
-/** Two speakers, a sound between two sentences, and an unlabeled word. */
 const diarizedTranscript = scribeResponse(
   [
     token("word", "Okay", 0.4),
@@ -114,7 +107,6 @@ const diarizedTranscript = scribeResponse(
   3726,
 );
 
-/** Fake sandbox that keeps written files in memory. */
 function fakeWorkspace() {
   const files = new Map<string, string>();
   return {
@@ -129,7 +121,6 @@ function fakeWorkspace() {
   };
 }
 
-/** Memory storage with the signed reads that S3 and Vercel Blob have. */
 function signedStorage() {
   const storage = createMemoryAttachmentStorage();
   const signed: AttachmentDownloadRequest[] = [];
@@ -228,7 +219,6 @@ describe("transcribeAudio tool", () => {
     expect(files.signed).toEqual([
       { expiresAtMs: 1_800_000_300_000, key: expect.any(String) },
     ]);
-    // ElevenLabs downloads the file. The request has no audio bytes.
     expect(requests).toEqual([
       expect.objectContaining({
         audio: "",
@@ -380,7 +370,6 @@ describe("transcribeAudio tool", () => {
   });
 
   it("refuses attachments that it cannot transcribe before it signs a URL", async () => {
-    // Private, in another tree and at another Destination.
     await testApp().stores.conversations.recordActivity({
       conversationId: OTHER_THREAD_ID,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TAUDIO" },

@@ -26,7 +26,6 @@ async function recordActivity(threadId: string, nowMs: number) {
 
 let nextMessage = 0;
 
-/** Append one Junior Message and return its time. */
 async function appendMessage(
   threadId: string,
   message: { progress?: boolean },
@@ -78,7 +77,6 @@ describe("conversation feed last Message", () => {
       });
     const replyAt = await appendMessage(threadId, {});
 
-    // A progress ack only says that work continues.
     await appendMessage(threadId, { progress: true });
     await expect(feedSummary(viewer, threadId)).resolves.toMatchObject({
       lastMessageAt: replyAt,
@@ -98,7 +96,6 @@ describe("conversation feed last Message", () => {
         userId: viewer.id,
       });
     const replyAt = await appendMessage(threadId, {});
-    // The append stores the time, so the feed reads no events for it.
     const [stored] = await testApp()
       .sql.db()
       .select({ lastMessageAt: juniorThreads.lastMessageAt })
@@ -106,7 +103,6 @@ describe("conversation feed last Message", () => {
       .where(eq(juniorThreads.conversationId, threadId));
     expect(stored?.lastMessageAt?.toISOString()).toBe(replyAt);
 
-    // Rows written before the stored time have none.
     await testApp()
       .sql.db()
       .update(juniorThreads)

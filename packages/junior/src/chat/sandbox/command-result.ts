@@ -20,12 +20,6 @@ export interface SandboxCommandOutcome {
   permission_denied?: SandboxEgressPermissionDeniedSignal;
 }
 
-/**
- * The model already has the command in its own tool call, and a null or false
- * field says only that nothing happened, so the model text leaves both out.
- * An `auth_required` signal may come from another command that ran at the
- * same time, so the sign-in gate tells the model about it instead.
- */
 function modelFields(details: Record<string, unknown>) {
   return Object.fromEntries(
     Object.entries(details).filter(
@@ -39,10 +33,6 @@ function modelFields(details: Record<string, unknown>) {
   );
 }
 
-/**
- * Format one shell command outcome as Junior's structured tool result.
- * `details` keeps every field for telemetry and the transcript.
- */
 export function formatSandboxCommandResult(params: SandboxCommandOutcome) {
   const details = {
     target: params.command,

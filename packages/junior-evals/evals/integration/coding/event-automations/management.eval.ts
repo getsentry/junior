@@ -41,8 +41,6 @@ describe("Event automation management", () => {
       }),
     );
 
-    // The agent can read the events from searchEventTypes or from the
-    // createAutomation and watchEvents schemas, so no lookup is required.
     const names = conversation.toolCalls.map((call) => call.name);
     expect(names).not.toContain("watchEvents");
     expect(names).not.toContain("createAutomation");
@@ -99,7 +97,6 @@ describe("Event automation management", () => {
       trigger: issueTrigger,
     });
 
-    // The automation came from another thread in the same channel.
     const listing = await run(
       slackMention(
         "Show me the event automations configured for this channel.",
@@ -161,8 +158,6 @@ describe("Event automation management", () => {
     expect(
       completedToolCalls("updateAutomation", listing, update, removal),
     ).toHaveLength(1);
-    // A codemode edit has no input to check, so check what was saved. A
-    // saved trigger with an identifier keeps it when the tools edit it.
     expect(await readEventAutomation(app, id)).toMatchObject({
       status: "deleted",
       trigger: {
@@ -179,7 +174,6 @@ describe("Event automation management", () => {
       removal,
     );
     expect(deletes).toHaveLength(1);
-    // A codemode script reports its calls without their input.
     if (deletes[0]!.input !== undefined) {
       expect(deletes[0]!.input).toEqual({ automation_id: id });
     }
@@ -212,7 +206,6 @@ describe("Event automation management", () => {
 
     const updates = completedToolCalls("updateAutomation", conversation);
     expect(updates).toHaveLength(1);
-    // A one-entry list means the same filter.
     const staging = expect.toBeOneOf(["staging", ["staging"]]);
     expect(updates[0]!.input).toMatchObject({
       automation_id: id,
@@ -270,7 +263,6 @@ describe("Event automation management", () => {
     app,
     agent,
   }) => {
-    // This agent has no GitHub plugin, so the GitHub trigger is unavailable.
     const { run } = await agent({ plugins: defineJuniorPlugins([]) });
     const channel = slackChannel();
     const { id } = await insertEventAutomation(app, {

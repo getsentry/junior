@@ -25,15 +25,15 @@ the check first. A rule that only review enforces is a judgment call.
 | Store money in Postgres as whole micro-USD: a `bigint` column or an integer metric named `*_micro_usd`. Convert with `packages/junior/src/db/micro-usd.ts`. | `money-units:check` |
 | Junior owns its uptime. Never call a third-party API, such as GitHub, even through a cache, to load or show a Thread or its transcript, or for state that the agent needs to work, such as Annotations. Store that state from webhooks and tools. Another feature that needs provider state gets its own design. Call a third party rarely, almost always from a tool or a webhook. | Review |
 | Use the Postgres planner defaults. Do not change planner settings, such as `jit_above_cost` or `enable_seqscan`, or shape a query or a test around the plan. When the defaults are too slow, the schema is wrong: fix it. | Review |
-| Isolate each feature, such as To-dos or the Inbox, in its own module. It reaches the core agent loop only through plugin hooks, like `packages/junior/src/chat/todos/registration.ts`, and core does not call it. Extend a hook before you add one. Feature code in core needs a comment that says why it cannot be split out. | Review |
+| Isolate each feature, such as To-dos or the Inbox, in its own module. It reaches the core agent loop only through plugin hooks, like `packages/junior/src/chat/todos/registration.ts`, and core does not call it. Extend a hook before you add one. When feature code must stay in core, the PR says why. | Review |
 | A construct in reply content, such as a table or a card, must render on every surface that shows replies: natively, or with a fallback that keeps its content. | `reply-rendering:check` |
 | Group files by feature and name paths by role. No feature-directory barrels. | Review |
-| Exported functions get a brief JSDoc that states intent. A comment says only what the code and the doc that owns the fact do not. | `comment-length:check`, review |
+| Code has no comments, only TODOs and tool directives. Comments did not keep intent from one session to the next. | `comments:check` |
 | Docs use ASD-STE100 English: common words, active voice, short sentences. | Review |
 | A check baseline may only shrink, except the files in `GROWABLE` in `scripts/check-baseline-growth.mjs`. Fix the new violation. Do not add or raise an entry in any other baseline. | `baseline-growth:check` |
 | Dashboard E2E waits for a state that it names and ends only after the reads and writes it causes. Do not retry steps with `toPass`, wait for network idle, forward a route to the mock server and edit its response, ignore route handler errors, or let a read stay open when the test ends. | `test-architecture:check`, the open-request check in `e2e/test.ts` |
 | A Frameshift screenshot change that your diff did not cause is a bug. Find why the shot changed and fix it, or open an issue with the before and after. Do not ignore it or call it noise. | Review, `e2e/screenshot.ts` fails a shot that keeps changing |
-| This is the only `AGENTS.md`. Do not add one in a directory. Put intent in a code comment next to the code that it governs. | `file-length:check` |
+| This is the only `AGENTS.md`. Do not add one in a directory. | `file-length:check` |
 | Change this file or a `README.md` only when intent, an invariant, or a boundary changes. Do not commit implementation plans. Track planned work in GitHub issues. | Review |
 | `design/` states the intent that people set for each system. Add, change, or remove a line there only after the person you work for confirms that exact text and its intent. Never change it as part of other work. | Review |
 
@@ -100,5 +100,5 @@ Split long files at a feature boundary. Do not compress formatting to pass.
 - `policies/test-adapters.md`: shared test adapters.
 - `policies/evals.md`: agent-facing evals.
 - `policies/frontend-components.md`: dashboard UI ownership and styling.
-- `policies/code-comments.md`: when and how to comment.
+- `policies/code-comments.md`: the TODOs and tool directives that code may have.
 - `policies/documentation.md`: internal docs.

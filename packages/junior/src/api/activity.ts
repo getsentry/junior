@@ -20,7 +20,6 @@ export const dailyThreadActivitySchema = z
 
 export type DailyThreadActivity = z.infer<typeof dailyThreadActivitySchema>;
 
-/** Build a zeroed day for conversation activity projections. */
 export function emptyActivityDay(date: string): DailyThreadActivity {
   return {
     active: 0,
@@ -31,7 +30,6 @@ export function emptyActivityDay(date: string): DailyThreadActivity {
   };
 }
 
-/** Fill a fixed UTC day window from sparse conversation activity. */
 export function activityDays(
   days: Map<string, DailyThreadActivity>,
   nowMs: number,
@@ -45,10 +43,6 @@ export function activityDays(
   });
 }
 
-/**
- * Fill the trailing 7-day UTC hour window from known hour rows.
- * 24h charts use the last 24 points. 7d charts sum hours into 6-hour buckets.
- */
 export function activityHours(
   hours: Map<string, DailyThreadActivity>,
   nowMs: number,
@@ -61,10 +55,6 @@ export function activityHours(
   });
 }
 
-/**
- * Fill trailing 6-hour buckets from hour keys or hour rows.
- * Hour keys must be summed into 6-hour keys first.
- */
 export function activitySixHours(
   hours: Map<string, DailyThreadActivity> | readonly DailyThreadActivity[],
   nowMs: number,

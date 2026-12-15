@@ -1,4 +1,3 @@
-/** Sanitize persisted scheduled-automation creators. */
 import type { ScheduledAutomationPrincipal } from "./types";
 
 const SLACK_USER_ID_PATTERN = /^[UW][A-Z0-9]{5,}$/;
@@ -30,7 +29,6 @@ function cleanDisplay(
   return SLACK_USER_ID_PATTERN.test(normalized) ? undefined : normalized;
 }
 
-/** Keep scheduler creator metadata from promoting Slack IDs into display names. */
 export function sanitizeScheduledAutomationPrincipal(
   principal: ScheduledAutomationPrincipal,
 ): ScheduledAutomationPrincipal {

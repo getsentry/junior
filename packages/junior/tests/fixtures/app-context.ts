@@ -11,29 +11,17 @@ import { loadConfig, type ConfigInput } from "@/config";
 import type { Env } from "@/config/fields";
 import { SUITE_EXPERIMENTAL } from "./suite-experimental";
 
-/** What a test gives to build its app context. */
 export interface TestAppContextInput extends Partial<
   Omit<AppContextInput, "paths">
 > {
-  /** Paths over the paths of the working directory's app. */
   paths?: Partial<AppPaths>;
-  /** Config options over `process.env`, when `config` is not given. */
   options?: ConfigInput;
-  /** Vars to set or unset over `process.env`. */
   env?: Env;
 }
 
-/**
- * Give each test in this file or `describe` its own app context. Call it at
- * file or describe scope, and keep what it returns: the test's app, which
- * exists only while a test runs. Each test's context is built and released
- * like `createTestAppContext` does it. Give `input` as a function when it
- * reads env that an earlier `beforeEach` sets.
- */
 export function useAppContext(
   input: TestAppContextInput | (() => TestAppContextInput) = {},
 ): () => AppContext {
-  // The caller's app for the running test. Each call has its own.
   let app: AppContext | undefined;
   beforeEach(() => {
     app = createTestAppContext(typeof input === "function" ? input() : input);
@@ -49,12 +37,6 @@ export function useAppContext(
   };
 }
 
-/**
- * Build an app context for the current test, like createApp builds it. Its
- * config is the suite's over `process.env`, with `options` and `env`, unless
- * `input` gives one. Call it in a test or `beforeEach`, after the env that
- * the test sets. The context closes when the test ends.
- */
 export function createTestAppContext(
   input: TestAppContextInput = {},
 ): AppContext {
@@ -66,16 +48,9 @@ export function createTestAppContext(
   );
 }
 
-/**
- * Build an app context for the current test from the module copies that
- * dynamic imports see now. Use it after a module reset and `vi.doMock`, so
- * the context and the modules under test share the mocks.
- */
 export async function createFreshAppContext(
   input: TestAppContextInput = {},
 ): Promise<AppContext> {
-  // Import one at a time: parallel imports can load a module that a test
-  // mocks with an async `vi.doMock` factory before the mock.
   const contextModule = await import("@/app/context");
   const config = await import("@/config");
   const discovery = await import("@/chat/discovery");
@@ -113,7 +88,6 @@ function buildTestAppContext(
     });
   return modules.createAppContext({
     ...input,
-    // Without a test provider, config selects one, like createApp.
     sandboxProvider: input.sandboxProvider ?? modules.createSandboxProvider,
     paths: { ...modules.resolveAppPaths(), ...paths },
     config,

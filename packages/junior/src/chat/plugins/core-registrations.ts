@@ -1,8 +1,3 @@
-/**
- * Core features that use the plugin registration shape, so they reach the
- * same hook sites as app plugins. Package discovery never loads them, and an
- * app plugin cannot use their names.
- */
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -35,7 +30,6 @@ import {
 import { todosRegistration } from "@/chat/todos/registration";
 import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 
-// The name of every core registration, whatever the config enables.
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   EVENT_SEARCH_REGISTRATION_NAME,
   MEMORY_REGISTRATION_NAME,
@@ -46,33 +40,18 @@ const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   TODOS_REGISTRATION_NAME,
 ]);
 
-/** Return whether a core feature owns this registration name. */
 export function isCoreRegistrationName(name: string): boolean {
   return CORE_REGISTRATION_NAMES.has(name);
 }
 
-/**
- * Return the core registrations that add CLI commands. They read no config,
- * so the CLI lists commands before a command builds its app context.
- */
 export function coreCliRegistrations(): PluginRegistration[] {
   return [createMemoryRegistration()];
 }
 
-/**
- * Return where the dashboard mounts the API routes of a registration. Core
- * features own a top-level `/api` path.
- */
 export function apiRoutePrefix(name: string): string {
   return isCoreRegistrationName(name) ? `/api/${name}` : `/api/plugins/${name}`;
 }
 
-/**
- * Return enabled core registrations: event search, Memory, mentioned
- * people, related Threads, Space instructions, To-dos, and reply
- * notifications. Event search always stores lexemes, which cost no
- * provider call. It embeds events only when event embeddings are enabled.
- */
 export function coreRegistrations(
   app: Pick<
     AppContext,

@@ -9,7 +9,6 @@ import type {
 } from "../pull-request-outcomes/store.js";
 import { botLoginFromEmail, isBotLogin } from "./ownership.js";
 
-// GitHub can deliver the first push (`synchronize`) before `opened`.
 const pullRequestLifecycleActionsSchema = z.enum([
   "opened",
   "closed",
@@ -134,14 +133,12 @@ const pullRequestConversationSchema = z
     }),
   );
 
-/** Parse a provider timestamp. A missing or invalid value is undefined. */
 function timestamp(value: string | null | undefined): Date | undefined {
   if (!value) return undefined;
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? parsed : undefined;
 }
 
-/** Normalize only the fields required for the Junior-owned PR projection. */
 export function normalizeGitHubPullRequestOutcome(args: {
   body: unknown;
   botEmail?: string | undefined;
@@ -155,7 +152,6 @@ export function normalizeGitHubPullRequestOutcome(args: {
   }
   const parsed = pullRequestOutcomeSchema.parse(args.body);
   const pullRequest = parsed.pull_request;
-  // A push to the branch of a closed pull request does not reopen it.
   if (
     parsed.action === "synchronize" &&
     (pullRequest.merged || pullRequest.closed_at)
@@ -176,7 +172,6 @@ export function normalizeGitHubPullRequestOutcome(args: {
     isBotLogin(pullRequest.user.login, args.botEmail) &&
     pullRequest.body?.includes(GITHUB_SESSION_FOOTER_START),
   );
-  // GitHub can deliver the first push before `opened`.
   const candidateOwned =
     hasOwnershipMarker &&
     (parsed.action === "opened" ||
@@ -188,8 +183,6 @@ export function normalizeGitHubPullRequestOutcome(args: {
       : pullRequest.merged
         ? "merged"
         : "closed_unmerged";
-  // A close without a valid terminal time is still a close. Use the update
-  // time, so the pull request does not stay open in Junior.
   const closed = parsed.action === "closed";
   const closedAt =
     timestamp(pullRequest.closed_at) ?? (closed ? updatedAt : undefined);
@@ -211,7 +204,6 @@ export function normalizeGitHubPullRequestOutcome(args: {
   };
 }
 
-/** Normalize native conversation ids written to a Junior-owned PR by its bot. */
 export function normalizeGitHubPullRequestConversations(args: {
   body: unknown;
   botEmail?: string | undefined;

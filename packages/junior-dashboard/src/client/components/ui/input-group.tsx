@@ -5,7 +5,6 @@ import { cn } from "@dashboard/lib/utils";
 import { Button } from "@dashboard/components/ui/button";
 import { Input } from "@dashboard/components/ui/input";
 
-/** Frame one text input with its icons and inline buttons. */
 function InputGroup({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -35,7 +34,6 @@ const inputGroupAddonVariants = cva(
   },
 );
 
-/** Place an icon or button before or after the input. A click on the addon focuses the input. */
 function InputGroupAddon({
   className,
   align = "inline-start",
@@ -58,7 +56,6 @@ function InputGroupAddon({
   );
 }
 
-/** Render a compact icon button inside an input group. */
 function InputGroupButton({
   className,
   type = "button",
@@ -77,7 +74,6 @@ function InputGroupButton({
   );
 }
 
-/** Render the text input inside an input group. */
 function InputGroupInput({
   className,
   ...props

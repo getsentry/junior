@@ -95,7 +95,6 @@ describe("web page cards", () => {
     expect(asked).toEqual([url]);
     expect(body).not.toContain("iframe");
     expect(body).not.toContain("script");
-    // The browser gets a Junior image path, never the provider image URL.
     expect(body).not.toContain("ytimg.com");
     const facts = objects.get(url)?.facts;
     const thumbnail =
@@ -138,7 +137,6 @@ describe("web page cards", () => {
       description: "What changed in 4.2.",
       facts: { type: "web_page", siteName: "Example Blog" },
     });
-    // An article is not a video or image page.
     expect(object?.facts).not.toHaveProperty("media");
     const thumbnail =
       object?.facts?.type === "web_page" ? object.facts.thumbnailUrl : "";
@@ -151,7 +149,6 @@ describe("web page cards", () => {
       await sharp(new Uint8Array(await image.arrayBuffer())).metadata(),
     ).toMatchObject({ format: "webp", width: 640 });
 
-    // Every viewer gets the one cached card, so the page is fetched once.
     expect(
       (await resolveLinks(testApp(), [url], "other@example.com")).objects.get(
         url,
@@ -258,8 +255,6 @@ describe("web page cards", () => {
   });
 
   test("fetches no private address, no plain http, and not after a redirect either", async () => {
-    // Count connections, not requests: a TLS hello to this server is no
-    // request, but it still reaches the private address.
     let privateHits = 0;
     const server = createServer();
     server.on("connection", () => {
@@ -297,7 +292,6 @@ describe("web page cards", () => {
         "https://public.example.com/page",
       ];
       const { objects } = await resolveLinks(testApp(), urls);
-      // Only the public page has a card. The others look like unknown links.
       expect([...objects.keys()]).toEqual(["https://public.example.com/page"]);
       expect(privateHits).toBe(0);
       expect(plainHits).toBe(0);

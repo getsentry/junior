@@ -1,7 +1,3 @@
-// The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
-// main's mailbox send calls this instead of writing the mailbox: it maps the
-// mailbox message to a core input and schedules it. So each Source that
-// sends through the mailbox reaches core with no change of its own.
 import { answerProviderDefaultConfig } from "./provider-default-config";
 import { joinSlackThreads } from "./slack-activity";
 import type { AppContext } from "@/app/context-types";
@@ -104,15 +100,12 @@ import {
   type TurnInputPayload,
 } from "./input-payload";
 
-/** Who sent a mailbox message, where from, and where its answer goes. */
 type InputFacts = {
   actor: Actor;
-  /** Undefined when the message names no Identity of its own. */
   actorIdentityId: string | undefined;
   authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
-  /** `exactDestinationKey` of `destination`. */
   destinationKey: string | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
   automationSkill?: TurnInputPayload["automationSkill"];
@@ -125,14 +118,9 @@ type InputFacts = {
   slackActionToken?: string | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   eventTask?: TurnInputPayload["eventTask"];
-  /** Splits the group of the Actor Identity and Source kind further. */
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
   agentUpdate?: TurnInputPayload["agentUpdate"];
-  /**
-   * Main's meta and author Identity of the input's visible message. Each
-   * input kind gives it, so main's readers see the row that main stores.
-   */
   compat__message: CompatVisibleMessage;
   compat__heldMessageMeta?: TurnInputPayload["compat__heldMessageMeta"];
   compat__messageId?: TurnInputPayload["compat__messageId"];
@@ -141,12 +129,9 @@ type InputFacts = {
   text: string;
 };
 
-/** What ingress needs from the host to append a mailbox message. */
 export type CoreIngressDeps = {
   conversationStore: ThreadStore;
-  /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
-  /** Set when a thread message with no mention got the processing reaction. */
   slackReceipt?: true;
 };
 
@@ -155,9 +140,6 @@ type IngressContext = CoreIngressDeps & {
   engine: EngineContext;
 };
 
-// As main's Slack Turn, look up the channel and the author's profile, and
-// strip the leading bot mention. The Turn's step saves the channel facts on
-// the Thread, so intake takes no Thread lock.
 async function slackFacts(
   app: Pick<
     AppContext,
@@ -171,29 +153,23 @@ async function slackFacts(
   if (destination?.platform !== "slack" || !authorId) {
     throw new Error("Slack input requires a Slack Destination and an author");
   }
-  // As main's mailbox (chat/task-execution/state.ts:1359): a thread of
-  // another workspace's channel is rejected before it is stored, so Slack
-  // retries it, instead of failing each Turn.
   assertThreadTakesDestination(
     await app.stores.conversations.get({
       conversationId: message.conversationId,
     }),
     destination,
   );
-  // The Slack message as ingress saved it, with the event's raw fields.
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");
   const slackMessage = Message.fromJSON(saved.message);
   const text = slackInputText(slackMessage, context);
   const raw = readSlackRawMessageContext(saved.message);
-  // A top-level message starts its own thread, so its ts is the thread.
   const threadTs = raw?.threadTs ?? raw?.messageTs;
   const channelFacts = await resolveSlackChannelFacts(
     app,
     slackMessage,
     destination.channelId,
   );
-  // Only the live Slack signal refreshes the shared Destination's visibility.
   const visibility = threadVisibilityFromSlackChannelType(
     channelFacts.channelType,
   );
@@ -234,7 +210,6 @@ async function slackFacts(
         ? { botUserId: context.slackBotUserId }
         : undefined),
     },
-    // The rule of main's `startProcessingReaction`, which ingress ran.
     ...((saved.route === "mention" || context.slackReceipt) &&
     !slackMessage.author.isMe &&
     raw?.messageTs
@@ -243,8 +218,6 @@ async function slackFacts(
     ...(slackMessage.attachments.length
       ? { slackFiles: slackMessage.attachments.map(slackFile) }
       : undefined),
-    // The ciphertext that ingress sealed for this message, which is this
-    // input: its idempotency key is the message's mailbox id.
     ...(saved.sealedActionToken
       ? { slackActionToken: saved.sealedActionToken }
       : undefined),
@@ -259,15 +232,12 @@ async function slackFacts(
       text,
       trusted: saved.authorTrusted === true,
     }),
-    // From the raw event and the SDK text, as main's pending messages.
     compat__slackText: slackDisplayText(saved.message.raw, message.input.text),
     source,
     text,
   };
 }
 
-// The fields of a Slack file that main's worker reads, with no bytes or
-// fetcher. The step downloads it as main's worker does.
 function slackFile({
   type,
   url,
@@ -290,8 +260,6 @@ function slackFile({
   };
 }
 
-// Main's Turn text: the top-level text with no steering override or leading
-// bot mention, then the attachments' text.
 function slackInputText(
   message: Message,
   { botUserName, slackBotUserId }: IngressContext,
@@ -307,9 +275,6 @@ function slackInputText(
   );
 }
 
-// As main's Slack worker does, look the author up once and save the profile
-// names on the Identity that ingress resolved. A failed lookup leaves the
-// actor with ids only.
 async function slackActor(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   { engine }: IngressContext,
@@ -332,9 +297,6 @@ async function slackActor(
   return actor;
 }
 
-// Main's rule: a web Source takes its Thread's privacy, and a child
-// with no stored privacy is private, because its parent's task can carry the
-// root's private content.
 async function webVisibility(
   threadStore: ThreadStore,
   threadId: string,
@@ -370,7 +332,6 @@ async function webFacts(
     compat__messageId: visible.id,
     compat__message: visible.message,
     actorIdentityId: message.input.authorIdentityId,
-    // The dashboard reads the answer from the Thread history.
     destination: null,
     destinationKey: null,
     source: createWebSource(
@@ -385,11 +346,6 @@ async function webFacts(
   };
 }
 
-// A timer Watch's Event carries its creator's subject. The Event and child
-// agent code imports the mailbox store, which imports this file, so it loads
-// here. As main's worker, a child's reply or message runs as the Actor and
-// Identity of the child Turn that sent it. Events of two author ids never
-// share a Turn, so agent messages and Watch Events stay apart.
 async function eventFacts(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
@@ -444,10 +400,6 @@ async function eventFacts(
   };
 }
 
-// A dispatch message only names its dispatch, and the dispatch record has
-// the request. Main never posts a gated Turn's text, only its `reply`, so a
-// gated run's input gets no Destination. Its `reply` goes to each outcome,
-// or to the dispatch's Destination for a record from before outcomes.
 async function dispatchFacts(
   app: Pick<AppContext, "state">,
   message: InboundMessage,
@@ -492,10 +444,6 @@ async function dispatchFacts(
   };
 }
 
-// As main's child worker, a parent message runs as the Actor of the parent's
-// Turn, with its Identity and credentials, and never shares a Turn with one
-// that acts as another Actor or with other credentials. Its Source names the
-// parent that sent it, for placement's stored-parent check.
 async function parentMessageFacts(
   app: Pick<AppContext, "sql" | "state">,
   message: InboundMessage,
@@ -568,9 +516,6 @@ async function inputFacts(
   }
 }
 
-// As in main, a message that records an answer goes to the model as its
-// Inbox item tag, and its text stays for the transcript. The mailbox store
-// imports this file, so the prompt code loads only when an answer comes.
 async function answerInput(
   app: Pick<AppContext, "plugins" | "sql">,
   message: InboundMessage,
@@ -581,7 +526,6 @@ async function answerInput(
   return await loadInboxItemInput(app, record);
 }
 
-// The core input of a mailbox message with these facts.
 async function coreInput(
   app: Pick<AppContext, "plugins" | "sql">,
   message: InboundMessage,
@@ -591,8 +535,6 @@ async function coreInput(
   return {
     conversationId: message.conversationId,
     actorIdentityId: facts.actorIdentityId ?? null,
-    // As main, input with no author Identity joins no other input's Turn
-    // (chat/task-execution/attempt-selection.ts:hasSameOwner).
     groupKey: facts.actorIdentityId
       ? turnGroupKey(facts.actorIdentityId, facts.source, facts.groupPartition)
       : `input:${message.inboundMessageId}`,
@@ -667,7 +609,6 @@ async function coreInput(
       message.delivery === "interrupt" && steersOnlyOwnTurn(message.source)
         ? ("steer" as const)
         : message.delivery,
-    // Main's mailbox carries the Sentry headers; core's tracer reads `trace`.
     ...(message.traceContext
       ? {
           traceContext: {
@@ -681,12 +622,6 @@ async function coreInput(
   };
 }
 
-/**
- * Appends a mailbox message as a core input that waits for placement. The
- * message id is the idempotency key, so a redelivery writes nothing and is
- * a `duplicate`. The placement rules apply a stop and the Event batching
- * window. Call it outside a transaction, as `appendInput` requires.
- */
 export async function appendCoreInboundMessage(
   app: Pick<
     AppContext,
@@ -703,9 +638,6 @@ export async function appendCoreInboundMessage(
     engine,
   });
   const answer = await answerProviderDefaultConfig(app, message, facts);
-  // No Turn starts to join the thread, so join it here, as main's Slack
-  // work does before it answers (chat/providers/slack/runtime.ts:766). A
-  // redelivery joins again.
   if (answer !== "none") {
     await joinSlackThreads(app.state, [{ source: facts.source }]);
   }
@@ -718,16 +650,12 @@ export async function appendCoreInboundMessage(
         await coreInput(app, message, facts),
         showsWorkingWhenAccepted(message.source),
       )));
-  // A redelivery titles too, in case the first delivery failed before it.
   return {
     status: duplicate ? "duplicate" : "appended",
     answered: answer !== "none",
   };
 }
 
-// Writes the input, and `working` in its commit when `showsWorking`, so a
-// Turn that starts later sets the status after it. Returns whether the
-// input was a duplicate, which sets nothing but can add its files.
 async function appendAcceptedInput(
   app: Pick<AppContext, "sql" | "state">,
   engine: ReturnType<typeof createEngineContext>,
@@ -749,11 +677,6 @@ async function appendAcceptedInput(
   return written === "duplicate";
 }
 
-/**
- * Appends a mailbox message as a core input only when its Thread has
- * no open work, as main's exclusive send refuses one while work is runnable
- * (chat/task-execution/state.ts:1352). An ACP prompt sends this way.
- */
 export async function appendExclusiveCoreInboundMessage(
   app: Pick<
     AppContext,
@@ -784,11 +707,6 @@ export async function appendExclusiveCoreInboundMessage(
   };
 }
 
-/**
- * Appends mailbox messages of one Thread as core inputs in one commit,
- * then wakes it once, so its placement sees them all, as main takes one
- * batch for one Turn. Call it outside a transaction.
- */
 export async function appendCoreInboundMessages(
   app: Pick<
     AppContext,
@@ -833,11 +751,6 @@ export async function appendCoreInboundMessages(
   });
 }
 
-/**
- * Writes a parent agent's task or message as a core input of its child, with
- * no wake, in the transaction of the caller, so the child and its task
- * commit together. Call `wakeCoreInput` after the commit.
- */
 export async function writeCoreParentMessage(
   app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: InboundMessage,
@@ -848,19 +761,11 @@ export async function writeCoreParentMessage(
   );
 }
 
-/** The sending Turn's facts of an agent's input to another Thread. */
 export type AgentInputSender = {
-  /**
-   * The Actor of the child Turn that sent it, which the parent's Turn runs
-   * as. Unset for a top-level agent's message: the Event system Actor.
-   */
   childActor?: Actor | undefined;
-  /** The Turn that sent it. */
   senderTurnId: string;
 };
 
-// The child and its Turn that sent an agent's input, and whether it reports
-// its stop.
 function agentUpdateOf(
   metadata: EventMailboxMetadata,
   senderTurnId: string,
@@ -872,7 +777,6 @@ function agentUpdateOf(
   };
 }
 
-// A child's update that main's mailbox sends names its sending Turn.
 function mailboxSenderTurnId(message: InboundMessage): string {
   const sender = readInboundMessageSender(message);
   if (!sender) {
@@ -881,9 +785,6 @@ function mailboxSenderTurnId(message: InboundMessage): string {
   return sender.turnId;
 }
 
-// As main's worker, a child's reply or message runs as the Actor and Identity
-// of the child Turn that sent it. Core reads that from the sending Turn, so
-// it does not check the input's metadata again as `eventFacts` does.
 async function agentInputFacts(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   message: InboundMessage,
@@ -913,17 +814,11 @@ async function agentInputFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
-    // As main's Event Turn, its visible message is an Event by the system.
     compat__message: compat__eventMessage(message),
     compat__heldMessageMeta: compat__heldEventMessageMeta(message),
   };
 }
 
-/**
- * Writes an agent's input to another Thread, such as a child agent's
- * update to its parent, as a core input with no wake, in the transaction of
- * the caller. Call `wakeCoreInput` after the commit.
- */
 export async function writeCoreAgentInput(
   app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   message: InboundMessage,
@@ -935,12 +830,6 @@ export async function writeCoreAgentInput(
   );
 }
 
-/**
- * Appends an agent's message to another Thread as a core input and
- * wakes it, as main delivers the message at once. Placement holds it while
- * the target is stopped or at its automated-turn limit. Call it outside a
- * transaction, as `appendInput` requires.
- */
 export async function appendCoreAgentInput(
   app: Pick<
     AppContext,
@@ -955,7 +844,6 @@ export async function appendCoreAgentInput(
   );
 }
 
-/** Wakes the Thread of an input that this file wrote with no wake. */
 export async function wakeCoreInput(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   message: Pick<InboundMessage, "conversationId" | "inboundMessageId">,

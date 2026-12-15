@@ -18,10 +18,6 @@ interface SkillSyncFile {
   content: Buffer;
 }
 
-/**
- * Digest of the last complete skill sync. It lives under the skills root, so
- * removing that directory also forces a full sync.
- */
 const SKILL_SYNC_DIGEST_PATH = `${SANDBOX_SKILLS_ROOT}/.sync-digest`;
 
 function toPosixRelative(base: string, absolute: string): string {
@@ -108,7 +104,6 @@ async function buildSkillSyncFiles(
   ];
 }
 
-/** Resolve a virtual sandbox skill path back to the host filesystem when no sandbox exists yet. */
 export function resolveHostSkillPath(
   availableSkills: SkillMetadata[],
   sandboxPath: string,
@@ -144,7 +139,6 @@ export function resolveHostSkillPath(
   return null;
 }
 
-/** Resolve a virtual sandbox data path back to the host filesystem when no sandbox exists yet. */
 export function resolveHostDataPath(
   referenceFiles: string[],
   sandboxPath: string,
@@ -175,7 +169,6 @@ export function resolveHostDataPath(
   return null;
 }
 
-/** Detect missing host-backed skill files so reads can fall back to the sandbox copy. */
 export function isHostFileMissingError(error: unknown): boolean {
   return Boolean(
     error &&
@@ -207,11 +200,6 @@ async function readSkillSyncDigest(
   return content ? content.toString("utf8").trim() : undefined;
 }
 
-/**
- * Copy the current skill set and reference files into a sandbox.
- *
- * A reused sandbox skips the copy when its digest matches the files to write.
- */
 export async function syncSkillsToSandbox(params: {
   sandbox: Pick<SandboxSession, "readFileToBuffer" | "writeFiles">;
   skills: SkillMetadata[];
@@ -258,10 +246,6 @@ export async function syncSkillsToSandbox(params: {
         },
         async () => {
           try {
-            // One upload holds every file. The write creates missing parent
-            // directories as the sandbox user, so no mkDir call is needed.
-            // The digest goes last, so a copy that stops early leaves the
-            // old digest and the next sync copies everything again.
             await params.sandbox.writeFiles(
               [
                 ...filesToWrite,

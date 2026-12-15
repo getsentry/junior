@@ -182,7 +182,6 @@ describe("Slack sendFiles", () => {
       );
 
     const result = await executeTool(createTool(), { files: [generatedFile] });
-    // A send with only the path takes the name from the last path segment.
     await executeTool(createTool(), { files: [{ path: generatedFile.path }] });
 
     const uploads = getCapturedSlackApiCalls("files.getUploadURLExternal");
@@ -352,7 +351,6 @@ describe("Slack sendFiles", () => {
       },
       { toolCallId: "call-send-1" },
     );
-    // Clear in-process tool dedupe so a later call exercises durable reuse.
     const retryTool = createSlackSendFilesTool(
       testApp(),
       createContext("attach the report again"),
@@ -388,7 +386,6 @@ describe("Slack sendFiles", () => {
       storageProvider: "memory",
       title: "report.txt",
     });
-    // The durable retry reuses the stored object instead of writing another.
     expect([...storage.objects.entries()]).toEqual([
       [rows[0]?.storageKey, Buffer.from("report body")],
     ]);
@@ -400,7 +397,6 @@ describe("Slack sendFiles", () => {
     const delivered = history.filter(
       (event) => event.data.type === "attachments_delivered",
     );
-    // One durable delivery item per successful store/send, including reuse.
     expect(delivered).toHaveLength(2);
     expect(delivered[0]?.data).toMatchObject({
       type: "attachments_delivered",
@@ -511,8 +507,6 @@ describe("Slack sendFiles", () => {
       { files: [{ path: "/tmp/report.txt" }] },
       { toolCallId: "call-send-cached" },
     );
-    // A later tool call with the same bytes must reuse the original delivery
-    // identity, not create another transcript row under a new toolCallId.
     const second = await executeTool(
       tool,
       { files: [{ path: "/tmp/report.txt" }] },
@@ -619,7 +613,6 @@ describe("Slack sendFiles", () => {
       id: attachmentId,
       deleteRequestedAt: null,
     });
-    // Revive writes a new object and deletes the purge-marked one.
     expect(rows[0]?.storageKey).not.toBe(firstKey);
     expect([...storage.objects.keys()]).toEqual([rows[0]?.storageKey]);
   });
@@ -628,7 +621,6 @@ describe("Slack sendFiles", () => {
     const fixture = await createJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      // No conversation row: FK on junior_attachments.conversation_id fails.
       const memoryStorage = createMemoryAttachmentStorage();
       const puts: string[] = [];
       const storage = {

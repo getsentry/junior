@@ -10,31 +10,17 @@ import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
 export const SEARCH_TOOLS_NAME = "searchTools";
 
 const MODEL_VISIBLE_DESCRIPTION_CAP = 180;
-// Identity, descriptive guidance, and source/parameter context respectively.
 const SEARCH_FIELD_WEIGHTS = [8, 4, 1] as const;
-// Drop matches that score below this share of the best match, so a query
-// returns the tools that fit it instead of every tool that shares one word.
 const MIN_RELATIVE_SCORE = 0.3;
-// Length normalization per field. Long tool descriptions add usage guidance,
-// not more topics, so they get a weaker length penalty than the other fields.
 const BM25_B = [0.75, 0.3, 0.75] as const;
 
-// A synonym match counts for less than an exact match, so a tool that uses
-// the query's own word still ranks first.
 const SYNONYM_WEIGHT = 0.6;
 
-// The word match is clear when the best tool's name has the query's action
-// and object, and the next tool scores below this share of the best. Else
-// the model reranks the top candidates.
 const CLEAR_LEAD_RATIO = 0.7;
 const RERANK_CANDIDATE_COUNT = 20;
 
-// A full action and object match on the tool name doubles the score. Names
-// say what a tool does more reliably than its description words do.
 const NAME_MATCH_BOOST = 1;
 
-// Common action words that tools and queries use for the same action. These
-// are generic English, so they also apply to MCP and plugin tools.
 const SEARCH_SYNONYM_GROUPS = [
   ["get", "fetch", "read", "view", "show", "retrieve", "look"],
   ["update", "edit", "change", "modify", "set", "rename"],
@@ -48,15 +34,10 @@ const SEARCH_SYNONYM_GROUPS = [
   ["save", "store", "remember", "memorize"],
 ];
 
-// Query words that also match another action, in one direction only. A
-// search tool can also list, but a list tool cannot search by text.
 const ONE_WAY_SYNONYMS: Record<string, string[]> = {
   list: ["search"],
 };
 
-// Short forms in queries that mean exactly the same as their long form. Only
-// the query is expanded: most tools have a `repo` parameter, so expanding
-// tool text would make "repository" match almost every tool.
 const SEARCH_ABBREVIATIONS: Record<string, string[]> = {
   pr: ["pull", "request"],
   repo: ["repository"],
@@ -104,16 +85,10 @@ const SEARCH_STOP_WORDS = new Set([
 interface SearchDocument {
   name: string;
   fields: [string[], string[], string[]];
-  // From the tool name: `commentOnIssue` and `create_issue` have the action
-  // "comment" or "create" and the object "issue".
   action: string | undefined;
   objects: string[];
 }
 
-// Fold plurals, "-ed", "-ing", and a final "e", so "issues" matches
-// "issue", "closed" matches "close", and "updating" matches "update". Both
-// the query and the tool text use the same fold, so an odd stem such as
-// "clos" still matches itself.
 function stem(term: string): string {
   if (term.length <= 3) {
     return term;
@@ -157,9 +132,6 @@ function rawTerms(value: string): string[] {
   return result;
 }
 
-// Split a camelCase, snake_case, or kebab-case tool name into its action
-// word and object words. Plugin tools use the name without the source
-// prefix, so `github_createIssue` gives "create" and "issue".
 function nameParts(name: string): Pick<SearchDocument, "action" | "objects"> {
   const words = (name.match(/[\p{L}\p{N}]+/gu) ?? [])
     .flatMap(camelCaseWords)
@@ -168,7 +140,6 @@ function nameParts(name: string): Pick<SearchDocument, "action" | "objects"> {
   return { action: words[0], objects: words.slice(1) };
 }
 
-// Runs after stemming, so the long form is stemmed here to match tool text.
 function expandAbbreviation(term: string): string[] {
   return SEARCH_ABBREVIATIONS[term]?.map(stem) ?? [term];
 }
@@ -191,8 +162,6 @@ for (const group of SEARCH_SYNONYM_GROUPS) {
   }
 }
 
-// One query word with the weight that each matching tool word gets: 1 for
-// the word itself and SYNONYM_WEIGHT for each synonym.
 type QueryTerm = Map<string, number>;
 
 function queryTerms(query: string): QueryTerm[] {
@@ -217,7 +186,6 @@ function queryTerms(query: string): QueryTerm[] {
   });
 }
 
-/** Summarize catalog descriptions before rendering them into model-visible data. */
 export function summarizeModelVisibleDescription(description: string): string {
   const paragraph =
     description
@@ -242,10 +210,6 @@ function callNotes(definition: AnyToolDefinition): string[] {
   ];
 }
 
-/**
- * Build the model-visible entry of one catalog tool, as `searchTools` and
- * `loadSkill` return it. Without `schema`, the entry has a `params` preview.
- */
 export function catalogToolEntry(
   name: string,
   definition: AnyToolDefinition,
@@ -265,10 +229,6 @@ export function catalogToolEntry(
   };
 }
 
-/**
- * Collect parameter names and descriptions for search text. Raw schema JSON
- * would add words such as "type", "string", and "properties" to every tool.
- */
 export function parameterText(schema: unknown): string[] {
   if (Array.isArray(schema)) {
     return schema.flatMap(parameterText);
@@ -293,9 +253,6 @@ export function parameterText(schema: unknown): string[] {
   return text;
 }
 
-// A sentence that names another tool, such as "For issues, use
-// github_commentOnIssue", tells the model about that other tool. Its words
-// would make this tool match queries for the other tool, so ranking skips it.
 function withoutToolReferences(
   text: string,
   name: string,
@@ -341,8 +298,6 @@ function searchableToolFields(
         toolNames,
       ),
     ),
-    // The source description is the same for every tool in the source, so
-    // it only adds noise to ranking. Source filtering uses the source id.
     terms(
       [definition.source?.id, ...parameterText(definition.inputSchema)]
         .filter(Boolean)
@@ -387,9 +342,6 @@ interface ScoredQueryTerm {
   inverseDocumentFrequency: number;
 }
 
-// A query word and its synonyms share one document frequency: the count of
-// tools that contain any of the words. A rare synonym then cannot outscore a
-// common exact word.
 function scoreQueryTerms(
   query: QueryTerm[],
   documents: SearchDocument[],
@@ -436,9 +388,6 @@ function weightedTermFrequency(
   }, 0);
 }
 
-// Each word gets its own BM25 saturation before its weight applies. Field
-// weights make most matches saturate, so a weight applied to term frequency
-// would make a synonym match score the same as an exact match.
 function scoreSearchDocument(
   document: SearchDocument,
   query: ScoredQueryTerm[],
@@ -454,9 +403,6 @@ function scoreSearchDocument(
   }, 0);
 }
 
-// Share of the tool's name that the query matches: the action weight (1, or
-// SYNONYM_WEIGHT for a synonym) times the share of object words that other
-// query words match. Zero unless the query has both the action and an object.
 function nameMatch(document: SearchDocument, query: QueryTerm[]): number {
   const { action, objects } = document;
   if (!action || objects.length === 0) {
@@ -476,9 +422,6 @@ function nameMatch(document: SearchDocument, query: QueryTerm[]): number {
   return best;
 }
 
-// True when one query word is the action of some tool and another is the
-// object of some tool. If no single tool has both, such as "create
-// repository" with createIssue and getRepository, every match is a guess.
 function namesActionAndObject(
   documents: SearchDocument[],
   query: QueryTerm[],
@@ -495,22 +438,11 @@ function namesActionAndObject(
 }
 
 export interface CatalogSearch {
-  /** Tools that fit the query, best first. */
   matches: string[];
-  /**
-   * A wider word-match list, best first, when the word match cannot tell
-   * which tool fits. Empty when one tool clearly wins or nothing matched.
-   */
   unclearCandidates: string[];
-  /** The tool whose name is the whole query. It is the first match. */
   exactToolName?: string;
 }
 
-/**
- * Rank the deferred catalog tools that match the query by word match. Says
- * when the word match cannot tell which tool fits, so the model reranks. A
- * query that is a tool's exact name puts that tool first, with no rerank.
- */
 export function searchCatalogTools(
   tools: Record<string, AnyToolDefinition>,
   query: string,
@@ -543,8 +475,6 @@ export function searchCatalogTools(
     namesActionAndObject(documents, searchTerms);
   const minScore = (ranked[0]?.score ?? 0) * MIN_RELATIVE_SCORE;
   const fitting = noFit ? [] : ranked.filter(({ score }) => score >= minScore);
-  // The model already knows the tool and wants its schema. Tools with the
-  // same source prefix score close to it, so the word match is not clear.
   const exactToolName = documents.find(
     ({ name }) => name === query.trim(),
   )?.name;
@@ -574,9 +504,5 @@ export function searchCatalogTools(
   };
 }
 
-/**
- * Tell the model that a `params` preview is not enough to call a tool. Both
- * the searchTools description and the Code Mode hint use it.
- */
 export const PARAMS_PREVIEW_HINT =
   "A result with only params is a preview: search its exact name to get its input_schema before you call it.";

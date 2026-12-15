@@ -19,7 +19,6 @@ import { CardHeader } from "../../components/layout/CardHeader";
 import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 import { formatActivityChartAverage } from "../../format";
 
-/** Plot daily conversation volume across one public location. */
 export function LocationActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 

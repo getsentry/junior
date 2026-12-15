@@ -4,7 +4,6 @@ const TEST_DATABASE_RESET_LOCK_ID = 287442;
 const SCHEMA_NAME = "public";
 
 export interface ResetPostgresTestDatabaseOptions {
-  /** Add rows that migrations seed again, in the reset transaction. */
   afterTruncate?(client: pg.PoolClient): Promise<void>;
 }
 
@@ -26,9 +25,6 @@ async function truncateTables(
     await client.query("SELECT pg_advisory_xact_lock($1)", [
       TEST_DATABASE_RESET_LOCK_ID,
     ]);
-    // TRUNCATE gives a table an empty file and no planner stats, so a table
-    // still in that state is skipped. Rows that another transaction has not
-    // committed yet also grow the file.
     const tableRows = await client.query<{ qualified_name: string }>(
       `
 SELECT format('%I.%I', n.nspname, c.relname) AS qualified_name
@@ -49,9 +45,6 @@ ORDER BY c.relname ASC
     const tableNames = tableRows.rows.map((row) => row.qualified_name);
     if (tableNames.length > 0) {
       await client.query(`TRUNCATE TABLE ${tableNames.join(", ")} CASCADE`);
-      // TRUNCATE keeps planner stats, such as from an ANALYZE in an earlier
-      // test, so statement costs would depend on the tests before. Deleting
-      // them needs a superuser, as CI and compose.yaml run Postgres.
       await client.query(
         `
 DELETE FROM pg_catalog.pg_statistic
@@ -101,10 +94,6 @@ ORDER BY sequence_name ASC
   }
 }
 
-/**
- * Empty every table in a worker database and restart its sequences. Only
- * tables that a test wrote, or that have planner stats, are truncated.
- */
 export async function resetPostgresTestDatabase(
   pool: pg.Pool,
   options: ResetPostgresTestDatabaseOptions = {},

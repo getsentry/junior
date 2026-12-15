@@ -7,28 +7,18 @@ import type {
 import type { JuniorPluginSet } from "@/plugins";
 import { isMissingVirtualModule } from "@/virtual-module";
 
-/** What a `juniorNitro()` build bundles for `createApp()`. */
 export interface JuniorBuild {
-  /** The name that the bot goes by. */
   botName: string;
-  /** The bot's Slack username. */
   botSlackName: string;
   createDashboardApp?: CreateDashboardApp | undefined;
   dashboard?: JuniorDashboardOptions | undefined;
   functionMaxDurationSeconds?: number | undefined;
   pluginSet?: JuniorPluginSet | undefined;
   plugins?: PluginCatalogConfig | undefined;
-  /** Names of the plugins whose runtime code the build bundled. */
   pluginRuntimeRegistrations: string[];
-  /** The system prompts that the build rendered. */
   systemPrompts: BuiltSystemPrompts;
 }
 
-/**
- * Read the virtual modules of the `juniorNitro()` build that bundles this
- * server. Without a build, such as in `nitro dev`, the CLI, and tests, there
- * is no build to read.
- */
 export async function readBuild(): Promise<JuniorBuild | undefined> {
   let config: typeof import("#junior/config");
   try {
@@ -39,7 +29,6 @@ export async function readBuild(): Promise<JuniorBuild | undefined> {
     }
     return undefined;
   }
-  // The build that bundles the config also bundles the system prompts.
   const { personality, systemPrompts } = await import("#junior/system-prompts");
   return {
     botName: config.botName,

@@ -1,8 +1,3 @@
-// What startAgent refuses or replays, and what a spawned child gets from
-// its parent: the active-child cap, the depth limit, replays of one call, a
-// stopped parent, titles, the parent's Actor and agent config, the child's
-// stored person and task Message, and a spawn whose transaction rolls back,
-// on each engine.
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -32,7 +27,6 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 const CAP = 8;
 
 const testApp = useAppContext();
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
 
 describe.each(ENGINES)(
@@ -45,7 +39,6 @@ describe.each(ENGINES)(
           { length: CAP + 1 },
           (_, index) => `TASK-CAP-${index}.`,
         );
-        // Each child waits, so all eight stay active through the spawns.
         const held = heldReply("Cap done.");
         const { fixture, run } = await delegate(
           engine,
@@ -236,7 +229,6 @@ describe.each(ENGINES)(
         for (const text of ["TASK-SCOUT", "MORE-SCOUT"]) {
           expect(actor(text)).toBe(actor(PERSON_TEXT));
         }
-        // The second Turn keeps the stored agent type.
         expect(messageTexts(promptWith(prompts, "MORE-SCOUT")!).at(-1)).toMatch(
           /^<parent-agent-task>\nYou are an explore agent\. [^\n]+\n\nMORE-SCOUT\n<\/parent-agent-task>$/,
         );
@@ -289,8 +281,6 @@ describe.each(ENGINES)(
           participants: [person],
           authors: { [personId!]: person },
         });
-        // Main's Message of a parent task: the child model's input, a
-        // mention that the Turn saves unreplied, from the system Identity.
         const [task] = await testApp()
           .sql.db()
           .select({
@@ -383,7 +373,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(promptWith(prompts, "TASK-STOPPED")).toBeUndefined();
-        // A spawn that still ran saw the stop.
         for (const result of prompts.flatMap(toolResults)) {
           expect(result).toBe(
             "This conversation is stopped, so it cannot give work to child agents. Do not start more work. End this turn.",
@@ -484,8 +473,6 @@ describe.each(ENGINES)(
           "Rollback done.",
           ...SPARE_STEPS,
         );
-        // Injected fault: the first spawn's transaction fails at its commit,
-        // after it wrote the child's task.
         await failFirstCommit(
           testApp().sql,
           "junior_conversations",
@@ -493,8 +480,6 @@ describe.each(ENGINES)(
         );
 
         await run();
-        // Past both engines' worker leases, so the heartbeat finds any task
-        // that waits with no wake.
         await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
         await fixture.heartbeat();
         await fixture.drain();
@@ -515,7 +500,6 @@ describe.each(ENGINES)(
               ),
             ),
         ).toEqual([{ id: childId }]);
-        // The task runs once, in one request that holds it once.
         const task = prompts.filter((prompt) =>
           promptWith([prompt], "TASK-ROLLBACK"),
         );

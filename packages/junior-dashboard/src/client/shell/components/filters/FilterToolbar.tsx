@@ -10,14 +10,12 @@ import {
 } from "../../../components/ui/tooltip";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../../textFade";
 
-/** One filter that is set, as its removable chip shows it. */
 export type ActiveFilter = {
   key: string;
   label: string;
   valueLabel: string;
 };
 
-/** The filters of a filtered page, as its toolbar controls them. */
 type ToolbarFilters = {
   active: readonly ActiveFilter[];
   onRemove(key: string): void;
@@ -25,13 +23,6 @@ type ToolbarFilters = {
   open: boolean;
 };
 
-/**
- * The filter bar of a filtered page: the icon button that opens its
- * `FilterPanel`, and one removable chip per set filter. The command
- * palette is the search. Beside an open panel
- * the chips repeat it, so they hide. `children` adds controls after the
- * button, such as a sort. Render it as the `toolbar` of a `FilteredList`.
- */
 export function FilterToolbar(props: {
   children?: ReactNode;
   filters?: ToolbarFilters;
@@ -48,19 +39,12 @@ export function FilterToolbar(props: {
   );
 }
 
-/**
- * The button that opens a `FilterPanel`, with the count of set filters.
- * A page whose header bar holds it renders `ActiveFilterChips` as the
- * list's toolbar.
- */
 export function FilterToggle(props: { filters: ToolbarFilters }) {
   const { filters } = props;
   const beside = useDetailsPanel();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(filters.open);
   useEffect(() => {
-    // Closing the panel beside the list removes its focused close button.
-    // Return focus to the toggle unless something else took it.
     if (
       wasOpen.current &&
       !filters.open &&
@@ -70,7 +54,6 @@ export function FilterToggle(props: { filters: ToolbarFilters }) {
     }
     wasOpen.current = filters.open;
   }, [filters.open]);
-  // Beside the list, the open panel has its own close button.
   if (filters.open && beside) return null;
   return (
     <Tooltip>
@@ -105,7 +88,6 @@ export function FilterToggle(props: { filters: ToolbarFilters }) {
   );
 }
 
-/** One removable chip per set filter. Beside an open panel they hide. */
 export function ActiveFilterChips(props: { filters: ToolbarFilters }) {
   const { filters } = props;
   const beside = useDetailsPanel();

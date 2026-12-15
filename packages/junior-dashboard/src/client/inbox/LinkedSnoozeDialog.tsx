@@ -3,7 +3,6 @@ import { useInboxItemData } from "./queries";
 import { SnoozeDialog } from "./SnoozeDialog";
 import { eventSnoozeOf } from "./snoozeChoices";
 
-/** The snooze dialog of one open item, that `LinkedSnooze` opens. */
 export function LinkedSnoozeDialog(props: {
   itemId: string;
   onClose: () => void;

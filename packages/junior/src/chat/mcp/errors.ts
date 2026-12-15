@@ -15,7 +15,6 @@ export interface McpProviderErrorDetails {
   status?: number | undefined;
 }
 
-/** Safe failure at an MCP network or OAuth boundary. */
 export class McpProviderError extends Error {
   readonly phase: McpProviderErrorPhase;
   readonly provider: string;
@@ -50,7 +49,6 @@ function providerStatus(error: unknown): number | undefined {
     : undefined;
 }
 
-/** Replace an external MCP failure without retaining its provider-controlled cause. */
 export function toMcpProviderError(
   error: unknown,
   details: McpProviderErrorDetails,
@@ -64,7 +62,6 @@ export function toMcpProviderError(
   });
 }
 
-/** Return safe MCP provider fields for logs and spans. */
 export function getMcpProviderErrorAttributes(
   error: unknown,
 ): Record<string, string | number> {
@@ -83,7 +80,6 @@ export function getMcpProviderErrorAttributes(
   };
 }
 
-/** Thrown when an MCP failure should be returned as a model-visible tool error. */
 export class McpToolError extends Error {
   constructor(message: string) {
     super(message);
@@ -91,7 +87,6 @@ export class McpToolError extends Error {
   }
 }
 
-/** Thrown when the provider answers a call with an error result. */
 export class McpToolResultError extends McpToolError {
   constructor(message: string) {
     super(message);
@@ -99,10 +94,6 @@ export class McpToolResultError extends McpToolError {
   }
 }
 
-/**
- * Thrown when a plugin uses only its service account and no Admin has
- * connected it. The model can tell the person to ask an Admin.
- */
 export class McpServiceAccountRequiredError extends McpToolError {
   readonly provider: string;
 
@@ -115,7 +106,6 @@ export class McpServiceAccountRequiredError extends McpToolError {
   }
 }
 
-/** Return the OpenTelemetry error.type value for MCP-aware tool failures. */
 export function getMcpAwareErrorType(error: unknown, fallback: string): string {
   if (error instanceof McpToolError) {
     return "tool_error";
@@ -126,12 +116,10 @@ export function getMcpAwareErrorType(error: unknown, fallback: string): string {
   return error instanceof Error ? error.name : fallback;
 }
 
-/** Return the display-safe error message for MCP-aware tool failures. */
 export function getMcpAwareErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Return an error message safe for logs and span attributes. */
 export function getMcpAwareTelemetryMessage(
   error: unknown,
   _privacy: ThreadPrivacy | undefined,

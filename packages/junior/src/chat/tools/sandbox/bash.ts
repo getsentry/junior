@@ -9,7 +9,6 @@ export const bashToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // No approvalMode: Guardian reviews it through `ALWAYS_REVIEWED_TOOLS`.
   description:
     "Run a bash command inside the isolated sandbox workspace. Use this for repository inspection/execution tasks that need shell access. Do not use for network-sensitive or destructive actions unless explicitly required.",
   inputSchema: z.object({
@@ -34,7 +33,6 @@ export const bashToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the sandbox shell tool definition exposed to the agent. */
 export function createBashTool() {
   return zodTool({
     ...bashToolDefinition,

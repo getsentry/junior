@@ -1,10 +1,3 @@
-/**
- * Load Location, Destination, and session Source from the Thread record.
- *
- * Destination is set once on the root Thread. A Thread with a
- * parent reads through that relation. Later Turns and mailbox wakes use the
- * same Destination so tools stay consistent for the whole Thread.
- */
 import type { AppContext } from "@/app/context-types";
 import type {
   Destination,
@@ -19,17 +12,17 @@ import type { Thread, ThreadStore } from "@/threads/store";
 import type { Location } from "@/threads/location";
 import type { SessionSource } from "@/chat/source";
 
-// TODO(dcramer): Remove TurnSessionRouting and this module after every resume
-// reads Source from its Turn and Location from its Thread, and no caller
-// uses Destination as the Thread place.
+/*
+ * TODO(dcramer): Remove TurnSessionRouting and this module after every resume
+ * reads Source from its Turn and Location from its Thread, and no caller uses
+ * Destination as the Thread place.
+ */
 export interface TurnSessionRouting {
   destination: Destination;
   location?: Location;
-  /** Present when the conversation already stores a session source. */
   source?: SessionSource;
 }
 
-/** Thread data with a required Destination and Source. */
 export type RequiredTurnSessionRouting = TurnSessionRouting & {
   source: SessionSource;
 };
@@ -57,11 +50,6 @@ async function loadThreadChain(
   return chain;
 }
 
-/**
- * Normalize a stored Slack session source against the conversation destination.
- *
- * Does not create channel or thread values from the conversation id.
- */
 function slackSourceForDestination(args: {
   destination: SlackDestination;
   source?: SessionSource | undefined;
@@ -83,11 +71,6 @@ function slackSourceForDestination(args: {
   };
 }
 
-/**
- * Resolve the Thread Location, Destination, and session Source.
- *
- * Reads parent Threads when this Thread has no Destination.
- */
 export async function resolveThreadRouting(
   app: Pick<AppContext, "stores">,
   args: {
@@ -131,7 +114,6 @@ export async function resolveThreadRouting(
   };
 }
 
-/** Require the Thread Destination and Source from SQL. */
 export async function resolveTurnSessionRouting(
   app: Pick<AppContext, "stores">,
   args: {
@@ -152,19 +134,12 @@ export async function resolveTurnSessionRouting(
   };
 }
 
-/** Destination, Location, and Source for a resumed Turn. */
 export interface TurnResumeRouting {
   destination: Destination;
   location?: Location;
   source: Source;
 }
 
-/**
- * Require the Destination and Source to resume a Turn.
- *
- * A dispatch Thread stores the dispatch Source, which has no session
- * Source. Its dispatch record owns the Destination and Source.
- */
 export async function resolveTurnResumeRouting(
   app: Pick<AppContext, "state" | "stores">,
   args: {

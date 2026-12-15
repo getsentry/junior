@@ -47,21 +47,12 @@ import {
   useWhenVisible,
 } from "./resolvedObjects";
 
-/**
- * Render display text Markdown: CommonMark plus GFM with a hard break per
- * newline, plus the Slack-style bullets, links, and bold section labels that
- * agent replies use. Inline mode keeps only inline formatting. Document mode
- * reads a Markdown file, where a newline does not break the line.
- * `shownCardUrls` lists the `objectUrlKey` of cards that the message shows.
- */
 export function MarkdownText(props: {
   chat?: boolean | undefined;
-  /** Inline mode: show links, with object titles and person chips. */
   chips?: boolean | undefined;
   compact?: boolean | undefined;
   document?: boolean;
   inline?: boolean;
-  /** Inline mode with chips: keep paragraphs, line breaks, and lists. */
   paragraphs?: boolean | undefined;
   shownCardUrls?: readonly string[];
   text: string;
@@ -130,10 +121,8 @@ export function MarkdownText(props: {
   );
 }
 
-// The source that node positions point into, for the table copy button.
 const MarkdownSource = createContext("");
 
-// Slack-style replies use "•" and "◦" bullets. CommonMark only knows -, *, +.
 function normalizeSlackBullets(text: string): string {
   return text.replace(/^([ \t]*)[•◦](?=[ \t])/gm, "$1-");
 }
@@ -148,10 +137,6 @@ type MarkdownNode = {
   value?: string;
 };
 
-/**
- * End a bare URL at `*`, as Slack output does. GFM keeps `*` in the URL, so
- * `https://example.com**bold**` would link to `https://example.com**bold`.
- */
 function remarkBareUrlStops() {
   return (tree: MarkdownNode, file: { value: unknown }) => {
     splitBareUrls(tree, String(file.value));
@@ -178,11 +163,6 @@ function splitBareUrls(parent: MarkdownNode, source: string): void {
   });
 }
 
-/**
- * Agents often start a top-level paragraph with a bold-only line, such as
- * `**Gaps**`, as a section label. Make that line a heading so the section
- * reads as a group.
- */
 function remarkSectionLabels() {
   return (tree: MarkdownNode) => {
     tree.children = tree.children?.flatMap(splitSectionLabel);
@@ -208,11 +188,6 @@ function splitSectionLabel(node: MarkdownNode): MarkdownNode[] {
     : [heading];
 }
 
-/**
- * Mark each top-level paragraph that holds only a bare URL, so the paragraph
- * can show the full card of a known object. A bare URL in a list, a quote,
- * or a sentence stays inline, and so does a URL whose card already shows.
- */
 function remarkObjectLinks(options: { shown?: readonly string[] } = {}) {
   return (tree: MarkdownNode) => {
     const shown = new Set(options.shown);
@@ -231,7 +206,6 @@ function remarkObjectLinks(options: { shown?: readonly string[] } = {}) {
   };
 }
 
-// A bare URL is a link whose text is its URL, such as an autolink.
 function isBareLink(link: MarkdownNode): boolean {
   const [text, ...rest] = link.children ?? [];
   return rest.length === 0 && text?.type === "text" && text.value === link.url;
@@ -294,7 +268,6 @@ const COMPONENTS: Components = {
     <h6 className={cn(HEADING_CLASS, "text-[1em]")}>{renderText(children)}</h6>
   ),
   hr: () => <hr className="m-0 w-full border-dashboard-border" />,
-  // Do not load remote images from transcript text. Link to them instead.
   img: ({ alt, src }) => (
     <TranscriptAnchor href={typeof src === "string" ? src : undefined}>
       {alt || src}
@@ -365,15 +338,12 @@ const COMPONENTS: Components = {
   ),
 };
 
-// Text nodes can hold Slack mention tokens, emoji codes, and search matches.
 function renderText(children: ReactNode): ReactNode {
   return Children.map(children, (child, index) =>
     typeof child === "string" ? renderTextTokens(child, `t-${index}`) : child,
   );
 }
 
-// Inline mode ends each block with a newline. A one-line container shows it
-// as a space, and a `whitespace-pre-wrap` container keeps the line break.
 function InlineBlock(props: { children?: ReactNode }) {
   return (
     <>
@@ -392,7 +362,6 @@ function InlineContainer(props: { children?: ReactNode }) {
 }
 
 const INLINE_COMPONENTS: Components = {
-  // A link cannot sit in a button or in another link, so keep the label.
   a: ({ children }) => <>{renderText(children)}</>,
   blockquote: InlineContainer,
   code: COMPONENTS.code,
@@ -425,7 +394,6 @@ const INLINE_CHIP_COMPONENTS: Components = {
   a: COMPONENTS.a,
 };
 
-// Plain block boxes, not grids, so a line clamp counts the lines in them.
 const PARAGRAPH_CLASS = "m-0 min-w-0 [&:not(:first-child)]:mt-1.5";
 
 const PARAGRAPH_CHIP_COMPONENTS: Components = {
@@ -451,12 +419,10 @@ function MarkdownTable(props: { children?: ReactNode } & ExtraProps) {
   );
   return (
     <div className="group/table relative min-w-0 max-w-full overflow-hidden rounded-md border border-dashboard-border bg-dashboard-fill-faint">
-      {/* The last header cell keeps room for the copy button. */}
       <Table className="w-max min-w-full [&_th:last-child]:pr-10">
         {props.children}
       </Table>
       {markdown ? (
-        // Touch screens cannot hover, so keep the button visible there.
         <div className="absolute -top-0.5 right-0.5 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/table:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/table:opacity-100">
           <CopyButton getText={() => markdown} label="Copy table as Markdown" />
         </div>
@@ -485,8 +451,6 @@ function Paragraph(props: { children: ReactNode; objectUrl?: unknown }) {
   return <PlainParagraph>{props.children}</PlainParagraph>;
 }
 
-// The link in the paragraph asks for the card. This reads the same entry.
-// A saved link has no facts, so it shows only until the live card resolves.
 function ResolvedParagraph(props: {
   children: ReactNode;
   objectUrl: string;
@@ -504,8 +468,6 @@ function ResolvedParagraph(props: {
   return <PlainParagraph>{props.children}</PlainParagraph>;
 }
 
-// A link alone on its line shows a compact row. A video or image page shows
-// only its thumbnail.
 function StandaloneObject(props: {
   card: OwnedObjectAnnotation;
   href: string;
@@ -517,7 +479,6 @@ function StandaloneObject(props: {
   return <ObjectRow card={props.card} />;
 }
 
-// The saved card replaces the link, so no visible link asks for the card.
 function useRequestWhenSaved(
   saved: OwnedObjectAnnotation | undefined,
   request: () => void,
@@ -535,17 +496,12 @@ function PlainParagraph(props: { children: ReactNode }) {
   );
 }
 
-/**
- * Show a link as message text does: a link that names an object, such as a
- * pull request or a Thread, opens its hover card.
- */
 export function TranscriptAnchor(props: {
   bare?: boolean;
   children: ReactNode;
   href?: string | undefined;
 }) {
   const known = useKnownObject(props.href);
-  // `safeHref` removes unsafe destinations. Keep their label text.
   if (!props.href) return <>{renderText(props.children)}</>;
   const label =
     typeof props.children === "string" ? (
@@ -563,10 +519,6 @@ export function TranscriptAnchor(props: {
   return <PlainAnchor href={props.href}>{label}</PlainAnchor>;
 }
 
-// A link asks the API for a card when it scrolls into view or the reader
-// hovers it, or at once when a saved card shows meanwhile. The live card
-// replaces the saved one, whose state can be old. Its hover card keeps one
-// height while the live card can still replace it.
 function ResolvedAnchor(props: {
   bare?: boolean | undefined;
   children: ReactNode;

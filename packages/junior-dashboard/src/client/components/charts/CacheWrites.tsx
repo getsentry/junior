@@ -19,7 +19,6 @@ import {
 } from "../ui/table";
 import { dashboardDisclosureChevronClass } from "../../styles";
 
-/** Identify the largest cache writes within the page's selected time window. */
 export function CacheWrites(props: {
   days: ThreadMetricDay[];
   bucketUnit: TimeRangeBucketUnit;

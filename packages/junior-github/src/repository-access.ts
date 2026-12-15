@@ -1,8 +1,3 @@
-/**
- * Whether a viewer's linked GitHub account can see a repository. Junior
- * reads with the App, so it asks GitHub about the viewer before it shows
- * them anything that the App read, such as a card or an image.
- */
 import type {
   PluginCache,
   PluginEgress,
@@ -14,13 +9,10 @@ import { GITHUB_ACCESS_DENIED_MESSAGE } from "./egress-policy.js";
 import { linkedGitHubLogin } from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 
-// Access changes rarely. A removed collaborator can keep seeing objects this
-// long, the same as the repository role of webhook handling.
 const ACCESS_TTL_MS = 10 * 60 * 1000;
 const permissionSchema = z.object({ permission: z.string().min(1) });
 const errorMessageSchema = z.object({ message: z.string() });
 
-// A GitHub failure that is not an answer about access, such as a rate limit.
 class AccessReadFailed extends Error {
   readonly status: number;
 
@@ -42,10 +34,6 @@ async function readRepositoryAccess(
         operation: "github.repository.collaborator-permission.get",
         path: `${repoPath(repository)}/collaborators/${encodeURIComponent(login)}/permission`,
       });
-      // GitHub answers 404 when the App cannot see the repository or does
-      // not know the login, and 403 with the access denied message when the
-      // repository is outside the App installation. Other failures, such as
-      // a rate limit, are not an answer, so they are not cached.
       const deniedApp =
         response.status === 403 &&
         errorMessageSchema.safeParse(response.body).data?.message ===
@@ -64,11 +52,6 @@ async function readRepositoryAccess(
   );
 }
 
-/**
- * Return whether the viewer's linked GitHub account can see the repository.
- * A viewer without a linked account, and a failed read, get false. A failed
- * read is not kept, so the next call asks GitHub again.
- */
 export async function viewerCanSeeRepository(
   ctx: {
     cache: PluginCache;

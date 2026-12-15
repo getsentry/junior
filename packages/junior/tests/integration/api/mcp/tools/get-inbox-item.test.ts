@@ -62,7 +62,6 @@ describe("getInboxItem MCP tool", () => {
       email: MCP_TEST_VIEWER,
       title: "Approve the rollout",
     });
-    // The dashboard badge counts only items that name the viewer.
     const forEveryoneOnly = await seedMcpInboxItem(testApp(), {
       assignedToEveryone: true,
       conversationId: THREAD_ID,

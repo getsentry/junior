@@ -32,16 +32,10 @@ import { slackApiOutbox } from "./slack-api-outbox";
 import { resetTestEnv } from "./stub-env";
 import { ACTOR, createTurnHarness, type TurnHarness } from "./turn-harness";
 
-// A sandbox call of a core Turn that finds missing credentials, through the
-// host's sign-in gate and main's OAuth link delivery. Only Slack and the
-// model are fakes.
-
 export const PROVIDER = "eval-oauth";
 export const REASON = `auth:plugin:${PROVIDER}:${ACTOR.userId}`;
 export const LINK_TTL_MS = 10 * 60_000;
 
-// A `bash` that gives what the sandbox's `bash` gives when egress finds no
-// credential, with no egress behind it.
 export const bash: ToolDefinition = {
   name: "bash",
   description: "Runs a command.",
@@ -64,12 +58,6 @@ export const bash: ToolDefinition = {
 
 const ISSUES_URL = "https://example.com/api/issues";
 
-/**
- * A `bash` that stands in only for the sandbox VM. The command's request
- * goes through main's egress proxy with the Turn's credentials, and the
- * result reads the egress signal and takes the sandbox's form, as
- * `executeBash` in `chat/sandbox/sandbox.ts` does.
- */
 export function egressBash(
   app: AppContext,
   credentials: CredentialContext,
@@ -80,7 +68,6 @@ export function egressBash(
       const egressId = `egress-${randomUUID()}`;
       const startedAtMs = Date.now();
       const response = await executeSandboxEgressRequest(app, {
-        // The sandbox gives a CLI the placeholder token, as its env does.
         request: new Request(ISSUES_URL, {
           headers: {
             authorization: `Bearer ${HOST_MANAGED_CREDENTIAL_PLACEHOLDER}`,
@@ -125,10 +112,6 @@ export function bashCallReply(id = "call-1") {
   });
 }
 
-/**
- * Resets Slack and env, and sets up the provider's OAuth app. Returns that
- * app, which the test runs on.
- */
 export async function resetSignInTest(): Promise<AppContext> {
   resetSlackApiMockState();
   resetTestEnv({
@@ -140,11 +123,9 @@ export async function resetSignInTest(): Promise<AppContext> {
   return await createEvalProviderAccountApp({ id: "eval-account-1" });
 }
 
-/** A core Turn harness whose one tool is `tool` behind the sign-in gate. */
 export async function createSignInHarness(
   app: AppContext,
   tool: (requester: TurnRequester) => ToolDefinition = () => bash,
-  // Runs after the gated tool, before its step commits.
   afterGate?: () => Promise<unknown>,
 ): Promise<TurnHarness> {
   const harness = await createTurnHarness(app, {
@@ -191,7 +172,6 @@ export const callbackOptions = (
   catalog: app.catalog,
 });
 
-/** The `Authorization` headers of the provider requests that egress sent. */
 export function captureIssueRequests(): string[] {
   const headers: string[] = [];
   mswServer.use(
@@ -209,7 +189,6 @@ export function connectedNotices() {
     .filter(({ params }) => String(params["text"]).includes("now connected"));
 }
 
-/** The last message of the model call after the sign-in: main's note. */
 export async function resumeNote() {
   const calls = await modelCalls();
   return calls[1]?.messages.at(-1);
@@ -231,12 +210,10 @@ export function expectNoSlackPosts() {
   expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
 }
 
-/** The helpers that read the current test's harness. */
 export function createSignInHelpers(
   app: () => AppContext,
   current: () => TurnHarness,
 ) {
-  /** The `state` of the newest sign-in link, in Slack or in a web prompt. */
   async function linkState(webActorId?: string): Promise<string> {
     const url = webActorId
       ? (
@@ -248,7 +225,6 @@ export function createSignInHelpers(
       : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
     return new URL(url!).searchParams.get("state")!;
   }
-  /** The person finishes the sign-in: the provider calls the callback. */
   async function completeSignIn(state: string) {
     const response = await oauthCallback(
       app(),
@@ -290,7 +266,6 @@ export function createSignInHelpers(
         messages.filter((message) => message.role === "toolResult"),
       );
   }
-  /** A message from `WEB_ACTOR` on the dashboard. */
   function sendFromWeb(text: string, actorIdentityId?: string) {
     return current().send({
       text,

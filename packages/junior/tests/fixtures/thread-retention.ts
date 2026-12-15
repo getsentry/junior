@@ -11,7 +11,6 @@ import type { JuniorSqlDatabase } from "@/db/db";
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const BASE_MS = Date.UTC(2026, 0, 1);
 
-/** Add one Slack channel Destination with the given visibility. */
 export async function seedDestination(
   executor: JuniorSqlDatabase,
   visibility: JuniorDestinationVisibility,
@@ -33,7 +32,6 @@ export async function seedDestination(
   return id;
 }
 
-/** Add one Thread, with one message event unless `withContent` is false. */
 export async function seedThread(
   executor: JuniorSqlDatabase,
   args: {
@@ -47,7 +45,6 @@ export async function seedThread(
   },
 ): Promise<void> {
   const at = new Date(args.lastActivityAtMs);
-  // A root takes the visibility of its Destination, as the store writes it.
   const [destination] =
     args.destinationId && !args.parentConversationId
       ? await executor

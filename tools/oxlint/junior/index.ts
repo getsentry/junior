@@ -22,7 +22,6 @@ import { touchConversationDetailRule } from "./rules/touch-conversation-detail.t
 import { useGitHubApiRule } from "./rules/use-github-api.ts";
 import { zodNamespaceImportRule } from "./rules/zod-namespace-import.ts";
 
-/** Oxlint rules for Junior runtime invariants. */
 const juniorPlugin = definePlugin({
   meta: { name: "junior" },
   rules: {

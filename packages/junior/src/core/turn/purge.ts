@@ -1,21 +1,13 @@
-// Deletes the Turn engine's rows of purged Threads. Purge is the
-// host's, but only core writes its own tables.
 import { inArray } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 import { juniorTurns } from "@/db/schema/turns";
 
-/**
- * Deletes the Turns and inputs of these Threads. Inputs hold message
- * text. Call it after their events are deleted: that removes their outbox
- * rows, which refer to the Turns.
- */
 export async function purgeTurns(
   { executor }: Pick<EngineContext, "executor">,
   threadIds: readonly string[],
 ): Promise<void> {
   const ids = [...threadIds];
-  // Inputs refer to their Turns, so they go first.
   await executor
     .db()
     .delete(juniorTurnInbox)

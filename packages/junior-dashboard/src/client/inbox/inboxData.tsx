@@ -37,7 +37,6 @@ import {
 } from "./inboxItemFormat";
 import { useInboxSweep } from "./useInboxSweep";
 
-/** A Thread row, with what it asks of the viewer when it asks. */
 export type ThreadRow = {
   bundle?: InboxBundle;
   conversation?: Thread;
@@ -48,13 +47,8 @@ export type ThreadRow = {
 const activityAt = (conversation: Thread) =>
   conversation.lastMessageAt ?? conversation.lastProgressAt;
 
-// The idle roots that Show more adds under In flight. Threads lists
-// every one.
 const IDLE_ROWS_LIMIT = 10;
 
-// Asks from Threads outside the loaded feed, such as an Automation
-// run, take their place by time among the feed rows. Appended, they would
-// sit below every loaded Thread, however new they are.
 function withRowsByTime(feedRows: ThreadRow[], rows: ThreadRow[]): ThreadRow[] {
   const pending = [...rows].sort(
     (left, right) => Date.parse(right.time) - Date.parse(left.time),
@@ -68,14 +62,11 @@ function withRowsByTime(feedRows: ThreadRow[], rows: ThreadRow[]): ThreadRow[] {
   return [...merged, ...pending];
 }
 
-/** What the Inbox sidebar and its lists read: one value for both. */
 type InboxData = ReturnType<typeof useBuildInboxData>;
 
 const InboxDataContext = createContext<InboxData | null>(null);
 
-/** The pages after the loaded ones, for infinite scroll. */
 export type InboxFeedPages = {
-  /** The last page failed. Loading stops until `retry` succeeds. */
   failed: boolean;
   hasMore: boolean;
   loadingMore: boolean;
@@ -85,23 +76,16 @@ export type InboxFeedPages = {
 
 function useBuildInboxData(input: {
   conversations: Thread[];
-  /** The first feed page has not loaded yet. */
   conversationsPending: boolean;
   feed: InboxFeedPages;
-  /** The asks need a signed-in viewer. Without one, only Threads show. */
   signedIn: boolean;
 }) {
   const { conversations, conversationsPending, feed, signedIn } = input;
-  // To do shows the first page even while collapsed, and the waiting sort
-  // puts what needs the viewer on it.
   const { items: loaded, query: itemsQuery } = useInboxItemsData({
     enabled: signedIn,
     forViewer: true,
     sort: "waiting",
   });
-  // Snoozed reads its rows from the server, like To do. It reads every
-  // page, so its rows match its count. Only the Inbox list shows them, so
-  // the read waits until a list mounts; the counts read on their own.
   const [snoozedWanted, setSnoozedWanted] = useState(false);
   const readSnoozed = useCallback(() => setSnoozedWanted(true), []);
   const { items: snoozedItems, query: snoozedQuery } = useInboxItemsData({
@@ -133,8 +117,6 @@ function useBuildInboxData(input: {
     itemsUpdatedAtMs: snoozedQuery.dataUpdatedAt,
     listUpdatedAtMs: itemsQuery.dataUpdatedAt,
   });
-  // A link can name an open item past the loaded page. It joins the list
-  // for the session, so a tab switch or a remount keeps its row.
   const [linkedItems, setLinkedItems] = useLinkedInboxItems();
   const linkedId = linkedItems.open;
   const linked = useInboxItemData(linkedId).data;
@@ -142,10 +124,6 @@ function useBuildInboxData(input: {
     (id: string) => setLinkedItems((current) => ({ ...current, open: id })),
     [setLinkedItems],
   );
-  // The items of the open Inbox row, as the list last showed them. When a
-  // read shows one closed, as when an agent or a Watch closes it, it stays
-  // until its card leaves as it does on Dismiss: the list then stops
-  // holding it.
   const [openRow, setOpenRow] = useState<readonly InboxItemPayload[]>([]);
   const holdOpenRow = useCallback(
     (items: readonly InboxItemPayload[]) =>
@@ -157,13 +135,11 @@ function useBuildInboxData(input: {
       ),
     [],
   );
-  // A card that left stops being held, so the list drops it.
   const releaseHeld = useCallback(
     (id: string) =>
       setOpenRow((current) => current.filter((item) => item.id !== id)),
     [],
   );
-  // The items of rows that leave, held until their motion ends, by id.
   const [leaving, setLeaving] = useState<ReadonlyMap<string, InboxItemPayload>>(
     () => new Map(),
   );
@@ -179,11 +155,7 @@ function useBuildInboxData(input: {
       }),
     [],
   );
-  // The viewer's actions already took their items out. A read that the
-  // server answered before an action lands has them still open.
   const closing = useClosedByViewerInboxItemIds();
-  // The server leaves snoozed items out of `loaded`, so a linked item joins
-  // only once the snoozes show that none hides it.
   const linkedAwake =
     linked?.status === "open" && snoozes.hidesItem(linked.id) === false;
   const read = useMemo(() => {
@@ -195,12 +167,8 @@ function useBuildInboxData(input: {
       ? [...open, linked]
       : open;
   }, [closing, linked, linkedAwake, loaded]);
-  // The kept item is extra while no loaded page holds it: only the link
-  // keeps it in the list.
   const includedExtra =
     linked !== undefined && !loaded.some((item) => item.id === linked.id);
-  // Before the first read, no item has left it. The viewer's own actions
-  // did not close an item elsewhere.
   const missing = useMemo(
     () =>
       itemsQuery.data
@@ -213,8 +181,6 @@ function useBuildInboxData(input: {
         : [],
     [closing, itemsQuery.data, leaving, openRow, read],
   );
-  // An item can leave the loaded pages and still be open, so each one's
-  // own read says whether it closed. Until then, it stays.
   const states = useInboxItemStates(missing.map((item) => item.id));
   const closedElsewhere = useMemo(
     () => missing.filter((_item, index) => states[index] === "closed"),
@@ -231,9 +197,6 @@ function useBuildInboxData(input: {
       ? [...read, ...held, ...left]
       : read;
   }, [leaving, missing, read, states]);
-  // The server counts what waits on the viewer past the loaded pages. To do
-  // pages on its own reads, so a count that is pending or failed cannot
-  // stop it.
   const serverCounts = useInboxCountData(signedIn).data;
   const nowMs = Date.now();
   const sweeper = useInboxSweep();
@@ -242,9 +205,6 @@ function useBuildInboxData(input: {
     () => new Map(conversations.map((c) => [c.id, c])),
     [conversations],
   );
-  // Items can come from Threads outside the loaded feed, such as an
-  // Automation run. Those titles load on their own, after the first feed
-  // page, so that a feed still in flight does not read every title.
   const missingIds = useMemo(
     () =>
       conversationsPending
@@ -261,16 +221,12 @@ function useBuildInboxData(input: {
     [conversationById, conversationsPending, list],
   );
   const missingTitles = useLinkedThreadTitles(missingIds);
-  // An item that no Thread owns has no Thread title.
   const titleOf = (id: string | undefined) =>
     id === undefined
       ? undefined
       : (conversationById.get(id)?.displayTitle ??
         missingTitles[missingIds.indexOf(id)]);
 
-  // The server leaves snoozed rows out of `list` and lists them in Snoozed.
-  // A notice about the subject of an ask shows on that ask's row instead,
-  // and sleeps and wakes with it, so both lists fold together.
   const snoozedIds = new Set(snoozedItems.map((item) => item.id));
   const { folded: foldedNotices, shown } = foldNotices(
     [
@@ -279,21 +235,16 @@ function useBuildInboxData(input: {
       ).values(),
     ].filter((item) => !sweeper.isSwept(item.id)),
   );
-  // A row snoozed a moment ago stays out until the list refreshes.
   const awake = shown.filter(
     (item) => !snoozedIds.has(item.id) && !snoozes.hides(item),
   );
-  // One pin: the Thread's own.
   const isPinned = (threadId: string | undefined) =>
     Boolean(threadId && conversationById.get(threadId)?.pinnedAt);
 
-  // To do holds the asks that name the viewer. Asks for Everyone are up for
-  // grabs, and notices are FYI.
   const todoRowsOf = (items: readonly InboxItemPayload[]) =>
     inboxBundles(
       items.filter((item) => item.kind === "action" && !itemUpForGrabs(item)),
     ).filter((bundle) => bundle.needsYou);
-  // The Inbox sections of the asks and notices that a filter keeps.
   const rowsOf = (keep: (item: InboxItemPayload) => boolean) => {
     const kept = awake.filter(keep);
     return {
@@ -305,15 +256,10 @@ function useBuildInboxData(input: {
     };
   };
   const { fyi, grabs: grabRows, todo: todoRows } = rowsOf(() => true);
-  // An item woken a moment ago leaves Snoozed before the list refreshes.
   const snoozedRows = inboxBundles(
     shown.filter((item) => snoozedIds.has(item.id) && !snoozes.waking(item.id)),
   );
 
-  // Every Thread, a pin in its place, newest activity first, with
-  // its items. A Thread outside the loaded feed joins
-  // when it has open items. Items that no Thread owns are in no
-  // Thread row.
   const rowsByTime = (all: InboxBundle[]) => {
     const bundles = all.flatMap((bundle) =>
       bundle.threadId ? [{ ...bundle, threadId: bundle.threadId }] : [],
@@ -339,12 +285,6 @@ function useBuildInboxData(input: {
   };
   const conversationRows = rowsByTime(inboxBundles(awake));
 
-  // In flight: every pinned or busy root that is not a Space's root. A busy
-  // tree waits on the viewer, works, or watches for an Event or Timer. A child,
-  // such as a Space's Thread, shows in its Space, not here. Pins come first,
-  // busy or not, in the viewer's order, then the busy roots in
-  // `attentionOrder`, as a Space's Threads show them. None of them hide:
-  // the pane scrolls. Show more adds the newest idle roots below them.
   const pinned = pinnedFirst(
     conversations.filter((conversation) => conversation.pinnedAt),
   );
@@ -376,8 +316,6 @@ function useBuildInboxData(input: {
     ),
   ).slice(0, IDLE_ROWS_LIMIT);
 
-  // Each badge counts its page's rows (`inboxCounts`). A row that leaves
-  // after a read shows its items closed counts no more.
   const onPage = closedElsewhere.length
     ? awake.filter((item) => !closedElsewhere.includes(item))
     : awake;
@@ -389,11 +327,8 @@ function useBuildInboxData(input: {
     known,
     loaded: itemsQuery.data ? loaded : undefined,
     server: serverCounts,
-    // A stack shows a row for each of its items.
     todo: todoRowsOf(onPage).flatMap((row) => row.items),
   });
-  // Snoozed and Automations count on the server. Done has no count: it
-  // would need every closed item.
   const counts: Partial<Record<InboxView | "automations", number>> = {
     automations: serverCounts?.automations,
     inbox: todoCounts.all,
@@ -402,80 +337,52 @@ function useBuildInboxData(input: {
 
   return {
     awake,
-    /** The open row's items, held after a read shows them closed. */
     closedElsewhere,
     conversationById,
     conversationRows,
-    /**
-     * `threadRows` hold the first feed page. A list waits on this, not
-     * on its own feed query: for one render, that query can show the page
-     * loaded while these rows do not have it yet.
-     */
     conversationsLoaded: !conversationsPending,
     counts,
     feed,
-    /** The notices that fold into each ask's row, by the ask's id. */
     foldedNotices,
     fyiRows: fyi,
-    /** Keep a row's items while it leaves, after a read drops them. */
     holdLeaving,
     holdOpenRow,
     includedId: linkedId,
     includedExtra,
     includeItem,
-    /** The newest idle roots that In flight's Show more adds. */
     idleRows,
-    /** Every in-flight Thread, in pane order. */
     inFlight,
-    /** The pins that In flight shows, in the viewer's stored order. */
     inFlightPinned,
     isPinned,
-    // The open asks load a page at a time too, as the list scrolls.
     itemPages: scrollPages(itemsQuery),
     itemsError: Boolean(itemsQuery.error && !itemsQuery.data),
-    // Signed out, there are no asks to wait for.
     itemsLoaded: !signedIn || Boolean(itemsQuery.data),
     nowMs,
-    /** Every pin, in the viewer's stored order. */
     pinned,
     releaseHeld,
-    /** The To do, Up for grabs, and FYI rows of the items that `keep` keeps. */
     rowsOf,
     signedIn,
     snoozedRows,
-    /** Start reading Snoozed; the Inbox list calls it when it mounts. */
     readSnoozed,
     snoozedRead: {
       failed: snoozedFailed,
-      /** Every page is read, so an empty list means nothing is snoozed. */
       loaded: snoozedLoaded,
       loading: fetchingSnoozed,
-      /** Loaded with no read in flight, so a missing row is not snoozed. */
       settled:
         !snoozedPending && !snoozedFailed && !moreSnoozed && !fetchingSnoozed,
-      // A later page retries that page, and keeps the rows already read.
       retry: () =>
         void (moreSnoozed ? fetchNextSnoozed() : snoozedQuery.refetch()),
     },
     snoozes,
     sweeper,
     titleOf,
-    /** To do's count, the same as its badge, or undefined until known. */
     todoCount: todoCounts.all,
-    /** To do's count and each ask type's, which add up to it. */
     todoCounts,
     todoRows,
     grabRows,
   };
 }
 
-/**
- * Load and shape what the pane and the Inbox lists show: the open asks,
- * the Automations that need attention, snoozes, sweeps, and the
- * Threads they belong to. The shell provides it once, so the pane on
- * every page, the phone navigation, and the lists read one value: a count
- * always matches its list, and a sweep shows in all at once.
- */
 export function InboxDataProvider(props: {
   children: ReactNode;
   signedIn: boolean;
@@ -484,8 +391,6 @@ export function InboxDataProvider(props: {
   const value = useBuildInboxData({
     conversations,
     conversationsPending: feed.isPending,
-    // A failed feed page waits for Try again, as the other lists do. A list
-    // end can still ask for more after the failure renders.
     feed: scrollPages({
       fetchNextPage: () => void feed.fetchNextPage({ cancelRefetch: false }),
       hasNextPage: feed.hasNextPage,
@@ -501,7 +406,6 @@ export function InboxDataProvider(props: {
   );
 }
 
-/** Read the Inbox data inside `InboxDataProvider`. */
 export function useInboxData(): InboxData {
   const value = useContext(InboxDataContext);
   if (!value) throw new Error("The Inbox requires InboxDataProvider");

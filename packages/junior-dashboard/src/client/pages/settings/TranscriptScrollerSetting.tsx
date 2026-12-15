@@ -29,10 +29,6 @@ const scrollerOptions: {
   },
 ];
 
-/**
- * Let the user choose what scrolls a transcript on this browser. Phones skip
- * it: the outline shows only beside a wide transcript.
- */
 export function TranscriptScrollerSetting(props: { frame?: SettingFrameKind }) {
   const [scroller, setScroller] = useTranscriptScroller();
   return (

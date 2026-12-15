@@ -72,7 +72,6 @@ describe("sandbox egress signal route", () => {
         },
       },
     });
-    // A command that started after the signal gets none of it.
     const later = window.endedAtMs + 1;
     await expect(
       signals.read(token, { startedAtMs: later, endedAtMs: later }),

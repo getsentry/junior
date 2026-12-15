@@ -4,7 +4,10 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { removeSpaceOperation } from "@/spaces/operations/remove-space";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
 import {
   getCacheHealthOperation,
   getCacheWarmingSavingsOperation,
@@ -79,8 +82,6 @@ import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customizati
 import { createJoinThreadTool } from "@/chat/tools/join-thread";
 import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
-import { createMoveThreadToSpaceTool } from "@/chat/tools/move-thread-to-space";
-import { createSetThreadSpaceRootTool } from "@/chat/tools/set-thread-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
@@ -138,7 +139,6 @@ import { createListWorkspacesTool } from "@/workspaces/tools/list";
 import { createSwitchWorkspaceTool } from "@/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
 
-/** Keeps a Turn's operation results in memory, for main's single run. */
 export function createToolState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
   return {
@@ -153,25 +153,17 @@ export function createToolState(): ToolState {
 export type { ToolHooks, ToolRuntimeContext };
 
 export interface CreateToolsOptions {
-  /**
-   * Every discovered skill, for the skill an Automation runs. Unlike the
-   * skills that `loadSkill` gets, it includes skills with
-   * `disable-model-invocation`.
-   */
   automationSkills?: readonly SkillMetadata[];
   pluginSandbox?: PluginSandbox;
-  /** The Turn's operation results, which its tools read and add to. */
   toolState: ToolState;
 }
 
 type ModelCost = { conversationId: string; turnId?: string };
 
-/** What a binder reads to bind one tool to a run. */
 interface ToolRun {
   availableSkills: SkillMetadata[];
   hooks: ToolHooks;
   context: ToolRuntimeContext;
-  /** The tools that the Turn lists. `context.turnTools` says which it can use. */
   listedTools: TurnBehavior["tools"];
   options: CreateToolsOptions;
   state: ToolState;
@@ -182,14 +174,11 @@ interface ToolRun {
   automation: AutomationToolContext;
   automationDisabledReason: string | undefined;
   inboxItemServices: () => ReturnType<typeof createSlackInboxItemToolServices>;
-  /** The catalog tools of the registry that `createTools` returns. */
   catalogTools: () => Record<string, AnyToolDefinition>;
 }
 
 type ToolBinder = (run: ToolRun) => AnyToolDefinition | undefined;
 
-// Workspace write tools need the Run's Workspace switcher and a plugin that
-// can prepare repositories.
 function workspaceWriteTool(
   run: ToolRun,
   build: (providers: [string, ...string[]]) => AnyToolDefinition,
@@ -198,7 +187,6 @@ function workspaceWriteTool(
   return run.context.workspaces && providers ? build(providers) : undefined;
 }
 
-// Embeds the query of a Thread search, at the cost of this Turn.
 function threadSearchEmbedder(run: ToolRun) {
   return createThreadEmbedder(run.context.app, {
     modelId: run.context.app.config.bot.embeddingModelId,
@@ -210,8 +198,6 @@ function threadSearchEmbedder(run: ToolRun) {
   });
 }
 
-// A web fork of a Slack Thread replies on the web, so it cannot act
-// in Slack.
 function forkSlackTool(
   tool: AnyToolDefinition | undefined,
 ): AnyToolDefinition | undefined {
@@ -224,8 +210,6 @@ function forkSlackTool(
   );
 }
 
-// A web fork lists a run-built tool when its source did. One that only
-// the source's Slack context builds is disabled.
 function forkRunBuiltTool(
   build: ToolBinder,
   run: ToolRun,
@@ -248,15 +232,11 @@ function withDisabledReason(
   return reason ? { ...tool, disabledReason: reason } : tool;
 }
 
-// The registry gives Slack tools only to a Turn on the Slack platform, which
-// `createTools` sets only when the run has a Slack tool context.
 function slackOf(run: ToolRun): SlackToolContext {
   if (!run.slack) throw new Error("Slack tool bound without a Slack context");
   return run.slack;
 }
 
-// A deployment without MCP providers has nothing for the MCP tools to find or
-// call, so the Turn does not list them.
 function configuredMcpToolManager(run: ToolRun) {
   const manager = run.context.mcpToolManager;
   return manager && manager.getAvailableProviderCatalog().length > 0
@@ -268,15 +248,6 @@ function isPublic(run: ToolRun): boolean {
   return run.context.conversationPrivacy === "public";
 }
 
-// One binder for each static tool in the registry. The registry decides
-// whether a Turn lists the tool, from the platform, the listed Turn tools and
-// deployment config; a binder never repeats those gates. A binder reads only
-// the run: it can return `undefined` when the run lacks a capability that the
-// tool needs, or set `disabledReason` when the run cannot use the tool now.
-// `TURN_TOOL_LIMITS` disables the listed tools that the Turn's own tools do
-// not allow.
-// The `satisfies` clause fails typecheck for a definition without a binder,
-// or a binder without a definition.
 const STATIC_TOOL_BINDERS = {
   reportProgress: () => createReportProgressTool(),
   systemTime: () => createSystemTimeTool(),
@@ -318,7 +289,6 @@ const STATIC_TOOL_BINDERS = {
       run.automationDisabledReason,
     ),
 
-  // Runs have no person, so this read stays out of the Automation gate.
   listAutomationRuns: (run) =>
     createListAutomationRunsTool({
       app: run.context.app,
@@ -359,12 +329,12 @@ const STATIC_TOOL_BINDERS = {
   joinConversation: (run) => createJoinThreadTool(run.context),
   leaveConversation: (run) => createLeaveThreadTool(run.context),
   listSpaces: (run) => createListSpacesTool(run.context),
-  moveConversationToSpace: (run) => createMoveThreadToSpaceTool(run.context),
-  setConversationSpaceRoot: (run) => createSetThreadSpaceRootTool(run.context),
+  createSpace: (run) =>
+    createAgentOperationTool(createSpaceOperation, run.context),
+  removeSpace: (run) =>
+    createAgentOperationTool(removeSpaceOperation, run.context),
   updateSpace: (run) =>
     createAgentOperationTool(updateSpaceOperation, run.context),
-  // The Turn keeps the tool listed, so its tool list stays the same, but only
-  // a Thread with a Slack channel or a Space can use it.
   setConfiguration: (run) =>
     withDisabledReason(
       createSetConfigurationTool(run.context),
@@ -372,6 +342,8 @@ const STATIC_TOOL_BINDERS = {
         ? undefined
         : "This conversation has no Slack channel or Space, so it has no configuration to change.",
     ),
+  updateThread: (run) =>
+    createAgentOperationTool(updateThreadOperation, run.context),
   searchThreadEvents: (run) =>
     createSearchThreadEventsTool(
       run.context,
@@ -411,8 +383,6 @@ const STATIC_TOOL_BINDERS = {
     run.context.spawnAgent
       ? createArchiveAgentTool(run.context.app, run.context.conversationId)
       : undefined,
-  // Every Turn but a Lead's finds the Threads it may read, also a
-  // child agent that is too deep to start child agents.
   listAgents: (run) =>
     createListAgentsTool(run.context.app, {
       ...(run.slack
@@ -480,13 +450,8 @@ const STATIC_TOOL_BINDERS = {
   slackListGetItems: (run) => createSlackListGetItemsTool(run.context.app),
   slackListUpdateItem: (run) =>
     createSlackListUpdateItemTool(run.context.app, run.state),
-  // Channel history is available in any Slack context, including DMs, so the
-  // model can read the active destination or another accessible public channel.
   slackChannelListMessages: (run) =>
     createSlackChannelListMessagesTool(run.context.app, slackOf(run)),
-  // Inbox items link to root Threads, where a person can see them.
-  // `askUserQuestion` is how the agent asks a person anything, so it is
-  // loaded in every root Turn. A child agent asks its parent instead.
   askUserQuestion: (run) =>
     createAskUserQuestionTool(run.context, run.inboxItemServices()),
   searchInboxItems: (run) =>
@@ -509,14 +474,9 @@ const INBOX_LIMIT = (turnTools: TurnTools) =>
     ? undefined
     : `A child agent cannot use the Inbox. Use ${REPORT_BLOCKED_TOOL_NAME} to tell the parent agent what needs a person.`;
 
-// The listed tools that the Turn's own tools can disallow, with the reason
-// that the model sees. A Thread lists the tools of both senders, so one
-// sender's Turn gets the other sender's tools disabled here.
 const TURN_TOOL_LIMITS: Partial<
   Record<StaticToolName, (turnTools: TurnTools) => string | undefined>
 > = {
-  // The system prompt says why for each sender: a person's Turn ends with a
-  // final response, and an Automation with no outcomes posts nothing.
   [REPLY_TOOL_NAME]: (turnTools) =>
     turnTools.reply
       ? undefined
@@ -541,27 +501,25 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.joinLeave
       ? undefined
       : "Only a person's Turn can leave a conversation.",
-  moveConversationToSpace: (turnTools) =>
-    turnTools.settings
-      ? undefined
-      : "Only a person's request moves a conversation to a Space.",
-  setConversationSpaceRoot: (turnTools) =>
-    turnTools.settings
-      ? undefined
-      : "Only a person's request makes or removes a Space.",
+  createSpace: (turnTools) =>
+    turnTools.settings ? undefined : "Only a person's request makes a Space.",
+  removeSpace: (turnTools) =>
+    turnTools.settings ? undefined : "Only a person's request removes a Space.",
   updateSpace: (turnTools) =>
     turnTools.settings ? undefined : "Only a person's request changes a Space.",
   setConfiguration: (turnTools) =>
     turnTools.settings
       ? undefined
       : "Only a person's request changes configuration.",
+  updateThread: (turnTools) =>
+    turnTools.settings
+      ? undefined
+      : "Only a person's request changes a conversation.",
   askUserQuestion: INBOX_LIMIT,
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
 };
 
-// Artifact tools are core tools, not a core registration, because publish
-// needs the app's attachment storage, which plugin tools cannot reach.
 function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
   const config = artifactToolConfig(run.context.app);
   const { resolveActorIdentity, runActorCommand } = run.context;
@@ -588,7 +546,6 @@ function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
     : undefined;
 }
 
-// Artifact tools that start a dev preview, when the Sandbox can serve one.
 function artifactPreviewToolArgs(run: ToolRun): PreviewToolArgs | undefined {
   const artifacts = artifactToolArgs(run);
   const { workspace } = run.context;
@@ -610,9 +567,6 @@ function attachmentStore(run: ToolRun) {
     : undefined;
 }
 
-// Each run builds these tools, because their definitions or presence depend
-// on the run: skills, attachment storage, previews, image input and output,
-// MCP, and the capabilities of the Slack channel.
 const RUN_BUILT_TOOL_BUILDERS = {
   loadSkill: (run) =>
     createLoadSkillTool(run.context.app, run.availableSkills, {
@@ -647,9 +601,6 @@ const RUN_BUILT_TOOL_BUILDERS = {
     if (!createPreview) return undefined;
     return createCreatePreviewTool(async (port) => {
       const url = await createPreview(port);
-      // Lets the requester send this Preview a personal token for live data.
-      // The Preview works without the record: Connect then refuses it, and
-      // the viewer pastes a token instead.
       await runBestEffort(async () => {
         const owner = (await context.resolveActorIdentity?.())?.user;
         if (owner)
@@ -687,7 +638,6 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined,
   localSendFiles: (run) => {
     const attachments = attachmentStore(run);
-    // A Turn that posts nothing to its Slack Location keeps its files.
     if (run.slack?.post || !attachments) return undefined;
     return createSendFilesTool(
       run.context.app,
@@ -778,9 +728,6 @@ const RUN_BUILT_TOOL_BUILDERS = {
       ? createCallMcpToolTool(manager, run.state, run.context.workspace)
       : undefined;
   },
-  // The Slack write tools that post to the Turn's own place get only its
-  // post target, which a Thread that posts nothing to its Location
-  // lacks. A Turn that answers in its Thread lists them disabled.
   slackCanvasCreate: (run) => {
     const post = run.slack?.post;
     if (!post) return undefined;
@@ -825,14 +772,6 @@ function once<T>(build: () => T): () => T {
   return () => (value ??= { current: build() }).current;
 }
 
-/**
- * Build the model-facing tool registry from runtime-owned context and capabilities.
- *
- * The static tool registry decides which tools the Turn has and their order;
- * this binds each one to the run. Choose tools from the Thread, not
- * from one Turn, so the cached tool list stays the same. Use
- * `disabledReason` when a Turn cannot use a tool.
- */
 export function createTools(
   availableSkills: SkillMetadata[],
   hooks: ToolHooks = {},
@@ -873,8 +812,6 @@ export function createTools(
     catalogTools: () => planToolExposure(tools).catalogTools,
   };
 
-  // A web fork of a Slack Thread lists its source's Slack tools,
-  // bound to the source's Slack context and disabled.
   const forkSlack =
     !slack && context.forkPromptLocation
       ? getSlackToolContext({

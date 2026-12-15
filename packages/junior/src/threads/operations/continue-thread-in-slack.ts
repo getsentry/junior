@@ -6,7 +6,6 @@ import {
 import { continueThreadInSlackForViewer } from "../continue-in-slack";
 import { threadIdInput } from "./inputs";
 
-/** Move one dashboard Thread to a Slack thread. */
 export const continueThreadInSlackOperation = defineOperation({
   name: "continueThreadInSlack",
   description:

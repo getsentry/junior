@@ -6,10 +6,8 @@ import {
   type Repository,
 } from "./configured-repository.js";
 
-// GitHub objects that one title read loads at once.
 const REFERENCE_LOAD_CONCURRENCY = 5;
 
-// Name a Thread from its main objects, not from every reference it has.
 const MAX_REFERENCES = 3;
 const TITLE_MAX_LENGTH = 160;
 
@@ -20,9 +18,7 @@ const NOT_AFTER_PATH = String.raw`(?<![\w/.-])`;
 const REPO_IN_PROSE = String.raw`(?:on|in|from|of|at)\s+${OWNER}\/${REPO}`;
 
 export interface GitHubReference {
-  /** Issue number, pull request number, or commit SHA. */
   id: string;
-  /** `issue` also matches pull requests, as GitHub numbers them together. */
   kind: "commit" | "issue" | "pull_request";
   name: string;
   owner: string;
@@ -44,8 +40,6 @@ type ReferencePattern = {
 const repository = (owner?: string, name?: string): Repository | undefined =>
   owner && name ? { owner, name } : undefined;
 
-// GitHub autolinked references, plus prose such as "issue 12 on owner/repo".
-// https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls
 const REFERENCE_PATTERNS: ReferencePattern[] = [
   {
     pattern: new RegExp(
@@ -110,11 +104,6 @@ const REFERENCE_PATTERNS: ReferencePattern[] = [
   },
 ];
 
-/**
- * Find distinct GitHub references in message text, in message order.
- * A reference without a repository uses the one repository that the message
- * names, or else the configured repository.
- */
 function parseGitHubReferences(
   text: string,
   config: Record<string, string>,
@@ -172,7 +161,6 @@ const commitResponseSchema = z.object({
 });
 const titledResponseSchema = z.object({ title: z.string() });
 
-/** Read the display title of an issue, pull request, or commit response. */
 function objectTitle(
   kind: GitHubReference["kind"],
   object: unknown,
@@ -190,11 +178,6 @@ function objectTitle(
   return raw?.replace(/\s+/g, " ").trim() || undefined;
 }
 
-/**
- * Describe GitHub issues, pull requests, and commits that message text
- * references, as `owner/repo#123: Title` or `owner/repo@abc1234: Subject`.
- * References that `loadObject` cannot read are left out.
- */
 export async function loadGitHubConversationTitleContext(args: {
   config: Record<string, string>;
   loadObject(reference: GitHubReference): Promise<unknown>;

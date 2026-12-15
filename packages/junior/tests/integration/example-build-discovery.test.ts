@@ -98,10 +98,6 @@ const exampleResponsesSchema = z.array(
   z.object({ status: z.number(), text: z.string() }),
 );
 
-/**
- * Start the example app in its own process, as a host does, and return its
- * response to each request.
- */
 async function fetchFromExampleApp(
   requests: Array<RequestInit & { url: string }>,
 ): Promise<z.infer<typeof exampleResponsesSchema>> {
@@ -215,7 +211,6 @@ describe.sequential("example build discovery integration", () => {
       scripts?: Record<string, string>;
     };
 
-    // Builds every workspace package that the app depends on.
     expect(packageJson.scripts?.["prebuild"]).toBe(
       'pnpm --filter "@sentry/junior-example^..." run build',
     );

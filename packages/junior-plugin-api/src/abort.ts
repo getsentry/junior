@@ -1,8 +1,3 @@
-/**
- * Wait for `work` until `signal` aborts, then reject with its reason. The
- * work goes on, so use it for work that takes no signal, or that must not
- * be cut off midway, such as a shared OAuth refresh.
- */
 export async function untilAborted<T>(
   work: Promise<T>,
   signal: AbortSignal | undefined,

@@ -20,7 +20,6 @@ const buttonGroupVariants = cva(
   },
 );
 
-/** Join related buttons into one control and name it for assistive technology. */
 function ButtonGroup({
   className,
   orientation,
@@ -37,7 +36,6 @@ function ButtonGroup({
   );
 }
 
-/** Draw a divider between buttons in a group. */
 function ButtonGroupSeparator({
   className,
   orientation = "vertical",

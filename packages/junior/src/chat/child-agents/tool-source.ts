@@ -1,4 +1,3 @@
-/** Deferred tool catalog source for finding, stopping, and archiving agents. */
 export const AGENTS_TOOL_SOURCE = {
   id: "agents",
   description:

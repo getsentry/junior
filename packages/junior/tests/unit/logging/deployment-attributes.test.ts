@@ -42,7 +42,6 @@ describe("deployment log attributes", () => {
     expect(line).toContain("deployment.id=dpl_123");
     expect(line).toContain(`service.version=${JUNIOR_VERSION}+git-sha`);
     expect(line).toContain(`app.junior.version=${JUNIOR_VERSION}`);
-    // `initSentry` puts deployment identity on the global scope for Sentry.
     for (const attributes of [
       records[0]?.attributes,
       sentry.logs[0]?.attributes,

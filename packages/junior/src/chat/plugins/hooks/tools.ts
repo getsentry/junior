@@ -1,4 +1,3 @@
-/** Plugin tools for one Turn. */
 import type { AppContext } from "@/app/context-types";
 import {
   missingToolAnnotationKeys,
@@ -53,7 +52,6 @@ import { createPluginPublicImages } from "@/chat/plugins/public-images";
 import { pluginMcpContext } from "./context";
 import { getRegistrations } from "./registry";
 
-/** Convert manifest names into model-facing tool namespaces. */
 function pluginToolNamespace(pluginName: string): string {
   const parts = pluginName.split("-").filter(Boolean);
   const [first = "plugin", ...rest] = parts;
@@ -62,10 +60,6 @@ function pluginToolNamespace(pluginName: string): string {
     .join("")}`;
 }
 
-/**
- * Model-facing definitions of one plugin's tools, by host tool name. They
- * come from the plugin's `tools()` with no Turn.
- */
 function pluginToolDefinitions(
   plugin: PluginRegistration,
   pluginTools = plugin.hooks?.tools?.(),
@@ -76,20 +70,14 @@ function pluginToolDefinitions(
   const definitions: Record<string, AnyToolDefinition> = {};
   for (const [localName, definition] of Object.entries(pluginTools)) {
     const execute = definition.execute;
-    // Only `getPluginTools` binds the plugin's `guardian`.
     const { guardian: _guardian, approvalMode, ...rest } = definition;
-    // Naming conventions belong in lint, not on the turn's critical path.
     definitions[`${namespace}_${localName}`] = {
       ...(rest as AnyToolDefinition),
-      // Keep prototype methods and their receiver on class-instance tools.
-      // `getPluginTools` passes the Turn context as the third argument.
       ...(execute
         ? {
             execute: execute.bind(definition) as AnyToolDefinition["execute"],
           }
         : undefined),
-      // An app plugin cannot skip review (`review-by-default`). A core
-      // registration can, for a tool whose effects stay in the Thread.
       approvalMode:
         approvalMode && isCoreRegistrationName(pluginName)
           ? approvalMode
@@ -106,7 +94,6 @@ function pluginToolDefinitions(
   return definitions;
 }
 
-/** Model-facing definitions of every plugin tool, with no Turn. */
 export function getStaticPluginToolDefinitions(
   app: Pick<
     AppContext,
@@ -120,7 +107,6 @@ export function getStaticPluginToolDefinitions(
   return definitions;
 }
 
-/** Collect turn-scoped tools exposed by plugins. */
 export function getPluginTools(
   context: ToolRuntimeContext,
   sandbox: PluginSandbox = createSandboxCapability(context.workspace),
@@ -246,7 +232,6 @@ export function getPluginTools(
             (context.actor?.platform === "slack"
               ? parseSlackTeamId(context.actor.teamId)
               : undefined);
-          // People are found through a Slack workspace's directory.
           if (!teamId) return { status: "not_found" } as const;
           return await findLinkedHandle(context.app, {
             egress: context.egress,
@@ -346,7 +331,6 @@ export function getPluginTools(
         | PluginToolDefinition["execute"]
         | undefined;
       const source = pluginTools[localName];
-      // Keep the receiver of the plugin's object, like `execute`.
       const guardian = source?.guardian?.bind(source);
       const disabledReason = disabled[localName];
       tools[name] = {

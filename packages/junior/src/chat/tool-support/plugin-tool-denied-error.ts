@@ -6,9 +6,7 @@ const PLUGIN_DENIAL_INSTRUCTIONS = [
   "Stop and explain what was blocked and why.",
 ].join("\n");
 
-/** Expected tool failure when a plugin hook refuses a tool call by policy. */
 export class PluginToolDeniedError extends Error {
-  /** `ran` is true when an after-execution hook rejected the result. */
   constructor(reason: string, options: { ran?: boolean } = {}) {
     super(
       `${options.ran ? RAN_LINE : NOT_RUN_LINE}\n${PLUGIN_DENIAL_INSTRUCTIONS}\nReason: ${reason}`,

@@ -5,17 +5,14 @@ import { cn } from "@dashboard/lib/utils";
 import { Button } from "./button";
 import { XIcon } from "lucide-react";
 
-/** Own the open state and modal focus rules for a shadcn sheet. */
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }
 
-/** Open the sheet from a button and restore focus when it closes. */
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
   return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
 }
 
-/** Close the sheet through Base UI dismissal and focus handling. */
 function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
   return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
 }
@@ -37,7 +34,6 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   );
 }
 
-/** Place the sheet on one edge with themed chrome and a close control. */
 function SheetContent({
   className,
   children,
@@ -50,7 +46,6 @@ function SheetContent({
   showCloseButton?: boolean;
   closeButtonProps?: React.ComponentProps<typeof Button>;
 }) {
-  // Keep portal order tied to the app tree when a resize mounts another sheet.
   const portalRef = React.useRef<HTMLDivElement>(null);
   return (
     <>
@@ -93,7 +88,6 @@ function SheetContent({
   );
 }
 
-/** Group the sheet title and description clear of the close control. */
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -104,7 +98,6 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-/** Keep sheet actions at the bottom of the content. */
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -115,7 +108,6 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-/** Give the sheet its accessible name. */
 function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   return (
     <SheetPrimitive.Title
@@ -126,7 +118,6 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   );
 }
 
-/** Describe the sheet for assistive technology. */
 function SheetDescription({
   className,
   ...props

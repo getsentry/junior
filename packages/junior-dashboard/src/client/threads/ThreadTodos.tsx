@@ -12,7 +12,6 @@ import { threadSideReadQueryKey } from "./threadSideReads";
 import { DetailsGroups, DetailsRow, DetailsRowLine } from "./DetailsList";
 import { todoStatusIcons } from "./todoStatusIcons";
 
-/** Load the open To-dos of one Thread, then every closed one. */
 export function useThreadTodos(threadId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
@@ -31,7 +30,6 @@ const statusLabels: Record<ThreadTodo["status"], string> = {
   dropped: "Dropped",
 };
 
-/** Name who owns a To-do that Details lists: "You", a person, or the bot. */
 function todoOwner(todo: ThreadTodo): string {
   const { assignee } = todo;
   if (assignee.kind !== "user") return getDashboardAgentName();
@@ -39,21 +37,12 @@ function todoOwner(todo: ThreadTodo): string {
   return assignee.name ?? "Person";
 }
 
-/**
- * Return the To-dos that Details lists. A To-do for a child agent stays
- * out: Agents shows that child.
- */
 export function useListedTodos(threadId: string): ThreadTodo[] {
   return (useThreadTodos(threadId).data?.todos ?? []).filter(
     (todo) => todo.assignee.kind !== "agent",
   );
 }
 
-/**
- * List every To-do of one Thread, grouped by status, each with its
- * owner and notes. The agent changes them with its tools, so the list only
- * informs.
- */
 export function ThreadTodoList(props: { threadId: string }) {
   const todos = useListedTodos(props.threadId);
   return (

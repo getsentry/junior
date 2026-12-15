@@ -5,7 +5,6 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 
-/** Return the user message for a persisted turn/session, if one exists. */
 export function getTurnUserMessage(
   thread: ThreadState,
   sessionId: string,
@@ -23,7 +22,6 @@ export function getTurnUserMessage(
   return undefined;
 }
 
-/** Return the persisted user-message id for a turn/session, if one exists. */
 export function getTurnUserMessageId(
   thread: ThreadState,
   sessionId: string,
@@ -31,14 +29,12 @@ export function getTurnUserMessageId(
   return getTurnUserMessage(thread, sessionId)?.id;
 }
 
-/** Return the Slack timestamp for the user message that a resumed turn acts on. */
 export function getTurnUserSlackMessageTs(
   message: ThreadMessage | undefined,
 ): SlackMessageTs | undefined {
   return parseSlackMessageTs(message?.meta?.slackTs);
 }
 
-/** Rebuild attachment context for a resumed turn from the persisted user message. */
 export function getTurnUserReplyAttachmentContext(
   message: ThreadMessage | undefined,
 ): {

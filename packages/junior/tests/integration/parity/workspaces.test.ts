@@ -1,6 +1,3 @@
-// Workspaces on both engines: the `<workspaces>` capability section that
-// names each Workspace, so the model can switch to one before sandbox work,
-// and the Workspace tools.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -23,7 +20,6 @@ const createDocsWorkspace = async (
     }),
   });
 
-// A repository provider for Workspaces, as the GitHub plugin is.
 const githubPlugin = defineJuniorPlugin({
   manifest: { name: "github", displayName: "GitHub", description: "GitHub" },
   hooks: { async workspacePrepare() {} },
@@ -42,7 +38,6 @@ const RELAY = {
   repos: [{ provider: "github", repo: "getsentry/relay" }],
 };
 
-/** The latest tool result of each model request after the first. */
 const resultsOf = (fixture: Awaited<ReturnType<typeof createEngineFixture>>) =>
   fixture.model
     .agentPrompts()
@@ -98,7 +93,6 @@ describe.each(ENGINES)("Workspaces on %s", { timeout: 30_000 }, (engine) => {
       const added = workspacesSections(messageTexts(second!));
       expect(added).toHaveLength(1);
       expect(added[0]).toContain("- docs: getsentry/docs");
-      // The next Turn replays that section and adds no second one.
       expect(workspacesSections(messageTexts(third!))).toEqual(added);
     });
   });
@@ -130,7 +124,6 @@ describe.each(ENGINES)("Workspaces on %s", { timeout: 30_000 }, (engine) => {
       const reviews = mockGuardianModel(["allow"]);
       const fixture = await createEngineFixture({
         engine,
-        // The queue server takes the Workspace snapshot job on main too.
         flippable: true,
         plugins: [githubPlugin],
       });

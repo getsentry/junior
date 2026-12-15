@@ -48,10 +48,6 @@ const AZURE_HOST = "azure-app.example.test";
 const WORKLOAD_IDENTITY_PROVIDER =
   "projects/123456/locations/global/workloadIdentityPools/vercel/providers/junior";
 
-/**
- * Start the app with Cloud Run, Google API, and Azure plugins from inline
- * manifests. The IAP plugin comes from the `plugin.yaml` fixture.
- */
 async function startApp() {
   const provider = { workloadIdentityProvider: WORKLOAD_IDENTITY_PROVIDER };
   const { context: appContext } = await createTestApp({
@@ -132,7 +128,6 @@ describe("sandbox egress workload identity credentials", () => {
     },
   );
 
-  /** Send one request from the sandbox through the real egress proxy. */
   async function sendFromSandbox(
     app: AppContext,
     host: string,
@@ -207,8 +202,6 @@ describe("sandbox egress workload identity credentials", () => {
       scope: "https://www.googleapis.com/auth/cloud-platform",
       subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
     });
-    // Google gets the deployment's own OIDC token, not one exchanged for a
-    // custom audience.
     expect(sts?.body["subject_token"]).toBe(VERCEL_DEPLOYMENT_OIDC_TOKEN);
     expect(signJwt?.url).toBe(
       "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/iap-app%40example-project.iam.gserviceaccount.com:signJwt",
@@ -225,7 +218,6 @@ describe("sandbox egress workload identity credentials", () => {
     });
     expect(Number(claims["exp"]) - Number(claims["iat"])).toBe(3600);
 
-    // Host state keeps only the minted token, never the static API key.
     const stored = await getSandboxEgressCredentialLease(
       appContext,
       "iap-app",
@@ -247,8 +239,6 @@ describe("sandbox egress workload identity credentials", () => {
     ]);
     expect(JSON.stringify(stored)).not.toContain("redash-api-key");
 
-    // The lease is shared until 5 minutes before the token expires. Static
-    // API headers resolve from the app's config on each request.
     const rotated = patchConfig(appContext, {
       pluginEnv: {
         ...appContext.config.pluginEnv,
@@ -346,7 +336,6 @@ describe("sandbox egress workload identity credentials", () => {
   });
 
   it("reports a mint failure as unavailable with the failing step, without an auth flow", async () => {
-    // Injected fault: IAM Credentials denies the service account.
     failWorkloadIdentityStep("gcp-iam-credentials", 403);
 
     const response = await sendFromSandbox(appContext, IAP_HOST);
@@ -366,7 +355,6 @@ describe("sandbox egress workload identity credentials", () => {
   });
 
   it("reports an upstream HTTP 401 as unavailable, without an auth flow", async () => {
-    // Injected fault: the upstream rejects the federated credential.
     upstreamFetch.mockResolvedValueOnce(
       new Response("denied", { status: 401 }),
     );
@@ -389,7 +377,6 @@ describe("sandbox egress workload identity credentials", () => {
   });
 
   it("forwards an upstream HTTP 403 body and keeps the shared lease", async () => {
-    // Injected fault: the service account cannot read one resource.
     upstreamFetch.mockResolvedValueOnce(
       new Response('{"error":{"status":"PERMISSION_DENIED"}}', { status: 403 }),
     );

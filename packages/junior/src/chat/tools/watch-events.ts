@@ -86,8 +86,6 @@ const stopWatchingActionSchema = z
   })
   .strict();
 
-// The Watch that a child agent's parent edge makes has no expiry and no
-// stop: it lasts as long as the child.
 const resultDataSchema = z
   .object({
     id: z.string().min(1),
@@ -124,11 +122,6 @@ function ttlMs(input: Input): number {
   return input.ttl_ms;
 }
 
-/**
- * Split requested events into the ones to watch and the ones that another
- * requested event covers (`coveredBy`). An event is dropped only for a cover
- * that no requested event covers, so a cycle of covers drops nothing.
- */
 function dropCoveredEvents(
   catalog: EventCatalog,
   namespace: string,
@@ -150,18 +143,11 @@ function dropCoveredEvents(
   return { events: kept, covered };
 }
 
-/** Name each requested event that the Watch skips, and its cover. */
 function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
   const pairs = covered.map(({ event, by }) => `${event} (${by} covers it)`);
   return `Not watched: ${pairs.join(", ")}.`;
 }
 
-/**
- * A Watch on a Thread reads its status, so the watcher must be able to
- * read it. "Not found" and "no access" get the same error. A child agent
- * that the watcher started already has its starter's Watch, so this returns
- * that Watch, and the caller adds no second one.
- */
 async function findStarterWatch(
   app: Pick<AppContext, "sql" | "stores">,
   watcherThreadId: string,
@@ -185,10 +171,8 @@ async function findStarterWatch(
     : undefined;
 }
 
-/** Static definition of `watchEvents` for the deployment event catalog. */
 export function watchEventsToolDefinition(catalog: EventCatalog) {
   return zodToolDefinition({
-    // The intent is stored for this Thread's later Turns only.
     guardian: (input: { label: string }) => ({
       target: { ref: `Watch on ${input.label}`, audience: "internal" },
     }),
@@ -205,7 +189,6 @@ export function watchEventsToolDefinition(catalog: EventCatalog) {
   });
 }
 
-/** Create the tool that temporarily watches events in one conversation. */
 export function createWatchEventsTool(
   context: ToolRuntimeContext,
   catalog: EventCatalog,

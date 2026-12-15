@@ -12,22 +12,13 @@ import {
 import { dockFalloff } from "@dashboard/lib/dock";
 import { cn } from "@dashboard/lib/utils";
 
-/**
- * Height of one item. The pointer maps to items with it, so items use this
- * pixel height, not rem: rem changes with the browser font size.
- */
 const ITEM_PX = 8;
-/** Bar widths. Bars near the pointer grow from `base` toward `max`. */
 const BAR_PX = { base: 6, active: 14, max: 24 };
-/** Items within this distance of the pointer grow, the nearest the most. */
 const GROW_RADIUS_ITEMS = 4;
-/** A press must move this far before it drags, so a click stays a click. */
 const DRAG_START_PX = 4;
 
-/** The first and last index of the items on screen, like a scrollbar thumb. */
 type MessageOutlineRange = { from: number; to: number };
 
-/** The edge of the content that the rail sits on. */
 type MessageOutlineSide = "left" | "right";
 
 type MessageOutlineContextValue = {
@@ -47,7 +38,6 @@ const MessageOutlineContext = createContext<
   MessageOutlineContextValue | undefined
 >(undefined);
 
-/** Read the outline state, such as the item that shows a preview. */
 function useMessageOutline(): MessageOutlineContextValue {
   const context = useContext(MessageOutlineContext);
   if (!context) {
@@ -56,16 +46,6 @@ function useMessageOutline(): MessageOutlineContextValue {
   return context;
 }
 
-/**
- * Frame a rail of message bars. The bar at `activeIndex` stands out. Bars
- * near the pointer grow like a dock, and the pointed item shows a preview.
- * Only the list takes the pointer, so the rail can lie over content.
- *
- * To stand in for a scrollbar, `inView` marks the items on screen like a
- * thumb, and `onScrub` gets the item under a press that drags along the list.
- * On the `right` side, bars grow to the left and the preview opens to the
- * left.
- */
 function MessageOutline({
   activeIndex,
   children,
@@ -84,13 +64,10 @@ function MessageOutline({
 }) {
   const listRef = useRef<HTMLOListElement>(null);
   const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  // The pointer position over the list, in items. Bars follow it on each
-  // move, so it is not state: a move must not render every item.
   const pointerRef = useRef<number>(undefined);
   const [previewIndex, setPreviewIndex] = useState<number>();
 
   const context = useMemo<MessageOutlineContextValue>(() => {
-    // Bars outside the grow radius keep their width.
     const movePointer = (pointer: number | undefined) => {
       const previous = pointerRef.current;
       pointerRef.current = pointer;
@@ -147,10 +124,6 @@ function MessageOutline({
   );
 }
 
-/**
- * Hold the outline items. A long list scrolls and keeps the active item in
- * its view while the pointer is away.
- */
 function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
   const {
     activeIndex,
@@ -164,9 +137,6 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
 
   useEffect(() => {
     const list = listRef.current;
-    // The preview can open a frame after the pointer arrives, so the list
-    // also asks for the pointer. A scroll under a press moves its release to
-    // another item, and the click goes nowhere.
     if (
       !list ||
       activeIndex < 0 ||
@@ -182,8 +152,6 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
     }
   }, [activeIndex, listRef, previewIndex]);
 
-  // A wheel scrolls the items under a still pointer without a pointer
-  // move, so a scroll points again from the last pointer position.
   const pointerYRef = useRef<number>(undefined);
   const pointAt = (list: HTMLOListElement, clientY: number) => {
     pointerYRef.current = clientY;
@@ -191,14 +159,11 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
     movePointer(y / ITEM_PX - 0.5);
   };
   const onPointerMove = (event: PointerEvent<HTMLOListElement>) => {
-    // A tap is not a hover.
     if (event.pointerType === "touch") return;
     pointAt(event.currentTarget, event.clientY);
     scrub(event);
   };
 
-  // A press that drags scrubs: it picks the item under the pointer, like a
-  // scrollbar thumb. Touch keeps scrolling the list instead.
   const dragRef = useRef<{
     dragging: boolean;
     index?: number;
@@ -208,8 +173,6 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
   const scrub = (event: PointerEvent<HTMLOListElement>) => {
     const drag = dragRef.current;
     if (!onScrub || drag?.pointerId !== event.pointerId) return;
-    // A release outside the list before the drag starts sends no
-    // `pointerup` here, so a move without the button ends the press.
     if ((event.buttons & 1) === 0) {
       dragRef.current = undefined;
       return;
@@ -218,12 +181,8 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
     if (!drag.dragging) {
       if (Math.abs(event.clientY - drag.startY) < DRAG_START_PX) return;
       drag.dragging = true;
-      // The list keeps the pointer outside its box, and the click that
-      // ends the drag goes to the list, not to an item.
       list.setPointerCapture(event.pointerId);
     }
-    // Past an end, the list scrolls by the distance, so a drag reaches
-    // items that the list does not show.
     const rect = list.getBoundingClientRect();
     if (event.clientY < rect.top) list.scrollTop -= rect.top - event.clientY;
     if (event.clientY > rect.bottom) {
@@ -247,7 +206,6 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
       data-slot="message-outline-list"
       className={cn(
         "pointer-events-auto m-0 min-h-0 list-none overflow-y-auto overscroll-contain p-0 [scrollbar-width:none]",
-        // The padding keeps the bars off the content beside the rail.
         side === "left" ? "pr-2" : "pl-2",
         className,
       )}
@@ -257,8 +215,6 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
         }
       }}
       onFocus={(event) => {
-        // Keyboard focus points at its item until the pointer moves, so
-        // the scroll that shows the item does not point at the pointer.
         if (event.target.matches(":focus-visible")) {
           pointerYRef.current = undefined;
         }
@@ -292,7 +248,6 @@ function MessageOutlineList({ className, ...props }: ComponentProps<"ol">) {
   );
 }
 
-/** Show one message as a bar. Give it an `aria-label` with the message text. */
 function MessageOutlineItem({
   className,
   index,
@@ -317,10 +272,7 @@ function MessageOutlineItem({
         data-in-view={shown ? "" : undefined}
         className={cn(
           "group/message-outline-item flex h-[8px] w-6 cursor-pointer items-center border-0 bg-transparent p-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring/55",
-          // The bar sits on the edge that the rail sits on, since `w-6`
-          // and the bar's px width differ when the root font size does.
           side === "right" && "justify-end",
-          // The items on screen join into one thumb.
           shown && "bg-dashboard-scrollbar-thumb",
           shown && index === inView.from && "rounded-t-sm",
           shown && index === inView.to && "rounded-b-sm",
@@ -334,15 +286,11 @@ function MessageOutlineItem({
           aria-hidden="true"
           data-slot="message-outline-bar"
           className={cn(
-            // Scale, not width, so a grow skips layout.
             "block h-0.5 rounded-full bg-input transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-[background-color] group-data-highlighted/message-outline-item:bg-dashboard-border-heavy",
-            // Bars grow away from the edge that the rail sits on.
             side === "left" ? "origin-left" : "origin-right",
             active && "bg-dashboard-text-faint",
           )}
           ref={(bar) => registerBar(index, bar)}
-          // A render can move the active bar while the pointer is over the
-          // list, so it sizes bars for the pointer too.
           style={{
             transform: barTransform(
               barWidth(index, pointerRef.current, active),
@@ -355,14 +303,11 @@ function MessageOutlineItem({
   );
 }
 
-/** Show a card beside the pointed item. It renders nothing without one. */
 function MessageOutlinePreview({ className, ...props }: ComponentProps<"div">) {
   const { listRef, previewIndex, side } = useMessageOutline();
   if (previewIndex === undefined) return null;
   const list = listRef.current;
   const offset = previewIndex * ITEM_PX + ITEM_PX / 2 - (list?.scrollTop ?? 0);
-  // The card centers on its item but stays inside the outline, so a card at
-  // the first or last item does not make the page around it scroll.
   const wrapper = list?.offsetParent;
   let translate = `calc(${offset}px - 50%)`;
   if (wrapper instanceof HTMLElement && wrapper.parentElement) {
@@ -374,9 +319,7 @@ function MessageOutlinePreview({ className, ...props }: ComponentProps<"div">) {
     <div
       aria-hidden="true"
       data-slot="message-outline-preview"
-      // It glides between items, and grows in from the rail when it opens.
       className={cn(
-        // It opens toward the content, away from the edge.
         side === "left"
           ? "left-full ml-2 origin-left"
           : "right-full mr-2 origin-right",
@@ -389,11 +332,6 @@ function MessageOutlinePreview({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/**
- * Show the previewed message in two lines. With no description after it, it
- * shows as much of the message as a title and a description hold, so the
- * preview keeps its height as it glides between items.
- */
 function MessageOutlinePreviewTitle({
   className,
   ...props
@@ -403,7 +341,6 @@ function MessageOutlinePreviewTitle({
       data-slot="message-outline-preview-title"
       className={cn(
         "m-0 line-clamp-2 text-sm font-medium text-foreground",
-        // Two title lines, the gap, and three description lines.
         "last:min-h-[calc(var(--text-sm)*(2*var(--text-sm--line-height)+3*var(--leading-relaxed))+--spacing(1.5))] last:line-clamp-5 last:leading-relaxed",
         className,
       )}
@@ -412,7 +349,6 @@ function MessageOutlinePreviewTitle({
   );
 }
 
-/** Show who sent the previewed message and when, above its title. */
 function MessageOutlinePreviewMeta({
   className,
   ...props
@@ -429,7 +365,6 @@ function MessageOutlinePreviewMeta({
   );
 }
 
-/** Show the start of the reply to the previewed message. */
 function MessageOutlinePreviewDescription({
   className,
   ...props
@@ -446,7 +381,6 @@ function MessageOutlinePreviewDescription({
   );
 }
 
-/** Grow bars near the pointer, like a dock. The active bar stays long. */
 function barWidth(
   index: number,
   pointer: number | undefined,

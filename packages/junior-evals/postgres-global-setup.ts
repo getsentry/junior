@@ -20,11 +20,6 @@ interface EvalTestProject {
   provide(key: "juniorPostgresHarness", value: PostgresHarnessConfig): void;
 }
 
-/**
- * Every first-party plugin that owns SQL tables. All evals share one schema,
- * so a test's plugin options never change which tables exist. A package
- * `junior-<name>` holds the plugin `<name>`.
- */
 function pluginMigrationRoots(): { dir: string; pluginName: string }[] {
   const packagesDir = path.join(workspaceRoot, "packages");
   return readdirSync(packagesDir)
@@ -36,7 +31,6 @@ function pluginMigrationRoots(): { dir: string; pluginName: string }[] {
     .filter((root) => existsSync(root.dir));
 }
 
-/** Set up migrated Postgres databases for eval package tests. */
 export default async function setup(
   project: EvalTestProject,
 ): Promise<() => Promise<void>> {

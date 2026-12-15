@@ -1,9 +1,3 @@
-/**
- * Pi adapter for Junior conversation events.
- *
- * Thread storage owns the ordered event log. This module turns its
- * stored messages into the active Pi context.
- */
 import {
   type AgentHistoryItem,
   piMessageFromHistoryItem,
@@ -21,22 +15,16 @@ type AuthorizationCompletedEventData = Extract<
   { type: "authorization_completed" }
 >;
 
-/** Pi context projected from one Junior model-history version. */
 export interface PiThreadProjection {
   messages: PiMessage[];
   provenance: ThreadMessageProvenance[];
   replacementSeq: number | undefined;
 }
 
-/** Pi context with the source event sequence for every projected message. */
 export interface PiThreadEventProjection extends PiThreadProjection {
   seqs: number[];
 }
 
-// Only the newest auth-blocked Turn resumes: `pendingAuth` holds one Turn, and
-// a newer pause abandons the older one. The note names the newest request so
-// the agent does not continue an older request that the person replaced.
-/** The note that tells the agent a sign-in to `provider` completed. */
 export function authorizationCompletedText({
   kind,
   provider,
@@ -56,7 +44,6 @@ function authorizationObservationMessage(
   });
 }
 
-/** Who an agent history item speaks for, as the projection records it. */
 export function historyItemProvenance(
   data: AgentHistoryItem,
 ): ThreadMessageProvenance {
@@ -65,15 +52,6 @@ export function historyItemProvenance(
     : contextProvenance;
 }
 
-/**
- * Project ordered Junior events into Pi context.
- *
- * Compaction and legacy handoff events start with replacement history. Later
- * native history events append after it.
- *
- * Host-only events are filtered, completed authorization becomes a synthetic
- * observation, and `maxSeq` reproduces an exact committed boundary.
- */
 export function projectThreadEvents(
   events: ThreadEvent[],
   options: { maxSeq?: number } = {},
@@ -85,23 +63,17 @@ export function projectThreadEvents(
 
   for (const event of events) {
     if (options.maxSeq !== undefined && event.seq > options.maxSeq) break;
-    // Core's own host events are bookkeeping about its Turns, never model
-    // context.
     if (
       event.data.type === "unknown" &&
       CORE_HOST_EVENT_TYPES.has(event.data.originalType)
     ) {
       continue;
     }
-    // Skipping an unknown active-history fact could silently change model
-    // context; an upgrade migration must normalize it before replay.
     if (event.data.type === "unknown") {
       throw new Error(
         `Unsupported conversation event "${event.data.originalType}" at seq ${event.seq} (schema version ${event.schemaVersion})`,
       );
     }
-    // Background compaction bookkeeping. A prepared summary enters model
-    // context only through the `compaction` event that swaps it in.
     if (
       event.data.type === "compaction_requested" ||
       event.data.type === "compaction_prepared"

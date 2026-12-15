@@ -38,8 +38,6 @@ describe("createApp bot name", () => {
   });
 
   it("keeps JUNIOR_BOT_NAME without a juniorNitro() build", async () => {
-    // createApp reads process.env. The test env sets JUNIOR_BOT_NAME from
-    // apps/example/.env.example.
     expect(process.env["JUNIOR_BOT_NAME"]).toBe("junior-example");
 
     const created = await createTestApp({ plugins: defineJuniorPlugins([]) });
@@ -48,7 +46,6 @@ describe("createApp bot name", () => {
   });
 
   it("rejects the removed botName option", async () => {
-    // A JavaScript host can still pass the removed option.
     const options = { botName: "jr", plugins: defineJuniorPlugins([]) };
 
     await expect(createTestApp(options)).rejects.toThrow(

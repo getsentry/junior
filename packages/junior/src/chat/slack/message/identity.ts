@@ -4,10 +4,6 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 
-/**
- * Preserve the native Slack message timestamp when a synthetic message ID is
- * used for routing or deduplication.
- */
 export function getMessageTimestamp(
   message: Pick<Message, "id" | "raw">,
 ): SlackMessageTs | undefined {

@@ -17,13 +17,11 @@ function isLoopbackDevelopmentRequest(
   );
 }
 
-// A window bound from the query, in epoch milliseconds.
 function windowBound(url: URL, name: string): number | undefined {
   const value = Number(url.searchParams.get(name));
   return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-/** Read one command's sandbox egress signals through the loopback dev server. */
 export async function GET(
   app: Pick<AppContext, "config" | "state">,
   request: Request,

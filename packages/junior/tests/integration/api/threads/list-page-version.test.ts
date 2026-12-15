@@ -41,7 +41,6 @@ describe("conversation list API page versions", () => {
       expect(unchanged.headers.get(CONTENT_VERSION_HEADER)).toBe(version);
       expect(unchanged.headers.get("cache-control")).toBe("private, no-store");
 
-      // Another query is another page, with its own version.
       const archived = await read("?status=archived", version);
       expect(archived.status).toBe(200);
       expect(threadFeedSchema.parse(await archived.json()).threads).toEqual([]);

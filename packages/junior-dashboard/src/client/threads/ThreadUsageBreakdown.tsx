@@ -32,7 +32,6 @@ import {
   subagentUsage,
 } from "./TelemetryMetrics";
 
-/** One token type of a model, shown as an indented row under the model. */
 type BreakdownPart = {
   cost?: string | undefined;
   count: string;
@@ -49,10 +48,6 @@ type BreakdownRow = {
 
 const NOT_RECORDED = "—";
 
-/**
- * Show token types with a recorded count or cost. Reasoning tokens are part
- * of output tokens and have no cost of their own.
- */
 function tokenTypeParts(
   tokens: TokenUsageSummary | undefined,
   costs: CostUsageSummary | undefined,
@@ -82,13 +77,7 @@ function tokenTypeParts(
 
 const CELL = "px-0 text-right align-top font-sans tabular-nums";
 
-/**
- * One usage table. Every table in the breakdown shares column widths, so the
- * cost column lines up from table to table. Each row is its own `tbody`, so
- * the token types of a model stay grouped under it.
- */
 function BreakdownTable(props: {
-  /** Header of the count column, such as Tokens or Calls. */
   countLabel: string;
   label: string;
   rows: BreakdownRow[];
@@ -127,8 +116,6 @@ function BreakdownTable(props: {
         </TableRow>
       </TableHeader>
       {props.rows.map((row, index, rows) => {
-        // A row with token types is a group with a border. Rows without
-        // token types stack as a dense list, like the token types of a model.
         const padding = row.parts
           ? "pt-2 pb-0.5"
           : cn(
@@ -143,7 +130,6 @@ function BreakdownTable(props: {
             )}
             key={row.key}
           >
-            {/* The tbody draws the group border, so its rows have none. */}
             <TableRow className="border-0">
               <TableHead
                 scope="row"
@@ -220,7 +206,6 @@ function BreakdownTable(props: {
   );
 }
 
-/** True when the Thread has model or auxiliary usage to break down. */
 export function hasThreadUsageBreakdown(props: {
   conversation: Thread | undefined;
   detail?: ThreadDetailReport | undefined;
@@ -233,7 +218,6 @@ export function hasThreadUsageBreakdown(props: {
   );
 }
 
-/** Break usage down by agent, model, token type, and auxiliary operation. */
 export function ThreadUsageBreakdown(props: {
   conversation: Thread | undefined;
   detail?: ThreadDetailReport | undefined;

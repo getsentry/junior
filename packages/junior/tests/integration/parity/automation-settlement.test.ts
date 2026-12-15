@@ -1,6 +1,3 @@
-// How the heartbeat settles a Scheduled automation's run on each engine
-// when its dispatch goes wrong: the record is gone, the work never ends,
-// the Automation was deleted meanwhile, or the queue refused the dispatch.
 import { eq } from "drizzle-orm";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
@@ -18,7 +15,6 @@ const REPLY = {
   toolCalls: [{ name: "reply", arguments: { text: "The weekly digest." } }],
 };
 
-/** The dispatch that the Automation's one run started. */
 async function runDispatchId(automationId: string): Promise<string> {
   const [run] = await testApp()
     .sql.db()
@@ -63,7 +59,6 @@ describe.each(ENGINES)(
         fixture.model.reply(held);
         const id = await fixture.scheduledRunDue("Post the weekly digest.");
         await held.requested;
-        // A day passes while the run's model request still waits.
         installTestClock().set(Date.now() + AGENT_DISPATCH_MAX_AGE_MS + 60_000);
         await fixture.settleNewWork(() => fixture.heartbeat());
         const runs = await fixture.automationRuns(id);

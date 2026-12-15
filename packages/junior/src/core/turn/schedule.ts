@@ -1,13 +1,3 @@
-// Writes the inputs of core Turns. `appendInput` stores each input that
-// arrives with no Turn, and wakes the Thread. `placeInputs` gives
-// waiting inputs their Turns under the Thread lock at each pass of the
-// wake's loop, with `planPlacement` and the host's rules.
-//
-// After any change to a Turn, `reconcileTurn` brings the queue in line with
-// the Turn's stored state. It lives here because a failed or stopped Turn
-// returns its late inputs to wait, and only this file writes input rows.
-// Every part of it is safe to repeat: every path in `advanceThread`
-// runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
 import {
   and,
@@ -81,13 +71,6 @@ import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 
-/**
- * Stores an input to wait for placement, then wakes its Thread, whose
- * loop places it. A known idempotency key writes nothing, and still wakes:
- * the source retries after a send that failed after the insert. The wake's
- * key drops a second wake for the same input. It takes no lock. Call it
- * outside a transaction, so the wake reaches a worker that sees the input.
- */
 export async function appendInput(
   {
     executor,
@@ -102,12 +85,6 @@ export async function appendInput(
   return written;
 }
 
-/**
- * Stores an input to wait for placement, with no wake. A known idempotency
- * key writes nothing. Call it in the transaction that makes the input true,
- * then `wakeForInput` after the commit. The sweep wakes a Thread whose
- * wake was lost.
- */
 export async function writeInput(
   { executor }: Pick<EngineContext, "executor">,
   input: TurnInput & { delivery: MailboxDelivery },
@@ -123,12 +100,6 @@ export async function writeInput(
   return { duplicate: inserted.length === 0 };
 }
 
-/**
- * Stores an input as `writeInput` does, but only when its Thread has
- * no open work: no Turn that is queued, running or waiting, and no input
- * that waits. A known idempotency key writes nothing. The Thread lock
- * keeps two such writes from both finding no open work.
- */
 export async function writeExclusiveInput(
   { executor }: Pick<EngineContext, "executor">,
   input: TurnInput & { delivery: MailboxDelivery },
@@ -144,10 +115,6 @@ export async function writeExclusiveInput(
   );
 }
 
-/**
- * Wakes the Thread of an input that `writeInput` stored. The wake's
- * key drops a second wake for the same input.
- */
 export async function wakeForInput(
   {
     queue,
@@ -161,12 +128,6 @@ export async function wakeForInput(
   });
 }
 
-/**
- * Places the Thread's waiting inputs as the host's rules and
- * `planPlacement` decide, under the Thread lock, then sends the
- * Turn-ended message of each queued or waiting Turn that a new Turn ended,
- * and the wake that a hold asks for. Call it outside a transaction.
- */
 export async function placeInputs(
   {
     executor,
@@ -220,8 +181,6 @@ export async function placeInputs(
     );
   }
   if (placed?.wakeAtMs !== undefined && placed.wakeDelayMs !== undefined) {
-    // Each placement decides held inputs again, so a later wake for the same
-    // time sends nothing new.
     await publishWake({ queue, queueSecret, tracer }, threadId, {
       delayMs: Math.max(0, placed.wakeDelayMs),
       idempotencyKey: `hold:${threadId}:${placed.wakeAtMs}`,
@@ -229,8 +188,6 @@ export async function placeInputs(
   }
 }
 
-// Writes a plan under the Thread lock. Returns the queued or waiting
-// Turns that a new Turn ended, and the inputs it dropped.
 async function applyPlacement(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -301,9 +258,6 @@ async function applyPlacement(
   return { ended, dropped };
 }
 
-// Takes inputs of an ended Turn off it, so they wait again and the next
-// placement places them. The end keeps their Turn-scoped payload. Call it
-// under the Thread lock.
 async function returnInputs(
   { executor }: Pick<EngineContext, "executor">,
   inputs: Array<Pick<UnreadInput, "inputId">>,
@@ -323,8 +277,6 @@ async function returnInputs(
     );
 }
 
-// Marks waiting inputs dropped, so no placement takes them. Call it under
-// the Thread lock.
 async function dropInputs(
   { executor }: Pick<EngineContext, "executor">,
   inputs: Array<Pick<UnreadInput, "inputId">>,
@@ -344,10 +296,6 @@ async function dropInputs(
     );
 }
 
-/**
- * Drops a Thread's waiting inputs that `where` matches, under its
- * lock, so no placement takes them. An input that a Turn took stays.
- */
 export async function dropWaitingInputsWhere(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -371,11 +319,6 @@ export async function dropWaitingInputsWhere(
   );
 }
 
-/**
- * Marks a Thread's waiting deferred inputs that `where` matches as
- * `steer`, under its lock, so the placement at the running Turn's next step
- * joins them to their author's Turn. Returns their idempotency keys.
- */
 export async function steerWaitingInputsWhere(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -402,13 +345,6 @@ export async function steerWaitingInputsWhere(
   return steered.map((row) => row.idempotencyKey);
 }
 
-/**
- * Drops a Thread's inputs that `where` matches and that no attempt
- * claimed, under its lock: each one that waits, or that an open Turn took
- * and has not claimed. It takes them off their Turn, so that Turn goes on
- * without them, and cancels a Turn that never started and keeps no input.
- * Returns the dropped inputs.
- */
 export async function dropUnclaimedInputsWhere(
   ctx: Pick<
     EngineContext,
@@ -449,8 +385,6 @@ export async function dropUnclaimedInputsWhere(
     }),
   );
   for (const turnId of emptied) {
-    // The drop is committed, so a failed send does not fail it. The next
-    // wake or the sweep sends what this could not.
     try {
       // oxlint-disable-next-line no-await-in-loop -- Few Turns empty at once.
       await reconcileTurn(ctx, turnId);
@@ -464,12 +398,6 @@ export async function dropUnclaimedInputsWhere(
   return inputs;
 }
 
-/**
- * Finds the Turn's unread inputs and records the attempt under the
- * Thread lock, so a drop of unclaimed inputs
- * (`dropUnclaimedInputsWhere`) comes wholly before or after. Undefined when
- * the lease no longer holds, such as after that drop cancelled the Turn.
- */
 export async function takeUnreadInputs(
   { executor }: Pick<EngineContext, "executor">,
   claim: TurnLease & { conversationId: string },
@@ -489,18 +417,11 @@ export async function takeUnreadInputs(
   );
 }
 
-// The end of a Turn whose every input a participant cancelled before it
-// read one. Core stores the reason and does not read it.
 const INPUTS_CANCELLED_END = {
   state: "cancelled",
   endReason: "inputs_cancelled",
 } as const satisfies TurnEnd;
 
-// Cancels each Turn that held one of `dropped`, read no input and now keeps
-// none, so no attempt runs it with nothing to read: a queued Turn, or one
-// that an attempt claimed and has not taken inputs for
-// (`takeUnreadInputs`). The cancel ends that attempt's lease. Call it under
-// the Thread lock.
 async function cancelEmptyTurns(
   { executor }: Pick<EngineContext, "executor">,
   dropped: readonly SourcedUnreadInput[],
@@ -535,13 +456,6 @@ async function cancelEmptyTurns(
   );
 }
 
-/**
- * Ends a running Turn as failed and, in one commit, appends `prompt` and the
- * step's `messages` to history and returns inputs that came after its last
- * claim to wait; it drops the rest. A crash after the commit loses no input.
- * `discarded` is the usage of a dropped model reply. False, with no change,
- * when the lease is lost.
- */
 export async function endFailedTurn(
   {
     executor,
@@ -557,24 +471,13 @@ export async function endFailedTurn(
     facts = [],
   }: {
     discarded?: AgentTurnUsage;
-    /**
-     * Non-empty only when the Turn fails after prompt assembly, such as on
-     * the context-limit `TurnFailedError`. Saved entries are not added again.
-     */
     prompt: PromptMessage[];
-    /**
-     * The results of a tool batch that failed the Turn. `prompt` is the
-     * step's unsaved input and `messages` its tool results, so they never
-     * hold the same entry.
-     */
     messages: ToolResultMessage[];
-    /** Facts about the Turn that its failed step leaves. */
     facts?: readonly StepFact[];
   },
 ): Promise<boolean> {
   return executor.transaction(() =>
     withThreadEventLock(executor, lease.conversationId, async () => {
-      // Every lease change takes this lock, so the lease holds until the end.
       if (!(await holdsLease({ executor }, lease))) {
         return false;
       }
@@ -615,44 +518,24 @@ export async function endFailedTurn(
   );
 }
 
-/** The Turns that a stop cancelled, and where their unread inputs went. */
 export type StoppedTurns = {
-  /** The cancelled Turns, in run order. */
   turnIds: string[];
-  /** The cancelled Turns that were waiting. */
   waitingTurnIds: string[];
-  /**
-   * Unread inputs that the stop dropped. A stopped Turn's stay on it, and
-   * waiting ones are marked dropped.
-   */
   dropped: SourcedUnreadInput[];
-  /** Unread inputs that wait for the next placement. */
   returned: SourcedUnreadInput[];
 };
 
-/** Which waiting and unread inputs a stop keeps, moves or drops. */
 export type StopTurnsOptions = {
   sentAtOrBeforeMs?: number | undefined;
   canMove: (input: SourcedUnreadInput) => boolean;
   keepWaiting: (input: SourcedUnreadInput) => boolean;
-  /**
-   * Host writes that must commit with the stop, because a retry finds no
-   * dropped input to write them for.
-   */
   inTransaction?: (
     stopped: Pick<StoppedTurns, "turnIds" | "dropped">,
   ) => Promise<void>;
 };
 
-/** A committed stop, before `settleStoppedTurns` wakes its Thread. */
 export type UnsettledStop = StoppedTurns & { keptAny: boolean };
 
-/**
- * Stops a Thread's work by sent time, in one commit under the lock.
- * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
- * accepts wait; waiting ones and unread ones that no attempt took, that
- * `keepWaiting` accepts, stay, in neither list; the rest drop. Then it wakes.
- */
 export async function stopTurns(
   ctx: Pick<
     EngineContext,
@@ -667,10 +550,6 @@ export async function stopTurns(
   return await settleStoppedTurns(ctx, threadId, stopped);
 }
 
-/**
- * The writes of `stopTurns`, for a host that commits them with its own
- * writes. Call `settleStoppedTurns` after the commit.
- */
 export async function stopTurnsInTransaction(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -689,8 +568,6 @@ export async function stopTurnsInTransaction(
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
       unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
     }
-    // An unread input that no attempt took is as good as waiting, so an
-    // input in a Turn that never started stays as a waiting one does.
     const kept = [
       ...waiting,
       ...unread.filter((input) => input.attemptedAt === null),
@@ -723,10 +600,6 @@ export async function stopTurnsInTransaction(
   });
 }
 
-/**
- * Sends what a committed stop owes the queue: the stopped Turns' ends, and a
- * wake for the inputs that stay waiting.
- */
 export async function settleStoppedTurns(
   {
     executor,
@@ -743,9 +616,6 @@ export async function settleStoppedTurns(
   stopped: UnsettledStop,
 ): Promise<StoppedTurns> {
   for (const turnId of stopped.turnIds) {
-    // The stop is committed, so a failed send does not fail it, and the
-    // caller still gets the input it dropped. The next wake or the sweep
-    // (`sweep.ts`) sends what this could not.
     try {
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
       await reconcileTurn(
@@ -759,8 +629,6 @@ export async function settleStoppedTurns(
       });
     }
   }
-  // With no stopped Turn to reconcile, nothing else wakes the inputs that
-  // stay waiting.
   const { keptAny, ...result } = stopped;
   if (result.turnIds.length === 0 && (keptAny || result.returned.length > 0)) {
     try {
@@ -774,13 +642,6 @@ export async function settleStoppedTurns(
   return result;
 }
 
-/**
- * Brings the queue in line with this Turn's stored state, so it is safe to
- * repeat: it wakes the Thread unless a Turn runs, then, if the Turn
- * ended, sends the unsent Turn-ended messages, so a failed send leaves a
- * wake. `wake: false` leaves the wake out, for the wake's own loop. Call it
- * after its commit, outside a transaction.
- */
 export async function reconcileTurn(
   ctx: Pick<
     EngineContext,
@@ -796,7 +657,6 @@ export async function reconcileTurn(
   }
   if (wake) {
     const openTurn = await findOpenTurn({ executor }, turn.conversationId);
-    // A running Turn's worker places the waiting inputs at its next pass.
     if (openTurn?.state !== "running") {
       await publishWake({ queue, queueSecret, tracer }, turn.conversationId);
     }
@@ -806,11 +666,6 @@ export async function reconcileTurn(
   }
 }
 
-/**
- * The usage of a dropped reply, which the provider may have billed, such as
- * a stream that failed after its input tokens were counted. Undefined for an
- * error response, which has a usage of zeros.
- */
 export function billedUsage(
   reply: AssistantMessage,
 ): AgentTurnUsage | undefined {

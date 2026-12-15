@@ -26,8 +26,6 @@ const testApp = useAppContext();
 
 type StatusFixture = Awaited<ReturnType<typeof createStatusFixture>>;
 
-// The longest message that the web composer accepts. An assistant message
-// has no cap, and the feed row previews only its start.
 const LATEST_MESSAGE_CHARS = 32_000;
 
 function text(length: number, fill = "x"): string {
@@ -39,11 +37,6 @@ function url(length: number): string {
   return base + text(length - base.length);
 }
 
-/**
- * Give a root the most that a feed row can show: a full title, Threads, a
- * long latest message, a summary, an open Inbox item, and annotations at their max
- * lengths.
- */
 async function makeHeavy(fixture: StatusFixture, threadId: string) {
   await testApp()
     .sql.db()
@@ -98,8 +91,6 @@ describe("conversation list API response budget", () => {
   it("keeps each row of a heavy viewer's feed inside a size budget", async () => {
     const fixture = await createStatusFixture(testApp());
     await seedDashboardScale(testApp());
-    // Rows older than the page whose roll-up asks for a person join the
-    // first page after it.
     const waitingIds: string[] = [];
     for (let index = 0; index < 3; index += 1) {
       const threadId = await recordSlackRoot(
@@ -114,7 +105,6 @@ describe("conversation list API response budget", () => {
       status: "needs_input",
     });
     await setThreadStatus(db, waitingIds.slice(1), { status: "failed" });
-    // A waiting row idle for over a week stays on its activity page.
     const staleId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.09999",
@@ -153,19 +143,12 @@ describe("conversation list API response budget", () => {
       () =>
         expectSqlBudget(
           () => fixture.request("/api/threads?include=links,media"),
-          // Threads' tree states wait for the Thread read: one more round.
           { statements: 18, serialRounds: 4 },
         ),
-      // Pins are not paged, so the body has no budget.
       {
-        // A row's own fields, plus its activity preview, which holds the
-        // start of the latest message.
         threads: 1_959 + 469,
-        // A row lists many of these. Each item has its own budget, and the
-        // row leaves them out.
         "threads.participants": 52,
         "threads.sidebarAnnotations": 674,
-        // A Thread's own fields, plus its tree state and Watch flag.
         "threads.threads": 673,
       },
     );
@@ -191,7 +174,6 @@ describe("conversation list API response budget", () => {
       );
       waitingIds.push(threadId);
     }
-    // The newest waits through its Thread's status, as its roll-up shows.
     const threadRootId = waitingIds.at(-1)!;
     const waitingThreadId = `agent:${threadRootId}:thread`;
     await fixture.conversationStore.createChild({
@@ -204,7 +186,6 @@ describe("conversation list API response budget", () => {
       [waitingThreadId, ...waitingIds.slice(0, -1)],
       { status: "needs_input" },
     );
-    // An open Inbox item alone does not pull an older row into the page.
     const askedId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.09999",
@@ -220,7 +201,6 @@ describe("conversation list API response budget", () => {
       fixture.conversationStore,
       "1700000000.30000",
     );
-    // One nested Thread, so the cap keeps whole chains.
     for (let index = 0; index < THREAD_FEED_THREAD_LIMIT; index += 1) {
       await fixture.conversationStore.createChild({
         childConversationId: `agent:${rootId}:thread-${index}`,
@@ -244,7 +224,6 @@ describe("conversation list API response budget", () => {
     ]);
     expect(shown).toHaveLength(THREAD_FEED_THREAD_LIMIT);
     expect(root?.omittedThreadCount).toBe(1);
-    // The newest waiting rows join the page. The oldest come on a later one.
     const ids = new Set(feed.threads.map((row) => row.threadId));
     expect(waitingIds.filter((id) => ids.has(id))).toEqual(waitingIds.slice(1));
     expect(ids.has(askedId)).toBe(false);

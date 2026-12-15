@@ -28,7 +28,6 @@ const legacyEntrySchema = z.object({
   expiresAt: legacyOptionalStringSchema,
 });
 
-// Entries are checked one by one so one invalid entry does not drop the rest.
 const legacyLocationConfigSchema = z.object({
   configuration: z.object({
     entries: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]),
@@ -43,7 +42,6 @@ function sanitizeEntry(value: unknown): ConfigEntry | undefined {
   return { ...parsed.data, scope: "location" };
 }
 
-/** Coerce legacy persisted configuration into current Location entries. */
 export function coerceLegacyLocationConfig(raw: unknown): ConfigEntry[] {
   const parsed = legacyLocationConfigSchema.safeParse(raw);
   if (!parsed.success) {
@@ -55,7 +53,6 @@ export function coerceLegacyLocationConfig(raw: unknown): ConfigEntry[] {
   });
 }
 
-/** Create a Location configuration service over entry-level storage. */
 export function createLocationConfigurationService(
   storage: LocationConfigurationStorage,
 ): LocationConfigurationService {

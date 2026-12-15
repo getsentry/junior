@@ -24,14 +24,12 @@ function connectionPath(provider: string): string {
   return `/api/connections/${encodeURIComponent(provider)}`;
 }
 
-/** Connect and disconnect the viewer's plugin accounts. */
 export function ConnectionsSettings() {
   const queryClient = useQueryClient();
   const connectionsQuery = useQuery({
     queryKey: connectionsQueryKey,
     queryFn: ({ signal }) =>
       fetchDashboardJson(connectionListSchema, "/api/connections", signal),
-    // OAuth finishes in another tab. Refresh when the viewer returns.
     refetchOnWindowFocus: true,
     retry: false,
   });
@@ -39,8 +37,6 @@ export function ConnectionsSettings() {
     mutationFn: (input: { provider: string; popup: Window | null }) =>
       post(startConnectionResponseSchema, connectionPath(input.provider), {}),
     onSuccess: ({ authorizationUrl }, { popup }) => {
-      // A blocked popup returns null, so use this tab. A tab the viewer
-      // closed means they cancelled; keep them on the dashboard.
       if (!popup) {
         window.location.assign(authorizationUrl);
         return;
@@ -177,8 +173,6 @@ export function ConnectionsSettings() {
                       disabled={busy}
                       onClick={() => {
                         disconnectMutation.reset();
-                        // Open the tab during the click so popup blockers
-                        // allow it, then point it at the provider.
                         const popup = window.open("about:blank", "_blank");
                         connectMutation.mutate({
                           provider: connection.provider,

@@ -21,25 +21,12 @@ import {
   readEncryptedState,
 } from "@/chat/encryption/state";
 
-// Module overview: store the short-lived state that connects a sandbox command
-// to host egress.
-//
-// The sandbox gets a signed context token in its network policy URL; the proxy
-// verifies that token on every forwarded request. Only shared installation
-// grants keep remembered auth headers on the host. Auth-required and
-// permission-denied signals are written here so the sandbox command runner can
-// translate host egress failures into the same user-facing auth flow as direct
-// tool calls.
-
 const SANDBOX_EGRESS_TOKEN_VERSION = "v1";
 const SANDBOX_EGRESS_HMAC_CONTEXT = "junior.sandbox_egress.v1";
 const SANDBOX_EGRESS_SIGNAL_PREFIX = "sandbox-egress-signals";
-// Bounds the signals kept per session. The commands that run at once read
-// only the newest ones.
 const MAX_SANDBOX_EGRESS_SIGNALS = 100;
 const SANDBOX_EGRESS_LEASE_PREFIX = "sandbox-egress-lease";
 const DEFAULT_SESSION_TTL_MS = 30 * 60 * 1000;
-/** Treat a cached lease as expired this long before its provider expiry. */
 const LEASE_REFRESH_BUFFER_MS = 5 * 60 * 1000;
 
 export type {
@@ -49,19 +36,12 @@ export type {
   SandboxEgressPermissionDeniedSignal,
 };
 
-/** True when this grant may keep shared auth headers on the host. */
 function isSharedInstallationGrant(
   grant: Pick<SandboxEgressCredentialLease["grant"], "name">,
 ): boolean {
   return grant.name.startsWith("installation-");
 }
 
-/**
- * Build the host key for a shared installation grant.
- *
- * Only installation grants are remembered. User and other grants issue live
- * headers each time, so they never write a host key.
- */
 function leaseKey(
   provider: string,
   grant: SandboxEgressCredentialLease["grant"],
@@ -69,7 +49,6 @@ function leaseKey(
   return `${SANDBOX_EGRESS_LEASE_PREFIX}:${provider}:${grant.name}:shared`;
 }
 
-/** The state key of the signals that egress recorded for one session. */
 function signalListKey(egressId: string): string {
   return `${SANDBOX_EGRESS_SIGNAL_PREFIX}:${egressId}`;
 }
@@ -82,12 +61,6 @@ function fromBase64Url(input: string): string {
   return Buffer.from(input, "base64url").toString("utf8");
 }
 
-/**
- * Sign a versioned context payload in the sandbox egress HMAC domain.
- *
- * `JUNIOR_SECRET` is the shared secret so proxy URLs cannot be forged by code
- * running inside the sandbox.
- */
 function signPayload(app: Pick<AppContext, "config">, payload: string): string {
   return createHmac("sha256", getSandboxEgressSecret(app))
     .update(`${SANDBOX_EGRESS_HMAC_CONTEXT}:${payload}`)
@@ -122,8 +95,6 @@ function parseLease(value: unknown): SandboxEgressCredentialLease | undefined {
     return undefined;
   }
   const expiresAtMs = Date.parse(result.data.expiresAt);
-  // Refresh before hard expiry so a hop near the edge does not send a token
-  // that dies between cache read and upstream use.
   if (
     !Number.isFinite(expiresAtMs) ||
     expiresAtMs <= Date.now() + LEASE_REFRESH_BUFFER_MS
@@ -141,13 +112,6 @@ function getSandboxEgressSecret(app: Pick<AppContext, "config">): string {
   throw new Error("Cannot determine sandbox egress secret (set JUNIOR_SECRET)");
 }
 
-/**
- * Create the signed Junior credential context embedded in the proxy URL.
- *
- * The token binds actor credentials to a specific sandbox egress id and a
- * short expiry. Vercel OIDC proves which VM sent a request; this token proves
- * which Junior actor and credential context that VM is allowed to use.
- */
 export function createSandboxEgressCredentialToken(
   app: Pick<AppContext, "config">,
   input: {
@@ -176,12 +140,6 @@ export function createSandboxEgressCredentialToken(
   return `${payload}.${signPayload(app, payload)}`;
 }
 
-/**
- * Verify the signed Junior credential context from the proxy URL.
- *
- * Returning `undefined` means the token is missing, expired, malformed, or not
- * signed with the current `JUNIOR_SECRET`.
- */
 export function parseSandboxEgressCredentialToken(
   app: Pick<AppContext, "config">,
   token: string | undefined,
@@ -209,13 +167,6 @@ export function parseSandboxEgressCredentialToken(
   }
 }
 
-/**
- * Remember auth headers for a shared installation grant.
- *
- * User and other grants are ignored here. TTL follows the provider expiry.
- * Sandbox context expiry still decides whether a request may use the headers;
- * it does not shorten a shared installation grant for other sandboxes.
- */
 export async function setSandboxEgressCredentialLease(
   app: Pick<AppContext, "config" | "state">,
   _context: SandboxEgressCredentialContext,
@@ -238,7 +189,6 @@ export async function setSandboxEgressCredentialLease(
   );
 }
 
-/** Load remembered auth headers for a shared installation grant. */
 export async function getSandboxEgressCredentialLease(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -250,8 +200,6 @@ export async function getSandboxEgressCredentialLease(
   }
   const state = app.state;
   await state.connect();
-  // A stale lease is a cache miss. The next issue saves it with the active
-  // key.
   const stored = await readEncryptedState(
     app,
     state,
@@ -260,7 +208,6 @@ export async function getSandboxEgressCredentialLease(
   return stored?.stale ? undefined : parseLease(stored?.value);
 }
 
-/** Drop remembered installation headers after the upstream rejects them. */
 export async function clearSandboxEgressCredentialLease(
   app: Pick<AppContext, "state">,
   provider: string,
@@ -275,13 +222,6 @@ export async function clearSandboxEgressCredentialLease(
   await state.delete(leaseKey(provider, grant));
 }
 
-/**
- * Record that credential issuance needs user authorization.
- *
- * Each bash command that ran while it was recorded reads it after it ends, so
- * the agent can present a normal authorization-required response instead of a
- * raw proxy failure.
- */
 export async function setSandboxEgressAuthRequiredSignal(
   app: Pick<AppContext, "state">,
   context: SandboxEgressCredentialContext,
@@ -298,10 +238,6 @@ type PermissionDeniedSignalInput<T> = T extends unknown
   ? Omit<T, "createdAtMs">
   : never;
 
-/**
- * Record that the provider rejected an issued credential, or that Junior's
- * egress policy refused the request before it chose a credential.
- */
 export async function setSandboxEgressPermissionDeniedSignal(
   app: Pick<AppContext, "state">,
   context: SandboxEgressCredentialContext,
@@ -325,8 +261,6 @@ async function appendSignal(
   });
 }
 
-// A write signal wins over a read signal, then a later one over an earlier
-// one. A policy denial has no grant and counts as a write.
 function pickSignal<
   T extends { createdAtMs: number; grant?: { access: string } },
 >(signals: T[]): T | undefined {
@@ -342,11 +276,6 @@ function pickSignal<
   );
 }
 
-/**
- * Read the signals that egress recorded while one sandbox command ran. The
- * proxy cannot tell which command sent a request, so every command that ran
- * when a signal was recorded gets it, and commands run at the same time.
- */
 export async function readSandboxEgressSignals(
   app: Pick<AppContext, "state">,
   egressId: string | undefined,
@@ -358,10 +287,6 @@ export async function readSandboxEgressSignals(
   const state = app.state;
   await state.connect();
   const entries = await state.getList(signalListKey(egressId));
-  // The proxy and the runner stamp times on different hosts. The hops from
-  // the runner to the command and from its request to the proxy are far
-  // longer than their clock skew, so the window needs no slack. A slack
-  // would hand a signal to the command that reruns right after a sign-in.
   const inWindow = (signal: { createdAtMs: number }) =>
     signal.createdAtMs >= window.startedAtMs &&
     signal.createdAtMs <= window.endedAtMs;

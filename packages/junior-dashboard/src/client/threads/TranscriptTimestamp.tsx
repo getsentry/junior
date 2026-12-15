@@ -16,7 +16,6 @@ const TranscriptTimestampContext = createContext<{
   toggle(): void;
 } | null>(null);
 
-/** Share the selected timestamp display mode across one transcript. */
 export function TranscriptTimestampProvider(props: { children: ReactNode }) {
   const [full, setFull] = useState(false);
   return (
@@ -28,7 +27,6 @@ export function TranscriptTimestampProvider(props: { children: ReactNode }) {
   );
 }
 
-/** Render a transcript message timestamp and toggle absolute timestamps on press. */
 export function TranscriptTimestamp(props: { value: number | undefined }) {
   const context = useContext(TranscriptTimestampContext);
   const valid = typeof props.value === "number" && Number.isFinite(props.value);

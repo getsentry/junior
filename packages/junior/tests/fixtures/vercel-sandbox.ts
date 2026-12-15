@@ -10,10 +10,6 @@ import type { SandboxFileSystem } from "@/chat/sandbox/workspace";
 
 type VmSession = Parameters<VercelSandboxSdk["fileSystem"]>[0];
 
-/**
- * A Vercel sandbox provider factory for `createTestAppContext` on fake
- * `@vercel/sandbox` calls. A fake session can carry its file system as `fs`.
- */
 export function fakeVercelSandboxProvider(
   sdk: Pick<VercelSandboxSdk, "create" | "get">,
 ): (services: SandboxProviderServices) => SandboxProvider {

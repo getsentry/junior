@@ -5,14 +5,11 @@ import { openThreadInApp } from "../harness";
 import { mockThreadDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
-  // The mock release Thread saves Annotations for these pull requests,
-  // and its last reply links to them.
   const CONVERSATION_ID = "slack:CQA456:1770021600.000600";
 
   const DOC_URL =
     "https://docs.google.com/document/d/1MockReleaseChecklist_0123456789/edit";
 
-  // Add Annotations to the release Thread.
   async function withAnnotations(
     page: Page,
     extraAnnotations: unknown[],
@@ -25,7 +22,6 @@ test.describe("new UI", () => {
         await route.fulfill({
           json: {
             ...detail,
-            // Linked work lists the newest Annotation first.
             annotations: [...extraAnnotations, ...(detail.annotations ?? [])],
           },
         });
@@ -33,8 +29,6 @@ test.describe("new UI", () => {
     );
   }
 
-  // Resolved links render again when their cards arrive, which drops an
-  // earlier hover. Wait for all of them before a hover.
   async function waitForResolvedLinks(page: Page): Promise<void> {
     for (const name of [
       /Release 4\.2 checklist/,
@@ -48,7 +42,6 @@ test.describe("new UI", () => {
     }
   }
 
-  // The paragraph of the release reply that links to six kinds of objects.
   function linksParagraph(page: Page) {
     return page.locator("p", { hasText: "Deployment is ready." });
   }
@@ -57,8 +50,6 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // The screenshot uses this size. A resize would move the link from under
-    // the pointer and close the hover card.
     await page.setViewportSize(desktop);
     await page.route("**/api/images/payments-91-after**", (route) =>
       route.fulfill({ status: 404 }),
@@ -66,9 +57,6 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
-    // A bare URL in a sentence is a plain link with the title. A saved card
-    // has no state, so the link shows no state icon. The sidebar lists the
-    // same pull request by its title too.
     const link = page
       .getByRole("paragraph")
       .filter({ hasText: "Opened the update pull request" })
@@ -81,13 +69,10 @@ test.describe("new UI", () => {
       page.getByText("https://github.com/getsentry/junior/pull/2201"),
     ).toHaveCount(0);
 
-    // A bare URL on its own line is the full card. Its description images
-    // load through the Junior image route, never from their own host.
     const card = page.getByRole("region", {
       name: "Pull request: Pin the release train to payments 4.2",
     });
     await expect(card).toBeVisible();
-    // The reply links to it on its own line twice, so the second is a link.
     await expect(card).toHaveCount(1);
     await expect(
       page.getByRole("link", {
@@ -103,8 +88,6 @@ test.describe("new UI", () => {
       "srcset",
       "/api/images/payments-91-before?w=320 1x, /api/images/payments-91-before?w=640 2x",
     );
-    // The image route answers 404 to a viewer who cannot see the source.
-    // That image does not render.
     await expect(
       card.getByRole("img", { name: "Description image 2" }),
     ).toHaveCount(0);
@@ -115,7 +98,6 @@ test.describe("new UI", () => {
       .toBeGreaterThan(0);
 
     await waitForResolvedLinks(page);
-    // A labeled link keeps its text and previews the card on hover.
     await page.getByRole("link", { name: "relay fix" }).hover();
     await expect(
       page.getByRole("region", { name: /getsentry\/relay#44/ }),
@@ -131,13 +113,10 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // The screenshot uses this size. A resize would move the link from under
-    // the pointer and close the hover card.
     await page.setViewportSize(desktop);
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
-    // The reply links to another Thread that has no saved Annotation.
     const link = page.getByRole("link", {
       name: "Investigate checkout latency",
       exact: true,
@@ -148,9 +127,6 @@ test.describe("new UI", () => {
     );
     await waitForResolvedLinks(page);
 
-    // The person is a GitHub-style mention: its photo is the one image in
-    // the paragraph, outside the `@Name` link. The mock viewer is Morgan, so
-    // it is also the self mention. No link shows an icon, status, or mark.
     const paragraph = linksParagraph(page);
     const mention = paragraph.locator("[data-self-mention]");
     await expect(mention).toHaveCount(1);
@@ -180,15 +156,12 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // One load serves each step. Each step moves the pointer off first.
     await page.setViewportSize(desktop);
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
     await test.step("a Sentry issue link resolves to a titled link and a hover card", async () => {
       await page.mouse.move(0, 0);
-      // A bare issue URL in a sentence is a plain link with the issue title and
-      // short id. Its state shows in the hover card.
       const issue = page.getByRole("link", {
         exact: true,
         name: "TypeError: cart.total is undefined (JUNIOR-3ZK)",
@@ -232,14 +205,12 @@ test.describe("new UI", () => {
         name: "p95(span.duration) by span.op (Explore traces)",
       });
       await expect(link).toHaveAttribute("href", url);
-      // The reply also links to it on its own line, which shows the card.
       const card = page.getByRole("region", {
         name: "Explore traces: p95(span.duration) by span.op",
       });
       await expect(card).toHaveCount(1);
       const chart = card.getByRole("figure", { name: "Last 24 hours" });
       await expect(chart).toBeVisible();
-      // Each series is named in the legend. The range is the chart caption.
       for (const series of ["http.client", "db", "cache.get"]) {
         await expect(chart).toContainText(series);
       }
@@ -271,7 +242,6 @@ test.describe("new UI", () => {
         name: "POST /api/checkout (a8c0e1b2)",
       });
       await expect(link).toHaveAttribute("href", url);
-      // The reply also links to it on its own line, which shows the card.
       const card = page.getByRole("region", {
         name: "Sentry trace: POST /api/checkout",
       });
@@ -316,7 +286,6 @@ test.describe("new UI", () => {
         name: "TypeError: cart.total is undefined (7d3e9b1a)",
       });
       await expect(link).toHaveAttribute("href", url);
-      // The reply also links to it on its own line, which shows a compact row.
       const card = page.getByRole("region", {
         name: "Sentry event: TypeError: cart.total is undefined",
       });
@@ -329,7 +298,6 @@ test.describe("new UI", () => {
         view: "desktop",
       });
 
-      // The hover card shows the facts of the event.
       await waitForResolvedLinks(page);
       await link.hover();
       await expect(card).toHaveCount(2);
@@ -346,7 +314,6 @@ test.describe("new UI", () => {
       ]) {
         await expect(preview).toContainText(text);
       }
-      // The header shows when the event happened, in the viewer's time.
       await expect(preview).toContainText(
         new Date(1770021650_000).toLocaleString("en-US", {
           dateStyle: "medium",
@@ -365,7 +332,6 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // One load serves each step. Each step moves the pointer off first.
     await page.setViewportSize(desktop);
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
@@ -377,7 +343,6 @@ test.describe("new UI", () => {
         name: "junior@4.2.0 (4.2.0)",
       });
       await expect(link).toHaveAttribute("href", url);
-      // The reply also links to it on its own line, which shows a compact row.
       const card = page.getByRole("region", {
         name: "Sentry release: junior@4.2.0",
       });
@@ -405,7 +370,6 @@ test.describe("new UI", () => {
       ]) {
         await expect(preview).toContainText(text);
       }
-      // The header shows when the release happened, in the viewer's time.
       await expect(preview).toContainText(
         new Date(1770020700_000).toLocaleString("en-US", {
           dateStyle: "medium",
@@ -425,7 +389,6 @@ test.describe("new UI", () => {
         name: "Checkout health (Sentry dashboard)",
       });
       await expect(link).toHaveAttribute("href", url);
-      // The reply also links to it on its own line, which shows the card.
       const card = page.getByRole("region", {
         name: "Sentry dashboard: Checkout health",
       });
@@ -442,8 +405,6 @@ test.describe("new UI", () => {
       ]) {
         await expect(card).toContainText(text);
       }
-      // Small charts of the first widgets that a card can draw, then the
-      // first widgets by title.
       for (const title of [
         "Checkout p95",
         "Log volume by severity",
@@ -482,7 +443,6 @@ test.describe("new UI", () => {
         "href",
         "https://acme.sentry.io/monitors/4021/",
       );
-      // The reply also links to it on its own line, which shows a compact row.
       const card = page.getByRole("region", {
         name: "Sentry monitor: Checkout p95 latency",
       });
@@ -508,7 +468,6 @@ test.describe("new UI", () => {
         "production",
         "Alerts on",
         "p95(span.duration) per 5 min",
-        // The trend's label sits over its sparkline.
         "p95(span.duration), last 4 h",
       ]) {
         await expect(preview).toContainText(text);
@@ -528,7 +487,6 @@ test.describe("new UI", () => {
         "href",
         "https://acme.sentry.io/monitors/alerts/6363564/",
       );
-      // The reply also links to it on its own line, which shows a compact row.
       const card = page.getByRole("region", {
         name: "Sentry alert: New checkout feedback",
       });
@@ -568,8 +526,6 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // One load serves each step. Each step closes its hover card at the end:
-    // a closing card covers the next link, so the next hover lands late.
     await page.setViewportSize(desktop);
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
@@ -595,7 +551,6 @@ test.describe("new UI", () => {
         name: "PDF: Release 4.2 metrics.pdf",
       });
       await expect(pdfCard).toContainText("Morgan Lee");
-      // The thumbnail comes from the Junior image route, never from Google.
       const thumbnail = pdfCard.locator("img");
       await expect(thumbnail).toHaveAttribute("src", /^\/api\/images\//);
       await expect
@@ -634,14 +589,12 @@ test.describe("new UI", () => {
         "href",
         "https://acme.slack.com/archives/CQA456/p1770021700000100",
       );
-      // The reply also links to it on its own line, which shows the row.
       const card = page.getByRole("region", {
         name: /^Message: Release notes are ready for review/,
       });
       await expect(card).toHaveCount(1);
       await expect(card).toContainText("#proj-release");
       await waitForResolvedLinks(page);
-      // The hover card shows the full card, with the author.
       await link.hover();
       await expect(card).toHaveCount(2);
       await expect(card.last()).toContainText("Morgan Lee");
@@ -655,11 +608,9 @@ test.describe("new UI", () => {
     });
     await test.step("a public web page link resolves to a link, a card, and a hover card", async () => {
       await page.mouse.move(0, 0);
-      // A bare URL on its own line is the full card, with its thumbnail.
       const post = page.getByRole("region", {
         name: "Web page: What's new in Release 4.2",
       });
-      // The card names the site and author, not its type and core plugin.
       await expect(post).toContainText("Example Blog · Morgan Lee");
       await expect(post).not.toContainText("Web page ·");
       await expect(post.locator("img")).toHaveJSProperty("complete", true);
@@ -670,7 +621,6 @@ test.describe("new UI", () => {
         view: "desktop",
       });
 
-      // A video on its own line shows only its thumbnail.
       const thumbnail = page.getByRole("img", {
         name: "Checkout 4.2 launch demo",
       });
@@ -716,9 +666,6 @@ test.describe("new UI", () => {
         /^https:\/\/www\.google\.com\/calendar\/event\?eid=/,
       );
       await waitForResolvedLinks(page);
-      // The link sits near the top, so showing it loads the earlier page above
-      // it. Load that page first: when the rows move during the hover's checks,
-      // Playwright's retry scrolls the link to another place.
       await event.scrollIntoViewIfNeeded();
       await expect(
         page.getByRole("button", { name: "Load earlier events" }),
@@ -758,7 +705,6 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize(desktop);
     const now = new Date().toISOString();
-    // A saved link has no title: its label is the link.
     await withAnnotations(page, [
       {
         kind: "resource_link",
@@ -773,7 +719,6 @@ test.describe("new UI", () => {
     ]);
     await openThreadInApp(page, dashboard.baseURL, CONVERSATION_ID);
     const linkedWork = page.getByTestId("conversation-side-panel");
-    // A Doc needs nobody, so only the full list shows it.
     const showAll = linkedWork
       .getByRole("region", { name: "Linked work" })
       .getByRole("button", { name: /^All \d+$/ });
@@ -786,7 +731,6 @@ test.describe("new UI", () => {
       view: "desktop",
     });
 
-    // A viewer who cannot open the Doc gets no card, so the row is the link.
     await page.route(
       (url) => url.pathname === "/api/objects",
       (route) => route.fulfill({ json: { objects: [] } }),
@@ -807,13 +751,11 @@ test.describe("new UI", () => {
   }) => {
     const personUrl = "https://junior.example.com/people/dev%40example.com";
     const conversationUrl = `https://junior.example.com/conversations/${encodeURIComponent("slack:CQA123:1770003600.000200")}`;
-    // Move the two links of the reply apart, so that only one is in view.
     await page.route(
       (url) =>
         url.pathname === `/api/threads/${encodeURIComponent(CONVERSATION_ID)}`,
       async (route) => {
         const text = JSON.stringify(await mockThreadDetail(route));
-        // A pull request description also says "picks up", so match the reply.
         const body = text.replace(
           "dev%40example.com picks up ",
           `dev%40example.com picks up\\n\\n${"More release notes.\\n\\n".repeat(80)}`,
@@ -867,7 +809,6 @@ test.describe("new UI", () => {
     });
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await link.hover();
-    // A pointer that only passes over the link opens no card.
     await page.clock.runFor(250);
     await expect(card).toBeHidden();
     await page.clock.runFor(200);

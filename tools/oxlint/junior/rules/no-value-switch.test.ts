@@ -65,7 +65,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
       return "G";
   }
 }`,
-    // Two cases read fine.
     `function f(k) {
   switch (k) {
     case "a":
@@ -76,7 +75,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
       break;
   }
 }`,
-    // No case runs an action: a small value switch.
     `function f(k) {
   switch (k) {
     case "a":
@@ -87,7 +85,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
       return "C";
   }
 }`,
-    // The cases read fields that the discriminant narrows.
     `function f(event) {
   switch (event.kind) {
     case "a":
@@ -101,7 +98,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
       break;
   }
 }`,
-    // An exhaustive `never` check reads the narrowed value.
     `function f(k) {
   switch (k) {
     case "a":
@@ -134,7 +130,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
     }
   }
 }`,
-    // Type wrappers around the discriminant still narrow it.
     {
       code: `function f(event) {
   switch ((event as Event)!.kind) {
@@ -153,7 +148,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
 }`,
       filename: "switch.ts",
     },
-    // Real control flow in a case.
     `function f(k) {
   switch (k) {
     case "a":
@@ -196,7 +190,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
     }
   }
 }`,
-    // A case that falls through shares the next case's work.
     `function f(k) {
   switch (k) {
     case "a":
@@ -209,7 +202,6 @@ new RuleTester().run("no-value-switch", noValueSwitchRule, {
       break;
   }
 }`,
-    // A procedure, not one action.
     `function f(k) {
   switch (k) {
     case "a":

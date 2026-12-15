@@ -11,12 +11,10 @@ import { cn } from "../styles";
 import { formatRelativeTime } from "../time";
 import type { ArtifactVersion, useArtifactVersions } from "./artifactVersions";
 
-/** Name a version by its commit message, or else its short commit. */
 export function versionTitle(version: ArtifactVersion): string {
   return version.message ?? version.commitSha.slice(0, 7);
 }
 
-/** Pick which published version the panel shows, or unpublish the live one. */
 export function ArtifactHistoryMenu(props: {
   onSelect(version: ArtifactVersion): void;
   shown: ArtifactVersion | undefined;

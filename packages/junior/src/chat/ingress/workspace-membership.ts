@@ -15,25 +15,15 @@ import { lookupSlackBot, lookupSlackUserProfile } from "@/chat/slack/users";
 import { createCache } from "@/chat/state/cache";
 import type { AppContext } from "@/app/context-types";
 
-// Slack Connect admits external authors, but user_team is not guaranteed.
-// Missing user_team must neither grant access nor block local authors.
-// Resolve it through users.info instead.
-// https://docs.slack.dev/reference/events/app_mention
-
-// Avoid a lookup per message. Reads do not extend the five-minute window
-// during which a changed membership can remain valid.
 const MEMBER_TTL_MS = 5 * 60 * 1000;
 const NON_MEMBER_TTL_MS = 30 * 1000;
 
-// Slack defines these on AppMentionEvent, but not GenericMessageEvent.
-// Chat SDK's SlackEvent omits both. Validate them before checking membership.
 const authorTeamSchema = z.object({
   user_team: z.string().optional(),
   source_team: z.string().optional(),
   user: z.unknown().optional(),
 }) satisfies z.ZodType<Pick<AppMentionEvent, "user_team" | "source_team">>;
 
-/** Accept only verified workspace authors, reusing recent membership lookups. */
 export async function isSlackWorkspaceMember(
   app: Pick<AppContext, "config">,
   raw: unknown,
@@ -59,10 +49,6 @@ export async function isSlackWorkspaceMember(
     return false;
   }
 
-  // event.team and envelope teams can describe the receiving workspace;
-  // source_team describes message origin. Neither proves author membership.
-  // https://docs.slack.dev/enterprise/developing-for-enterprise-orgs#events_api
-  // Explicit external authors must override even a recent positive lookup.
   if (authorTeam !== undefined) {
     return await cache.getOrLoad(
       key,
@@ -73,7 +59,6 @@ export async function isSlackWorkspaceMember(
   return await isCachedWorkspaceUser(app, userId, workspaceTeamId, state);
 }
 
-// Resolve membership through users.info, cached per workspace and user.
 async function isCachedWorkspaceUser(
   app: Pick<AppContext, "config">,
   userId: SlackUserId,
@@ -84,15 +69,12 @@ async function isCachedWorkspaceUser(
   return await cache.getOrLoad(
     `slack:membership:${workspaceTeamId}:${userId}`,
     async () => {
-      // External users in shared channels can have is_stranger: false.
-      // https://docs.slack.dev/apis/slack-connect/#members
       const user = await lookupSlackUserProfile(
         app,
         userId,
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
       const authorTeam = parseSlackTeamId(user.team_id);
-      // Do not cache failures or incomplete/mismatched user responses.
       if (user.id !== userId || !authorTeam) return { value: false };
       const member = authorTeam === workspaceTeamId && !user.is_deleted;
       return {
@@ -105,16 +87,11 @@ async function isCachedWorkspaceUser(
 
 type BotProfile = NonNullable<GenericMessageEvent["bot_profile"]>;
 
-// What bots.info shows about a bot: a live bot with a bot user, a live
-// classic integration with no bot user, or neither.
 type SlackBotRecord =
   | { kind: "bot_user"; userId: SlackUserId }
   | { kind: "classic" }
   | { kind: "none" };
 
-// A post with a bot ID and no user. Posts from current Slack apps carry
-// bot_profile; posts from classic integrations do not.
-// https://docs.slack.dev/reference/events/message/bot_message
 const botPostSchema = z.object({
   bot_id: slackBotIdSchema,
   bot_profile: z
@@ -129,13 +106,6 @@ const botPostSchema = z.object({
   user: z.undefined().optional(),
 });
 
-/**
- * Return the bot ID of a post from an app in this workspace that has a bot ID
- * and no user, or nothing. The channel must not be shared outside this
- * workspace or its Enterprise Grid org. When Slack names the bot's workspace,
- * in `bot_profile` or through the bot user of `bots.info`, it must be this
- * workspace. On Enterprise Grid, Slack must name it.
- */
 export async function slackWorkspaceBotId(
   app: Pick<AppContext, "config">,
   raw: unknown,
@@ -172,7 +142,6 @@ export async function slackWorkspaceBotId(
       if (!bot || bot.deleted) {
         return { value: { kind: "none" }, ttlMs: NON_MEMBER_TTL_MS };
       }
-      // Do not cache incomplete responses.
       if (bot.id !== botId) return { value: { kind: "none" } };
       if (bot.user_id === undefined) {
         return { value: { kind: "classic" }, ttlMs: MEMBER_TTL_MS };
@@ -182,11 +151,6 @@ export async function slackWorkspaceBotId(
       return { value: { kind: "bot_user", userId }, ttlMs: MEMBER_TTL_MS };
     },
   );
-  // A bot user is checked like any other author. A classic integration has
-  // no bot user, so Slack does not name its workspace. Its post is accepted
-  // on a workspace-only channel alone. On Enterprise Grid, a bot of another
-  // workspace in the org could post in an org-shared channel, so such a post
-  // runs nothing.
   const accepted =
     bot.kind === "bot_user"
       ? await isCachedWorkspaceUser(app, bot.userId, workspaceTeamId, state)

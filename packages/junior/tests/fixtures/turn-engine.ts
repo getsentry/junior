@@ -1,8 +1,3 @@
-// The harness of the Turn engine integration tests: one Thread with one
-// queued Turn, an in-process queue that holds the messages core sends, and
-// the AI emulator for the model requests. Each test gets its own queue, so
-// tests read its messages instead of a worker's. A test runs one step at a
-// time, as one pass of a wake's loop, or a whole wake.
 import { engineQueue } from "@/core/engine-context";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
@@ -72,7 +67,6 @@ import {
 import { engineTracer } from "@/turn-steps/tracer";
 
 export const THREAD_ID = "slack:C123:1718123456.000000";
-// The default function duration, so one wake has the time for several steps.
 export const LEASE_MS = 300_000;
 export const MAX_ATTEMPTS = 4;
 export const MODEL: ModelSettings = {
@@ -82,7 +76,6 @@ export const MODEL: ModelSettings = {
   refusalFallbackId: null,
 };
 
-/** Placement rules that place every waiting input at once. */
 export const PLACE_EVERY_INPUT: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
@@ -93,36 +86,22 @@ export const PLACE_EVERY_INPUT: PlacementRules = {
   endsWait: () => false,
 };
 
-/** Stop rules that move every input sent after the stop and keep none. */
 export const MOVE_EVERY_INPUT = {
   canMove: () => true,
   keepWaiting: () => false,
 };
 
-/**
- * What a test step runs with: the placement rules, the model client, the
- * prompt layout picker, the model settings and the tools. Each one that a
- * test leaves out has a default: `PLACE_EVERY_INPUT`, no model reply,
- * `testPrompt()` for every Turn, `MODEL` and no tools.
- */
 export type Step = Partial<
   Omit<AdvanceTurnOptions, "maxAttempts" | "maxModelAttempts" | "tools">
 > & {
-  /** The model client of every step's tools. */
   client?: ModelClient;
-  /** The same tools for every step, or the builder that gives each step's. */
   tools?: ToolDefinition[] | TestToolsBuilder;
 };
 
-/**
- * A test's builder of step tools. It gets the step's model client, and
- * `withStepClient` adds the client to the tools that it gives.
- */
 export type TestToolsBuilder = (
   ...args: Parameters<TurnToolsBuilder>
 ) => Promise<Omit<StepTools, "client">>;
 
-/** `builder`'s tools, with the model client that the step gets. */
 export function withStepClient(builder: TestToolsBuilder): TurnToolsBuilder {
   return async (turn, inputs, wake, client, sandboxes) => ({
     ...(await builder(turn, inputs, wake, client, sandboxes)),
@@ -130,40 +109,25 @@ export function withStepClient(builder: TestToolsBuilder): TurnToolsBuilder {
   });
 }
 
-/** The Thread, its Turn, and the queue of one test. */
 export type TurnEngine = {
   fixture: LocalJuniorSqlFixture;
-  /** The queue that core sends to. Nothing is delivered until a test asks. */
   queue: InProcessQueue;
-  /** The context that core runs with: the test database and its queue. */
   engineCtx: HostEngineContext;
   turnId: string;
-  /** Runs one step of the Thread's open Turn, as each wake pass does. */
   advance: (step: Step, leaseMs?: number) => Promise<void>;
-  /** Runs one wake: the steps of the open Turn until it ends or waits. */
   wake: (step: Step, leaseMs?: number) => Promise<WakeOutcome>;
   readTurn: () => Promise<typeof juniorTurns.$inferSelect>;
-  /** The Thread history as the model reads it. */
   loadHistory: () => ReturnType<typeof loadMessages>;
-  /** Adds an inbox row for the test's Turn, and returns its id. */
-  /** Adds an input to the test's Turn. Its answer goes to `destination`. */
   addTestInput: (
     text: string,
     destination?: Destination | null,
   ) => Promise<string>;
-  /** Counts the wakes sent. */
   sentWakes: () => number;
-  /** The Turn ends that core reported, in report order. */
   turnEnds: TurnEndReport[];
-  /** The step facts that core reported, in report order. */
   stepFacts: StepFacts[];
   close: () => Promise<void>;
 };
 
-/**
- * Starts the harness of one test. With `appDatabase`, it uses the app
- * context's database, for host code that reads the app's stores.
- */
 export async function startTurnEngine(
   app: AppContext,
   { appDatabase = false }: { appDatabase?: boolean } = {},
@@ -210,7 +174,6 @@ export async function startTurnEngine(
     },
   };
 
-  // No consumer takes wakes, so each one that was sent is pending.
   function sentWakes(): number {
     return queue.pending(TURN_WAKE_TOPIC).length;
   }
@@ -266,7 +229,6 @@ export async function startTurnEngine(
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
       historyOmissions: () => Promise.resolve(new Set()),
-      // Each step here is its own wake, so its sandboxes close with it.
       tools: async (turn, inputs, wake) => {
         const sandboxes = createWakeSandboxes();
         const built = await tools(turn, inputs, wake, client, sandboxes);
@@ -280,7 +242,6 @@ export async function startTurnEngine(
       },
       maxAttempts: MAX_ATTEMPTS,
       maxModelAttempts: MAX_ATTEMPTS,
-      // The lease limits each call unless the step sets a shorter time.
       timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
@@ -294,7 +255,6 @@ export async function startTurnEngine(
   }
 
   async function advance(step: Step, leaseMs = LEASE_MS) {
-    // One step is its own wake.
     const { nextSeq } = await readEventCursor(fixture.sql, THREAD_ID);
     await runNextStep(
       engineCtx,
@@ -342,7 +302,6 @@ async function appDatabaseFixture(
 
 const carriedTurnIdSchema = z.looseObject({ turnId: z.string() });
 
-/** The Turn id that a Turn-ended message carries. */
 export function messageTurnId(payload: unknown): string | undefined {
   const parsed = carriedTurnIdSchema.safeParse(payload);
   return parsed.success ? parsed.data.turnId : undefined;
@@ -356,7 +315,6 @@ async function loadMessages(app: AppContext, fixture: LocalJuniorSqlFixture) {
   return projectThreadEvents(events).messages;
 }
 
-/** Formats an input as an instruction of the test Actor with its text. */
 function inputMessage(input: UnreadInput): InputPrompt {
   return {
     message: {
@@ -367,11 +325,6 @@ function inputMessage(input: UnreadInput): InputPrompt {
   };
 }
 
-/**
- * A model client whose requests the emulator answers with the replies in
- * order, one per request. A reply is a model reply or an emulator rule, such
- * as a fault.
- */
 function replyingClient(
   app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
@@ -392,10 +345,6 @@ function replyingClient(
   };
 }
 
-/**
- * Matches the stored form of a reply that the emulator gave. The stored
- * reply also has the usage and ids of the emulator's response.
- */
 export function storedReply(reply: AssistantMessage) {
   return expect.objectContaining({
     role: "assistant",
@@ -404,7 +353,6 @@ export function storedReply(reply: AssistantMessage) {
   });
 }
 
-/** Matches the stored form of an input with its text, or a text matcher. */
 export function userText(text: unknown) {
   return expect.objectContaining({
     role: "user",
@@ -412,12 +360,10 @@ export function userText(text: unknown) {
   });
 }
 
-/** The test inputs fragment: each input as the test Actor's text. */
 export function testInputs() {
   return inputs({ format: inputMessage });
 }
 
-/** The test layout: a short system prompt, and `messages` after the history. */
 export function testPrompt(
   messages: Fragment<FragmentMessage | FragmentMessage[]>[] = [testInputs()],
 ): PromptLayout {
@@ -427,14 +373,12 @@ export function testPrompt(
   });
 }
 
-/** A prompt layout picker that gives `layout` for every Turn. */
 export function promptForEveryTurn(
   layout: PromptLayout,
 ): () => Promise<PromptLayout> {
   return () => Promise.resolve(layout);
 }
 
-/** A tools builder that gives every step the same `tools`. */
 export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
   return () =>
     Promise.resolve({
@@ -446,7 +390,6 @@ export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
     });
 }
 
-/** A step whose model gives the replies in order, with `tools`. */
 export function stepWith(
   app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
@@ -455,7 +398,6 @@ export function stepWith(
   return { client: replyingClient(app, replies), tools };
 }
 
-/** A tool that must not run twice, which records each call it runs. */
 export function sendTool(executed: string[]): ToolDefinition {
   return {
     name: "send",
@@ -469,7 +411,6 @@ export function sendTool(executed: string[]): ToolDefinition {
   };
 }
 
-/** A reply that calls `send` once, as `call-1`. */
 export function sendCallReply(): AssistantMessage {
   return createAssistantMessage({
     type: "toolCalls",
@@ -477,12 +418,6 @@ export function sendCallReply(): AssistantMessage {
   });
 }
 
-/**
- * A test-only tool that asks the Turn to wait, as a sign-in tool would: on
- * the call's `reason`, else on `reason`, until `untilMs`, 10 minutes from the
- * call by default. `onCall` runs before the result, such as a sign-in that
- * lands before the commit.
- */
 export function waitTool(
   reason: string,
   {
@@ -508,7 +443,6 @@ export function waitTool(
   };
 }
 
-/** A reply that calls `signIn` once, as `id`, on `reason` if set. */
 export function signInCallReply(
   id = "call-1",
   reason?: string,

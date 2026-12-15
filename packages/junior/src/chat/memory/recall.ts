@@ -23,14 +23,6 @@ import { memoryRuntimeContextSchema } from "./types";
 const RECALL_CANDIDATE_LIMIT = 20;
 const MAX_PROMPT_CHARS = 4_000;
 const MAX_MEMORY_LINE_CHARS = 600;
-// Lowest reranker score that admits a candidate. Tuned for the default
-// `voyage/rerank-2.5-lite`; retune it if the reranking model changes.
-// Measured 2026-11-03 on 28 queries against 20 memories (memory test and eval
-// fixtures, plus 11 small-talk queries):
-// - 0.55 kept 12 of 19 relevant pairs, admitted 3 off-topic pairs (max 0.626),
-//   and kept every small-talk query empty (max 0.547).
-// - 0.50 kept 13, admitted 4, and gave 1 of 11 small-talk queries a memory.
-// - Clear matches scored 0.63-0.93. Indirect matches scored 0.37-0.60.
 const RECALL_MIN_RERANK_SCORE = 0.55;
 const RECALL_CONTEXT_KIND = "recall";
 const RECALL_CONTEXT_VERSION = 1;
@@ -70,29 +62,19 @@ const recalledMemorySchema = z
     id: z.string().min(1),
     content: z.string().min(1).max(MAX_MEMORY_LINE_CHARS),
     observedAtMs: z.number().finite(),
-    // Stored version 1 uses the old scope labels. Prompt rendering ignores them.
     scope: z.enum(["personal", "conversation"]),
     kind: z.enum(["preference", "procedure", "knowledge"]),
   })
   .strict();
 
-/** Structured snapshot retained for one automatic memory recall. */
 export const memoryRecallContextSchema = z
   .object({
-    // Count is a safety rail only. Admission packs by MAX_PROMPT_CHARS.
     memories: z.array(recalledMemorySchema).min(1).max(RECALL_CANDIDATE_LIMIT),
   })
   .strict();
 
 type RecalledMemory = z.output<typeof recalledMemorySchema>;
 
-/**
- * Return a check for memories that the replayed model history already
- * holds: each memory that an earlier recall in this history injected, until
- * its content changes, and each memory captured from this Thread since
- * this history started, because the history holds the facts that it came
- * from.
- */
 function inHistoryCheck(
   history: PromptHistory,
   threadId: string | undefined,
@@ -169,12 +151,9 @@ const memoryRecallContext = definePromptContext({
   renderPrompt: (content) => renderMemoryPrompt(content.memories),
 });
 
-/** Build active memory recall contributions. */
 export async function createMemoryPromptContributions(
   context: MemoryRecallContext,
 ): Promise<UserPromptContribution[] | undefined> {
-  // The text holds only the request of the Turn. A Turn with none, such as
-  // an Event or a child agent result, gets no recall.
   if (!context.text.trim()) {
     return undefined;
   }
@@ -201,8 +180,6 @@ export async function createMemoryPromptContributions(
     ? inHistoryCheck(history, context.conversationId)
     : () => false;
   const candidates = retrieved.filter((memory) => !inHistory(memory));
-  // Counts and scores only: recall diagnostics never carry query or memory
-  // text. They sit on the `plugin.hook userPrompt` span next to its latency.
   context.setSpanAttributes({
     "app.memory.recall.candidate.count": candidates.length,
     "app.memory.recall.in_history.count": retrieved.length - candidates.length,
@@ -218,15 +195,11 @@ export async function createMemoryPromptContributions(
       query: context.text,
     }));
   } catch (error) {
-    // Automatic recall is optional context; a reranker failure must not
-    // prevent the user's turn from continuing without recalled memory.
-    // Log only the error class; provider messages can echo request text.
     context.log.warn("memory_recall_rerank_failed", {
       "error.type": error instanceof Error ? error.name : typeof error,
     });
     return undefined;
   }
-  // Sort is stable, so equal scores keep retrieval rank order.
   const relevant = candidates
     .map((memory, index) => ({ memory, score: scores[index]! }))
     .filter(({ score }) => score >= RECALL_MIN_RERANK_SCORE)

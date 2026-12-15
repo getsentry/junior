@@ -1,10 +1,3 @@
-/**
- * Turn state preparation.
- *
- * This module turns durable chat thread state plus the current Slack message
- * into the state needed before agent execution. It owns conversation backfill,
- * memory/context rendering, vision hydration, and configuration; it should not execute the agent or post replies.
- */
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Message, Thread as SlackThread } from "chat";
@@ -54,7 +47,6 @@ export interface PreparedTurnState {
   configuration?: Record<string, unknown>;
   locationConfiguration?: LocationConfigurationService;
   conversation: ThreadState;
-  /** Latest thread Messages for reply decisions. A Turn prompt builds its own. */
   conversationContext?: string | undefined;
   sandboxRef?: SandboxRef | undefined;
   userMessageAlreadyReplied?: boolean;
@@ -70,7 +62,6 @@ export interface PrepareTurnStateDeps {
     messages: Message[],
     destination: PrepareTurnStateInput["destination"],
   ) => Promise<void>;
-  /** The bot name, the models that read images, and the context budget. */
   bot: Pick<
     BotConfig,
     "contextWindowTokens" | "fastModelId" | "name" | "visionModelId"
@@ -82,10 +73,6 @@ function getBackfillText(entry: Message): string | undefined {
   return text || undefined;
 }
 
-/**
- * The text Messages of a thread's newest Slack messages, oldest first, as a
- * Turn seeds a thread it has no Messages for. A failed fetch seeds none.
- */
 export async function fetchSlackThreadBackfill(
   messages: AsyncIterable<Message>,
   resolveMessageActors: (messages: Message[]) => Promise<void>,
@@ -109,10 +96,6 @@ export async function fetchSlackThreadBackfill(
   });
 }
 
-/**
- * Seed durable conversation memory before the current turn so routing and
- * trimming can reason over a thread even when no prior app state exists.
- */
 async function seedThreadBackfill(
   slackThread: SlackThread,
   thread: ThreadState,
@@ -171,7 +154,6 @@ async function seedThreadBackfill(
   return source;
 }
 
-/** Build the turn-state preparer from injected conversation services. */
 export function createPrepareTurnState(
   app: Pick<
     AppContext,
@@ -258,12 +240,7 @@ export function createPrepareTurnState(
       await persistThreadVisionCache(app, conversationId, thread.vision);
     }
 
-    // Record the visible transcript after vision hydration (so the current
-    // turn's messages capture their image-context meta) but before trimming
-    // drops older Messages, so every live message reaches SQL at least once.
     await persistThreadMessages(app, { conversation: thread, conversationId });
-    // Reload so every Message has its seq. The Turn saves the highest seq
-    // as its thread context cursor.
     await hydrateThreadMessages(app, { conversation: thread, conversationId });
 
     if (

@@ -11,11 +11,6 @@ import {
   type JuniorPluginSet,
 } from "@/plugins";
 
-/**
- * Run one CLI command with its own app context: config from `env` and
- * `config`, plugins from the app plugin set. `env` is the CLI process env.
- * The context closes when the command ends, after its background work.
- */
 export async function withCliAppContext<T>(
   args: {
     config?: ConfigInput | undefined;
@@ -37,7 +32,6 @@ export async function withCliAppContext<T>(
   try {
     result = await run(context);
   } catch (error) {
-    // The command's error is the one to report, not a close error after it.
     await runBestEffort(() => context.close(), "cli.app_context.close_failed");
     throw error;
   }

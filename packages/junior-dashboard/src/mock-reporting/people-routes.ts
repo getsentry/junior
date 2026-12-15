@@ -20,14 +20,12 @@ import {
 import { readMockPersonCard } from "./objects";
 import { registerMockPeopleSearchRoutes } from "./people-search";
 
-/** Add the mock People routes: the directory, profiles, and person cards. */
 export function mountMockPeopleRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
   app.get("/people", () =>
     jsonResponse(actorDirectoryReportSchema, readMockPeopleDirectory()),
   );
-  // Before `/people/:email`, which would take `search` as an email.
   registerMockPeopleSearchRoutes(app);
   app.get("/people/me/spend", (context) => {
     const email = context.get("viewer")?.email;

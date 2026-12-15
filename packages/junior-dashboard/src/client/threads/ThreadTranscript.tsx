@@ -113,19 +113,13 @@ type TranscriptReasoningEntry = Extract<TranscriptEntry, { kind: "reasoning" }>;
 type TranscriptSubagentEntry = Extract<TranscriptEntry, { kind: "subagent" }>;
 type TranscriptToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
 
-/** How long the row of a shown question stays marked. */
 const ASK_HIGHLIGHT_MS = 1_600;
 
-/**
- * Show the transcript row of a question that Junior asked. `version`
- * changes on each request, so the same question can show again.
- */
 export type TranscriptAskReveal = {
   itemId: string;
   version: number;
 };
 
-/** The current ask request, and the scroll owner that shows its row. */
 export const TranscriptAskRevealContext = createContext<
   | (TranscriptAskReveal & {
       showRow(row: Element): boolean;
@@ -133,7 +127,6 @@ export const TranscriptAskRevealContext = createContext<
   | undefined
 >(undefined);
 
-/** The scroll owner that shows a row, such as a search match. */
 export const TranscriptShowRowContext = createContext<
   ShowTranscriptRow | undefined
 >(undefined);
@@ -168,7 +161,6 @@ function renderTaskEntries(
   );
 }
 
-/** Render one conversation transcript segment as actor messages and tool events. */
 export const ThreadTranscriptView = memo(
   function ConversationTranscriptView(props: {
     onOpenSubagentTranscript?:
@@ -178,17 +170,12 @@ export const ThreadTranscriptView = memo(
         }) => void)
       | undefined;
     conversation: ThreadTranscript;
-    /** Sends that history does not have yet. History wins on message id. */
     pendingMessages?: readonly ThreadMailboxMessage[] | undefined;
     responding?: boolean;
-    /** Keep the rows around this event seq mounted, to show it. */
     revealSeq?: number | undefined;
-    /** The row that holds the reader's place, from the scroll owner. */
     scrollAnchorKey?: () => string | undefined;
-    /** Show the "New" marker before the first row in this range. */
     unread?: TranscriptUnreadRange | undefined;
   }) {
-    // Cards can change while their Message events stay unchanged.
     const { events, annotations } = props.conversation;
     const messages = useMemo(
       () =>
@@ -358,7 +345,6 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
     <TranscriptEntryList
       dayLabels={isSpaceRoot(props.conversation)}
       entries={entries}
-      // Open rows and row sizes belong to one Thread.
       key={props.conversation.threadId}
       keyPrefix={props.conversation.threadId}
       responding={props.responding}
@@ -465,7 +451,6 @@ type TranscriptEntryRenderers = {
   ) => ReactNode;
   renderContext: (entry: TranscriptContextEntry) => ReactNode;
   renderFailure: (entry: TranscriptFailureEntry) => ReactNode;
-  /** `footer` goes under the message text, such as the Turn's Tasks. */
   renderMessage: (
     entry: TranscriptMessageEntry,
     footer?: ReactNode,
@@ -477,21 +462,12 @@ type TranscriptEntryRenderers = {
   renderTool: (entry: TranscriptToolEntry) => ReactNode;
 };
 
-/**
- * Render transcript entries as list rows. Only the rows near the viewport
- * mount. These rows also stay mounted, because the scroll owner and the
- * page find them in the DOM: the row that holds the reader's place, the
- * "New" marker and the row after it, the rows around `revealSeq`, the
- * current search match, and the row of a shown question.
- */
 function TranscriptEntryList(
   props: TranscriptEntryRenderers &
     TranscriptListPlacement & {
       entries: TranscriptEntry[];
-      /** Label the first row of each day, such as `Today`. */
       dayLabels?: boolean | undefined;
       keyPrefix: string;
-      /** A Turn is running, so the list ends with its progress. */
       responding?: boolean | undefined;
       unread?: TranscriptUnreadRange | undefined;
     },
@@ -527,12 +503,6 @@ function TranscriptEntryList(
   );
   const matchCount = searchQuery === undefined ? 0 : rows.length;
   const { match, onMatches } = search;
-  // Search rows are all matches. Earlier history can put matches before
-  // the current one, so report how many, and the current match stays on
-  // its row. The current row stays mounted, so it can scroll into view like
-  // a reveal. Scroll only when the reader steps to another row. A new query
-  // or a loaded page does not scroll: a scroll to the top match shows the
-  // history sentinel, and each loaded page would then load the next one.
   const showRow = use(TranscriptShowRowContext);
   const shownMatch = useRef<{
     firstKey?: string;
@@ -562,11 +532,8 @@ function TranscriptEntryList(
       return;
     }
     const row = listRef.current?.querySelector(`[data-index="${current}"]`);
-    // A search moves the reader off the latest, like any jump.
     if (row) showRow?.(row, { instant: true });
   }, [indexByKey, match, matchCount, onMatches, rows, searchQuery, showRow]);
-  // The row of a shown question stays mounted, so it can scroll into view
-  // and get its mark. A search can drop the row. Then nothing moves.
   const askReveal = use(TranscriptAskRevealContext);
   const askItemId = askReveal?.itemId;
   const askIndex = useMemo(
@@ -585,8 +552,6 @@ function TranscriptEntryList(
     ) {
       return;
     }
-    // The row mounts, and its record loads its item, after the request.
-    // Wait until the record is in the DOM, so the scroll sees its place.
     const show = () => {
       const row = list.querySelector(`[data-index="${askIndex}"]`);
       const record = row?.querySelector("[data-inbox-item-ask]");
@@ -623,7 +588,6 @@ function TranscriptEntryList(
   );
   const anchorKey = props.scrollAnchorKey?.();
   const markerIndex = indexByKey.get(UNREAD_MARKER_KEY);
-  // A revealed event can sit in its row or in the row before it.
   const revealIndex =
     props.revealSeq === undefined
       ? undefined
@@ -632,18 +596,14 @@ function TranscriptEntryList(
     count: rows.length,
     defaultSize: (sizeClass) =>
       defaultTranscriptRowSize(sizeClass, comfortable),
-    // The gap between rows, like the gap of the transcript stack.
     gap: comfortable ? 12 : 4,
     getItemKey: (index) => rows[index]!.key,
     keptIndexes: [
       anchorKey === undefined ? undefined : indexByKey.get(anchorKey),
-      // The scroll owner opens at the marker and holds the reader's place
-      // at the first unread row after it.
       markerIndex,
       markerIndex === undefined ? undefined : markerIndex + 1,
       revealIndex,
       revealIndex === undefined ? undefined : revealIndex - 1,
-      // A memory event has no row. Go to message shows its Turn's row.
       props.revealSeq === undefined
         ? undefined
         : rowIndexBeforeSeq(rows, props.revealSeq),
@@ -653,10 +613,7 @@ function TranscriptEntryList(
     listRef,
     sizeClass: (index) => transcriptRowSizeClass(rows[index]!),
   });
-  // A question repeats its answer only while the answer row is out of the
-  // scroll pane. Before paint, so the answer line does not flash.
   useLayoutEffect(() => visibleRows.set(virtualizer.range));
-  // Rows render again only when the renderers change, not on each scroll.
   const {
     renderAttachmentsDelivered,
     renderContext,
@@ -670,8 +627,6 @@ function TranscriptEntryList(
   } = props;
   const renderEntry = useCallback(
     (entry: TranscriptEntry, tasks?: TranscriptSubagentEntry[]): ReactNode => {
-      // Only a Thread has an entry row. Tasks come under a reply or as a
-      // Tasks row.
       if (entry.kind === "subagent") return renderThread(entry);
       if (entry.kind === "context") return renderContext(entry);
       if (entry.kind === "attachments_delivered") {
@@ -698,8 +653,6 @@ function TranscriptEntryList(
     ],
   );
 
-  // The running Turn shows its progress in its last activity row. Otherwise
-  // the thinking row shows.
   const liveIndex =
     props.responding && !search.active ? liveActivityIndex(rows) : undefined;
   const thinking =
@@ -748,25 +701,15 @@ function TranscriptEntryList(
   );
 }
 
-/** Where the list keeps rows mounted outside the viewport. */
 type TranscriptListPlacement = {
-  /** Keep the rows around this event seq mounted, to show it. */
   revealSeq?: number | undefined;
-  /** The row that holds the reader's place, from the scroll owner. */
   scrollAnchorKey?: (() => string | undefined) | undefined;
 };
 
-/**
- * Place one list row at its offset. Rows render again only when their row
- * or offset changes, not when the mounted range changes.
- */
 const VirtualTranscriptRow = memo(function VirtualTranscriptRow(props: {
-  /** The current search match. */
   current: boolean;
-  /** The day label above the first row of a day. */
   day?: string | undefined;
   index: number;
-  /** The activity row of the running Turn. */
   live: boolean;
   measure: (element: HTMLElement | null) => void;
   offset: number;
@@ -776,7 +719,6 @@ const VirtualTranscriptRow = memo(function VirtualTranscriptRow(props: {
   ) => ReactNode;
   renderTasks: TranscriptEntryRenderers["renderTasks"];
   row: TranscriptListRow;
-  /** The `#event-<seq>` anchor of the row. */
   rowAnchor: string | undefined;
 }) {
   const { row } = props;
@@ -826,8 +768,6 @@ const VirtualTranscriptRow = memo(function VirtualTranscriptRow(props: {
   );
 });
 
-// A question moved after its reply keeps the reply seq. Only the first row
-// with a seq takes its anchor, so each anchor names one row.
 function rowAnchorAt(
   rows: readonly TranscriptListRow[],
   index: number,

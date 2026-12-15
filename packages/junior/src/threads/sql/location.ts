@@ -11,9 +11,10 @@ import { nextDetailVersion } from "./detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
 
-/** Build the complete Location for one Thread SQL write. */
-// TODO(dcramer): Remove Destination and SessionSource inputs after every
-// Thread writer supplies Location directly.
+/*
+ * TODO(dcramer): Remove Destination and SessionSource inputs after every Thread
+ * writer supplies Location directly.
+ */
 export function locationForWrite(args: {
   destination: Destination | undefined;
   destinationId: string | undefined;
@@ -66,15 +67,16 @@ export function locationForWrite(args: {
   });
 }
 
-/** Read one complete Location from SQL. */
 export function locationFromRow(
   value: unknown,
   row: LocationRow | null,
   sessionSource: SessionSource | undefined,
 ): Location | undefined {
-  // TODO(dcramer): Remove these destination_id and source_json fallbacks after
-  // no deployed writer can omit location_json or its threadTs and a backfill
-  // has completed rows that those writers created during deployment.
+  /*
+   * TODO(dcramer): Remove these destination_id and source_json fallbacks after
+   * no deployed writer can omit location_json or its threadTs and a backfill
+   * has completed rows that those writers created during deployment.
+   */
   if (value !== undefined && value !== null) {
     const location = locationSchema.parse(value);
     const slackSource =
@@ -109,12 +111,6 @@ export function locationFromRow(
   });
 }
 
-/**
- * Give a root Thread with no Location its first one, in the caller's
- * SQL scope. The Location row becomes the Destination of the whole tree, and a
- * tree with no visibility yet takes its visibility. Returns false when the
- * Thread already has a Location.
- */
 export async function setFirstThreadLocation(
   executor: JuniorSqlDatabase,
   args: {
@@ -142,8 +138,6 @@ export async function setFirstThreadLocation(
     )
     .returning({ conversationId: juniorThreads.conversationId });
   if (rows.length === 0) return false;
-  // A child copies its parent's Destination and Location when it is created,
-  // so a child created before this move still has the root's old ones.
   await db
     .update(juniorThreads)
     .set({
@@ -168,7 +162,6 @@ export async function setFirstThreadLocation(
   return true;
 }
 
-/** Store a channel-level Location's first bound post as its thread. */
 export async function startLocationSlackThread(
   executor: JuniorSqlDatabase,
   binding: ProviderThreadBinding,

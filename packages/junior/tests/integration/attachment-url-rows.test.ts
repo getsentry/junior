@@ -19,9 +19,6 @@ const testApp = useAppContext();
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-// Workers from before `url` rows keep running while a deploy rolls out. They
-// read `junior_attachments` with these same file filters, so a `url` row
-// must never look like a file to them.
 describe("url Attachments", () => {
   it("stay out of every file reader, and live until purge", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
@@ -71,7 +68,6 @@ describe("url Attachments", () => {
         );
       expect(await urlRows()).toEqual([{ id: urlId }]);
 
-      // The attachment route reads a file by id.
       expect(
         await readLiveAttachment({
           attachmentId: urlId,
@@ -79,7 +75,6 @@ describe("url Attachments", () => {
           db: testApp().sql,
         }),
       ).toBeNull();
-      // Slack matches files by their Slack file id.
       expect(
         await matchSlackAttachments({
           conversationId: threadId,
@@ -104,8 +99,6 @@ describe("url Attachments", () => {
         },
       ]);
 
-      // Files expire after 30 days. A link has no bytes, so it stays with
-      // its message.
       const later = nowMs + 31 * DAY_MS;
       await collectAttachmentGarbage({
         db: testApp().sql,
@@ -115,8 +108,6 @@ describe("url Attachments", () => {
       expect(storage.objects.size).toBe(0);
       expect(await urlRows()).toEqual([{ id: urlId }]);
 
-      // A purge by a worker from before `url` rows only marks the row. The
-      // next collection deletes the row and where messages use it.
       await requestAttachmentDeletion(testApp().sql, [threadId], later);
       expect(await uses()).toEqual([{ attachment_id: urlId }]);
       await collectAttachmentGarbage({

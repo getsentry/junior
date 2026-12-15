@@ -13,7 +13,6 @@ type WorkspaceListProps = {
   workspaces: WorkspaceReport[];
 };
 
-/** List Workspace recipes. Selecting a row opens its details. */
 export function WorkspaceList(props: WorkspaceListProps) {
   return (
     <Card padding="none">

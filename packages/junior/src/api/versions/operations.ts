@@ -1,4 +1,3 @@
-/** Own the operation that reads the change tokens of the dashboard reads. */
 import {
   defineOperation,
   type SignedInOperation,
@@ -7,7 +6,6 @@ import {
 import { versionsQuerySchema, versionsSchema } from "../schema/versions";
 import { readVersions } from "./read";
 
-/** Read the change tokens of the dashboard reads in one poll. */
 export const getVersionsOperation = defineOperation({
   name: "getVersions",
   description:
@@ -24,7 +22,6 @@ export const getVersionsOperation = defineOperation({
   },
 });
 
-/** The version operations, as REST and MCP see them. */
 export const versionOperations: readonly SignedInOperation[] = [
   getVersionsOperation,
 ];

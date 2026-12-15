@@ -70,12 +70,6 @@ interface McpRequest {
   params?: Record<string, unknown>;
 }
 
-/**
- * Serve the Notion MCP server through MSW. `initialize` issues the next of
- * `issuedSessionIds`, and a request for a session the server does not know
- * gets a 404, as Streamable HTTP servers answer. `tools` can change between
- * calls. Records each JSON-RPC request.
- */
 function serveNotionMcp(options: {
   tools?: () => readonly McpFakeTool[];
   knownSessionIds?: string[];
@@ -155,14 +149,11 @@ function serveNotionMcp(options: {
     ),
   );
   return {
-    /** Each JSON-RPC request, in order. */
     requests,
-    /** The server forgets `sessionId`, as when a session expires. */
     expire: (sessionId: string) => sessions.delete(sessionId),
   };
 }
 
-/** A 401 that points to the server's OAuth metadata. */
 function unauthorizedResponse(body: string | null, sessionId?: string) {
   return new HttpResponse(body, {
     status: 401,
@@ -260,7 +251,6 @@ describe("PluginMcpClient", () => {
 
   it("sanitizes raw 401 transport failures without treating them as auth challenges", async () => {
     const providerText = "SENSITIVE_CANARY";
-    // The server rejects the token that the refresh just issued.
     serveNotionMcp({ respond: () => unauthorizedResponse(providerText) });
     const authProvider = buildAuthProvider();
     authProvider.tokens.mockResolvedValue({
@@ -293,8 +283,6 @@ describe("PluginMcpClient", () => {
     const secondFetchDone = new Promise<void>((resolve) => {
       secondFetched = resolve;
     });
-    // The first call's error body ends only after the second call has its
-    // status, so a status shared between calls would report 429 for both.
     const providerFetch: typeof fetch = async (input, init) => {
       const body = typeof init?.body === "string" ? init.body : "";
       if (body.includes('"name":"first"')) {

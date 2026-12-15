@@ -1,11 +1,3 @@
-/**
- * Resume a Slack Turn from saved Run state.
- *
- * Resumed Turns load their saved Run while holding the Slack thread lock.
- * Status notices are best effort. Completed assistant replies and
- * authorization pause notices use `sendSlackReply` so the footer stays
- * consistent.
- */
 import type { AppContext } from "@/app/context-types";
 import { loadPendingMessageCards } from "@/threads/pending-cards";
 import { resolveThreadConfiguration } from "@/chat/configuration/thread";
@@ -88,7 +80,6 @@ import {
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 
-/** Post a failure reply or status notice when the run's dispatch allows it. */
 async function postRunNotice(
   resume: ResumeSlackTurnArgs,
   text: string,
@@ -111,12 +102,9 @@ async function postRunNoticeBestEffort(
 ): Promise<void> {
   try {
     await postRunNotice(resume, text);
-  } catch {
-    // Status notices do not decide whether the Turn succeeds.
-  }
+  } catch {}
 }
 
-/** Create a read-only configuration service from persisted values. */
 function createReadOnlyConfigService(
   rawValues: Record<string, unknown>,
 ): LocationConfigurationService {
@@ -159,32 +147,26 @@ interface ResumeSlackTurnArgs {
   messageText: string;
   conversationId: string;
   turnId: string;
-  /** Trace of the first slice of the Turn. */
   traceContext?: TraceContext;
-  /** Active durable execution slice being resumed. */
   sliceId?: number;
   channelId: string;
   threadTs?: string;
   messageTs?: SlackMessageTs;
-  /** Saved Run fields. `beforeStart` may supply them after stale-work checks. */
   run?: ResumeRun;
   initialText?: string;
   initialStatus?: AssistantStatusSpec;
   executeTurn: ExecuteTurn;
   inputMessageIds?: string[];
-  /** Sends the plugin tasks of the Turn when it completes. */
   sendPluginTask: SendPluginTask;
   commitResult?: (result: AgentRunResult) => Promise<void>;
   onFailure?: (error: unknown) => Promise<void>;
   onAuthPause?: (pause: { providerDisplayName: string }) => Promise<void>;
   onSuspend?: (resumeVersion: number) => Promise<void>;
-  /** Close durable Turn state after `run.signal` stops the Run. */
   onStop?: () => Promise<void>;
   onPostDeliveryCommitFailure?: (error: unknown) => Promise<void>;
   beforeStart?: () => Promise<ResumePreparedTurn | false | void>;
 }
 
-// Resume input carries the instruction text separately from the saved Run.
 type ResumeRun = Omit<
   AgentRun,
   "conversationId" | "turnId" | "runId" | "instruction" | "delivery"
@@ -194,7 +176,6 @@ type ResumeRun = Omit<
 
 interface ResumePreparedTurn {
   messageText: string;
-  /** Active durable execution slice being resumed. */
   sliceId?: number;
   messageTs?: SlackMessageTs;
   inputMessageIds?: string[];
@@ -204,7 +185,6 @@ interface ResumePreparedTurn {
   onFailure?: (error: unknown) => Promise<void>;
   onAuthPause?: (pause: { providerDisplayName: string }) => Promise<void>;
   onSuspend?: (resumeVersion: number) => Promise<void>;
-  /** Close durable Turn state after `run.signal` stops the Run. */
   onStop?: () => Promise<void>;
   onPostDeliveryCommitFailure?: (error: unknown) => Promise<void>;
 }
@@ -303,7 +283,6 @@ async function failResumedTurn(
   });
 }
 
-/** Record a stopped resume as a cancelled Turn without a visible reply. */
 async function completeStoppedResume(
   resume: ResumeSlackTurnArgs,
 ): Promise<void> {
@@ -381,14 +360,6 @@ function buildResumedRun(
   };
 }
 
-/**
- * Resume a paused Slack Turn.
- *
- * The caller must hold the conversation work lease. This function does not
- * acquire another execution lock. A started resume owns its completion work.
- * Returns false only when `beforeStart` proves the resume is stale before
- * generation begins.
- */
 export async function resumeSlackTurn(
   args: ResumeSlackTurnArgs,
 ): Promise<boolean> {
@@ -481,7 +452,6 @@ async function resumeSlackTurnInContext(
     const visibleThreadId = args.conversationId;
     const sessionId = runArgs.turnId;
     let deliveryThread: ReturnType<typeof coerceThreadState> | undefined;
-    /** Load the resumed conversation once for ordered delivery recording. */
     const getDeliveryThread = async () => {
       if (deliveryThread) {
         const userMessageId = getTurnUserMessage(deliveryThread, sessionId)?.id;
@@ -508,7 +478,6 @@ async function resumeSlackTurnInContext(
         ...(userMessageId ? { userMessageId } : undefined),
       };
     };
-    /** Post and record one completed assistant message for the resumed turn. */
     const deliverAssistantMessage = async (
       reply: AssistantMessage | string,
     ): Promise<void> => {
@@ -521,7 +490,6 @@ async function resumeSlackTurnInContext(
       failureCode = "delivery_failed";
       const cards = await loadPendingMessageCards(args.app, threadId);
       const deliveryState = await getDeliveryThread();
-      // Plugin reply formatting reads the configuration that the Run did.
       const configuration = await resolveThreadConfiguration(args.app, {
         configuration: savedRun.environment?.configuration,
         conversationId: threadId,
@@ -643,7 +611,6 @@ async function resumeSlackTurnInContext(
       failureCode = "agent_run_failed";
     };
     const deliveryState = await getDeliveryThread();
-    // An earlier Run of this Turn may have delivered the reply already.
     acceptedReply = turnHasReply(deliveryState.conversation, sessionId)
       ? {}
       : undefined;
@@ -675,8 +642,6 @@ async function resumeSlackTurnInContext(
       runResultHandled = true;
 
       await status.clear();
-      // Save the completed Turn only after delivery. A remaining write
-      // failure must reach this provider instead of completing durable work.
       if (reply.piMessages?.length) {
         await saveTurnCheckpoint(args.app, {
           mode: "completed",
@@ -734,7 +699,6 @@ async function resumeSlackTurnInContext(
       };
     });
     if (outcome.status !== "completed") {
-      // Finish reaction cleanup before running pause or failure handlers.
       await status.clear();
       const onAuthPause = runArgs.onAuthPause;
       const onSuspend = runArgs.onSuspend;
@@ -754,8 +718,6 @@ async function resumeSlackTurnInContext(
           });
         };
       } else if (outcome.status === "suspended") {
-        // Queue continue already owns the lease. After a hard timeout, return
-        // the lease so the next wake starts with a full request budget.
         if (
           outcome.reason === "timeout" ||
           savedRun.durability?.shouldYield?.()
@@ -812,18 +774,14 @@ async function resumeSlackTurnInContext(
 
     const runError = error instanceof AgentRunError ? error.cause : error;
 
-    // Lease owner must requeue after a hard timeout park. Do not convert this
-    // into a user-visible resume failure.
     if (isCooperativeTurnYieldError(runError)) {
       throw runError;
     }
-    // Another worker holds the Lease and owns this Turn's outcome.
     if (isTurnInputCommitLostError(runError)) {
       throw runError;
     }
 
     if (!runResultHandled && runArgs.run?.signal?.aborted) {
-      // A stop is not a failure. Close the Turn without a visible notice.
       stopped = true;
     } else if (runResultHandled) {
       postDeliveryCommitError = error;

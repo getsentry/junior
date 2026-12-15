@@ -10,7 +10,6 @@ function parsed<T>(value: unknown, empty: T): T {
   ) as T;
 }
 
-/** The engine fixture's Slack button presses on Junior's cards and previews. */
 export function createSlackButtons(args: {
   request: (request: Request) => Response | Promise<Response>;
   slack: ReturnType<typeof createSlackWebhookTestClient>;
@@ -48,7 +47,6 @@ export function createSlackButtons(args: {
     }
   };
   return {
-    /** A person presses a button of Junior's latest card in a thread. */
     pressSlackButton: async (button: {
       actionId: string;
       threadTs: string;
@@ -74,10 +72,6 @@ export function createSlackButtons(args: {
         value,
       });
     },
-    /**
-     * A person presses a button of Junior's latest link preview of `url`,
-     * such as "Continue here", in the channel.
-     */
     pressUnfurlButton: async (button: { actionId: string; url: string }) => {
       const previews = parsed<
         Record<string, { blocks: Array<{ elements?: SlackElement[] }> }>

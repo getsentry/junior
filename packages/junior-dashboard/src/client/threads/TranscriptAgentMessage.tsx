@@ -33,8 +33,6 @@ import { TranscriptRailEvent } from "./TranscriptRailEvent";
 import { RedactedMarker } from "./TranscriptRedacted";
 import { TranscriptTimestamp } from "./TranscriptTimestamp";
 
-// The same marks as a person's pending message: a clock while it waits, a
-// spinner while it sends, and an alert when it fails.
 const deliveryMarks: Record<
   AgentMessageDelivery,
   { icon: typeof Check | typeof Spinner; label: string; tooltip?: string }
@@ -59,13 +57,6 @@ const deliveryMarks: Record<
   sending: { icon: Spinner, label: "Sending" },
 };
 
-/**
- * Show one message between two agents as a compact row: which way it went,
- * the person a received one was sent for, the other Thread linked by
- * its title, what happened to a sent one and why a refused one did not go,
- * and the text, clamped when long. A sent and a
- * received message share it, so they read as a pair.
- */
 export function TranscriptAgentMessage(props: {
   conversation: ThreadTranscript;
   message: AgentMessage;
@@ -132,7 +123,6 @@ export function TranscriptAgentMessage(props: {
   );
 }
 
-/** Show an Event message that another agent sent as its message row. */
 export function TranscriptReceivedAgentMessage(props: {
   conversation: ThreadTranscript;
   message: TranscriptViewMessage;
@@ -160,16 +150,11 @@ function ThreadLink(props: { id: string; title: string }) {
   );
 }
 
-/**
- * The other Thread's own title when the feed lists it, as the sidebar
- * does. Otherwise the name that this transcript recorded for it.
- */
 function useAgentMessageThreadTitle(
   conversation: ThreadTranscript,
   message: AgentMessage,
 ): string {
   const feedThreads = useContext(FeedThreads);
-  // A refused message has no target id, but its `to` can be one.
   const id =
     message.threadId ??
     (message.delivery === "refused" ? message.to : undefined);
@@ -179,7 +164,6 @@ function useAgentMessageThreadTitle(
   );
 }
 
-/** What happened to a sent message, as an icon that names it on hover. */
 function DeliveryMark(props: { delivery: AgentMessageDelivery }) {
   const mark = deliveryMarks[props.delivery];
   const Icon = mark.icon;

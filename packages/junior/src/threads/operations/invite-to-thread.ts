@@ -6,7 +6,6 @@ import {
 import { inviteToThread } from "../participation";
 import { threadIdInput } from "./inputs";
 
-/** Add a person to one Thread as a Participant. */
 export const inviteToThreadOperation = defineOperation({
   name: "inviteToThread",
   description:

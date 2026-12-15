@@ -7,7 +7,6 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter } from "react-router";
-// The DOM provider lets a navigation ask for `flushSync`.
 import { RouterProvider } from "react-router/dom";
 
 import { Toaster } from "./client/components/ui/toast";
@@ -81,16 +80,12 @@ function DashboardErrorPanel(props: { error: Error }) {
   );
 }
 
-// Keep the worker current for devices that already allow notifications.
-// Other devices register it on the Settings page.
 if (
   typeof Notification !== "undefined" &&
   Notification.permission === "granted"
 ) {
   void registerDashboardServiceWorker()?.catch(() => undefined);
 }
-// The worker asks the page to open a notification URL when it cannot
-// navigate this window itself.
 navigator.serviceWorker?.addEventListener("message", (event) => {
   const data: unknown = event.data;
   if (
@@ -107,8 +102,6 @@ navigator.serviceWorker?.addEventListener("message", (event) => {
 });
 function onDashboardVisible(): void {
   clearAppBadge();
-  // Cache Storage can be unavailable. The pickup is a fallback, so a failure
-  // leaves the page as it is instead of showing the error overlay.
   void openTappedNotificationTarget().catch(() => undefined);
 }
 onDashboardVisible();
@@ -119,22 +112,17 @@ document.addEventListener("visibilitychange", () => {
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Route changes should reuse recent dashboard reads. Resources that need
-      // faster updates own their polling or are invalidated by their mutation.
       staleTime: 30_000,
     },
   },
 });
 
-/** Render the dashboard with its shell. Sentry starts before the first render. */
 export function startDashboard(Shell: ComponentType): void {
   initDashboardSentry();
   const root = document.getElementById("dashboard-root");
   if (!root) {
     throw new Error("Dashboard root element was not found");
   }
-  // A failure outside the page area, such as a lazy dialog of the shell,
-  // replaces the shell.
   const router = createBrowserRouter(
     [{ path: "*", element: <Shell />, errorElement: <RouteLoadError /> }],
     {

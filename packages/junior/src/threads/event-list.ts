@@ -21,11 +21,6 @@ import {
   type ThreadReportEvent,
 } from "./schema/thread";
 
-/**
- * Where one page starts. Cursors come from earlier pages. A link target
- * (`event` seq, `turn` id, or `message` id) asks for the page around it, so
- * the dashboard opens a linked row with one request.
- */
 type ThreadEventsBoundary =
   | { after: string }
   | { around: string }
@@ -34,7 +29,6 @@ type ThreadEventsBoundary =
   | { message: string }
   | { turn: string };
 
-/** Read one bounded page of reporting events before, after, or around a boundary. */
 export async function readThreadEvents(
   app: Pick<
     AppContext,
@@ -95,7 +89,6 @@ export async function readThreadEvents(
   });
 }
 
-/** Resolve a page boundary to a direction and an event seq. */
 async function boundaryPosition(
   app: Pick<AppContext, "config">,
   db: JuniorDatabase,
@@ -127,10 +120,6 @@ async function boundaryPosition(
   return { direction, seq: cursor.seq };
 }
 
-/**
- * Find the event that started a Turn. The `(conversation_id, type, seq)`
- * index reads only this Thread's `turn_started` rows.
- */
 async function readTurnStartedSeq(
   db: JuniorDatabase,
   threadId: string,
@@ -150,10 +139,6 @@ async function readTurnStartedSeq(
   return row?.seq;
 }
 
-/**
- * Find the event that stored a Message. A fork copies its events with their
- * seq and payload, so the same id names one row in each Thread.
- */
 async function readMessageSeq(
   db: JuniorDatabase,
   threadId: string,
@@ -173,7 +158,6 @@ async function readMessageSeq(
   return row?.seq;
 }
 
-/** Attach mentions and signed cursors to one bounded page of events. */
 export async function threadEventPageReport(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,

@@ -29,7 +29,6 @@ function formatCost(value: number): string {
   return formatCostSummary({ total: value });
 }
 
-/** Render stacked memory extraction and recall cost from durable plugin events. */
 export function MemoryCostChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 

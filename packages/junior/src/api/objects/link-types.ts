@@ -10,7 +10,6 @@ import {
 import type { AppContext } from "@/app/context-types";
 import type { BatchedReads } from "@/chat/state/batched-reads";
 
-/** The app services that a link type reads: the database and the cache. */
 export type ObjectLinkApp = Pick<
   AppContext,
   | "catalog"
@@ -23,50 +22,26 @@ export type ObjectLinkApp = Pick<
   | "state"
 >;
 
-/**
- * How one card read uses caches. `now` asks the provider on each HTTP read,
- * so a change of access counts at once. `onStale` gets the time that an
- * entry served after its TTL was stored.
- */
 export interface ObjectLinkRead {
-  /** Read only cached state, with no provider call. */
   cacheOnly?: true;
   now?: true;
   onStale?(storedAtMs: number): void;
-  /** The cache reads of one page, which its cards share. */
   reads?: BatchedReads;
-  /** Ends every provider call of the card read, its access check included. */
   signal?: AbortSignal;
 }
 
-/** A card that a prefetch read with its access check. */
 export interface PrefetchedObjectCard {
   canView: boolean;
-  /** Missing for a link to no object. */
   object?: ObjectAnnotation;
 }
 
-/**
- * What a prefetch read for one URL: an outcome for its own read, or its
- * card, so the URL needs no read of its own.
- */
 export type ObjectLinkPrefetched =
   | ObjectLinkPrefetchOutcome
   | PrefetchedObjectCard;
 
-/** One link type of core or a plugin, with the viewer-scoped resolver. */
 export interface ObjectLinkType {
-  /**
-   * True when the resolver reads no HTTP cache, so Junior keeps the card
-   * for each viewer and URL.
-   */
   cacheCards?: true;
-  /** True when `canView` and `resolve` honor `read.cacheOnly`. */
   cacheOnlyReads?: true;
-  /**
-   * Whether the viewer may see the object. Called before `resolve`, with
-   * the URL's prefetch outcome in a page read.
-   */
   canView(
     app: ObjectLinkApp,
     viewer: User,
@@ -75,17 +50,9 @@ export interface ObjectLinkType {
     read?: ObjectLinkRead,
   ): Promise<boolean>;
   filters: readonly ObjectLinkFilter[];
-  /** Name the object from its link, for a card that cannot read it. */
   label?(url: URL): string | undefined;
-  /** The object types that `resolve` can return. */
   objectTypes: readonly ObjectType[];
-  /** `junior` for core, or the plugin name. */
   owner: string;
-  /**
-   * Load the objects of many URLs in one call, before each is resolved.
-   * Returns what each URL's read must know, by `href`. A link type with
-   * `cacheCards` is prefetched only for its URLs with no kept card.
-   */
   prefetch?(
     app: ObjectLinkApp,
     viewer: User,
@@ -99,11 +66,9 @@ export interface ObjectLinkType {
     prefetched?: ObjectLinkPrefetchOutcome,
     read?: ObjectLinkRead,
   ): Promise<ObjectAnnotation | undefined>;
-  /** Show the web page card when `canView` returns false. */
   webPageFallback?: true;
 }
 
-/** A link type name for errors, such as `github/task/code_change`. */
 export function linkTypeName(linkType: ObjectLinkType): string {
   return `${linkType.owner}/${linkType.objectTypes.join("/")}`;
 }
@@ -116,9 +81,6 @@ function compareSpecificity(left: number[], right: number[]): number {
   return 0;
 }
 
-// Two filters of equal specificity can claim the same URL only when they
-// have the same scheme and host, their paths can match one path, and their
-// targets can match one target URL.
 function filtersOverlap(
   left: ObjectLinkFilter,
   right: ObjectLinkFilter,
@@ -126,8 +88,6 @@ function filtersOverlap(
   if ((left.scheme ?? "https") !== (right.scheme ?? "https")) return false;
   if (left.host !== right.host) return false;
   if (!pathsOverlap(left, right)) return false;
-  // A URL can carry two different parameters, so only targets on the same
-  // parameter can rule out an overlap.
   if (left.target?.param !== right.target?.param) return true;
   const rightTargets = right.target?.filters ?? [];
   return (
@@ -140,8 +100,6 @@ function filtersOverlap(
   );
 }
 
-// Target filters can differ in specificity, so a broader one, such as a
-// wildcard host or no path, overlaps every narrower one that it claims.
 function targetsOverlap(
   left: ObjectLinkFilter,
   right: ObjectLinkFilter,
@@ -156,8 +114,6 @@ function targetsOverlap(
       right.pathPrefix.startsWith(left.pathPrefix)
     );
   }
-  // Two patterns compare by segment. A missing path claims every path, and
-  // a prefix and a pattern count as overlapping.
   return bothPatterns(left, right) ? pathsOverlap(left, right) : true;
 }
 
@@ -166,7 +122,6 @@ function hostsOverlap(left?: string, right?: string): boolean {
   return hostClaims(left, right) || hostClaims(right, left);
 }
 
-// `*.example.com` claims `a.example.com` and `*.a.example.com`.
 function hostClaims(wide: string, narrow: string): boolean {
   return (
     wide === narrow || (wide.startsWith("*.") && narrow.endsWith(wide.slice(1)))
@@ -206,10 +161,6 @@ function pathsOverlap(left: ObjectLinkFilter, right: ObjectLinkFilter) {
   );
 }
 
-/**
- * Throw when two link types can claim one URL with equal specificity, so
- * that the most specific match is always one link type.
- */
 export function assertNoObjectLinkConflicts(
   linkTypes: readonly ObjectLinkType[],
 ): void {
@@ -234,7 +185,6 @@ export function assertNoObjectLinkConflicts(
   }
 }
 
-/** Return the link type whose most specific filter claims the URL. */
 export function findObjectLinkType<
   T extends { filters: readonly ObjectLinkFilter[] },
 >(linkTypes: readonly T[], url: URL): T | undefined {

@@ -47,7 +47,6 @@ function costValue(source: ThreadAggregateSource) {
   return threadUsageCostExpr(source.usage);
 }
 
-/** Read one conversation row's usage cost as a SQL expression. */
 export function threadUsageCostExpr(usage: AnyPgColumn) {
   return sql<number | null>`
     CASE
@@ -68,7 +67,6 @@ export function threadUsageCostExpr(usage: AnyPgColumn) {
   `;
 }
 
-/** Select complete conversation metrics inside the database instead of materializing source rows. */
 export function threadAggregateColumns(sources?: {
   metrics: ThreadAggregateSource;
   roots: ThreadAggregateSource;
@@ -101,7 +99,6 @@ export function threadAggregateColumns(sources?: {
   };
 }
 
-/** Select the complete first/last activity range for a grouped conversation aggregate. */
 export function threadRangeColumns() {
   return {
     firstSeenAt: sql`MIN(${juniorThreads.createdAt})`.mapWith(

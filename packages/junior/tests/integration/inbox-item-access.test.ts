@@ -38,7 +38,6 @@ async function thread(
   });
 }
 
-/** A Task under `parentThreadId`, which owns items of its own. */
 async function childTask(parentThreadId: string): Promise<string> {
   const childThreadId = `${parentThreadId}:task`;
   await testApp().stores.conversations.createChild({
@@ -68,10 +67,8 @@ async function addItem(input: {
   kind?: "action" | "notice";
   visibility: InboxItemVisibility;
 }): Promise<string> {
-  // A run of an Automation adds its item from the run's own Thread.
   let ownerId = input.conversationId;
   if (input.automationId) {
-    // Each run has its own channel, so it keeps its own visibility.
     ownerId = `slack:CRUN${input.key.replaceAll("-", "").toUpperCase()}:1.000001`;
     await thread(ownerId, input.visibility);
     await recordAutomationExecution(testApp(), input.automationId, {
@@ -88,7 +85,6 @@ async function addItem(input: {
     conversationIds: [input.conversationId],
     kind: input.kind ?? "notice",
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
-    // An action item asks a question.
     ...(input.kind === "action"
       ? {
           request: {
@@ -108,12 +104,8 @@ describe("inbox item access", () => {
     await thread(PUBLIC_THREAD, "public");
     await thread(PRIVATE_THREAD, "private");
     await thread(OTHER_THREAD, "public");
-    // The private channel became public. Its Destination follows, but the
-    // Thread stays private.
     await thread(CONVERTED_THREAD, "private");
     await thread(CONVERTED_THREAD, "public");
-    // A child reads its own row, which holds its root's visibility and
-    // Destination.
     const publicChild = await childTask(PUBLIC_THREAD);
     const convertedChild = await childTask(CONVERTED_THREAD);
     const ana = await userId("ana@example.com");

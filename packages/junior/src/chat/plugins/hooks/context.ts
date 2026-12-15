@@ -1,4 +1,3 @@
-/** The context that plugin hooks get for one invocation. */
 import type { AppContext } from "@/app/context-types";
 import type {
   InvocationContext,
@@ -19,7 +18,6 @@ import { createPluginState } from "@/chat/plugins/state";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { loadPluginPromptHistory } from "@/chat/plugins/prompt-history";
 
-/** Bind Source, Destination, and Actor for one plugin invocation. */
 function pluginInvocationContext(
   context: Pick<
     ToolRuntimeContext,
@@ -74,11 +72,6 @@ function pluginInvocationContext(
   }
 }
 
-/**
- * Let a plugin add numeric diagnostics to its hook span. Plugins own the
- * meaning of these attributes, so they stay in the plugin's `app.<name>.`
- * namespace and cannot overwrite host attributes or carry text.
- */
 function pluginSpanAttributeSetter(
   pluginName: string,
   setSpanAttributes: SetSpanAttributes,

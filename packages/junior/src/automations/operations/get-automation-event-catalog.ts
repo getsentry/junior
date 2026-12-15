@@ -3,7 +3,6 @@ import { readAutomationEventCatalog } from "@/automations/editor";
 import { defineOperation, readAnnotations } from "@/api/operation";
 import { automationEventCatalogSchema } from "../schema";
 
-/** List the Event types that can start an Automation. */
 export const getAutomationEventCatalogOperation = defineOperation({
   name: "getAutomationEventCatalog",
   description:

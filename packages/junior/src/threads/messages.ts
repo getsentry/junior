@@ -1,6 +1,3 @@
-/**
- * Thread-message persistence and hydration.
- */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import { scheduleThreadTitle } from "@/chat/services/thread-title";
@@ -8,10 +5,8 @@ import { projectThreadMessages } from "./message-projection";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import type { ThreadEventStore } from "./history";
 
-/** Author role of a visible conversation message. */
 export type ThreadMessageRole = "user" | "assistant" | "system";
 
-/** A source message to record; identity is `(conversationId, messageId)`. */
 export interface NewThreadMessage {
   messageId: string;
   role: ThreadMessageRole;
@@ -21,7 +16,6 @@ export interface NewThreadMessage {
   createdAtMs: number;
 }
 
-/** Serialize one in-memory message into its event-backed write shape. */
 export function toStoredThreadMessage(
   message: ThreadMessage,
 ): NewThreadMessage {
@@ -53,9 +47,6 @@ function canonicalJson(value: unknown): unknown {
   );
 }
 
-// The state that a `message_updated` row records. `message_handled` records
-// a reply, so a `replied` flip is not a change. Canonical JSON drops
-// undefined keys, which stored meta never has.
 function messageUpdateKey(message: NewThreadMessage): string {
   const { replied: _replied, ...meta } = message.meta ?? {};
   const state = {
@@ -68,7 +59,6 @@ function messageUpdateKey(message: NewThreadMessage): string {
     .slice(0, 32);
 }
 
-/** Hydrate the current message working set from canonical conversation events. */
 export async function hydrateThreadMessages(
   app: Pick<AppContext, "stores">,
   args: {
@@ -88,7 +78,6 @@ export async function hydrateThreadMessages(
   args.conversation.messages = projectThreadMessages(history);
 }
 
-/** Save where the trimmed Message window starts, so later loads skip older Messages. */
 export async function persistThreadMessageWindow(
   app: Pick<AppContext, "stores">,
   args: {
@@ -101,8 +90,6 @@ export async function persistThreadMessageWindow(
       data: {
         type: "messages_summarized",
         historyFromSeq: args.historyFromSeq,
-        // Older deploys require this array. Keep it so a rollback or a
-        // mixed-version deploy can still decode the row.
         compactions: [],
       },
       createdAtMs: Date.now(),
@@ -110,7 +97,6 @@ export async function persistThreadMessageWindow(
   ]);
 }
 
-/** Append new messages and handled markers idempotently. */
 export async function persistThreadMessages(
   app: Pick<
     AppContext,
@@ -136,14 +122,12 @@ export async function persistThreadMessages(
     ...args,
     conversationId: args.conversationId,
   });
-  // Single automatic title path: start once after durable human transcript.
   scheduleThreadTitle(app, {
     conversation: args.conversation,
     conversationId: args.conversationId,
   });
 }
 
-/** Append visible message facts through a caller-owned event-store transaction. */
 export async function appendThreadMessages(
   eventStore: ThreadEventStore,
   args: {

@@ -8,23 +8,12 @@ const GITHUB_API_BASE = "https://api.github.com";
 const MAX_REDIRECTS = 3;
 const REDIRECT_STATUSES = new Set([301, 302, 307, 308]);
 
-/** A GitHub API reply with its body parsed as JSON, or as text when it is not JSON. */
 export interface GitHubApiResponse {
   body: unknown;
   ok: boolean;
   status: number;
 }
 
-/**
- * Send one GitHub API request through host egress.
- *
- * Egress injects credentials, so tools never see a token. `operation` names
- * the provider action for grant selection and diagnostics. Callers own the
- * error mapping, because the status that means bad input differs per route.
- * `followRedirects` follows GET redirects on the GitHub API host. Set it only
- * when the caller reads the object identity from the response, because the
- * redirect target can be in another repository.
- */
 export async function githubApi(
   egress: PluginEgress,
   input: {
@@ -45,10 +34,6 @@ export async function githubApi(
   const method = input.method ?? "GET";
   let url = `${GITHUB_API_BASE}${input.path}`;
   let response: Response;
-  // Egress does not follow redirects, so credentials never reach a new host.
-  // GitHub redirects reads of transferred issues and renamed repos to a
-  // `/repositories/{id}` path. Follow those hops here, back through egress.
-  // Writes are not followed: write policy needs a `/repos/{owner}/{repo}` URL.
   const follow = input.followRedirects === true && method === "GET";
   for (let hop = 0; ; hop++) {
     // oxlint-disable-next-line no-await-in-loop -- Each redirect hop needs the location from the hop before.
@@ -85,12 +70,6 @@ function redirectTarget(response: Response, from: string): string | undefined {
   return target.origin === GITHUB_API_BASE ? target.href : undefined;
 }
 
-/**
- * Return where a `github.com` attachment URL redirects, through host
- * egress. GitHub signs that address for a short time, so it needs no
- * credential. Egress does not follow the redirect, so the credential never
- * reaches the image host.
- */
 export async function githubAttachmentLocation(
   egress: PluginEgress,
   url: string,
@@ -117,12 +96,10 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
-/** Return the `/repos/{owner}/{name}` API path prefix for a parsed repo. */
 export function repoPath(repo: { name: string; owner: string }): string {
   return `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
 }
 
-/** Parse a model-supplied `owner/name` repository reference. */
 export function parseRepo(value: string): {
   name: string;
   owner: string;
@@ -149,12 +126,6 @@ const GITHUB_ERROR_DETAIL_FIELDS: readonly (keyof z.infer<
   typeof githubErrorEntrySchema
 >)[] = ["resource", "field", "code", "message"];
 
-/**
- * Return a readable error from a GitHub REST or GraphQL error body.
- *
- * REST validation errors list the failed fields in `errors`, and GraphQL puts
- * every message in `errors`. Both details help the model fix its input.
- */
 export function githubErrorMessage(value: unknown): string {
   if (typeof value === "string" && value.trim()) return value.trim();
   const parsed = githubErrorBodySchema.safeParse(value);

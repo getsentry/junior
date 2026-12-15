@@ -41,7 +41,6 @@ import { fetchDashboardJson } from "../../http";
 
 type Trigger = Extract<AutomationEdit, { kind: "event" }>["trigger"];
 
-// Select value for a trigger with no identifier, which runs for any resource.
 const ANY_RESOURCE = "*";
 
 const NO_SOURCE: EventTriggerSource = {
@@ -50,10 +49,6 @@ const NO_SOURCE: EventTriggerSource = {
   anyResourceFields: {},
 };
 
-/**
- * Say which filter an event needs when a trigger has no identifier, with the
- * filter descriptions, such as "needs a filter: lowercase repository".
- */
 function reachText(
   source: EventTriggerSource,
   eventType: string,
@@ -68,11 +63,9 @@ function reachText(
     : `needs one of these filters: ${filters.join("; or ")}`;
 }
 
-/** Render registered Event choices without discarding unsupported saved selectors. */
 export function AutomationEventFields(props: {
   value: Trigger;
   original: Trigger;
-  /** Base UI checkboxes do not inherit a native fieldset's disabled state. */
   disabled?: boolean;
   onChange(value: Trigger): void;
 }) {
@@ -98,9 +91,6 @@ export function AutomationEventFields(props: {
   const problems = catalog.data
     ? eventTriggerProblems(source, props.value)
     : [];
-  // A filter that a selected event does not set, or a filter that an event
-  // needs, is fixable here. Other problems mean the catalog changed after the
-  // trigger was saved.
   const unsupported =
     !choices ||
     problems.some(
@@ -300,7 +290,6 @@ export function AutomationEventFields(props: {
                       })
                     }
                   />
-                  {/* Block, not the label flex row, so the reach text wraps inline. */}
                   <FieldLabel
                     className="block min-w-0 font-normal break-words"
                     htmlFor={`trigger-event-${event}`}
@@ -449,7 +438,6 @@ export function AutomationEventFields(props: {
   );
 }
 
-/** Show the saved trigger and its problems in the same words as the details. */
 function SavedTrigger(props: {
   displayName: string;
   source: EventTriggerSource;

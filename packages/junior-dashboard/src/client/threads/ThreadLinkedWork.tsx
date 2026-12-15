@@ -19,17 +19,11 @@ import { DetailsGroups, DetailsRow, DetailsSection } from "./DetailsList";
 
 type ThreadAnnotation = NonNullable<ThreadDetailReport["annotations"]>[number];
 
-/** One annotation that links to work outside Junior. */
 export type ThreadLink = {
   description?: string;
   facts?: { type: string };
   key: string;
   label: string;
-  /**
-   * The server read no card, so the row has only the label and the link.
-   * The row asks for the live card, so a viewer who can open the object
-   * sees its title.
-   */
   linkOnly?: boolean;
   objectType: ObjectType;
   plugin: string;
@@ -45,7 +39,6 @@ const resourceLinkStatusLabels: Record<string, string> = {
   warning: "Needs attention",
 };
 
-/** Name a link status for a reader, such as "Merged" for `merged`. */
 export function linkStatusLabel(status: string | undefined): string {
   if (!status) return "";
   return (
@@ -54,17 +47,11 @@ export function linkStatusLabel(status: string | undefined): string {
   );
 }
 
-/**
- * Pick the annotations that link to outside work, newest first as saved. A
- * resource link without an object type takes the type of its sidebar
- * annotation.
- */
 export function threadLinks(
   detail: ThreadDetailReport | undefined,
 ): ThreadLink[] {
   return (detail?.annotations ?? []).flatMap(
     (annotation: ThreadAnnotation): ThreadLink[] => {
-      // Details lists artifacts on their own, where a dev preview opens.
       if (!annotation.url || isArtifactAnnotation(annotation)) return [];
       const sidebar = detail?.sidebarAnnotations?.find(
         (candidate) => candidate.key === annotation.key,
@@ -102,20 +89,10 @@ export function threadLinks(
   );
 }
 
-/**
- * Show the outside work that a Thread links to, one row each. Only
- * work that can need the reader leads; the rest, such as Tickets and merged
- * code changes, hides behind "Show more". A ref in the conversation's own
- * repository drops the repository, so `#91` stands for
- * `getsentry/payments#91`.
- */
 export function ThreadLinkedWork(props: {
-  /** List every link, grouped by kind. */
   all?: boolean;
-  /** Open the full list. Overview links to it with a count. */
   onShowAll?: () => void;
   links: ThreadLink[];
-  /** The one GitHub repository that the Thread works in. */
   repository?: string | undefined;
 }) {
   const row = (link: ThreadLink) =>
@@ -143,7 +120,6 @@ export function ThreadLinkedWork(props: {
   );
 }
 
-// Providers name states differently, so the full list groups by kind.
 const leadingKinds = ["Code change", "Ticket", "Thread"];
 
 function linkGroups(
@@ -159,7 +135,6 @@ function linkGroups(
   }
   return [...byKind].map(([kind, kindLinks]) => ({
     label: kind === "Person" ? "People" : `${kind}s`,
-    // Work that can need the reader leads each group.
     rows: [
       ...kindLinks.filter(linkPending),
       ...kindLinks.filter((link) => !linkPending(link)),
@@ -167,21 +142,15 @@ function linkGroups(
   }));
 }
 
-/**
- * An open code change, a Thread that needs input, or work that failed
- * or needs attention.
- */
 function linkPending(link: ThreadLink): boolean {
   if (link.objectType === "code_change") {
     return link.status !== "merged" && link.status !== "closed";
   }
-  // Thread cards say "needs input" for a failed Turn or an open ask.
   if (link.objectType === "conversation") return link.status === "needs input";
   const { tone } = objectPresentation(link);
   return tone === "danger" || tone === "warning";
 }
 
-// Ask for the card at once: the row has no other way to start the request.
 function LiveLinkRow(props: { link: ThreadLink }) {
   const { card, request } = useResolvedObject(props.link.url);
   useEffect(() => request(), [request]);
@@ -190,7 +159,6 @@ function LiveLinkRow(props: { link: ThreadLink }) {
   );
 }
 
-/** Drop the repository from a ref in the conversation's own repository. */
 function shortRef(link: ThreadLink, repository: string | undefined) {
   const linkRepository = githubRepositoryFromUrl(link.url)?.label;
   if (
@@ -206,9 +174,6 @@ function shortRef(link: ThreadLink, repository: string | undefined) {
 function LinkRow(props: { link: ThreadLink; repository?: string | undefined }) {
   const { link } = props;
   const status = linkStatusLabel(link.status);
-  // The shape shows the state, so only a failure that has no shape for it,
-  // a failed deployment or a failing monitor, keeps its color. The icon
-  // also covers a deployment saved as an Item.
   const presentation = objectPresentation(link);
   const tone =
     presentation.tone === "danger" &&
@@ -225,9 +190,6 @@ function LinkRow(props: { link: ThreadLink; repository?: string | undefined }) {
       tone={tone}
     />
   );
-  // An object link names its ref in the label and its title in the
-  // description. A Thread's label is its title and its description a
-  // summary, so it shows the label alone, as other links do.
   const ref =
     link.description && link.objectType !== "conversation"
       ? shortRef(link, props.repository)

@@ -25,36 +25,21 @@ import { FieldError } from "./ui/field";
 import { Input } from "./ui/input";
 import { Spinner } from "./ui/spinner";
 
-// Wait for a pause in typing, so each keystroke does not send a search.
 const SEARCH_DEBOUNCE_MS = 150;
-// A person who types a name waits for the next keystroke, not fresh data.
 const SEARCH_STALE_MS = 30_000;
-// A person types until the one they want is near the top.
 const SEARCH_LIMIT = 5;
-// The results and the search status float over the content below the search
-// box, so they do not push it down as they open. The host leaves room for
-// them below the box.
 const FLOATING_CLASS =
   "absolute inset-x-0 top-full z-10 mt-1 rounded-md border border-input bg-secondary shadow-lg";
 
-/** The Thread that the picker adds people to. */
 export type PeoplePickerTarget = { threadId: string };
 
-/** Query key of the people picker searches for one target. */
 function userSearchKey(target: PeoplePickerTarget) {
   return ["dashboard", "people", "user-search", target] as const;
 }
 
-/**
- * Find a person by name, handle, or email, and add them as soon as they are
- * chosen. The search marks a person who already belongs, and they cannot be
- * chosen. A failed add keeps the search, with an error.
- */
 export function PeoplePicker(props: {
   add(user: UserSearchResult): Promise<void>;
-  /** Names the search box, such as "Invite people". */
   label: string;
-  /** Says that a person already belongs, such as "Participant". */
   memberLabel: string;
   onCancel(): void;
   target: PeoplePickerTarget;
@@ -67,12 +52,9 @@ export function PeoplePicker(props: {
   const [active, setActive] = useState(-1);
   const [adding, setAdding] = useState<UserSearchResult>();
   const [failed, setFailed] = useState<UserSearchResult>();
-  // Enter while a search runs waits for its results, so it does not Invite
-  // a person from the last search.
   const [enterQueued, setEnterQueued] = useState(false);
   const search = useUserSearch(props.target, query.trim());
   const options = search.users;
-  // A new result list highlights its first person who can be chosen.
   const [shownOptions, setShownOptions] = useState(options);
   if (
     shownOptions.length !== options.length ||
@@ -83,8 +65,6 @@ export function PeoplePicker(props: {
   }
   const open = query.trim().length > 0 && !adding;
   const listed = open && options.length > 0;
-  // Near the bottom of a phone sheet, the list can open below the fold.
-  // Scroll only then.
   const listboxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (listed) listboxRef.current?.scrollIntoView({ block: "nearest" });
@@ -97,7 +77,6 @@ export function PeoplePicker(props: {
     const sent = query;
     try {
       await props.add(user);
-      // Keep text typed for the next person while this Invite ran.
       setQuery((current) => (current === sent ? "" : current));
     } catch {
       setFailed(user);
@@ -119,7 +98,6 @@ export function PeoplePicker(props: {
     chooseActive();
   }, [enterQueued, search.pending]);
 
-  // A new search drops the last error and any queued Enter.
   const changeQuery = (text: string) => {
     setQuery(text);
     setFailed(undefined);
@@ -142,7 +120,6 @@ export function PeoplePicker(props: {
       const option = listed ? options[active] : undefined;
       if (option) void choose(option);
     } else if (event.key === "Escape") {
-      // Escape clears the search first, then closes the picker.
       event.preventDefault();
       event.stopPropagation();
       if (query || failed) changeQuery("");
@@ -167,7 +144,6 @@ export function PeoplePicker(props: {
             aria-label={props.label}
             autoComplete="off"
             autoFocus
-            // 16px text on a phone, so the browser does not zoom in on focus.
             className="h-8 w-auto min-w-32 flex-1 border-0 bg-transparent px-1.5 py-0 text-base focus:ring-0 sm:text-sm"
             onChange={(event) => {
               changeQuery(event.target.value);
@@ -210,7 +186,6 @@ export function PeoplePicker(props: {
                   )}
                   id={`${ids}-option-${user.userId}`}
                   key={user.userId}
-                  // Keep focus in the search box.
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => void choose(user)}
                   onMouseMove={() => {
@@ -272,7 +247,6 @@ export function PeoplePicker(props: {
   );
 }
 
-/** Search Users for the picker once typing pauses. */
 function useUserSearch(target: PeoplePickerTarget, query: string) {
   const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const search = useQuery({

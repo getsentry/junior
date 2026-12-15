@@ -4,8 +4,6 @@ import { expect, test } from "../test";
 import { mockFeedPage } from "../mock-reports";
 
 test.describe("new UI", () => {
-  // Link, file, and linked-work cards in comfortable Inbox rows.
-
   const checkout = "Investigate checkout latency";
 
   test("comfortable rows show cards for message links that name an object", async ({
@@ -14,7 +12,6 @@ test.describe("new UI", () => {
   }) => {
     const person = `${dashboard.baseURL}/people/dev%40example.com`;
     const unknown = "https://example.com/no-card";
-    // The feed lists the links from this row's messages.
     await page.route(
       (url) => url.pathname === "/api/threads",
       async (route) => {
@@ -37,11 +34,8 @@ test.describe("new UI", () => {
       .filter({ hasText: "Investigate checkout latency" })
       .first();
     const links = row.getByRole("group", { name: "Links" });
-    // The person link resolves to a card; the other link names nothing and
-    // shows nothing, not a bare link.
     await expect(links.getByRole("link")).toHaveCount(1);
     await expect(links.getByRole("link")).toHaveAttribute("href", person);
-    // Its label repeats its title, so the card names it once.
     await expect(links.getByRole("link")).toHaveText("Morgan Lee");
     await expect(links.getByRole("link")).toHaveAttribute(
       "title",
@@ -67,9 +61,6 @@ test.describe("new UI", () => {
       .filter({ hasText: "Package release and self-update" })
       .first();
     const work = release.getByRole("group", { name: "Linked work" });
-    // One line each: the status icon, the title, and the repo and number,
-    // since relay is not the row's main repo. The changes that its pill
-    // (#2201) and its image card (#91) name show only there.
     await expect(work.getByRole("link")).toHaveText([
       "Return 429 before parsing oversized envelopesrelay#44",
     ]);
@@ -87,7 +78,6 @@ test.describe("new UI", () => {
     await expect(
       work.getByRole("link", { name: /Return 429/ }),
     ).toHaveAttribute("href", "https://github.com/getsentry/relay/pull/44");
-    // Work saved without a title follows as one quiet line, with no link.
     const qa = page
       .locator("[data-inbox-row]")
       .filter({ hasText: "Dashboard QA edge cases" })
@@ -95,8 +85,6 @@ test.describe("new UI", () => {
     await expect(qa.getByRole("group", { name: "Linked work" })).toBeAttached();
     await expect(qa.getByRole("link", { name: /getsentry/ })).toHaveCount(0);
     await expect(qa.locator("[data-linked-work-chip]").first()).toBeAttached();
-    // Its newest files: images in the strip, loaded lazily, and other
-    // files by name.
     const images = qa.getByRole("group", { name: "Images" });
     await images.scrollIntoViewIfNeeded();
     for (const name of ["chart.png", "chart-detail.png"]) {
@@ -110,7 +98,6 @@ test.describe("new UI", () => {
     await expect(
       qa.getByRole("group", { name: "Files" }).getByRole("link"),
     ).toHaveText(["demo.mp4"]);
-    // A pull request card shows the first image of its description.
     const preview = page
       .locator("[data-inbox-row]")
       .filter({ hasText: "Investigate checkout latency" })
@@ -118,7 +105,6 @@ test.describe("new UI", () => {
       .getByRole("img", {
         name: "Preview of Retry checkout writes after lock timeouts",
       });
-    // The mock serves the preview itself.
     await expect(preview).toHaveAttribute(
       "src",
       /\/api\/images\/checkout-p95$/,
@@ -133,8 +119,6 @@ test.describe("new UI", () => {
     await density("compact");
     await expect(qa.getByRole("group", { name: "Files" })).toHaveCount(0);
     await expect(qa.getByRole("group", { name: "Images" })).toHaveCount(0);
-    // Compact rows name each piece of work by its number, in its status
-    // color, on one line. Its title is its name and its tooltip.
     await expect(release.locator("[data-linked-work-card]")).toHaveCount(0);
     const chips = release.locator("[data-linked-work-chip]");
     await expect(chips.first()).toHaveAccessibleName(
@@ -166,12 +150,10 @@ test.describe("new UI", () => {
       .filter({ hasText: "Retry checkout writes after lock timeouts" });
     await card.scrollIntoViewIfNeeded();
     await failed;
-    // Its line stays; the image and its box go.
     await expect(card.locator("[data-linked-work-card]")).toBeVisible();
     await expect(card.locator("img")).toHaveCount(0);
   });
 
-  // The QA row has two images, so its strip ends in empty space.
   async function openQaStrip(page: Page, baseURL: string) {
     await page.addInitScript(() =>
       localStorage.setItem("junior:density", "comfortable"),
@@ -199,18 +181,14 @@ test.describe("new UI", () => {
     await image.click();
     const viewer = page.getByRole("dialog", { name: "chart.png" });
     await expect(viewer.getByRole("img", { name: "chart.png" })).toBeVisible();
-    // The viewer sits in the row's React tree. A right click in it does not
-    // open the row's menu.
     await viewer.getByRole("img").click({ button: "right" });
     await expect(page.getByRole("menu")).toHaveCount(0);
-    // It pages through the strip's images.
     await viewer.getByRole("button", { name: "Next image" }).click();
     await expect(
       page.getByRole("dialog", { name: "chart-detail.png" }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    // The keyboard opens it too, and Escape gives focus back.
     await image.focus();
     await page.keyboard.press("Enter");
     await expect(viewer).toBeVisible();
@@ -229,19 +207,14 @@ test.describe("new UI", () => {
     const path = await row.locator("[data-inbox-head]").getAttribute("href");
     if (!path) throw new Error("The QA row has no link.");
     const inbox = page.url();
-    // Past the last image, on the strip's right side.
     const width = await strip.evaluate((element) => element.clientWidth);
     const empty = { x: width - 16, y: 80 };
-    // A drag across the strip is not a click.
     await strip.dragTo(strip, {
       sourcePosition: empty,
       targetPosition: { x: empty.x - 48, y: empty.y },
     });
     expect(page.url()).toBe(inbox);
     const outlineRead = waitForOutlineRead(page, "internal:dashboard-qa");
-    // The link names the row's ask. The Thread drops that param once
-    // it shows the ask, sometimes before a poll of the URL sees it, so
-    // watch for the navigation from the start.
     const link = new URL(path, dashboard.baseURL);
     const opened = page.waitForURL(link.href);
     await strip.click({ position: empty });
@@ -252,7 +225,6 @@ test.describe("new UI", () => {
     await outlineRead;
   });
 
-  // The mock's busy row: 90 pull requests and 12 images, 3 in the feed.
   const BUSY = "Inbox comfortable rows pass";
   const BUSY_DETAIL = "/api/threads/slack%3ACQA456%3A1770028800.000800";
 
@@ -269,7 +241,6 @@ test.describe("new UI", () => {
     return row;
   }
 
-  // The images that the page asked for, by number.
   function requestedImages(page: Page): Set<number> {
     const numbers = new Set<number>();
     page.on("request", (request) => {
@@ -286,26 +257,22 @@ test.describe("new UI", () => {
     const row = await openConversations(page, dashboard.baseURL);
     const work = row.getByRole("group", { name: "Linked work" });
     const lines = work.locator("[data-linked-work-card]");
-    // Open work first, newest first; the 87 others fold into one button.
     await expect(lines).toHaveText([
       /^Tighten the pane spacing \(1\)#3400$/,
       /^Move the ask icons into pills \(2\)#3399$/,
       /^Load row images lazily \(3\)#3398$/,
     ]);
-    // Work in another repo names its repo.
     const more = work.getByRole("button", { name: "+87 more" });
     await more.click();
     await expect(lines).toHaveCount(90);
     await expect(
       lines.filter({ hasText: /relay#\d+$/ }).first(),
     ).toBeAttached();
-    // Merged and closed work comes last.
     await expect(lines.last().getByRole("img")).toHaveAccessibleName(
       /merged|closed/,
     );
     await work.getByRole("button", { name: "Show fewer" }).click();
     await expect(lines).toHaveCount(3);
-    // The images sit right under the head, above the linked work.
     await expect
       .poll(() =>
         row.evaluate((element) => {
@@ -339,24 +306,18 @@ test.describe("new UI", () => {
     });
     const row = await openConversations(page, dashboard.baseURL);
     const strip = row.getByRole("group", { name: "Images" });
-    // The feed's newest 3 load at once. The strip reads nothing more until
-    // the person scrolls it.
     await expect(strip.getByRole("img")).toHaveCount(3);
     await expect
       .poll(() => [...requested].sort((a, b) => a - b))
       .toEqual([7, 8, 9]);
     await waitForRequestsToEnd(page);
     expect(details).toEqual([]);
-    // It is one row that scrolls sideways.
     expect(
       await strip.evaluate(
         (element) => element.scrollWidth > element.clientWidth,
       ),
     ).toBe(true);
 
-    // Near its end, the strip reads older batches one after another, with
-    // no click, until the history runs out. The newest batch has no images,
-    // and the strip still goes on.
     await strip.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;
     });
@@ -366,13 +327,11 @@ test.describe("new UI", () => {
     });
     await expect(strip.locator("a[data-image-tile]")).toHaveCount(12);
     await waitForRequestsToEnd(page);
-    // The detail, then one events page per older batch, each cursor once.
     expect(details).toHaveLength(1);
     expect(eventPages).toHaveLength(2);
     expect(new Set(eventPages).size).toBe(2);
     await expect(strip.locator("[data-image-skeleton]")).toHaveCount(0);
     await expect(strip.getByRole("button")).toHaveCount(0);
-    // The oldest images are far along the strip, so they wait.
     await strip.evaluate((element) => {
       element.scrollLeft = 0;
     });
@@ -382,7 +341,6 @@ test.describe("new UI", () => {
       element.scrollLeft = element.scrollWidth;
     });
     await expect.poll(() => requested.has(6)).toBe(true);
-    // Each image keeps a fixed box and loads lazily.
     const last = strip.getByRole("img", { name: "screen-6.png" });
     await expect(last).toHaveAttribute("loading", "lazy");
     await expect(last).toHaveAttribute("width", "256");

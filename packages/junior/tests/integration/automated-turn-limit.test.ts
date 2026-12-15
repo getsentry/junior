@@ -71,7 +71,6 @@ describe("automated-turn limit", () => {
       await setTimer(conversationId, 180_000, "Check the root deploy again.");
       await setTimer(childConversationId, 180_000, "Check the child deploy.");
       const limit = testApp().config.bot.automatedTurnLimit;
-      // Earlier automated Turns leave the root one Turn below the limit.
       while (
         (
           await countAutomatedTurn(testApp(), {
@@ -85,7 +84,6 @@ describe("automated-turn limit", () => {
       const readDetail = async (id: string) =>
         (await readThreadDetail(testApp(), id, { viewer }))!;
 
-      // The root's timer Turn reaches the limit.
       const runsBefore = runs.length;
       clock.mockReturnValue(clock() + 60_000);
       await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
@@ -97,7 +95,6 @@ describe("automated-turn limit", () => {
       await expect(
         getThreadStoppedAtMs(testApp(), conversationId),
       ).resolves.toBeUndefined();
-      // The dashboard shows the notice. A web root has no Slack thread.
       expect(detail.events.map((event) => event.data)).toContainEqual(
         expect.objectContaining({
           type: "structured_event",
@@ -113,8 +110,6 @@ describe("automated-turn limit", () => {
         ),
       ).toEqual([]);
 
-      // The root holds its next timer. The child's own timer runs a Turn,
-      // and its result to the root is held too.
       await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
       clock.mockReturnValue(clock() + 120_000);
       await harness.drain(conversationId);
@@ -134,8 +129,6 @@ describe("automated-turn limit", () => {
         (await stoppedThreadMessageTexts(testApp(), conversationId)).join("\n"),
       ).toContain("Check the root deploy again.");
 
-      // A person's message ends the hold. Its Turn reads the held input,
-      // and the count starts again.
       await appendAndEnqueueWebMessage(
         testApp(),
         {
@@ -187,8 +180,6 @@ describe("automated-turn limit", () => {
       update: reached,
     });
     expect(notice).toEqual({ childAgent: false, maxTurns });
-    // While the hold lasts, `working` still wins and a later status reads
-    // `needs_input`.
     const storedStatus = async () =>
       (
         await testApp()

@@ -17,10 +17,8 @@ import {
   useFileUrl,
 } from "./TranscriptAttachment";
 
-/** What a reader can attach to one message. */
 export const COMPOSER_FILE_LIMIT = `up to ${MAX_INPUT_ATTACHMENTS} files, ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB each`;
 
-/** True when these files fit the message file count and size limits. */
 export function composerFilesFit(files: readonly File[]): boolean {
   return (
     files.length <= MAX_INPUT_ATTACHMENTS &&
@@ -28,7 +26,6 @@ export function composerFilesFit(files: readonly File[]): boolean {
   );
 }
 
-/** Read stored attachments back into composer files for an edit. */
 export async function readStoredComposerFiles(
   threadId: string,
   attachments: readonly MessageAttachment[] | undefined,
@@ -47,15 +44,12 @@ export async function readStoredComposerFiles(
   );
 }
 
-/** Show removable files before sending. Bytes stay in memory until submit. */
 export function ComposerFiles(props: {
   files: File[];
   disabled?: boolean;
   onRemove(index: number): void;
 }) {
   return (
-    // One row that scrolls on a phone, so the files never push the draft
-    // and Send out of the dock. Wider screens wrap.
     <div className="col-span-full flex min-w-0 gap-2 overflow-x-auto px-3 pt-3 md:flex-wrap md:overflow-x-visible">
       {props.files.map((file, index) => (
         <div

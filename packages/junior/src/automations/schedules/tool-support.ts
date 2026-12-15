@@ -14,7 +14,6 @@ import type {
 } from "./types";
 import { automationTaskSchema } from "@/automations/task";
 
-/** Model-facing shape of one scheduled automation. */
 export const compactTaskResultSchema = z
   .object({
     type: z.literal("scheduled"),
@@ -28,8 +27,6 @@ export const compactTaskResultSchema = z
     task: automationTaskSchema,
     schedule: z.string(),
     timezone: z.string(),
-    // Uses the keys of the schedule input, so the model can pass the
-    // recurrence back to the Automation tools unchanged.
     recurrence: z.unknown().nullable(),
     next_run_at: z.string().nullable(),
     ...automationResultFieldSchemas,
@@ -45,10 +42,6 @@ export const compactTaskResultSchema = z
   })
   .strict();
 
-/**
- * Return the access class of a Destination. A DM is direct and a group DM is
- * a group. A channel keeps the visibility of the Thread.
- */
 export function getThreadAccess(
   destination: AutomationDestination,
   visibility: "public" | "private" | undefined,
@@ -65,7 +58,6 @@ export function getThreadAccess(
   };
 }
 
-/** Project scheduled automation state into the stable model-facing result shape. */
 export function compactTask(
   app: Pick<AppContext, "config">,
   task: ScheduledAutomation,
@@ -109,7 +101,6 @@ export function compactTask(
   });
 }
 
-/** Build the result of a tool that changed one scheduled automation, with its card. */
 export async function scheduleAutomationToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   threadId: string,

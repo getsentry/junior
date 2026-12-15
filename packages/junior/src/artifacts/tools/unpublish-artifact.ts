@@ -14,11 +14,7 @@ const outputSchema = juniorToolOutputSchema.extend({
   slug: z.string().min(1),
 });
 
-/**
- * Create a tool that stops serving an artifact. Only its owner can.
- *
- * @runBuilt unpublishArtifact
- */
+/** @runBuilt unpublishArtifact */
 export function createUnpublishArtifactTool(
   args: Pick<ArtifactToolArgs, "app" | "resolveUser">,
 ) {
@@ -34,7 +30,6 @@ export function createUnpublishArtifactTool(
     approvalMode: "review",
     description:
       "Stop serving an artifact, so its URL shows nothing. Only its owner can unpublish it. Its source and versions stay, so a later publish serves it again.",
-    // Everyone who could open the URL loses access.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),

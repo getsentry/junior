@@ -18,12 +18,9 @@ import {
 const SIDE_PANEL_ID = "conversation-side-panel";
 const TRANSCRIPT_MIN_WIDTH = "28rem";
 
-/** Show the transcript with its open side panel in a resizable column. */
 export function ThreadSidePanelLayout(props: {
   children: ReactNode;
-  /** Details, event details, turn context, a Quick question, or a preview. */
   side?: ReactNode;
-  /** The width rules of the side panel. Details when unset. */
   sideWidth?: SidePanelWidthKind;
 }) {
   const widthKind = props.sideWidth ?? "details";
@@ -33,10 +30,6 @@ export function ThreadSidePanelLayout(props: {
   const columnRef = useRef<HTMLDivElement>(null);
   const sidePanel = useRef<PanelImperativeHandle>(null);
   const sheetSlotRef = useRef<HTMLDivElement>(null);
-  // Below the panel width, side panels show as bottom sheets instead. The
-  // side panel renders into one host node that moves between the column and
-  // the sheet slot, so it keeps its state and focus at that width change.
-  // A server render has no document, so it renders the side panel inline.
   const [host] = useState(() => {
     if (typeof document === "undefined") return undefined;
     const element = document.createElement("div");
@@ -45,17 +38,12 @@ export function ThreadSidePanelLayout(props: {
   });
   const open = props.side !== undefined;
   const resizable = open && panelFits;
-  // The panel group remembers a layout for each set of panel ids, as shares
-  // of its width then. A panel that opens again with the same id takes that
-  // old share of a column of another width, and ends a few px off its
-  // chosen width. So each time the panel opens, it gets a new id.
   const [wasResizable, setWasResizable] = useState(resizable);
   const [panelOpens, setPanelOpens] = useState(0);
   if (resizable !== wasResizable) {
     setWasResizable(resizable);
     if (resizable) setPanelOpens((count) => count + 1);
   }
-  // Another kind is another panel, so it opens at its own width.
   const sidePanelId = `${SIDE_PANEL_ID}-${widthKind}-${panelOpens}`;
   useLayoutEffect(() => {
     const slot = resizable ? columnRef.current : sheetSlotRef.current;
@@ -68,12 +56,7 @@ export function ThreadSidePanelLayout(props: {
         className="min-h-0 min-w-0"
         elementRef={groupRef}
         onLayoutChanged={(layout, meta) => {
-          // Save only the reader's own resize, after it ends. Mount and
-          // constraint passes can squeeze the panel below the chosen width.
           if (!meta.isUserInteraction) {
-            // A panel that opens while its column still resizes converts its
-            // chosen width to a share of that column, rounded, so it can end
-            // a fraction of a px off. Size it again against the new column.
             sidePanel.current?.resize(
               readSidePanelWidth(widthKind, groupRef.current?.offsetWidth ?? 0),
             );
@@ -86,7 +69,6 @@ export function ThreadSidePanelLayout(props: {
           }
         }}
       >
-        {/* Keep the transcript mounted when the side panel opens or closes. */}
         <ResizablePanel
           className="grid min-h-0"
           id="conversation-transcript"

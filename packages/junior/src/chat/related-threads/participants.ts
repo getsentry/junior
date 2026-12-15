@@ -1,7 +1,3 @@
-/**
- * Name who takes part in a related Thread, so the agent can tell work
- * that the requester already takes part in from work of other people.
- */
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -10,21 +6,13 @@ import {
   juniorUsers,
 } from "@/db/schema";
 
-// Names per Thread. The rest only count, to keep the prompt short.
 const MAX_NAMES = 10;
 
-/** Who takes part in one root, newest message first. */
 export interface RelatedParticipants {
-  /** Up to ten names. The requester is `you`, first. */
   names: string[];
-  /** Participants past the names, and those with no display name. */
   others: number;
 }
 
-/**
- * Return the participants of each root. A root with no participant has no
- * entry.
- */
 export async function listRelatedParticipants(
   db: JuniorDatabase,
   args: { requesterUserId: string | undefined; rootConversationIds: string[] },
@@ -40,7 +28,6 @@ export async function listRelatedParticipants(
     })
     .from(juniorThreadParticipants)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorThreadParticipants.userId))
-    // A person's name often lives only on an Identity, such as Slack.
     .leftJoin(
       juniorIdentities,
       and(
@@ -55,7 +42,6 @@ export async function listRelatedParticipants(
       ),
     )
     .orderBy(desc(juniorThreadParticipants.lastMessageAt));
-  // One row per Identity. Keep the first name of each user, in message order.
   const grouped = new Map<string, Map<string, string | undefined>>();
   for (const row of rows) {
     const users =

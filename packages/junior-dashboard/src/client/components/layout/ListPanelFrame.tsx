@@ -2,10 +2,6 @@ import type { ReactNode, RefObject } from "react";
 
 import { PageLayout } from "./PageLayout";
 
-/**
- * Scroll a list on its own, with row details in a slide-out panel over it.
- * The panel is an overlay `DetailsPanel`, so the list keeps its width.
- */
 export function ListPanelFrame(props: {
   children: ReactNode;
   details: ReactNode;

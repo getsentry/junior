@@ -4,7 +4,6 @@ import { automationEditSchema, automationUpdateSchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Save a partial edit of one Automation. */
 export const updateAutomationOperation = defineOperation({
   name: "updateAutomation",
   description:

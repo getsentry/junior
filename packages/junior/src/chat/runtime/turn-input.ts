@@ -5,10 +5,6 @@ import type { LocationConfigurationService } from "@/chat/configuration/types";
 export interface TurnContext {
   channelId?: string | undefined;
   actorId?: string | undefined;
-  /**
-   * Durable Thread that owns the Turn. It differs from `threadId` when
-   * a Slack thread belongs to another Thread, such as a task post.
-   */
   conversationId: string;
   slackThreadId?: string | undefined;
   runId?: string | undefined;
@@ -48,7 +44,6 @@ function combineTextParts(queuedTexts: readonly string[], latestText: string) {
   return parts.length > 0 ? parts.join("\n\n") : latestText;
 }
 
-/** Preserve skipped Slack messages as turn input without duplicating stored state. */
 export function combineTurnText(
   queuedMessages: readonly TurnMessageText[],
   latestText: TurnMessageText,

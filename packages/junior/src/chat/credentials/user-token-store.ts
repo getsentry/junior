@@ -13,7 +13,6 @@ export interface UserTokenStore {
   get(userId: string, provider: string): Promise<StoredTokens | undefined>;
   set(userId: string, provider: string, tokens: StoredTokens): Promise<void>;
   delete(userId: string, provider: string): Promise<void>;
-  /** Run refresh-token rotation for one user/provider slot, or throw after a bounded wait. */
   withRefresh<T>(
     userId: string,
     provider: string,

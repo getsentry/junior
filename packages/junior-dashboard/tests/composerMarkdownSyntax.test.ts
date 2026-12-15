@@ -9,7 +9,6 @@ import { expect, it } from "vitest";
 
 import { parseMarkdownLines } from "../src/client/threads/composer-editor/composerMarkdownSyntax";
 
-// Each run as `text` for text, `[text]` for a marker, with its format.
 function runs(line: string) {
   const [parsed] = parseMarkdownLines([line]);
   expect(parsed!.segments.map((segment) => segment.text).join("")).toBe(line);
@@ -19,8 +18,6 @@ function runs(line: string) {
   ]);
 }
 
-// No describe block: CI parses the JUnit report, and each " > " in a test
-// name adds an XML entity toward the parser's limit.
 it("splits inline Markdown into markers and styled text", () => {
   expect(runs("a **b** _c_ `d` ~~e~~ [f](https://x.y)")).toEqual([
     ["a ", 0],
@@ -156,12 +153,9 @@ it("styles a span across lines and nested lists in quotes", () => {
 it("tells fences from code by the parsed block", () => {
   const kinds = (lines: string[]) =>
     parseMarkdownLines(lines).map((line) => line.kind);
-  // A shorter or other fence inside a block is code.
   expect(kinds(["~~~~", "```", "~~~~"])).toEqual(["fence", "code", "fence"]);
-  // An unclosed fence runs to the end, so its last line is code.
   expect(kinds(["```", "a"])).toEqual(["fence", "code"]);
   expect(kinds(["> ```", "> a", "> ```"])).toEqual(["fence", "code", "fence"]);
-  // A quote marker only closes a fence that opened in that quote.
   expect(kinds(["```", "a", "> ```"])).toEqual(["fence", "code", "code"]);
   expect(kinds(["    indented"])).toEqual(["code"]);
 });

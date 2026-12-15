@@ -36,7 +36,6 @@ describe("createAutomation MCP tool", () => {
       MCP_TEST_VIEWER,
       "automations:write automations:manage",
     );
-    // Each call checks the channel again.
     const channel = threadsInfoOk({ channelId: "C123", isMember: true });
     queueSlackApiResponse("conversations.info", { body: channel });
     queueSlackApiResponse("conversations.info", { body: channel });
@@ -67,7 +66,6 @@ describe("createAutomation MCP tool", () => {
       ),
     ).toEqual([id]);
 
-    // A deleted Automation does not come back with its key.
     await call("deleteAutomation", { id });
     const afterDelete = await call("createAutomation", {
       ...digest,

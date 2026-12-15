@@ -12,7 +12,6 @@ import type { AutomationDraft } from "./automationDraft";
 import { automationOutcomeLabel } from "./automationOutcomes";
 import { getDashboardAgentName } from "../../agentName";
 
-/** Show saved outcomes in order for a reader who cannot change them. */
 export function AutomationOutcomeList(props: {
   outcomes: AutomationEdit["outcomes"];
   destination: AutomationSummary["destination"];
@@ -30,12 +29,10 @@ export function AutomationOutcomeList(props: {
   );
 }
 
-/** Keep outcome order and offer only supported message Destinations. */
 export function AutomationOutcomeFields(props: {
   value: AutomationDraft["outcomes"];
   original: AutomationEdit["outcomes"];
   destination: AutomationSummary["destination"];
-  /** Base UI radios do not inherit a native fieldset's disabled state. */
   disabled?: boolean;
   onChange(value: AutomationDraft["outcomes"]): void;
 }) {

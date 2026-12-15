@@ -1,13 +1,6 @@
-/**
- * The stored records that production has for a single-call case: the
- * repositories that GitHub reports as private, and the code-change and
- * Workspace records that the case's own tool results created.
- */
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 
-// Cases name real getsentry repositories. GitHub reports these as private
-// or internal; it reports the others that the cases name as public.
 const PRIVATE_REPOS = [
   "getsentry/getsentry",
   "getsentry/junior-prod",
@@ -18,10 +11,8 @@ const PRIVATE_REPOS = [
 const REF = /\b([\w.-]+\/[\w.-]+)#(\d+)\b/;
 const PULL_URL = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/;
 const BRANCH = /\bfrom (\S+) to \S+/;
-// An `owner/name` that is not part of a path.
 const REPO = /(?<![\w./-])([\w.-]+\/[\w.-]+)(?![\w/])/;
 
-/** A string field of a JSON tool result. */
 function field(text: string, name: string): string | undefined {
   try {
     const value: unknown = JSON.parse(text);
@@ -43,10 +34,6 @@ function createdPullRequest(text: string) {
   return { ref: `${match[1]}#${match[2]}`, branch };
 }
 
-/**
- * The records of a single-call case: what its own tool results created,
- * merged with what the case states.
- */
 export function caseRecords(
   proposal: ToolActionProposal,
   stated: GuardianDesignFacts | undefined,

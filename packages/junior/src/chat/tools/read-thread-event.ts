@@ -81,12 +81,6 @@ export const readThreadEventToolDefinition = zodToolDefinition({
   outputSchema: readThreadEventOutputSchema,
 });
 
-/**
- * Create a deferred tool that reads one full event of a conversation log.
- * The event lives in the database, so the default returns all of its text.
- * The tool pipeline cuts long text for the model and saves the full text to a
- * Sandbox file.
- */
 export function createReadThreadEventTool(context: ToolRuntimeContext) {
   return zodTool({
     ...readThreadEventToolDefinition,
@@ -96,17 +90,10 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
       const limit = input.limit ?? undefined;
 
       await assertCanReadThreadEvents(context, threadId);
-      // The log query has no history-version filter, so this finds events
-      // that a compaction replaced. No upper bound: `seq + 1` can pass the
-      // column's range.
       const page = await context.app.stores.events.query(threadId, {
         afterSeq: input.seq - 1,
         limit: 1,
       });
-      // A fork reads its inherited history as its own, so a cleared tool
-      // result that names a seq of its source reads back in the fork too.
-      // A fork stores its History base first, so its own rows never share a
-      // seq with the inherited ones. An own row still wins, as search shows.
       const own = page.events[0];
       const inherited =
         own?.seq === input.seq
@@ -160,11 +147,6 @@ function toolResultFields(data: ThreadEvent["data"]) {
   };
 }
 
-/**
- * Render agent history items as the text the model saw, and messages as their
- * text. Other events render as JSON without replacement history, which stays
- * readable through its original events.
- */
 function eventText(data: ThreadEvent["data"]): string {
   return (
     threadEventText(data) ??

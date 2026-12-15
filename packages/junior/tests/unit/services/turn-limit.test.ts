@@ -59,9 +59,7 @@ describe("turn execution limit", () => {
 
     expect(gate({ assistantMessage: first, overLimit: false })).toBe("allow");
     expect(gate({ assistantMessage: wrapUp, overLimit: true })).toBe("wrap_up");
-    // Parallel tool calls in the same step get the same answer.
     expect(gate({ assistantMessage: wrapUp, overLimit: true })).toBe("wrap_up");
-    // Live totals can miss usage, so a wrap-up stops later steps either way.
     expect(gate({ assistantMessage: {}, overLimit: false })).toBe("stop");
   });
 
@@ -96,7 +94,6 @@ describe("turn execution limit", () => {
     ).toContain("internal error");
   });
 
-  // A thrown Turn error keeps the provider failure in its cause chain.
   it.each([
     {
       name: "action review",

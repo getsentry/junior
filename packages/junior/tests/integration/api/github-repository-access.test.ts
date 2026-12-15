@@ -62,7 +62,6 @@ describe("GitHub repository access for object links", () => {
     expect(first.objects.has(`${repo}/issues/7`)).toBe(false);
     expect(second.objects.has(`${repo}/issues/7`)).toBe(false);
     expect(readsAfterFirst).toBeGreaterThan(0);
-    // The 403 is an answer, so the second read asks GitHub nothing.
     expect(permissionReads).toBe(readsAfterFirst);
   });
 });

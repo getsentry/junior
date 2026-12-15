@@ -36,12 +36,6 @@ function contentDisposition(
   return `${disposition}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
-/**
- * Read one `Range` request header against an object size.
- *
- * Return undefined to send the whole object. HTTP lets a server ignore a
- * header it does not support, so this ignores bad syntax and multiple ranges.
- */
 function parseRangeHeader(
   header: string | undefined,
   size: number,
@@ -50,7 +44,6 @@ function parseRangeHeader(
   if (!match) return undefined;
   const [, first = "", last = ""] = match;
   if (!first) {
-    // `bytes=-N` asks for the last N bytes.
     if (!last) return undefined;
     const suffix = Number(last);
     if (suffix === 0 || size === 0) return "unsatisfiable";
@@ -63,13 +56,6 @@ function parseRangeHeader(
   return { start, end: Math.min(end, size - 1) };
 }
 
-/**
- * Stream a large Slack file that Junior has not stored yet, from Slack
- * through the host, with the conversation's Slack installation. This read
- * does not store it. A HEAD request checks that Slack still has the file
- * without downloading it. Ranges are not supported, so media players cannot
- * seek in these files.
- */
 async function slackFileResponse(
   app: Pick<AppContext, "config" | "slackAdapter" | "state">,
   args: {
@@ -124,16 +110,6 @@ async function slackFileResponse(
   });
 }
 
-/**
- * Answer one attachment read for an authorized viewer, with one byte range
- * when the request asks for it. Media players need ranges to play and seek.
- *
- * Missing conversations, missing attachments, purge-marked rows, and viewers
- * without private-content access all answer 404. A large Slack file that
- * Junior has not stored yet also needs a signed-in viewer. The row lookup is
- * scoped to the conversation, so a Slack download only ever starts from a
- * row that ingest created there.
- */
 export async function threadAttachmentResponse(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
   args: {
@@ -161,8 +137,6 @@ export async function threadAttachmentResponse(
     notFound();
   }
   if (attachment.storageKey === null) {
-    // Each read downloads up to the cap from Slack with the bot token, so
-    // only a signed-in viewer can start one, even in a public conversation.
     if (!args.viewer) throwApiError(401, "Authentication required.");
     return await slackFileResponse(app, {
       attachment,

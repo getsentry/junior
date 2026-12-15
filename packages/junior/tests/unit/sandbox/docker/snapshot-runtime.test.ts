@@ -17,7 +17,6 @@ const testApp = useAppContext({
 describe("Docker snapshot runtime dependencies", () => {
   it("installs only the declared base packages and no postinstall commands", () => {
     const profile = create(testApp(), "node22");
-    // Docker sandboxes keep only their small base, which leaves out Docker.
     expect(profile?.dependencies).toEqual([
       { type: "system", package: "ripgrep" },
       { type: "system", package: "gh" },

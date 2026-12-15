@@ -1,4 +1,3 @@
-/** Own the MCP view of one Automation, shared by the automation tools. */
 import * as z from "zod";
 import type { AutomationListItem } from "@/automations/schema";
 import { automationTaskSchema } from "@/automations/task";
@@ -6,7 +5,6 @@ import { destinationFilterValue } from "@/automations/creator";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
 
-/** MCP view of one Automation. It omits cost and run-count charts. */
 export const mcpAutomationSchema = z
   .object({
     id: z.string(),
@@ -44,7 +42,6 @@ function triggerText(automation: AutomationListItem): string {
   ].join("; ");
 }
 
-/** Map an Automation list row or summary to its MCP view. */
 export function mcpAutomation(
   app: Pick<AppContext, "config">,
   automation: AutomationListItem,

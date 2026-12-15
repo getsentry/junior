@@ -81,8 +81,6 @@ export function createWebSearchTool(
       }
 
       const maxResults = max_results ?? 3;
-      // Keep web search pinned to a provider-tool capable model instead of
-      // inheriting the main turn model.
       const controller = new AbortController();
       const { outputs } = await withTimeout(
         searchWeb(app, {

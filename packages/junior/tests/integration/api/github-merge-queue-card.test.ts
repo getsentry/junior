@@ -35,8 +35,6 @@ describe("GitHub pull request card in a merge queue", () => {
     vi.setSystemTime(start);
     expect((await read(url)).objects.get(url)?.status).toBe("queued");
 
-    // Webhook payloads do not say whether a pull request is queued. Only
-    // `enqueued` and `dequeued` change it, and other actions keep it.
     const statusAfter = async (offset: number, action: string) => {
       vi.setSystemTime(start + offset * 1000);
       await sendGitHubWebhook(app, "pull_request", {
@@ -74,8 +72,6 @@ describe("GitHub pull request card in a merge queue", () => {
     const configured = patchConfig(created, ON_DASHBOARD);
     await linkGitHubMember(configured);
     const read = await viewerApi(configured, "alice@example.com");
-    // A linked `owner/repo#34` reads the issues API, then the pulls API,
-    // and neither says whether the pull request is queued.
     const url = `${GITHUB_REPO}/issues/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-01-02T06:00:00Z");
@@ -90,7 +86,6 @@ describe("GitHub pull request card in a merge queue", () => {
     });
     expect((await read(url)).objects.get(url)?.status).toBe("queued");
 
-    // Past the entry's TTL, the next read loads the pull request again.
     vi.setSystemTime(start + 2 * 60 * 60_000);
     expect((await read(url)).objects.get(url)?.status).toBe("queued");
     expect(pullReads).toBe(2);

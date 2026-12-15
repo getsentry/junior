@@ -4,10 +4,6 @@ import { PersonReference } from "../components/PersonReference";
 import { MentionText } from "../display-text/DisplayText";
 import { personFromUser } from "../person";
 
-/**
- * Show an item's title with the people it mentions. Titles sit in links and
- * buttons, so mentions open no card unless `links` is set.
- */
 export function InboxItemTitle(props: {
   item: Pick<InboxItemPayload, "mentions" | "title">;
   links?: boolean;
@@ -21,7 +17,6 @@ export function InboxItemTitle(props: {
   );
 }
 
-/** Name the person who closed an item, or "An agent" when none did. */
 export function InboxItemCloser(props: {
   card?: boolean;
   item: InboxItemPayload;
@@ -34,7 +29,6 @@ export function InboxItemCloser(props: {
   );
 }
 
-/** Return who answered an answered item, or else who closed it. */
 function inboxItemCloser(item: InboxItemPayload) {
   return item.answer ? item.answeredBy : item.closedBy;
 }

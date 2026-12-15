@@ -1,5 +1,3 @@
-// What a core Turn spent on the model. The Turn's limits and its dashboard
-// metrics both read it, so they count the same spend.
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   addAgentTurnUsage,
@@ -11,10 +9,6 @@ import type { EngineContext } from "@/core/engine-context";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { microUsdToUsd } from "@/db/micro-usd";
 
-/**
- * Sums the usage of the model replies in `history`, the Turn's own history,
- * and of the replies that the Turn paid for but dropped.
- */
 export async function turnUsage(
   ctx: Pick<EngineContext, "executor">,
   turnId: string,

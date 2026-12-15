@@ -1,17 +1,5 @@
-/** One passive reply route that the decision model can choose. */
 export type SubscribedReplyRoute = "reply" | "stay_quiet" | "unsubscribe";
 
-/**
- * Passive subscribed-thread reply router policy.
- *
- * Modeled after Junior's Guardian action-review policy shape and the open-source
- * Codex Guardian evidence/prompt pattern:
- * https://github.com/openai/codex/tree/main/codex-rs/core/src/guardian
- *
- * Guardian judges one planned tool action from bounded transcript evidence.
- * This router judges one inbound Slack message from bounded visible
- * user/assistant thread evidence and decides whether Junior should reply.
- */
 function buildSubscribedReplyRouterPolicy(assistantName: string): string {
   return `You are judging whether the Slack assistant named ${assistantName} should reply to one latest message in a subscribed thread.
 Assess conversation floor ownership and whether the latest message continues work ${assistantName} was already doing. Choose the route only after that assessment. Your primary objective is to re-engage when the thread is still talking to ${assistantName}, while staying quiet for human-to-human side conversation.
@@ -53,7 +41,6 @@ Assess conversation floor ownership and whether the latest message continues wor
 - Spread probability across routes only for genuinely ambiguous floor ownership. Do not lower the reply probability merely because the assistant was addressed implicitly.`;
 }
 
-/** Build the decision question for one passive subscribed-thread message. */
 export function buildSubscribedReplyRouterQuestions(assistantName: string) {
   return {
     route: {
@@ -68,7 +55,6 @@ export function buildSubscribedReplyRouterQuestions(assistantName: string) {
   } as const;
 }
 
-/** Decision questions sent by the passive subscribed-thread reply router. */
 export type SubscribedReplyRouterQuestions = ReturnType<
   typeof buildSubscribedReplyRouterQuestions
 >;

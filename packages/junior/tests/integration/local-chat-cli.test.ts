@@ -15,7 +15,6 @@ import {
 } from "../fixtures/ai-gateway";
 
 const ORIGINAL_CWD = process.cwd();
-// Nothing listens here, so a run that picks Redis never connects.
 const UNREACHABLE_REDIS_URL = "redis://127.0.0.1:1";
 
 function captureIo(overrides: Partial<ChatIo> = {}) {
@@ -43,11 +42,8 @@ function instruction(prompt: AgentPrompt | undefined): string | undefined {
     : undefined;
 }
 
-/** Run interactive chat, sending each line once readline asks for it. */
 async function runInteractive(lines: string[]) {
   const input = new PassThrough();
-  // Readline asks again only after the Turn ends, so wait for the prompt
-  // itself, not for a fixed time.
   const prompts = new EventEmitter();
   const output = new Writable({
     write(chunk, _encoding, callback) {
@@ -71,7 +67,6 @@ async function runInteractive(lines: string[]) {
   return { ...captured, code: await pending };
 }
 
-/** A plugin module whose plugin adds `text` to each user prompt. */
 function promptPluginModule(name: string, text: string): string {
   return `export const plugins = {
   packageNames: [],
@@ -182,7 +177,6 @@ describe("local chat CLI", { timeout: 30_000 }, () => {
     model.reply("hello");
     const keyPrefix = `junior_test_${randomUUID()}`;
     vi.stubEnv("JUNIOR_STATE_ADAPTER", "redis");
-    // CI runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
     vi.stubEnv(
       "REDIS_URL",
       process.env["REDIS_URL"]?.trim() || "redis://localhost:6382",
@@ -191,7 +185,6 @@ describe("local chat CLI", { timeout: 30_000 }, () => {
 
     expect(await runChat(["-p", "hello"], captureIo().io)).toBe(0);
 
-    // The run closed its own state, so only Redis still has its keys.
     const redis = await connectedRedisState(createTestAppContext().state);
     await expect(
       redis!.adapter.getClient().keys(`${redisStateKey(keyPrefix, "")}*`),
