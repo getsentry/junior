@@ -98,7 +98,7 @@ async function recordPrivateThread(args: {
     threads.get({ conversationId: args.conversationId }),
   ]);
   if (!user || !conversation?.location) {
-    throw new Error("Test Conversation did not resolve its User and Location");
+    throw new Error("Test Thread did not resolve its User and Location");
   }
   return { locationId: conversation.location.id, user };
 }
@@ -633,7 +633,7 @@ describe("memory host wiring", () => {
         arguments: { content: "I prefer event-written memory." },
       }),
     ).rejects.toThrow(
-      "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.",
+      "memory_createMemory is disabled in this Turn. Only a person's message in a public Thread can write memory.",
     );
     await expect(
       eventTools["memory_listMemories"]!.execute!({}, {}),

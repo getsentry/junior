@@ -289,7 +289,7 @@ describe("inbox item tools", () => {
         id: added.item.id,
         thread_ids: ["slack:CPUB:1.000001", "slack:CFAR:1.000004"],
       }),
-    ).rejects.toThrow("Conversation slack:CFAR:1.000004 is not found.");
+    ).rejects.toThrow("Thread slack:CFAR:1.000004 is not found.");
   });
 
   it("keeps an item of a private Conversation for its assigned Users", async () => {
@@ -318,7 +318,7 @@ describe("inbox item tools", () => {
         id: added.item.id,
         thread_ids: ["slack:CPUB:1.000002"],
       }),
-    ).rejects.toThrow("links only to the Conversation that added it");
+    ).rejects.toThrow("links only to the Thread that added it");
     // Nor can it drop its own link and hide the item from itself.
     const relinked = await execute(owner.update, {
       id: added.item.id,
@@ -360,14 +360,14 @@ describe("inbox item tools", () => {
         id: shared.item.id,
         questions: ask("Private detail."),
       }),
-    ).rejects.toThrow("A public item changes only from a public Conversation");
+    ).rejects.toThrow("A public item changes only from a public Thread");
     // Nor can he link a private Conversation that he cannot see.
     await expect(
       execute(other.update, {
         id: shared.item.id,
         thread_ids: ["slack:CPRIV:1.000001"],
       }),
-    ).rejects.toThrow("Conversation slack:CPRIV:1.000001 is not found.");
+    ).rejects.toThrow("Thread slack:CPRIV:1.000001 is not found.");
   });
 
   it("keeps the people of a private Automation item in later runs", async () => {
@@ -468,7 +468,7 @@ describe("inbox item tools", () => {
         id: shared.item.id,
         questions: ask("Private detail."),
       }),
-    ).rejects.toThrow("A public item changes only from a public Conversation");
+    ).rejects.toThrow("A public item changes only from a public Thread");
   });
 
   it("assigns the active Participants when a Turn without a person asks", async () => {
@@ -600,7 +600,7 @@ describe("inbox item tools", () => {
     });
     expect(
       other?.execution.pendingMessages.map((message) => message.input.text),
-    ).toEqual([expect.stringContaining("An agent in another Conversation")]);
+    ).toEqual([expect.stringContaining("An agent in another Thread")]);
     const own = await getThread({
       state: testApp().state,
       conversationId: "slack:CPUB:1.000001",
@@ -707,7 +707,7 @@ describe("inbox item tools", () => {
         status: "done",
         reason: "the entry was approved",
       }),
-    ).rejects.toThrow("A public item changes only from a public Conversation");
+    ).rejects.toThrow("A public item changes only from a public Thread");
   });
 
   it("leaves Automation alerts to core", async () => {

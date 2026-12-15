@@ -219,7 +219,7 @@ function forkSlackTool(
     tool &&
     withDisabledReason(
       tool,
-      "This Conversation replies on the web, so it cannot use Slack tools.",
+      "This Thread replies on the web, so it cannot use Slack tools.",
     )
   );
 }
@@ -237,7 +237,7 @@ function forkRunBuiltTool(
 
 function postsNothingReason(post: SlackPostTarget): string | undefined {
   return post.answersInConversation
-    ? "This Turn answers in its Conversation and posts nothing to Slack."
+    ? "This Turn answers in its Thread and posts nothing to Slack."
     : undefined;
 }
 

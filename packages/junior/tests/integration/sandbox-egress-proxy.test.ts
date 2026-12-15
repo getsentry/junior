@@ -1337,7 +1337,7 @@ describe("sandbox egress proxy integration", () => {
     expect(denied.status).toBe(403);
     await expect(denied.json()).resolves.toEqual({
       error: expect.stringContaining(
-        "this Conversation has used 2001 of its 2000 Sandbox GraphQL points for this hour",
+        "this Thread has used 2001 of its 2000 Sandbox GraphQL points for this hour",
       ),
     });
     expect(upstreamFetch).toHaveBeenCalledTimes(2);

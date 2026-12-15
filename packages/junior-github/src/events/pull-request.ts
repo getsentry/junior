@@ -144,7 +144,7 @@ const QUIET_PULL_REQUEST_EVENTS = [
  * quietly when nothing is left.
  */
 const MERGED_GUIDANCE =
-  "This pull request can be one step of a larger request in this Conversation. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
+  "This pull request can be one step of a larger request in this Thread. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
 
 /**
  * Build the Watch created after Junior creates a pull request. Code marks

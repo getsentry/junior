@@ -113,7 +113,7 @@ function requireOwner(
 ): void {
   if (ownerThreadId(item) !== threadId) {
     throw new PluginInboxItemOwnerError(
-      `Inbox item ${item.id} belongs to another Conversation than ${threadId}`,
+      `Inbox item ${item.id} belongs to another Thread than ${threadId}`,
     );
   }
 }

@@ -822,21 +822,19 @@ describe("searchThreadEvents", () => {
     });
     // A private Conversation stays isolated from every other surface.
     await expect(executeTool({ thread_id: privateThreadId })).rejects.toThrow(
-      `Conversation events are not accessible: ${privateThreadId}`,
+      `Thread events are not accessible: ${privateThreadId}`,
     );
     await expect(
       executeTool({ thread_id: privateWebThreadId, query: "x" }),
     ).rejects.toThrow(
-      `Conversation events are not accessible: ${privateWebThreadId}`,
+      `Thread events are not accessible: ${privateWebThreadId}`,
     );
     await expect(
       executeTool(
         { thread_id: privateThreadId },
         webContext(publicWebThreadId),
       ),
-    ).rejects.toThrow(
-      `Conversation events are not accessible: ${privateThreadId}`,
-    );
+    ).rejects.toThrow(`Thread events are not accessible: ${privateThreadId}`);
     // Another Conversation in the same private channel or DM has the same
     // audience, so it reads the private Conversation.
     const privateNeighborId = "slack:D999:1700000000.350000";
@@ -857,7 +855,7 @@ describe("searchThreadEvents", () => {
     // A missing Conversation gets the same error as a private one.
     const missingThreadId = "slack:C404:1700000000.400000";
     await expect(executeTool({ thread_id: missingThreadId })).rejects.toThrow(
-      `Conversation events are not accessible: ${missingThreadId}`,
+      `Thread events are not accessible: ${missingThreadId}`,
     );
   });
 });

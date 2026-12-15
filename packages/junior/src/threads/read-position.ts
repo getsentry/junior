@@ -99,7 +99,7 @@ export async function markThreadRead(
     .select({ lastSeq: sql<number | null>`(${lastSeq})` })
     .from(juniorThreads)
     .where(eq(juniorThreads.conversationId, threadId));
-  if (!conversation) throwApiError(404, "Conversation not found.");
+  if (!conversation) throwApiError(404, "Thread not found.");
 
   await db.transaction(async (tx) => {
     await tx
@@ -146,7 +146,7 @@ export async function reportThreadRead(
   const db = app.sql.db();
   const access = await readThreadAccessFromSql(db, [threadId], viewer);
   if (!access.get(threadId)?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   return markThreadRead(db, viewer, threadId, body);
 }

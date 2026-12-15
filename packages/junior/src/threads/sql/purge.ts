@@ -411,7 +411,7 @@ export async function purgeThreadTree(
           await dismissOpenInboxItems(app.sql.db(), {
             ownerConversationIds: ids,
             nowMs: args.nowMs,
-            reason: "Conversation purged",
+            reason: "Thread purged",
           });
           await purgePluginThreadContent(app, app.sql.db(), ids);
           await requestAttachmentDeletion(app.sql, ids, args.nowMs);

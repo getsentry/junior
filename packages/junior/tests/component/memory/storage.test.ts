@@ -756,7 +756,7 @@ describe("memory plugin storage", () => {
 
     // Every Source gets the same tools, so the cached tool list stays the same.
     const disabled =
-      "Only a person's message in a public Conversation can write memory.";
+      "Only a person's message in a public Thread can write memory.";
     const readOnly = {
       archiveMemory: disabled,
       createMemory: disabled,

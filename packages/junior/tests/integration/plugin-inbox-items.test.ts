@@ -431,7 +431,7 @@ describe("plugin inbox items", () => {
           ...merged.inboxItems,
         ],
       }),
-    ).rejects.toThrow("belongs to another Conversation than slack:C1:9.000009");
+    ).rejects.toThrow("belongs to another Thread than slack:C1:9.000009");
     expect(await getInboxItem(appContext.sql.db(), item!.id)).toMatchObject({
       status: "open",
     });
@@ -473,7 +473,7 @@ describe("plugin inbox items", () => {
   });
 
   it.each(["public", "private"] as const)(
-    "assigns a %s notice only to people in its Conversation",
+    "assigns a %s notice only to people in its Thread",
     async (visibility) => {
       await thread(appContext, "slack:D1:1.000001", visibility);
       const ana = await person(appContext, "ana@example.com");

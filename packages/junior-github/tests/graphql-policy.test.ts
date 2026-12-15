@@ -391,7 +391,7 @@ describe("GitHub GraphQL policy", () => {
       await expect(
         grantForGraphql({ cache, conversationId: "c1", graphql: query }),
       ).rejects.toThrow(
-        "this Conversation has used 2001 of its 2000 Sandbox GraphQL points for this hour. The budget resets at 11:00 UTC (in 45 min).",
+        "this Thread has used 2001 of its 2000 Sandbox GraphQL points for this hour. The budget resets at 11:00 UTC (in 45 min).",
       );
       await expect(
         grantForGraphql({ cache, conversationId: "c2", graphql: query }),
@@ -411,7 +411,7 @@ describe("GitHub GraphQL policy", () => {
       await expect(send()).resolves.toMatchObject({ access: "read" });
       await expect(send()).resolves.toMatchObject({ access: "read" });
       await expect(send()).rejects.toThrow(
-        "this Conversation already has 2 Sandbox GraphQL requests in flight",
+        "this Thread already has 2 Sandbox GraphQL requests in flight",
       );
       // Host calls and other Conversations do not wait on its slots.
       await expect(
@@ -461,7 +461,7 @@ describe("GitHub GraphQL policy", () => {
       await respond(2_999);
       await expect(
         grantForGraphql({ cache, conversationId: "c1", graphql: query }),
-      ).rejects.toThrow("this Conversation has used 2000 of its 2000");
+      ).rejects.toThrow("this Thread has used 2000 of its 2000");
     });
 
     it("frees no in-flight slot for a denied request or a 403 response", async () => {

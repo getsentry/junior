@@ -220,7 +220,7 @@ describe("readThreadEvent", () => {
       }
     `);
     expect(missing.value).toContain(
-      `Conversation event not found: seq 999 in ${CURRENT_THREAD_ID}`,
+      `Thread event not found: seq 999 in ${CURRENT_THREAD_ID}`,
     );
 
     // Past the int4 seq column: a fixable input error, not a failed query.
@@ -240,7 +240,7 @@ describe("readThreadEvent", () => {
       }
     `);
     expect(atColumnMax.value).toContain(
-      `Conversation event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
+      `Thread event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
     );
   });
 
@@ -371,7 +371,7 @@ describe("readThreadEvent", () => {
     `);
 
     expect(result.value).toContain(
-      `Conversation events are not accessible: ${privateThreadId}`,
+      `Thread events are not accessible: ${privateThreadId}`,
     );
     expect(JSON.stringify(result)).not.toContain("private text");
   });

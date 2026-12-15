@@ -101,9 +101,7 @@ export async function recoverThreadWork(
             }
             if (recovery === "stopped") {
               logException(
-                new Error(
-                  "Conversation work stopped after repeated failed attempts",
-                ),
+                new Error("Thread work stopped after repeated failed attempts"),
                 "conversation.work.retry.exhausted",
                 {
                   "app.run.id": work.execution.runId ?? "unknown",

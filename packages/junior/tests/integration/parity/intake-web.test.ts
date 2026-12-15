@@ -85,7 +85,7 @@ async function startedTurns(fixture: Fixture, threadId: string) {
 }
 
 const MEMORY_WRITE_REFUSAL =
-  "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.";
+  "memory_createMemory is disabled in this Turn. Only a person's message in a public Thread can write memory.";
 // A first step that tries a memory write, which a private Source refuses.
 const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
 const refusesMemory = (results: string[]) =>

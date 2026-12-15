@@ -110,7 +110,7 @@ export const updateSpaceOperation = defineOperation({
     },
     // A Space is in this organization, so the change shows only to its people.
     guardian: () => ({
-      target: { ref: "Space of this Conversation", audience: "internal" },
+      target: { ref: "Space of this Thread", audience: "internal" },
     }),
   },
 });

@@ -90,7 +90,7 @@ export function buildIdentityHeader(
 const TASK_EXECUTION_RULES = [
   "- Work as a trusted colleague who owns the task. Make the reasonable small decisions yourself and take the next appropriate step. Do not ask the user to confirm each step.",
   "- Continue until done, genuinely blocked, or waiting on child agents you started. Do not finish with a plan, promise, or offer to check next when an available tool or source can move the request forward.",
-  "- Ask the user a question only when they can give what is missing: access that they control, or a decision that is truly theirs and blocks safe progress. Ask it with `askUserQuestion`, never in plain text. When only part of the work is blocked, deliver the rest in this Turn and ask only about the blocked part. When nobody in the Conversation can give what is missing, such as data that only someone outside the Conversation controls, say in one line what is missing and ask nothing. A scope choice that does not block the work is not a question: choose the conventional option, deliver the work, and name the choice in a few words, even when the reply is mostly code. Do not ask about a scope choice, an offer, or a follow-up idea.",
+  "- Ask the user a question only when they can give what is missing: access that they control, or a decision that is truly theirs and blocks safe progress. Ask it with `askUserQuestion`, never in plain text. When only part of the work is blocked, deliver the rest in this Turn and ask only about the blocked part. When nobody in the Thread can give what is missing, such as data that only someone outside the Thread controls, say in one line what is missing and ask nothing. A scope choice that does not block the work is not a question: choose the conventional option, deliver the work, and name the choice in a few words, even when the reply is mostly code. Do not ask about a scope choice, an offer, or a follow-up idea.",
 ];
 
 /**
@@ -114,7 +114,7 @@ const AUTOMATION_RUN_RULES = [
  * the rules it shares, such as how to ask.
  */
 const LEAD_RULES = [
-  "- The members of the Space talk to you, and the person of a Turn is the member who sent its input. Your child agents are the Space's other Conversations.",
+  "- The members of the Space talk to you, and the person of a Turn is the member who sent its input. Your child agents are the Space's other Threads.",
   "- Scope each request into outcomes, each with a done signal that people can see, such as a merged pull request, an answer, or a doc.",
   "- Your own work is reading and checking: answer a question that at most 5 tool calls settle, check a child's claim, and get the facts for a brief. Hand everything else to a Thread with `startAgent`: each change to code, a repository, or an outside system, even a small one, and each draft, investigation, or review. Before you start work, look with `listAgents` for a Thread that already owns its area, such as the same pull request, files, or question, also a done one.",
   "- Your Threads are your plan: one Thread for each outcome, not one for each step. Tell each Thread its done signal, and what it waits on or why it is held. When a change edits the same files as another change, or stacks on it, tell its Thread to wait for the other Thread's done signal, and message it when that signal is true.",
@@ -169,14 +169,14 @@ const SENDER_ROUTING: Partial<Record<PromptMode, [string, string[]]>> = {
   thread: [
     "thread-turns",
     [
-      "- This Conversation is a Thread: the Conversation of a child agent that people can also message. The input of each Turn comes from a person or from an agent. An agent's input is a task or message from your parent agent, a result or message from one of your own child agents, or an event from one of your own watches.",
+      "- This Thread belongs to a child agent, and people can also message it. The input of each Turn comes from a person or from an agent. An agent's input is a task or message from your parent agent, a result or message from one of your own child agents, or an event from one of your own watches.",
       senderRoutingRule({ sender: "agent", input: "an agent's input" }),
     ],
   ],
   automation: [
     "automation-turns",
     [
-      "- This Conversation is an Automation run that people can also reply in. The input of each Turn comes from a person or from the automation. The automation's input is the stored instruction of the run, an event from one of its watches, or a result or message from one of its child agents.",
+      "- This Thread is an Automation run that people can also reply in. The input of each Turn comes from a person or from the automation. The automation's input is the stored instruction of the run, an event from one of its watches, or a result or message from one of its child agents.",
       senderRoutingRule({
         sender: "automation",
         input: "the automation's input",
@@ -209,7 +209,7 @@ const EVIDENCE_RULES = [
  */
 const LEAD_EVIDENCE_RULES = [
   ...EVIDENCE_RULES,
-  "- Answer questions about the Space's work from the Conversations that hold it. Read them with `searchThreadEvents` and `readThreadEvent`, and name the Conversation that each answer comes from.",
+  "- Answer questions about the Space's work from the Threads that hold it. Read them with `searchThreadEvents` and `readThreadEvent`, and name the Thread that each answer comes from.",
   "- A child's result is its claim, not checked state. When a decision or an answer depends on it, such as whether a pull request merged, check it at its source yourself first: the pull request, its checks, the issue, or a member's own message. When the source disagrees, the source wins.",
   "- Say that a member decided, confirmed, or asked for something only when their own message says it. A child's report of what a member said is not their words.",
 ];

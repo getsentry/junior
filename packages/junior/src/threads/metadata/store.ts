@@ -59,7 +59,7 @@ export async function writeThreadMetadata(
       .where(eq(juniorThreads.conversationId, input.conversationId))
       .for("update");
     if (!conversation) {
-      throw new Error(`Conversation ${input.conversationId} is unavailable`);
+      throw new Error(`Thread ${input.conversationId} is unavailable`);
     }
     // Purge cleared the metadata of a private Conversation. A summary written
     // now would bring purged content back.
@@ -70,7 +70,7 @@ export async function writeThreadMetadata(
       );
       if (root.visibility !== "public") {
         throw new Error(
-          `Cannot store metadata for purged non-public Conversation ${input.conversationId}`,
+          `Cannot store metadata for purged non-public Thread ${input.conversationId}`,
         );
       }
     }

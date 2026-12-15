@@ -272,7 +272,7 @@ describe("conversation work execution", () => {
         nowMs: 2_000,
         state,
       }),
-    ).rejects.toThrow("Conversation record is invalid");
+    ).rejects.toThrow("Thread record is invalid");
 
     await expect(state.get(THREAD_WORK_STATE_KEY)).resolves.toEqual(legacyWork);
   });
@@ -293,7 +293,7 @@ describe("conversation work execution", () => {
 
     await expect(
       getThreadWorkState({ conversationId: THREAD_ID, state }),
-    ).rejects.toThrow(`Conversation record is invalid for ${THREAD_ID}`);
+    ).rejects.toThrow(`Thread record is invalid for ${THREAD_ID}`);
     await expect(state.get(THREAD_WORK_STATE_KEY)).resolves.toEqual(raw);
   });
 
@@ -724,7 +724,7 @@ describe("conversation work execution", () => {
 
     await expect(
       getThreadWorkState({ conversationId: THREAD_ID, state }),
-    ).rejects.toThrow(`Conversation record is invalid for ${THREAD_ID}`);
+    ).rejects.toThrow(`Thread record is invalid for ${THREAD_ID}`);
   });
 
   it("keeps stored trace context and author Identity ids, and strips unknown trace keys through rewrites", async () => {
@@ -1071,7 +1071,7 @@ describe("conversation work execution", () => {
         leaseToken: lease.leaseToken,
         nowMs: 3_000,
       }),
-    ).rejects.toThrow("Conversation destination changed");
+    ).rejects.toThrow("Thread destination changed");
     await expect(
       requestAnotherSlice(testApp(), {
         state: testApp().state,
@@ -2023,7 +2023,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "failed" });
 
     expect(String(drainError)).toContain(
-      "Conversation mailbox drain result is not pending for",
+      "Thread mailbox drain result is not pending for",
     );
 
     const state = await getThreadWorkState({
@@ -2173,7 +2173,7 @@ describe("conversation work execution", () => {
       run: async (context) => {
         await context.attempt.ack();
         const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
+        if (!signal) throw new Error("Expected a Thread stop signal");
         if (signal.aborted) {
           stopObserved.resolve();
         } else {
@@ -2283,7 +2283,7 @@ describe("conversation work execution", () => {
         queue,
         run: async (context) => {
           const signal = context.stopSignal?.();
-          if (!signal) throw new Error("Expected a Conversation stop signal");
+          if (!signal) throw new Error("Expected a Thread stop signal");
           expect(signal.aborted).toBe(false);
           await context.attempt.ack();
           return { status: "completed" };
@@ -2311,7 +2311,7 @@ describe("conversation work execution", () => {
       run: async (context) => {
         await context.attempt.ack();
         const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
+        if (!signal) throw new Error("Expected a Thread stop signal");
         expect(signal.aborted).toBe(false);
         entered.resolve();
         await finish.promise;
@@ -2351,7 +2351,7 @@ describe("conversation work execution", () => {
         queue,
         run: async (context) => {
           const signal = context.stopSignal?.();
-          if (!signal) throw new Error("Expected a Conversation stop signal");
+          if (!signal) throw new Error("Expected a Thread stop signal");
           expect(signal.aborted).toBe(true);
           return { status: "completed" };
         },
@@ -2402,7 +2402,7 @@ describe("conversation work execution", () => {
       state: workerState,
       run: async (context) => {
         const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
+        if (!signal) throw new Error("Expected a Thread stop signal");
         expect(signal.aborted).toBe(false);
         holdCompletion = true;
         return { status: "completed" };
@@ -2439,7 +2439,7 @@ describe("conversation work execution", () => {
         state: workerState,
         run: async (context) => {
           const signal = context.stopSignal?.();
-          if (!signal) throw new Error("Expected a Conversation stop signal");
+          if (!signal) throw new Error("Expected a Thread stop signal");
           expect(signal.aborted).toBe(true);
           return { status: "completed" };
         },
@@ -2806,7 +2806,7 @@ describe("conversation work execution", () => {
         nowMs: 2_000,
         state: proxied,
       }),
-    ).rejects.toThrow("Conversation mutation lock was lost before write");
+    ).rejects.toThrow("Thread mutation lock was lost before write");
 
     const work = await getThreadWorkState({
       conversationId: THREAD_ID,
@@ -3220,6 +3220,6 @@ describe("conversation work execution", () => {
         queue,
         run: async () => ({ status: "completed" }),
       }),
-    ).rejects.toThrow("Conversation queue message is malformed");
+    ).rejects.toThrow("Thread queue message is malformed");
   });
 });

@@ -273,7 +273,7 @@ export function eventSearchRegistration(
     manifest: {
       name: EVENT_SEARCH_REGISTRATION_NAME,
       displayName: "Event search",
-      description: "Lexemes and embeddings for Conversation history search",
+      description: "Lexemes and embeddings for Thread history search",
     },
     hooks: {
       async heartbeat(context) {

@@ -37,7 +37,7 @@ export function locationForWrite(args: {
         (location.teamId !== source.teamId ||
           location.channelId !== source.channelId))
     ) {
-      throw new Error("Conversation Location changed");
+      throw new Error("Thread Location changed");
     }
     const threadTs =
       location.threadTs ?? destination?.threadTs ?? source?.threadTs;
@@ -51,7 +51,7 @@ export function locationForWrite(args: {
     (destination.teamId !== source.teamId ||
       destination.channelId !== source.channelId)
   ) {
-    throw new Error("Conversation Location does not match its session Source");
+    throw new Error("Thread Location does not match its session Source");
   }
   if (!destination || !args.destinationId) {
     return undefined;
@@ -92,7 +92,7 @@ export function locationFromRow(
     return undefined;
   }
   if (row.provider !== "slack") {
-    throw new Error("Conversation Location provider is not supported");
+    throw new Error("Thread Location provider is not supported");
   }
   const slackSource =
     sessionSource?.kind === "slack" &&

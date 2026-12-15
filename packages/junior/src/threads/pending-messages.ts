@@ -286,6 +286,6 @@ export async function requireThreadPendingMessages(
   } = {},
 ): Promise<ThreadPendingMessagesReport> {
   const report = await readThreadPendingMessages(app, threadId, options);
-  if (!report) throwApiError(404, "Conversation not found.");
+  if (!report) throwApiError(404, "Thread not found.");
   return report;
 }

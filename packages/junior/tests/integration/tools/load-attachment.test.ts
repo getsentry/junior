@@ -573,7 +573,7 @@ describe("loadAttachment tool", () => {
         tool.execute?.({ attachment_id: attachmentId }, {}),
       ).rejects.toThrow(
         new ToolInputError(
-          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
+          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Thread that this one can read.",
         ),
       );
     }

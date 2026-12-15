@@ -280,7 +280,7 @@ describe("Slack tool registration", () => {
       expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
       for (const post of ["addReaction", "slackCanvasCreate"]) {
         expect(child[post]?.disabledReason).toBe(
-          "This Turn answers in its Conversation and posts nothing to Slack.",
+          "This Turn answers in its Thread and posts nothing to Slack.",
         );
       }
     },

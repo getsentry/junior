@@ -74,7 +74,7 @@ export async function requireThreadTodos(
   const thread = await app.stores.conversations.get({
     conversationId: threadId,
   });
-  if (!thread) throwApiError(404, "Conversation not found.");
+  if (!thread) throwApiError(404, "Thread not found.");
 
   const [accessByConversation, todos] = await Promise.all([
     readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),

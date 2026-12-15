@@ -25,7 +25,7 @@ export async function steerThreadPendingMessagesForViewer(
     conversationId: threadId,
   });
   if (!thread) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
 
   const access = await readThreadAccessFromSql(

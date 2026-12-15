@@ -56,7 +56,7 @@ export async function requireThreadQuestions(
     loadThreadSlackTenantIds(sql, [threadId]),
   ]);
   if (!access.get(threadId)?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const tenantId = tenants.get(threadId);
   // Only a waiting question has rights, so a read of closed ones reads no

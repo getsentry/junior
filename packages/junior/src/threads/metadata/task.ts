@@ -160,7 +160,7 @@ async function readTurnCompletedSeq(
   const seq = rows[0]?.seq;
   if (seq === undefined) {
     throw new Error(
-      `Completed Turn ${turnId} has no terminal event in Conversation ${threadId}`,
+      `Completed Turn ${turnId} has no terminal event in Thread ${threadId}`,
     );
   }
   return seq;
@@ -319,7 +319,7 @@ export async function updateThreadMetadata(
           // That Turn's own task already skipped. Fail so the queue retries
           // this task, which goes straight to the newest Turn.
           throw new Error(
-            `Conversation metadata catch-up stopped after ${MAX_PASSES} passes with Turn ${latest.turnId} uncovered in Conversation ${conversationId}`,
+            `Thread metadata catch-up stopped after ${MAX_PASSES} passes with Turn ${latest.turnId} uncovered in Thread ${conversationId}`,
           );
         }
         turn = latest;

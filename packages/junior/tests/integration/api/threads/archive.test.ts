@@ -391,7 +391,7 @@ describe("conversation archive API", () => {
     const refusedRestore = await archive(deepTaskId, false, lastSeenAt);
     expect(refusedRestore.status).toBe(409);
     await expect(refusedRestore.json()).resolves.toEqual({
-      error: `Conversation ${taskId} above this one is archived. Restore it first.`,
+      error: `Thread ${taskId} above this one is archived. Restore it first.`,
     });
     // Without the flag, a restore changes only the given child.
     expect((await archive(taskId, false, lastSeenAt)).status).toBe(200);
@@ -617,7 +617,7 @@ describe("conversation archive API", () => {
     });
     expect(stale.status).toBe(409);
     expect(apiErrorSchema.parse(await stale.json())).toEqual({
-      error: "Conversation received new activity.",
+      error: "Thread received new activity.",
     });
   });
 });

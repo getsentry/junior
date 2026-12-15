@@ -15,7 +15,7 @@ export const getThreadOutlineOperation = defineOperation({
     const outline = await readThreadOutline(services.app, conversationId, {
       viewer,
     });
-    if (!outline) throwApiError(404, "Conversation not found.");
+    if (!outline) throwApiError(404, "Thread not found.");
     return outline;
   },
   api: { method: "GET", path: "/api/threads/:threadId/outline" },

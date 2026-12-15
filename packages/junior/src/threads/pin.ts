@@ -36,7 +36,7 @@ export async function pinThread(
     viewer,
   );
   if (!access.get(threadId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const executor = app.sql;
   return await executor.transaction(async () => {
@@ -100,7 +100,7 @@ async function setPin(
     .where(eq(juniorThreads.conversationId, threadId))
     .limit(1)
     .for("no key update");
-  if (!conversation) throwApiError(404, "Conversation not found.");
+  if (!conversation) throwApiError(404, "Thread not found.");
   // The viewer passed the access check above, so the root id is safe to name.
   // MCP output has no root field, and the caller needs it to act.
   if (conversation.parentConversationId) {

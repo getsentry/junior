@@ -121,7 +121,7 @@ export const searchThreadEventsToolDefinition = zodToolDefinition({
         .min(1)
         .nullable()
         .describe(
-          "Conversation ID to search. Omit or null for the current conversation.",
+          "Thread ID to search. Omit or null for the current conversation.",
         )
         .optional(),
       query: z

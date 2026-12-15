@@ -79,7 +79,7 @@ export async function threadMetadataInputFromSql(
     conversationId: threadId,
   });
   if (!thread) {
-    throw new Error(`Conversation ${threadId} is unavailable`);
+    throw new Error(`Thread ${threadId} is unavailable`);
   }
   const [events, annotations, codeChanges] = await Promise.all([
     readReportEventsThrough(app, threadId, throughSeq),

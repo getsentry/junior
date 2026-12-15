@@ -34,7 +34,7 @@ const startAgentOutputSchema = juniorToolOutputSchema.extend({
     .string()
     .min(1)
     .describe(
-      "Conversation ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
+      "Thread ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
     ),
   url: z
     .string()

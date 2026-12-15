@@ -143,7 +143,7 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
       messages.push(
         {
           from: "context",
-          text: `[The agent of Conversation ${brief.conversationId ?? "unknown"} sent this brief:]`,
+          text: `[The agent of Thread ${brief.conversationId ?? "unknown"} sent this brief:]`,
         },
         { from: "instruction", text: brief.text, brief: true },
       );

@@ -65,7 +65,7 @@ function throwJoinLeaveRefusal<T extends object>(
 ): T {
   if (typeof result !== "string") return result;
   if (result === "not_root") throwApiError(409, NOT_ROOT_MESSAGE);
-  throwApiError(404, "Conversation not found.");
+  throwApiError(404, "Thread not found.");
 }
 
 /**
@@ -253,7 +253,7 @@ export async function inviteToThread(
 ): Promise<ThreadInviteResponse> {
   const db = app.sql.db();
   const thread = await readInvitableThread(db, viewer, threadId);
-  if (!thread) throwApiError(404, "Conversation not found.");
+  if (!thread) throwApiError(404, "Thread not found.");
   const [user] = await db
     .select({ id: juniorUsers.id })
     .from(juniorUsers)
@@ -325,9 +325,9 @@ async function addInvitedParticipants(
       .from(juniorThreads)
       .where(eq(juniorThreads.conversationId, rootThreadId))
       .for("no key update");
-    if (!root) throwApiError(404, "Conversation not found.");
+    if (!root) throwApiError(404, "Thread not found.");
     if (options.refuseArchived && root.archivedAt) {
-      throwApiError(409, "Conversation is archived.");
+      throwApiError(409, "Thread is archived.");
     }
     const added = await db
       .insert(juniorThreadParticipants)

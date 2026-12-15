@@ -41,7 +41,7 @@ export async function setThreadDeliveryForViewer(
   const thread = access.get(threadId)?.isParticipant
     ? await app.stores.conversations.get({ conversationId: threadId })
     : undefined;
-  if (!thread) throwApiError(404, "Conversation not found.");
+  if (!thread) throwApiError(404, "Thread not found.");
   if (!canPauseThreadDelivery(thread)) {
     throwApiError(409, "Only a conversation with a Slack thread can detach.");
   }

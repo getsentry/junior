@@ -37,7 +37,7 @@ import { juniorDestinations } from "@/db/schema";
 export const BUSY = "Wait for the current reply to finish, then try again.";
 const SLACK_THREAD_TAKEN = "This Slack thread already has a conversation.";
 // Thrown in the move transaction to roll back the thread claim.
-const MOVED_ELSEWHERE = new Error("Conversation already has a Location");
+const MOVED_ELSEWHERE = new Error("Thread already has a Location");
 
 /** The Slack channel that a dashboard Conversation moves to. */
 export interface ContinueInSlackChannel {

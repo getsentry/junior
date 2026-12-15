@@ -21,9 +21,9 @@ export async function renameThread(
     viewer,
   );
   if (!access.get(threadId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const title = await setThreadTitle(app.sql, threadId, body.title);
-  if (!title) throwApiError(404, "Conversation not found.");
+  if (!title) throwApiError(404, "Thread not found.");
   return { title };
 }

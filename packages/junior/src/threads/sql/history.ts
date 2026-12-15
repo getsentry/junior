@@ -642,7 +642,7 @@ class SqlThreadEventStore implements ThreadEventStore {
     query: ThreadEventQuery,
   ): Promise<ThreadEventPage> {
     if (query.limit < 1) {
-      throw new Error("Conversation event query limit must be at least 1");
+      throw new Error("Thread event query limit must be at least 1");
     }
     if (
       query.afterSeq !== undefined &&
