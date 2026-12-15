@@ -28,9 +28,9 @@ import type {
 } from "@/threads/store";
 
 export const juniorThreads = pgTable(
-  "junior_conversations",
+  "junior_threads",
   {
-    conversationId: text("conversation_id").primaryKey(),
+    conversationId: text("thread_id").primaryKey(),
     schemaVersion: integer("schema_version").notNull().default(1),
     source: text("source").$type<ThreadSource>(),
     /** Structured session Source locator; set-once on the conversation root. */
@@ -82,14 +82,14 @@ export const juniorThreads = pgTable(
     lastEnqueuedAt: timestamptz("last_enqueued_at"),
     // Subagent runs are child conversations; top-level listings filter
     // parent_conversation_id IS NULL. Historical advisor children use this too.
-    parentConversationId: text("parent_conversation_id").references(
+    parentConversationId: text("parent_thread_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
     ),
     // Set once at create. A `task` always has a parent, an `automation`, a
     // `lead`, or a `quick_question` never does, and a `thread` may have one.
     // The checks below enforce this. A writer of an older deploy leaves it
     // null, or writes the retired `root`, which the
-    // `junior_conversations_kind_root_to_thread` trigger stores as `thread`.
+    // `junior_threads_kind_root_to_thread` trigger stores as `thread`.
     // TODO(dcramer): After every deployed writer sets `thread`, drop that
     // trigger and `root` from the checks below. After every writer sets
     // kind, rerun the `kind IS NULL` backfill, add NOT NULL, and drop the
@@ -105,12 +105,12 @@ export const juniorThreads = pgTable(
     archivedAt: timestamptz("archived_at"),
     // Forks are independent roots. This edge supports source/fork lookup and
     // does not affect root ownership or child conversation traversal.
-    forkedFromConversationId: text("forked_from_conversation_id").references(
+    forkedFromConversationId: text("forked_from_thread_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
       { onDelete: "set null" },
     ),
     // Set on a Quick question by a writer of an older deploy, and the
-    // `junior_conversations_quick_question_kind` trigger sets the kind. No
+    // `junior_threads_quick_question_kind` trigger sets the kind. No
     // current code reads or writes it.
     // TODO: After no deployed writer sets it, drop the trigger and this
     // column.
@@ -118,7 +118,7 @@ export const juniorThreads = pgTable(
     // Roots reference themselves; descendants reference the root whose actor
     // and destination own their privacy boundary. A Space's root is the root
     // of every Thread in its Space.
-    rootConversationId: text("root_conversation_id").references(
+    rootConversationId: text("root_thread_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
     ),
     // The Space of a Space's root, of any kind. Only that root stores it:
@@ -173,32 +173,32 @@ export const juniorThreads = pgTable(
   },
   (table) => [
     check(
-      "junior_conversations_kind_check",
+      "junior_threads_kind_check",
       sql`${table.kind} in ('root', 'thread', 'automation', 'lead', 'task', 'quick_question')`,
     ),
     check(
-      "junior_conversations_kind_parent_check",
+      "junior_threads_kind_parent_check",
       sql`${table.kind} is null or ${table.kind} in ('root', 'thread') or ((${table.kind} in ('automation', 'lead', 'quick_question')) = (${table.parentConversationId} is null))`,
     ),
     check(
-      "junior_conversations_space_root_check",
+      "junior_threads_space_root_check",
       sql`${table.spaceId} is null or ${table.parentConversationId} is null`,
     ),
     check(
-      "junior_conversations_visibility_check",
+      "junior_threads_visibility_check",
       sql`${table.visibility} is null or ${table.visibility} in ('public', 'private')`,
     ),
-    index("junior_conversations_last_activity_idx").on(
+    index("junior_threads_last_activity_idx").on(
       table.lastActivityAt.desc(),
       table.conversationId,
     ),
     // Roots in feed order. A person's feed walks it and checks each root's
     // participant row, so it stops at the page without reading child rows.
     // `nullsFirst` matches a plain `desc` sort.
-    index("junior_conversations_root_activity_idx")
+    index("junior_threads_root_activity_idx")
       .on(table.lastActivityAt.desc().nullsFirst(), table.conversationId)
       .where(sql`${table.parentConversationId} is null`),
-    index("junior_conversations_active_idx")
+    index("junior_threads_active_idx")
       .using(
         "btree",
         sql`coalesce(${table.executionUpdatedAt}, ${table.updatedAt})`,
@@ -206,48 +206,46 @@ export const juniorThreads = pgTable(
       )
       .where(sql`${table.executionStatus} <> 'idle'`),
     // The heartbeat reads `working` rows to settle the ones with no work.
-    index("junior_conversations_working_idx")
+    index("junior_threads_working_idx")
       .on(table.conversationId)
       .where(sql`${table.status} = 'working'`),
     // The feed's Needs you rows: the roots whose roll-up asks for a person
     // (`rollUpNeedsPerson`).
-    index("junior_conversations_needs_person_idx")
+    index("junior_threads_needs_person_idx")
       .on(table.rootConversationId)
       .where(sql`${table.status} in ('needs_input', 'failed')`),
-    index("junior_conversations_destination_activity_idx").on(
+    index("junior_threads_destination_activity_idx").on(
       table.destinationId,
       table.lastActivityAt.desc(),
     ),
-    index("junior_conversations_actor_activity_idx").on(
+    index("junior_threads_actor_activity_idx").on(
       table.actorIdentityId,
       table.lastActivityAt.desc(),
     ),
-    index("junior_conversations_parent_idx").on(table.parentConversationId),
+    index("junior_threads_parent_idx").on(table.parentConversationId),
     // The Thread list of one Space, by activity.
-    index("junior_conversations_space_activity_idx")
+    index("junior_threads_space_activity_idx")
       .on(table.spaceId, table.lastActivityAt.desc())
       .where(sql`${table.spaceId} is not null`),
-    index("junior_conversations_forked_from_idx").on(
-      table.forkedFromConversationId,
-    ),
-    index("junior_conversations_root_idx").on(table.rootConversationId),
+    index("junior_threads_forked_from_idx").on(table.forkedFromConversationId),
+    index("junior_threads_root_idx").on(table.rootConversationId),
     // Maps a Thread to its root with an index-only scan, so time-bounded
     // reads such as People activity do not read every wide row of this table.
-    index("junior_conversations_root_lookup_idx").on(
+    index("junior_threads_root_lookup_idx").on(
       table.conversationId,
       table.rootConversationId,
     ),
     // One root per Space. Only a root stores its Space.
-    uniqueIndex("junior_conversations_space_root_idx")
+    uniqueIndex("junior_threads_space_root_idx")
       .on(table.spaceId)
       .where(sql`${table.spaceId} is not null`),
     // Threads with searchable events that the event search index
     // does not have yet.
-    index("junior_conversations_search_unindexed_idx")
+    index("junior_threads_search_unindexed_idx")
       .on(table.conversationId)
       .where(sql`${table.lastSearchableSeq} > ${table.searchIndexedSeq}`),
     // Search reads this exact expression: `threadSearchVector`.
-    index("junior_conversations_search_idx").using(
+    index("junior_threads_search_idx").using(
       "gin",
       sql`to_tsvector('english', coalesce(${table.title}, '') || ' ' || coalesce(${table.summary}, ''))`,
     ),

@@ -139,7 +139,7 @@ describe("Neon pool overflow", () => {
     // Both row modes map over HTTP.
     expect(wire.httpQueries).toEqual([
       "select $1::text",
-      'select "conversation_id" from "junior_conversations"',
+      'select "thread_id" from "junior_threads"',
     ]);
 
     // Each overflowed query opened a client in the background, so the next

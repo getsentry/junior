@@ -128,7 +128,7 @@ async function boundaryPosition(
 }
 
 /**
- * Find the event that started a Turn. The `(conversation_id, type, seq)`
+ * Find the event that started a Turn. The `(thread_id, type, seq)`
  * index reads only this Thread's `turn_started` rows.
  */
 async function readTurnStartedSeq(

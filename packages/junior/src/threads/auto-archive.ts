@@ -229,7 +229,7 @@ type CandidateCursor = { lastMessageAt: string; rootConversationId: string };
 
 /**
  * One page of the user's participant rows on unarchived roots that may be
- * done. Pages follow `junior_conversation_participants_user_activity_idx`, so
+ * done. Pages follow `junior_thread_participants_user_activity_idx`, so
  * a run reads only rows older than the cutoff. Archive writes during the run
  * do not move `lastMessageAt`, so they do not skip rows.
  */

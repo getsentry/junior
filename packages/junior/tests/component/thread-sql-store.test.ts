@@ -224,9 +224,7 @@ describe("conversation SQL store", () => {
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining(
-            "junior_conversations_kind_parent_check",
-          ),
+          message: expect.stringContaining("junior_threads_kind_parent_check"),
         },
       });
       await expect(
@@ -240,9 +238,7 @@ describe("conversation SQL store", () => {
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining(
-            "junior_conversations_kind_parent_check",
-          ),
+          message: expect.stringContaining("junior_threads_kind_parent_check"),
         },
       });
       await expect(
@@ -257,7 +253,7 @@ describe("conversation SQL store", () => {
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining("junior_conversations_kind_check"),
+          message: expect.stringContaining("junior_threads_kind_check"),
         },
       });
 
@@ -1124,8 +1120,8 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversations (
-  conversation_id,
+INSERT INTO junior_threads (
+  thread_id,
   destination_json,
   actor_json,
   created_at,
@@ -1146,8 +1142,8 @@ INSERT INTO junior_conversations (
       );
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversations (
-  conversation_id,
+INSERT INTO junior_threads (
+  thread_id,
   actor_json,
   created_at,
   last_activity_at,
@@ -1333,8 +1329,8 @@ SELECT
   execution_duration_ms AS "executionDurationMs",
   metric_run_id AS "metricRunId",
   usage_json AS usage
-FROM junior_conversations
-WHERE conversation_id = $1
+FROM junior_threads
+WHERE thread_id = $1
 `,
         [THREAD_ID],
       );
@@ -1352,8 +1348,8 @@ WHERE conversation_id = $1
         await fixture.sql.query<{ metric: string; value: number }>(
           `
 SELECT metric, value
-FROM junior_conversation_metrics
-WHERE conversation_id = $1 AND run_id = 'run-1'
+FROM junior_thread_metrics
+WHERE thread_id = $1 AND run_id = 'run-1'
 ORDER BY metric
 `,
           [THREAD_ID],

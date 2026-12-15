@@ -90,7 +90,7 @@ describe.each(ENGINES)(
         // input is appended.
         await failFirstThreadWrite(
           testApp().sql,
-          `new.conversation_id like 'agent-dispatch:%'`,
+          `new.thread_id like 'agent-dispatch:%'`,
         );
 
         await fixture.heartbeat().catch(() => undefined);

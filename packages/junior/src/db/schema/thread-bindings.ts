@@ -4,9 +4,9 @@ import { timestamptz } from "./timestamps";
 
 /** Provider conversation coordinates bound to Junior's opaque durable conversation id. */
 export const juniorThreadBindings = pgTable(
-  "junior_conversation_bindings",
+  "junior_thread_bindings",
   {
-    conversationId: text("conversation_id")
+    conversationId: text("thread_id")
       .notNull()
       .references(() => juniorThreads.conversationId),
     provider: text("provider").notNull(),
@@ -14,12 +14,12 @@ export const juniorThreadBindings = pgTable(
     // TODO(dcramer): Rename provider_destination_id with the Location SQL
     // migration. It identifies the provider place that contains the thread.
     providerDestinationId: text("provider_destination_id").notNull(),
-    providerConversationId: text("provider_conversation_id").notNull(),
+    providerConversationId: text("provider_thread_id").notNull(),
     createdAt: timestamptz("created_at").notNull(),
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_bindings_provider_conversation_pk",
+      name: "junior_thread_bindings_provider_thread_pk",
       columns: [
         table.provider,
         table.providerTenantId,
@@ -27,8 +27,6 @@ export const juniorThreadBindings = pgTable(
         table.providerConversationId,
       ],
     }),
-    index("junior_conversation_bindings_conversation_idx").on(
-      table.conversationId,
-    ),
+    index("junior_thread_bindings_thread_idx").on(table.conversationId),
   ],
 );

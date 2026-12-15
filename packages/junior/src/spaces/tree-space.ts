@@ -5,7 +5,7 @@ import { subqueries } from "@/db/subqueries";
 
 /**
  * Match a Space's root Thread (`design/spaces.md`), of any kind. Only
- * a root stores a Space (`junior_conversations_space_root_check`), so a
+ * a root stores a Space (`junior_threads_space_root_check`), so a
  * stored Space marks the root.
  */
 export function isSpaceRoot(thread: { spaceId: AnyPgColumn }): SQL {
@@ -28,8 +28,8 @@ export function rootSpaceIdSql(
   const outerRoot = sql`${sql.identifier(getTableName(thread))}.${sql.identifier(thread.rootConversationId.name)}`;
   return sql<string | null>`coalesce(${thread.spaceId}, (
     select space_root.space_id
-    from junior_conversations space_root
-    where space_root.conversation_id = ${outerRoot}
+    from junior_threads space_root
+    where space_root.thread_id = ${outerRoot}
   ))`;
 }
 

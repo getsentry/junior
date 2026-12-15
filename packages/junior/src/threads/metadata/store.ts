@@ -6,7 +6,7 @@ import { resolveRootVisibility } from "@/threads/sql/privacy";
 
 /**
  * The word-search vector of a Thread's title and summary. It matches
- * the expression of `junior_conversations_search_idx`, so searches use it.
+ * the expression of `junior_threads_search_idx`, so searches use it.
  */
 export const threadSearchVector = sql`to_tsvector('english', coalesce(${juniorThreads.title}, '') || ' ' || coalesce(${juniorThreads.summary}, ''))`;
 

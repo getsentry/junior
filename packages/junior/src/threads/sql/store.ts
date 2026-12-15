@@ -764,17 +764,17 @@ export class SqlStore implements ThreadStore {
     );
     const rootThreadId = conversation.parentConversationId
       ? sql<string | null>`(
-          select parent.root_conversation_id
-          from junior_conversations parent
-          where parent.conversation_id = ${conversation.parentConversationId}
+          select parent.root_thread_id
+          from junior_threads parent
+          where parent.thread_id = ${conversation.parentConversationId}
         )`
       : conversation.conversationId;
     // A Space root's children are its child agents, so each stores an agent
     // config. A spawn writes its own config after this.
     const agentConfig = sql`(
       select case when parent.space_id is not null then '{}'::jsonb end
-      from junior_conversations parent
-      where parent.conversation_id = ${conversation.parentConversationId ?? null}
+      from junior_threads parent
+      where parent.thread_id = ${conversation.parentConversationId ?? null}
     )`;
     // Only a Space's root stores its Space. Its tree reads it from the root.
     const spaceId = isTopLevel(conversation)
@@ -856,7 +856,7 @@ export class SqlStore implements ThreadStore {
           runId: sql`case when ${incomingExecutionIsFresh} then excluded.run_id else ${juniorThreads.runId} end`,
           lastCheckpointAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_checkpoint_at, ${juniorThreads.lastCheckpointAt}) else ${juniorThreads.lastCheckpointAt} end`,
           lastEnqueuedAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_enqueued_at, ${juniorThreads.lastEnqueuedAt}) else ${juniorThreads.lastEnqueuedAt} end`,
-          rootConversationId: sql`coalesce(${juniorThreads.rootConversationId}, excluded.root_conversation_id)`,
+          rootConversationId: sql`coalesce(${juniorThreads.rootConversationId}, excluded.root_thread_id)`,
           // Set once. This also fills a null kind left by an older deploy.
           kind: sql`coalesce(${juniorThreads.kind}, excluded.kind)`,
           // Only a new Space root sends a Space.

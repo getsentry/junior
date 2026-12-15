@@ -265,7 +265,7 @@ describe("Spaces API", () => {
       `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
     );
     await sql.query(
-      `create trigger fail_lead_rename before update of title on junior_conversations for each row execute function fail_lead_rename()`,
+      `create trigger fail_lead_rename before update of title on junior_threads for each row execute function fail_lead_rename()`,
     );
     try {
       const failed = await send(ana, "PATCH", `/${space.id}`, {
@@ -274,7 +274,7 @@ describe("Spaces API", () => {
       });
       expect(failed.status).toBe(500);
     } finally {
-      await sql.query(`drop trigger fail_lead_rename on junior_conversations`);
+      await sql.query(`drop trigger fail_lead_rename on junior_threads`);
       await sql.query(`drop function fail_lead_rename()`);
     }
     expect(

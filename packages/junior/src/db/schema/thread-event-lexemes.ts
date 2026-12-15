@@ -18,20 +18,20 @@ import { tsvector } from "./tsvector";
  * changes.
  */
 export const juniorThreadEventLexemes = pgTable(
-  "junior_conversation_event_lexemes",
+  "junior_thread_event_lexemes",
   {
-    conversationId: text("conversation_id").notNull(),
+    conversationId: text("thread_id").notNull(),
     seq: integer("seq").notNull(),
     lexemes: tsvector("lexemes").notNull(),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_event_lexemes_pk",
+      name: "junior_thread_event_lexemes_pk",
       columns: [table.conversationId, table.seq],
     }),
     foreignKey({
-      name: "junior_conversation_event_lexemes_event_fk",
+      name: "junior_thread_event_lexemes_event_fk",
       columns: [table.conversationId, table.seq],
       foreignColumns: [
         juniorThreadEvents.conversationId,
@@ -40,13 +40,13 @@ export const juniorThreadEventLexemes = pgTable(
     }).onDelete("cascade"),
     // A rare word, such as an id or a path, finds its events without a scan
     // of every stored row of the Thread.
-    index("junior_conversation_event_lexemes_lexemes_idx").using(
+    index("junior_thread_event_lexemes_lexemes_idx").using(
       "gin",
       table.lexemes,
     ),
     // Events with text. The embedding reads list them without reading each
     // tsvector, which Postgres stores out of line when it is large.
-    index("junior_conversation_event_lexemes_text_idx")
+    index("junior_thread_event_lexemes_text_idx")
       .on(table.conversationId, table.seq)
       .where(sql`length(${table.lexemes}) > 0`),
   ],

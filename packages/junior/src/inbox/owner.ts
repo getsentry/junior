@@ -34,7 +34,7 @@ const annotations = juniorThreadAnnotations;
 // The Thread that first saved an object Annotation of the subject's
 // object, such as the one that created a GitHub issue. An attached link
 // does not make its Thread the owner.
-// `junior_conversation_annotations_subject_idx` serves this lookup.
+// `junior_thread_annotations_subject_idx` serves this lookup.
 function annotationOwner(kind: string): SQL {
   return sql`(select ${annotations.conversationId} from ${annotations} where ${annotations.subjectKind} = ${kind} and ${annotations.subjectId} = ${item.subjectId} and ${annotations.kind} = 'object' order by ${annotations.createdAt}, ${annotations.conversationId} limit 1)`;
 }

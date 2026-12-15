@@ -80,7 +80,7 @@ describe.each(ENGINES)("operator SQL on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply(
         call({
           statement:
-            "UPDATE junior_conversations SET title = $1 WHERE conversation_id = $2 RETURNING title",
+            "UPDATE junior_threads SET title = $1 WHERE thread_id = $2 RETURNING title",
           params: ["Operator title", threadId],
         }),
         call({ statement: "SELECT generate_series(1, 5) AS n", row_limit: 2 }),

@@ -24,9 +24,9 @@ import { timestamptz } from "./timestamps";
  * events. Message payloads may still carry display author fields in `meta`.
  */
 export const juniorThreadEvents = pgTable(
-  "junior_conversation_events",
+  "junior_thread_events",
   {
-    conversationId: text("conversation_id").notNull(),
+    conversationId: text("thread_id").notNull(),
     seq: integer("seq").notNull(),
     historyVersion: integer("history_version").notNull(),
     schemaVersion: integer("schema_version").default(1).notNull(),
@@ -46,25 +46,25 @@ export const juniorThreadEvents = pgTable(
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_events_conversation_id_seq_pk",
+      name: "junior_thread_events_thread_id_seq_pk",
       columns: [table.conversationId, table.seq],
     }),
     foreignKey({
-      name: "junior_conversation_events_conversation_id_junior_conversations",
+      name: "junior_thread_events_thread_id_fk",
       columns: [table.conversationId],
       foreignColumns: [juniorThreads.conversationId],
     }),
-    index("junior_conversation_events_history_version_idx").on(
+    index("junior_thread_events_history_version_idx").on(
       table.conversationId,
       table.historyVersion,
       table.seq,
     ),
-    index("junior_conversation_events_type_idx").on(
+    index("junior_thread_events_type_idx").on(
       table.conversationId,
       table.type,
       table.seq,
     ),
-    index("junior_conversation_events_plugin_report_idx")
+    index("junior_thread_events_plugin_report_idx")
       .on(
         sql`(${table.payload}->>'namespace')`,
         sql`(${table.payload}->>'name')`,
@@ -72,18 +72,18 @@ export const juniorThreadEvents = pgTable(
       )
       .where(sql`${table.type} = 'structured_event'`),
     // Guardian review counts over a time window, across all Threads.
-    index("junior_conversation_events_guardian_review_time_idx")
+    index("junior_thread_events_guardian_review_time_idx")
       .on(table.createdAt)
       .where(sql`${table.type} = 'guardian_action_reviewed'`),
     // Recent authorization requests of one Thread. Few events are
     // requests, so a Thread with none reads one small index page.
-    index("junior_conversation_events_authorization_request_idx")
+    index("junior_thread_events_authorization_request_idx")
       .on(table.conversationId, table.createdAt)
       .where(sql`${table.type} = 'authorization_requested'`),
     // Reads of one plugin event in one Thread. Postgres ignores the
     // statistics of partial expression indexes, so without this index it
     // reads the plugin_report_idx rows of every Thread.
-    index("junior_conversation_events_plugin_conversation_idx")
+    index("junior_thread_events_plugin_thread_idx")
       .on(
         table.conversationId,
         sql`(${table.payload}->>'namespace')`,
@@ -96,27 +96,27 @@ export const juniorThreadEvents = pgTable(
     // cannot declare statistics, so
     // `junior_conversation_events_tool_call_id_stats` lives only in its
     // migration.
-    index("junior_conversation_events_tool_start_idx")
+    index("junior_thread_events_tool_start_idx")
       .on(table.conversationId, sql`(${table.payload}->>'toolCallId')`)
       .where(sql`${table.type} = 'tool_execution_started'`),
-    index("junior_conversation_events_actor_identity_idx").on(
+    index("junior_thread_events_actor_identity_idx").on(
       table.actorIdentityId,
       table.conversationId,
       table.seq,
     ),
     // The rows of one Turn, and the delete of a Turn, which sets them null.
-    index("junior_conversation_events_turn_idx")
+    index("junior_thread_events_turn_idx")
       .on(table.turnId, table.seq)
       .where(sql`${table.turnId} is not null`),
     // Message authors of a set of Threads. The dashboard reads them for
     // each Thread list and detail request.
-    index("junior_conversation_events_author_idx")
+    index("junior_thread_events_author_idx")
       .on(table.conversationId, table.actorIdentityId, table.seq)
       .where(sql`${table.actorIdentityId} is not null`),
     // The newest Message with one role, for each listed Thread. With
     // the role in the index, a newest-first read stops at the first match.
     // The index also gives Postgres statistics on the role.
-    index("junior_conversation_events_message_role_idx")
+    index("junior_thread_events_message_role_idx")
       .on(
         table.conversationId,
         sql`(${table.payload}->>'role')`,
@@ -128,13 +128,13 @@ export const juniorThreadEvents = pgTable(
     // A newest-first read stops at the first entry; in message_role_idx
     // `created_at` comes before `seq`, so that read sorts every Message of
     // the role.
-    index("junior_conversation_events_message_role_seq_idx")
+    index("junior_thread_events_message_role_seq_idx")
       .on(table.conversationId, sql`(${table.payload}->>'role')`, table.seq)
       .where(sql`${table.type} = 'message'`),
-    index("junior_conversation_events_message_search_idx")
+    index("junior_thread_events_message_search_idx")
       .using("gin", sql`to_tsvector('english', ${table.payload}->>'text')`)
       .where(sql`${table.type} = 'message'`),
-    uniqueIndex("junior_conversation_events_idempotency_idx").on(
+    uniqueIndex("junior_thread_events_idempotency_idx").on(
       table.conversationId,
       table.idempotencyKey,
     ),

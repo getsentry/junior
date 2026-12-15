@@ -217,7 +217,7 @@ export async function settleStaleWorkingThreads(
 ): Promise<number> {
   const thread = juniorThreads;
   const events = juniorThreadEvents;
-  // The fragments name `junior_conversations` by table, not alias, so they
+  // The fragments name `junior_threads` by table, not alias, so they
   // bind to the candidate select inside and to the updated row outside.
   const latestTurnEvent = sql<
     string | null

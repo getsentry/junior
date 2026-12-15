@@ -49,7 +49,7 @@ const watchable = sql<string[] | null>`(array_agg(${
 /**
  * One row for each Thread's tree, with `columns` grouped over it. An
  * archived child counts for nothing. A root reads its tree from
- * `junior_conversations_root_idx`; only a child walks down by parent.
+ * `junior_threads_root_idx`; only a child walks down by parent.
  */
 function treeRows<T extends Record<string, SQL>>(
   db: JuniorDatabase,
@@ -88,7 +88,7 @@ export async function readThreadRollUps(
 /**
  * Match the roots whose roll-up asks for a person, `needs_input` or
  * `failed`, as the feed's status dot shows it. It reads stored statuses
- * through `junior_conversations_needs_person_idx`, not the Inbox. Archived
+ * through `junior_threads_needs_person_idx`, not the Inbox. Archived
  * members do not count; the feed lists no archived root.
  */
 export function rollUpNeedsPerson(

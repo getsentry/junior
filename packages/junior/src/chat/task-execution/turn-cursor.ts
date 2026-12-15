@@ -5,7 +5,7 @@
  * These records track one turn across auth pauses, timeout slices, and
  * completion. Full Pi messages live in SQL conversation events; this store
  * keeps resume metadata and a committed `seq` cursor into
- * `junior_conversation_events`.
+ * `junior_thread_events`.
  */
 import type { AppContext } from "@/app/context-types";
 import {
@@ -244,7 +244,7 @@ interface StoredTurnRecord extends Omit<
    */
   turnStartSeq?: number | undefined;
   /**
-   * `seq` of the last event in `junior_conversation_events` whose projection reproduces
+   * `seq` of the last event in `junior_thread_events` whose projection reproduces
    * this record's committed Pi messages; -1 when nothing was committed.
    */
   committedSeq: number;

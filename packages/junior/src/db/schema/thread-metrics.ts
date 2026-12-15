@@ -30,9 +30,9 @@ export type ThreadMetric = (typeof THREAD_METRICS)[number];
  * spend reads the Identity of the Turn Actor from these rows.
  */
 export const juniorThreadMetrics = pgTable(
-  "junior_conversation_metrics",
+  "junior_thread_metrics",
   {
-    conversationId: text("conversation_id").notNull(),
+    conversationId: text("thread_id").notNull(),
     runId: text("run_id").notNull(),
     metric: text("metric").$type<ThreadMetric>().notNull(),
     // Null when the Turn has no resolved Actor Identity.
@@ -45,27 +45,27 @@ export const juniorThreadMetrics = pgTable(
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_metrics_conversation_id_run_id_metric_pk",
+      name: "junior_thread_metrics_thread_id_run_id_metric_pk",
       columns: [table.conversationId, table.runId, table.metric],
     }),
     foreignKey({
-      name: "junior_conversation_metrics_conversation_id_junior_conversation",
+      name: "junior_thread_metrics_thread_id_fk",
       columns: [table.conversationId],
       foreignColumns: [juniorThreads.conversationId],
     }),
-    index("junior_conversation_metrics_actor_identity_occurred_at_idx").on(
+    index("junior_thread_metrics_actor_identity_occurred_at_idx").on(
       table.actorIdentityId,
       table.occurredAt,
     ),
     // Covers one person's sums of one metric over a time window, such as
     // their spend, so they scan only the index.
-    index("junior_conversation_metrics_actor_metric_occurred_at_idx").on(
+    index("junior_thread_metrics_actor_metric_occurred_at_idx").on(
       table.actorIdentityId,
       table.metric,
       table.occurredAt,
       table.value,
     ),
-    index("junior_conversation_metrics_occurred_at_metric_idx").on(
+    index("junior_thread_metrics_occurred_at_metric_idx").on(
       table.occurredAt,
       table.metric,
     ),
@@ -73,7 +73,7 @@ export const juniorThreadMetrics = pgTable(
     // the People list, so they scan only the index. Drizzle cannot declare
     // statistics, so `junior_conversation_metrics_utc_day_actor` lives only
     // in its migration.
-    index("junior_conversation_metrics_turn_metric_occurred_at_idx")
+    index("junior_thread_metrics_turn_metric_occurred_at_idx")
       .on(
         table.metric,
         table.occurredAt,

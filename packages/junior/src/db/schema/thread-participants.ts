@@ -20,12 +20,12 @@ import { timestamptz } from "./timestamps";
  * A row that left keeps access but leaves the active feed.
  */
 export const juniorThreadParticipants = pgTable(
-  "junior_conversation_participants",
+  "junior_thread_participants",
   {
     userId: text("user_id")
       .notNull()
       .references(() => juniorUsers.id),
-    rootConversationId: text("root_conversation_id")
+    rootConversationId: text("root_thread_id")
       .notNull()
       .references(() => juniorThreads.conversationId),
     lastMessageAt: timestamptz("last_message_at").notNull(),
@@ -51,24 +51,22 @@ export const juniorThreadParticipants = pgTable(
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_participants_user_root_pk",
+      name: "junior_thread_participants_user_root_pk",
       columns: [table.userId, table.rootConversationId],
     }),
-    index("junior_conversation_participants_user_activity_idx").on(
+    index("junior_thread_participants_user_activity_idx").on(
       table.userId,
       table.lastMessageAt.desc(),
     ),
-    index("junior_conversation_participants_root_idx").on(
-      table.rootConversationId,
-    ),
+    index("junior_thread_participants_root_idx").on(table.rootConversationId),
     // The auto-archive sweep finds users who turned it on for one
     // conversation without reading every participant row.
-    index("junior_conversation_participants_auto_archive_idx")
+    index("junior_thread_participants_auto_archive_idx")
       .on(table.userId)
       .where(sql`${table.autoArchive}`),
     // The active feed excludes the roots that a person left with an
     // anti-join. Few rows have left, so this index stays small.
-    index("junior_conversation_participants_unsubscribed_idx")
+    index("junior_thread_participants_unsubscribed_idx")
       .on(table.userId, table.rootConversationId)
       .where(sql`${table.leftAt} is not null`),
   ],

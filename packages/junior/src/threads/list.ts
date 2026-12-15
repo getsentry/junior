@@ -241,10 +241,10 @@ function searchMatch(
   },
 ): SQL {
   // The word match is its own set, read once from
-  // `junior_conversations_search_idx`. In an `or` with the other checks,
+  // `junior_threads_search_idx`. In an `or` with the other checks,
   // Postgres computes the text vector of each feed row. The other checks
   // stay on the feed rows, so they read only this feed's rows. Each select
-  // reads its own `junior_conversations` rows, so `feedRows` applies there.
+  // reads its own `junior_threads` rows, so `feedRows` applies there.
   const checkedRows = db
     .select({ conversationId: juniorThreads.conversationId })
     .from(juniorThreads)

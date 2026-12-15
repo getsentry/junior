@@ -5,7 +5,7 @@ import type { ThreadExecutionStatus } from "@/threads/store";
 import { juniorThreadEvents, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 
-/** The `junior_conversations` columns, or an alias's, that status reads. */
+/** The `junior_threads` columns, or an alias's, that status reads. */
 export interface ThreadStatusColumns {
   conversationId: AnyPgColumn;
   executionStatus: AnyPgColumn;

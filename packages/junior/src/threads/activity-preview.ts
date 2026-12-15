@@ -17,7 +17,7 @@ import type { ThreadActivityPreview } from "./schema/thread";
 
 /**
  * The latest non-empty message with one role in the outer Thread. It
- * walks `junior_conversation_events_message_role_idx` from the newest
+ * walks `junior_thread_events_message_role_idx` from the newest
  * message and stops at the first match.
  */
 function latestMessage(

@@ -38,7 +38,7 @@ export function callsToolSql(): SQL<boolean> {
 }
 
 /**
- * SQL expression for the searchable text of a `junior_conversation_events`
+ * SQL expression for the searchable text of a `junior_thread_events`
  * row. Null for an event without searchable text.
  */
 export function eventSearchTextSql(): SQL<string | null> {

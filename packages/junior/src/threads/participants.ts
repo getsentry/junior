@@ -92,7 +92,7 @@ async function readParticipantRows(
 ): Promise<ThreadParticipantRow[]> {
   // Find each author's first message before the joins. This reads only the
   // authored rows of these Threads from
-  // `junior_conversation_events_author_idx`, not every event or every author.
+  // `junior_thread_events_author_idx`, not every event or every author.
   const authors = db
     .select({
       conversationId: juniorThreadEvents.conversationId,

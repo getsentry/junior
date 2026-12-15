@@ -3,14 +3,14 @@ import path from "node:path";
 
 /**
  * Annotation field check (design/annotations.md says what an Annotation
- * stores). It fails when a column of `junior_conversation_annotations` or a
+ * stores). It fails when a column of `junior_thread_annotations` or a
  * saved plugin field is not in `BASELINE`, or when source reads a field
  * that Annotations no longer store. The baseline may only shrink.
  */
 
 const BASELINE = "scripts/annotation-fields-baseline.json";
 const SCHEMA = "packages/junior/src/db/schema/thread-annotations.ts";
-const TABLE = "junior_conversation_annotations";
+const TABLE = "junior_thread_annotations";
 const SAVED_SCHEMAS = [
   {
     entry: "object",

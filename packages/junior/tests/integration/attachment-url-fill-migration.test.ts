@@ -124,7 +124,7 @@ describe("attachment url fill migration", () => {
         },
       ]);
       await fixture.sql.execute(
-        `UPDATE junior_conversations SET last_activity_at = $1 WHERE conversation_id = $2`,
+        `UPDATE junior_threads SET last_activity_at = $1 WHERE thread_id = $2`,
         [new Date(Date.now() - 31 * DAY_MS), oldId],
       );
       const readRows = () =>

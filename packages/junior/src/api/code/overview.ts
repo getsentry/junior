@@ -163,13 +163,13 @@ function ownedByUserSql(userId: string | SQL): SQL {
   return sql`${juniorCodeChanges.id} IN (
     SELECT linked.id
     FROM junior_identities AS identities
-    INNER JOIN junior_conversations AS conversations
-      ON conversations.actor_identity_id = identities.id
+    INNER JOIN junior_threads AS threads
+      ON threads.actor_identity_id = identities.id
     INNER JOIN (
       SELECT id, unnest(conversation_ids) AS conversation_id
       FROM junior_code_changes
     ) AS linked
-      ON linked.conversation_id = conversations.conversation_id
+      ON linked.conversation_id = threads.thread_id
     WHERE identities.user_id = ${userId}
     UNION ALL
     SELECT requested.id

@@ -26,9 +26,9 @@ export type StoredAnnotationJson = Pick<
 >;
 
 export const juniorThreadAnnotations = pgTable(
-  "junior_conversation_annotations",
+  "junior_thread_annotations",
   {
-    conversationId: text("conversation_id").notNull(),
+    conversationId: text("thread_id").notNull(),
     plugin: text("plugin").notNull(),
     kind: text("kind").notNull(),
     key: text("key").notNull(),
@@ -53,22 +53,22 @@ export const juniorThreadAnnotations = pgTable(
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_annotations_pk",
+      name: "junior_thread_annotations_pk",
       columns: [table.conversationId, table.plugin, table.kind, table.key],
     }),
     foreignKey({
-      name: "junior_conversation_annotations_conversation_id_fk",
+      name: "junior_thread_annotations_thread_id_fk",
       columns: [table.conversationId],
       foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
     // Finds the Threads that point to one object, oldest first, such
     // as the owner of an Inbox item about the object.
-    index("junior_conversation_annotations_subject_idx")
+    index("junior_thread_annotations_subject_idx")
       .on(table.subjectKind, table.subjectId, table.createdAt)
       .where(sql`${table.subjectKind} is not null`),
     // The owner lookup of the last release, which read `objectId` from the
     // JSON. Old workers use it while this release rolls out.
-    index("junior_conversation_annotations_object_id_idx")
+    index("junior_thread_annotations_object_id_idx")
       .on(
         table.plugin,
         sql`(${table.annotation} ->> 'objectId')`,
