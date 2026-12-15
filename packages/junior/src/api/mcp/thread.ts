@@ -387,7 +387,7 @@ export async function readMcpPendingWork(
   };
 }
 
-export async function readMcpPendingWorkAfterSend(
+async function readMcpPendingWorkAfterSend(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
   threadId: string,

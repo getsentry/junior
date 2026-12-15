@@ -281,6 +281,41 @@ describe("conversation messages API", () => {
     expect(state.status).toBe(200);
     expect(await state.json()).toMatchObject({ messages: [] });
   });
+
+  it("sends a REST message that waits for the running Turn and returns how to follow it", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "send-first", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { threadId: string };
+    const sent = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages`,
+      {
+        body: JSON.stringify({
+          delivery: "defer",
+          idempotencyKey: "send-rest",
+          message: "And this",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(sent.status).toBe(200);
+    const accepted = (await sent.json()) as { messageId: string };
+    expect(accepted).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: expect.arrayContaining([
+        expect.objectContaining({
+          delivery: "defer",
+          messageId: accepted.messageId,
+        }),
+      ]),
+    });
+  });
 });
 
 describe("conversation messages on the core Turn engine", () => {
