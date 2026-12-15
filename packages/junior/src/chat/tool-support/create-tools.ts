@@ -60,7 +60,7 @@ import {
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
-import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
+import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
@@ -755,32 +755,26 @@ const RUN_BUILT_TOOL_BUILDERS = {
   },
   addReaction: (run) => {
     const { conversationId, requesterMessageId } = run.context;
-    const post = run.slack?.post;
-    if (
-      post &&
-      !resolveChannelCapabilities(post.locationChannelId).canAddReactions
-    )
-      return undefined;
     const target = requesterMessageId
       ? { conversationId, messageId: requesterMessageId }
       : undefined;
-    if (post?.messageTs) {
-      return withDisabledReason(
-        createSlackMessageAddReactionTool(
-          run.context.app,
-          post,
-          run.state,
-          target,
-        ),
-        postsNothingReason(post),
-      );
-    }
+    const post = run.slack?.post;
+    const renderer =
+      post?.messageChannelId &&
+      post.messageTs &&
+      !post.answersInConversation &&
+      resolveChannelCapabilities(post.locationChannelId).canAddReactions
+        ? slackReactionRenderer(run.context.app, {
+            channelId: post.messageChannelId,
+            conversationId,
+            messageTs: post.messageTs,
+          })
+        : undefined;
     return withDisabledReason(
-      createAddReactionTool(run.context.app, run.state, target),
-      target
+      createAddReactionTool(run.context.app, run.state, target, renderer),
+      target || renderer
         ? undefined
-        : ((post && postsNothingReason(post)) ??
-            "It needs a person's message in this Turn to react to."),
+        : "It needs a person's message in this Turn to react to.",
     );
   },
 } satisfies Record<RunBuiltToolSlot, ToolBinder>;

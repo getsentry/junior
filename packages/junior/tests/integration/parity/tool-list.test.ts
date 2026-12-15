@@ -50,7 +50,7 @@ const CHILD_DEFERRED = {
   setConfiguration: "Only a person's request changes configuration.",
   updateThread: "Only a person's request changes a conversation.",
   slackCanvasCreate: POSTS_NOTHING,
-  addReaction: POSTS_NOTHING,
+  addReaction: "It needs a person's message in this Turn to react to.",
   searchInboxItems: NO_INBOX,
   updateInboxItem: NO_INBOX,
   memory_createMemory: MEMORY,

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
-import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
+import { slackReactionRenderer } from "@/chat/slack/reactions";
+import { createAddReactionTool } from "@/chat/tools/add-reaction";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import type {
   SlackPostTarget,
@@ -78,6 +80,19 @@ function requireSlackMessageTs(value: string) {
     throw new Error(`Invalid test Slack timestamp: ${value}`);
   }
   return timestamp;
+}
+
+function slackReactionTool() {
+  return createAddReactionTool(
+    testApp(),
+    createToolState(),
+    undefined,
+    slackReactionRenderer(testApp(), {
+      channelId: "C123",
+      conversationId: "slack:C123:1700000000.321",
+      messageTs: requireSlackMessageTs("1700000000.321"),
+    }),
+  );
 }
 
 function createContext(
@@ -505,11 +520,7 @@ describe("slack channel tools", () => {
     queueSlackApiResponse("reactions.add", {
       body: reactionsAddOk(),
     });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("yep"),
-      createToolState(),
-    );
+    const tool = slackReactionTool();
 
     const result = await executeTool(tool, {
       emoji: ":wave:",
@@ -529,11 +540,7 @@ describe("slack channel tools", () => {
     queueSlackApiError("reactions.add", {
       error: "already_reacted",
     });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("yep"),
-      createToolState(),
-    );
+    const tool = slackReactionTool();
 
     const result = await executeTool(tool, {
       emoji: ":wave:",
@@ -547,11 +554,7 @@ describe("slack channel tools", () => {
     queueSlackApiResponse("reactions.add", {
       body: reactionsAddOk(),
     });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("yep"),
-      createToolState(),
-    );
+    const tool = slackReactionTool();
 
     const result = await executeTool(tool, {
       emoji: ":thumbsup::skin-tone-6:",
@@ -567,15 +570,18 @@ describe("slack channel tools", () => {
     });
   });
 
+  it("rejects an emoji that is not an alias name", async () => {
+    await expect(
+      executeTool(slackReactionTool(), { emoji: "✅" }),
+    ).rejects.toThrow(ToolInputError);
+    expect(getCapturedSlackApiCalls("reactions.add")).toHaveLength(0);
+  });
+
   it("deduplicates repeated reactions to the same message in one turn", async () => {
     queueSlackApiResponse("reactions.add", {
       body: reactionsAddOk(),
     });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("ack"),
-      createToolState(),
-    );
+    const tool = slackReactionTool();
 
     const first = await executeTool(tool, {
       emoji: "thumbsup",
