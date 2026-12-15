@@ -197,9 +197,9 @@ describe("inbox item related links", () => {
       title: "Approve the payments-v42 rollout",
     });
     const added = { item: rolloutItem };
-    // Other work in the related Conversation, in the linked Conversation,
+    // Other work in the related Thread, in the linked Thread,
     // and a question that links the same release. Only the linked
-    // Conversation's work is related: a related link relates a question to
+    // Thread's work is related: a related link relates a question to
     // no other item.
     await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {
       askedBy: "ana@example.com",
@@ -224,7 +224,7 @@ describe("inbox item related links", () => {
     });
 
     // The page reads its items, then the related work of the whole page at
-    // once: the linked work and the access of the linked Conversations,
+    // once: the linked work and the access of the linked Threads,
     // then the headlines of the related items. More items do not add
     // statements.
     const list = await (
@@ -334,7 +334,7 @@ describe("inbox item related links", () => {
       title: "Fix the thing",
       updatedAt: new Date(now),
     });
-    // The opener's row names the Conversation that owns both items.
+    // The opener's row names the Thread that owns both items.
     await app.sql
       .db()
       .execute(
@@ -381,7 +381,7 @@ describe("inbox item related links", () => {
     }
     const ana = await user(testApp(), "ana@example.com");
     // The related question is older than every question in the busy
-    // Conversation.
+    // Thread.
     const rose = await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {
       askedBy: "ana@example.com",
     });
@@ -409,7 +409,7 @@ describe("inbox item related links", () => {
       thread_ids: [LATENCY_ID],
     });
 
-    // The busy Conversation keeps only its own newest candidates, so the
+    // The busy Thread keeps only its own newest candidates, so the
     // quiet one on the same page still finds its older related question.
     const list = await (
       await expectSqlBudget(

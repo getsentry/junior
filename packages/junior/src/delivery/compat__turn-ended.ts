@@ -192,10 +192,10 @@ export async function compat__writeOpenTurnReplies(
 
 /**
  * Compat: after the sender posted a reply that started a Slack thread, claims
- * the thread for the Conversation, so replies there reach it. As main, only
- * a thread at the Conversation's Destination: ingress refuses a reply in one
+ * the thread for the Thread, so replies there reach it. As main, only
+ * a thread at the Thread's Destination: ingress refuses a reply in one
  * elsewhere, such as an Automation creator's DM, so it starts its own
- * Conversation there.
+ * Thread there.
  */
 export async function compat__bindReplySlackThread(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
@@ -224,7 +224,7 @@ export async function compat__bindReplySlackThread(
     providerDestinationId: destination.channelId,
     providerConversationId: args.providerConversationId,
   };
-  // A reply into a thread that another Conversation started leaves it there.
+  // A reply into a thread that another Thread started leaves it there.
   if (await claimProviderThread(executor, binding)) {
     await startLocationSlackThread(executor, binding);
   }
@@ -404,7 +404,7 @@ export async function compat__writeTurnEnded(
       !threadDestinationSchema.safeParse(row.destination).success &&
       !watchDestinationSchema.safeParse(row.destination).success,
   );
-  // As main, a reply that a detached Conversation skipped stays in the
+  // As main, a reply that a detached Thread skipped stays in the
   // transcript, like a reply that has no Destination. An Automation run's
   // `reply` is one of them.
   const skipped = settled.flatMap((row) =>

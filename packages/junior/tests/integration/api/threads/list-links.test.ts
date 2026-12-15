@@ -93,7 +93,7 @@ describe("conversation list API links", () => {
       );
 
       // Newest message first, in text order within a message. Only a link
-      // to this Conversation on this dashboard drops out.
+      // to this Thread on this dashboard drops out.
       expect(threads.get(publicId)?.links).toEqual([
         "https://example.com/b",
         `https://other.example.com/conversations/${encodeURIComponent(publicId)}`,

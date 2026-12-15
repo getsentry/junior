@@ -32,7 +32,7 @@ const SpaceFormDialog = lazy(() =>
 /**
  * A member's Space actions: edit, archive or restore the Space, or leave
  * it. The pane renders `rows` in a Space's menu, and a Lead's
- * Conversation menu calls the actions. The caller renders `dialogs` once.
+ * Thread menu calls the actions. The caller renders `dialogs` once.
  * Without a Space, the actions say that it has not loaded.
  */
 export function useSpaceActions(space: SpaceReport | undefined) {
@@ -44,7 +44,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const queryClient = useQueryClient();
-  // Whether the open page shows the Space or a Conversation in it. Read it
+  // Whether the open page shows the Space or a Thread in it. Read it
   // before a leave, which drops the cached details of a private Space.
   const pageInSpace = (spaceId: string) => {
     if (pathname === spacePath(spaceId)) return true;
@@ -56,7 +56,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
     );
   };
   // A Lead's menu acts on its Space, which can still be loading or fail to
-  // load. Say so instead of acting on the Conversation.
+  // load. Say so instead of acting on the Thread.
   const notLoaded = () => {
     toast.add({
       priority: "high",
@@ -84,7 +84,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
         }),
     );
   };
-  // An archive or restore writes every Conversation in the Space, which can
+  // An archive or restore writes every Thread in the Space, which can
   // take a while, so a toast shows until it is done. The Space's pane row
   // unmounts when it archives, so this waits on the promise.
   const saveArchive = (target: SpaceReport, archived: boolean) => {
@@ -109,7 +109,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
         }),
     );
   };
-  // Archiving asks first, because it stops every Conversation in the Space.
+  // Archiving asks first, because it stops every Thread in the Space.
   const setArchived = (archived: boolean) => {
     if (!space) return notLoaded();
     if (archived) setConfirmArchive(true);

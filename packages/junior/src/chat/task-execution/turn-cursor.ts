@@ -84,7 +84,7 @@ async function withTurnCursorMutation<T>(
 }
 
 /**
- * Read this Turn's own totals. A newer Turn can own the latest Conversation
+ * Read this Turn's own totals. A newer Turn can own the latest Thread
  * metrics while this Turn is paused, so fall back to this Turn's metric rows.
  */
 async function executionMetricsForTurn(
@@ -438,8 +438,8 @@ async function recordThreadActivityMetadata(
   });
   const hasParent = Boolean(thread?.parentConversationId);
   // Destination and Actor stay off Redis cursor payloads. Source is stored on
-  // the Turn. Callers also pass it here for the SQL Conversation write.
-  // Conversations with a parent keep no Destination.
+  // the Turn. Callers also pass it here for the SQL Thread write.
+  // Threads with a parent keep no Destination.
   const destination = hasParent ? undefined : args.destination;
   // Root dual-write requires a destination on first create. Cursor-only writes
   // without destination stay Redis-only until a real root upsert lands.

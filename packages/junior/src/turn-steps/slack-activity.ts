@@ -1,8 +1,8 @@
-// Saves a Slack Turn's channel facts on its Conversation: the Location,
+// Saves a Slack Turn's channel facts on its Thread: the Location,
 // Destination and visibility that the prompt layout, the tools and the model
 // settings read, and its Slack Actor, which gives a new root its root Actor.
 // Main's Slack Turn saves them when it starts. Core intake takes no
-// Conversation lock, so the step saves them.
+// Thread lock, so the step saves them.
 import type { StateAdapter } from "chat";
 import { desc, eq } from "drizzle-orm";
 import { toStoredSlackActor } from "@/chat/actor";

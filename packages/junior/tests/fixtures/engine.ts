@@ -1,7 +1,7 @@
 import type { ArtifactComments } from "@/artifacts/comments";
 // One Junior app for one parity test, on the Turn engine that it names. The
 // test sends input only as signed Slack webhooks or dashboard API requests,
-// and reads only what people see: Slack posts and the Conversation's events.
+// and reads only what people see: Slack posts and the Thread's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
 import * as z from "zod";
@@ -92,7 +92,7 @@ export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
 
-/** One stored Conversation event, as the dashboard transcript reads it. */
+/** One stored Thread event, as the dashboard transcript reads it. */
 export interface ThreadEvent {
   type: string;
   payload: Record<string, unknown>;
@@ -418,7 +418,7 @@ export async function createEngineFixture({
         }
         continue;
       }
-      // A main wake only tells the worker to check its Conversation, so a
+      // A main wake only tells the worker to check its Thread, so a
       // wake that waits for its delay can come early, unless the worker asked
       // for more time.
       if (background.size === 0 && workQueue.startDelayedDelivery()) continue;
@@ -694,7 +694,7 @@ export async function createEngineFixture({
     /**
      * The web viewer sends a dashboard message. Each file is uploaded first,
      * as the dashboard does. Without `conversationId`, the message starts a
-     * Conversation. Returns the Conversation id.
+     * Thread. Returns the Thread id.
      */
     webMessage: async (args: {
       text: string;
@@ -761,7 +761,7 @@ export async function createEngineFixture({
       );
       return { spaceId: space.id, leadId: space.rootThreadId };
     },
-    /** The web viewer joins a public root Conversation, as Join does. */
+    /** The web viewer joins a public root Thread, as Join does. */
     webJoin: async (threadId: string, viewerEmail?: string) => {
       await webRequest(
         `/api/threads/${encodeURIComponent(threadId)}/participants/me`,
@@ -951,7 +951,7 @@ export async function createEngineFixture({
     slackTs,
     /** Give a label an exact Slack ts, such as one far from the clock. */
     pinSlackTs: slackTsLabels.pin,
-    /** The Conversation of a Slack thread in the fixture's channel or DM. */
+    /** The Thread of a Slack thread in the fixture's channel or DM. */
     conversationId: (
       threadTs: string,
       channel: "channel" | "dm" = "channel",

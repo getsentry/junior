@@ -1,5 +1,5 @@
 /**
- * Dashboard records for child agent work. The parent Conversation gets one
+ * Dashboard records for child agent work. The parent Thread gets one
  * `subagent_started` and one `subagent_ended` event for each parent message
  * to a child. These records are for the dashboard only: no runtime rule
  * reads them.
@@ -37,7 +37,7 @@ export type SubagentStart = {
 };
 
 /**
- * Record in the parent Conversation that a child agent got one task or
+ * Record in the parent Thread that a child agent got one task or
  * message. Write it before the input reaches the child's mailbox, so the
  * child cannot end first.
  */
@@ -70,7 +70,7 @@ export async function recordSubagentStartedMarker(
 export type SubagentOutcome = "aborted" | "blocked" | "error" | "success";
 
 /**
- * Record in the parent Conversation how the work of a child agent ended.
+ * Record in the parent Thread how the work of a child agent ended.
  * Each parent message has its own `subagent_started` marker, named by the
  * message id, and each one that the child already took ends with `outcome`.
  * A parent message that still waits in the child's mailbox stays open,
@@ -119,7 +119,7 @@ export async function recordChildAgentEnded(
 }
 
 /**
- * Record in the parent Conversation how one core Turn of a child agent
+ * Record in the parent Thread how one core Turn of a child agent
  * ended. The parent messages that the Turn read end with `outcome`. One that
  * waits for a later Turn is not an input of this Turn, so it stays open.
  */
@@ -140,7 +140,7 @@ export async function recordCoreChildAgentEnded(
 }
 
 /**
- * Record in the parent Conversation that a child agent stops: the parent
+ * Record in the parent Thread that a child agent stops: the parent
  * messages that it runs or that wait for it end as `aborted`. Call it before
  * the stop cancels them. It reads both engines' state of the child's work:
  * after a flip of the configured engine, either can hold it.

@@ -383,7 +383,7 @@ describe("Google link cards", () => {
       await resolveAs("alice@example.com", google, "document", DOC_URL);
       const reads = google.fetch.mock.calls.length;
       google.cache.expire();
-      // A reader who can read the Conversation sees the last good file. The
+      // A reader who can read the Thread sees the last good file. The
       // Doc summary is not cached, so it is left out.
       await expect(pageLoad("bob@example.com")).resolves.toMatchObject({
         facts: { summary: undefined },

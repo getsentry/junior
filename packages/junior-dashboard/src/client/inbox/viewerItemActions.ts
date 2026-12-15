@@ -108,7 +108,7 @@ function closedQuestion(
 }
 
 /**
- * Return a `select` for one Conversation's questions read that shows each
+ * Return a `select` for one Thread's questions read that shows each
  * question that a viewer's action closes as closed, until the read has it.
  */
 export function useClosingQuestions(threadId: string | undefined) {
@@ -157,7 +157,7 @@ export function useFailedInboxItemAction(id: string) {
 }
 
 /**
- * Whether an answer of the viewer starts a Turn in this Conversation that
+ * Whether an answer of the viewer starts a Turn in this Thread that
  * the snapshot does not show yet: the answer is in flight, the snapshot
  * started its mailbox read before the server answered, or the mailbox still
  * holds the answer. The server puts the answer in the mailbox before it

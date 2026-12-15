@@ -17,7 +17,7 @@ const HOVER_INTENT_MS = 150;
 const TOUCH_INTENT_MS = 50;
 
 /**
- * Fetch the detail as the open of the Conversation would: with the mailbox
+ * Fetch the detail as the open of the Thread would: with the mailbox
  * and the unread page, and with no cached copy to compare. The next visit
  * uses this fetch as its open fetch. A failed fetch resolves too: the open
  * then fetches again.
@@ -30,7 +30,7 @@ export async function prefetchThreadDetail(
     exact: true,
     queryKey: threadDetailQueryKey(threadId),
   });
-  // An open Conversation polls by itself. A row menu only reads the cache,
+  // An open Thread polls by itself. A row menu only reads the cache,
   // so its observer does not count.
   if (query?.isActive()) return;
   await client.prefetchQuery({
@@ -53,7 +53,7 @@ export async function prefetchThreadDetail(
 }
 
 /**
- * Prefetch a Conversation when the pointer rests on its list row, a finger
+ * Prefetch a Thread when the pointer rests on its list row, a finger
  * touches it, or the row gets focus, so the open can show it sooner.
  */
 export function usePrefetchThread(threadId: string) {

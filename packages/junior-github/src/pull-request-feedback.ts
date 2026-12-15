@@ -43,7 +43,7 @@ export interface PullRequestCommentRef {
 
 /** Build the GitHub API path for one pull request comment. */
 export function pullRequestCommentPath(input: PullRequestCommentRef): string {
-  // Conversation comments live under the issues endpoint; inline review
+  // Thread comments live under the issues endpoint; inline review
   // comments live under the pulls endpoint. GitHub has no shared path.
   const segment = input.commentKind === "conversation" ? "issues" : "pulls";
   return `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.name)}/${segment}/comments/${input.commentId}`;

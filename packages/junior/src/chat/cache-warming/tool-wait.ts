@@ -276,7 +276,7 @@ export function createToolWaitWarmer(
     });
   };
 
-  // Take the wait that the last run of the Conversation ended in.
+  // Take the wait that the last run of the Thread ended in.
   const takeStoredWait = async (): Promise<StoredWait | undefined> => {
     const state = await connectedState(app);
     const key = storedWaitKey(threadId);

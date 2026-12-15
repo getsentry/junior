@@ -260,7 +260,7 @@ describe("durable queue contract", () => {
     });
 
     it("publishes a resource wake from a channel-level Slack Location", async () => {
-      // Watch Conversations have their own id, not a Slack thread id.
+      // Watch Threads have their own id, not a Slack thread id.
       const watchThreadId = "agent-dispatch:watch-1";
       const q = await slack({
         modelStream: createModelStream([
@@ -390,7 +390,7 @@ describe("durable queue contract", () => {
         thread_ts: "1712345.0042",
       });
 
-      // JUNIOR-9D: a human reply in that thread runs in the Watch Conversation.
+      // JUNIOR-9D: a human reply in that thread runs in the Watch Thread.
       // Its resume must find the reply and answer in the same thread.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0050" });
       await expect(

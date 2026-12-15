@@ -53,7 +53,7 @@ function context(): ToolRuntimeContext {
   };
 }
 
-/** Tool context of a Turn in a web Conversation. */
+/** Tool context of a Turn in a web Thread. */
 function webContext(threadId: string): ToolRuntimeContext {
   return {
     app: testApp(),
@@ -764,8 +764,8 @@ describe("searchThreadEvents", () => {
       await testApp().stores.events.append(threadId, turnStarted);
     }
 
-    // Public is public: a Slack requester reads public Slack Conversations
-    // of any workspace and public web Conversations.
+    // Public is public: a Slack requester reads public Slack Threads
+    // of any workspace and public web Threads.
     for (const threadId of [
       publicThreadId,
       otherWorkspaceThreadId,
@@ -780,7 +780,7 @@ describe("searchThreadEvents", () => {
         events: [{ type: "turn_started" }],
       });
     }
-    // The read-back call of another Conversation's event names it.
+    // The read-back call of another Thread's event names it.
     await testApp().stores.events.append(publicThreadId, [
       {
         createdAtMs: 2,
@@ -804,7 +804,7 @@ describe("searchThreadEvents", () => {
         },
       ],
     });
-    // A web requester reads public Slack Conversations.
+    // A web requester reads public Slack Threads.
     await expect(
       executeTool(
         { thread_id: CURRENT_THREAD_ID, types: ["turn_started"] },
@@ -820,7 +820,7 @@ describe("searchThreadEvents", () => {
       conversationId: privateThreadId,
       visibility: "private",
     });
-    // A private Conversation stays isolated from every other surface.
+    // A private Thread stays isolated from every other surface.
     await expect(executeTool({ thread_id: privateThreadId })).rejects.toThrow(
       `Thread events are not accessible: ${privateThreadId}`,
     );
@@ -835,8 +835,8 @@ describe("searchThreadEvents", () => {
         webContext(publicWebThreadId),
       ),
     ).rejects.toThrow(`Thread events are not accessible: ${privateThreadId}`);
-    // Another Conversation in the same private channel or DM has the same
-    // audience, so it reads the private Conversation.
+    // Another Thread in the same private channel or DM has the same
+    // audience, so it reads the private Thread.
     const privateNeighborId = "slack:D999:1700000000.350000";
     await recordSlackThread({
       channelId: "D999",
@@ -852,7 +852,7 @@ describe("searchThreadEvents", () => {
     ).resolves.toMatchObject({
       events: [{ type: "turn_started" }],
     });
-    // A missing Conversation gets the same error as a private one.
+    // A missing Thread gets the same error as a private one.
     const missingThreadId = "slack:C404:1700000000.400000";
     await expect(executeTool({ thread_id: missingThreadId })).rejects.toThrow(
       `Thread events are not accessible: ${missingThreadId}`,

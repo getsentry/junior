@@ -159,7 +159,7 @@ test.describe("new UI", () => {
     await expect(retry).toHaveCount(0);
   });
 
-  /** 30 old notices, each in its own Conversation, and one new ask. */
+  /** 30 old notices, each in its own Thread, and one new ask. */
   function askBehindNotices() {
     const notices = Array.from({ length: 30 }, (_, index) => ({
       ...prReady,
@@ -289,7 +289,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Each ask is in its own Conversation, and only the first page loads.
+    // Each ask is in its own Thread, and only the first page loads.
     const decisions = Array.from({ length: 12 }, (_, index) => ({
       ...license,
       owner: {
@@ -410,7 +410,7 @@ test.describe("new UI", () => {
     await expect(page.getByRole("list", { name: "In flight" })).toHaveCount(0);
     expect(olderReads).toBe(0);
 
-    // Conversations still lists them. Their summaries read the cards of
+    // Threads still lists them. Their summaries read the cards of
     // their links.
     const cardsRead = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/objects",
@@ -429,7 +429,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The first page holds no running Conversation; the next page does.
+    // The first page holds no running Thread; the next page does.
     let releaseOlder = () => {};
     const olderHeld = new Promise<void>((resolve) => {
       releaseOlder = resolve;
@@ -475,7 +475,7 @@ test.describe("new UI", () => {
     await expect(list.getByText("No threads match")).toHaveCount(0);
   });
 
-  /** Twelve questions, each in its own Conversation, two to a page. */
+  /** Twelve questions, each in its own Thread, two to a page. */
   function questionsByPage() {
     return Array.from({ length: 12 }, (_, index) => ({
       ...license,

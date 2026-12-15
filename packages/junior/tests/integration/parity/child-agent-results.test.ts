@@ -1,6 +1,6 @@
 // What a child agent's Turns send to its parent: blocked and failed results,
 // results from nested and parallel children, the Actor of the parent's Turn,
-// and what stays in the child's own Conversation, on each engine.
+// and what stays in the child's own Thread, on each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -397,7 +397,7 @@ describe.each(ENGINES)(
         const childEvents = await fixture.events(childId);
         expect(JSON.stringify(childEvents)).toContain("CHILD-FINAL-TEXT");
         // The child keeps its root's Slack Location for the read tools. Its
-        // files stay in its own Conversation, and its parent decides whether
+        // files stay in its own Thread, and its parent decides whether
         // to post them.
         expect(
           promptWith(prompts, "TASK-QUIET")!.tools.map(({ name }) => name),

@@ -146,8 +146,8 @@ function searchMockPeople(query: string): PeopleSearchReport {
 }
 
 /**
- * Invite a mock person to a public mock Conversation. Like the API, a
- * private Conversation looks missing.
+ * Invite a mock person to a public mock Thread. Like the API, a
+ * private Thread looks missing.
  */
 function inviteMockPerson(
   threadId: string,
@@ -180,7 +180,7 @@ function readMockDetail(threadId: string) {
 }
 
 /**
- * The emails of the people who already belong to the searched Conversation,
+ * The emails of the people who already belong to the searched Thread,
  * or nothing when the viewer cannot read it.
  */
 function readMockMemberEmails(query: UserSearchQuery): Set<string> | undefined {

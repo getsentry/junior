@@ -43,7 +43,7 @@ export async function recordTurnMetrics(
       ? addAgentTurnUsage(FAILED_REQUEST_USAGE, spent)
       : spent;
   const { startedAt, endedAt } = turn;
-  // Each write sums every Run of the Conversation into its totals, so Turns
+  // Each write sums every Run of the Thread into its totals, so Turns
   // that end at once take turns, as main's Run writes do.
   await withThreadMutationLock(ctx.executor, message.conversationId, () =>
     replaceThreadMetrics(ctx.executor, {

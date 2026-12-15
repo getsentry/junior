@@ -38,7 +38,7 @@ const checksFailedSource = createEventSource({
   namespace: "github",
 });
 
-/** A Turn that a system Actor runs on one Conversation, such as a Watch Event. */
+/** A Turn that a system Actor runs on one Thread, such as a Watch Event. */
 function systemRun(threadId: string, turnId: string): AgentRun {
   return {
     actor: EVENT_SYSTEM_ACTOR,
@@ -165,7 +165,7 @@ async function prepare() {
 
 describe("pull request attribution", () => {
   // Credentials stay with the Turn Actor. A pull request from a system Turn
-  // names the person who started the root Conversation.
+  // names the person who started the root Thread.
   it("names the root Actor when a system Turn gives a child agent work", async () => {
     const { createPullRequest, fixture, message, opened, spawn } =
       await prepare();
@@ -246,7 +246,7 @@ describe("pull request attribution", () => {
         nowMs: 1_000,
         source: "scheduler",
       });
-      // The run writer links the run to its Conversation before the run's
+      // The run writer links the run to its Thread before the run's
       // agent acts.
       const creator = await upsertIdentity(appContext, appContext.sql, {
         kind: "user",

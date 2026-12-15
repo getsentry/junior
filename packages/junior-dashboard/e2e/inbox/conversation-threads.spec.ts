@@ -12,12 +12,12 @@ test.describe("new UI", () => {
   const TASK_ID = "junior:internal:dashboard-qa:advisor-plan";
   const ARCHIVED_THREAD_ID = "junior:internal:dashboard-qa:archived-thread";
 
-  /** The Conversations bundle, which nests each Thread under its parent. */
+  /** The Threads bundle, which nests each child Thread under its parent. */
   function conversationsList(page: Page) {
     return page.getByRole("region", { exact: true, name: "Threads" });
   }
 
-  /** Open the Conversations bundle from the Inbox entries, in the app. */
+  /** Open the Threads bundle from the Inbox entries, in the app. */
   async function openConversations(page: Page) {
     await page
       .getByRole("navigation", { name: "Primary" })
@@ -243,7 +243,7 @@ test.describe("new UI", () => {
     await openMenu.click();
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(openMenus).toHaveCount(0);
-    // The direct link has no origin, so Back goes to Conversations.
+    // The direct link has no origin, so Back goes to Threads.
     await page.getByRole("link", { name: "Back to Threads" }).click();
     await openConversations(page);
     await expect(threadRow).toBeVisible();
@@ -458,7 +458,7 @@ test.describe("new UI", () => {
         .getByRole("group", { name: `Message to ${peerTitle}` })
         .getByRole("img", { name: "Queued" }),
     ).toBeVisible();
-    // The viewer started this private Conversation and is no longer a
+    // The viewer started this private Thread and is no longer a
     // Participant, so the dock says how to get back in.
     await expect(
       page.getByText("You left. A participant can invite you back."),
@@ -474,7 +474,7 @@ test.describe("new UI", () => {
     await archivedCard.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-thread-cards", { view: "mobile" });
     await page.setViewportSize({ height: 900, width: 1440 });
-    // Each visit reads the outline of its Conversation.
+    // Each visit reads the outline of its Thread.
     const outlineRead = waitForOutlineRead(page, THREAD_ID);
     await threadCard.click();
     await expect(page).toHaveURL(

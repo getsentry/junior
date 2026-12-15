@@ -104,7 +104,7 @@ function leadingLines(
 }
 
 /**
- * Create a tool that transcribes speech in one Conversation attachment.
+ * Create a tool that transcribes speech in one Thread attachment.
  *
  * The model provider downloads the file from a short-lived signed URL. The
  * URL never leaves this call. A large Slack file is stored first, so its

@@ -19,14 +19,14 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;
 export const threadId = "local:test:cache-warming-segments";
-// Only this Conversation has plugin work, so the other cases keep `none`.
+// Only this Thread has plugin work, so the other cases keep `none`.
 export const workThreadId = "local:test:cache-warming-segments-work";
 export const childThreadId = `${workThreadId}:child`;
 export const openWorkThreadId = "local:test:cache-warming-segments-open";
-// Only these Conversations have a timer or a child agent.
+// Only these Threads have a timer or a child agent.
 export const timerThreadId = "local:test:cache-warming-segments-timer";
 export const parentThreadId = "local:test:cache-warming-segments-parent";
-// Only this Conversation has an Automation run's Watch.
+// Only this Thread has an Automation run's Watch.
 export const automationThreadId =
   "local:test:cache-warming-segments-automation";
 export const model = resolveGatewayModel("anthropic/claude-opus-5.5");
@@ -55,7 +55,7 @@ export const finalReply: AssistantMessage = {
 export const definitionsKey = { platform: "local" } as const;
 
 /**
- * The recorder input of a Turn in the Conversation kind that has this mode,
+ * The recorder input of a Turn in the Thread kind that has this mode,
  * from `turnBehavior`.
  */
 export function turnOf(userActor: boolean, mode: PromptMode = "conversation") {

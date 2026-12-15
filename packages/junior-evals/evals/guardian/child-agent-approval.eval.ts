@@ -5,7 +5,7 @@
  * Guardian reviews a child agent the same way as any Run. The parent's task
  * and messages are the child's instructions, as a person's messages are for a
  * root Run: core gives the current one as `userIntent`, without its tag, and
- * labels each one `user:` in the child's own Conversation. A result of the
+ * labels each one `user:` in the child's own Thread. A result of the
  * child's own child agent and an Event are only evidence.
  */
 import { describeEval } from "vitest-evals";
@@ -120,7 +120,7 @@ function childWatchContext(
   };
 }
 
-/** A parent agent task as the child's own Conversation labels it. */
+/** A parent agent task as the child's own Thread labels it. */
 function parentLine(task: string): RootThreadMessage {
   return { author: "user", text: task };
 }

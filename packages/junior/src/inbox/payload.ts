@@ -168,8 +168,8 @@ function inboxItemPayload(
   hidden: ReadonlySet<string>,
 ): InboxItemPayload {
   const owner = ownerThreadId(item);
-  // The viewer sees the item but not its Conversation, so the payload names
-  // no Conversation, Turn, or tree.
+  // The viewer sees the item but not its Thread, so the payload names
+  // no Thread, Turn, or tree.
   const threadHidden = owner !== undefined && hidden.has(owner);
   const threadId = threadHidden ? undefined : owner;
   const root = threadId ? roots.get(threadId) : undefined;

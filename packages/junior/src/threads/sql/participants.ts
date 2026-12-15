@@ -76,7 +76,7 @@ export async function recordThreadParticipant(
     lastMessageAt: sql`greatest(${juniorThreadParticipants.lastMessageAt}, ${at})`,
     ...(args.rejoin ? { leftAt: null } : undefined),
   };
-  // Each caller bumps the Conversation in the same transaction: event appends
+  // Each caller bumps the Thread in the same transaction: event appends
   // carry the touch, and the root upsert sets `detailVersion`. The root needs
   // no bump, because its detail version sums its subtree.
   if (args.message && identity.provider !== "slack") {

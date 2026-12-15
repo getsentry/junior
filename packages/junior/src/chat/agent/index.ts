@@ -486,7 +486,7 @@ async function executeAgentRunInPrivacyContext(
     connectedMcpProviders.add(provider);
   };
   // A worker can stall past its Lease and come back after another worker
-  // took the Conversation. Check the Lease right before each side effect.
+  // took the Thread. Check the Lease right before each side effect.
   const requireThreadLease = async (
     action: "reply" | "save",
   ): Promise<void> => {
@@ -664,7 +664,7 @@ async function executeAgentRunInPrivacyContext(
     );
 
     // A manual-only skill that `loadSkill` loaded earlier in this
-    // Conversation stays loadable, and so do the skills that it references.
+    // Thread stays loadable, and so do the skills that it references.
     const threadSkillNames = await loadThreadSkillNames(app, threadId);
 
     // A new turn starts with its invoked skills loaded, and the last one
@@ -1162,7 +1162,7 @@ async function executeAgentRunInPrivacyContext(
       ) {
         return;
       }
-      // A stop of this Conversation ends the Turn at the next step, also
+      // A stop of this Thread ends the Turn at the next step, also
       // when no stop request reached this worker.
       await durability.checkStop?.();
       signal?.throwIfAborted();
@@ -1232,7 +1232,7 @@ async function executeAgentRunInPrivacyContext(
     agent = new Agent({
       // Resolve on every provider call so runtime OIDC tokens stay fresh.
       getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
-      // One AI Gateway session per Conversation, not a prompt fingerprint.
+      // One AI Gateway session per Thread, not a prompt fingerprint.
       // A fork continues its source's session.
       sessionId: await loadModelSession(app.sql, threadId),
       transformContext: createContextImageFitter(),

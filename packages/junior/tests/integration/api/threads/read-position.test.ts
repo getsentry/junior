@@ -32,7 +32,7 @@ async function authenticatedApi(email: string) {
   return { app, viewer };
 }
 
-// Readers in these tests are not participants, so the Conversation is public.
+// Readers in these tests are not participants, so the Thread is public.
 async function recordThread(
   threadId: string,
   visibility: "private" | "public" = "public",
@@ -291,7 +291,7 @@ describe("conversation read position API", () => {
         }),
       ).readPosition,
     ).toEqual({ lastReadSeq: 3 });
-    // A reader who has not opened the Conversation keeps no position.
+    // A reader who has not opened the Thread keeps no position.
     expect(
       threadDetailReportSchema.parse(
         await readThreadDetail(testApp(), threadId, {
@@ -321,7 +321,7 @@ describe("conversation read position API", () => {
     const missing = await putReadPosition(app, "local:test:no-such", 0);
     expect(missing.status).toBe(404);
 
-    // A private Conversation that the reader is not in answers like a
+    // A private Thread that the reader is not in answers like a
     // missing one, and stores nothing.
     const privateThreadId = "local:test:read-position-private";
     await seedThread(privateThreadId, 1, "private");

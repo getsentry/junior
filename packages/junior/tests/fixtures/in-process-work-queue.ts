@@ -9,7 +9,7 @@
  * stopped at its deadline. The queue knows such a message because the worker
  * sends it during a delivery.
  *
- * A delivery only tells the worker to check a Conversation. So the fixture
+ * A delivery only tells the worker to check a Thread. So the fixture
  * starts a delayed delivery early when nothing else runs, unless the product
  * asked for more time: that one waits for `startDueDeliveries`.
  */
@@ -66,7 +66,7 @@ export interface InProcessWorkQueue extends ThreadWorkQueue {
   setRequeueHook(hook: ((threadId: string) => Promise<void>) | undefined): void;
   /** Make the next send fail, as a queue that refuses a message. */
   rejectNextSend(): void;
-  /** The Conversation of each sent message, in send order. */
+  /** The Thread of each sent message, in send order. */
   sentConversationIds(): string[];
   /** Failures from deliveries since the last call. */
   takeErrors(): unknown[];

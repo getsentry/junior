@@ -197,7 +197,7 @@ export function createPluginHarness(
   };
   /**
    * Whether any Watch gets comments, conflicts, and conflict fixes on the
-   * watched pull requests, and whether the Conversation that asked for 946
+   * watched pull requests, and whether the Thread that asked for 946
    * has its own conflict Watch.
    */
   const watches = {
@@ -487,7 +487,7 @@ export function createPluginHarness(
       state,
       watches: {
         canSubscribe: true,
-        // Only the Conversation's own Watch counts, not `hasMatch`.
+        // Only the Thread's own Watch counts, not `hasMatch`.
         async watching({ eventType, identifier }) {
           return (
             input.threadId === "slack:C1:1.0" &&

@@ -76,7 +76,7 @@ describe("Redis lock contention", () => {
       `lock-contention-${randomUUID()}`,
     );
 
-    // Duplicate Conversation work deliveries mark the same dispatch running.
+    // Duplicate Thread work deliveries mark the same dispatch running.
     await Promise.all(
       Array.from({ length: 6 }, () =>
         markDispatchRunning(testApp(), dispatch.id),

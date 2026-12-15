@@ -10,7 +10,7 @@ import { buildInboxItemHeads } from "@/inbox/subject-heads";
 
 /**
  * The owner table of test plugins' items. A real plugin maps a subject id
- * to its Conversation in its own table, such as GitHub's opener rows.
+ * to its Thread in its own table, such as GitHub's opener rows.
  */
 export const TEST_PLUGIN_INBOX_OWNER: PluginInboxSubjectOwner = {
   threadId: "conversation_id",
@@ -18,7 +18,7 @@ export const TEST_PLUGIN_INBOX_OWNER: PluginInboxSubjectOwner = {
   table: "test_plugin_inbox_owners",
 };
 
-/** Map one test plugin subject id to the Conversation that owns its item. */
+/** Map one test plugin subject id to the Thread that owns its item. */
 export async function ownTestPluginSubject(
   app: AppContext,
   subjectId: string,
@@ -59,7 +59,7 @@ async function buildTestInboxItemHeads(app: AppContext): Promise<void> {
 
 /**
  * Plugin Inbox items of a test plugin, as `createPluginInboxItems` makes
- * them. Each upsert first maps its subject to the Conversation, as a
+ * them. Each upsert first maps its subject to the Thread, as a
  * plugin records the owner before it adds the item.
  */
 export function ownedPluginInboxItems(

@@ -4,7 +4,7 @@ import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
 
-/** Pending web authorization saved for one Actor and Conversation. */
+/** Pending web authorization saved for one Actor and Thread. */
 export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   actorId: string;
   conversationId: string;

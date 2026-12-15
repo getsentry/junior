@@ -272,7 +272,7 @@ describe("people list API", () => {
         teamId: "T1",
       } as const;
       const threadId = "slack:C1:shared";
-      // Ana starts the Conversation. Ben runs a later Turn in it.
+      // Ana starts the Thread. Ben runs a later Turn in it.
       await store.recordActivity({
         actor: ana,
         conversationId: threadId,
@@ -301,13 +301,13 @@ describe("people list API", () => {
       expect(person("ana@example.com")).toMatchObject({
         windows: { 7: { threads: 1, costUsd: 0.1, durationMs: 1_000 } },
       });
-      // Ben did not start the Conversation, but his Turn counts it for him.
+      // Ben did not start the Thread, but his Turn counts it for him.
       expect(person("ben@example.com")).toMatchObject({
         actor: { fullName: "Ben Example" },
         lastSeenAt: "2026-06-14T11:00:00.000Z",
         windows: { 7: { threads: 1, costUsd: 0.3, durationMs: 1_000 } },
       });
-      // Ana ran two Turns on two days in her own Conversation. It failed.
+      // Ana ran two Turns on two days in her own Thread. It failed.
       for (const [turnId, at, status] of [
         ["ana-own-1", "2026-06-13T10:00:00.000Z", "idle"],
         ["ana-own-2", "2026-06-14T10:30:00.000Z", "failed"],

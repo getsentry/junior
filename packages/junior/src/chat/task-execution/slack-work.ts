@@ -536,7 +536,7 @@ export function createSlackThreadWorker(
   };
 }
 
-/** Return the mailbox id of one Slack message or event in a Conversation. */
+/** Return the mailbox id of one Slack message or event in a Thread. */
 export function slackInboundMessageId(args: {
   conversationId: string;
   installation?: SlackInstallationContext | undefined;

@@ -78,7 +78,7 @@ export const setConfigurationToolDefinition = zodToolDefinition({
 
 /**
  * Build the tool that changes the configuration of the current
- * Conversation: its Slack channel's, read from the Run, and its Space's,
+ * Thread: its Slack channel's, read from the Run, and its Space's,
  * read when the tool runs. It changes every one that applies, and checks
  * them all before it writes any. The actor comes from the runtime, and only
  * a member of the Space changes the Space. Contracts:

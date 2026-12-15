@@ -14,7 +14,7 @@ import { rootSpaceIdSql } from "@/spaces/tree-space";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 import { threadExecutionStatusSql } from "@/threads/sql/status";
 
-/** The columns of one Conversation record, for `selectThreadRecords`. */
+/** The columns of one Thread record, for `selectThreadRecords`. */
 export const threadRecordColumns = () => ({
   conversation: juniorThreads,
   executionStatus: threadExecutionStatusSql(juniorThreads),
@@ -30,7 +30,7 @@ export const threadRecordColumns = () => ({
   spaceId: rootSpaceIdSql(juniorThreads),
 });
 
-/** Left-join conditions from a Conversation to its record tables. */
+/** Left-join conditions from a Thread to its record tables. */
 export const threadRecordJoins = {
   location: eq(juniorDestinations.id, juniorThreads.destinationId),
   identity: eq(juniorIdentities.id, juniorThreads.actorIdentityId),
@@ -38,7 +38,7 @@ export const threadRecordJoins = {
 };
 
 /**
- * Select Conversation rows with their Location and Actor names. Callers add
+ * Select Thread rows with their Location and Actor names. Callers add
  * the filter, order, and limit.
  */
 export function selectThreadRecords(db: JuniorDatabase) {
@@ -131,7 +131,7 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   };
 }
 
-/** One Conversation with the stored totals that its detail shows. */
+/** One Thread with the stored totals that its detail shows. */
 export type ThreadRecord = {
   conversation: Thread;
   durationMs: number;
@@ -141,7 +141,7 @@ export type ThreadRecord = {
   rootConversationId: string | null;
 };
 
-/** Decode one `selectThreadRecords` row into a Conversation record. */
+/** Decode one `selectThreadRecords` row into a Thread record. */
 export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
   return {
     conversation: threadFromRecordRow(row),
@@ -163,7 +163,7 @@ export async function readThreadRecordFromSql(
   return (await readThreadRecordsFromSql(db, [threadId])).get(threadId);
 }
 
-/** Read the records of many Conversations in one statement, by id. */
+/** Read the records of many Threads in one statement, by id. */
 export async function readThreadRecordsFromSql(
   db: JuniorDatabase,
   threadIds: readonly string[],

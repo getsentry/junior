@@ -211,7 +211,7 @@ function threadWorkCallback(
   options: VercelThreadWorkCallbackOptions,
 ) {
   return queueCallback<ThreadQueueMessage>(app, {
-    // Conversation work stores and limits failed attempts in durable state.
+    // Thread work stores and limits failed attempts in durable state.
     maxDeliveries: null,
     onRejected: logThreadQueueMessageRejected,
     permanentError: (error) =>

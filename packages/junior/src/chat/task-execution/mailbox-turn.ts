@@ -84,7 +84,7 @@ export function turnInputFactsFromThreadMessage(
       actor: args.savedActor ?? EVENT_SYSTEM_ACTOR,
       author: message.author ?? EVENT_MESSAGE_AUTHOR,
       // Stored Turns written before Source was saved can only restore the old
-      // provider stand-in from the Conversation.
+      // provider stand-in from the Thread.
       source:
         args.savedSource ??
         (args.location
@@ -117,7 +117,7 @@ export function turnInputFactsFromThreadMessage(
   };
 }
 
-/** Normalize the selected mailbox Source with current Conversation visibility. */
+/** Normalize the selected mailbox Source with current Thread visibility. */
 export function sourceFromTurnInput(args: {
   conversationId: string;
   source: Source;
@@ -141,7 +141,7 @@ function hasEventActor(actors: readonly Actor[] | undefined): boolean {
   );
 }
 
-/** Return the active web Turn for one Conversation, if it has one. */
+/** Return the active web Turn for one Thread, if it has one. */
 async function getActiveThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   threadId: string,
@@ -202,7 +202,7 @@ export async function listActiveMailboxTurns(
 }
 
 /**
- * List the ids of the active mailbox Turns of several Conversations. It
+ * List the ids of the active mailbox Turns of several Threads. It
  * reads the stored Turn cursors and not their Turn history, so unlike
  * `listActiveMailboxTurns` it keeps a Turn whose history was deleted.
  */
@@ -276,7 +276,7 @@ async function getActiveMailboxTurnId(
   return active[0]?.turnId;
 }
 
-/** Return the idle auth-paused web Turn for one Conversation. */
+/** Return the idle auth-paused web Turn for one Thread. */
 export async function getAuthPausedThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   threadId: string,

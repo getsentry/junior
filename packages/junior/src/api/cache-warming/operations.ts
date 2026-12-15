@@ -112,7 +112,7 @@ export const listCacheWarmingBreakersOperation = defineOperation({
 
 /**
  * Close a cache warming breaker before it closes by itself. A breaker stops
- * warming for every Conversation, so only a Junior admin can close one.
+ * warming for every Thread, so only a Junior admin can close one.
  */
 export const closeCacheWarmingBreakerOperation = defineOperation({
   name: "closeCacheWarmingBreaker",

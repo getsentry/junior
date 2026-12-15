@@ -24,7 +24,7 @@ import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
-/** Read the Conversation and the first Message that an Identity dispatch made. */
+/** Read the Thread and the first Message that an Identity dispatch made. */
 async function readStartedThread(app: AppContext, threadId: string) {
   const thread = await app.stores.conversations.get({
     conversationId: threadId,

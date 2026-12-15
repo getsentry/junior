@@ -302,7 +302,7 @@ export async function agentActionFacts(
       input,
       {
         app,
-        // The evals have no database, so no Conversation tree.
+        // The evals have no database, so no Thread tree.
         conversationIds: async () => [],
         plugins: {
           registrations: app.plugins,

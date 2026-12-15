@@ -109,8 +109,8 @@ function bucketActivity(
 
 /**
  * Read conversation-tree costs for the given linked conversation ids. The
- * returned function sums each tree once, child Conversations included, so a
- * change linked to two Conversations of one tree pays for that tree once.
+ * returned function sums each tree once, child Threads included, so a
+ * change linked to two Threads of one tree pays for that tree once.
  */
 async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
   const threads = juniorThreads;
@@ -155,7 +155,7 @@ async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
  * the code change credits one of the user's Identities as requester. A
  * Thread or an Automation run that someone else started can open a change
  * for the user, so the requester half finds the changes the actor half
- * misses. The first subquery starts from the user's Conversations, so
+ * misses. The first subquery starts from the user's Threads, so
  * Postgres hash-joins them with the linked ids instead of one lookup per
  * code change. The second uses the requester GIN index.
  */
@@ -480,7 +480,7 @@ function afterPersonCodeCursor(
 
 /**
  * Read person-scoped code activity and recent code changes: the ones linked
- * to the person's Conversations, and the ones that credit them as requester.
+ * to the person's Threads, and the ones that credit them as requester.
  */
 export async function readPersonCodeOverview(
   app: Pick<AppContext, "plugins">,

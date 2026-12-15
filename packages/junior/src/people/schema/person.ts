@@ -14,7 +14,7 @@ export const personParamsSchema = z.object(personEmailFields).strict();
 
 /**
  * A people search. With `conversationId`, it finds only people in the Slack
- * workspace of that Conversation, so a mention reaches them there.
+ * workspace of that Thread, so a mention reaches them there.
  */
 export const peopleSearchQuerySchema = z
   .object({
@@ -181,7 +181,7 @@ export type PersonParams = z.infer<typeof personParamsSchema>;
 export type MentionablePerson = z.infer<typeof mentionablePersonSchema>;
 export type PeopleSearchReport = z.infer<typeof peopleSearchReportSchema>;
 
-/** The most recent merged code changes and Conversations a person card lists. */
+/** The most recent merged code changes and Threads a person card lists. */
 export const PERSON_CARD_RECENT_LIMIT = 3;
 
 const personCardRecentThreadSchema = z
@@ -195,7 +195,7 @@ const personCardRecentThreadSchema = z
 /**
  * The person card that opens on a reference to a person: their object card,
  * when Junior knows them, the code changes they merged most recently, and
- * their recent Junior activity. The activity names only Conversations that
+ * their recent Junior activity. The activity names only Threads that
  * the viewer may read.
  */
 export const personCardReportSchema = z

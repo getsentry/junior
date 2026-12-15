@@ -17,7 +17,7 @@ import {
 
 /**
  * The Inbox entries in the pane, as in Google Inbox. Each one names a list
- * in the main area: the Inbox, Snoozed, Done, Conversations, then the asks
+ * in the main area: the Inbox, Snoozed, Done, Threads, then the asks
  * by type. The viewer's pull requests are in Code.
  */
 export type InboxView =
@@ -170,7 +170,7 @@ export function foldNotices(items: readonly InboxItemPayload[]): {
 }
 
 /**
- * The FYI list: the open notices, stacked by root Conversation, and the
+ * The FYI list: the open notices, stacked by root Thread, and the
  * stack with the newest notice first. Notices wait on no one, so they are
  * not in To do.
  */
@@ -298,7 +298,7 @@ export function inboxItemKind(item: InboxItemPayload): string {
 }
 
 /**
- * Group rows by Conversation, or by another owner's stack. The group that
+ * Group rows by Thread, or by another owner's stack. The group that
  * waited longest comes first, so groups do not move while the reader works.
  */
 function byThread(
@@ -329,7 +329,7 @@ function byThread(
 }
 
 /**
- * Group the rows of the Decisions bundle by Conversation. Empty groups drop
+ * Group the rows of the Decisions bundle by Thread. Empty groups drop
  * out. Pull requests group by code change instead (`pullRequestSections`).
  */
 export function viewSections(
@@ -363,7 +363,7 @@ export function automationAttentionGroup(
  * What a sweep would dismiss in some rows: the notices (FYI) that the
  * viewer can dismiss. Every action item stays, including one assigned to
  * Everyone. An Automation alert is an action item, so it stays too. A pin
- * keeps its Conversation, not its notices.
+ * keeps its Thread, not its notices.
  */
 export function sweepOf(rows: readonly InboxBundle[]): InboxItemPayload[] {
   return rows
@@ -380,7 +380,7 @@ export function fyiCount(count: number): string {
 
 /**
  * The second line of a row for one item: what it is about, then its
- * Conversation. A part that repeats the item title drops out, and with no
+ * Thread. A part that repeats the item title drops out, and with no
  * part left the row has no second line. A subject that ends with what the
  * title says, as "Fix it (#12)" under "Review requested · #12", drops that
  * end.
@@ -417,7 +417,7 @@ export function childOf(
 
 /**
  * The key of the Inbox row that shows a linked open item: its own row, in
- * Up for grabs or To do. The Inbox lists no Conversations, so an item in
+ * Up for grabs or To do. The Inbox lists no Threads, so an item in
  * neither has no row here.
  */
 function linkedInboxRowKey(

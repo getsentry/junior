@@ -15,7 +15,7 @@ import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 export type AgentTools = "children" | "children_and_parent";
 
 /**
- * What one Turn does that depends on the Conversation kind and on who opened
+ * What one Turn does that depends on the Thread kind and on who opened
  * the Turn. This module is the target home for those branches. The
  * `kind-behavior` baseline of the architecture check lists the legacy
  * branches that remain outside it.
@@ -23,14 +23,14 @@ export type AgentTools = "children" | "children_and_parent";
 export type TurnBehavior = {
   /**
    * `location`: the runtime delivers the final response to the Location.
-   * `conversation`: the final response stays in the Conversation. A child
+   * `conversation`: the final response stays in the Thread. A child
    * agent's final response also goes to its parent, and an Automation run
    * posts only the text of its `reply` call.
    */
   delivery: "location" | "conversation";
   /**
    * The system prompt of the Turn. Every Turn of a Thread has the `thread`
-   * mode, and every Turn of an Automation Conversation has the `automation`
+   * mode, and every Turn of an Automation Thread has the `automation`
    * mode, so each keeps one system prompt.
    */
   promptMode: PromptMode;
@@ -63,13 +63,13 @@ export type TurnBehavior = {
    */
   sessionTasks: boolean;
   /**
-   * A completed Turn updates the Conversation summary that search reads.
+   * A completed Turn updates the Thread summary that search reads.
    * With `sessionTasks`, the session tasks run this update. It skips a Turn
    * from an Event, an Automation, or a plugin dispatch.
    */
   conversationMetadata: boolean;
   /**
-   * The first request of the Conversation gets the open Conversations that
+   * The first request of the Thread gets the open Threads that
    * may cover the same work. A child agent, an Automation run, or a Quick
    * question already knows what it works on.
    */
@@ -87,7 +87,7 @@ export type TurnBehavior = {
     userCustomization: boolean;
     /**
      * The Turn changes settings for its person, such as the configuration of
-     * its Slack channel or Space, or the Space that a Conversation is in.
+     * its Slack channel or Space, or the Space that a Thread is in.
      * Only a person's request changes them, so only a person's Turn has it.
      */
     settings: boolean;
@@ -106,7 +106,7 @@ export type TurnBehavior = {
      * The Turn's Slack write tools post to its Location, such as files,
      * reactions, and canvases. Only a root posts there. A child keeps its
      * root's Location for the Slack read tools, but it does not run in that
-     * thread. Its files stay in its own Conversation, and its parent decides
+     * thread. Its files stay in its own Thread, and its parent decides
      * what to post.
      */
     postsToLocation: boolean;
@@ -137,7 +137,7 @@ const ROOT: TurnBehavior = {
 };
 
 // A Turn on a root that no person sent, such as an Event. It did not come
-// from a request, so it gets no related Conversations.
+// from a request, so it gets no related Threads.
 const ROOT_RUNTIME_TURN: TurnBehavior = {
   ...ROOT,
   relatedConversations: false,
@@ -169,7 +169,7 @@ const PERSON_IN_THREAD: TurnBehavior = {
 };
 
 // A child agent's Turn comes from its parent, its child agents, or its
-// Watches. Its final response stays in its Conversation and is its reply to
+// Watches. Its final response stays in its Thread and is its reply to
 // the parent. It has no `noReply`: every Turn reports to the parent, and the
 // parent decides what to do with it.
 const CHILD_AGENT_TURN: TurnBehavior = {
@@ -301,14 +301,14 @@ export const UNLISTED_KINDS = [
   "quick_question",
 ] as const satisfies readonly ThreadKind[];
 
-/** A kind of Conversation that lists and search show. */
+/** A kind of Thread that lists and search show. */
 export type ListedThreadKind = Exclude<
   ThreadKind,
   (typeof UNLISTED_KINDS)[number]
 >;
 
 /**
- * Return whether a Conversation can be forked at one of its replies, such as
+ * Return whether a Thread can be forked at one of its replies, such as
  * for a Quick question: only a root. A child agent's replies go to its parent.
  */
 export function isForkable(thread: {
@@ -318,7 +318,7 @@ export function isForkable(thread: {
 }
 
 /**
- * Return whether a Conversation of this kind has Conversation metadata: a
+ * Return whether a Thread of this kind has Thread metadata: a
  * title and a summary. Only its parent reads a Task, so a Task has none.
  */
 export function hasThreadMetadata(kind: ThreadKind): boolean {
@@ -326,7 +326,7 @@ export function hasThreadMetadata(kind: ThreadKind): boolean {
 }
 
 /**
- * Return whether a person can put a Conversation in a Space: a `thread` that
+ * Return whether a person can put a Thread in a Space: a `thread` that
  * is a root with no Space or a Space root's child. A deeper child agent is in
  * the Space of its tree, and a Space's root, a Lead, an Automation run, or a
  * Task never moves.
@@ -347,7 +347,7 @@ export function canMoveToSpace(
 }
 
 /**
- * Return whether a person can make a Conversation the root of a new Space: a
+ * Return whether a person can make a Thread the root of a new Space: a
  * `thread` that is a root with no Space. A Lead, an Automation run, or a
  * Quick question stays as it is, and a child is in the Space of its tree.
  */
@@ -362,7 +362,7 @@ export function canBecomeSpaceRoot(
 }
 
 /**
- * Return whether a Conversation copies its root's visibility: it has a
+ * Return whether a Thread copies its root's visibility: it has a
  * parent. A root takes the visibility of its Destination or Space.
  */
 export function copiesRootVisibility(
@@ -372,9 +372,9 @@ export function copiesRootVisibility(
 }
 
 /**
- * Return whether a Conversation is a Space's root: a root with a Space, of
+ * Return whether a Thread is a Space's root: a root with a Space, of
  * any kind. Only the root stores its Space, and the Space's other
- * Conversations are in its tree.
+ * Threads are in its tree.
  */
 export function isSpaceRootThread(
   thread: Pick<Thread, "parentConversationId" | "spaceId">,
@@ -385,7 +385,7 @@ export function isSpaceRootThread(
 /**
  * Return whether a write keeps the stored parent: only when it names the
  * same one. A move into or out of a Space changes the parent under the
- * Conversation's lock, so no write from before the move reaches the row.
+ * Thread's lock, so no write from before the move reaches the row.
  */
 export function keepsStoredParent(
   stored: string | null,
@@ -395,7 +395,7 @@ export function keepsStoredParent(
 }
 
 /**
- * Whether a Turn's text posts to the Conversation's Location, when the Turn
+ * Whether a Turn's text posts to the Thread's Location, when the Turn
  * may post there at all. A gated Turn posts only its `reply`.
  */
 export function deliversToLocation(
@@ -408,7 +408,7 @@ export function deliversToLocation(
   );
 }
 
-/** Return whether a Conversation has no parent. */
+/** Return whether a Thread has no parent. */
 export function isTopLevel(
   thread: Pick<Thread, "parentConversationId">,
 ): boolean {
@@ -416,7 +416,7 @@ export function isTopLevel(
 }
 
 /**
- * Return whether a Conversation of this kind may have this parent edge. A
+ * Return whether a Thread of this kind may have this parent edge. A
  * `thread` may have a parent, a Task must, and an Automation run, a Lead, or
  * a Quick question never does.
  */
@@ -436,7 +436,7 @@ export function kindAllowsParent(
   }
 }
 
-/** Return whether a Conversation is a child Thread: a `thread` with a parent. */
+/** Return whether a Thread is a child Thread: a `thread` with a parent. */
 export function isThread(
   thread: Pick<Thread, "kind" | "parentConversationId">,
 ): boolean {
@@ -452,7 +452,7 @@ export function postsStartCard(kind: ThreadKind | undefined): boolean {
 }
 
 /**
- * Return whether the watcher started this Conversation, so it already has
+ * Return whether the watcher started this Thread, so it already has
  * the Watch that its parent edge makes and a second one would repeat it.
  */
 export function watcherStartedThread(
@@ -487,7 +487,7 @@ export function steeredInputNamesAuthor(source: string): boolean {
 }
 
 /**
- * Return whether input from this Source shows the Conversation as `working`
+ * Return whether input from this Source shows the Thread as `working`
  * as soon as it is accepted, before its Turn starts, as main's queued work
  * does (threads/sql/store.ts). Only a web message is checked.
  */
@@ -496,8 +496,8 @@ export function showsWorkingWhenAccepted(source: string): boolean {
 }
 
 /**
- * Return whether a Turn from this Source answers only in the Conversation,
- * even when the Conversation has a Slack Location. The dashboard reads a web
+ * Return whether a Turn from this Source answers only in the Thread,
+ * even when the Thread has a Slack Location. The dashboard reads a web
  * Turn's answer from the history, so its Slack write tools post nothing.
  */
 export function answersInThread(source: string): boolean {
@@ -529,7 +529,7 @@ export function parentResultActor(
     : EVENT_SYSTEM_ACTOR;
 }
 
-/** The Conversation that sent a parent message, if the Source is one. */
+/** The Thread that sent a parent message, if the Source is one. */
 export function parentMessageSender(source: Source): string | undefined {
   return source.kind === "parent_message"
     ? source.parentConversationId
@@ -625,8 +625,8 @@ export function sourceLabel(source: Source): string {
 
 /**
  * Return whether the runtime delivers the final response of a Slack or
- * dispatch run. Only root Conversations reach these paths, so only an
- * Automation run keeps its final response in the Conversation. A dispatch
+ * dispatch run. Only root Threads reach these paths, so only an
+ * Automation run keeps its final response in the Thread. A dispatch
  * with no outcomes delivers nothing.
  */
 export function deliversFinalText(dispatch: RunDispatch): boolean {
@@ -637,7 +637,7 @@ export function deliversFinalText(dispatch: RunDispatch): boolean {
  * Return whether the runtime may post a failure reply or a status notice,
  * such as an auth prompt, for a run outside `finishedRunReply`. The rule is
  * the same as for a final response. A chat Turn may post, also in a thread
- * that an Automation Conversation owns. An Automation run posts only its
+ * that an Automation Thread owns. An Automation run posts only its
  * `reply` text; its failed execution shows on the Automation.
  */
 export function postsRunNotices(dispatch: RunDispatch): boolean {

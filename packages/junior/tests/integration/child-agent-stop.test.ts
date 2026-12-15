@@ -79,7 +79,7 @@ async function createHarness(agentRunner: AgentRunner) {
         { queue, state },
       ),
     process: work.process,
-    /** Run the next queued wake of one Conversation. */
+    /** Run the next queued wake of one Thread. */
     processNext: async (threadId: string) =>
       await work.process(queue.takeMessageFor(threadId)),
     queue,

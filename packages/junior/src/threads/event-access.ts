@@ -1,7 +1,7 @@
 /**
- * Read access to a Conversation's durable event log for model-facing tools,
- * under `policies/conversation-access.md`. The current Conversation tree is
- * always readable. Other Conversations are readable when they are public, at
+ * Read access to a Thread's durable event log for model-facing tools,
+ * under `policies/conversation-access.md`. The current Thread tree is
+ * always readable. Other Threads are readable when they are public, at
  * the same Destination as the current one, or in its private Space.
  */
 import { canReadThread } from "@/threads/access";
@@ -12,7 +12,7 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 /**
  * Throw a repairable tool error unless the active context may read the event
  * log of `conversationId`. "Not found" and "no access" get the same error, so
- * the error does not show that a private Conversation exists.
+ * the error does not show that a private Thread exists.
  */
 export async function assertCanReadThreadEvents(
   context: ToolRuntimeContext,

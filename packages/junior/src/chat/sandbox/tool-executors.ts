@@ -15,7 +15,7 @@ import type {
 
 /**
  * Size limit on the stdout and stderr that one command keeps, each. It keeps
- * a runaway command from filling the result and the Conversation history.
+ * a runaway command from filling the result and the Thread history.
  * The tool pipeline cuts what the model sees to a much smaller size. The
  * providers still read all output before this limit applies.
  */

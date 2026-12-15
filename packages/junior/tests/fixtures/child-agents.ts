@@ -1,4 +1,4 @@
-/** Shared parent Conversation setup for child agent integration tests. */
+/** Shared parent Thread setup for child agent integration tests. */
 import { type AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
@@ -127,7 +127,7 @@ export async function loadMessageEvents(app: AppContext, threadId: string) {
   return await loadEventsOfType(app, threadId, "message");
 }
 
-/** Assert that the Conversation never rewrote a stored Message. */
+/** Assert that the Thread never rewrote a stored Message. */
 export async function expectNoMessageRewrites(
   app: AppContext,
   threadId: string,

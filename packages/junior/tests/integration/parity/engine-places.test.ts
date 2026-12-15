@@ -1,5 +1,5 @@
 // A Slack channel or a Space sets `turn.engine` to the engine that the
-// install does not run. Each input runs on the engine of its Conversation's
+// install does not run. Each input runs on the engine of its Thread's
 // root, read again for each input, and both engines' queues run.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -59,7 +59,7 @@ const searchBudget = {
   ],
 };
 
-/** The web viewer creates a Space, and starts a Conversation in it. */
+/** The web viewer creates a Space, and starts a Thread in it. */
 async function startInSpace(fixture: Fixture, message: string) {
   const space = spaceSchema.parse(
     await (

@@ -11,9 +11,9 @@ import { juniorThreads, type juniorIdentities } from "@/db/schema";
 type IdentityRow = typeof juniorIdentities.$inferSelect;
 
 /**
- * Convert an Actor in the stored Conversation shape to a runtime Actor.
+ * Convert an Actor in the stored Thread shape to a runtime Actor.
  *
- * TODO(dcramer): Remove after Conversations store the Identity id instead of
+ * TODO(dcramer): Remove after Threads store the Identity id instead of
  * StoredSlackActor.
  */
 function actorFromStoredActor(
@@ -45,7 +45,7 @@ function actorFromStoredActor(
 }
 
 /**
- * Build the legacy system Identity for a Conversation that has no Actor.
+ * Build the legacy system Identity for a Thread that has no Actor.
  *
  * TODO(dcramer): Remove after every ingress supplies its Actor. These rows use
  * one subject per Source (`scheduler`, `local-cli`, `event`). An Actor
@@ -83,8 +83,8 @@ function systemIdentityFromSource(
 
 /**
  * Return the root Actor's Identity id. Save the Identity only when the
- * Conversation has none yet. Use the legacy source system Identity when the
- * Conversation has no actor.
+ * Thread has none yet. Use the legacy source system Identity when the
+ * Thread has no actor.
  */
 export async function resolveThreadActorIdentityId(
   app: { state: StateAdapter },

@@ -1,11 +1,11 @@
 /**
  * The test API for tests that run the agent.
  *
- * `run()` starts a new Conversation on the test's agent. `agent(options)`
+ * `run()` starts a new Thread on the test's agent. `agent(options)`
  * creates that agent with `createApp()` options; without it, the agent uses
- * the default options. All Conversations of a test use the same agent.
+ * the default options. All Threads of a test use the same agent.
  * `redeploy(options)` replaces its app with new options, as a deploy does,
- * and the Conversations of the test continue on the new app.
+ * and the Threads of the test continue on the new app.
  *
  * A suite is a Vitest project for one directory. It provides
  * `agentOptionsModule`, a module whose default export is the suite's default
@@ -41,7 +41,7 @@ interface TestAgent {
   redeploy: (options?: JuniorAppOptions) => Promise<void>;
   /** Create a public Space as another person. The web person is not in it. */
   createOtherSpace: (name: string) => Promise<{ id: string }>;
-  /** Read the Space of a Conversation as the web person sees it. */
+  /** Read the Space of a Thread as the web person sees it. */
   readConversationSpace: (
     conversationId: string,
   ) => Promise<{ id: string; name: string } | null>;
@@ -57,7 +57,7 @@ interface AgentFixtures {
   agent: (options?: JuniorAppOptions) => Promise<TestAgent>;
   /** Path of the module with the suite's default `createApp()` options. */
   agentOptionsModule: string | undefined;
-  /** Start a new Conversation on the test's agent. */
+  /** Start a new Thread on the test's agent. */
   run: RunAgent;
 }
 

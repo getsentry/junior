@@ -231,7 +231,7 @@ describe("plugin background tasks", () => {
     );
     const messages = queue.queuedMessages();
     // Core Memory also extracts memories from every completed Turn, and core
-    // Conversation metadata updates the summary.
+    // Thread metadata updates the summary.
     expect(messages.map((message) => message.plugin)).toEqual([
       "task-demo",
       "memory",

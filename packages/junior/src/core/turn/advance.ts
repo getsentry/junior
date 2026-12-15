@@ -1,4 +1,4 @@
-// A wake runs a Conversation's Turn work in one invocation, as a loop: place
+// A wake runs a Thread's Turn work in one invocation, as a loop: place
 // the waiting inputs, claim the next Turn, run one step on the stored history,
 // commit it, and repeat, also past the end of a Turn, until no Turn can run or
 // the deadline nears and the loop yields to a new wake. A write that loses its
@@ -211,7 +211,7 @@ export type WakeOutcome =
 export type Wake = { conversationId: string };
 
 /**
- * The wake that a step runs in. `startSeq` is the seq of the Conversation's
+ * The wake that a step runs in. `startSeq` is the seq of the Thread's
  * next Event when the wake started, so a step can read the Events of its
  * own wake.
  */
@@ -222,7 +222,7 @@ export type WakeBounds = StepWake & { deadlineAtMs: number };
 
 /**
  * Runs the Turn work of one wake: passes of `runNextStep`, one after another,
- * through the Conversation's Turns in order, until no Turn can run. It
+ * through the Thread's Turns in order, until no Turn can run. It
  * yields to a new wake when less than `MIN_STEP_BUDGET_MS` is left before
  * the deadline.
  */
@@ -341,7 +341,7 @@ async function turnEnded(
 
 /**
  * One pass of the loop: places the waiting inputs, then claims the
- * Conversation's next Turn and runs one step of it, which must end by
+ * Thread's next Turn and runs one step of it, which must end by
  * `bounds.deadlineAtMs`, and says what the pass did.
  */
 export async function runNextStep(

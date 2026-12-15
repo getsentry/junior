@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 const LOCK_PREFIX = "junior:child_agents";
 
 /**
- * Return the SQL lock that one parent Conversation takes to start, message,
+ * Return the SQL lock that one parent Thread takes to start, message,
  * or stop its child agents.
  */
 export function getChildAgentLockName(parentThreadId: string): string {

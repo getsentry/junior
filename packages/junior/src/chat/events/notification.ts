@@ -404,7 +404,7 @@ export function createEventInboundMessage(input: {
 }
 
 /**
- * Deliver a Quiet Event as a Conversation note. It starts no Turn, so the
+ * Deliver a Quiet Event as a Thread note. It starts no Turn, so the
  * automated-turn limit does not apply. The next Turn sees the note as
  * runtime context. Core writes how to use it before the Event facts, so a
  * long summary that the note limit cuts never loses that rule.
@@ -446,7 +446,7 @@ async function authorIsCreator(
  * Enqueue a event as normal conversation mailbox input.
  *
  * The watch only names the conversation. Destination stays on the conversation
- * and is applied when the worker runs. A stopped Conversation holds the Event.
+ * and is applied when the worker runs. A stopped Thread holds the Event.
  */
 export async function enqueueEventNotification(
   app: Pick<

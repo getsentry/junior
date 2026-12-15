@@ -368,7 +368,7 @@ describe("GitHub GraphQL policy", () => {
         resetAtMs,
         used: 2_998,
       });
-      // A host call spends installation points, not the Conversation's.
+      // A host call spends installation points, not the Thread's.
       await respondToGraphql({
         cache,
         conversationId: "c1",
@@ -413,7 +413,7 @@ describe("GitHub GraphQL policy", () => {
       await expect(send()).rejects.toThrow(
         "this Thread already has 2 Sandbox GraphQL requests in flight",
       );
-      // Host calls and other Conversations do not wait on its slots.
+      // Host calls and other Threads do not wait on its slots.
       await expect(
         grantForGraphql({
           cache,

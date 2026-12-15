@@ -18,7 +18,7 @@ import { displayPlainText } from "../src/client/display-text/plainText";
 import type { DashboardCoreData } from "../src/client/types";
 
 // Links can ask the API for cards, so display text needs a query client.
-// A link to a Conversation routes in the app, so it needs a router too.
+// A link to a Thread routes in the app, so it needs a router too.
 // A viewer email seeds the signed-in person that mentions compare against.
 function markup(children: ReactNode, viewerEmail?: string) {
   const client = new QueryClient();

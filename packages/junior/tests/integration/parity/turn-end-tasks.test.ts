@@ -1,5 +1,5 @@
-// The work after a Turn ends, on each engine: the Conversation's title, the
-// plugin session tasks and the Conversation's metadata.
+// The work after a Turn ends, on each engine: the Thread's title, the
+// plugin session tasks and the Thread's metadata.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -11,7 +11,7 @@ import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
 const THREAD_TS = "1712345.000900";
 const sentry = useSentryCapture();
 
-/** The attributes of the span that wrote the Conversation title. */
+/** The attributes of the span that wrote the Thread title. */
 function titleSpan() {
   return sentry.spans.find(
     (span) =>
@@ -121,7 +121,7 @@ describe.each(ENGINES)(
         expect((await fixture.conversationMetadata(threadId))?.title).toBe(
           first?.title,
         );
-        // A public Conversation's title span records content.
+        // A public Thread's title span records content.
         expect(titleSpan()).toMatchObject({
           "app.conversation.privacy": "public",
           "gen_ai.input.messages": expect.any(String),

@@ -321,14 +321,14 @@ async function routeParsedMessage(
     return;
   }
 
-  // A mention in the thread attaches a detached Conversation again.
+  // A mention in the thread attaches a detached Thread again.
   if (route === "mention" && (await resumeThreadDelivery(app, threadId))) {
     await pushThreadInboxItemsNow(app, threadId);
   }
 
-  // Keep non-mention thread messages as Conversation history without waking a
+  // Keep non-mention thread messages as Thread history without waking a
   // worker when passive routing is off. Later explicit mentions still need them.
-  // Write to the Conversation that owns the thread, which mention Turns read.
+  // Write to the Thread that owns the thread, which mention Turns read.
   if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
     await saveSkippedSlackMessage(app, {
       conversationId: threadId,
@@ -351,7 +351,7 @@ async function routeParsedMessage(
       state: args.state,
     });
   // A message from a person to Junior answers the open questions that the
-  // agent asked in this Conversation, like a click on their cards. A reply in
+  // agent asked in this Thread, like a click on their cards. A reply in
   // a subscribed thread starts a Turn too, so it answers in the same way. It
   // skips the allowed domain check above. The close checks the domain only
   // when an open item can match, so most replies need no profile lookup.

@@ -37,7 +37,7 @@ function MemoryCard(props: {
 }
 
 /**
- * List every memory that a Conversation recalled or captured, with its full
+ * List every memory that a Thread recalled or captured, with its full
  * text. Selecting one shows its Turn in the transcript.
  */
 export function ThreadMemoryEntries(props: {

@@ -12,7 +12,7 @@ import {
 import type { ProcessThreadWorkOptions } from "./worker";
 
 /**
- * Count a slice that lost its Conversation Lease as a failed attempt, then
+ * Count a slice that lost its Thread Lease as a failed attempt, then
  * hand the work to a new slice, or stop it when retries are exhausted.
  */
 export async function requestLostLeaseRecovery(

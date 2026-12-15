@@ -27,7 +27,7 @@ const modelMetadataSchema = z
   })
   .strict();
 
-/** Model-written Conversation metadata. The title has its own writer. */
+/** Model-written Thread metadata. The title has its own writer. */
 export type GeneratedThreadMetadata = {
   summary: string;
 };
@@ -64,7 +64,7 @@ type ModelEntry = Pick<TranscriptEntry, "role" | "author" | "text">;
 function boundedEntries(entries: TranscriptEntry[]): ModelEntry[] {
   // Only the text, role, and author. The summary needs no event seq, time,
   // or Turn id, and a seq changes when background work, such as a cost
-  // event, lands between the messages, so the same Conversation would give
+  // event, lands between the messages, so the same Thread would give
   // another prompt.
   return entries.map(({ role, author, text }) => {
     const limit =
@@ -98,7 +98,7 @@ function promptInput(args: {
     codeChanges: args.input.codeChanges,
     resources: args.input.resources,
   };
-  // Measure each entry once and serialize once. A long Conversation has
+  // Measure each entry once and serialize once. A long Thread has
   // thousands of entries, and serializing them all again for each entry
   // that it drops or adds blocks the event loop for many seconds.
   // `tagJson` escapes one character at a time, so the escaped length of the
@@ -173,7 +173,7 @@ function promptInput(args: {
   ].join("\n");
 }
 
-/** Generate the next summary of one Conversation. */
+/** Generate the next summary of one Thread. */
 export async function generateThreadMetadata(args: {
   completeObject: MetadataCompleteObject;
   input: ThreadMetadataInput;

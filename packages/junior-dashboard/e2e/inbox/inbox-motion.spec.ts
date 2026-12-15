@@ -11,7 +11,7 @@ import {
 } from "./inbox-fixture";
 
 test.describe("new UI", () => {
-  // Three asks in To do, each in its own Conversation, oldest first. The
+  // Three asks in To do, each in its own Thread, oldest first. The
   // test closes them on the server, as an agent or a Watch does, and the
   // viewer comes back to the tab after the reads went stale, so the Inbox
   // reads its asks again.

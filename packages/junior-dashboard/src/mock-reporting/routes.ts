@@ -130,7 +130,7 @@ function viewerIdentity(viewer: User) {
   return { email: viewer.email, fullName: viewer.displayName ?? viewer.email };
 }
 
-/** Add one web message to a mock Conversation and answer like the API. */
+/** Add one web message to a mock Thread and answer like the API. */
 async function acceptMockSend(
   threadId: string,
   body: {

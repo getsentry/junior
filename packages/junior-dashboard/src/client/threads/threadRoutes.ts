@@ -31,13 +31,13 @@ export function threadPath(
   return search ? `${path}?${search}` : path;
 }
 
-/** The same-origin link of a Conversation, as message text holds it. */
+/** The same-origin link of a Thread, as message text holds it. */
 export function threadUrl(threadId: string): string {
   return `${window.location.origin}${threadPath(threadId)}`;
 }
 
 /**
- * Navigation state that asks the opened Conversation to focus its reply box.
+ * Navigation state that asks the opened Thread to focus its reply box.
  * `draftFrom` names the draft of a composer the reader typed in before the
  * page opened. The reply box takes its text.
  */
@@ -48,7 +48,7 @@ export type ReplyFocusState = {
   focusReply: true;
 };
 
-/** Ask the opened Conversation to focus its reply box. */
+/** Ask the opened Thread to focus its reply box. */
 export const FOCUS_REPLY_STATE = { focusReply: true } as const;
 
 /** Read the reply focus that navigation state asks for, if any. */
@@ -71,7 +71,7 @@ export function readReplyFocus(state: unknown): ReplyFocusState | undefined {
   };
 }
 
-/** Navigation state that opens the Conversation at its event log. */
+/** Navigation state that opens the Thread at its event log. */
 export const OPEN_EVENT_LOG_STATE = { eventLog: true } as const;
 
 /** True when navigation state asks for the event log. */
@@ -84,11 +84,11 @@ export function readOpenEventLog(state: unknown): boolean {
   );
 }
 
-/** Match the router path of one Conversation page, with no query. */
+/** Match the router path of one Thread page, with no query. */
 export const THREAD_PATH = /^\/conversations\/[^/]+$/;
 
 /**
- * The composer for a new Conversation, which "+" opens. Its home
+ * The composer for a new Thread, which "+" opens. Its home
  * is the Inbox.
  */
 export const COMPOSER_PATH = "/conversations/new";
@@ -121,7 +121,7 @@ export function parseTranscriptRowHash(hash: string): number | undefined {
   return parseThreadEventSeq(/^#event-(\d+)$/.exec(hash)?.[1]);
 }
 
-/** Query param that opens the Inbox items panel of a Conversation. */
+/** Query param that opens the Inbox items panel of a Thread. */
 export const THREAD_REVIEW_PARAM = "review";
 export const THREAD_REVIEW_OPEN = "open";
 

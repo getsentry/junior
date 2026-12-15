@@ -45,7 +45,7 @@ const inputParts = ({ content }: AgentPrompt["messages"][number]) =>
         typeof part["text"] === "string" ? [part["text"]] : [],
       );
 
-/** The Conversation's visible messages and Turn rows, in order. */
+/** The Thread's visible messages and Turn rows, in order. */
 async function transcript(fixture: Fixture, threadId: string) {
   return (await fixture.events(threadId)).flatMap((event) => {
     if (event.type === "message") {

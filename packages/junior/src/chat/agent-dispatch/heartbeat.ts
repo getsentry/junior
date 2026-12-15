@@ -266,8 +266,8 @@ export async function runHeartbeat(args: {
     await runThreadEmbeddingBackfill(
       args.app,
       createThreadEmbedder(args.app, {
-        // One batch embeds the metadata of many Conversations, so no one
-        // Conversation pays. The cost stays on the span.
+        // One batch embeds the metadata of many Threads, so no one
+        // Thread pays. The cost stays on the span.
         cost: { owner: "none" },
         modelId: args.app.config.bot.embeddingModelId,
         operation: "conversation_embedding",

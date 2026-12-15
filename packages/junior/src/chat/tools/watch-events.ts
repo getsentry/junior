@@ -157,7 +157,7 @@ function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
 }
 
 /**
- * A Watch on a Conversation reads its status, so the watcher must be able to
+ * A Watch on a Thread reads its status, so the watcher must be able to
  * read it. "Not found" and "no access" get the same error. A child agent
  * that the watcher started already has its starter's Watch, so this returns
  * that Watch, and the caller adds no second one.
@@ -188,7 +188,7 @@ async function findStarterWatch(
 /** Static definition of `watchEvents` for the deployment event catalog. */
 export function watchEventsToolDefinition(catalog: EventCatalog) {
   return zodToolDefinition({
-    // The intent is stored for this Conversation's later Turns only.
+    // The intent is stored for this Thread's later Turns only.
     guardian: (input: { label: string }) => ({
       target: { ref: `Watch on ${input.label}`, audience: "internal" },
     }),

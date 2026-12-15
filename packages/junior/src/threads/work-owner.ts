@@ -11,7 +11,7 @@ import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { readIdentityById } from "@/chat/plugins/viewer";
 
 /**
- * Read the root Actor of a Conversation tree when it is a person. A root
+ * Read the root Actor of a Thread tree when it is a person. A root
  * that the system started has the system Identity, so it gives nothing.
  */
 async function readRootActorIdentity(

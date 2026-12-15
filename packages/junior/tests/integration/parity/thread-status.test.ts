@@ -1,4 +1,4 @@
-// The stored Conversation status that a Turn's end sets, and the execution
+// The stored Thread status that a Turn's end sets, and the execution
 // state that readers show, on both Turn engines, read through the dashboard
 // API.
 import { eq } from "drizzle-orm";
@@ -56,7 +56,7 @@ const NO_REPLY: AgentStep = {
   toolCalls: [{ name: "noReply", arguments: {} }],
 };
 
-/** A new private web Conversation whose first Turn ran to its end. */
+/** A new private web Thread whose first Turn ran to its end. */
 async function webThread(engine: Engine, ...steps: AgentStep[]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(...(steps.length ? steps : ["FIRST-DONE"]));
@@ -79,7 +79,7 @@ async function readerStatus(threadId: string) {
   return row;
 }
 
-/** The person starts a private web Conversation. */
+/** The person starts a private web Thread. */
 async function startWebThread(fixture: Fixture) {
   const response = await fixture.webRequest("/api/threads", {
     method: "POST",
@@ -114,7 +114,7 @@ async function postSecondMessage(fixture: Fixture, threadId: string) {
   );
 }
 
-/** The Conversation's detail, as the dashboard reads it. */
+/** The Thread's detail, as the dashboard reads it. */
 async function detail(fixture: Fixture, threadId: string) {
   const response = await fixture.webRequest(
     `/api/threads/${encodeURIComponent(threadId)}`,

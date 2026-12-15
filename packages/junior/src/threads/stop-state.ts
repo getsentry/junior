@@ -1,4 +1,4 @@
-// The stop state of a Conversation: when it stopped, the end of a stop, and
+// The stop state of a Thread: when it stopped, the end of a stop, and
 // the hold at the automated-turn limit. It imports only the database, so
 // code that reads the stop, such as core intake, does not load the Turn and
 // prompt modules.
@@ -23,7 +23,7 @@ async function readHolds(app: Pick<AppContext, "sql">, threadId: string) {
   return row;
 }
 
-/** Return when a Conversation stopped, or undefined when it is not stopped. */
+/** Return when a Thread stopped, or undefined when it is not stopped. */
 export async function getThreadStoppedAtMs(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -32,7 +32,7 @@ export async function getThreadStoppedAtMs(
 }
 
 /**
- * Return when a Conversation stopped, and whether it holds automated input
+ * Return when a Thread stopped, and whether it holds automated input
  * at the automated-turn limit.
  */
 export async function getThreadHolds(
@@ -47,7 +47,7 @@ export async function getThreadHolds(
 }
 
 /**
- * Return whether a Conversation holds automated input: it is stopped, or it
+ * Return whether a Thread holds automated input: it is stopped, or it
  * reached the automated-turn limit. Status and failure do not hold input.
  */
 export async function isHoldingAutomatedInput(
@@ -59,7 +59,7 @@ export async function isHoldingAutomatedInput(
 }
 
 /**
- * Hold a Conversation's automated input at the limit, from `at`, and set
+ * Hold a Thread's automated input at the limit, from `at`, and set
  * `needs_input`. Core's placement reads the hold too.
  */
 export async function setAutomatedTurnLimit(
@@ -82,10 +82,10 @@ export async function setAutomatedTurnLimit(
 }
 
 /**
- * End the stop of a Conversation and of the child agents below it, and its
+ * End the stop of a Thread and of the child agents below it, and its
  * own automated-turn limit hold, for new work sent at `sentAtMs`: a
  * person's input, or new work from its parent. A stop ends only for work
- * sent after it, and only for Conversations that stopped no later than
+ * sent after it, and only for Threads that stopped no later than
  * this one, so dropped input and a later stop of one child agent stay.
  */
 export async function resumeThreadTree(
@@ -95,7 +95,7 @@ export async function resumeThreadTree(
 ): Promise<void> {
   const subtree = sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([threadId])})`;
   const executor = app.sql;
-  // The Conversation lock comes before the rows, as for every writer under
+  // The Thread lock comes before the rows, as for every writer under
   // that lock, such as an Event append. Rows first could deadlock with them.
   await withThreadEventLock(executor, threadId, () =>
     executor.transaction(async () => {

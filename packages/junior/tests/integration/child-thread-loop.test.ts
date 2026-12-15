@@ -139,7 +139,7 @@ async function parentMessageTexts() {
   return (await parentMessages()).map((message) => message.input.text);
 }
 
-/** The Conversation notes of the parent. */
+/** The Thread notes of the parent. */
 async function parentNoteTexts() {
   const page = await testApp().stores.events.query(slackParentThreadId, {
     limit: 100,
@@ -157,7 +157,7 @@ describe("child Turns on the Conversation loop", () => {
     vi.useRealTimers();
   });
 
-  // A grandchild's result runs on the child's Conversation loop as the Actor
+  // A grandchild's result runs on the child's Thread loop as the Actor
   // of the grandchild's Turn only. The grants of the timer Turn that spawned
   // the grandchild do not come with it.
   it("runs a grandchild result as its Turn's Actor without the spawn's grants", async () => {

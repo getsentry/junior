@@ -220,7 +220,7 @@ export function createSearchToolsTool(
       } else if (hasQuery) {
         setSpanAttributes({ "app.tool_search.rerank.ran": false });
       }
-      // These facts hold no conversation text, so private Conversations keep
+      // These facts hold no conversation text, so private Threads keep
       // them. An unknown source is free text from the model, so it is left out.
       setSpanAttributes({
         "app.tool_search.query.exact_tool_name": search.exactToolName,

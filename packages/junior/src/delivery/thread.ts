@@ -1,4 +1,4 @@
-// Delivery of an outbox row to another Conversation's core inbox: a child
+// Delivery of an outbox row to another Thread's core inbox: a child
 // agent's update to its parent. It writes the input in the row's
 // transaction, and the caller wakes the target after the commit. Compat:
 // while the parent's engine is main, main's intake takes it and wakes it.

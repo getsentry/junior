@@ -1,5 +1,5 @@
 /**
- * Hybrid search over one Conversation's events in every history version, so
+ * Hybrid search over one Thread's events in every history version, so
  * it finds what compaction removed. BM25 over lexemes, computed when none are
  * stored, and cosine distance to event vectors, fused by rank, so neither leg
  * needs a score threshold. The running Turn's input is in context already, so
@@ -70,7 +70,7 @@ export interface ThreadEventTextSearch {
   beforeSeq?: number;
   conversationId: string;
   /**
-   * The running Turn of this Conversation. Its input is in the model
+   * The running Turn of this Thread. Its input is in the model
    * context already, so it is not a result.
    */
   currentTurnId?: string;
@@ -445,7 +445,7 @@ async function meaningRanks(
   };
 }
 
-/** Search the event text of one Conversation. Best match first. */
+/** Search the event text of one Thread. Best match first. */
 export async function searchThreadEventText(
   db: JuniorDatabase,
   search: ThreadEventTextSearch,

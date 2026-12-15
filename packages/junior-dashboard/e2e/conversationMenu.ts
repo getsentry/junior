@@ -45,7 +45,7 @@ export async function viewAsParticipant(page: Page) {
         });
       }
       const detail = await findMockThreadDetail(route);
-      // Not a Conversation, such as `/api/threads/stats`.
+      // Not a Thread, such as `/api/threads/stats`.
       if (!detail) return route.fallback();
       await route.fulfill({ json: { ...detail, isParticipant: true } });
     },

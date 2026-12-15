@@ -25,7 +25,7 @@ const STALE_MS = 5 * 60_000;
 const BATCH = 100;
 
 /**
- * Sends a retry message for each stream, one Conversation's replies to one
+ * Sends a retry message for each stream, one Thread's replies to one
  * Destination, whose replies no message will send.
  */
 export async function sweepDeliveries(

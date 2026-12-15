@@ -10,7 +10,7 @@ import { readChildThreadSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
 
 /**
- * Read the name, agent type, fork flag, and title of one child Conversation,
+ * Read the name, agent type, fork flag, and title of one child Thread,
  * for labels, from its binding, title, and agent config.
  */
 export async function getChildAgentLabel(

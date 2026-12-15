@@ -566,7 +566,7 @@ describe("loadAttachment tool", () => {
       workspace: localWorkspace(root),
     });
 
-    // A row id of a Conversation that this one cannot read, a raw Slack
+    // A row id of a Thread that this one cannot read, a raw Slack
     // file id, and an unknown id all get the same error.
     for (const attachmentId of [elsewhere.id, "F0ELSEWHERE", "att_unknown"]) {
       await expect(

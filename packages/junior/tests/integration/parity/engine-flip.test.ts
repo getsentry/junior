@@ -1,6 +1,6 @@
 // A deploy that flips `JUNIOR_TURN_ENGINE` leaves the old engine's work in
 // flight, as queue sends stay on the deployment that sent them. What the new
-// engine's deployment then does to the Conversation reaches both engines.
+// engine's deployment then does to the Thread reaches both engines.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { http } from "msw";
@@ -487,7 +487,7 @@ describe.each(ENGINES)(
         const [first, second, other] = fixture.model.agentPrompts();
         expect(first!.system).toContain("OLD-WORLD");
         expect(second!.system).toBe(first!.system);
-        // A new Conversation takes the deploy's prompt.
+        // A new Thread takes the deploy's prompt.
         expect(other!.system).toContain("NEW-WORLD");
       });
     });

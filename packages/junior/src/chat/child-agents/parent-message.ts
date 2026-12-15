@@ -160,9 +160,9 @@ async function endStopForParentMessage(
 }
 
 /**
- * Drop every parent message that waits in a Conversation's mailbox. A stop
+ * Drop every parent message that waits in a Thread's mailbox. A stop
  * calls this before it saves its stop request: no task from before the stop
- * runs, and an idle Conversation gets no stop request that could cancel its
+ * runs, and an idle Thread gets no stop request that could cancel its
  * next Turn after the stop ends.
  */
 export async function dropWaitingParentMessages(
@@ -277,7 +277,7 @@ export function isParentMessageAuthor(
  * Apply the agent config of a child agent to one of its Turns on the root
  * Turn code. Every Turn keeps the reasoning level. A parent message is the
  * child's instruction, also when its Turn resumes (`fromParent`). A reply or
- * message from the Conversation's own child agent is context with the Turn's
+ * message from the Thread's own child agent is context with the Turn's
  * Actor (`fromChildAgent`): it is data, not that person's instruction, and
  * the person's earlier messages keep their authority.
  */

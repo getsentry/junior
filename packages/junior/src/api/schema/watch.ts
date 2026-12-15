@@ -2,7 +2,7 @@ import { eventMatchSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
 /**
- * One active Watch that a Conversation owns: its own, or one that a child agent
+ * One active Watch that a Thread owns: its own, or one that a child agent
  * below it created.
  *
  * Viewers who cannot see private content get the resource type, event types,
@@ -10,7 +10,7 @@ import * as z from "zod";
  */
 export const threadWatchSchema = z
   .object({
-    /** Absent when the Conversation itself created the Watch. */
+    /** Absent when the Thread itself created the Watch. */
     childAgent: z
       .object({
         threadId: z.string().min(1),
@@ -49,7 +49,7 @@ export const threadWatchSchema = z
     }
   });
 
-/** Active Watches that one Conversation owns, oldest first. */
+/** Active Watches that one Thread owns, oldest first. */
 export const threadWatchesReportSchema = z
   .object({
     threadId: z.string().min(1),

@@ -6,7 +6,7 @@
  */
 import type { Rule } from "@/chat/guardian/guardian";
 
-/** Rules that a person in the Conversation can clear. */
+/** Rules that a person in the Thread can clear. */
 export const ASK_RULES = [
   "restriction",
   "unrequested",

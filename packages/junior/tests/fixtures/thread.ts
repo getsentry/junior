@@ -45,7 +45,7 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { testViewer } from "./user";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 
-/** Default verified web Actor for Conversation tests. */
+/** Default verified web Actor for Thread tests. */
 const WEB_TEST_EMAIL = "alice@example.com";
 export const webTestActor = {
   platform: "web" as const,
@@ -65,7 +65,7 @@ export type ThreadFixture = {
 };
 
 /**
- * Wire the standard product store, queue, and state for Conversation tests.
+ * Wire the standard product store, queue, and state for Thread tests.
  *
  */
 export async function createThreadFixture(
@@ -128,7 +128,7 @@ export type ThreadWebHarness = {
     idempotencyKey: string;
     message: string;
   }) => Promise<{ messageId: string }>;
-  /** Drain the durable queue through the production Conversation route. */
+  /** Drain the durable queue through the production Thread route. */
   drain: () => Promise<void>;
   /** Read participant queued messages, including authorization prompts. */
   pendingMessages: (threadId: string) => Promise<ThreadPendingMessagesReport>;
@@ -139,7 +139,7 @@ export type ThreadWebHarness = {
 };
 
 /**
- * Build the production Conversation route, queue, and agent path.
+ * Build the production Thread route, queue, and agent path.
  * Fake only model generation at the agent Run boundary.
  */
 export async function createThreadWebHarness(
@@ -167,7 +167,7 @@ export async function createThreadWebHarness(
       app,
       agentRunner,
       conversationStore: threadStore,
-      // TODO(dcramer): Remove this Slack adapter when Conversation work no
+      // TODO(dcramer): Remove this Slack adapter when Thread work no
       // longer requires one for web input.
       getSlackAdapter: () => createSlackAdapterFixture(),
       queue,
@@ -291,7 +291,7 @@ export async function createThreadWebHarness(
 }
 
 /**
- * Store only the stop time of a Conversation, with no stop request and no
+ * Store only the stop time of a Thread, with no stop request and no
  * hold, as a stop looks to a run that reads it at its next step.
  */
 export async function storeThreadStop(
@@ -306,7 +306,7 @@ export async function storeThreadStop(
     .where(eq(juniorThreads.conversationId, threadId));
 }
 
-/** Return the texts of Messages that saved Events for a stopped Conversation. */
+/** Return the texts of Messages that saved Events for a stopped Thread. */
 export async function stoppedThreadMessageTexts(
   app: AppContext,
   threadId: string,

@@ -93,7 +93,7 @@ export function threadParticipants(
   return conversation?.actorIdentity ? [conversation.actorIdentity] : [];
 }
 
-/** Show Conversation actors in first-appearance order. */
+/** Show Thread actors in first-appearance order. */
 export function ParticipantAvatarStack(props: ParticipantAvatarStackProps) {
   if (props.participants.length === 0) return null;
   const visible = props.participants.slice(0, MAX_VISIBLE_PARTICIPANTS);

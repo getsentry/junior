@@ -9,7 +9,7 @@ import { mockThreadDetail } from "./mock-reports";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
-// Mock Conversations with open Inbox items that wait on the viewer.
+// Mock Threads with open Inbox items that wait on the viewer.
 const ONE_QUESTION_ID = "internal:question-qa";
 const THREE_QUESTIONS_ID = "internal:questions-qa";
 
@@ -121,7 +121,7 @@ for (const view of [desktop, mobile]) {
 }
 
 test.describe("with a slow server", () => {
-  // No versions poll runs, so only the answer can read the Conversation.
+  // No versions poll runs, so only the answer can read the Thread.
   test.use({ controlTimers: true });
 
   test("an answer closes the card before the server answers, and the Conversation reads again when it does", async ({
@@ -135,7 +135,7 @@ test.describe("with a slow server", () => {
       await held;
       await route.fallback();
     });
-    // A change to the Conversation moves its token and its detail version.
+    // A change to the Thread moves its token and its detail version.
     const detailPath = `/api/threads/${encodeURIComponent(ONE_QUESTION_ID)}`;
     let token = "1:1";
     await page.route("**/api/versions*", (route) =>
@@ -175,7 +175,7 @@ test.describe("with a slow server", () => {
     await expect(card).toContainText("Answered");
     await expect(card).toContainText("Roll out");
 
-    // The Conversation changes while the answer is in flight. Its questions
+    // The Thread changes while the answer is in flight. Its questions
     // read again, and the server still has the question open.
     token = "1:2";
     const questionsRead = page.waitForResponse((response) =>

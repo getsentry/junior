@@ -25,7 +25,7 @@ type SpawnOptions = {
 );
 
 /**
- * Count the parents of the Conversation that starts a child agent. A chain
+ * Count the parents of the Thread that starts a child agent. A chain
  * that does not end at a root, such as a cycle, cannot start one.
  */
 async function assertCanStartChildAgent(

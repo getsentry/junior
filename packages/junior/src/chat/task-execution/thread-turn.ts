@@ -165,9 +165,9 @@ function turnAnswerText(reply: AgentRunResult): TurnAnswerText | undefined {
 
 /**
  * Create the shared mailbox worker for web and event Turns of every
- * Conversation kind. `deliverMessage` posts to a Location. `updates` is
+ * Thread kind. `deliverMessage` posts to a Location. `updates` is
  * where each Turn's agent update goes, to the starter of a child agent and
- * to the Watches of any Conversation, by default the production queue.
+ * to the Watches of any Thread, by default the production queue.
  */
 export function createThreadTurnWorker(
   app: AppContext,
@@ -811,7 +811,7 @@ export function createThreadTurnWorker(
                   durationMs: reply.diagnostics.durationMs,
                   usage: reply.diagnostics.usage,
                   // TODO(dcramer): Remove checkpoint Destination after resume
-                  // reads the Conversation Location.
+                  // reads the Thread Location.
                   destination,
                   source,
                   actor,

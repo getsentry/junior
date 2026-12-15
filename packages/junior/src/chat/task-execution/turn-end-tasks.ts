@@ -1,6 +1,6 @@
 /**
  * The background work after a Turn ends: plugin session tasks and
- * Conversation metadata. A failure is logged, so this work never changes
+ * Thread metadata. A failure is logged, so this work never changes
  * the Turn's outcome.
  */
 import type { AppContext } from "@/app/context-types";

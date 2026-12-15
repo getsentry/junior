@@ -726,7 +726,7 @@ export type ToolPipeline = ReturnType<typeof createToolPipeline>;
 export interface PiAgentToolsOptions {
   spanContext: LogContext;
   /**
-   * The tool search rerank call. Callers without a Conversation pass
+   * The tool search rerank call. Callers without a Thread pass
    * `cost: { owner: "none" }`.
    */
   searchToolsRerank: SearchToolsRerank;

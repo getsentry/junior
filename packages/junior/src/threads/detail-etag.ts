@@ -60,8 +60,8 @@ function agentTreeRootLabel(db: JuniorDatabase, rootThreadId: SQL) {
 const SUBTREE = "detail_subtree";
 
 /**
- * Sum the detail versions of each Conversation and its child agents, one
- * row per Conversation found, in one pass over all their trees. Child
+ * Sum the detail versions of each Thread and its child agents, one
+ * row per Thread found, in one pass over all their trees. Child
  * writes bump only their own row, and the row count changes when a child
  * starts, so the parent needs no bump of its own.
  */
@@ -181,8 +181,8 @@ function rootSpaceVersion(db: JuniorDatabase, threadId: SQLWrapper) {
 }
 
 /**
- * Return a query for the change token of each Conversation and its child
- * agents, as the viewer sees it, one row per Conversation found. A missing
+ * Return a query for the change token of each Thread and its child
+ * agents, as the viewer sees it, one row per Thread found. A missing
  * one has no row. The detail report sends the same token, so the dashboard
  * can find a stale detail without asking for the report. All ids share
  * one plan, so a longer list adds no subquery per id.
@@ -218,7 +218,7 @@ export function threadVersionsQuery(
  * separate reads would each hold a pool connection and add rounds. One
  * statement also reads one snapshot, so the record is never older than the
  * version token that the ETag hashes, or than the subtree members that the
- * report's tree reads join. Returns undefined for a missing Conversation.
+ * report's tree reads join. Returns undefined for a missing Thread.
  */
 async function readDetailStateRow(
   db: JuniorDatabase,
@@ -245,7 +245,7 @@ async function readDetailStateRow(
   const [row] = await db
     .select({
       ...threadRecordColumns(),
-      // A root Conversation has no agent tree.
+      // A root Thread has no agent tree.
       agentTreeRootLabel: sql<
         string | null
       >`case when ${juniorThreads.parentConversationId} is null then null else (${agentTreeRootLabel(db, rootThreadId)}) end`,
@@ -290,7 +290,7 @@ async function readDetailStateRow(
 
 /**
  * Viewer state (access, marks, read position, auto-archive choice) and data
- * that other Conversations own (forks).
+ * that other Threads own (forks).
  */
 export type ThreadDetailState = {
   access?: ThreadAccess | undefined;
@@ -299,7 +299,7 @@ export type ThreadDetailState = {
   readPosition?: ThreadReadPosition;
   /**
    * The Space of the root, or null. A move writes only the root, so the
-   * ETag hashes it for each Conversation in the tree.
+   * ETag hashes it for each Thread in the tree.
    */
   space: SpaceRef | null;
   /** The viewer has joined the root and not left it. */
@@ -393,7 +393,7 @@ async function readDetailState(
 
 /** The detail state and the record from the same read. */
 export type DetailStateRead = {
-  /** Undefined for a missing Conversation. */
+  /** Undefined for a missing Thread. */
   record: ThreadRecord | undefined;
   state: ThreadDetailState;
   /** The subtree that the version token covers. Undefined when missing. */
@@ -402,7 +402,7 @@ export type DetailStateRead = {
 
 /**
  * Read the detail state that the ETag hashes and the report shows, with the
- * Conversation record.
+ * Thread record.
  */
 export async function readThreadDetailState(
   db: JuniorDatabase,
@@ -421,7 +421,7 @@ export async function readThreadDetailState(
 
 /**
  * Return the detail ETag without building the report, or undefined for a
- * missing Conversation. The state and record come back too, so the report
+ * missing Thread. The state and record come back too, so the report
  * reuses them and matches the ETag.
  *
  * Shared content is covered by `detail_version`. The detail state is cheap,

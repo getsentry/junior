@@ -16,7 +16,7 @@ const testApp = useAppContext({ plugins: [githubPlugin()] });
 const INBOX_THREAD_ID = "slack:CINBOX:1700000000.300000";
 const LINKS_THREAD_ID = "agent:links-thread";
 
-// Public Conversations that another person started, with a completed Turn.
+// Public Threads that another person started, with a completed Turn.
 async function recordOpenThread(
   app: AppContext,
   input: {

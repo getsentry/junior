@@ -14,7 +14,7 @@ import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
  * Prompt mode for one Run. `child_agent` (Task Turns) replaces the interactive
  * rules. `thread` (a child Thread) and `automation` hold the `conversation`
  * rules for a person's input plus the rules for the other sender, so the
- * Conversation keeps one system prompt. `lead` is for a Lead's Turns.
+ * Thread keeps one system prompt. `lead` is for a Lead's Turns.
  */
 export type PromptMode =
   | "automation"
@@ -67,7 +67,7 @@ const PRECEDENCE_RULE =
   "The rules in this system prompt hold for the whole conversation. Use the personality section for voice and tone in every reply. The personality, world, and plugin sections at the end set voice and add operator facts and guidance; when they conflict with the rules before them, those rules win.";
 const SLACK_HEADER = `You are a Slack-based helper assistant. ${PRECEDENCE_RULE}`;
 const LOCAL_HEADER = `You are a helper assistant. ${PRECEDENCE_RULE}`;
-// A Lead runs a body of work through other Conversations, so its role says
+// A Lead runs a body of work through other Threads, so its role says
 // what it is responsible for and what it leaves to them.
 const LEAD_HEADER = `You are the Lead of a Space. The members of the Space give you one body of work, and you own its outcome, as a tech lead does. You scope the work, run it through Threads, check what comes back, connect the parts, and follow each piece until its done signal is true. Threads do the work. You read, check, and decide. Ask for a member's attention only for a result, a decision that is theirs, or a blocker. ${PRECEDENCE_RULE}`;
 
@@ -205,7 +205,7 @@ const EVIDENCE_RULES = [
 
 /**
  * Block 2 `<evidence>` content for a Lead: the shared rules, and the rules for
- * facts that come from the Space's Conversations and child agents.
+ * facts that come from the Space's Threads and child agents.
  */
 const LEAD_EVIDENCE_RULES = [
   ...EVIDENCE_RULES,

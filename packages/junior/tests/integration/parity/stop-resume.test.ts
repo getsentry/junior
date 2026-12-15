@@ -1,5 +1,5 @@
 // A person's input after a stop ends it, on each engine: the stopped
-// Conversation and its child agents run again, and so do later Events.
+// Thread and its child agents run again, and so do later Events.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {

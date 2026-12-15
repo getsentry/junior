@@ -1,4 +1,4 @@
-// An ACP session runs one prompt at a time: a prompt while the Conversation
+// An ACP session runs one prompt at a time: a prompt while the Thread
 // has open work is refused, and a retry of the open prompt is not.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAcpThreads } from "@/api/acp/threads";

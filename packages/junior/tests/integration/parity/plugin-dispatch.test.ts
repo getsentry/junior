@@ -86,7 +86,7 @@ describe.each(ENGINES)(
           plugins: [digest.plugin],
         });
         fixture.model.reply(REPLY);
-        // The dispatch is saved, and its Conversation write fails before the
+        // The dispatch is saved, and its Thread write fails before the
         // input is appended.
         await failFirstThreadWrite(
           testApp().sql,

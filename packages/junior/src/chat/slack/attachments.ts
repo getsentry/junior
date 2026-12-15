@@ -101,7 +101,7 @@ export async function matchSlackAttachments(args: {
 
 /**
  * Fingerprint the live Slack attachments that `matchSlackAttachments` can
- * return for a Conversation. It changes when one is recorded, stored, or
+ * return for a Thread. It changes when one is recorded, stored, or
  * deleted, so a reader can tell that stored messages may now show other
  * files, or a file that is no longer pending.
  */

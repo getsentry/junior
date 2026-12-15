@@ -42,7 +42,7 @@ export interface CompleteThreadTurnInput {
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
   /** The Turn asked a person and ended waiting on their answer. */
   awaitingAnswer?: true | undefined;
-  /** The Conversation has a live Watch as the Turn ends. */
+  /** The Thread has a live Watch as the Turn ends. */
   liveWatch?: true | undefined;
   /**
    * The Actor that the starter's Turn for this Turn's update runs as, by
@@ -262,7 +262,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
       {
         ...options,
         // A Watch skips a Turn that only Watch Events started, so a watcher
-        // is not woken for each Event that the Conversation itself watches.
+        // is not woken for each Event that the Thread itself watches.
         skip: startedByEventsOnly,
         update: async () => {
           // Final text wakes the agents that wait on it, as a reply does.
@@ -296,7 +296,7 @@ export function turnTerminalKey(turnId: string): string {
   return `turn:${turnId}:terminal`;
 }
 
-/** Build the Turn lifecycle that records Conversation events for `app`. */
+/** Build the Turn lifecycle that records Thread events for `app`. */
 export function createTurnLifecycle(
   app: Pick<
     AppContext,

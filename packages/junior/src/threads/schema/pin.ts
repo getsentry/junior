@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-/** Pin or unpin one Conversation for the signed-in viewer. */
+/** Pin or unpin one Thread for the signed-in viewer. */
 export const pinThreadBodySchema = z
   .object({
     pinned: z
@@ -40,7 +40,7 @@ export const reorderPinnedThreadsBodySchema = z
   })
   .strict();
 
-/** The pinned Conversations that got a new place, in order. */
+/** The pinned Threads that got a new place, in order. */
 export const reorderPinnedThreadsResponseSchema = z
   .object({
     threadIds: z.array(z.string()),

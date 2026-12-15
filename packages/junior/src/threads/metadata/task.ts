@@ -248,7 +248,7 @@ async function storeMetadataThroughTurn(
 }
 
 /**
- * Update the summary and Conversation embedding after one completed Turn.
+ * Update the summary and Thread embedding after one completed Turn.
  * Runs on the session-completed task queue, never on the reply path. A retry repeats only the steps that did not finish.
  */
 export async function updateThreadMetadata(
@@ -307,7 +307,7 @@ export async function updateThreadMetadata(
           ...turn,
         });
         // A newer Turn that found this lock held skipped its update. Cover
-        // it now, or a Conversation that goes quiet keeps stale metadata.
+        // it now, or a Thread that goes quiet keeps stale metadata.
         const latest = await readNewerTurnNeedingMetadata(
           app,
           db,

@@ -19,7 +19,7 @@ import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 
 /**
- * The Actor of the work that a stop of a core Conversation cuts: its open
+ * The Actor of the work that a stop of a core Thread cuts: its open
  * Turn's requester, else its first waiting parent message's sender, else the
  * Event system Actor. Undefined when it has no open Turn and no waiting
  * input that an earlier stop has not cut, so the stop cuts nothing.
@@ -66,7 +66,7 @@ type UnreadAgentUpdate = {
 };
 
 /**
- * Finds the updates of child agents that a core Conversation has not read,
+ * Finds the updates of child agents that a core Thread has not read,
  * oldest first, also one that a Turn took and has not read yet.
  */
 export async function findUnreadAgentUpdates(
@@ -94,7 +94,7 @@ export async function findUnreadAgentUpdates(
 
 /**
  * Drops the waiting updates that the stopped `senderIds` sent a core
- * Conversation, but keeps the update that reports a stop.
+ * Thread, but keeps the update that reports a stop.
  */
 export async function dropWaitingAgentUpdates(
   app: Pick<AppContext, "sql">,

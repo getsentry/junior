@@ -28,7 +28,7 @@ import { FeedThreads } from "./feedThreads";
 import { DoneCheck } from "./DoneCheck";
 import { StatusIndicator, statusIndicatorState } from "./StatusIndicator";
 
-/** Where a child Conversation stands, from its own run only. */
+/** Where a child Thread stands, from its own run only. */
 export type ChildState =
   | "needs_you"
   | "blocked"
@@ -40,7 +40,7 @@ export type ChildState =
   | "done";
 
 /**
- * Read where a child Conversation stands. An open ask for the viewer comes
+ * Read where a child Thread stands. An open ask for the viewer comes
  * first, then a run that is going, then how an earlier Turn ended. An
  * answer that the viewer has not read is not an ask, so it does not lead.
  * An archived child is done.
@@ -69,7 +69,7 @@ const FINISHED_STATES: ReadonlySet<ChildState> = new Set(["done", "stopped"]);
 /**
  * Read why each child is blocked or failed from the parent's loaded Events:
  * the latest blocked or failed agent update that a child sent, by child
- * Conversation id.
+ * Thread id.
  */
 export function childUpdateReasons(
   events: ThreadDetailReport["events"] | undefined,
@@ -93,7 +93,7 @@ export function childUpdateReasons(
   return reasons;
 }
 
-/** Name a child Conversation: a Thread's own title first, then its task. */
+/** Name a child Thread: its own title first, then its task. */
 function childTitle(
   child: ThreadChildAgent,
   feedTitle: string | undefined,
@@ -120,7 +120,7 @@ function childIndicatorState(child: ThreadChildAgent, state: ChildState) {
 }
 
 /**
- * List the child Conversations of one Conversation, Threads and Tasks, by
+ * List the children of one Thread, Threads and Tasks, by
  * their own state. A blocked or failed child names why. Finished and
  * archived children hide behind "Show more".
  */

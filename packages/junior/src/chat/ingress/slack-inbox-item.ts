@@ -128,7 +128,7 @@ async function refreshCards(
  * Do one person action from a Slack card. The thread of the card gets an
  * answer as Slack input from the person, like a typed reply. A dismiss, or
  * an answer or action on a plugin item, starts no Turn, so the thread gets
- * the same recorded Message as the other linked Conversations, from
+ * the same recorded Message as the other linked Threads, from
  * `actOnInboxItem`. An expected failure goes to the person as an ephemeral
  * message, except a conflict on a closed item: its refreshed card shows that.
  */

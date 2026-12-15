@@ -34,7 +34,7 @@ export interface AttachmentUploadScope {
 }
 
 /**
- * Upload that a Message can record as a Conversation attachment. An earlier
+ * Upload that a Message can record as a Thread attachment. An earlier
  * attempt of the same Message may have recorded it already.
  */
 export type VerifiedAttachmentUpload =
@@ -146,7 +146,7 @@ export async function writeAttachmentUpload(args: {
       ),
     );
   if (!row) throw new AttachmentUploadError("Upload not found.");
-  // A sent file is a Conversation attachment. Its bytes do not change.
+  // A sent file is a Thread attachment. Its bytes do not change.
   if (
     await readLiveAttachment({
       attachmentId: row.id,
@@ -282,7 +282,7 @@ export async function verifyAttachmentUploads(args: {
   );
 }
 
-/** Record checked uploads as attachments of their Conversation. */
+/** Record checked uploads as attachments of their Thread. */
 export async function recordAttachmentUploads(args: {
   conversationId: string;
   db: JuniorSqlDatabase;

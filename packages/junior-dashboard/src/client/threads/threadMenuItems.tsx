@@ -44,15 +44,15 @@ export type ThreadMenu = {
      */
     editSpace?: (() => void) | undefined;
     eventLog(): void;
-    /** Set where the menu can confirm leaving a private Conversation. */
+    /** Set where the menu can confirm leaving a private Thread. */
     leave?: (() => void) | undefined;
-    /** Set where the menu can move the Conversation to a Space. */
+    /** Set where the menu can move the Thread to a Space. */
     moveToSpace?: (() => void) | undefined;
     pin(pinned: boolean): void;
     rename(): void;
     join(joined: boolean): void;
   };
-  /** Unset until the Conversation loads. */
+  /** Unset until the Thread loads. */
   conversation: Thread | undefined;
   threadId: string;
   /** Unset until the detail loads. Rows that need it are greyed out. */
@@ -83,7 +83,7 @@ export type ThreadMenu = {
 };
 
 /**
- * Whether the dashboard offers Pin and Unpin for a Conversation. A Space is
+ * Whether the dashboard offers Pin and Unpin for a Thread. A Space is
  * always in the pane, so its root has neither.
  */
 export function canPinThread(
@@ -175,7 +175,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   });
   // A root with no Space or a Space root's child moves, as in the API. A
   // deeper child is in the Space of its root, and a Space's root never moves.
-  // Only a public Conversation can join a Space, so private work never moves.
+  // Only a public Thread can join a Space, so private work never moves.
   if (
     actions.moveToSpace &&
     (conversation?.kind === "thread" || conversation?.kind === "automation") &&

@@ -15,7 +15,7 @@ import { readThreadAccessFromSql } from "./access";
 import { subqueries } from "@/db/subqueries";
 
 /**
- * Read how far the viewer has read one Conversation, if they have read it.
+ * Read how far the viewer has read one Thread, if they have read it.
  *
  * The viewer saw every Message up to one they wrote, also one sent from
  * Slack, so the position is at least their latest Message.
@@ -54,7 +54,7 @@ export function threadReadPositionQuery(
  * The detail state reads it on every poll. Each Identity reads its own
  * newest Message from the end of an index on author and seq. A `max()`
  * over a join with Identities reads every event that a person wrote in
- * the Conversation instead.
+ * the Thread instead.
  */
 function latestViewerMessageSeq(viewer: User, threadId: string) {
   const newestOwnMessage = subqueries
@@ -77,7 +77,7 @@ function latestViewerMessageSeq(viewer: User, threadId: string) {
 
 /**
  * Move the viewer's read position forward. A read that reaches the latest
- * reply closes the viewer's reply notice of the Conversation.
+ * reply closes the viewer's reply notice of the Thread.
  *
  * The stored value never goes back, so devices can report in any order. A
  * value past the last event is cut to the last event, so a bad client cannot
@@ -90,7 +90,7 @@ export async function markThreadRead(
   body: ThreadReadPosition,
 ): Promise<ThreadReadPosition> {
   // A scalar max() reads the last seq from the end of the index. Under a
-  // join and GROUP BY, Postgres reads every event of the Conversation.
+  // join and GROUP BY, Postgres reads every event of the Thread.
   const lastSeq = db
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
@@ -134,8 +134,8 @@ export async function markThreadRead(
  * Store a read report from the dashboard.
  *
  * Only a viewer who may read the transcript can report: a participant, or
- * anyone for a public Conversation. Others get the same 404 as a missing
- * Conversation.
+ * anyone for a public Thread. Others get the same 404 as a missing
+ * Thread.
  */
 export async function reportThreadRead(
   app: Pick<AppContext, "plugins" | "sql">,

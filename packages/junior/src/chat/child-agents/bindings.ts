@@ -35,7 +35,7 @@ export async function getAgentBinding(
 }
 
 /**
- * Find a direct child agent of one parent by name or child Conversation id.
+ * Find a direct child agent of one parent by name or child Thread id.
  * Each child agent stores its agent config.
  */
 export async function findChildAgentThreadId(

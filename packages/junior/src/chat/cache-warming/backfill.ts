@@ -136,7 +136,7 @@ export type ReplayedToolWait = Omit<
   next: NonNullable<ReplayedIdlePeriod["next"]>;
 };
 
-// A Conversation that had activity in the window. One that started earlier
+// A Thread that had activity in the window. One that started earlier
 // still needs its earlier Turns to get its Turn count.
 const inWindow = (windowStartMs: number) =>
   and(
@@ -150,7 +150,7 @@ const threadColumns = {
   parentConversationId: juniorThreads.parentConversationId,
 };
 
-// Each Conversation in the window, newest first, so a run that stops on its
+// Each Thread in the window, newest first, so a run that stops on its
 // budget has the most recent gaps.
 async function loadThreads(
   app: Pick<AppContext, "sql">,
@@ -164,7 +164,7 @@ async function loadThreads(
     .orderBy(desc(juniorThreads.lastActivityAt), juniorThreads.conversationId);
 }
 
-// Each warmup call appends a `cache_warmup` cost event to its Conversation,
+// Each warmup call appends a `cache_warmup` cost event to its Thread,
 // also a warmup that missed.
 const isWarmupEvent = and(
   eq(juniorThreadEvents.type, "structured_event"),
@@ -176,7 +176,7 @@ const isWarmupEvent = and(
 // each instruction of a Turn as a `user_message`. Schema version 2 keeps the
 // message fields in a JSON string, version 1 keeps them in the payload.
 // A fork copies the rows of its source with their old times, so rows from
-// before the Conversation was created are skipped.
+// before the Thread was created are skipped.
 async function loadEvents(
   app: Pick<AppContext, "sql">,
   threadIds: string[],
@@ -264,7 +264,7 @@ async function loadEvents(
 }
 
 interface ChildAgentRow {
-  /** The parent Conversation. */
+  /** The parent Thread. */
   conversationId: string;
   createdAt: Date;
   terminalAt: Date | null;
@@ -315,7 +315,7 @@ async function loadChildAgents(
 }
 
 /**
- * Replay the model calls of one Conversation as the live recorders see them,
+ * Replay the model calls of one Thread as the live recorders see them,
  * and return each idle period and tool wait. An idle period starts at a call
  * that ends the Turn, and a tool wait at any other `toolUse` call. Both times
  * are the stored assistant message `timestamp`, which Pi sets when the
@@ -336,7 +336,7 @@ function replayThread(
     waitsOnPendingWork: boolean;
     childRunning: boolean;
   };
-  // A warmup runs only while the Conversation waits, so one between the
+  // A warmup runs only while the Thread waits, so one between the
   // start and the end of a period ran in that period. A warmup whose cost
   // was recorded after the end does not count.
   const warmupTimes = events.flatMap((event) =>
@@ -357,7 +357,7 @@ function replayThread(
   ) => {
     const gapMs = untilMs - idle.sinceMs;
     if (gapMs <= 0) return;
-    // An Automation run has its own Conversation, so only a child agent or a
+    // An Automation run has its own Thread, so only a child agent or a
     // Watch starts a later Turn. History has no Watches: a later Turn without
     // a running child stands for one.
     if (waitsOnPendingWork && !childRunning && !next) return;
@@ -448,7 +448,7 @@ function replayThread(
     const { cacheRead, cacheWrite } = next;
     if (idle) close(idle, startedAtMs, next);
     idle = undefined;
-    // The Conversation state expired, so the recorder starts the Turn count
+    // The Thread state expired, so the recorder starts the Turn count
     // again.
     if (
       lastCallMs !== undefined &&
@@ -506,7 +506,7 @@ export interface HistoryScan {
   budgetExceeded: boolean;
 }
 
-// Replay the Conversations batch by batch until the budget is used, and
+// Replay the Threads batch by batch until the budget is used, and
 // return the idle periods that started in the window, oldest first.
 async function replayThreads(
   app: Pick<AppContext, "sql">,
@@ -574,7 +574,7 @@ async function replayThreads(
 }
 
 /**
- * Replay the stored history of each Conversation with activity since
+ * Replay the stored history of each Thread with activity since
  * `windowStartMs`, newest first, and return its idle periods that started in
  * the window, oldest first. The scan stops before the next batch when the
  * budget is used. The budget uses the monotonic clock, not `nowMs`.

@@ -371,7 +371,7 @@ export function createListAgentsTool(
     /** Embeds a query to also match summaries by meaning. */
     embedder?: PluginEmbedder;
     /**
-     * Reads the User id of the person, whose Conversations rank next and
+     * Reads the User id of the person, whose Threads rank next and
      * whom `participating` filters by.
      */
     resolvePersonUserId?: () => Promise<string | undefined>;

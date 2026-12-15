@@ -39,7 +39,7 @@ export async function runPluginInboxItemAction(
 ): Promise<void> {
   const { item } = args;
   const pluginName = inboxItemPlugin(item);
-  // A plugin adds items only for a Conversation.
+  // A plugin adds items only for a Thread.
   const threadId = ownerThreadId(item);
   if (!pluginName || !threadId) return;
   const plugin = app.plugins.find((p) => p.manifest.name === pluginName);

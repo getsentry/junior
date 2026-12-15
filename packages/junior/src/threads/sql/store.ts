@@ -166,7 +166,7 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     readRow.destination,
     sessionSource,
   );
-  // A Conversation is in the Space of its tree. Only its root stores it.
+  // A Thread is in the Space of its tree. Only its root stores it.
   const spaceId = row.spaceId ?? readRow.treeSpaceId;
 
   return {
@@ -458,8 +458,8 @@ export class SqlStore implements ThreadStore {
       const execution = incomingIsFresh
         ? args.execution
         : (existing?.execution ?? args.execution);
-      // Root Actor and origin Source come from the saved Conversation, as in
-      // recordActivity. A later Turn, such as an event on a Conversation that
+      // Root Actor and origin Source come from the saved Thread, as in
+      // recordActivity. A later Turn, such as an event on a Thread that
       // the dashboard started, must not derive a system Actor from its Source.
       const actor = mergeActor(existing?.actor, args.actor);
       const source = existing?.source ?? args.source;
@@ -712,7 +712,7 @@ export class SqlStore implements ThreadStore {
         `Thread ${conversation.conversationId} kind does not match its parent`,
       );
     }
-    // Root Conversations set Destination on first write. A Conversation with a
+    // Root Threads set Destination on first write. A Thread with a
     // parent can omit Destination. Later updates may omit Destination because
     // onConflict keeps the existing destination_id.
     if (!conversation.parentConversationId && !conversation.destination) {

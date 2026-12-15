@@ -1,8 +1,8 @@
-// Event search watermark of each Conversation. Each searchable event write
+// Event search watermark of each Thread. Each searchable event write
 // raises `last_searchable_seq` under the event lock, which it holds until it
 // commits. An index run moves `search_indexed_seq` to just below the first
 // searchable event that it did not index. The event search heartbeat starts
-// a run for each Conversation where the two differ.
+// a run for each Thread where the two differ.
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEventEmbeddings } from "@/db/schema/thread-event-embeddings";
@@ -45,7 +45,7 @@ export function lastSearchableSeq({
 }
 
 /**
- * The Conversation row update that raises the watermark for a write's
+ * The Thread row update that raises the watermark for a write's
  * searchable events, or undefined when the write has none.
  */
 export function searchWatermarkSet(events: WrittenEvents) {
@@ -77,13 +77,13 @@ export async function markSearchableEvents(
     .where(eq(juniorThreads.conversationId, threadId));
 }
 
-/** The watermark of a Conversation whose events were all deleted. */
+/** The watermark of a Thread whose events were all deleted. */
 export const PURGED_SEARCH_WATERMARK = {
   lastSearchableSeq: null,
   searchIndexedSeq: -1,
 };
 
-/** Up to `limit` Conversations with searchable events that are not indexed. */
+/** Up to `limit` Threads with searchable events that are not indexed. */
 export async function listUnindexedThreads(
   db: JuniorDatabase,
   limit: number,
@@ -98,7 +98,7 @@ export async function listUnindexedThreads(
 }
 
 /**
- * The seq through which a Conversation's searchable events are indexed, or
+ * The seq through which a Thread's searchable events are indexed, or
  * undefined when none waits.
  */
 export async function readSearchIndexedSeq(

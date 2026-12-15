@@ -16,7 +16,7 @@ import {
 import type { ThreadActivityPreview } from "./schema/thread";
 
 /**
- * The latest non-empty message with one role in the outer Conversation. It
+ * The latest non-empty message with one role in the outer Thread. It
  * walks `junior_conversation_events_message_role_idx` from the newest
  * message and stops at the first match.
  */
@@ -49,7 +49,7 @@ function latestMessage(
 
 /**
  * Return a query for the seq of the newest Message with one role in one
- * outer Conversation. The feed row's preview and participants come from
+ * outer Thread. The feed row's preview and participants come from
  * Messages, so it moves when they can change. It walks the same index as
  * the preview read, with no text check.
  */

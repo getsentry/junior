@@ -14,7 +14,7 @@ const exactStringSchema = z
 export const agentNameSchema = exactStringSchema.max(64);
 
 /**
- * Kind of a child agent, stored as its Conversation kind. A Thread is a
+ * Kind of a child agent, stored as its Thread kind. A `thread` is a
  * child that people can message; a Task is one that only its parent messages.
  */
 export const CHILD_AGENT_KINDS = ["thread", "task"] as const;
@@ -64,7 +64,7 @@ export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
 /** Current state of one child agent, read from its Turns and mailbox. */
 export type ChildAgent = {
   agentName?: string;
-  /** Set while the child Conversation is archived. */
+  /** Set while the child Thread is archived. */
   archivedAtMs?: number;
   childConversationId: string;
   kind: ChildAgentKind;

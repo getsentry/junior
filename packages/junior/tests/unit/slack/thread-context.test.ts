@@ -144,7 +144,7 @@ describe("buildConversationContext", () => {
     for (const text of ["old aside", "tagged ask", "a reply", "watch event"]) {
       expect(context).not.toContain(text);
     }
-    // A Conversation from before cursors still shows only untagged messages.
+    // A Thread from before cursors still shows only untagged messages.
     expect(
       buildThreadContext(thread, {
         assistantName: testApp().config.bot.name,

@@ -19,7 +19,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     // Right after Junior asked for this item, the person took another item and
     // then answered it. A Watch Event then arrived with the relay of someone's
-    // take of this item from another Conversation.
+    // take of this item from another Thread.
     const takeText = `Dashboard User took inbox item "${answered.title}".`;
     const answerText = `Dashboard User answered inbox item "${answered.title}".`;
     await page.route(

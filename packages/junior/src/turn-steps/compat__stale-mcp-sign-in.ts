@@ -1,4 +1,4 @@
-// Compat: delete it with main's one sign-in slot per Conversation. Main's
+// Compat: delete it with main's one sign-in slot per Thread. Main's
 // restore skips the MCP provider in that slot (chat/agent/tools.ts:697-711)
 // until the waiting Turn ends or a newer sign-in request comes, also after
 // a supersede. A superseded or expired core wait holds no provider, so this

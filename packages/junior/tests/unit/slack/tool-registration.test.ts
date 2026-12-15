@@ -272,7 +272,7 @@ describe("Slack tool registration", () => {
         ].sort(),
       );
       // A fork child sends its root's tools, so it reads the root's prompt
-      // cache. Its sendFiles keeps the files in its own Conversation.
+      // cache. Its sendFiles keeps the files in its own Thread.
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
         root["sendFiles"]?.description,
@@ -362,7 +362,7 @@ describe("Slack tool registration", () => {
       { toolState: createToolState() },
     );
     // The provider caches tools first. Every origin must send the same list,
-    // or the next Turn writes the whole Conversation to the cache again.
+    // or the next Turn writes the whole Thread to the cache again.
     const modelView = (tools: ReturnType<typeof createTools>) =>
       JSON.stringify(
         Object.entries(tools).map(([name, tool]) => [

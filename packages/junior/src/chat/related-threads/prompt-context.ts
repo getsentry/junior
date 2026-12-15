@@ -1,6 +1,6 @@
 /**
  * The prompt context that shows a person's first request the open
- * Conversations that may cover the same work. It renders the related work
+ * Threads that may cover the same work. It renders the related work
  * shape that plugin tools also get (`findRelatedWork`).
  */
 import {
@@ -43,7 +43,7 @@ function renderThread(thread: RelatedWorkThread): string {
   ].join("\n");
 }
 
-/** Build the prompt context for these related Conversations. */
+/** Build the prompt context for these related Threads. */
 export const relatedThreadsContext = definePromptContext({
   kind: "related_conversations",
   version: 2,

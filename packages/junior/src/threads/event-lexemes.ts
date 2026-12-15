@@ -50,7 +50,7 @@ export function searchedEventTextSql(): SQL<string | null> {
 }
 
 /**
- * Store the lexemes of the oldest searchable events of one Conversation after
+ * Store the lexemes of the oldest searchable events of one Thread after
  * `afterSeq` that have none, at most `maxEvents`. Return how many it stored.
  * Retries are safe: a stored row is kept.
  */

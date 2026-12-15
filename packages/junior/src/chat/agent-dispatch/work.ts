@@ -201,8 +201,8 @@ export async function enqueueAgentDispatch(
     });
   }
   // A run that starts in a thread owns it, so a person's reply there joins
-  // the run before its first reply. A thread that another Conversation
-  // started in stays with that Conversation.
+  // the run before its first reply. A thread that another Thread
+  // started in stays with that Thread.
   if (destination.platform === "slack" && destination.threadTs) {
     await threadStore.claimProviderConversation({
       atMs: nowMs,
@@ -611,7 +611,7 @@ export function createAgentDispatchThreadWorker(
 }
 
 /**
- * Fail the dispatch of stopped Conversation work, so the Automation run that
+ * Fail the dispatch of stopped Thread work, so the Automation run that
  * waits on it settles instead of blocking later runs.
  */
 export async function failStoppedDispatch(

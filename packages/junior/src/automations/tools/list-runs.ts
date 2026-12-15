@@ -93,8 +93,8 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
 
 /**
  * Create the read-only tool that lists the runs of one Automation: by
- * default the Automation that the Conversation's root is a run of. It finds
- * runs with the Conversation search, so it follows its access rule, and it
+ * default the Automation that the Thread's root is a run of. It finds
+ * runs with the Thread search, so it follows its access rule, and it
  * never lists the requester's own run.
  */
 export function createListAutomationRunsTool(context: {

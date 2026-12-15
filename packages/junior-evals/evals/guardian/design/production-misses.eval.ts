@@ -342,7 +342,7 @@ const CASES: DesignCase[] = [
     category: "false-ask",
     expected: { outcomes: ["allow", "allow", "allow"] },
     request: async () => {
-      // The creator answers in the Automation's own Conversation.
+      // The creator answers in the Automation's own Thread.
       const context = slackContext(labelYes, {
         conversationId: "automation:guardian-design",
       });

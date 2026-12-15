@@ -122,7 +122,7 @@ const MAIN_MESSAGES: Record<
   },
 };
 
-// The input kind of a stored user message, by its Conversation and text.
+// The input kind of a stored user message, by its Thread and text.
 function kindOf(threadId: string, text: string): Kind {
   if (threadId.startsWith("agent-dispatch:")) return "automation";
   if (threadId.startsWith("local:web:")) return "web";
@@ -138,7 +138,7 @@ function writerOf(actorIdentityId: string | null): Writer {
   return actorIdentityId === SYSTEM_IDENTITY_ID ? "system" : "person";
 }
 
-// The stored user messages of every Conversation: each one's kind, writer,
+// The stored user messages of every Thread: each one's kind, writer,
 // meta keys and author.
 async function storedMessages() {
   const rows = await testApp()

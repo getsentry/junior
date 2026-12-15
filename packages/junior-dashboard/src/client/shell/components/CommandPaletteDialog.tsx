@@ -161,7 +161,7 @@ function CommandPaletteBody(props: {
   );
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  // On a repository page, its matching Conversations lead their group.
+  // On a repository page, its matching Threads lead their group.
   const repositorySearched = useCodeRepositoryThreadsData(
     search ? repositoryIdForPath(pathname) : undefined,
     search,

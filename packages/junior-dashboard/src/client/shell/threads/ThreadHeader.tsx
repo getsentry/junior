@@ -47,12 +47,12 @@ const NO_ANCHOR = { current: null };
 
 /**
  * Keep the header to one row: the title and the controls people use most.
- * The summary, cost, repository, and location live in Conversation details.
+ * The summary, cost, repository, and location live in Thread details.
  * A phone gets its own layout: the title and one menu button in the app
  * bar, and the menu as a bottom sheet.
  */
 export function ThreadHeader(props: {
-  /** Agent tree of a child Conversation. Root Conversations omit it. */
+  /** Agent tree of a child Thread. Root Threads omit it. */
   agentTree?: readonly ThreadAgentTreeNode[] | undefined;
   archived?: boolean | undefined;
   /** The reader closed details. A resize can also close them. */
@@ -63,23 +63,23 @@ export function ThreadHeader(props: {
   onDetailsClick(): void;
   /** Links to the fork source and to forks of this conversation. */
   forks?: ReactNode;
-  /** The Conversation's icon, right before the title. */
+  /** The Thread's icon, right before the title. */
   icon?: ReactNode;
   menu: ThreadMenu;
   /**
-   * The Conversation is not created yet. Its actions stay inert until it
+   * The Thread is not created yet. Its actions stay inert until it
    * exists; the sidebar toggle still works.
    */
   pending?: boolean;
   onSearchChange(value: string): void;
   onViewChange(value: TranscriptViewMode): void;
   privacy: ReactNode;
-  /** Renames the Conversation in place. Only participants get it. */
+  /** Renames the Thread in place. Only participants get it. */
   rename?: ThreadTitleEdit | undefined;
   search: string;
   searchMatch: TranscriptSearchMatch;
   sidebarToggle?: ReactNode | undefined;
-  /** A link to the Conversation's Space, after the title. */
+  /** A link to the Thread's Space, after the title. */
   space?: ReactNode;
   /** The status indicator, before the title. */
   state?: ReactNode;
@@ -219,7 +219,7 @@ export function ThreadHeader(props: {
   const title =
     props.view === "raw" && !rename?.editing ? (
       // Event log is a debug view reached from the `⋯` menu. The title leads
-      // back to the Conversation.
+      // back to the Thread.
       <>
         <h2 className="m-0 min-w-0 font-display text-base font-medium leading-6 tracking-tight">
           <button

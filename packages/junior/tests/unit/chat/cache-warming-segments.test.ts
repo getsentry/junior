@@ -86,7 +86,7 @@ describe("cache warming gap segments", () => {
     ]);
     expect(await segmentGaps(testApp(), "user:2-3:none")).toEqual([7 * MINUTE]);
     expect(await segmentGaps(testApp(), "user:1:none")).toEqual([]);
-    // The Conversation's own gaps are kept per segment too.
+    // The Thread's own gaps are kept per segment too.
     expect(
       await segmentGaps(testApp(), `conversation:${threadId}:system:1:none`),
     ).toEqual([NO_REPLY_GAP_MS]);
@@ -239,7 +239,7 @@ describe("cache warming gap segments", () => {
     vi.advanceTimersByTime(56 * MINUTE);
     await runCacheWarmup(app, scheduledHorizon(app));
 
-    // Junior opened another pull request, and the Conversation was archived.
+    // Junior opened another pull request, and the Thread was archived.
     // Its CI result starts a Turn 3 minutes after the Turn ended.
     work = { open: true, finishedAt: {} };
     const thread = await store.get({

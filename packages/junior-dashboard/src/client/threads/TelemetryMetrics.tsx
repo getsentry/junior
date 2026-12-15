@@ -467,8 +467,8 @@ export function DurationMetric(props: {
 }
 
 /**
- * Say how many subagents the tokens, cost, and runtime of a Conversation
- * include. Render nothing for a Conversation without subagents.
+ * Say how many subagents the tokens, cost, and runtime of a Thread
+ * include. Render nothing for a Thread without subagents.
  */
 export function SubagentsMetric(props: {
   childAgentTotals: ThreadChildAgentTotals | undefined;

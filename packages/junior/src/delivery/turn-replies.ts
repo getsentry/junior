@@ -61,7 +61,7 @@ export async function settledTurnReplies(
 }
 
 /**
- * Throws `TurnRepliesPendingError` while a reply of the Conversation waits to
+ * Throws `TurnRepliesPendingError` while a reply of the Thread waits to
  * send, so a consumer wrapped in `retryWhileRepliesPending` checks back.
  */
 export async function assertRepliesSettled(

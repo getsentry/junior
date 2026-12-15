@@ -40,7 +40,7 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
-/** The skip reason of the Conversation's newest Message with `text`. */
+/** The skip reason of the Thread's newest Message with `text`. */
 function skipReason(events: ThreadEvent[], text: string): unknown {
   const message = [...events]
     .reverse()

@@ -17,9 +17,9 @@ import { useClosedByViewerInboxItemIds } from "../../inbox/viewerItemActions";
 import { inboxItemTitleText } from "../../inbox/inboxItemFormat";
 
 /**
- * Load the open Inbox items that the viewer can act on for a Conversation:
+ * Load the open Inbox items that the viewer can act on for a Thread:
  * questions, approvals, reviews, and their own To-dos. Items of its child
- * Conversations count too, since they block its work: on a root, every item
+ * Threads count too, since they block its work: on a root, every item
  * of its tree; on a child, the items of its own child agents. Notices and
  * items that the viewer snoozed stay out.
  */
@@ -75,7 +75,7 @@ function needsYouLabel(kind: string): string {
 }
 
 /**
- * Lead Conversation details with what needs the viewer: one card per open
+ * Lead Thread details with what needs the viewer: one card per open
  * Inbox item that they can act on. Details show the first few, and `all`
  * lists every one, a page at a time. A card opens the item in a dialog, or
  * in a sheet on a phone. `highlight` comes from a sidebar review link: it
@@ -152,7 +152,7 @@ export function ThreadInboxItems(props: {
 }
 
 function NeedsYouCard(props: {
-  /** The child Conversation that added the item, by its label. */
+  /** The child Thread that added the item, by its label. */
   child: string | undefined;
   highlight: boolean;
   item: InboxItemPayload;

@@ -230,7 +230,7 @@ export async function readThreadPendingMessages(
   const readAccess =
     options.readAccess ??
     createThreadAccessReader(app.sql.db(), options.viewer);
-  // Access has an entry only for a stored Conversation.
+  // Access has an entry only for a stored Thread.
   const access = (await readAccess([threadId])).get(threadId);
   if (!access) return undefined;
 

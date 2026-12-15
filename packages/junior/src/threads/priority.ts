@@ -1,4 +1,4 @@
-/** Conversations with no known work leave Priority after this idle window. */
+/** Threads with no known work leave Priority after this idle window. */
 export const UNASSIGNED_PRIORITY_WINDOW_MS = 3 * 60 * 60 * 1000;
 /** Unfinished work leaves Priority after this idle window. */
 export const UNFINISHED_PRIORITY_WINDOW_MS = 48 * 60 * 60 * 1000;

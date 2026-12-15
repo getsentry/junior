@@ -4,7 +4,7 @@ import { juniorThreads } from "@/db/schema";
 import { subqueries } from "@/db/subqueries";
 
 /**
- * Match a Space's root Conversation (`design/spaces.md`), of any kind. Only
+ * Match a Space's root Thread (`design/spaces.md`), of any kind. Only
  * a root stores a Space (`junior_conversations_space_root_check`), so a
  * stored Space marks the root.
  */
@@ -13,8 +13,8 @@ export function isSpaceRoot(thread: { spaceId: AnyPgColumn }): SQL {
 }
 
 /**
- * SQL for the Space of a Conversation. Only a Space's root stores its Space,
- * and every Conversation in a Space has that root as its tree root, so it
+ * SQL for the Space of a Thread. Only a Space's root stores its Space,
+ * and every Thread in a Space has that root as its tree root, so it
  * reads the Space of its root.
  */
 export function rootSpaceIdSql(
@@ -37,7 +37,7 @@ const spaceRoot = alias(juniorThreads, "space_root_ids");
 
 /**
  * The id of a Space's root, as a subquery. Its children are the Space's
- * top-level Conversations.
+ * top-level Threads.
  */
 export function spaceRootIds(spaceId: string) {
   return subqueries

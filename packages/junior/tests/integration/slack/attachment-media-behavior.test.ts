@@ -64,7 +64,7 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
   });
 }
 
-/** Record a Slack Conversation that can own stored attachments. */
+/** Record a Slack Thread that can own stored attachments. */
 async function recordSlackThread(threadTs: string): Promise<string> {
   const threadId = `slack:C0BEHAVIOR:${threadTs}`;
   await testApp().stores.conversations.recordActivity({

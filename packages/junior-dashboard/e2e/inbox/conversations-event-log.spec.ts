@@ -19,7 +19,7 @@ test.describe("new UI", () => {
 
   const threadId = "slack:CQA123:1770003600.000200";
 
-  /** Read the mock Conversation report, then open its transcript. */
+  /** Read the mock Thread report, then open its transcript. */
   async function openConversation(page: Page, baseURL: string) {
     const response = await page.request.get(
       `${baseURL}/api/threads/${encodeURIComponent(threadId)}`,
@@ -187,7 +187,7 @@ test.describe("new UI", () => {
     await expect(
       panel.getByRole("heading", { name: "assistant_message", exact: true }),
     ).toBeVisible();
-    // Conversation details were open before the event, so they come back.
+    // Thread details were open before the event, so they come back.
     await close.click();
     await expect(threadDetails).toBeVisible();
     await expect(entry).toBeFocused();
@@ -391,7 +391,7 @@ test.describe("new UI", () => {
       .getByRole("button", { name: "Close event details" })
       .click();
     await expect(page).not.toHaveURL(/[?&]event=/);
-    // The title in the Event log breadcrumb leads back to the Conversation.
+    // The title in the Event log breadcrumb leads back to the Thread.
     await page.getByTitle("Back to thread", { exact: true }).click();
     await expect(log).toBeHidden();
     await expect(
@@ -449,7 +449,7 @@ test.describe("new UI", () => {
       .getByRole("region", { name: "Thread event log" })
       .getByRole("button", { name: "Event 2: tool_calls", exact: true });
     await expect(linkedEntry).toBeAttached();
-    // Closing a linked event must not open the default Conversation panel.
+    // Closing a linked event must not open the default Thread panel.
     await linked.getByRole("button", { name: "Close event details" }).click();
     await expect(linked).toBeHidden();
     await expect(
@@ -761,7 +761,7 @@ test.describe("new UI", () => {
         dismissed = true;
         return route.fulfill({ json: current() });
       });
-      // The Inbox and the Conversation's Details list the open item.
+      // The Inbox and the Thread's Details list the open item.
       await page.route(`**/api/inbox-items?*`, (route) =>
         route.fulfill({ json: { items: dismissed ? [] : [item] } }),
       );

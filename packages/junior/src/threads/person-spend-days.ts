@@ -114,9 +114,9 @@ const root = alias(juniorThreads, "overhead_root");
 
 /**
  * Read the model spend of Turns with no verified person per UTC day, split by
- * what started them: an Automation run, an Event in a Conversation that a
+ * what started them: an Automation run, an Event in a Thread that a
  * verified person started, such as a Watch or a timer, or anything else.
- * The root Conversation decides, so a Task counts with its root.
+ * The root Thread decides, so a Task counts with its root.
  */
 export async function readOverheadSpendDays(
   db: JuniorDatabase,

@@ -1,6 +1,6 @@
 /**
  * The Inbox item of an issue that Junior created, for its linked assignees.
- * `design/github.md` says when it opens and closes. Only Conversations that
+ * `design/github.md` says when it opens and closes. Only Threads that
  * the issue footer names are read as its owner, and core checks the owner
  * from every stored card, so an edited footer cannot move the item.
  */
@@ -16,7 +16,7 @@ import { githubConversationIds } from "../conversation-footer.js";
 import { GITHUB_INBOX_SUBJECTS, issueSubject } from "../inbox-subjects.js";
 import { isBotLogin } from "./ownership.js";
 
-// A footer names a few Conversations, but a person can edit it.
+// A footer names a few Threads, but a person can edit it.
 const FOOTER_READ_CONCURRENCY = 4;
 
 const ITEM_ACTIONS = new Set([
@@ -98,7 +98,7 @@ export function normalizeGitHubIssueItemEvent(args: {
 }
 
 /**
- * Return the Conversation that first saved the card of the issue, among
+ * Return the Thread that first saved the card of the issue, among
  * the ones that its footer names. Core reads the owner the same way, from
  * every stored card.
  */

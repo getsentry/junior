@@ -58,7 +58,7 @@ export const listWatchesToolDefinition = zodToolDefinition({
   outputSchema,
 });
 
-/** Report Quiet Events apart only when the Watch's Conversation gets them. */
+/** Report Quiet Events apart only when the Watch's Thread gets them. */
 function reportedEvents(watch: Watch, quiet: boolean) {
   if (!quiet) return { events: watch.events };
   return {

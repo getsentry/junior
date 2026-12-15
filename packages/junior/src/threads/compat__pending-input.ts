@@ -8,7 +8,7 @@ import { getThread, type InboundMessage } from "@/chat/task-execution/store";
 import { findUnreadInputsWhere } from "@/core/turn/inbox";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
-/** Compat: the person messages of a Conversation that no Turn has read. */
+/** Compat: the person messages of a Thread that no Turn has read. */
 export async function compat__pendingInboundMessages(
   app: Pick<AppContext, "config" | "sql" | "state">,
   threadId: string,

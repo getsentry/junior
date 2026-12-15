@@ -10,7 +10,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { deliveryStreamLockKey } from "@/delivery/retry";
 
 /**
- * Holds the delivery lock of the Conversation's stream to `destinationKey`,
+ * Holds the delivery lock of the Thread's stream to `destinationKey`,
  * as a delivery that is still sending does, until the returned function is
  * called.
  */
@@ -41,7 +41,7 @@ export async function holdStreamLock(
   };
 }
 
-/** Holds the delivery lock of the Conversation's stream to `destination`. */
+/** Holds the delivery lock of the Thread's stream to `destination`. */
 export function holdDeliveryLock(
   engineCtx: Pick<EngineContext, "executor">,
   threadId: string,

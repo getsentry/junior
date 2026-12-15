@@ -537,7 +537,7 @@ function PlainParagraph(props: { children: ReactNode }) {
 
 /**
  * Show a link as message text does: a link that names an object, such as a
- * pull request or a Conversation, opens its hover card.
+ * pull request or a Thread, opens its hover card.
  */
 export function TranscriptAnchor(props: {
   bare?: boolean;

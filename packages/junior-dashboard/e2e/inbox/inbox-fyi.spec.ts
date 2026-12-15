@@ -13,7 +13,7 @@ import { desktop, mobile, screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { mockFeedPage } from "../mock-reports";
 
-// A dashboard Conversation's reply notice. It stores a short preview; its
+// A dashboard Thread's reply notice. It stores a short preview; its
 // Turn's message holds the reply in full.
 const replyThreadId = "local:web:reply-notice-qa";
 const replyTurnId = "turn-reply-notice";
@@ -94,7 +94,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The release Conversation saved this change at 48 lines. Someone else
+    // The release Thread saved this change at 48 lines. Someone else
     // pushed since, so GitHub has a bigger change that conflicts.
     await mockInboxItems(page, { open: [pinReview] });
     await page.route("**/api/objects?**", (route) =>
@@ -280,7 +280,7 @@ test.describe("new UI", () => {
   }) => {
     await mockInboxItems(page, { open: [pinReview, releaseNotes] });
     await page.goto(`${dashboard.baseURL}/inbox?item=${pinReview.id}`);
-    // Its Conversation's row in To do holds the ask only.
+    // Its Thread's row in To do holds the ask only.
     const todo = page.getByRole("region", { name: "To do" });
     await expect(todo.getByRole("region", { name: /: asks$/ })).toBeVisible();
     await expect(todo.getByText(releaseNotes.title)).toHaveCount(0);
@@ -304,7 +304,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await row.getByRole("button", { name: "Snooze" }).click();
     await page.getByRole("button", { name: "3 hours" }).click();
-    // Only the notice sleeps, not the ask in its Conversation.
+    // Only the notice sleeps, not the ask in its Thread.
     await expect(fyi).toHaveCount(0);
     await expect(
       rowHead(todo, "Package release and self-update"),
@@ -352,7 +352,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // A pin keeps its Conversation in place. It does not keep its notices.
+    // A pin keeps its Thread in place. It does not keep its notices.
     await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       return route.fulfill({
@@ -404,7 +404,7 @@ test.describe("new UI", () => {
         name: `Expand ${replyNotice.title}`,
       });
       await expect(more).toHaveAttribute("aria-expanded", "false");
-      // The one Conversation link is the card's main action. It opens the
+      // The one Thread link is the card's main action. It opens the
       // reply.
       const open = card.getByRole("link", { name: "Open thread" });
       await expect(open).toHaveCount(1);

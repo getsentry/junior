@@ -8,12 +8,12 @@ import {
 } from "@/threads/schema/thread";
 
 /**
- * One direct child agent of a Conversation, from its stored agent config.
+ * One direct child agent of a Thread, from its stored agent config.
  *
  * Viewers who cannot see private content get the status, time, and usage, but
  * not the name or title. A visible child always has a title, null when its
- * spawn gave none. Usage covers the child Conversation and all its own child
- * agents, like the detail of that child Conversation. Archived children stay
+ * spawn gave none. Usage covers the child Thread and all its own child
+ * agents, like the detail of that child Thread. Archived children stay
  * in the report.
  */
 export const threadChildAgentSchema = z
@@ -55,7 +55,7 @@ export const threadChildAgentSchema = z
     }
   });
 
-/** Direct child agents of one Conversation, newest activity first. */
+/** Direct child agents of one Thread, newest activity first. */
 export const threadChildAgentsReportSchema = z
   .object({
     agents: z.array(threadChildAgentSchema),

@@ -1,8 +1,8 @@
 /**
- * Durable To-dos of a Conversation. The list's own agent changes them with
+ * Durable To-dos of a Thread. The list's own agent changes them with
  * `todos_updateTodos`; a person can change a status in the dashboard. A child
  * agent can close the To-dos assigned to it, and a read closes the rest
- * once the child's result has reached this Conversation. Each
+ * once the child's result has reached this Thread. Each
  * change takes a new version from one global sequence, so the next Turn can
  * show the model only the changes that it has not seen.
  */
@@ -39,7 +39,7 @@ import {
 
 const TODOS_LOCK_PREFIX = "junior:todos";
 
-/** Where a stored assignee points: a Conversation's agent or a User. */
+/** Where a stored assignee points: a Thread's agent or a User. */
 export type StoredTodoAssignee =
   | { conversationId: string }
   | { userId: string };
@@ -123,7 +123,7 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 // A Drizzle transaction, not `executor.transaction`: the Inbox item writes
 // of `syncTodoInboxItems` open their own transactions, which nest as
 // savepoints only inside a Drizzle one. Call it outside an executor
-// transaction. `sync` syncs the Conversation's To-do items in the
+// transaction. `sync` syncs the Thread's To-do items in the
 // transaction. The items that it added or changed push after the commit,
 // because the push reads them outside the transaction.
 async function withTodosLock<T>(
@@ -258,7 +258,7 @@ export async function changeTodos(
       // Throwing rolls the transaction back.
       requireOpenTodosFit(before, todos);
       await sync(args.nowMs);
-      // Open detail views of the Conversation reload the To-dos on this bump.
+      // Open detail views of the Thread reload the To-dos on this bump.
       await touchThreadDetail(db, [conversationId]);
       return {
         todos: changedIds.flatMap(
@@ -272,7 +272,7 @@ export async function changeTodos(
 
 /**
  * Set the status of one To-do for a person, and return the To-do. Returns
- * undefined when the Conversation has no such To-do. With `assignedOnly`,
+ * undefined when the Thread has no such To-do. With `assignedOnly`,
  * the To-do must still be open and assigned to the person when the change
  * applies under the lock, so Done on a stale Inbox item cannot close a
  * To-do that the agent gave to someone else.
@@ -327,7 +327,7 @@ export async function setTodoStatusByUser(
 }
 
 /**
- * Close To-dos of one Conversation that are assigned to one of its child
+ * Close To-dos of one Thread that are assigned to one of its child
  * agents, for that child. Each change names the child, so the parent sees it
  * in its next To-do delta. Returns the changed To-dos.
  */
@@ -368,8 +368,8 @@ async function closeChildTodos(
 }
 
 /**
- * List the ids of To-dos assigned to one Conversation in other lists. Only a
- * parent can assign a To-do to a Conversation, so they are its parent's.
+ * List the ids of To-dos assigned to one Thread in other lists. Only a
+ * parent can assign a To-do to a Thread, so they are its parent's.
  */
 export async function listParentTodoIds(
   executor: JuniorSqlDatabase,
@@ -452,7 +452,7 @@ type ChildWorkEnd = {
 
 /**
  * Read the stopped results of child agents that wait in either engine's
- * mailbox of a Conversation. A stop drops the child's To-dos; a done result
+ * mailbox of a Thread. A stop drops the child's To-dos; a done result
  * closes nothing, as a child that watches work reports after each Turn. A
  * Turn reads its To-dos before it takes its input, so it sees every result.
  */
@@ -494,7 +494,7 @@ async function readChildStops(
   return [...main, ...core];
 }
 
-/** Read when child agents of a Conversation were archived. Archive closes their To-dos as done. */
+/** Read when child agents of a Thread were archived. Archive closes their To-dos as done. */
 async function readChildArchives(
   db: JuniorDatabase,
   threadId: string,
@@ -521,7 +521,7 @@ async function readChildArchives(
 }
 
 /**
- * Close the open To-dos of a Conversation whose child ended its work after
+ * Close the open To-dos of a Thread whose child ended its work after
  * the To-do last changed: done when the child was archived, dropped when it
  * was stopped. Stored state decides it, so a repeat read changes nothing.
  */
@@ -600,7 +600,7 @@ async function settleChildTodos(
 }
 
 /**
- * List every To-do of one Conversation, oldest first, with assignees
+ * List every To-do of one Thread, oldest first, with assignees
  * resolved. A To-do assigned to a child agent that was archived or stopped
  * since it last changed is closed first.
  */
@@ -723,7 +723,7 @@ export function todosDb(db: unknown): JuniorDatabase {
   return db;
 }
 
-/** Delete the To-dos of purged Conversations. Titles and notes are content. */
+/** Delete the To-dos of purged Threads. Titles and notes are content. */
 export async function deleteTodos(
   db: JuniorDatabase,
   threadIds: string[],

@@ -292,7 +292,7 @@ function annotationMatch(
   },
 ) {
   // The link matches only whole, so a word of every link, such as `pull`,
-  // does not match each Conversation.
+  // does not match each Thread.
   const text = sql`lower(concat_ws(' ', ${juniorThreadAnnotations.key}, ${juniorThreadAnnotations.title}))`;
   const matches = or(
     sql<boolean>`strpos(${text}, ${query}) > 0`,
@@ -303,7 +303,7 @@ function annotationMatch(
   )!;
   return and(
     includePrivate ? undefined : isPublicThread(juniorThreads),
-    // Each Conversation of a tree stores its root, so a root row reads its
+    // Each Thread of a tree stores its root, so a root row reads its
     // tree through the root index. A Lead's child is not the root of its
     // tree, so its row walks up from each match.
     spaceFeed
@@ -347,7 +347,7 @@ const feedAnnotated = alias(juniorThreads, "feed_annotated");
 export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
   const pin = juniorThreadParticipants;
   const threadId = juniorThreads.conversationId;
-  // The open Inbox items that a running Conversation added. A take or a
+  // The open Inbox items that a running Thread added. A take or a
   // reassign writes `updated_at`, and it changes whom the item waits on.
   const ownedItemsVersion = (thread: AnyPgColumn) =>
     sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
@@ -704,7 +704,7 @@ export async function readThreadFeedFromSql(
       .then(async (work) => ({
         work,
         // Priority uses this time only for finished assigned work. Skip the
-        // message scan for every other Conversation.
+        // message scan for every other Thread.
         lastUserMessageAt: await readLastUserMessageAtByThread(
           db,
           work.assignedIds.filter((threadId) => work.finishedAtById[threadId]),
@@ -900,7 +900,7 @@ export async function readThreadFeedFromSql(
  * Load a bounded feed with an optional viewer-primary linked-user filter.
  *
  * With `viewer` and without `codeRepositoryId`, the feed holds only root
- * Conversations that the viewer started or takes part in, for every `q` and
+ * Threads that the viewer started or takes part in, for every `q` and
  * `status`. The `actorEmail` filter and `codeRepositoryId` give no such
  * guarantee, so they are not an authorization boundary.
  */

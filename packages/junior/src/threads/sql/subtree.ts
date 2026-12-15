@@ -7,7 +7,7 @@ export const threadSubtreeColumns = {
 } as const;
 
 /**
- * The members of one Conversation's subtree, the Conversation included, from
+ * The members of one Thread's subtree, the Thread included, from
  * an earlier read of the same request. A read that gets them joins them
  * instead of walking the tree again.
  */
@@ -16,23 +16,23 @@ export type ThreadSubtreeMembers = {
   memberIds: readonly string[];
 };
 
-/** The Conversations whose subtrees a read covers, or one read subtree. */
+/** The Threads whose subtrees a read covers, or one read subtree. */
 export type ThreadSubtreeScope = readonly string[] | ThreadSubtreeMembers;
 
-/** True when a scope selects no Conversation, so a read skips its query. */
+/** True when a scope selects no Thread, so a read skips its query. */
 export function isEmptySubtreeScope(scope: ThreadSubtreeScope): boolean {
   return !("memberIds" in scope) && scope.length === 0;
 }
 
 /**
  * Return a joinable `conversation_subtree` table. It maps each selected
- * Conversation to itself and to each descendant child Conversation at any
- * depth. Reports use it so that a total for a Conversation always includes the
+ * Thread to itself and to each descendant child Thread at any
+ * depth. Reports use it so that a total for a Thread always includes the
  * work of all its child agents.
  *
- * A descendant must have the same root as the selected Conversation. Thus a
- * Conversation that has no valid root gets only its own work. A selected root
- * gets every Conversation that stores it as their root.
+ * A descendant must have the same root as the selected Thread. Thus a
+ * Thread that has no valid root gets only its own work. A selected root
+ * gets every Thread that stores it as their root.
  */
 export function threadSubtree(scope: ThreadSubtreeScope): SQL {
   if ("memberIds" in scope) {
@@ -94,9 +94,9 @@ export function threadSubtree(scope: ThreadSubtreeScope): SQL {
 }
 
 /**
- * Return a subquery of the given Conversations and each of their ancestors.
+ * Return a subquery of the given Threads and each of their ancestors.
  * A list filter keeps the row that matches its own rules, so a match deep
- * in a tree finds its top-level Conversation, such as a Space root's child.
+ * in a tree finds its top-level Thread, such as a Space root's child.
  */
 export function threadAncestorsOrSelf(selectedIds: SQL): SQL {
   // UNION, not UNION ALL, so that bad parent links cannot loop forever.

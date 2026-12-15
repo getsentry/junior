@@ -1,4 +1,4 @@
-// The root Actor of a Slack Conversation on each engine: the person whose
+// The root Actor of a Slack Thread on each engine: the person whose
 // mention started it, as the dashboard shows it.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";

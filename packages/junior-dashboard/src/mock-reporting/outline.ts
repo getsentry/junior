@@ -5,7 +5,7 @@ import {
 import { readMockThreadAllEvents } from "./fixtures";
 
 /**
- * List the person messages of a mock Conversation with their replies, like
+ * List the person messages of a mock Thread with their replies, like
  * the outline API.
  */
 export function readMockThreadOutline(

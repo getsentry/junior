@@ -50,7 +50,7 @@ let app: Awaited<ReturnType<typeof createApp>>["app"];
 let appContext: AppContext;
 let queue: ThreadWorkQueueTestAdapter;
 
-/** Create a Watch on the pull request in the test Conversation. */
+/** Create a Watch on the pull request in the test Thread. */
 async function watchPullRequest(
   app: AppContext,
   input: {
@@ -102,7 +102,7 @@ async function watchJuniorPullRequest(app: AppContext, threadId = THREAD_ID) {
   });
 }
 
-/** The Watches that listWatches reports to one Conversation. */
+/** The Watches that listWatches reports to one Thread. */
 async function listedWatches(context: AppContext, threadId: string) {
   const tool = createListWatchesTool({
     app: context,
@@ -433,7 +433,7 @@ describe("Quiet Events from GitHub", () => {
       events: ["pull_request.merged"],
       intent: "Tell the person when the pull request merges.",
     });
-    // A stopped Conversation holds the Event of the Watch that would start a
+    // A stopped Thread holds the Event of the Watch that would start a
     // Turn.
     await appContext.stores.conversations.recordActivity({
       conversationId: THREAD_ID,
@@ -487,7 +487,7 @@ async function ingestPullRequestEvent(
   );
 }
 
-/** The input texts in the mailbox of one Conversation. */
+/** The input texts in the mailbox of one Thread. */
 async function mailboxTexts(
   app: AppContext,
   threadId: string,

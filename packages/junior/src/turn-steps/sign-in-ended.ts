@@ -17,7 +17,7 @@ import type { HostEngineContext } from "./engine-context";
 /**
  * After a core Turn ended with a sign-in request still open: closes the web
  * sign-in prompt of each person who asked, unless the prompt now holds
- * another Turn's link, and moves a cancelled Turn's Conversation off
+ * another Turn's link, and moves a cancelled Turn's Thread off
  * `needs_input` when no sign-in wait is left.
  */
 export async function endOpenSignIns(

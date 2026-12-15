@@ -105,7 +105,7 @@ export function renderTodoDelta(
 }
 
 /**
- * Render every open To-do as one snapshot, or null when the Conversation has
+ * Render every open To-do as one snapshot, or null when the Thread has
  * no To-dos. When every To-do is closed, the block still keeps the version
  * in history.
  */

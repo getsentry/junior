@@ -19,7 +19,7 @@ const user = slackSpawnInput.actor;
 let messageCount = 0;
 
 /**
- * Record one visible message in a root Conversation, as ingress does. Slack
+ * Record one visible message in a root Thread, as ingress does. Slack
  * ingress stores the author Identity of each person's message, so a Slack
  * author gets one unless the message sets its own or opts out.
  */

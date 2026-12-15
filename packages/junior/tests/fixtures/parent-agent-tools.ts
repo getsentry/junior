@@ -49,7 +49,7 @@ export async function message(
   })!({ text: "Check it again.", to }, { toolCallId });
 }
 
-/** Read the texts that wait in one Conversation's mailbox. */
+/** Read the texts that wait in one Thread's mailbox. */
 export async function mailboxTexts(harness: Harness, threadId: string) {
   return (
     (

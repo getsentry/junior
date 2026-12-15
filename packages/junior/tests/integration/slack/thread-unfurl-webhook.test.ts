@@ -30,7 +30,7 @@ const testApp = useAppContext(() => ({
   options: { dashboard: { baseURL: DASHBOARD } },
 }));
 const DASHBOARD = "https://junior.example.com";
-// The message that shares the link. Its thread takes the Conversation.
+// The message that shares the link. Its thread takes the Thread.
 const SHARED_TS = "1712345.0001";
 
 function unfurlsOf(call: { params: Record<string, unknown> } | undefined) {
@@ -199,7 +199,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
     await slack.click("U123", value!);
     // Junior replies under the shared message and the thread is the
-    // Conversation Location.
+    // Thread Location.
     expect(slackApiOutbox.messages()).toHaveLength(1);
     expect(slackApiOutbox.messages()[0]?.params).toMatchObject({
       channel: "C123",
@@ -223,7 +223,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       ts: SHARED_TS,
     });
 
-    // A later mention in the thread reaches the same Conversation.
+    // A later mention in the thread reaches the same Thread.
     const before = slack.queue.queuedMessages().length;
     await slack.mention("1712345.0200");
     expect(
@@ -251,7 +251,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(url);
     const value = continueHereValue(url)!;
-    // A Run holds the Conversation and still runs post-reply work.
+    // A Run holds the Thread and still runs post-reply work.
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
       conversationId,

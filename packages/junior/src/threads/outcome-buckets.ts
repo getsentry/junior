@@ -22,29 +22,29 @@ export interface OutcomeBucket {
 const changes = juniorCodeChanges;
 const linked = alias(juniorThreads, "linked");
 const tree = alias(juniorThreads, "outcome_tree");
-// A code change lists every Conversation that worked on it. Joining the
-// unnested ids by equality lets Postgres hash-join them to Conversations
+// A code change lists every Thread that worked on it. Joining the
+// unnested ids by equality lets Postgres hash-join them to Threads
 // instead of looking up each listed id by key.
 const unnestedThreadId = sql<string>`unnest(${changes.conversationIds})`;
 // Roots normally reference themselves. A root without the reference is its
 // own root.
 const linkedRoot = sql<string>`coalesce(${linked.rootConversationId}, ${linked.conversationId})`;
 
-/** A root Conversation active in the window, with its whole tree. */
+/** A root Thread active in the window, with its whole tree. */
 export interface WindowRoot {
   lastActivityAt: Date;
   rootId: string;
-  /** Conversations that reference the root. A root references itself. */
+  /** Threads that reference the root. A root references itself. */
   treeConversations: number;
   treeCostUsd: number;
 }
 
 /**
  * Count merged code changes per UTC hour, at their merge time, with the
- * conversation cost that produced them. Each root Conversation splits its
+ * conversation cost that produced them. Each root Thread splits its
  * tree cost evenly across all of its merged code changes, so a long
- * Conversation that merges three changes makes each one cheaper. A merged
- * change with no linked Conversation has an unknown cost, not a zero cost, so
+ * Thread that merges three changes makes each one cheaper. A merged
+ * change with no linked Thread has an unknown cost, not a zero cost, so
  * it is left out instead of making the mean look cheaper.
  */
 export function outcomeBuckets(reads: {
@@ -86,7 +86,7 @@ export function outcomeBuckets(reads: {
 }
 
 /**
- * Read each root Conversation active in the window, with the size and cost
+ * Read each root Thread active in the window, with the size and cost
  * of its tree. One join reads every tree, so a stats read does not look up
  * each tree on its own.
  */
@@ -123,7 +123,7 @@ export async function readWindowRoots(
     .groupBy(roots.conversationId);
 }
 
-/** The summed usage cost of the Conversation tree of `rootId`. */
+/** The summed usage cost of the Thread tree of `rootId`. */
 function treeCostUsd(db: JuniorDatabase, rootId: SQLWrapper) {
   // The root index finds each tree. The id match adds a root without the
   // reference.

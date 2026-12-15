@@ -25,7 +25,7 @@ export function requiredMsFromDate(value: Date | string): number {
   return ms;
 }
 
-/** Read a stored Conversation source, or undefined when it is unknown. */
+/** Read a stored Thread source, or undefined when it is unknown. */
 export function sourceFromValue(value: unknown): ThreadSource | undefined {
   if (
     value === "api" ||

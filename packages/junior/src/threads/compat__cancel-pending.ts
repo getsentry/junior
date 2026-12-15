@@ -18,7 +18,7 @@ import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
-/** Compat: drops a Conversation's queued person messages. */
+/** Compat: drops a Thread's queued person messages. */
 export async function compat__cancelPendingMessages(
   app: Pick<
     AppContext,

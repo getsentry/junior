@@ -48,9 +48,9 @@ import { isPublicThread } from "@/threads/sql/privacy";
 const RECENT_LIMIT = 25;
 const ACTIVITY_DAYS = 90;
 /**
- * Location id for every public Conversation with a `local` destination. Each
- * such Conversation has its own destination row, so they report as one
- * Dashboard location instead of one row per Conversation.
+ * Location id for every public Thread with a `local` destination. Each
+ * such Thread has its own destination row, so they report as one
+ * Dashboard location instead of one row per Thread.
  */
 const DASHBOARD_LOCATION_ID = "dashboard";
 const treeThread = alias(juniorThreads, "location_tree_conversation");

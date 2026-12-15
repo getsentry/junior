@@ -1,4 +1,4 @@
-// The harness of the Turn engine integration tests: one Conversation with one
+// The harness of the Turn engine integration tests: one Thread with one
 // queued Turn, an in-process queue that holds the messages core sends, and
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
@@ -130,7 +130,7 @@ export function withStepClient(builder: TestToolsBuilder): TurnToolsBuilder {
   });
 }
 
-/** The Conversation, its Turn, and the queue of one test. */
+/** The Thread, its Turn, and the queue of one test. */
 export type TurnEngine = {
   fixture: LocalJuniorSqlFixture;
   /** The queue that core sends to. Nothing is delivered until a test asks. */
@@ -138,12 +138,12 @@ export type TurnEngine = {
   /** The context that core runs with: the test database and its queue. */
   engineCtx: HostEngineContext;
   turnId: string;
-  /** Runs one step of the Conversation's open Turn, as each wake pass does. */
+  /** Runs one step of the Thread's open Turn, as each wake pass does. */
   advance: (step: Step, leaseMs?: number) => Promise<void>;
   /** Runs one wake: the steps of the open Turn until it ends or waits. */
   wake: (step: Step, leaseMs?: number) => Promise<WakeOutcome>;
   readTurn: () => Promise<typeof juniorTurns.$inferSelect>;
-  /** The Conversation history as the model reads it. */
+  /** The Thread history as the model reads it. */
   loadHistory: () => ReturnType<typeof loadMessages>;
   /** Adds an inbox row for the test's Turn, and returns its id. */
   /** Adds an input to the test's Turn. Its answer goes to `destination`. */

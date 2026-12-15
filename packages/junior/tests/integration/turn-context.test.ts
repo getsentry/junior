@@ -70,7 +70,7 @@ describe("the Turn context of a core Turn", () => {
     ]);
     // Main states the sender only in Thread and Automation Turns.
     expect(contextBlocks(call)[0]).not.toContain("<turn-input>");
-    // Main's runtime facts have no Conversation id.
+    // Main's runtime facts have no Thread id.
     expect(contextBlocks(call)[0]).not.toContain("gen_ai.conversation.id");
   });
 

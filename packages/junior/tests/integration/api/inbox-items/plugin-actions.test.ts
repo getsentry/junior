@@ -31,7 +31,7 @@ import { createTestApp } from "../../../fixtures/test-app";
 
 const THREAD_ID = "slack:CPUB:1.000001";
 
-/** A person in the Conversation, with a Slack Identity in workspace T123. */
+/** A person in the Thread, with a Slack Identity in workspace T123. */
 async function person(
   app: AppContext,
   email: string,
@@ -123,7 +123,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
           async inboxItemAction(ctx) {
             const { action, threadId, itemId, subject } = ctx;
             actions.push({ action, threadId, itemId, subject });
-            // The plugin can watch again for the item's Conversation, such
+            // The plugin can watch again for the item's Thread, such
             // as when the Watch that the work needs has expired.
             const watch = { eventType: "deploy.stopped", identifier: "api" };
             watching.push(await ctx.watches.watching(watch));
@@ -285,7 +285,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       namespace: "deploys",
     }),
   ]);
-  // The plugin does the work, so the Conversation only records the actions.
+  // The plugin does the work, so the Thread only records the actions.
   const thread = await getThread({
     state: created.context.state,
     conversationId: THREAD_ID,

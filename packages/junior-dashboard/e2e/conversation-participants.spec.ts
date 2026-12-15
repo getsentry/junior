@@ -4,7 +4,7 @@ import type { Locator } from "@playwright/test";
 import { mockThreadDetail } from "./mock-reports";
 import { expect, test } from "./test";
 
-// A public Conversation.
+// A public Thread.
 const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
 // The viewer takes part, so the page shows its details.
 const PARTICIPANT_THREAD_ID = "slack:CQA123:1770003600.000200";

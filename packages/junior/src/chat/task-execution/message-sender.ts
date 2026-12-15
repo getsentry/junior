@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 /**
- * The Conversation and Turn that sent one inbound message, such as a child's
+ * The Thread and Turn that sent one inbound message, such as a child's
  * reply to its parent. The sender writes it at `input.metadata.sender`, so
  * readers never take meaning from the message id.
  */

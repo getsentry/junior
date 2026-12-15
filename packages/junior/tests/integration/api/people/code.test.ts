@@ -134,7 +134,7 @@ describe("people code API", () => {
         title: "Alice fresh change",
         updatedAt: new Date("2026-08-24T08:00:00.000Z"),
       } satisfies CodeChangeInput;
-      // Bob's Conversation opened it, but Alice asked for it, as in a Thread
+      // Bob's Thread opened it, but Alice asked for it, as in a child Thread
       // that someone else started.
       const alice = await resolveViewerUserFromSql(
         app,
@@ -341,7 +341,7 @@ describe("people code API", () => {
         "github",
         change(3, "agent-dispatch:sweep-run"),
       );
-      // The earliest Conversation is the source, not the first id.
+      // The earliest Thread is the source, not the first id.
       await recordCodeChange(
         fixture.sql.db(),
         "github",

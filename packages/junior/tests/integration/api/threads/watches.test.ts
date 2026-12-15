@@ -260,9 +260,9 @@ describe("conversation watches API", () => {
       { id: event.id, intent: "Answer follow-up questions." },
     ]);
 
-    // A viewer who cannot read the private Conversation learns nothing.
+    // A viewer who cannot read the private Thread learns nothing.
     expect((await cancel(outsider.app, threadId, timer.id)).status).toBe(404);
-    // A Watch of another Conversation cannot be cancelled through this one.
+    // A Watch of another Thread cannot be cancelled through this one.
     expect((await cancel(owner.app, threadId, other.id)).status).toBe(404);
     expect(await listWatchIds(owner.app, threadId)).toEqual([
       timer.id,

@@ -1,4 +1,4 @@
-// Quiet Events: a Watch can take some Events as Conversation notes that
+// Quiet Events: a Watch can take some Events as Thread notes that
 // start no Turn, and the next Turn reads them.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -60,7 +60,7 @@ const deployPlugin = defineJuniorPlugin({
   },
 });
 
-/** A Conversation where the person asked Junior to watch the deploy. */
+/** A Thread where the person asked Junior to watch the deploy. */
 async function watchingDeploy(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,

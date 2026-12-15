@@ -143,7 +143,7 @@ export function definition(
   };
 }
 
-/** The plugins and Conversation tree that the gate reads, as in the app. */
+/** The plugins and Thread tree that the gate reads, as in the app. */
 export function guardianAppDeps(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   threadId: string,

@@ -1,6 +1,6 @@
 import type { ThreadAccessReader } from "./access";
 
-/** Fork links of one Conversation, as stored. */
+/** Fork links of one Thread, as stored. */
 type ThreadForkLinks = {
   /** Listed forks, oldest first, at most 50. */
   forkIds: string[];

@@ -104,7 +104,7 @@ export function Transcript(props: {
   startAtLink?: boolean;
   /** Open at the "New" marker instead of the latest message. */
   startAtUnread?: boolean;
-  /** Rows that were unread when the Conversation opened get a marker. */
+  /** Rows that were unread when the Thread opened get a marker. */
   unread?: TranscriptUnreadRange | undefined;
   view?: TranscriptViewMode;
 }) {

@@ -1,4 +1,4 @@
-// Watches on a child agent's updates: another Conversation that watches the
+// Watches on a child agent's updates: another Thread that watches the
 // child hears when the child's Turns end or wait on a person, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";

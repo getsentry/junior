@@ -100,7 +100,7 @@ async function viewerApp() {
   return app;
 }
 
-/** The Conversation routes as the viewer, with a test work queue. */
+/** The Thread routes as the viewer, with a test work queue. */
 async function viewerMessagesApp() {
   const viewer = await resolveViewerUser(testApp(), EMAIL);
   const app = new Hono<JuniorApiEnv>();
@@ -148,7 +148,7 @@ async function readThread(threadId: string, lastReadSeq: number) {
   expect(response.status).toBe(200);
 }
 
-/** The reply notices of one Conversation, oldest first. */
+/** The reply notices of one Thread, oldest first. */
 async function replyNotices(threadId: string) {
   const rows = await testApp()
     .sql.db()
@@ -323,7 +323,7 @@ async function completeDashboardTurn(
     app,
     { conversationId, sessionId: turnId },
     async (message) => {
-      // The Conversation metadata task is out of scope here.
+      // The Thread metadata task is out of scope here.
       if (message.plugin === THREAD_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
       await processPluginTask(message, { app: app });
@@ -437,7 +437,7 @@ describe("reply notification task", () => {
     await completeDashboardTurn(testApp(), "The deploy started.", undefined, {
       conversationId: threadId,
     });
-    // The starter takes part in the private Conversation, so they can read it.
+    // The starter takes part in the private Thread, so they can read it.
     await recordThreadParticipant(testApp().sql, {
       actorIdentityId: (await resolveActorIdentityId(
         testApp(),
@@ -630,7 +630,7 @@ describe("reply notification task", () => {
     ]);
     expect(pushes).toHaveLength(2);
 
-    // The starter's dismiss of an item in the Conversation closes the notice.
+    // The starter's dismiss of an item in the Thread closes the notice.
     await actOnItem(await addQuestion(threadId, user!.id), "dismiss");
     expect((await replyNotices(threadId))[0]).toMatchObject({
       closeReason: "Item handled",

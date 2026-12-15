@@ -69,7 +69,7 @@ describe("Event automation delivery", () => {
       );
 
       // A person's reply in the run's thread is a chat Turn in the run's
-      // Conversation, and its final response is delivered.
+      // Thread, and its final response is delivered.
       const followUp = await delivery.continue(
         slackMention(
           "Which pull request was that? Answer with its number only.",

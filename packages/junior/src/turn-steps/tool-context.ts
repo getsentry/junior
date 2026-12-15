@@ -1,5 +1,5 @@
 // The one place where a core Turn builds main's `ToolRuntimeContext`, the
-// facts that main's tools and plugin tools read: the Conversation, where the
+// facts that main's tools and plugin tools read: the Thread, where the
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
@@ -69,7 +69,7 @@ export type TurnToolDeps = TurnContextDeps & {
 };
 
 /**
- * Where a step's Turn acts: its Destination, its Conversation's Location,
+ * Where a step's Turn acts: its Destination, its Thread's Location,
  * and the configuration of a Slack Destination's channel or DM.
  */
 export type TurnPlace = {
@@ -80,7 +80,7 @@ export type TurnPlace = {
 
 // Main reads a Slack channel's configuration only in the Turns that its Slack
 // and dispatch runners run. Its web and mailbox Turns, such as a web message
-// in a Slack Conversation, an Event, or a person's Turn in a Thread, have
+// in a Slack Thread, an Event, or a person's Turn in a child Thread, have
 // none.
 const CONFIGURED_SOURCES: ReadonlySet<Source["kind"]> = new Set([
   "slack",
@@ -225,7 +225,7 @@ export async function buildTurnToolContext(
 
 // As main, an Automation run with no outcomes posts nothing, so it cannot
 // send a `reply` (chat/agent/tools.ts:862-865). An Event's empty list means
-// only that its Conversation has no Location.
+// only that its Thread has no Location.
 function postsNothing({ payload, source }: TurnRequester["requester"]) {
   return payload.answerDestinations?.length === 0 && source.kind !== "event";
 }

@@ -22,7 +22,7 @@ type MockSend = {
   text: string;
 };
 
-/** A Quick question: a hidden fork of a source Conversation at one reply. */
+/** A Quick question: a hidden fork of a source Thread at one reply. */
 type MockFork = {
   messageId: string;
   sourceConversationId: string;
@@ -63,7 +63,7 @@ function titleFromMessage(text: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
-/** Start one mock web Conversation. A retry with the same key finds it. */
+/** Start one mock web Thread. A retry with the same key finds it. */
 export function createMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
@@ -115,7 +115,7 @@ export function createMockLead(args: {
   return threadId;
 }
 
-/** The Space of a mock Lead, or undefined for another Conversation. */
+/** The Space of a mock Lead, or undefined for another Thread. */
 export function mockLeadSpaceId(threadId: string): string | undefined {
   return createdThreads.get(threadId)?.lead?.spaceId;
 }
@@ -146,7 +146,7 @@ export function forkMockThread(args: {
   return threadId;
 }
 
-/** Add one web message to a mock Conversation. */
+/** Add one web message to a mock Thread. */
 export function recordMockSend(
   threadId: string,
   send: Omit<MockSend, "sentAtMs">,
@@ -159,7 +159,7 @@ export function recordMockSend(
   return "accepted";
 }
 
-/** Return whether lists hide this Conversation: a Lead or a Quick question. */
+/** Return whether lists hide this Thread: a Lead or a Quick question. */
 export function isUnlistedMockThread(threadId: string): boolean {
   const created = createdThreads.get(threadId);
   return Boolean(created?.lead || created?.fork);
@@ -307,7 +307,7 @@ function createdThread(
 }
 
 /**
- * Add mock sends to fixture Conversations, and add the Conversations that
+ * Add mock sends to fixture Threads, and add the Threads that
  * mock sends started.
  */
 export function withMockSends<T extends ThreadDetailReport>(

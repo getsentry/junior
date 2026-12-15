@@ -164,7 +164,7 @@ export function answerLine(
 }
 
 /**
- * Whether the viewer cannot see the Conversation that owns the item. The
+ * Whether the viewer cannot see the Thread that owns the item. The
  * API then names no root for it, as for a person whose role on the subject
  * puts them on the item.
  */
@@ -175,7 +175,7 @@ export function itemThreadHidden(
 }
 
 /**
- * The Conversation that owns an item, or undefined when something else owns
+ * The Thread that owns an item, or undefined when something else owns
  * it, such as an Automation, or when the viewer cannot see it.
  */
 export function itemThreadId(
@@ -187,9 +187,9 @@ export function itemThreadId(
 }
 
 /**
- * The route of an item's owner: its Conversation, with `options`, or its
- * Automation. When the viewer cannot see the Conversation, the item's own
- * row, so nothing links to the Conversation.
+ * The route of an item's owner: its Thread, with `options`, or its
+ * Automation. When the viewer cannot see the Thread, the item's own
+ * row, so nothing links to the Thread.
  */
 export function itemOwnerPath(
   item: Pick<InboxItemPayload, "id" | "owner" | "rootThreadId" | "status">,
@@ -209,27 +209,27 @@ export function itemOwnerLinkLabel(
 }
 
 /**
- * The stack that shows an item: its root Conversation, or its owner when
- * the owner is not a Conversation.
+ * The stack that shows an item: its root Thread, or its owner when
+ * the owner is not a Thread.
  */
 export function itemStackKey(item: InboxItemPayload): string {
   return item.rootThreadId ?? `${item.owner.kind}:${item.owner.id}`;
 }
 
 /**
- * The Inbox items of one root Conversation and its child agents, or of one
+ * The Inbox items of one root Thread and its child agents, or of one
  * other owner, such as an Automation: a stack of cards, each with its own
  * actions. `needsYou` sorts the stack into the queue; other stacks are FYI
  * and sort after it.
  */
 export type InboxBundle = {
   /**
-   * Names the row: the Conversation id for a Conversation stack, the owner
+   * Names the row: the Thread id for a Thread stack, the owner
    * for another owner's stack, or the item id for a row that shows one item.
    */
   key: string;
   /**
-   * The root Conversation whose stack shows the items
+   * The root Thread whose stack shows the items
    * (`rootThreadId`). Undefined for another owner's stack.
    */
   threadId?: string;
@@ -278,7 +278,7 @@ export function itemUpForGrabs(item: InboxItemPayload): boolean {
 }
 
 /**
- * Group items into one stack per root Conversation. Stacks that need the
+ * Group items into one stack per root Thread. Stacks that need the
  * viewer come first, the one that waited longest at the top, so the order
  * does not change while the reader works. FYI stacks follow, oldest first.
  */

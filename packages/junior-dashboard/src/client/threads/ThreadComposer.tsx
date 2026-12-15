@@ -168,13 +168,13 @@ type ThreadComposerProps = {
   footerStart?: ReactNode;
   /** Text only, for a narrow panel: no files, no key hint, icon-only send. */
   compact?: boolean;
-  /** The Conversation that this composer writes to, if it exists yet. */
+  /** The Thread that this composer writes to, if it exists yet. */
   conversation?: ComposerThread | undefined;
   label: string;
   placeholder?: string | undefined;
   /**
    * Keep the draft in place and locked until `onSubmit` resolves, then clear
-   * it. Use it when no mailbox outbox shows the send (new Conversation, Quick
+   * it. Use it when no mailbox outbox shows the send (new Thread, Quick
    * question): the text leaves the composer when it shows somewhere else. A
    * failure keeps the draft and its send key for a retry.
    */

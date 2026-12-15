@@ -91,7 +91,7 @@ export async function readThreadRunMetrics(
   };
 }
 
-/** Replace one Run's metric rows and refresh its Conversation totals. */
+/** Replace one Run's metric rows and refresh its Thread totals. */
 export async function replaceThreadMetrics(
   executor: JuniorSqlDatabase,
   args: {
@@ -173,7 +173,7 @@ export async function replaceThreadMetrics(
   const cost = sql`case when ${metric("cost_micro_usd")} is null then null
     else jsonb_build_object('total', ${microUsdToUsdSql(metric("cost_micro_usd"))}) end`;
   const db = executor.db();
-  // The usage update and the copy of its cost to the Conversation's run are
+  // The usage update and the copy of its cost to the Thread's run are
   // one statement, so they commit together. RETURNING gives the new usage; the
   // outer update cannot read it from the table in the same statement.
   const usageUpdate = db.$with("conversation_usage_update").as(

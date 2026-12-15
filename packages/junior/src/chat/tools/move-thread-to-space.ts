@@ -69,8 +69,8 @@ function parseSpaceId(space: string): string {
   return parsed.data;
 }
 
-// null takes the Conversation out of its Space. With no Space named, a
-// Conversation in a Space moves it into its own Space, so that ID comes from
+// null takes the Thread out of its Space. With no Space named, a
+// Thread in a Space moves it into its own Space, so that ID comes from
 // the runtime, not from one that the model copies.
 function targetSpaceId(
   space: string | null | undefined,
@@ -87,7 +87,7 @@ function targetSpaceId(
 }
 
 /**
- * Build the tool that moves a top-level Conversation into, out of, or
+ * Build the tool that moves a top-level Thread into, out of, or
  * between Spaces for the person who started the Turn. The registry offers
  * it only to a person's Turn, so a move always comes from a person's
  * request. The actor comes from the runtime, and the move uses the same

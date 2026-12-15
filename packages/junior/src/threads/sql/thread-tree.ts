@@ -6,7 +6,7 @@ import { threadKindFromRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
 import { threadSubtree, threadSubtreeColumns } from "./subtree";
 
-/** One Conversation in a tree, with the fields that archive rules read. */
+/** One Thread in a tree, with the fields that archive rules read. */
 export type ThreadTreeNode = {
   archivedAt: Date | null;
   conversationId: string;
@@ -16,7 +16,7 @@ export type ThreadTreeNode = {
 };
 
 /**
- * Read each given Conversation and every descendant at any depth. A root
+ * Read each given Thread and every descendant at any depth. A root
  * reads its whole tree in one indexed read. A Space root's child reads only
  * its own subtree, not the root's whole tree.
  */
@@ -56,7 +56,7 @@ export async function readThreadTrees(
   );
 }
 
-/** List the ancestors of one Conversation, nearest first, root last. */
+/** List the ancestors of one Thread, nearest first, root last. */
 export function threadAncestors(
   tree: ReadonlyMap<string, ThreadTreeNode>,
   threadId: string,
@@ -74,7 +74,7 @@ export function threadAncestors(
   return ancestors;
 }
 
-/** List every descendant of one Conversation, at any depth. */
+/** List every descendant of one Thread, at any depth. */
 export function threadDescendants(
   tree: ReadonlyMap<string, ThreadTreeNode>,
   threadId: string,
@@ -101,8 +101,8 @@ export function threadDescendants(
 }
 
 /**
- * List one Conversation, its ancestors up to its root, and its descendants:
- * the Conversations whose work it serves or hands down. Its siblings are not
+ * List one Thread, its ancestors up to its root, and its descendants:
+ * the Threads whose work it serves or hands down. Its siblings are not
  * in the list.
  */
 export async function readAncestorAndDescendantIds(
@@ -152,7 +152,7 @@ export async function setArchivedAt(
 }
 
 /**
- * Restore one archived Conversation and its archived ancestors, so it shows
+ * Restore one archived Thread and its archived ancestors, so it shows
  * again. Its descendants keep their archive.
  */
 export async function restoreArchivedPath(

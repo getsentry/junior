@@ -105,7 +105,7 @@ function personKey(person: ActorIdentity): string {
 
 /**
  * Who takes part, for a Comfortable row, as Google Wave showed it. The row
- * shows people only when the Conversation has another human or a child
+ * shows people only when the Thread has another human or a child
  * agent, and never the viewer alone. The viewer is left out of the stack.
  */
 function threadCast(

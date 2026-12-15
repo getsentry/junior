@@ -29,11 +29,11 @@ type ArchiveResult =
   | { status: "restored" };
 
 /**
- * Archive or restore one Conversation, root or child, for everyone. Archive
+ * Archive or restore one Thread, root or child, for everyone. Archive
  * refuses while any descendant is unarchived, unless `applyToChildren`
- * archives them too, and when the unarchived Conversation has activity
+ * archives them too, and when the unarchived Thread has activity
  * after `lastSeenAt`. Without `lastSeenAt`, archive does not check activity.
- * Restore changes only this Conversation unless
+ * Restore changes only this Thread unless
  * `applyToChildren` also restores the descendants archived with it, and it
  * refuses while an ancestor is archived. A restore of a root by `userId`
  * turns off auto-archive for that person.
@@ -150,8 +150,8 @@ export async function setThreadArchive(
 }
 
 /**
- * Stop the running work of an archived Conversation and of the archived
- * Conversations below it. Archived work is done, so nothing in the archived
+ * Stop the running work of an archived Thread and of the archived
+ * Threads below it. Archived work is done, so nothing in the archived
  * tree keeps running. It reads the tree each time, so a retry stops what an
  * earlier call left running.
  */
@@ -191,7 +191,7 @@ export async function stopArchivedWork(
   if (archivedIds.length === 0) return;
   // A stop also stops the child agents below it, and only a direct stop of
   // a child agent reports to its parent. So stop the target and each
-  // Conversation that is not a child agent, and let the stop reach the rest.
+  // Thread that is not a child agent, and let the stop reach the rest.
   // An earlier stop does not skip one: work may have resumed below it since.
   const stops = await db
     .select({ conversationId: juniorThreads.conversationId })
@@ -233,7 +233,7 @@ type ArchiveApp = Pick<
 >;
 
 /**
- * Archive or restore one Conversation for everyone. Only a participant may
+ * Archive or restore one Thread for everyone. Only a participant may
  * do it. The rules are those of `setThreadArchive`, and an archive
  * stops the running work of what it archived.
  */
@@ -298,8 +298,8 @@ async function archiveThread(
 }
 
 /**
- * Archive or restore the listed Conversations in order, or archive every
- * done Conversation of the viewer. The first listed Conversation that fails
+ * Archive or restore the listed Threads in order, or archive every
+ * done Thread of the viewer. The first listed Thread that fails
  * stops the request, and the ones before it stay changed.
  */
 export async function archiveThreads(
@@ -313,7 +313,7 @@ export async function archiveThreads(
   }
   const threads: ArchiveThreadsResponse["threads"] = [];
   for (const { threadId: conversationId, lastSeenAt } of body.threads ?? []) {
-    // oxlint-disable-next-line no-await-in-loop -- Conversations change in order, so a failure leaves the ones before it changed.
+    // oxlint-disable-next-line no-await-in-loop -- Threads change in order, so a failure leaves the ones before it changed.
     const { archivedAt } = await archiveThread(
       app,
       viewer,

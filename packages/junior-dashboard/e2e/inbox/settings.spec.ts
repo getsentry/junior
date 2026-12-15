@@ -162,7 +162,7 @@ test.describe("new UI", () => {
       }
       await route.fulfill({
         json: {
-          // A fixture Conversation, so the page renders a transcript.
+          // A fixture Thread, so the page renders a transcript.
           threadId: DASHBOARD_QA_ROOT_THREAD_ID,
           messageId: "tip-message",
           status: "accepted",
@@ -206,7 +206,7 @@ test.describe("new UI", () => {
       page.getByRole("heading", { exact: true, name: "Push notifications" }),
     ).toBeInViewport();
 
-    // The tip checks this flag before anything else, so a later Conversation
+    // The tip checks this flag before anything else, so a later Thread
     // cannot show it again.
     expect(
       await page.evaluate(() =>

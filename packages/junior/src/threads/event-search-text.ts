@@ -1,5 +1,5 @@
 /**
- * The searchable text of one Conversation event: the words that a person or
+ * The searchable text of one Thread event: the words that a person or
  * the agent wrote, and the tool calls and results. Runtime context parts,
  * model reasoning, images, usage, and ids are not searchable text.
  *

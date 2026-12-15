@@ -89,8 +89,8 @@ export const juniorArtifactVersions = pgTable(
 
 /**
  * The dev preview of an artifact: its dev server in the sandbox of one
- * Conversation, served at `dev--<slug>.<artifact domain>` to the people who
- * can read that Conversation. A new preview of the artifact replaces it.
+ * Thread, served at `dev--<slug>.<artifact domain>` to the people who
+ * can read that Thread. A new preview of the artifact replaces it.
  */
 export const juniorArtifactPreviews = pgTable(
   "junior_artifact_previews",
@@ -115,7 +115,7 @@ export const juniorArtifactPreviews = pgTable(
       columns: [table.conversationId],
       foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
-    // A Conversation delete cascades here.
+    // A Thread delete cascades here.
     index("junior_artifact_previews_conversation_id_idx").on(
       table.conversationId,
     ),
@@ -161,7 +161,7 @@ export const juniorArtifactPublishes = pgTable(
       columns: [table.requestedByUserId],
       foreignColumns: [juniorUsers.id],
     }).onDelete("cascade"),
-    // A Conversation delete cascades here.
+    // A Thread delete cascades here.
     index("junior_artifact_publishes_conversation_id_idx").on(
       table.conversationId,
     ),

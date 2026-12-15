@@ -35,7 +35,7 @@ const cacheWarmupMessageSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-/** One scheduled step for one idle period of one Conversation. */
+/** One scheduled step for one idle period of one Thread. */
 export type CacheWarmupMessage = z.output<typeof cacheWarmupMessageSchema>;
 
 const cacheWarmupSign = {

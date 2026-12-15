@@ -12,7 +12,7 @@ import {
 import { cn } from "../styles";
 
 // The dialog and its picker load with the first open instead of with every
-// Conversation page.
+// Thread page.
 const ParticipantsDialog = lazy(() =>
   import("./ParticipantsDialog").then((module) => ({
     default: module.ParticipantsDialog,
@@ -20,7 +20,7 @@ const ParticipantsDialog = lazy(() =>
 );
 
 /**
- * The API says who may Invite. An archived Conversation is in no feed. A
+ * The API says who may Invite. An archived Thread is in no feed. A
  * Task has no people of its own. The API checks again.
  */
 function canInvite(detail: ThreadDetailReport | undefined): boolean {
@@ -30,7 +30,7 @@ function canInvite(detail: ThreadDetailReport | undefined): boolean {
 }
 
 /**
- * Open Conversation details with one row: the Participants on the left, and
+ * Open Thread details with one row: the Participants on the left, and
  * `trailing`, such as cost and Usage, on the right. The Participants open a
  * dialog that lists everyone and Invites more people.
  */

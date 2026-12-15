@@ -4,7 +4,7 @@ import { threadReadPositionSchema } from "../schema/read-position";
 import { reportThreadRead } from "../read-position";
 import { threadIdInput } from "./inputs";
 
-/** Move the viewer's read position in one Conversation forward. */
+/** Move the viewer's read position in one Thread forward. */
 export const markThreadReadOperation = defineOperation({
   name: "markThreadRead",
   description:

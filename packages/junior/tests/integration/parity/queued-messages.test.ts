@@ -31,7 +31,7 @@ async function post(fixture: Fixture, path: string, body: unknown) {
 
 const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
-/** A new private Conversation whose first Turn waits after one step. */
+/** A new private Thread whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({

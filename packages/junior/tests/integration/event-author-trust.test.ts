@@ -416,7 +416,7 @@ describe("Event author Message", () => {
         ),
       );
     expect(row?.actorIdentityId).toBe(identityId);
-    // The author did not address this Conversation, so they get no access
+    // The author did not address this Thread, so they get no access
     // and no feed entry from it.
     await expect(
       rootThreadIdsForParticipant(testApp().sql, {

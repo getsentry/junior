@@ -30,7 +30,7 @@ import { isSpaceRoot } from "../../spaces/spaceRoot";
 import { SpaceInstructions } from "../../spaces/SpaceInstructions";
 import type { Thread } from "../../types";
 
-/** Render the Conversation details side panel from the page's loaded data. */
+/** Render the Thread details side panel from the page's loaded data. */
 export function ThreadDetailsPanel(props: {
   conversation: Thread | undefined;
   threadId: string;
@@ -126,7 +126,7 @@ export function ThreadDetailsPanel(props: {
 }
 
 /**
- * The API always lists the root actor. A viewer who left the Conversation
+ * The API always lists the root actor. A viewer who left the Thread
  * is not a participant, so their own avatar leaves the footer.
  */
 function withoutViewerWhoLeft(

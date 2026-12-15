@@ -40,7 +40,7 @@ const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The an
 
 /**
  * Pick who is asked: the Actor's User, else the Automation's creator, else
- * the Conversation's active Participants. A Slack
+ * the Thread's active Participants. A Slack
  * Actor without a Junior User gets no assignees, so the agent can still ask
  * and any person in the thread can answer on the card.
  */
@@ -96,7 +96,7 @@ export function createAskUserQuestionTool(
           ? askQuestionId(context.conversationId, options.toolCallId)
           : `question:${randomUUID()}`,
       );
-      // The item is as private as the Conversation that asks it.
+      // The item is as private as the Thread that asks it.
       const visibility: InboxItemVisibility = scope.inPrivateConversation
         ? "private"
         : "public";
@@ -158,7 +158,7 @@ export function createAskUserQuestionTool(
 }
 
 /**
- * Report that the Conversation that asked waits on a person. The Event key
+ * Report that the Thread that asked waits on a person. The Event key
  * is the item, so it reports each item once.
  */
 async function publishWaiting(

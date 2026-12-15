@@ -1,6 +1,6 @@
-// Core's writes to the Conversation history: agent history items and History
+// Core's writes to the Thread history: agent history items and History
 // replacements, stored with no host side effect. The host's ingress creates
-// the Conversation row before it schedules an input, and every event row
+// the Thread row before it schedules an input, and every event row
 // references that row.
 import {
   historyReplacementSchema,

@@ -34,7 +34,7 @@ export type AskType = "decisions" | "other" | "prs" | "todos";
 export type InboxTypeFilter = AskType | "all";
 
 /**
- * The Conversation filter: every Conversation, or the ones in one viewer
+ * The Thread filter: every Thread, or the ones in one viewer
  * state, as their row icons show it.
  */
 export type ThreadStateFilter =
@@ -123,7 +123,7 @@ function filterTabs<Key extends string>(
 
 /**
  * Add the Pinned tab just before All. It shows only the viewer's pinned
- * Conversations and turns the other filters off.
+ * Threads and turns the other filters off.
  */
 function withPinnedTab(
   tabs: readonly (ScopeTab & { key: string })[],
@@ -198,7 +198,7 @@ function InboxTypeFilters(props: {
   );
 }
 
-/** Read the Conversation state filter from `?state=`. Other values show All. */
+/** Read the Thread state filter from `?state=`. Other values show All. */
 export function threadStateOf(search: URLSearchParams): ThreadStateFilter {
   const value = search.get(STATE_PARAM);
   return STATE_FILTERS.find((filter) => filter.key === value)?.key ?? "all";
@@ -233,7 +233,7 @@ export function listFiltersOf(
 }
 
 /**
- * Say whether a Conversation is in a state, as its status indicator shows
+ * Say whether a Thread is in a state, as its status indicator shows
  * it, with Watching for a tree that watches and shows Done. Done is the
  * rest, also when it is pinned or archived.
  */
@@ -256,7 +256,7 @@ export function inThreadState(
 }
 
 /**
- * Pick the viewer state of the Conversations that a list shows, or only the
+ * Pick the viewer state of the Threads that a list shows, or only the
  * pinned ones. Without `pinned`, the list has no Pinned tab.
  */
 export function ThreadStateFilters(props: {
@@ -284,7 +284,7 @@ export function ThreadStateFilters(props: {
 
 /**
  * The filters of an Inbox list view, as one control: the types in the
- * Inbox, the states in Conversations, and Pinned in both.
+ * Inbox, the states in Threads, and Pinned in both.
  */
 export function ListFilters(props: {
   conversationState: ThreadStateFilter;

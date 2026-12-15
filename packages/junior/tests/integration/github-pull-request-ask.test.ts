@@ -71,7 +71,7 @@ describe("the ask of a Junior pull request", () => {
       slackUserId: person.userId,
     });
     const { fixture } = await prepareSlackParentThread(appContext);
-    // The footer that links the pull request to its Conversation needs a
+    // The footer that links the pull request to its Thread needs a
     // dashboard link.
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
@@ -389,7 +389,7 @@ describe("the ask of a Junior pull request", () => {
           title: "Ready to merge · getsentry/junior#1592 fix: Check",
         },
       ]);
-      // The Conversation that waits on the viewer names the item the same
+      // The Thread that waits on the viewer names the item the same
       // way.
       expect(
         await (

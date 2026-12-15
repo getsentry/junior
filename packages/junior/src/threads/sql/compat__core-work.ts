@@ -34,7 +34,7 @@ export async function compat__coreWorkOpen(
 }
 
 /**
- * Moves the Conversation's execution time to `atMs`, as main's execution
+ * Moves the Thread's execution time to `atMs`, as main's execution
  * writes do at a Turn's start and end. listAgents orders by it, and the API
  * shows it as `lastProgressAt`. It never moves back. As main's next Turn
  * does, it also ends a `failed` execution that main left when its retries

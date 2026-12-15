@@ -9,7 +9,7 @@ import type { InboxItemActionInput } from "./inputs";
 import { insertWebInboxItem } from "./insert";
 
 /**
- * Store the open item that an earlier Turn of the web Conversation added,
+ * Store the open item that an earlier Turn of the web Thread added,
  * then submit or dismiss it through the dashboard API as `viewerEmail`.
  */
 export async function actOnWebInboxItem(

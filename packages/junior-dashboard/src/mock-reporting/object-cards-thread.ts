@@ -1,12 +1,12 @@
 /**
- * A mock Conversation whose reply has a card for each object type and each
+ * A mock Thread whose reply has a card for each object type and each
  * state with its own icon, so a client can check every card that it draws.
  */
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 import { viewer } from "./inbox-item-seeds";
 
-/** The Conversation id of the mock object cards Conversation. */
+/** The Thread id of the mock object cards Thread. */
 export const MOCK_OBJECT_CARDS_THREAD_ID = "internal:object-cards-qa";
 
 type CardObject = {
@@ -108,7 +108,7 @@ const OBJECTS: CardObject[] = [
     url: "https://acme.slack.com/archives/CQA456/p1770021700000200",
   },
   {
-    // A dev preview opens beside the Conversation.
+    // A dev preview opens beside the Thread.
     plugin: "junior",
     key: "artifact-preview:ingest-latency-a1b2",
     objectType: "web_page",
@@ -187,7 +187,7 @@ const OBJECTS: CardObject[] = [
   },
 ];
 
-/** Build the Conversation: a request and a reply with every card. */
+/** Build the Thread: a request and a reply with every card. */
 export function mockObjectCardsThread(nowMs: number) {
   const at = (minutes: number) =>
     new Date(nowMs - minutes * 60_000).toISOString();

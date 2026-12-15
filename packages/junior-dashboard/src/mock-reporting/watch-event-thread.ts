@@ -1,5 +1,5 @@
 /**
- * A mock Conversation whose Watch on a pull request gets an Event that
+ * A mock Thread whose Watch on a pull request gets an Event that
  * needs no reply. The Event text is the full `<task>` input that core
  * writes, so a client that shows it raw shows it as a person sees it.
  */
@@ -12,7 +12,7 @@ import {
 import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 import { viewer } from "./inbox-item-seeds";
 
-/** The Conversation id of the mock Watch Event Conversation. */
+/** The Thread id of the mock Watch Event Thread. */
 export const MOCK_WATCH_EVENT_THREAD_ID = "internal:watch-event-qa";
 
 const PULL_REQUEST = "getsentry/junior#5148";
@@ -55,7 +55,7 @@ const TASK_TEXT = renderTag(
   ],
 );
 
-/** Build the Conversation: a request, its reply, and one quiet Watch Event. */
+/** Build the Thread: a request, its reply, and one quiet Watch Event. */
 export function mockWatchEventThread(nowMs: number) {
   const at = (minutes: number) =>
     new Date(nowMs - minutes * 60_000).toISOString();

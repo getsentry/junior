@@ -55,7 +55,7 @@ export async function resolveAssignee(
 }
 
 /**
- * Return the active Participants of a Conversation: the people who have not
+ * Return the active Participants of a Thread: the people who have not
  * left it.
  */
 export async function activeParticipantUserIds(

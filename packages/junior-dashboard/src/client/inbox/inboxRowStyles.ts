@@ -32,7 +32,7 @@ export function inboxCardClass(expanded: boolean): string {
 /**
  * The head of an Inbox row, as a grid: the dot or status icon, the title
  * line at full width, then the meta; the summary goes under the title.
- * Conversation and Automation rows share it, so their columns line up.
+ * Thread and Automation rows share it, so their columns line up.
  * The title starts 2rem in, the left edge of the sections under it.
  */
 export function inboxHeadGridClass(): string {

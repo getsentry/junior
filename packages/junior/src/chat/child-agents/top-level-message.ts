@@ -1,5 +1,5 @@
 /**
- * Agent messages between top-level agents: root Conversations that are not
+ * Agent messages between top-level agents: root Threads that are not
  * in the same agent tree. A message wakes the target like any other Event.
  * The target runs it as the event system Actor, so the sender's Actor and
  * credentials never reach the target. The Event stores only who that Actor
@@ -33,7 +33,7 @@ import { PARENT_AGENT_TARGET } from "./types";
  * A private agent can message only agents at its own Destination, such as
  * another thread in the same private Slack channel.
  * Every target that the sender cannot reach gets the same error, so the
- * error does not show that a private Conversation exists.
+ * error does not show that a private Thread exists.
  */
 async function requireTopLevelAgentAccess(
   app: Pick<AppContext, "sql" | "stores">,
@@ -75,7 +75,7 @@ async function requireTopLevelAgentAccess(
     throw notReachable;
   }
   // A message writes the sender's data into the target. Private data never
-  // enters a public Conversation. The target is public, so this error shows
+  // enters a public Thread. The target is public, so this error shows
   // nothing private.
   if (receiver.visibility === "public" && sender.visibility !== "public") {
     throw new AgentMessageTargetError(

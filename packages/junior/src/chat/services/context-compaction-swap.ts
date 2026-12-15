@@ -273,7 +273,7 @@ async function swapPreparedCompaction(
 }
 
 /**
- * Swap a ready prepared summary into an idle Conversation's history. The
+ * Swap a ready prepared summary into an idle Thread's history. The
  * caller decides the size and keeps Runs out until this returns, and
  * `beforeReplace` throws once it can't. `shouldReplace` decides from the
  * estimated size, and `write` commits the replacement. A running summary is
@@ -518,7 +518,7 @@ async function planPreparedSwap(
   };
 }
 
-/** Write a compaction plan as the Conversation's next History version. */
+/** Write a compaction plan as the Thread's next History version. */
 export async function writeCompactionPlan(
   app: Pick<AppContext, "stores">,
   threadId: string,

@@ -248,7 +248,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   expect(stored).toMatchObject([{ ...annotation, plugin: "objects" }]);
   expect(JSON.stringify(stored)).not.toMatch(/draft|status|label|facts/);
   // The row names the object by its subject. A later change keeps
-  // `created`, because the Conversation still created the object.
+  // `created`, because the Thread still created the object.
   await expect(
     patched.sql
       .db()
@@ -607,7 +607,7 @@ it("reads each delivered card once with the access of the person who started the
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    // Alice starts the Conversation. She sees the repository on GitHub.
+    // Alice starts the Thread. She sees the repository on GitHub.
     await linkGitHubMember(appContext);
     const threadId = "slack:CALICE:1712345.0038";
     await appContext.stores.conversations.recordActivity({

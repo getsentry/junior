@@ -154,7 +154,7 @@ describe("Slack webhook: Inbox item cards", () => {
       kind: "submitted",
       reviewItemId: item.id,
     });
-    // The click starts input in a thread no Conversation claimed, so it
+    // The click starts input in a thread no Thread claimed, so it
     // claims the thread for this one.
     await expect(
       testApp().stores.conversations.getConversationIdByProviderConversation({

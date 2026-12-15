@@ -8,7 +8,7 @@ import { OutboundLink } from "./OutboundLink";
  * Open a link in message text. A link to another site opens in a new tab,
  * so the reader keeps the dashboard: the iOS home screen app has no back
  * button. With `icon`, it also ends with the outbound icon. A link to this
- * dashboard stays in the tab, and one to a Conversation, such as a Thread or
+ * dashboard stays in the tab, and one to a Thread, such as a child Thread or
  * Task link, navigates in the app without a page load.
  */
 export function MessageLink({
@@ -40,7 +40,7 @@ function otherSite(href: string): boolean {
   return url.origin !== globalThis.location?.origin;
 }
 
-// Return the router path of a same-origin Conversation link, or undefined.
+// Return the router path of a same-origin Thread link, or undefined.
 // Other same-origin paths, such as files and API routes, are served outside
 // the router, so they keep a plain link.
 function dashboardRoute(href: string, basename: string): string | undefined {

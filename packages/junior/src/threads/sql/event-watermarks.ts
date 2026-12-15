@@ -7,15 +7,15 @@ import {
   type ThreadSubtreeScope,
 } from "./subtree";
 
-/** How far one Conversation's events go, for caches that sum events once. */
+/** How far one Thread's events go, for caches that sum events once. */
 export interface ThreadEventWatermark {
-  /** The selected Conversation whose subtree has this Conversation. */
+  /** The selected Thread whose subtree has this Thread. */
   scopeConversationId: string;
   conversationId: string;
-  /** The last event seq, or null when the Conversation has no events. */
+  /** The last event seq, or null when the Thread has no events. */
   seq: number | null;
   /**
-   * Creation time of the first event. A purged Conversation can get new
+   * Creation time of the first event. A purged Thread can get new
    * events under the same id, with seq starting again at 0. This time tells
    * them apart.
    */
@@ -23,8 +23,8 @@ export interface ThreadEventWatermark {
 }
 
 /**
- * Read the event watermark of each selected Conversation and each of its
- * child agents at any depth. Two primary key lookups per Conversation.
+ * Read the event watermark of each selected Thread and each of its
+ * child agents at any depth. Two primary key lookups per Thread.
  */
 export async function readSubtreeEventWatermarks(
   db: JuniorDatabase,
@@ -54,7 +54,7 @@ export async function readSubtreeEventWatermarks(
     );
 }
 
-/** Events after one watermark of a Conversation, up to the next one. */
+/** Events after one watermark of a Thread, up to the next one. */
 export interface SeqRange {
   conversationId: string;
   /** Exclusive. */
@@ -65,7 +65,7 @@ export interface SeqRange {
 
 /**
  * Arguments for `innerJoin` that keep only the events inside the seq range of
- * their Conversation. The range is in the index condition, so a read touches
+ * their Thread. The range is in the index condition, so a read touches
  * only the new events.
  */
 export function seqRangeJoin(ranges: readonly SeqRange[]): [SQL, SQL] {

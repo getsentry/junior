@@ -101,7 +101,7 @@ export function useAutomationRunSelection(runIds: readonly string[]) {
   return { close, listRef, runId, toggle };
 }
 
-/** Open a run's Conversation from its row without opening run details. */
+/** Open a run's Thread from its row without opening run details. */
 export function RunThreadLink(props: { threadId?: string | undefined }) {
   if (!props.threadId) return <span aria-hidden="true" />;
   return (
@@ -126,7 +126,7 @@ export function RunThreadLink(props: { threadId?: string | undefined }) {
 }
 
 /**
- * Show one run. A run with a Conversation opens in the conversation drawer,
+ * Show one run. A run with a Thread opens in the conversation drawer,
  * with its result, cost, and setup in the header. Other runs get the same
  * header over an empty state.
  */

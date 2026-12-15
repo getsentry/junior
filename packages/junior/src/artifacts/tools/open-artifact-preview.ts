@@ -36,7 +36,7 @@ export function createOpenArtifactPreviewTool(args: PreviewToolArgs) {
     approvalMode: "review",
     description:
       "Check out an artifact's branch, merge in the latest default branch and commits pushed by others, install dependencies, and serve its dev server at the dev preview URL for the people who can read this conversation. A checkout with uncommitted changes on the branch is served as it is; a clean one first gets the artifact's unpublished changes, which each Turn saves when it ends. The page updates as files change, with no commit. Calling it again restarts the server. The preview stops when the sandbox stops.",
-    // Everyone who can read this Conversation can open the preview.
+    // Everyone who can read this Thread can open the preview.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug} dev preview`, audience: "internal" },
     }),

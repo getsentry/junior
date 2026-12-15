@@ -208,7 +208,7 @@ test.describe("new UI", () => {
       exact: true,
     });
     await expect(recentRuns.getByRole("listitem")).toHaveCount(3);
-    // A recent run opens its Conversation over the Overview, not on the Runs tab.
+    // A recent run opens its Thread over the Overview, not on the Runs tab.
     const recentRun = recentRuns.getByRole("link", {
       name: /^Open completed run/,
     });
@@ -225,7 +225,7 @@ test.describe("new UI", () => {
     await expect(
       recentDetails.getByText("done", { exact: true }),
     ).toBeVisible();
-    // Details show the run's Conversation, not only its numbers.
+    // Details show the run's Thread, not only its numbers.
     await expect(
       recentDetails.getByText("Scheduled operation completed successfully."),
     ).toBeVisible();
@@ -687,7 +687,7 @@ test.describe("new UI", () => {
     await expect(page.locator('[data-run-id="event-1-run-1"]')).toHaveCount(0);
 
     // Rows open run details in a slide-out panel over the list and filters.
-    // The row link still opens the Conversation.
+    // The row link still opens the Thread.
     const firstRow = page.locator("[data-run-id]").first();
     const runId = await firstRow.getAttribute("data-run-id");
     await expect(
@@ -758,7 +758,7 @@ test.describe("new UI", () => {
       `/conversations/${encodeURIComponent("scheduler:daily-ops-digest")}`,
     );
 
-    // A row opens run details instead of the Conversation.
+    // A row opens run details instead of the Thread.
     const failedRun = page.getByRole("button", {
       name: /Ship notes for the release train/,
     });
@@ -798,7 +798,7 @@ test.describe("new UI", () => {
     await screenshot(page, "automation-run-details", { lightTheme: true });
 
     // Up and Down move the selection while details are open. Stepping between
-    // runs with a Conversation keeps the open drawer instead of a new one.
+    // runs with a Thread keeps the open drawer instead of a new one.
     await details.evaluate((element) => {
       element.dataset["stepped"] = "";
     });

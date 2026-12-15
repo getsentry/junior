@@ -1,6 +1,6 @@
 // Compat: delete with main's mailbox. Each new task, message and update goes
 // to the intake of its target's engine (`compat__engineFor`), so the
-// exclusivity check hands each Conversation to that engine as the other
+// exclusivity check hands each Thread to that engine as the other
 // engine's Turns end (`compat__whileCoreIdle`, `compat__holdWhileMainRuns`).
 import type { AppContext } from "@/app/context-types";
 import type {
@@ -59,7 +59,7 @@ export function compat__messageOnTargetEngine(
   };
 }
 
-// The Conversation that `bindMessageAgent` sends `input` to.
+// The Thread that `bindMessageAgent` sends `input` to.
 async function agentMessageTarget(
   app: Pick<AppContext, "sql">,
   senderThreadId: string,

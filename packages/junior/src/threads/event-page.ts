@@ -97,7 +97,7 @@ async function readThreadEventRows(
 
 /**
  * Read the last Turn end before the `turns`-th latest Turn start. Its seq is
- * null when the Conversation has fewer Turns, or no Turn ended before them.
+ * null when the Thread has fewer Turns, or no Turn ended before them.
  *
  * Input messages are written before their `turn_started`, so a page of the
  * latest Turns starts after the Turn before them, not at the start event.
@@ -318,7 +318,7 @@ async function scanThreadEventPage(
   const firstEventRead = readFirstEvent(app.sql, args.conversationId);
   // Without a lower bound, a backward scan reads one seq window at a time, so
   // a read covers a known number of rows even when Postgres does not know how
-  // long the Conversation is. A window that does not fill the chunk doubles,
+  // long the Thread is. A window that does not fill the chunk doubles,
   // so a long run of skipped rows costs few reads.
   const windowed = args.direction === "backward" && args.afterSeq === undefined;
   const events: ThreadEvent[] = [];

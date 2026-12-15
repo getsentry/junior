@@ -268,7 +268,7 @@ describe("inbox item subject migration", () => {
         946,
         "slack:C123:1.000001",
       );
-      // Another Conversation opened #950 in two repositories, so the number
+      // Another Thread opened #950 in two repositories, so the number
       // names no one change.
       await change(
         "PR_950_A",

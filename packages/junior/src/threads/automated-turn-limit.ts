@@ -23,7 +23,7 @@ export interface AutomatedTurnLimitNotice {
 }
 
 /**
- * Hold this Conversation's automated input after a Turn reaches the limit,
+ * Hold this Thread's automated input after a Turn reaches the limit,
  * set `needs_input`, and record the notice. Its child agents keep running.
  * Return the notice for the caller's surface, or undefined when nothing
  * holds: new work that already waits ends the loop by itself.

@@ -17,7 +17,7 @@ const THREAD_TS = "1712345.000100";
 // The Turn's agent, Turn and model spans, which name what started it.
 const TRIGGER_OPS = ["gen_ai.invoke_agent", "chat.turn", "gen_ai.chat"];
 
-/** Each trigger span op of a Conversation, with its trigger attributes. */
+/** Each trigger span op of a Thread, with its trigger attributes. */
 const triggerSpans = (threadId: string) =>
   new Set(
     spans
@@ -124,7 +124,7 @@ describe.each(ENGINES)(
       await fixture.scheduledRunDue("Post the standup reminder.");
       await fixture.drain();
 
-      // A run's Conversation id is `agent-dispatch:<dispatch_id>`.
+      // A run's Thread id is `agent-dispatch:<dispatch_id>`.
       const runSpans = spans.filter(
         (span) =>
           String(span.attributes?.["gen_ai.conversation.id"]).startsWith(

@@ -29,7 +29,7 @@ async function getJson(
   ).json();
 }
 
-/** What the detail and the feed row show of the Conversation. */
+/** What the detail and the feed row show of the Thread. */
 async function shown(fixture: Fixture, threadId: string, viewerEmail?: string) {
   const path = `/api/threads/${encodeURIComponent(threadId)}`;
   const detail = (await getJson(fixture, path, viewerEmail)) as Summary;
@@ -43,7 +43,7 @@ async function shown(fixture: Fixture, threadId: string, viewerEmail?: string) {
   };
 }
 
-/** A new private Conversation whose first Turn waits in its first step. */
+/** A new private Thread whose first Turn waits in its first step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({

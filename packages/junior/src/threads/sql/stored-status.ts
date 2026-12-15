@@ -1,4 +1,4 @@
-// The stored Conversation status (`design/thread-status.md`). Each
+// The stored Thread status (`design/thread-status.md`). Each
 // event that changes it writes it here, with the status that the event
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.
@@ -26,7 +26,7 @@ import { turnStartedKey } from "@/threads/turn-keys";
 import { nextDetailVersion } from "./detail-version";
 import { coreInputWaitsWhere, mainExecutionIsActiveSql } from "./status";
 
-/** What one Conversation's own work needs. */
+/** What one Thread's own work needs. */
 export type StoredThreadStatus =
   | "working"
   | "needs_input"
@@ -95,7 +95,7 @@ export function eventStatus(
     case "authorization_completed":
       return { status: "working" };
     case "message":
-      // A person's message to the Conversation, such as the record of a
+      // A person's message to the Thread, such as the record of a
       // dismiss, ends a wait. A Slack thread message that Junior only
       // stored, with no Turn, does not.
       return data.role === "user" &&
@@ -109,8 +109,8 @@ export function eventStatus(
 }
 
 /**
- * Set the stored status of each Conversation for one event. Call it in the
- * write of that event. A stopped Conversation keeps `stopped` until its
+ * Set the stored status of each Thread for one event. Call it in the
+ * write of that event. A stopped Thread keeps `stopped` until its
  * stop ends.
  */
 export async function setThreadStatus(
@@ -120,7 +120,7 @@ export async function setThreadStatus(
 ): Promise<void> {
   if (threadIds.length === 0) return;
   const thread = juniorThreads;
-  // `working` and `stopped` outrank `needs_input`. While a Conversation
+  // `working` and `stopped` outrank `needs_input`. While a Thread
   // waits for a person, any other write is `needs_input`, whatever its
   // guards.
   const blocked =
@@ -160,8 +160,8 @@ export async function setThreadStatus(
 }
 
 /**
- * The Conversations that wait for a person: a core Turn waits on a sign-in,
- * or the Conversation holds input at the automated-turn limit. Main's
+ * The Threads that wait for a person: a core Turn waits on a sign-in,
+ * or the Thread holds input at the automated-turn limit. Main's
  * paused Turns are not in `junior_turns`, so they never match.
  */
 async function waitingForPerson(
@@ -205,7 +205,7 @@ function laterTurnStart(turnId: string) {
 }
 
 /**
- * Settle Conversations that read `working` while no work runs: no active
+ * Settle Threads that read `working` while no work runs: no active
  * execution, no open core Turn, and their latest Turn event is an end. A
  * missed status write leaves them there, so the heartbeat calls this. A
  * failed end reads `failed`; any other reads `idle`, like work that ended

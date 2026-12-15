@@ -160,7 +160,7 @@ export const searchThreadMessagesToolDefinition = zodToolDefinition({
 
 /**
  * Create a tool that searches retained messages of public Slack
- * Conversations. `teamId` resolves the `channel_id` filter.
+ * Threads. `teamId` resolves the `channel_id` filter.
  */
 export function createSlackThreadMessageSearchTool(
   app: Pick<AppContext, "config" | "stores">,

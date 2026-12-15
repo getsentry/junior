@@ -328,7 +328,7 @@ describe("conversation stop API", () => {
     );
     await runner.started();
 
-    // Access to a child agent Conversation comes from its root.
+    // Access to a child agent Thread comes from its root.
     const response = await stopRequest(
       testApp(),
       fixture,
@@ -490,7 +490,7 @@ describe("conversation stop API", () => {
     ).resolves.toBe(stoppedAtMs);
 
     // The child's run sees the stop later and stops its own child agents.
-    // That does not move the stop of a Conversation that is already stopped.
+    // That does not move the stop of a Thread that is already stopped.
     clock.mockReturnValue(clock() + 1_000);
     await stopChildAgentsOf(testApp(), child.child.childConversationId, state);
     await expect(

@@ -21,7 +21,7 @@ function apiUploadPath(uploadId: string): string {
 /**
  * Reserve one upload for a viewer's next web Message.
  *
- * The upload is bound to the viewer, the target Conversation, and the Message
+ * The upload is bound to the viewer, the target Thread, and the Message
  * idempotency key. The send checks all three.
  */
 export async function createAttachmentUploadForViewer(

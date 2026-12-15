@@ -153,10 +153,10 @@ export const agentsInstructionsUpdatedEvent = defineThreadEvent({
   },
 });
 
-/** Longest text of one Conversation note. */
+/** Longest text of one Thread note. */
 export const MAX_THREAD_NOTE_CHARS = 500;
 
-/** Core-written Conversation note. `notes.ts` owns when the model sees it. */
+/** Core-written Thread note. `notes.ts` owns when the model sees it. */
 export const threadNoteEvent = defineThreadEvent({
   name: "conversation_note",
   version: 1,
@@ -175,7 +175,7 @@ export const threadNoteEvent = defineThreadEvent({
 });
 
 /**
- * Core-written notice that a Conversation holds automated input at the
+ * Core-written notice that a Thread holds automated input at the
  * automated-turn limit. The dashboard renders it here. Slack renders it in
  * `chat/slack/automated-turn-limit-notice.ts`.
  */

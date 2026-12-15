@@ -20,7 +20,7 @@ import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
 import { compat__isPersonMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
 
-// Bounds a stuck read of the Conversation's Messages.
+// Bounds a stuck read of the Thread's Messages.
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(

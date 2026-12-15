@@ -1,4 +1,4 @@
-// The behavior that main gives a core Turn, from its Conversation's kind and
+// The behavior that main gives a core Turn, from its Thread's kind and
 // its requester's input. The tools, Guardian review and prompt read it.
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -12,7 +12,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
 
 /**
- * Reads the Turn's Conversation and the behavior that main gives its kind,
+ * Reads the Turn's Thread and the behavior that main gives its kind,
  * for the requester's input. A Turn with no inputs gets a runtime Turn's.
  */
 export async function readTurnThread(
@@ -48,7 +48,7 @@ export async function readTurnThread(
 
 /**
  * Picks the platform of a Turn's system prompt. Main's rule picks it for the
- * modes that keep one system prompt per Conversation. A `conversation` Turn
+ * modes that keep one system prompt per Thread. A `conversation` Turn
  * replies to its Location, so its Location picks it.
  */
 export function turnPromptPlatform(

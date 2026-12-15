@@ -59,7 +59,7 @@ describe("locations API", () => {
         .select()
         .from(juniorDestinations);
       expect(destination).toBeDefined();
-      // Each dashboard Conversation has its own local destination. Public
+      // Each dashboard Thread has its own local destination. Public
       // ones report as one Dashboard location; private ones stay private.
       for (const [conversationId, visibility] of [
         ["local:web:public-a", "public"],

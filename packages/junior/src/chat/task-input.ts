@@ -25,8 +25,8 @@ import type { EventAuthorText } from "@/chat/identities/trust";
 
 /**
  * Shared closing lines. Automations pass outcomes and end with an answer
- * tool. Watches follow the Conversation's reply rules. A Watch reply goes
- * only to the Conversation, so a question asked in the provider must also get
+ * tool. Watches follow the Thread's reply rules. A Watch reply goes
+ * only to the Thread, so a question asked in the provider must also get
  * its answer there. Watch instructions often say to stay silent, so this rule
  * sits in the contract, not in plugin guidance.
  */
@@ -254,7 +254,7 @@ export function renderTaskInput(args: {
   instructions?: string | undefined;
   /** Skill that an Automation in skill mode runs. The run loads it from the dispatch. */
   skill?: string;
-  /** Stored automation outcomes. Watches omit this and reply in the Conversation. */
+  /** Stored automation outcomes. Watches omit this and reply in the Thread. */
   outcomes?: TaskOutcome[];
   /** Human label for the matched resource, when present. */
   about?: string | undefined;

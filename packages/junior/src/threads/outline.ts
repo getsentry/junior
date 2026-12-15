@@ -16,7 +16,7 @@ import { reportParentAgentInput } from "./events";
 const payload = juniorThreadEvents.payload;
 
 /**
- * List the person messages of a whole Conversation, each with its author and
+ * List the person messages of a whole Thread, each with its author and
  * the start of Junior's reply, for the dashboard outline. The dashboard transcript loads
  * only the latest pages, so the outline cannot build its items from the
  * loaded rows alone.

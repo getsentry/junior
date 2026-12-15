@@ -314,7 +314,7 @@ describe("conversation stats API", () => {
       }
 
       // Spend with no person splits by root: an Automation run and its Task,
-      // and an Event Turn in a Conversation that a person started.
+      // and an Event Turn in a Thread that a person started.
       const overheadAt = new Date("2026-06-03T09:00:00.000Z");
       await fixture.sql
         .db()

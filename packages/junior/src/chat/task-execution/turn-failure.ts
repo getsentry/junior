@@ -34,7 +34,7 @@ function captureThreadTurnFailure(args: {
 }
 
 /**
- * Record a final-attempt failure on the Turn record, the Conversation, and
+ * Record a final-attempt failure on the Turn record, the Thread, and
  * the Turn lifecycle, so the Turn ends failed and its update reaches the
  * starter and Watches. The caller still acknowledges the input.
  */
@@ -88,7 +88,7 @@ export async function failThreadTurn(
         });
   // Fail the Turn record too, or a later wake with no new input
   // resumes this Turn as the open mailbox Turn (JUNIOR-9M). Its own
-  // try so a lock timeout here still fails the Conversation copy.
+  // try so a lock timeout here still fails the Thread copy.
   try {
     const latest = await getTurnRecord(app, conversationId, turnId);
     if (latest) {

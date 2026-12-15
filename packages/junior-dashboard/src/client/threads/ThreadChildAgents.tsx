@@ -36,7 +36,7 @@ export function childAgentStatusLabel(
     : agent.status;
 }
 
-/** Load the child agents of one Conversation with runtime status. */
+/** Load the child agents of one Thread with runtime status. */
 export function useThreadChildAgents(threadId: string, enabled = true) {
   return useQuery({
     enabled,

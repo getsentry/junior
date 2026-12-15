@@ -16,8 +16,8 @@ import type { PrefetchedObjectCard } from "./link-types";
 
 /**
  * Return whether the viewer sees the private content of the linked
- * Conversation: a public Conversation, or a private one that they take part
- * in. A link to no Conversation returns false.
+ * Thread: a public Thread, or a private one that they take part
+ * in. A link to no Thread returns false.
  */
 export async function canViewThreadLink(
   app: Pick<AppContext, "config">,
@@ -34,8 +34,8 @@ export async function canViewThreadLink(
 }
 
 /**
- * Resolve a dashboard Conversation link for a viewer that
- * `canViewThreadLink` allows. A link to no Conversation returns
+ * Resolve a dashboard Thread link for a viewer that
+ * `canViewThreadLink` allows. A link to no Thread returns
  * nothing.
  */
 export async function resolveThreadLink(
@@ -51,7 +51,7 @@ export async function resolveThreadLink(
 }
 
 /**
- * Read the cards of many Conversation links, with the viewer's access to
+ * Read the cards of many Thread links, with the viewer's access to
  * each, in one batch of statements. Returns each link by `href`.
  */
 export async function prefetchThreadLinks(

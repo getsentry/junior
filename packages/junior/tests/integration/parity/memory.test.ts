@@ -1,7 +1,7 @@
 // Memory on both engines: passive extraction after a Turn, the explicit
-// memory write tools, which work only from a public Conversation and reuse
+// memory write tools, which work only from a public Thread and reuse
 // a duplicate, forgetting, and recall, which shows a memory once per
-// Conversation history as context to check.
+// Thread history as context to check.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
@@ -144,7 +144,7 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
     it("shows a recalled memory once, not again in the next Turn", async () => {
       const fixture = await createEngineFixture({ engine, memory: RECALL });
       await mockRetrievalModels({ rerank: () => 0.9 });
-      // Another Conversation stores the memory, so this one did not teach it.
+      // Another Thread stores the memory, so this one did not teach it.
       fixture.model.reply({ text: "", toolCalls: [createMemory] }, "Saved.");
       fixture.model.replyObject(REVIEW_SCHEMA, stored);
       await fixture.mention({

@@ -203,7 +203,7 @@ function truncate(text: string, maxLength: number): string {
 }
 
 /**
- * Other Conversations that touched one pull request: working ones first,
+ * Other Threads that touched one pull request: working ones first,
  * then newest activity.
  */
 async function readRelatedConversations(

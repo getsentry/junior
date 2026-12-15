@@ -107,7 +107,7 @@ function reviewerCalls(
 
 /**
  * Save the requester as the first person who asked Junior about `number`.
- * Only a pull request that Junior opened has the requester's Conversation.
+ * Only a pull request that Junior opened has the requester's Thread.
  */
 async function seedOpener(
   number: number,

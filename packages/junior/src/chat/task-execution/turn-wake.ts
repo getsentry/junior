@@ -124,8 +124,8 @@ export async function recordFailedDispatchTurn(
     return;
   }
   try {
-    // The dispatch record owns the routing of a dispatch Conversation. Its
-    // Conversation has no Slack session Source.
+    // The dispatch record owns the routing of a dispatch Thread. Its
+    // Thread has no Slack session Source.
     const dispatch = await getDispatchRecord(app, turn.dispatchId);
     await recordTurnSummary(app, {
       conversationId: turn.conversationId,
@@ -158,7 +158,7 @@ export async function wakePausedTurn(
   ).get({ conversationId: request.conversationId });
   await requestThreadWork(app, {
     conversationId: request.conversationId,
-    // A child keeps no Destination. Its workers read the Conversation.
+    // A child keeps no Destination. Its workers read the Thread.
     destination:
       thread && !isTopLevel(thread) ? undefined : request.destination,
     nowMs,

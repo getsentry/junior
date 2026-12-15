@@ -208,7 +208,7 @@ describe("spawn and messageAgent", () => {
     const harness = await createHarness(testApp());
     try {
       // The task reached the child's mailbox. Then the spawn's transaction
-      // rolled back, so no child Conversation names this parent.
+      // rolled back, so no child Thread names this parent.
       let childId: string | undefined;
       await expect(
         testApp().sql.withLock("spawn-rolls-back", async () => {

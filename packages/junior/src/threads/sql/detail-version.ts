@@ -13,7 +13,7 @@ function bumpDetailVersion(db: JuniorDatabase, threadIds: readonly string[]) {
 }
 
 /**
- * Return a CTE that marks the detail report of each Conversation as changed,
+ * Return a CTE that marks the detail report of each Thread as changed,
  * in the same statement as the write that it covers:
  * `db.with(threadDetailTouch(db, ids)).insert(table)`.
  * Postgres runs a data-modifying CTE even when the statement does not read it,
@@ -31,7 +31,7 @@ export function threadDetailTouch(
 }
 
 /**
- * Mark the detail report of each Conversation as changed, for a write that
+ * Mark the detail report of each Thread as changed, for a write that
  * cannot carry `threadDetailTouch`. Call it after that write, in the same
  * transaction when there is one. A bump before the write lets a detail read
  * store old content under the new version.

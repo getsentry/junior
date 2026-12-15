@@ -197,7 +197,7 @@ async function turnTools(
   };
 }
 
-/** Detach a Conversation from its Slack thread, or attach it again, as Ana. */
+/** Detach a Thread from its Slack thread, or attach it again, as Ana. */
 async function setDelivery(
   ctx: AppContext,
   ana: User,
@@ -643,7 +643,7 @@ describe("inbox item push", () => {
     ]);
 
     // The detached thread gets no card, so this item waits on the card in
-    // the other thread, until the detached Conversation attaches again.
+    // the other thread, until the detached Thread attaches again.
     const attached = await execute(second.add, ASK);
     await execute(second.update, {
       id: attached.item.id,
@@ -766,9 +766,9 @@ describe("inbox item push", () => {
     await publisher.publish(merged);
     expect(pushes).toEqual([wakePush(acme), wakePush(acme)]);
 
-    // The reply notice of her dashboard Conversation pushes to her too.
+    // The reply notice of her dashboard Thread pushes to her too.
     const tools = await turnTools(appContext2, ana);
-    // The notice is named by its Conversation.
+    // The notice is named by its Thread.
     await appContext2.sql
       .db()
       .update(juniorThreads)
@@ -897,7 +897,7 @@ describe("inbox item push", () => {
       200,
     );
     await execute(tools.add, ASK);
-    // Her dismiss in the Conversation also closes its reply notice.
+    // Her dismiss in the Thread also closes its reply notice.
     expect((await getInboxItem(appContext2.sql.db(), notice))?.status).toBe(
       "done",
     );

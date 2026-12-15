@@ -39,7 +39,7 @@ const findBacklog = {
   arguments: { tool_name: "listAgents", arguments: { query: "backlog" } },
 };
 
-// The Conversations that the listAgents result in a request names.
+// The Threads that the listAgents result in a request names.
 const found = (prompt: Parameters<typeof toolResults>[0]) =>
   (
     JSON.parse(toolResults(prompt)[0]!) as {
@@ -187,7 +187,7 @@ describe.each(ENGINES)(
         const childId = JSON.parse(toolResults(finder[1])[1]!)
           .thread_id as string;
         // Other tests' public roots share the database, so count only the
-        // Conversations that this test creates.
+        // Threads that this test creates.
         const finderId = fixture.conversationId("finder");
         const own = new Set([target, finderId, childId]);
         const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>

@@ -17,7 +17,7 @@ export interface ThreadAccess {
   destinationId?: string;
   /** Whether the viewer is a Participant of the root. */
   isParticipant: boolean;
-  /** Root of the Conversation tree. Missing when the stored tree is invalid. */
+  /** Root of the Thread tree. Missing when the stored tree is invalid. */
   rootConversationId?: string | undefined;
   /** Provider tenant of the tree's Destination, such as a Slack workspace. */
   tenant?: ProviderTenant;
@@ -111,7 +111,7 @@ export function threadAccessFromRows(
       // Participant rows belong to roots, so a row with a parent never
       // matches its own id. That keeps a forged cycle from granting access.
       // A Space's members are the Participants of its root, the root of
-      // every Conversation in it, so this covers Spaces too.
+      // every Thread in it, so this covers Spaces too.
       const isParticipant =
         (row.parentConversationId === null &&
           participantRootIds.has(row.conversationId)) ||
@@ -152,8 +152,8 @@ export function threadAccessFromRows(
 }
 
 /**
- * Whether the viewer may add a Message to a Conversation. Only its
- * Participants act on a Conversation. A person who can read a public root
+ * Whether the viewer may add a Message to a Thread. Only its
+ * Participants act on a Thread. A person who can read a public root
  * Joins it first.
  */
 export function canAddThreadMessages(
@@ -163,10 +163,10 @@ export function canAddThreadMessages(
 }
 
 /**
- * Whether the viewer may add a person to a Conversation's Participants. Only
+ * Whether the viewer may add a person to a Thread's Participants. Only
  * a Participant may. In a public one it grants no access. In a private one
- * it shares the Conversation, except that a Slack-backed private
- * Conversation follows its Slack channel, so it takes no Invites.
+ * it shares the Thread, except that a Slack-backed private
+ * Thread follows its Slack channel, so it takes no Invites.
  */
 export function canInviteToThread(access: ThreadAccess | undefined): boolean {
   if (!access?.rootConversationId || !access.isParticipant) return false;
@@ -175,9 +175,9 @@ export function canInviteToThread(access: ThreadAccess | undefined): boolean {
 
 /**
  * Whether Leave ends the viewer's access: it removes their own Participant
- * row. Only a private Conversation with an explicit Participant list has
+ * row. Only a private Thread with an explicit Participant list has
  * one. Elsewhere Leave only takes it out of their feed, because the
- * Conversation is public, or a Slack channel decides who reads it.
+ * Thread is public, or a Slack channel decides who reads it.
  */
 export function leaveEndsAccess(access: ThreadAccess | undefined): boolean {
   return Boolean(
@@ -193,7 +193,7 @@ function isSlackBacked(access: ThreadAccess): boolean {
 }
 
 /**
- * The Slack workspace of a Conversation that the viewer can read. A mention
+ * The Slack workspace of a Thread that the viewer can read. A mention
  * in it must name a Slack user of that workspace.
  */
 export function readableSlackTeamId(
@@ -204,14 +204,14 @@ export function readableSlackTeamId(
     : undefined;
 }
 
-/** Read viewer access for a bounded set of Conversations. */
+/** Read viewer access for a bounded set of Threads. */
 export type ThreadAccessReader = (
   threadIds: readonly string[],
 ) => Promise<Map<string, ThreadAccess>>;
 
 /**
  * Read access for one request. Each id is read at most once, so the parts of
- * one response that need the same Conversation share a query.
+ * one response that need the same Thread share a query.
  */
 export function createThreadAccessReader(
   db: JuniorDatabase,
@@ -239,7 +239,7 @@ export function createThreadAccessReader(
   };
 }
 
-/** The fields of a Conversation that decide access from another one. */
+/** The fields of a Thread that decide access from another one. */
 export type ThreadReach = Pick<
   ThreadAccess,
   "destinationId" | "rootConversationId" | "visibility"
@@ -247,11 +247,11 @@ export type ThreadReach = Pick<
 
 /**
  * Apply `policies/conversation-access.md`: whether work in the `requester`
- * Conversation may read or find the data of the `target` Conversation. The
- * person of the Turn does not change the result. A public Conversation is
- * reachable from any Conversation, on any surface and in any provider tenant.
- * A private Conversation is reachable only from its own tree and from
- * Conversations with the same audience: the same Destination. A Space's root
+ * Thread may read or find the data of the `target` Thread. The
+ * person of the Turn does not change the result. A public Thread is
+ * reachable from any Thread, on any surface and in any provider tenant.
+ * A private Thread is reachable only from its own tree and from
+ * Threads with the same audience: the same Destination. A Space's root
  * is the root of all of its work, so the tree covers the whole Space.
  */
 export function canAccessThread(args: {
@@ -265,7 +265,7 @@ export function canAccessThread(args: {
   ) {
     return true;
   }
-  // Conversations share a Destination only when they have the same
+  // Threads share a Destination only when they have the same
   // audience. No provider check belongs here.
   if (
     requester.destinationId !== undefined &&

@@ -772,7 +772,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(readInputs()).resolves.toEqual([
       { turnId: completed.turnId, idempotencyKey: "event-1" },
     ]);
-    // The end wakes the Conversation, in case input waits behind the Turn.
+    // The end wakes the Thread, in case input waits behind the Turn.
     expect(publishes).toEqual([IDLE_WAKE]);
   });
 
@@ -815,7 +815,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       state: "cancelled",
     });
     expect([...ended].sort()).toEqual([running.turnId, queued.turnId!].sort());
-    // Each end wakes the Conversation, and the wakes find nothing to start.
+    // Each end wakes the Thread, and the wakes find nothing to start.
     expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE, IDLE_WAKE]);
   });
 
@@ -855,7 +855,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
     await expect(readTurns()).resolves.toHaveLength(1);
     expect(ended).toEqual([running.turnId]);
-    // The stopped Turn's reconcile wakes the Conversation after the commit.
+    // The stopped Turn's reconcile wakes the Thread after the commit.
     expect(publishes).toEqual([
       { open: undefined, waiting: ["event-2", "event-3"] },
     ]);

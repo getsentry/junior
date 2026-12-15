@@ -23,8 +23,8 @@ export const WAIT_WAKE_KEY_PREFIX = "wait:";
 const MAX_WAKE_DELAY_MS = QUEUE_SIGNATURE_MAX_AGE_MS - 10 * 60_000;
 
 /**
- * Clears `reason` for the Conversation, or for one Turn of it. A Turn that
- * waits on it queues again, and the Conversation wakes. With no such Turn,
+ * Clears `reason` for the Thread, or for one Turn of it. A Turn that
+ * waits on it queues again, and the Thread wakes. With no such Turn,
  * the open Turns record it, so a step that asks to wait on it at its commit
  * queues instead. The record lasts until that Turn's next commit.
  */
@@ -90,7 +90,7 @@ export async function announceWait(
 }
 
 /**
- * Ends each waiting Turn of the Conversation whose `wait_until` passed, as
+ * Ends each waiting Turn of the Thread whose `wait_until` passed, as
  * `cancelled` with `wait_expired`, then sends its Turn-ended message. A Turn
  * that waited before its request drops its unread inputs; none returns to
  * wait.
@@ -130,7 +130,7 @@ export async function expireWaits(
   return ended;
 }
 
-/** Finds Conversations with a waiting Turn past its `wait_until`. */
+/** Finds Threads with a waiting Turn past its `wait_until`. */
 export async function findExpiredWaits(
   { executor }: Pick<EngineContext, "executor">,
   { limit }: { limit: number },

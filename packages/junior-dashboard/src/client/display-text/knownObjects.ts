@@ -29,7 +29,7 @@ export function objectUrlKey(url: string): string | undefined {
 }
 
 /**
- * Index the Annotations of a Conversation by URL. The first Annotation for a
+ * Index the Annotations of a Thread by URL. The first Annotation for a
  * URL wins, so the newest saved one shows.
  */
 export function knownObjectsFromAnnotations(

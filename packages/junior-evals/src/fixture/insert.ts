@@ -146,7 +146,7 @@ export async function insertLinkedGitHubIdentity(
 /**
  * Store the Slack thread where a person created an automation. Like the live
  * Slack event of that thread, it records the channel as public. Automation
- * runs do not record channel visibility, so without it their Conversations in
+ * runs do not record channel visibility, so without it their Threads in
  * the channel are private.
  */
 async function insertCreationThread(
@@ -304,7 +304,7 @@ export async function insertInboxItem(
     throw new Error("insertInboxItem() needs an assignee with a User");
   }
   const conversationId = await insertCreationThread(app, args.destination);
-  // The item belongs to the Automation whose run owns its Conversation.
+  // The item belongs to the Automation whose run owns its Thread.
   if (args.automationId) {
     await app.sql
       .db()
@@ -334,7 +334,7 @@ export async function insertInboxItem(
 }
 
 /**
- * Store an open Inbox item that an earlier Turn of a web Conversation
+ * Store an open Inbox item that an earlier Turn of a web Thread
  * added. It is assigned to the dashboard person `viewerEmail`.
  */
 export async function insertWebInboxItem(
@@ -368,9 +368,9 @@ export async function insertWebInboxItem(
 }
 
 /**
- * Store a watch on a Conversation of the test. It lasts two weeks. A later
+ * Store a watch on a Thread of the test. It lasts two weeks. A later
  * matching event, such as `conversation.continue(githubWebhook(...))`,
- * delivers to that Conversation.
+ * delivers to that Thread.
  */
 export async function insertWatch(
   app: AppContext,
@@ -433,7 +433,7 @@ export async function insertGitHubPullRequestWatch(
 
 /**
  * Store a memory that a Slack person asked for, as the memory plugin stores
- * it. The agent needs the memory plugin to recall it in later Conversations.
+ * it. The agent needs the memory plugin to recall it in later Threads.
  */
 export async function insertMemory(
   app: AppContext,
@@ -537,7 +537,7 @@ export async function insertWorkspace(
 
 /**
  * Record an artifact with a fixed slug, as one made in an earlier
- * Conversation. The product only reserves random slugs, which would change
+ * Thread. The product only reserves random slugs, which would change
  * the model requests of each run, so this writes the row itself.
  */
 export async function insertArtifact(

@@ -33,8 +33,8 @@ function toMatch(match: ThreadSearchResult): PluginThreadMatch {
 }
 
 /**
- * Let a plugin tool find other Conversations by the subject of an object of
- * the plugin, or by the meaning of a text. The current Conversation is the
+ * Let a plugin tool find other Threads by the subject of an object of
+ * the plugin, or by the meaning of a text. The current Thread is the
  * requester, so the access rules of `searchThreads` apply and its own
  * tree is never a result.
  */
@@ -95,7 +95,7 @@ export function createPluginThreads(
           requesterConversationId: threadId,
           search: { ...search, ...filters },
         });
-      // Working Conversations first, so newer idle ones cannot push them
+      // Working Threads first, so newer idle ones cannot push them
       // past the limit.
       const [working, newest] = await Promise.all([
         find({ statuses: ["working"] }),

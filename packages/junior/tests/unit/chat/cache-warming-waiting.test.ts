@@ -166,7 +166,7 @@ describe("cache warming of idle periods that wait on other work", () => {
         2 * MINUTE,
         3 * MINUTE,
       ]);
-      // The Conversation keeps the child's return apart from a person's.
+      // The Thread keeps the child's return apart from a person's.
       const threadGaps = (segment: string) =>
         state.getList<number>(
           `junior:cache_warming:gaps:conversation:${parentThreadId}:${segment}`,

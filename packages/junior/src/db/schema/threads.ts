@@ -35,12 +35,12 @@ export const juniorThreads = pgTable(
     source: text("source").$type<ThreadSource>(),
     /** Structured session Source locator; set-once on the conversation root. */
     // TODO(dcramer): Remove source_json after resume reads the saved Turn Source
-    // and all provider context readers use Conversation Location.
+    // and all provider context readers use Thread Location.
     sessionSource: jsonb("source_json").$type<SessionSource>(),
-    /** Complete Location associated with this Conversation. */
+    /** Complete Location associated with this Thread. */
     location: jsonb("location_json").$type<Location>(),
     // TODO(dcramer): Rename destination_id to location_id after all deployed
-    // readers and writers use the singular Conversation Location contract.
+    // readers and writers use the singular Thread Location contract.
     destinationId: text("destination_id").references(
       () => juniorDestinations.id,
     ),
@@ -59,8 +59,8 @@ export const juniorThreads = pgTable(
     actor: jsonb("actor_json").$type<StoredSlackActor>(),
     channelName: text("channel_name"),
     title: text("title"),
-    // Conversation metadata, refreshed in the background after each Turn.
-    // Search, lists, details, unfurls, and the Conversation embedding read it.
+    // Thread metadata, refreshed in the background after each Turn.
+    // Search, lists, details, unfurls, and the Thread embedding read it.
     summary: text("summary"),
     // The last event that `summary` covers. A Turn whose terminal event is
     // at or before it has nothing new to add.
@@ -69,7 +69,7 @@ export const juniorThreads = pgTable(
     lastActivityAt: timestamptz("last_activity_at").notNull(),
     /**
      * The newest Message that a reader would notice (`refreshLastMessageAt`).
-     * Null until the Conversation has one.
+     * Null until the Thread has one.
      */
     lastMessageAt: timestamptz("last_message_at"),
     updatedAt: timestamptz("updated_at").notNull(),
@@ -100,7 +100,7 @@ export const juniorThreads = pgTable(
     // non-null value marks a child agent; readers that list or stop child
     // agents read only these.
     agentConfig: jsonb("agent_config_json").$type<AgentConfig>(),
-    // Archive applies to everyone, on a root or a child. A Conversation shows
+    // Archive applies to everyone, on a root or a child. A Thread shows
     // only while it and every ancestor are unarchived.
     archivedAt: timestamptz("archived_at"),
     // Forks are independent roots. This edge supports source/fork lookup and
@@ -117,15 +117,15 @@ export const juniorThreads = pgTable(
     quickQuestionAt: timestamptz("quick_question_at"),
     // Roots reference themselves; descendants reference the root whose actor
     // and destination own their privacy boundary. A Space's root is the root
-    // of every Conversation in its Space.
+    // of every Thread in its Space.
     rootConversationId: text("root_conversation_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
     ),
     // The Space of a Space's root, of any kind. Only that root stores it:
-    // every other Conversation in the Space has it as its root and reads it
+    // every other Thread in the Space has it as its root and reads it
     // from there (`rootSpaceIdSql`), so they can never disagree with it.
     spaceId: text("space_id").references(() => juniorSpaces.id),
-    // Who may read the Conversation (policies/conversation-access.md).
+    // Who may read the Thread (policies/conversation-access.md).
     // Public: anyone. Private: only its root's Participants. Every row of a
     // tree has the same value: a child copies its root's when it is created,
     // and it never changes after that. A root takes the first known
@@ -135,13 +135,13 @@ export const juniorThreads = pgTable(
     visibility: text("visibility").$type<ThreadPrivacy>(),
     transcriptPurgedAt: timestamptz("transcript_purged_at"),
     /**
-     * Set while the Conversation is stopped. Its Watch Events are then saved
+     * Set while the Thread is stopped. Its Watch Events are then saved
      * as Messages that start no Turn. A person's later input, or new work
      * from its parent, clears it.
      */
     stoppedAt: timestamptz("stopped_at"),
     /**
-     * Set while the Conversation holds automated input at the automated-turn
+     * Set while the Thread holds automated input at the automated-turn
      * limit. Its Watch Events are then saved as Messages that start no Turn,
      * and it reads `needs_input`. A person's later input, or new work from
      * its parent, clears it. Its child agents keep running.
@@ -152,7 +152,7 @@ export const juniorThreads = pgTable(
      * still stores them. A person's next mention in the Location clears it.
      */
     deliveryPausedAt: timestamptz("delivery_paused_at"),
-    // The Conversation status (`design/thread-status.md`), written
+    // The Thread status (`design/thread-status.md`), written
     // only by `setThreadStatus`.
     status: text("status").$type<StoredThreadStatus>().default("idle"),
     durationMs: integer("duration_ms").notNull().default(0),
@@ -160,7 +160,7 @@ export const juniorThreads = pgTable(
     executionDurationMs: integer("execution_duration_ms").notNull().default(0),
     executionUsage: jsonb("execution_usage_json").$type<AgentTurnUsage>(),
     metricRunId: text("metric_run_id"),
-    // Bumped by every write that changes this Conversation's detail report.
+    // Bumped by every write that changes this Thread's detail report.
     // Detail reads compare it before they build the report. The
     // `junior/touch-conversation-detail` lint rule enforces the bump.
     detailVersion: integer("detail_version").notNull().default(0),
@@ -223,7 +223,7 @@ export const juniorThreads = pgTable(
       table.lastActivityAt.desc(),
     ),
     index("junior_conversations_parent_idx").on(table.parentConversationId),
-    // The Conversation list of one Space, by activity.
+    // The Thread list of one Space, by activity.
     index("junior_conversations_space_activity_idx")
       .on(table.spaceId, table.lastActivityAt.desc())
       .where(sql`${table.spaceId} is not null`),
@@ -231,7 +231,7 @@ export const juniorThreads = pgTable(
       table.forkedFromConversationId,
     ),
     index("junior_conversations_root_idx").on(table.rootConversationId),
-    // Maps a Conversation to its root with an index-only scan, so time-bounded
+    // Maps a Thread to its root with an index-only scan, so time-bounded
     // reads such as People activity do not read every wide row of this table.
     index("junior_conversations_root_lookup_idx").on(
       table.conversationId,
@@ -241,7 +241,7 @@ export const juniorThreads = pgTable(
     uniqueIndex("junior_conversations_space_root_idx")
       .on(table.spaceId)
       .where(sql`${table.spaceId} is not null`),
-    // Conversations with searchable events that the event search index
+    // Threads with searchable events that the event search index
     // does not have yet.
     index("junior_conversations_search_unindexed_idx")
       .on(table.conversationId)

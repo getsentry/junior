@@ -192,7 +192,7 @@ describe("retention purge job", () => {
       }))!.id;
     const pubItem = await addItem("pub");
     // A live Automation keeps its item up to date in later runs, but the item
-    // still names the Conversation of the first run. That run's row names the
+    // still names the Thread of the first run. That run's row names the
     // Automation.
     for (const [conversationId, destinationId] of [
       ["pub-run", publicDest],
@@ -310,7 +310,7 @@ describe("retention purge job", () => {
     expect((await readItem(automationItem))?.status).toBe("open");
 
     // An older purge left an item open. The next run removes it, because
-    // the item is as private as its Conversation. Then the tree has no more
+    // the item is as private as its Thread. Then the tree has no more
     // work, because the Automation item is not work.
     const privItem = await addItem("priv");
     const third = await runRetentionPurge(purgeApp(), {
@@ -850,8 +850,8 @@ describe("retention purge job", () => {
         { conversationId: "pub", ...embedding },
         { conversationId: "priv", ...embedding },
       ]);
-    // Each Conversation asked a question. Its item is as private as its
-    // Conversation.
+    // Each Thread asked a question. Its item is as private as its
+    // Thread.
     const itemIds: Record<string, string> = {};
     for (const threadId of ["pub", "priv"]) {
       itemIds[threadId] = (await insertInboxItem(testApp(), fixture.sql.db(), {
@@ -911,7 +911,7 @@ describe("retention purge job", () => {
     await expect(
       fixture.sql.db().select().from(juniorThreadEmbeddings),
     ).resolves.toMatchObject([{ conversationId: "pub" }]);
-    // A private Inbox item holds content from its Conversation, so it goes
+    // A private Inbox item holds content from its Thread, so it goes
     // with the summary. Its links and its question go with it.
     await expect(
       fixture.sql

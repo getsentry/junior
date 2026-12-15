@@ -375,7 +375,7 @@ interface FeedbackContext {
 /**
  * Whether `reviewer` is the person who asked Junior for the pull request.
  * Only the opener row of a pull request that Junior opened has a
- * Conversation, and only that person's own work knows their linked GitHub
+ * Thread, and only that person's own work knows their linked GitHub
  * login, as when Junior asks them a question.
  */
 async function reviewerIsRequester(

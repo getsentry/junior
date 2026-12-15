@@ -32,7 +32,7 @@ import {
  * everyone; root row locks order it against a concurrent mention or pin.
  */
 
-/** Why a person cannot join or leave a Conversation. */
+/** Why a person cannot join or leave a Thread. */
 export type JoinLeaveRefusal = "not_participant" | "not_root";
 
 const NOT_ROOT_MESSAGE =
@@ -50,7 +50,7 @@ export async function joinThread(
   return throwJoinLeaveRefusal(await joinThreadAs(app, viewer, threadId));
 }
 
-/** The person joins a root Conversation, as `joinThread` does. */
+/** The person joins a root Thread, as `joinThread` does. */
 export async function joinThreadAs(
   app: Pick<AppContext, "sql">,
   person: User,
@@ -69,7 +69,7 @@ function throwJoinLeaveRefusal<T extends object>(
 }
 
 /**
- * Put a root Conversation in a person's feed, or take it out, and return
+ * Put a root Thread in a person's feed, or take it out, and return
  * the root's archive time. Every caller passes the person who asked, so
  * nobody changes another person's feed.
  */
@@ -135,7 +135,7 @@ async function setJoined(
 }
 
 /**
- * The viewer leaves a Conversation. In a private Conversation with its own
+ * The viewer leaves a Thread. In a private Thread with its own
  * Participant list, this also ends access. Nobody removes another person.
  */
 export async function leaveThread(
@@ -146,7 +146,7 @@ export async function leaveThread(
   return throwJoinLeaveRefusal(await leaveThreadAs(app, viewer, threadId));
 }
 
-/** The person leaves a root Conversation, as `leaveThread` does. */
+/** The person leaves a root Thread, as `leaveThread` does. */
 export async function leaveThreadAs(
   app: Pick<AppContext, "sql">,
   person: User,
@@ -158,7 +158,7 @@ export async function leaveThreadAs(
   const rootThreadId = access?.rootConversationId;
   if (!rootThreadId || !access.isParticipant) return "not_participant";
   if (rootThreadId !== threadId) return "not_root";
-  // Where the Conversation is public, or a Slack channel decides who reads
+  // Where the Thread is public, or a Slack channel decides who reads
   // it, Leave only takes it out of the person's feed.
   if (!leaveEndsAccess(access)) {
     return await setJoined(app, person, threadId, false);
@@ -241,7 +241,7 @@ async function archiveWhenNobodyJoined(
 }
 
 /**
- * Invite a User into a Conversation's feed. An existing Participant keeps
+ * Invite a User into a Thread's feed. An existing Participant keeps
  * their row, so Invite does not undo their Leave. An archived root
  * refuses Invite, because a restore is for everyone.
  */
@@ -270,7 +270,7 @@ export async function inviteToThread(
 }
 
 /**
- * The root, visibility, and Slack workspace of a Conversation that the
+ * The root, visibility, and Slack workspace of a Thread that the
  * viewer may Invite people to.
  */
 async function readInvitableThread(

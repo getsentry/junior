@@ -25,7 +25,7 @@ export interface TodoSearchMatch {
 }
 
 /**
- * Find the To-dos whose Conversation shows its private content to the
+ * Find the To-dos whose Thread shows its private content to the
  * viewer: its root is public, or the viewer is a Participant of the root,
  * as `threadAccessFromRows` decides. Other viewers see only redacted
  * To-dos, so a title match must not show that the To-do exists. A word of
@@ -45,7 +45,7 @@ export async function searchTodosForViewer(
   const thread = alias(juniorThreads, "todo_conversation");
   // `threadVisibleTo` reads the root as `juniorThreads`. The joins
   // keep only a valid tree:
-  // the root is its own root, and the Conversation is the root or a child.
+  // the root is its own root, and the Thread is the root or a child.
   const candidates = db
     .select({ conversationId: todos.conversationId, id: todos.id })
     .from(todos)

@@ -157,7 +157,7 @@ import { installationResponses } from "./installation-http-cache.js";
 // A failed check suite reports incidents that are open or ended in the last
 // hour. Older incidents rarely explain a suite that just finished.
 const CHECK_SUITE_INCIDENT_WINDOW_MS = 60 * 60 * 1000;
-// A Conversation opens pull requests in few repositories.
+// A Thread opens pull requests in few repositories.
 
 /** Configure the built-in GitHub plugin manifest and hooks. */
 export interface GitHubPluginOptions {
@@ -464,7 +464,7 @@ export function githubPlugin(
         }
         const db = gitHubDbSchema.parse(ctx.db);
         const pullRequestId = ctx.subject.id;
-        // The item belongs to the Conversation that opened the pull request,
+        // The item belongs to the Thread that opened the pull request,
         // and the opener's row holds the pull request's id. The code index
         // holds its current name, also after a rename.
         const opened = await wasGitHubPullRequestOpenedIn(db, {

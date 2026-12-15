@@ -205,7 +205,7 @@ const legacySettingsPaths = [
 
 /** Render the dashboard SPA shell and route-level loading states. */
 function InboxRoutes() {
-  // The Inbox list keeps its place while a Conversation replaces it, and
+  // The Inbox list keeps its place while a Thread replaces it, and
   // the phone header's Back returns to it.
   return (
     <InboxListProvider>
@@ -261,7 +261,7 @@ function Shell() {
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
   const openConversationId = threadId ?? pageSpace.data?.rootThreadId;
-  // The shell owns the open Conversation's data, and the page reads it. On a
+  // The shell owns the open Thread's data, and the page reads it. On a
   // direct load, this fetch runs beside the dashboard core reads, before the
   // page mounts. One fetch for each visit also brings the unread page.
   const conversationDetail = useThreadData(openConversationId, {
@@ -411,7 +411,7 @@ function Shell() {
           }
         >
           <InboxDashboardChrome
-            // Conversation pages, the Automations list, and Code put these
+            // Thread pages, the Automations list, and Code put these
             // in their own header.
             desktopControls={
               workspace ||

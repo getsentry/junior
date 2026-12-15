@@ -64,7 +64,7 @@ export type AutomationRunWindows = {
   90: number;
 };
 
-/** Linked Conversation cost in USD for each dashboard range. */
+/** Linked Thread cost in USD for each dashboard range. */
 export type AutomationCostWindows = AutomationRunWindows;
 
 /** One run in the list run strip. */
@@ -135,8 +135,8 @@ function emptyStatusDay(date: string): AutomationExecutionStatusDay {
 }
 
 /**
- * Return the Conversation id when that Conversation exists, else null. A
- * dispatch can end before it creates its Conversation, and the run's
+ * Return the Thread id when that Thread exists, else null. A
+ * dispatch can end before it creates its Thread, and the run's
  * `conversation_id` is a foreign key.
  */
 export function existingThreadId(threadId: string): SQL {
@@ -144,7 +144,7 @@ export function existingThreadId(threadId: string): SQL {
 }
 
 /**
- * Link an Automation run to its Conversation as soon as that Conversation
+ * Link an Automation run to its Thread as soon as that Thread
  * exists, before the run's agent can act. An Inbox item names its Automation
  * through this link, so an item that the run adds is the Automation's at
  * once. A run that is linked already keeps its link.
@@ -560,7 +560,7 @@ export async function readAutomationRuns(
   }));
 }
 
-/** Columns that describe one execution, its Conversation, and its version. */
+/** Columns that describe one execution, its Thread, and its version. */
 const executionColumns = {
   automationVersion: juniorAutomationRuns.automationVersion,
   conversationId: juniorAutomationRuns.conversationId,

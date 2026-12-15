@@ -1,6 +1,6 @@
 // When a sandbox call of a core Turn returns main's `auth_required` signal,
 // the host decides from the Turn requester what the Turn does. A person in a
-// Conversation that waits for sign-in gets main's private link, and the Turn
+// Thread that waits for sign-in gets main's private link, and the Turn
 // waits on `auth:<kind>:<provider>` with no end, as main's does. Any other
 // requester, such as a dispatch or a child agent, gets main's failed result.
 import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
@@ -243,7 +243,7 @@ function failed(result: ToolResult, text: string): ToolResult {
   };
 }
 
-// Main's rule: a Turn waits for a sign-in only when its Conversation kind
+// Main's rule: a Turn waits for a sign-in only when its Thread kind
 // lets a person's Turn wait. A child agent's Turn never does.
 async function waitsForSignIn(
   { executor }: TurnContextDeps,

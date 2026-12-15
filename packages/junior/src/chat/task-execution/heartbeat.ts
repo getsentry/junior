@@ -59,7 +59,7 @@ export async function recoverThreadWork(
   });
 
   for (const threadId of ids) {
-    // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Conversation at a time keeps lock waits short.
+    // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Thread at a time keeps lock waits short.
     await withLogContext(
       { conversationId: threadId, turnEngine: "main" },
       async () => {

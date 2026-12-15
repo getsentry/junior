@@ -2,7 +2,7 @@ import { onTestFinished } from "vitest";
 import type { JuniorSqlExecutor } from "@/db/db";
 
 /**
- * Make the database refuse the first insert or update of a Conversation row
+ * Make the database refuse the first insert or update of a Thread row
  * that matches `condition`, an SQL test on the new row, until the test ends.
  */
 export async function failFirstThreadWrite(

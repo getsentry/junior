@@ -14,7 +14,7 @@ import { expect, test } from "./test";
 import { mockThreadDetail } from "./mock-reports";
 import { NOW_MS } from "../src/mock-reporting/fixtures";
 
-// The mock Conversation's last reply already holds this dev preview card.
+// The mock Thread's last reply already holds this dev preview card.
 const THREAD_ID = "internal:object-cards-qa";
 const SLUG = "ingest-latency-a1b2";
 const PREVIEW_KEY = `artifact-preview:${SLUG}`;
@@ -37,7 +37,7 @@ function artifactVersion(sha: string, message: string, published: boolean) {
 test.use({ controlTimers: true });
 
 /**
- * Open the mock Conversation and return a step that posts a new reply, with
+ * Open the mock Thread and return a step that posts a new reply, with
  * the dev preview card unless `withCard` is false, as a tool call does while
  * the reader watches.
  */
@@ -487,7 +487,7 @@ test("a version that Junior publishes loads in the open panel", async ({
   await expect(frame).toHaveAttribute("src", new RegExp(`host=${SLUG}\\.`));
 
   // Junior publishes b at the same URL, and its reply moves the
-  // Conversation. The frame loads the page again.
+  // Thread. The frame loads the page again.
   versions = [
     artifactVersion("b", "Add the stage timings chart", true),
     artifactVersion("a", "First draft", false),

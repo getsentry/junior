@@ -247,7 +247,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(first).toEqual({
       branch: `artifact/${created}`,
       directory: `artifacts/${created}`,
-      // The dashboard opens the dev preview's card beside the Conversation.
+      // The dashboard opens the dev preview's card beside the Thread.
       objectCards: [
         expect.objectContaining({
           key: `artifact-preview:${created}`,

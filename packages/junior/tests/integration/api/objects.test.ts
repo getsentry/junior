@@ -93,13 +93,13 @@ describe("object links API", () => {
       title: "Plan the private launch",
       url: THREAD_URL,
     });
-    // A trailing slash names the same Conversation.
+    // A trailing slash names the same Thread.
     expect(participant.objects.get(`${THREAD_URL}/`)).toMatchObject({
       url: THREAD_URL,
     });
 
     // Not a participant: no card, so the response does not show that the
-    // Conversation exists, and the private summary stays hidden.
+    // Thread exists, and the private summary stays hidden.
     const outsider = await (
       await viewerApi(app, "bob@example.com")
     )(THREAD_URL);

@@ -82,7 +82,7 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
 
 /**
  * Create the tool that changes or closes an Inbox item. A close tells the
- * other linked Conversations.
+ * other linked Threads.
  */
 export function createUpdateInboxItemTool(
   context: InboxItemToolContext,
@@ -114,7 +114,7 @@ export function createUpdateInboxItemTool(
           "A plugin added this item. Only the plugin or a person can change it.",
         );
       }
-      // An agent changes only the items that a Conversation owns.
+      // An agent changes only the items that a Thread owns.
       if (!ownerThreadId(item)) {
         throw new ToolInputError(
           "No Thread owns this item. It is an Automation alert, which closes when its Automation recovers. Only a person can dismiss it.",
@@ -151,7 +151,7 @@ export function createUpdateInboxItemTool(
         const request = asked
           ? { ...asked.request, ...(related ? { related } : undefined) }
           : item.request;
-        // The Conversation that added the item always stays linked.
+        // The Thread that added the item always stays linked.
         const threadIds = [
           ...new Set([
             ...ownerLinks(item),

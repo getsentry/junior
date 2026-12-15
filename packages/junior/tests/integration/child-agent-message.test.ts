@@ -58,7 +58,7 @@ async function topLevelThread(args: {
   return threadId;
 }
 
-/** A Run of one top-level Conversation. */
+/** A Run of one top-level Thread. */
 function topLevelRun(
   threadId: string,
   actor: AgentRun["actor"] = parentActor,
@@ -349,7 +349,7 @@ describe("messageAgent", () => {
         visibility: "private",
       });
       // The person behind the Slack Actor is a participant of one private
-      // target. That does not let any other Conversation reach it.
+      // target. That does not let any other Thread reach it.
       const ana = await resolveViewerUserFromSql(
         testApp(),
         testApp().sql.db(),
@@ -438,7 +438,7 @@ describe("messageAgent", () => {
         "is this conversation",
       );
 
-      // A private Conversation is isolated. It reaches no private agent,
+      // A private Thread is isolated. It reaches no private agent,
       // also one where the person is a participant, and it never writes into
       // a public one.
       const fromPrivate = topLevelRun(privateSender);
@@ -567,9 +567,9 @@ describe("messageAgent", () => {
         };
         return result.agents.map((agent) => agent.thread_id).sort();
       };
-      // A private Conversation in another channel is never found, also one
+      // A private Thread in another channel is never found, also one
       // that the person started. One in the same private channel is found.
-      // A public Conversation in another workspace is found too.
+      // A public Thread in another workspace is found too.
       await expect(searchRoots(privateSender)).resolves.toEqual(
         [
           publicTarget,

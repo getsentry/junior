@@ -1,5 +1,5 @@
 // Compat: delete with main's mailbox. Main keeps a held Slack thread message
-// as pending mailbox work, so the Conversation reads `working` until the
+// as pending mailbox work, so the Thread reads `working` until the
 // reply decision (src/chat/task-execution/state.ts:1475-1486). Core holds it
 // outside SQL (slack-passive-route.ts), where status readers cannot see it.
 import { and, eq, inArray, sql } from "drizzle-orm";

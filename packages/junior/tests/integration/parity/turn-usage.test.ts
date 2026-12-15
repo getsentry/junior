@@ -28,7 +28,7 @@ function requestTokens(prompt: AgentPrompt): number {
   return Math.ceil(chars / 4);
 }
 
-/** The metrics of the Conversation's only Run, by metric. */
+/** The metrics of the Thread's only Run, by metric. */
 async function runMetrics(threadId: string) {
   const rows = await testApp()
     .sql.db()

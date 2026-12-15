@@ -155,7 +155,7 @@ function workspaceWriteTool(
 
 // The order of the entries is the order of the tools in the provider
 // request, which the provider caches. Moving an entry costs one cache write
-// in each Conversation. `sendFiles` has a slot for each platform, so both
+// in each Thread. `sendFiles` has a slot for each platform, so both
 // keep the order that they had.
 const CORE_TOOLS = {
   loadSkill: RUN_BUILT,

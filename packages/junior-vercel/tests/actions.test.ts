@@ -98,7 +98,7 @@ describe("Vercel actions", () => {
       state: "READY",
       deployment_id: deployment.id,
     });
-    // A read links nothing to the Conversation.
+    // A read links nothing to the Thread.
     expect(inspected).not.toHaveProperty("objectAnnotations");
     await expect(
       tools["aliasAssign"].execute?.(

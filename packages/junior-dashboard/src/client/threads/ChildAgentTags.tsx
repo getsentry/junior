@@ -4,7 +4,7 @@ import type { ThreadAgentTreeNode } from "@sentry/junior/api/schema";
 import { ContextTag } from "./ThreadContextTags";
 
 /**
- * Name the agent type of a child Conversation, and say when it is a fork:
+ * Name the agent type of a child Thread, and say when it is a fork:
  * it started with its parent's history, which its transcript leaves out. A
  * fresh child without a type shows nothing.
  */

@@ -29,7 +29,7 @@ function recordRenames(page: Page): unknown[] {
 }
 
 /**
- * Open Rename from the Conversation menu, the only way to edit the title.
+ * Open Rename from the Thread menu, the only way to edit the title.
  * The new UI shows that menu as a bottom sheet on a phone.
  */
 async function openRename(page: Page): Promise<void> {

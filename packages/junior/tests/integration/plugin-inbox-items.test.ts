@@ -76,7 +76,7 @@ async function person(
   return { identityId, user };
 }
 
-/** Add a User as a person in a root Conversation. */
+/** Add a User as a person in a root Thread. */
 async function participant(
   app: AppContext,
   rootThreadId: string,
@@ -236,7 +236,7 @@ describe("plugin inbox items", () => {
       }),
     ).toMatchObject({ id: added!.id, body: "Still ready to merge." });
 
-    // An agent in another public Conversation of the tenant cannot change
+    // An agent in another public Thread of the tenant cannot change
     // the plugin notice. Its own dedupe keys are in another namespace.
     await thread(appContext, "slack:C1:1.000002", "public");
     const agent = {
@@ -299,7 +299,7 @@ describe("plugin inbox items", () => {
     await thread(appContext, "slack:C1:1.000001", "public");
     const ana = await person(appContext, "ana@example.com");
     const bo = await person(appContext, "bo@example.com");
-    // Cy is not in the Conversation, so Junior cannot assign him.
+    // Cy is not in the Thread, so Junior cannot assign him.
     const cy = await person(appContext, "cy@example.com");
     await participant(appContext, "slack:C1:1.000001", ana.user);
     await participant(appContext, "slack:C1:1.000001", bo.user);
@@ -422,7 +422,7 @@ describe("plugin inbox items", () => {
     } as const;
     const merged = { inboxItems: [{ close, threadId }] };
 
-    // The close of the item from a Conversation that does not own it
+    // The close of the item from a Thread that does not own it
     // fails the batch, so the item stays open.
     await expect(
       changes.apply({
@@ -485,7 +485,7 @@ describe("plugin inbox items", () => {
         show,
       });
 
-      // Ben is not in the Conversation, so the notice leaves him out.
+      // Ben is not in the Thread, so the notice leaves him out.
       await items.upsert({
         ...NOTICE,
         askedIdentityIds: [ben.identityId, ana.identityId],

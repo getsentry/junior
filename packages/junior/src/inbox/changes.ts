@@ -22,8 +22,8 @@ export interface InboxItemDelivery {
 /**
  * Deliver one saved Inbox item change. Every surface shows the new state.
  * A person action or an agent close (`change`) also goes to every other open
- * linked Conversation. A content change from an agent has no `change`, so
- * only the surfaces change. `exceptConversationId` is the Conversation that
+ * linked Thread. A content change from an agent has no `change`, so
+ * only the surfaces change. `exceptConversationId` is the Thread that
  * made the change: it already knows. A retry of the same change is safe,
  * because each message has an idempotency key.
  */

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { mockFeedPage } from "./mock-reports";
 
 /**
- * List two Conversations in each repository Conversations feed: "Pinned
+ * List two Threads in each repository Threads feed: "Pinned
  * conversation", which the viewer pinned, and "Unpinned conversation".
  */
 export async function pinFirstRepositoryThread(page: Page) {
@@ -30,7 +30,7 @@ export async function pinFirstRepositoryThread(page: Page) {
   });
 }
 
-/** Open the Conversations tab of the getsentry/junior repository. */
+/** Open the Threads tab of the getsentry/junior repository. */
 export async function openRepositoryThreads(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/code?scope=all`);
   await page

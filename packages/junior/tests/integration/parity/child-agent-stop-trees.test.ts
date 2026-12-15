@@ -405,7 +405,7 @@ describe.each(ENGINES)(
           calls(messageAgent("helper", "SKIPPED-HELPER")),
         );
         const leadSent = heldReply("Lead done.");
-        // Earlier routes win, and later requests of a Conversation hold its
+        // Earlier routes win, and later requests of a Thread hold its
         // earlier texts.
         fixture.model.replyIn("NEWER-HELPER", "Newer done.", ...SPARE_STEPS);
         fixture.model.replyIn(

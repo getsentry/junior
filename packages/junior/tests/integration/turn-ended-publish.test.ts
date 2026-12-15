@@ -72,7 +72,7 @@ function failNextTurnEnded(turnId: string): void {
 }
 
 /**
- * The harness's context with a queue that takes only this Conversation's
+ * The harness's context with a queue that takes only this Thread's
  * messages. The database is shared, so the sweeps also find other tests'
  * work.
  */

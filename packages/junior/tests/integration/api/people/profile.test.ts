@@ -180,7 +180,7 @@ describe("people profile API", () => {
           }),
         ]),
       );
-      // Turns in a child count toward its root Conversation, once.
+      // Turns in a child count toward its root Thread, once.
       expect(rootReport).toMatchObject({
         locations: expect.arrayContaining([
           expect.objectContaining({ durationMs: 800, tokens: 8 }),
@@ -517,7 +517,7 @@ describe("people profile API", () => {
           updatedAt: now,
         }),
       );
-      // Each Conversation has one Turn by the same Actor.
+      // Each Thread has one Turn by the same Actor.
       const metrics = threads.flatMap(({ conversationId }) =>
         (
           [
@@ -563,7 +563,7 @@ describe("people profile API", () => {
         );
       await fixture.sql.query("analyze");
 
-      // The seed Conversation has no Turn, so it does not count.
+      // The seed Thread has no Turn, so it does not count.
       // Aggregates in one round, then the recent rows' access and usage.
       const report = await expectSqlBudget(
         () =>

@@ -27,7 +27,7 @@ export const INBOX_TOOL_SOURCE = {
   description: "Update and search Inbox items: work that needs a person.",
 } as const;
 
-/** Conversations that an Inbox item links to. */
+/** Threads that an Inbox item links to. */
 export const threadIdsSchema = z
   .array(z.string().trim().min(1).max(500))
   .max(10);
@@ -58,7 +58,7 @@ export function inboxItemDelivery(
   return { queue: services.queue(), show: services.show };
 }
 
-/** The owner Conversation of an item, as a list of Conversations to check. */
+/** The owner Thread of an item, as a list of Threads to check. */
 export function ownerLinks(item: InboxItem | undefined): string[] {
   const threadId = item ? ownerThreadId(item) : undefined;
   return threadId ? [threadId] : [];

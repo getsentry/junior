@@ -2,7 +2,7 @@ import { desktop } from "./screenshot";
 import { expect, test } from "./test";
 import { mockObjectLinks } from "./mock-reports";
 
-// The mock release Conversation saves Annotations for these pull requests,
+// The mock release Thread saves Annotations for these pull requests,
 // and its last reply links to them.
 const THREAD_ID = "slack:CQA456:1770021600.000600";
 const PULL_TITLE = "Pin the release train to payments 4.2";

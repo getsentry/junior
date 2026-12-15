@@ -1,5 +1,5 @@
 /**
- * Conversation-message persistence and hydration.
+ * Thread-message persistence and hydration.
  */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";

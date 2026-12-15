@@ -57,8 +57,8 @@ export function DashboardHeader(props: {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onOpenChangeRef = useRef(props.onMobileNavigationOpenChange);
   onOpenChangeRef.current = props.onMobileNavigationOpenChange;
-  // Conversation chrome is path-driven, or set by a registered back for a
-  // Conversation that has no route yet. Undefined title keeps the loading
+  // Thread chrome is path-driven, or set by a registered back for a
+  // Thread that has no route yet. Undefined title keeps the loading
   // fallback; explicit empty string means no title (create compose).
   const mobileBack = useMobileHeaderBack();
   const conversationMode = Boolean(props.mobileBackTo || mobileBack);

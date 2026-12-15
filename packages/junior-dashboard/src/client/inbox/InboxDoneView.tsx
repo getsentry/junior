@@ -44,7 +44,7 @@ function DoneRow(props: {
   expanded: boolean;
   item: InboxItemPayload;
   onToggle(): void;
-  /** The Conversation title, when it is known. */
+  /** The Thread title, when it is known. */
   title?: string;
 }) {
   const { item } = props;
@@ -174,7 +174,7 @@ function DoneRow(props: {
 /**
  * Done: the closed Inbox items, newest closed first, in
  * Today, This week, and Earlier. It is read-only. A row expands in place,
- * or opens in a sheet on a phone; only the link to its Conversation or
+ * or opens in a sheet on a phone; only the link to its Thread or
  * Automation leaves the Inbox.
  */
 export function InboxDoneView(props: {

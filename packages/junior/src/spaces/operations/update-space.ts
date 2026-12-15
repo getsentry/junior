@@ -54,8 +54,8 @@ export const updateSpaceOperation = defineOperation({
       }
       return user;
     },
-    // The tool changes only this Conversation's Space, so no Space's data
-    // reaches a Conversation outside it (`policies/conversation-access.md`).
+    // The tool changes only this Thread's Space, so no Space's data
+    // reaches a Thread outside it (`policies/conversation-access.md`).
     input: {
       schema: z
         .object({

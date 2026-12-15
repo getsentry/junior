@@ -6,7 +6,7 @@ import {
 import { requireThreadQuestions } from "../questions";
 import { threadIdInput } from "./inputs";
 
-/** Read questions of one Conversation by id. */
+/** Read questions of one Thread by id. */
 export const listThreadQuestionsOperation = defineOperation({
   name: "listThreadQuestions",
   description:

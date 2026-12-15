@@ -216,7 +216,7 @@ test.describe("new UI", () => {
       page.getByText(/PAYMENTS-42 contained 418 events\./).first(),
     ).toBeVisible();
 
-    // The view that opened the Conversation stays marked in the pane, as
+    // The view that opened the Thread stays marked in the pane, as
     // the list the page is in.
     await expect(
       page

@@ -16,7 +16,7 @@ export const STATUS_INDICATOR_STATES = [
 type StatusIndicatorState = (typeof STATUS_INDICATOR_STATES)[number];
 
 /**
- * The status of a Conversation, a Thread, a child agent, or a Space. A row
+ * The status of a Thread, a child Thread, a child agent, or a Space. A row
  * with a tree shows its roll-up, `treeState`, and other rows their own
  * `status`.
  */
@@ -95,7 +95,7 @@ function WorkingRing() {
 }
 
 /**
- * Show the status of a Conversation, Thread, child agent, or Space as one
+ * Show the status of a Thread, child Thread, child agent, or Space as one
  * dot or ring in a 0.875rem box, the size of the icons beside it. Hover
  * shows the label.
  */

@@ -1,5 +1,5 @@
 // Watch Events: a provider Event that matches an active Watch becomes
-// automated input in the watching Conversation, once per Event, with an
+// automated input in the watching Thread, once per Event, with an
 // Event Message in its transcript.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -59,7 +59,7 @@ const deployPlugin = defineJuniorPlugin({
   },
 });
 
-/** A Conversation where the person asked Junior to watch the deploy. */
+/** A Thread where the person asked Junior to watch the deploy. */
 async function watchingDeploy(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,

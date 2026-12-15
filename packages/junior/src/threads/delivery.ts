@@ -16,7 +16,7 @@ import { readThreadAccessFromSql } from "./access";
  * Detach a root from its Location, or attach it again. Only a participant
  * can change it, the same as rename. A mention in the Location attaches it
  * again too. Each detach tells the Slack thread once. Each change pushes
- * the open items of the Conversation without the Slack card wait.
+ * the open items of the Thread without the Slack card wait.
  */
 export async function setThreadDeliveryForViewer(
   app: Pick<

@@ -8,7 +8,7 @@ import { type ThreadWatchesReport } from "@/api/schema/watch";
 import { readThreadAccessFromSql } from "./access";
 
 /**
- * Load the active Watches that one Conversation owns, or throw a standard API
+ * Load the active Watches that one Thread owns, or throw a standard API
  * not-found error. Viewers who cannot see private content get only the
  * resource type, event types, and times of each Watch.
  */
@@ -72,8 +72,8 @@ export async function requireThreadWatches(
 }
 
 /**
- * Cancel one active Watch of one Conversation for a Participant, the same
- * people who can stop its Turn. Only the Conversation that created the Watch
+ * Cancel one active Watch of one Thread for a Participant, the same
+ * people who can stop its Turn. Only the Thread that created the Watch
  * cancels it, so a child agent's Watch is cancelled through the child.
  *
  * The agent gets no notice. Its next `listWatches` no longer shows the Watch.

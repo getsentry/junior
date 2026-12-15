@@ -52,7 +52,7 @@ async function readEditedMessageSeqs(
 
 /**
  * Store the web links of new message events as `url` Attachments of their
- * Conversation, and where each message uses them. Call it in the transaction
+ * Thread, and where each message uses them. Call it in the transaction
  * that inserts the events, so a message is never stored without its links.
  */
 export async function writeMessageLinks(

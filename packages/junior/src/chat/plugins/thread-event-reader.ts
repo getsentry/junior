@@ -25,7 +25,7 @@ function registeredEventName(
   return eventName;
 }
 
-/** Create Conversation event reads bound to one plugin namespace. */
+/** Create Thread event reads bound to one plugin namespace. */
 export function createPluginThreadEventReader(
   app: Pick<AppContext, "sql">,
   plugin: PluginRegistration,

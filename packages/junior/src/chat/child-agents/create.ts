@@ -49,7 +49,7 @@ type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
 
 /**
  * A stopped child agent cannot start or give work to child agents until its
- * parent gives it new work, which ends the stop. A root Conversation has no
+ * parent gives it new work, which ends the stop. A root Thread has no
  * agent config, so it always passes.
  */
 async function assertCanGiveChildWork(
@@ -86,7 +86,7 @@ function assertChildAgentCapacity(
 }
 
 /**
- * Create the Conversation of one new child agent and bind its name, after
+ * Create the Thread of one new child agent and bind its name, after
  * the checks that every new child passes: its parent can give work, the name
  * is free, and the parent has room. Call it under the parent lock, in the
  * same transaction, so no other create can take this name or room first.
@@ -154,7 +154,7 @@ type ChildAgentWorkOptions = ChildAgentDelivery & {
  * a spawn replay or leaves a note, the parent's `subagent_started` marker
  * and the parent message are written. The message reaches the mailbox under
  * the lock, so the next spawn counts the child as active. The wake runs
- * after the lock commits, so the child's worker reads the new Conversation;
+ * after the lock commits, so the child's worker reads the new Thread;
  * a lost wake is recovered like any other stranded mailbox input.
  */
 async function giveChildAgentWork<T>(
@@ -232,7 +232,7 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
 }
 
 /**
- * Return whether a Conversation's current Turn is stopped: its run has a stop
+ * Return whether a Thread's current Turn is stopped: its run has a stop
  * request, or the stop came after the Turn started. A stop's time is when its
  * message was sent, so a Turn that started before the stop arrived still has
  * the stop request. Any other stop from before the Turn does not count: a
@@ -249,7 +249,7 @@ async function isStoppedInTurn(
   state: StateAdapter,
 ): Promise<boolean> {
   // A stop request on the current run stops it even after a person resumed
-  // the Conversation.
+  // the Thread.
   const runId = (await getThreadWorkState({ conversationId: threadId, state }))
     ?.execution.runId;
   if (
@@ -304,9 +304,9 @@ async function assertSameSpawn(
 }
 
 /**
- * Create or replay one child agent: its Conversation, its binding, its agent
+ * Create or replay one child agent: its Thread, its binding, its agent
  * config, and its task as a parent message. The spawn's idempotency key
- * names the child Conversation, so a replay finds it in SQL and sends
+ * names the child Thread, so a replay finds it in SQL and sends
  * nothing. The child exists in SQL only when its task reached its mailbox in
  * the same transaction.
  */
@@ -380,7 +380,7 @@ export async function spawnChildAgent(
  * Give one `messageAgent` message to a child agent, as a parent message. `findChildAgentThreadId` must have found
  * the child under this parent. `queued` means the child already has open
  * work, so it reads the message after that work. While the parent is
- * stopped, the message becomes a Conversation note on the child instead: it
+ * stopped, the message becomes a Thread note on the child instead: it
  * starts no work and ends no stop, and the child's next Turn shows it.
  */
 export async function messageChildAgent(

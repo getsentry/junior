@@ -33,7 +33,7 @@ export const CACHE_RETENTION: CacheRetention = "short";
 const REFRESHED_READ_FRACTION = 0.9;
 // A miss ends only its own warming. When many recent warmups of one provider
 // miss, its warmup request or cache is likely broken, so warming of that
-// provider stops for every Conversation for a while. Only a miss reads the
+// provider stops for every Thread for a while. Only a miss reads the
 // outcomes. Every other warmup reads only the open key.
 const BREAKER_OUTCOMES_MAX = 20;
 const BREAKER_MAX_MISSES = 10;
@@ -240,7 +240,7 @@ async function countOutcome(
  * Send one warmup: the same request with a one-token output limit. Count its
  * outcome for the breaker, and report a miss to Sentry. A rejected request
  * counts as a miss and rethrows, because it fails the same way for each
- * Conversation.
+ * Thread.
  */
 export async function sendWarmup(
   app: Pick<

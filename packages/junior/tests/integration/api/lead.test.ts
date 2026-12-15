@@ -120,7 +120,7 @@ describe("Lead API", () => {
       403,
     );
 
-    // ACP acts only in the person's own Conversations.
+    // ACP acts only in the person's own Threads.
     const state = testApp().state;
     await state.connect();
     await expect(
@@ -146,7 +146,7 @@ describe("Lead API", () => {
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
     // What a finished Run of the Lead writes, so the person's profile would
-    // count it as a Conversation of theirs.
+    // count it as a Thread of theirs.
     const nowMs = Date.now();
     await testApp().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(

@@ -1,6 +1,6 @@
 // The host's part of a core model request's `gen_ai.chat` span. Core sends
 // every request through AI Gateway, and the attributes keep the names of
-// main's spans so existing queries keep working. A private Conversation
+// main's spans so existing queries keep working. A private Thread
 // records only message metadata, never content.
 import { performance } from "node:perf_hooks";
 import type { AssistantMessage } from "@earendil-works/pi-ai";

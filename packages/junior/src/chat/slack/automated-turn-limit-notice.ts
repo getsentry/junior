@@ -21,8 +21,8 @@ function buildAutomatedTurnLimitResponse(
 }
 
 /**
- * Post the notice to the Conversation's Slack thread. A Conversation with
- * no Slack Location, a child agent, and a thread that its Conversation
+ * Post the notice to the Thread's Slack thread. A Thread with
+ * no Slack Location, a child agent, and a thread that its Thread
  * detached from get no post. The dashboard still shows the notice.
  */
 export async function postAutomatedTurnLimitNotice(

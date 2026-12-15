@@ -6,7 +6,7 @@ import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { spacePath } from "./spaceRoutes";
 
-/** A small link to a Conversation's Space: its icon and name. */
+/** A small link to a Thread's Space: its icon and name. */
 export function SpaceChip(props: {
   className?: string;
   space: SpaceRefReport;

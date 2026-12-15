@@ -27,7 +27,7 @@ import {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// Every Conversation's tool waits go in one list
+// Every Thread's tool waits go in one list
 // (chat/cache-warming/tool-wait.ts).
 const TOOL_WAIT_GAPS_KEY = `${KEY_PREFIX}:gaps:tool_wait`;
 
@@ -88,7 +88,7 @@ const NEXT_TS = "1712345.001000";
 const WARMUP_DUE_SECONDS =
   (providerCacheTtlMs(AGENT_MODEL)! - WARMUP_MARGIN_MS) / 1000;
 
-// The cache state that main's recorder keeps for the Conversation
+// The cache state that main's recorder keeps for the Thread
 // (chat/cache-warming/warmup.ts:recordModelCall).
 async function cacheState(fixture: Fixture) {
   await fixture.state.connect();

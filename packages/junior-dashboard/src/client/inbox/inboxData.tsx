@@ -37,7 +37,7 @@ import {
 } from "./inboxItemFormat";
 import { useInboxSweep } from "./useInboxSweep";
 
-/** A Conversation row, with what it asks of the viewer when it asks. */
+/** A Thread row, with what it asks of the viewer when it asks. */
 export type ThreadRow = {
   bundle?: InboxBundle;
   conversation?: Thread;
@@ -48,13 +48,13 @@ export type ThreadRow = {
 const activityAt = (conversation: Thread) =>
   conversation.lastMessageAt ?? conversation.lastProgressAt;
 
-// The idle roots that Show more adds under In flight. Conversations lists
+// The idle roots that Show more adds under In flight. Threads lists
 // every one.
 const IDLE_ROWS_LIMIT = 10;
 
-// Asks from Conversations outside the loaded feed, such as an Automation
+// Asks from Threads outside the loaded feed, such as an Automation
 // run, take their place by time among the feed rows. Appended, they would
-// sit below every loaded Conversation, however new they are.
+// sit below every loaded Thread, however new they are.
 function withRowsByTime(feedRows: ThreadRow[], rows: ThreadRow[]): ThreadRow[] {
   const pending = [...rows].sort(
     (left, right) => Date.parse(right.time) - Date.parse(left.time),
@@ -88,7 +88,7 @@ function useBuildInboxData(input: {
   /** The first feed page has not loaded yet. */
   conversationsPending: boolean;
   feed: InboxFeedPages;
-  /** The asks need a signed-in viewer. Without one, only Conversations show. */
+  /** The asks need a signed-in viewer. Without one, only Threads show. */
   signedIn: boolean;
 }) {
   const { conversations, conversationsPending, feed, signedIn } = input;
@@ -242,7 +242,7 @@ function useBuildInboxData(input: {
     () => new Map(conversations.map((c) => [c.id, c])),
     [conversations],
   );
-  // Items can come from Conversations outside the loaded feed, such as an
+  // Items can come from Threads outside the loaded feed, such as an
   // Automation run. Those titles load on their own, after the first feed
   // page, so that a feed still in flight does not read every title.
   const missingIds = useMemo(
@@ -261,7 +261,7 @@ function useBuildInboxData(input: {
     [conversationById, conversationsPending, list],
   );
   const missingTitles = useLinkedThreadTitles(missingIds);
-  // An item that no Conversation owns has no Conversation title.
+  // An item that no Thread owns has no Thread title.
   const titleOf = (id: string | undefined) =>
     id === undefined
       ? undefined
@@ -283,7 +283,7 @@ function useBuildInboxData(input: {
   const awake = shown.filter(
     (item) => !snoozedIds.has(item.id) && !snoozes.hides(item),
   );
-  // One pin: the Conversation's own.
+  // One pin: the Thread's own.
   const isPinned = (threadId: string | undefined) =>
     Boolean(threadId && conversationById.get(threadId)?.pinnedAt);
 
@@ -310,10 +310,10 @@ function useBuildInboxData(input: {
     shown.filter((item) => snoozedIds.has(item.id) && !snoozes.waking(item.id)),
   );
 
-  // Every Conversation, a pin in its place, newest activity first, with
-  // its items. A Conversation outside the loaded feed joins
-  // when it has open items. Items that no Conversation owns are in no
-  // Conversation row.
+  // Every Thread, a pin in its place, newest activity first, with
+  // its items. A Thread outside the loaded feed joins
+  // when it has open items. Items that no Thread owns are in no
+  // Thread row.
   const rowsByTime = (all: InboxBundle[]) => {
     const bundles = all.flatMap((bundle) =>
       bundle.threadId ? [{ ...bundle, threadId: bundle.threadId }] : [],
@@ -425,7 +425,7 @@ function useBuildInboxData(input: {
     includeItem,
     /** The newest idle roots that In flight's Show more adds. */
     idleRows,
-    /** Every in-flight Conversation, in pane order. */
+    /** Every in-flight Thread, in pane order. */
     inFlight,
     /** The pins that In flight shows, in the viewer's stored order. */
     inFlightPinned,
@@ -472,7 +472,7 @@ function useBuildInboxData(input: {
 /**
  * Load and shape what the pane and the Inbox lists show: the open asks,
  * the Automations that need attention, snoozes, sweeps, and the
- * Conversations they belong to. The shell provides it once, so the pane on
+ * Threads they belong to. The shell provides it once, so the pane on
  * every page, the phone navigation, and the lists read one value: a count
  * always matches its list, and a sweep shows in all at once.
  */

@@ -98,7 +98,7 @@ async function inboxItem(args: {
   visibility?: "private" | "public";
 }) {
   const visibility = args.visibility ?? "private";
-  // The item is as private as the channel of the Conversation that asked.
+  // The item is as private as the channel of the Thread that asked.
   const channelId = visibility === "public" ? "CASKPUB" : "CASKPRIV";
   const threadId = `slack:${channelId}:1.000001`;
   await testApp().stores.conversations.recordActivity({
@@ -204,7 +204,7 @@ async function memory(
   }
 }
 
-/** Add To-dos to a stored Conversation, one change each, so each is newer. */
+/** Add To-dos to a stored Thread, one change each, so each is newer. */
 async function todos(
   threadId: string,
   rows: readonly { status: TodoStatus; title: string }[],
@@ -222,7 +222,7 @@ async function todos(
   }
 }
 
-/** Store a local root Conversation, with `participantId` as a Participant. */
+/** Store a local root Thread, with `participantId` as a Participant. */
 async function rootThread(args: {
   conversationId: string;
   participantId?: string;
@@ -643,7 +643,7 @@ describe("search API", () => {
     await change("1001", 946, "Make deploys resumable");
     await change("1002", 947, "Rotate the signing key");
     const pullRequestItem = async (id: string, number: number) => {
-      // The opener's row names the Conversation that owns the item.
+      // The opener's row names the Thread that owns the item.
       await created.context.sql
         .db()
         .execute(

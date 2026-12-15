@@ -225,7 +225,7 @@ describe("inbox item actions API", () => {
       snoozed: 0,
       todos: 0,
     });
-    // The Conversations of the action item wait on Ana, but not on Cal.
+    // The Threads of the action item wait on Ana, but not on Cal.
     expect(
       await (
         await inboxItemsApi(testApp(), fixture, ana).get("/waiting-threads")
@@ -317,7 +317,7 @@ describe("inbox item actions API", () => {
         .where(eq(juniorQuestions.id, answered.subject.id)),
     ).toEqual([{ answer: answered.answer, at: answered.closedAt, by: ana.id }]);
 
-    // Both linked Conversations hear from Ana, once, even after a retry.
+    // Both linked Threads hear from Ana, once, even after a retry.
     const retry = await inboxItemsApi(testApp(), fixture, ana).act(id, {
       action: "submit",
       answer: { values: { decision: ["Reject"] } },
@@ -637,7 +637,7 @@ describe("inbox item actions API", () => {
       addedByLabel: byId.get(id)?.["addedByLabel"],
       rootThreadId: byId.get(id)?.["rootThreadId"],
     });
-    // Every item names its root, a root item its own Conversation.
+    // Every item names its root, a root item its own Thread.
     expect(root(rootItem)).toEqual({
       addedByLabel: undefined,
       rootThreadId: "slack:CPUB:1.000005",
@@ -651,7 +651,7 @@ describe("inbox item actions API", () => {
       addedByLabel: "Read the canary logs",
       rootThreadId: "slack:CPUB:1.000005",
     });
-    // Ana cannot see that root, so the item's own Conversation stands in.
+    // Ana cannot see that root, so the item's own Thread stands in.
     expect(root(hiddenItem)).toEqual({
       addedByLabel: undefined,
       rootThreadId: "agent:thread-of-6",
@@ -792,7 +792,7 @@ describe("inbox item actions API", () => {
           title: `Change ${index}`,
           updatedAt: new Date(base),
         });
-        // The opener's row names the Conversation that owns the item.
+        // The opener's row names the Thread that owns the item.
         await appContext.sql
           .db()
           .execute(

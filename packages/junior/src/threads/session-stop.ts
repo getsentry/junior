@@ -115,7 +115,7 @@ export async function enqueueAutomatedInput(
 }
 
 /**
- * Hold the automated input that waits in a Conversation's mailbox. A hold
+ * Hold the automated input that waits in a Thread's mailbox. A hold
  * calls this after it is saved, so input appended before the hold is held
  * too.
  */
@@ -140,14 +140,14 @@ export async function holdPendingInput(
 }
 
 /**
- * Stop each Conversation of a tree until a person sends it input or its
+ * Stop each Thread of a tree until a person sends it input or its
  * parent gives it new work. Every stop path ends here: a person's stop and
  * `stopAgent`. It writes the stop in one
  * transaction with row locks, holds the automated input that already waits
  * in each mailbox, ends a Turn that waits for sign-in, and asks each running
  * Turn to stop. Each Turn it ends records one cancelled `turn_completed`.
- * Watches stay, and each Conversation that this stop starts reports
- * a `stopped` agent update to them. A Conversation that already stopped later
+ * Watches stay, and each Thread that this stop starts reports
+ * a `stopped` agent update to them. A Thread that already stopped later
  * keeps that stop, so a retried or cascaded stop does not move it back.
  */
 export async function stopThreadTree(
@@ -172,7 +172,7 @@ export async function stopThreadTree(
     nowMs?: number;
     /** Run once the running Turn's stop is saved. */
     onStopSaved?: () => void;
-    /** Delivers each new stop to the Watches on its Conversation. */
+    /** Delivers each new stop to the Watches on its Thread. */
     queue?: ThreadWorkQueue | undefined;
     /** Stop only person input sent at or before this time. */
     sentAtOrBeforeMs?: number;
@@ -191,7 +191,7 @@ export async function stopThreadTree(
     // The executor's transaction nests as a savepoint inside a caller's
     // lock. A Drizzle transaction would commit the caller's.
     const tx = app.sql.db();
-    // Each Conversation's lock before its row, as placement takes them, so
+    // Each Thread's lock before its row, as placement takes them, so
     // core's cancel commits with the stop: placement never sees the stop
     // before the cancel and drops waiting person input on its own.
     for (const threadId of [...threadIds].sort()) {
@@ -225,7 +225,7 @@ export async function stopThreadTree(
     for (const threadId of threadIds) {
       coreStops.set(
         threadId,
-        // oxlint-disable-next-line no-await-in-loop -- One stop per Conversation, under its held lock.
+        // oxlint-disable-next-line no-await-in-loop -- One stop per Thread, under its held lock.
         await stopTurnsInTransaction(
           engine,
           threadId,
@@ -236,10 +236,10 @@ export async function stopThreadTree(
     for (const row of locked) {
       priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
     }
-    // A Conversation that was running reports this stop. A retry of a stop
+    // A Thread that was running reports this stop. A retry of a stop
     // that failed before its report finds its own stop time and reports it
     // again; the Event key holds the stop time, so it delivers once. A later
-    // stop of a stopped Conversation reports nothing.
+    // stop of a stopped Thread reports nothing.
     return locked.flatMap((row) =>
       !row.stoppedAt || row.stoppedAt.getTime() === stoppedAt.getTime()
         ? [row.conversationId]
@@ -365,7 +365,7 @@ function once(callback: (() => void) | undefined): () => void {
   };
 }
 
-// One engine at a time runs a Conversation, so at most one stop finds work.
+// One engine at a time runs a Thread, so at most one stop finds work.
 // A main Run and core input that it holds can both, so both report.
 function bothStops(
   main: StopThreadWorkResult,
@@ -381,7 +381,7 @@ function bothStops(
 }
 
 /**
- * How core's stop of a Conversation treats its inputs, by sent time when the
+ * How core's stop of a Thread treats its inputs, by sent time when the
  * stop has a cutoff. Dropped person input that no attempt claimed comes back
  * as main's pending messages; person input after the cutoff waits and ends
  * the stop.
@@ -395,7 +395,7 @@ function coreStopOptions(
     // With no cutoff, as main's stop, all waiting person input drops.
     sentAtOrBeforeMs: options.sentAtOrBeforeMs,
     // Automated input sent after the stop drops: it would run while the
-    // Conversation stays stopped.
+    // Thread stays stopped.
     canMove: (input) => isPersonInput(input.source.kind),
     // An Event waiting at the stop, or in a Turn that never started, is held
     // at the next placement, as main saves its pending Events as held input.
@@ -418,7 +418,7 @@ function coreStopOptions(
 }
 
 /**
- * Finish core's committed stop of a Conversation. The first stopped Turn,
+ * Finish core's committed stop of a Thread. The first stopped Turn,
  * else a new id as on main, stands in for main's run.
  */
 async function finishCoreStop(
@@ -455,10 +455,10 @@ async function finishCoreStop(
 }
 
 /**
- * Resume a stopped Conversation and end its automated-turn limit hold when
+ * Resume a stopped Thread and end its automated-turn limit hold when
  * an attempt runs new work: a person's input or a parent message. Known
  * gap on main's Turn engine: input sent before the stop but received after
- * it still runs, and the Conversation stays stopped. The core Turn engine's
+ * it still runs, and the Thread stays stopped. The core Turn engine's
  * placement rules drop that input (`turn-steps/placement-rules.ts`).
  */
 export async function resumeForPersonInput(

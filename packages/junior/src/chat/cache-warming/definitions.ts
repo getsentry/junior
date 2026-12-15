@@ -1,7 +1,7 @@
 /**
  * Detects idle periods whose tool definitions a newer deployment changed.
  * Each deployment publishes a fingerprint at idle start. It leaves out the
- * system prompt, which a Conversation keeps, and MCP providers that are
+ * system prompt, which a Thread keeps, and MCP providers that are
  * connected or active: they differ per person, and providers change them.
  */
 import type { AppContext } from "@/app/context-types";

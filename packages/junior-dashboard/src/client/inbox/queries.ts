@@ -85,7 +85,7 @@ const INBOX_ITEM_COLLECTIONS = ["count", "list", "waiting-threads"] as const;
 
 /**
  * Refresh the Inbox item reads that a change to known items moves: the
- * count, the lists, and the waiting Conversations. Write each changed item
+ * count, the lists, and the waiting Threads. Write each changed item
  * to its own key, so the rows of the other items do not refetch.
  */
 export function invalidateInboxItemCollections(queryClient: QueryClient) {
@@ -104,8 +104,8 @@ export function inboxItemListQueryKey(filters: InboxItemListFilters) {
 }
 
 /**
- * Refresh the Inbox item lists that show an item that one Conversation
- * added. The item's subject card reads that Conversation's detail, so a
+ * Refresh the Inbox item lists that show an item that one Thread
+ * added. The item's subject card reads that Thread's detail, so a
  * change there, such as a merged pull request, can come with a change to
  * the item. Only mounted lists refetch.
  */
@@ -222,8 +222,8 @@ export function useInboxItemStates(ids: readonly string[]): InboxItemState[] {
 }
 
 /**
- * Read the titles of the Conversations linked to an item from their cards,
- * in one request for all of them. A Conversation that the viewer cannot
+ * Read the titles of the Threads linked to an item from their cards,
+ * in one request for all of them. A Thread that the viewer cannot
  * read has no title.
  */
 export function useLinkedThreadTitles(
@@ -246,7 +246,7 @@ const inboxItemActionVariablesSchema = z.object({
   id: z.string(),
   /** The question that the item asks, so its transcript card closes too. */
   question: z.object({ threadId: z.string(), id: z.string() }).optional(),
-  /** The Conversations where this action starts a Turn. */
+  /** The Threads where this action starts a Turn. */
   turnConversationIds: z.array(z.string()).optional(),
 });
 
@@ -256,7 +256,7 @@ type InboxItemAction = z.output<typeof inboxItemActionVariablesSchema>;
 /**
  * The arguments of one action on an item, for `useInboxItemAction`. They
  * name the question that the item asks, and, for an answer to a question
- * that a Turn added, the Conversations where the answer starts a Turn. A
+ * that a Turn added, the Threads where the answer starts a Turn. A
  * plugin does the work of its item's answer itself.
  */
 export function inboxItemActionArgs(
@@ -513,7 +513,7 @@ export function inboxItemActionsInFlight(queryClient: QueryClient): number {
  * Take, submit, or dismiss one Inbox item. A close takes the item out of
  * the lists and counts before the server answers, and puts it back if it
  * fails. The other reads show the action through `viewerItemActions.ts`.
- * Then the linked Conversations read again at once, since it can start a
+ * Then the linked Threads read again at once, since it can start a
  * Turn there. The lists read again after the last action in flight.
  */
 export function useInboxItemAction() {
@@ -545,7 +545,7 @@ export function useInboxItemAction() {
     onSuccess: ({ item }) => {
       if (item.status !== "open") clearAnswerDraft(item.id);
       queryClient.setQueryData(inboxItemQueryKey(item.id), item);
-      // The action sends each linked Conversation a message, which can
+      // The action sends each linked Thread a message, which can
       // start a Turn. An idle detail would wait for the versions poll.
       for (const threadId of item.threadIds) {
         void queryClient.invalidateQueries({
@@ -579,7 +579,7 @@ export function useInboxItemAction() {
 }
 
 /**
- * Open Inbox items, newest first, that one Conversation waits on the viewer
+ * Open Inbox items, newest first, that one Thread waits on the viewer
  * for, and when the wait began (the oldest item).
  */
 export type WaitingThread = {
@@ -599,7 +599,7 @@ const waitingThreadsQuery = {
 };
 
 /**
- * Return the Conversations that wait on the viewer, by Conversation id: each
+ * Return the Threads that wait on the viewer, by Thread id: each
  * has a linked open action item assigned to the viewer. An agent's action
  * asks a question; a plugin's action asks for a step such as a merge.
  */

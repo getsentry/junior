@@ -7,7 +7,7 @@ import { isTopLevel } from "@/threads/kind-behavior";
 import { topLevelThread } from "@/threads/sql/listed";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 
-/** True when the Conversation is a root that delivers to a Location. */
+/** True when the Thread is a root that delivers to a Location. */
 export function canPauseThreadDelivery(
   thread: Pick<Thread, "location" | "parentConversationId">,
 ): boolean {
@@ -52,7 +52,7 @@ export async function resumeThreadDelivery(
 }
 
 /**
- * True while this Conversation is detached from its Location. Only a root
+ * True while this Thread is detached from its Location. Only a root
  * with a Location stores the pause, so a child agent reads the pause of its
  * root.
  */

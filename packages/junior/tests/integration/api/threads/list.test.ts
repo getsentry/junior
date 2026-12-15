@@ -282,7 +282,7 @@ describe("conversation list API", () => {
         at: new Date(nowMs - 90_000),
         state: "closed",
       });
-      // Another plugin's code change in the same Conversation is not work.
+      // Another plugin's code change in the same Thread is not work.
       await recordCodeChange(fixture.sql.db(), "other", {
         threadIds: [finishedId],
         number: 4,

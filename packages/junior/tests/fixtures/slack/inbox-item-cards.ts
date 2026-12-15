@@ -85,7 +85,7 @@ function actorIdentity(user: User | undefined) {
 
 /**
  * Ask a question as `user`'s agent, or as a Slack person without a User when
- * `user` is undefined. `thread_ids` links more Conversations after the
+ * `user` is undefined. `thread_ids` links more Threads after the
  * ask, with `updateInboxItem`, as an agent does.
  */
 export async function addItem(
@@ -270,7 +270,7 @@ export function inboxItemCardHarness(
     expect(response.status).toBe(200);
     await waitUntil.flush();
   }
-  /** A message from a person to the Conversation on the dashboard. */
+  /** A message from a person to the Thread on the dashboard. */
   async function postInDashboard(viewer: User) {
     const app = new Hono<JuniorApiEnv>();
     app.use("*", async (context, next) => {

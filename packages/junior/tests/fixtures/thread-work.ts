@@ -176,7 +176,7 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
     return entry.message;
   }
 
-  /** Deliver the next payload for one Conversation and keep the others queued. */
+  /** Deliver the next payload for one Thread and keep the others queued. */
   takeMessageFor(threadId: string): ThreadQueueMessage {
     const index = this.#queuedMessages.findIndex(
       (entry) => entry.message.conversationId === threadId,

@@ -652,7 +652,7 @@ export function isDmChannel(channelId: string): boolean {
 }
 
 /**
- * Conversation-scoped Slack contexts backed by a concrete conversation ID.
+ * Thread-scoped Slack contexts backed by a concrete conversation ID.
  * Includes channels/groups/DMs (C/G/D).
  */
 export function isThreadScopedChannel(channelId: string | undefined): boolean {

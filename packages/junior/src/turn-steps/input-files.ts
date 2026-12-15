@@ -135,7 +135,7 @@ export function stepInputsLoader(
   );
 
   // As main's Slack worker: restore each file's fetcher, resolve the files
-  // with the Conversation's cached image summaries, and add main's notice
+  // with the Thread's cached image summaries, and add main's notice
   // when the model reads no images.
   async function slackFileParts(
     input: UnreadInput,

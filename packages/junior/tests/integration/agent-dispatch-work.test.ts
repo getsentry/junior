@@ -78,7 +78,7 @@ function sendMessage(message: string) {
 describe("agent dispatch conversation work", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
-    // Every run generates a Conversation title.
+    // Every run generates a Thread title.
     mockTitleModel("Scheduled digest run");
   });
 
@@ -241,7 +241,7 @@ describe("agent dispatch conversation work", () => {
       disabledFeatures: ["interactive-auth"],
     });
     // Only live provider signals refresh the visibility that the channel's
-    // Conversations share.
+    // Threads share.
     await expect(
       store.getDestinationVisibility({
         provider: "slack",
@@ -362,8 +362,8 @@ describe("agent dispatch conversation work", () => {
       await processNext();
     };
 
-    // The thread already has state from a person's Conversation. The run
-    // keeps its own state under its Conversation id.
+    // The thread already has state from a person's Thread. The run
+    // keeps its own state under its Thread id.
     const slackThreadId = `slack:${destination.channelId}:1700000000.000200`;
     await persistThreadStateById(testApp(), slackThreadId, {
       sandboxRef: { id: "sandbox-person" },
@@ -388,7 +388,7 @@ describe("agent dispatch conversation work", () => {
     expect(runThreadState).not.toEqual({});
     expect(runThreadState).not.toHaveProperty("app_sandbox_id");
     // The first reply binds the thread, so a person's reply before any later
-    // Turn reaches this Conversation.
+    // Turn reaches this Thread.
     await expect(
       testApp().stores.conversations.getConversationIdByProviderConversation({
         provider: "slack",
@@ -429,7 +429,7 @@ describe("agent dispatch conversation work", () => {
     await processNext();
     expect(threadPosts().at(-1)).toBe("The child agent finished.");
 
-    // A person's reply in the run's thread runs in the run's Conversation and
+    // A person's reply in the run's thread runs in the run's Thread and
     // gets its final response.
     await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(
@@ -468,7 +468,7 @@ describe("agent dispatch conversation work", () => {
   }, 30_000);
 
   it("sends successful work to each outcome destination in order", async () => {
-    // A person's Conversation started in the second outcome's thread.
+    // A person's Thread started in the second outcome's thread.
     const personThread = {
       provider: "slack",
       providerConversationId: "1700000000.000400",
@@ -528,7 +528,7 @@ describe("agent dispatch conversation work", () => {
     ).toEqual(["D123", "C456"]);
 
     // A person's reply in the thread of a post outside the run's Destination
-    // starts its own Conversation there and gets an answer in that thread.
+    // starts its own Thread there and gets an answer in that thread.
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(
         slackEnvelope({
@@ -556,7 +556,7 @@ describe("agent dispatch conversation work", () => {
     });
 
     // The run stores its reply, and the thread stays with the person's
-    // Conversation.
+    // Thread.
     const stored = coerceThreadState({});
     await hydrateThreadMessages(testApp(), {
       conversation: stored,
@@ -664,7 +664,7 @@ describe("agent dispatch conversation work", () => {
     expect(slackApiOutbox.messages()).toEqual([]);
     expect(modelStream).toHaveBeenCalledTimes(5);
     // Top-level runs in one channel share its channel-level Slack thread id,
-    // but each keeps state under its own Conversation.
+    // but each keeps state under its own Thread.
     await expect(
       getPersistedThreadState(testApp(), `slack:${destination.channelId}:`),
     ).resolves.toEqual({});

@@ -85,7 +85,7 @@ export async function resolveRootVisibility(
 }
 
 /**
- * True when the Conversation row of `table` is public. Every row of a tree
+ * True when the Thread row of `table` is public. Every row of a tree
  * stores its root's visibility, so a query checks the row it reads. Missing
  * visibility is private. Use this instead of comparing the column.
  */

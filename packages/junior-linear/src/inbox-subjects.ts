@@ -13,7 +13,7 @@ export const LINEAR_SUBJECT_KINDS = {
 
 /** The registered kinds and labels, for the plugin registration. */
 export const linearInboxSubjectKinds: PluginInboxSubjectKind[] = [
-  // An item about a Ticket belongs to the Conversation that created it.
+  // An item about a Ticket belongs to the Thread that created it.
   {
     kind: LINEAR_SUBJECT_KINDS.issue,
     label: "Ticket",

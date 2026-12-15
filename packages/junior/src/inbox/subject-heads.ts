@@ -1,7 +1,7 @@
 /**
  * What an Inbox item's headline shows, read from where each fact lives: a
  * plugin kind's `ask`, its code change or owner Annotation, and the To-do,
- * Automation, or Conversation of a core kind. `junior upgrade` compiles
+ * Automation, or Thread of a core kind. `junior upgrade` compiles
  * them into `junior_inbox_item_heads`, so a read needs no plugin list and
  * the item stores no copy.
  */
@@ -149,7 +149,7 @@ function pluginKindHead(
   };
 }
 
-// Core kinds named by their To-do, Automation, or Conversation. They sit
+// Core kinds named by their To-do, Automation, or Thread. They sit
 // here because the view is one statement; a subject with no title shows
 // its kind. A question keeps its own text in `junior_questions`.
 function coreKindHeads(): KindHead[] {

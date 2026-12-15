@@ -8,8 +8,8 @@ import {
 import type { WorkState } from "./model";
 
 /**
- * Read the plugin work state and the archive state of a Conversation when an
- * idle period starts that Junior can warm. Work of child Conversations counts
+ * Read the plugin work state and the archive state of a Thread when an
+ * idle period starts that Junior can warm. Work of child Threads counts
  * for their root. A child counts as archived when it or its root is: a manual
  * archive also archives the children, but auto-archive sets only the root.
  */
@@ -25,7 +25,7 @@ export async function readSegmentState(
   ]);
   const archived = rootArchived || conversation?.archivedAtMs !== undefined;
   // A failed hook can hide open work. `none` keeps the segment that most
-  // Conversations use, so warming goes on as without plugin work.
+  // Threads use, so warming goes on as without plugin work.
   if (work.failed || !work.assignedIds.includes(threadId)) {
     return { workState: "none", archived };
   }

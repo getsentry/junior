@@ -352,7 +352,7 @@ export async function pushInboxSnoozeWakes(
 }
 
 /**
- * Push the open items of a root Conversation and its child agents now,
+ * Push the open items of a root Thread and its child agents now,
  * after the root attaches to or detaches from its Slack thread. Those items
  * count as having waited in Slack with no answer, so they skip the rest of
  * the Slack card wait. A User that an item pushed to already gets no

@@ -1,7 +1,7 @@
 import { writeThreadMetadata } from "@/threads/metadata/store";
 import type { JuniorDatabase } from "@/db/db";
 
-/** Store Conversation metadata as the metadata task would after a Turn. */
+/** Store Thread metadata as the metadata task would after a Turn. */
 export async function storeThreadMetadataFixture(
   db: JuniorDatabase,
   input: {

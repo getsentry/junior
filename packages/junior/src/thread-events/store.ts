@@ -1,4 +1,4 @@
-// Storage of a Conversation's events: one ordered list that core and the host
+// Storage of a Thread's events: one ordered list that core and the host
 // both append to. It knows no event types. Each writer validates and encodes
 // its own rows, and does its own side effects. Call these under
 // `withThreadEventLock`.
@@ -24,7 +24,7 @@ export type NewEventRow = {
 /** Where the next event goes: its seq and the current History version. */
 export type EventCursor = { nextSeq: number; historyVersion: number };
 
-/** Read the next seq and the current History version of a Conversation. */
+/** Read the next seq and the current History version of a Thread. */
 export async function readEventCursor(
   executor: JuniorSqlDatabase,
   threadId: string,

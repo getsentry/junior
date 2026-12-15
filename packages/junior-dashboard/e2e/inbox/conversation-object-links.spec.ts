@@ -5,14 +5,14 @@ import { openThreadInApp } from "../harness";
 import { mockThreadDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
-  // The mock release Conversation saves Annotations for these pull requests,
+  // The mock release Thread saves Annotations for these pull requests,
   // and its last reply links to them.
   const CONVERSATION_ID = "slack:CQA456:1770021600.000600";
 
   const DOC_URL =
     "https://docs.google.com/document/d/1MockReleaseChecklist_0123456789/edit";
 
-  // Add Annotations to the release Conversation.
+  // Add Annotations to the release Thread.
   async function withAnnotations(
     page: Page,
     extraAnnotations: unknown[],
@@ -137,7 +137,7 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
-    // The reply links to another Conversation that has no saved Annotation.
+    // The reply links to another Thread that has no saved Annotation.
     const link = page.getByRole("link", {
       name: "Investigate checkout latency",
       exact: true,

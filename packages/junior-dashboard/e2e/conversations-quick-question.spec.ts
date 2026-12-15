@@ -66,7 +66,7 @@ async function selectWholeReply(page: Page) {
 }
 
 /**
- * Serve a hidden fork from the source Conversation of the mock API: the
+ * Serve a hidden fork from the source Thread of the mock API: the
  * history through the selected reply, then `messages`. Mocks run no model.
  */
 async function serveQuickQuestionFork(
