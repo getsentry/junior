@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
 import type { AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import type { Hono } from "hono";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { runAcpBridge } from "@/cli/acp-bridge/bridge";
 import {
-  createMemoryAcpConnectionStore,
+  createFileAcpConnectionStore,
   type AcpConnectionStore,
 } from "@/cli/acp-bridge/connection-store";
 import { createThreadFixture } from "../fixtures/thread";
@@ -188,6 +191,12 @@ async function newSession(context: acp.ClientContext): Promise<string> {
   return session.sessionId;
 }
 
+async function tempConnectionStore(): Promise<AcpConnectionStore> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "junior-acp-bridge-"));
+  onTestFinished(() => fs.rm(dir, { force: true, recursive: true }));
+  return createFileAcpConnectionStore(dir);
+}
+
 async function createBridgeTarget() {
   const fixture = await createThreadFixture(testApp());
   const { app, context: appContext } = await createAcpTestApp({
@@ -234,7 +243,7 @@ describe("ACP stdio bridge", () => {
       email: fixture.actor.email,
       fetch: cuttableFetch(app).fetch,
       state: appContext.state,
-      store: createMemoryAcpConnectionStore(),
+      store: await tempConnectionStore(),
     });
     const writer = bridge.input.getWriter();
     const reader = bridge.output.getReader();
@@ -290,7 +299,7 @@ describe("ACP stdio bridge", () => {
       email: fixture.actor.email,
       fetch: cuttableFetch(app).fetch,
       state: appContext.state,
-      store: createMemoryAcpConnectionStore(),
+      store: await tempConnectionStore(),
     });
     const elicitations: acp.CreateElicitationRequest[] = [];
 
@@ -323,9 +332,9 @@ describe("ACP stdio bridge", () => {
     expect(bridge.signIns).toHaveLength(0);
   });
 
-  it("reuses the stored connection after a restart without a second sign-in", async () => {
+  it("signs in for a client that skips authenticate and reuses the stored connection after a restart", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
-    const store = createMemoryAcpConnectionStore();
+    const store = await tempConnectionStore();
     const start = () =>
       startBridge({
         appContext,
@@ -337,7 +346,10 @@ describe("ACP stdio bridge", () => {
 
     const first = start();
     const firstSession = await withBridgeClient(first, async (context) => {
-      await initializeWithoutElicitation(context);
+      await context.request(acp.methods.agent.initialize, {
+        protocolVersion: acp.PROTOCOL_VERSION,
+        clientCapabilities: { elicitation: { url: {} } },
+      });
       return await newSession(context);
     });
     const second = start();
@@ -354,7 +366,7 @@ describe("ACP stdio bridge", () => {
   it("reconnects ended streams and fails only the prompt whose stream ended", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const transport = cuttableFetch(app);
-    const store = createMemoryAcpConnectionStore();
+    const store = await tempConnectionStore();
     let connectionId: string | undefined;
     const bridge = startBridge({
       appContext,

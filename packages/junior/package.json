@@ -62,7 +62,6 @@
   "scripts": {
     "prepack": "pnpm run build",
     "build": "tsdown",
-    "acp:bridge": "pnpm exec tsx scripts/acp-bridge.ts",
     "acp:smoke": "pnpm exec tsx scripts/acp-smoke.ts",
     "db:generate": "pnpm exec drizzle-kit generate --config drizzle.config.ts",
     "test": "vitest run --maxWorkers=4",

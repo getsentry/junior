@@ -61,17 +61,6 @@ function processIsAlive(pid: number): boolean {
   }
 }
 
-export function createMemoryAcpConnectionStore(): AcpConnectionStore {
-  let file: StoreFile = { version: 1, connections: {} };
-  return createStore({
-    read: async () => file,
-    write: async (next) => {
-      file = structuredClone(next);
-    },
-    withLock: async (run) => await run(),
-  });
-}
-
 export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
   const filePath = path.join(dir, "acp-connections.json");
   const lockPath = `${filePath}.lock`;
@@ -100,8 +89,8 @@ export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
     /* oxlint-enable no-await-in-loop */
   }
 
-  return createStore({
-    read: async () => {
+  const io = {
+    read: async (): Promise<StoreFile> => {
       const text = await fs.readFile(filePath, "utf8").catch((error) => {
         if (errorCode(error) === "ENOENT") return "";
         throw error;
@@ -110,7 +99,7 @@ export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
       const parsed = storeFileSchema.safeParse(JSON.parse(text));
       return parsed.success ? parsed.data : { version: 1, connections: {} };
     },
-    write: async (next) => {
+    write: async (next: StoreFile) => {
       const temporaryPath = `${filePath}.${process.pid}.tmp`;
       await fs.writeFile(temporaryPath, JSON.stringify(next, null, 2), {
         mode: 0o600,
@@ -118,7 +107,7 @@ export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
       await fs.chmod(temporaryPath, 0o600);
       await fs.rename(temporaryPath, filePath);
     },
-    withLock: async (run) => {
+    withLock: async <T>(run: () => Promise<T>): Promise<T> => {
       await fs.mkdir(dir, { recursive: true, mode: 0o700 });
       await acquireLock();
       try {
@@ -127,14 +116,8 @@ export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
         await fs.rm(lockPath, { force: true });
       }
     },
-  });
-}
+  };
 
-function createStore(io: {
-  read: () => Promise<StoreFile>;
-  write: (file: StoreFile) => Promise<void>;
-  withLock: <T>(run: () => Promise<T>) => Promise<T>;
-}): AcpConnectionStore {
   async function update<T>(
     url: string,
     change: (entries: StoredAcpConnection[]) => {

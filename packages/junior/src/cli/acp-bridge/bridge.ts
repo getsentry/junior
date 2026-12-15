@@ -59,8 +59,10 @@ const initializeParamsSchema = z.looseObject({
     .optional(),
 });
 const forwardedElicitationSchema = z.looseObject({
-  requestId: jsonRpcIdSchema.optional(),
+  elicitationId: z.string(),
+  requestId: jsonRpcIdSchema,
 });
+const elicitationCompleteSchema = z.object({ elicitationId: z.string() });
 const initializeResponseSchema = z.union([
   z.object({ result: objectSchema }),
   z.object({
@@ -92,12 +94,6 @@ function isRequest(message: acp.AnyMessage): message is acp.AnyRequest {
   return "method" in message && "id" in message;
 }
 
-function isNotification(
-  message: acp.AnyMessage,
-): message is acp.AnyNotification {
-  return "method" in message && !("id" in message);
-}
-
 function sessionIdOf(params: unknown): string | undefined {
   const parsed = sessionParamsSchema.safeParse(params);
   return parsed.success ? parsed.data.sessionId : undefined;
@@ -118,6 +114,19 @@ function remoteLostError(reason: string): Error {
   const error = new Error(`The remote ACP connection closed: ${reason}`);
   error.name = REMOTE_LOST;
   return error;
+}
+
+function isRemoteLost(error: unknown): boolean {
+  return error instanceof Error && error.name === REMOTE_LOST;
+}
+
+function toRequestError(error: unknown): acp.RequestError {
+  return error instanceof acp.RequestError
+    ? error
+    : acp.RequestError.internalError(
+        undefined,
+        error instanceof Error ? error.message : String(error),
+      );
 }
 
 function isAuthRequired(response: acp.AnyResponse): boolean {
@@ -205,6 +214,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
   const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 90_000 };
   const idPrefix = `bridge-${randomUUID().slice(0, 8)}`;
   const pending = new Map<string, Pending>();
+  const forwardedElicitations = new Set<string>();
   const writer = options.client.writable.getWriter();
   let nextId = 0;
   let clientWrites = Promise.resolve();
@@ -235,7 +245,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
       if (!match(entry)) continue;
       pending.delete(key);
       entry.resolve(
-        errorResponse(key, acp.RequestError.internalError(undefined, message)),
+        errorResponse(null, acp.RequestError.internalError(undefined, message)),
       );
     }
   }
@@ -288,17 +298,19 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
   }
 
   function handleElicitation(target: Remote, message: acp.AnyRequest): void {
-    if (clientHandlesUrlElicitation) {
-      const parsed = forwardedElicitationSchema.safeParse(message.params);
-      const { requestId, ...rest } = parsed.success ? parsed.data : {};
-      const clientId =
-        requestId === undefined
-          ? undefined
-          : pending.get(idKey(requestId))?.clientId;
+    const parsed = forwardedElicitationSchema.safeParse(message.params);
+    const clientId = parsed.success
+      ? pending.get(idKey(parsed.data.requestId))?.clientId
+      : undefined;
+    if (
+      clientHandlesUrlElicitation &&
+      parsed.success &&
+      clientId !== undefined
+    ) {
+      forwardedElicitations.add(parsed.data.elicitationId);
       sendToClient({
         ...message,
-        params:
-          clientId === undefined ? rest : { ...rest, requestId: clientId },
+        params: { ...parsed.data, requestId: clientId },
       });
       return;
     }
@@ -326,12 +338,15 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
       sendToClient(message);
       return;
     }
-    if (isNotification(message)) {
-      if (
-        message.method === acp.methods.client.elicitation.complete &&
-        !clientHandlesUrlElicitation
-      ) {
-        return;
+    if ("method" in message) {
+      if (message.method === acp.methods.client.elicitation.complete) {
+        const parsed = elicitationCompleteSchema.safeParse(message.params);
+        if (
+          !parsed.success ||
+          !forwardedElicitations.delete(parsed.data.elicitationId)
+        ) {
+          return;
+        }
       }
       sendToClient(message);
       return;
@@ -499,9 +514,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
       try {
         await openStream(target);
         return target;
-      } catch {
-        await options.store.remove(options.url, stored.connectionId);
-      }
+      } catch {}
     }
     return await initializeFreshRemote();
   }
@@ -562,35 +575,19 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
   async function callWithRecovery(
     message: acp.AnyRequest,
   ): Promise<acp.AnyResponse> {
-    let response: acp.AnyResponse | undefined;
-    for (const attempt of [0, 1]) {
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- Retry only after the first attempt fails.
-        response = await call(message, message.id);
-      } catch (error) {
-        if (
-          attempt === 0 &&
-          error instanceof Error &&
-          error.name === REMOTE_LOST
-        ) {
-          continue;
-        }
-        throw error;
-      }
-      if (
-        attempt === 0 &&
-        isAuthRequired(response) &&
-        message.method !== acp.methods.agent.authenticate
-      ) {
-        // oxlint-disable-next-line no-await-in-loop -- Sign in before the single retry.
-        const signedIn = await authenticate();
-        if ("error" in signedIn) return signedIn;
-        continue;
-      }
+    const send = async () => await call(message, message.id);
+    const response = await send().catch(async (error: unknown) => {
+      if (!isRemoteLost(error)) throw error;
+      return await send();
+    });
+    if (
+      !isAuthRequired(response) ||
+      message.method === acp.methods.agent.authenticate
+    ) {
       return response;
     }
-    if (!response) throw remoteLostError("retry failed");
-    return response;
+    const signedIn = await authenticate();
+    return "error" in signedIn ? signedIn : await send();
   }
 
   async function forwardRequest(message: acp.AnyRequest): Promise<void> {
@@ -598,14 +595,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
     try {
       response = await callWithRecovery(message);
     } catch (error) {
-      const requestError =
-        error instanceof acp.RequestError
-          ? error
-          : acp.RequestError.internalError(
-              undefined,
-              error instanceof Error ? error.message : String(error),
-            );
-      response = errorResponse(message.id, requestError);
+      response = errorResponse(message.id, toRequestError(error));
     }
     if (
       message.method === acp.methods.agent.authenticate &&
@@ -633,17 +623,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
         result: target.initializeResult,
       });
     } catch (error) {
-      sendToClient(
-        errorResponse(
-          message.id,
-          error instanceof acp.RequestError
-            ? error
-            : acp.RequestError.internalError(
-                undefined,
-                error instanceof Error ? error.message : String(error),
-              ),
-        ),
-      );
+      sendToClient(errorResponse(message.id, toRequestError(error)));
     }
   }
 
@@ -664,9 +644,8 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
       void forwardRequest(message);
       return;
     }
-    const sessionId = isNotification(message)
-      ? sessionIdOf(message.params)
-      : undefined;
+    const sessionId =
+      "method" in message ? sessionIdOf(message.params) : undefined;
     void forwardWithoutResponse(message, sessionId).catch((error: unknown) => {
       options.log(`Could not forward a client message: ${String(error)}`);
     });
