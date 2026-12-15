@@ -1,4 +1,5 @@
 import type {
+  Audience,
   PluginAccountsConfig,
   PluginMcpConfig,
   PluginRuntimeDependency,
@@ -70,6 +71,8 @@ export interface PluginManifest {
   reviewContext?: string;
   configKeys: string[];
   domains?: string[];
+  /** Who can read what Sandbox requests send to `domains`, for Guardian. */
+  domainsAudience?: Audience;
   apiHeaders?: Record<string, string>;
   commandEnv?: Record<string, string>;
   envVars?: Record<string, PluginEnvVarDeclaration>;
@@ -130,6 +133,7 @@ export interface PluginManifestConfig {
   reviewContext?: string | null;
   configKeys?: string[];
   domains?: string[] | null;
+  domainsAudience?: Audience | null;
   apiHeaders?: Record<string, string | null> | null;
   commandEnv?: Record<string, string | null> | null;
   envVars?: Record<string, PluginEnvVarDeclaration | null> | null;

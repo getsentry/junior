@@ -11,7 +11,7 @@ import { mapBounded } from "@/fan-out";
 import type { Action, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import { guardianMessages } from "@/chat/guardian/request";
-import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
+import { sandboxFacts } from "@/chat/guardian/sandbox-facts";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 import { designGuardianContext } from "./guardian-facts-context";
 import {
@@ -96,17 +96,13 @@ async function designAction(
   };
 }
 
-/** What core adds for a batch with a shell command: the placeholders. */
+/** What core adds for a batch with a shell command. */
 function designSandbox(
   app: AppContext,
   proposals: readonly ToolActionProposal[],
 ): ReviewRequest["sandbox"] {
   if (!proposals.some(({ tool }) => tool.name === "bash")) return undefined;
-  return {
-    placeholders: credentialPlaceholders(
-      app.plugins.map((plugin) => plugin.manifest),
-    ),
-  };
+  return sandboxFacts(app.plugins.map((plugin) => plugin.manifest));
 }
 
 /** The Guardian request for the reviewed actions of one case, in order. */

@@ -201,6 +201,7 @@ export function inlineManifestSource(manifest: PluginManifest): ManifestSource {
     inlineTokenListSource(manifest.name, manifest.configKeys),
   );
   setDefined(result, "domains", manifest.domains);
+  setDefined(result, "domains-audience", manifest.domainsAudience);
   setDefined(result, "api-headers", manifest.apiHeaders);
   setDefined(result, "command-env", manifest.commandEnv);
   setDefined(result, "env-vars", manifest.envVars);

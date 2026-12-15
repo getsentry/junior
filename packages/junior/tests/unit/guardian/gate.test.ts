@@ -439,7 +439,7 @@ describe("tool action review", () => {
     expect(requests[0]!.actions[0]!).toMatchObject({
       tool: "bash",
     });
-    expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
+    expect(requests[0]!.sandbox).toEqual({ placeholders: [], hosts: [] });
   });
 
   it("reviews the tools that have no approval mode but hand work on", async () => {
