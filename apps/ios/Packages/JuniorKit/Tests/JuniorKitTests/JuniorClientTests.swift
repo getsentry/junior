@@ -4,11 +4,13 @@ import Testing
 
 let server = JuniorServer(baseURL: URL(string: "https://junior.example.com")!)
 
-func credentials(access: String = "a1", refresh: String? = "r1", expiresIn: TimeInterval = 3600) -> OAuthCredentials {
+func credentials(
+  access: String = "a1", refresh: String? = "r1", expiresIn: TimeInterval = 3600, api: JuniorAPI = .mcp
+) -> OAuthCredentials {
   OAuthCredentials(
     server: server, clientID: "https://example.com/client.json",
     tokenEndpoint: URL(string: "https://junior.example.com/api/mcp/oauth/token")!, accessToken: access,
-    refreshToken: refresh, expiresAt: Date().addingTimeInterval(expiresIn), scope: nil)
+    refreshToken: refresh, expiresAt: Date().addingTimeInterval(expiresIn), scope: nil, api: api)
 }
 
 let emptyFeed = #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"threads":[]}}}"#
@@ -59,6 +61,19 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(await client.serverVersion == "0.314.0")
     _ = try await client.call("searchThreads", as: ConversationList.self)
     #expect(await client.serverVersion == "0.315.0")
+  }
+
+  @Test func readsTheServerVersionFromARESTResponse() async throws {
+    let client = JuniorClient(
+      server: server, store: MemoryStore(credentials(api: .rest)),
+      transport: { request in
+        let response = HTTPURLResponse(
+          url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["x-junior-version": "0.320.0"])!
+        return (Data(#"{"email":"a@example.com"}"#.utf8), response)
+      })
+    let info = try await client.serverInfo()
+    #expect(info.version == "0.320.0")
+    #expect(await client.serverVersion == "0.320.0")
   }
 
   @Test func toolErrorsCarryTheirMessage() async {

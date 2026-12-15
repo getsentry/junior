@@ -149,10 +149,20 @@ public actor JuniorClient {
     public var version: String?
   }
 
-  /// The server name and Junior version, from MCP `initialize`.
+  /// The server name and Junior version: from the version header of the
+  /// signed-in user's REST read, or from MCP `initialize`.
   public func serverInfo() async throws -> ServerInfo {
     struct Initialized: Decodable, Sendable { var serverInfo: ServerInfo }
+    let api = credentials?.api
     let info = try await logged("initialize") { traceHeaders in
+      if api == .rest {
+        let request = try RESTRoute("GET", "/api/people/me").request(base: server.baseURL, arguments: [:])
+        let (_, response) = try await authorized(request, name: "initialize", traceHeaders: traceHeaders)
+        guard (200..<300).contains(response.statusCode) else {
+          throw JuniorAPIError.server(status: response.statusCode, message: nil)
+        }
+        return ServerInfo(name: "junior", version: response.value(forHTTPHeaderField: "x-junior-version"))
+      }
       let data = try await rpc(
         "initialize",
         [
