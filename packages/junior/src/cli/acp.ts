@@ -12,12 +12,16 @@ import { createDesktopSignIn } from "./acp-bridge/sign-in";
 export const ACP_USAGE =
   "usage: junior acp --url <https://host/api/acp>\n       JUNIOR_ACP_URL=<url> junior acp";
 
-function parseUrl(argv: string[], env: NodeJS.ProcessEnv): string | undefined {
+export function parseAcpUrl(
+  argv: string[],
+  env: NodeJS.ProcessEnv,
+): string | undefined {
   let url = env["JUNIOR_ACP_URL"]?.trim() || undefined;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
+  const args = argv.flatMap((arg) => arg.trim().split(/\s+/)).filter(Boolean);
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
     if (arg === "--url") {
-      url = argv[index + 1];
+      url = args[index + 1];
       index += 1;
     } else if (arg?.startsWith("--url=")) {
       url = arg.slice("--url=".length);
@@ -61,7 +65,7 @@ export async function runAcp(
   argv: string[],
   env: NodeJS.ProcessEnv,
 ): Promise<number> {
-  const url = parseUrl(argv, env);
+  const url = parseAcpUrl(argv, env);
   if (!url) {
     process.stderr.write(`${ACP_USAGE}\n`);
     return 1;
