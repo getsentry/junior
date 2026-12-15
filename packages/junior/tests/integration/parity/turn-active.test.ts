@@ -1,6 +1,3 @@
-// Parity cases for the signals that show a Turn is active: `turnActive` and
-// the `working` status that the dashboard's thinking indicator, its Stop
-// button and MCP polling read, run on both Turn engines.
 import { describe, expect, it } from "vitest";
 import { acceptedThreadMessageSchema } from "@/api/schema";
 import { heldReply } from "../../fixtures/ai-gateway";
@@ -29,7 +26,6 @@ async function getJson(
   ).json();
 }
 
-/** What the detail and the feed row show of the Thread. */
 async function shown(fixture: Fixture, threadId: string, viewerEmail?: string) {
   const path = `/api/threads/${encodeURIComponent(threadId)}`;
   const detail = (await getJson(fixture, path, viewerEmail)) as Summary;
@@ -43,7 +39,6 @@ async function shown(fixture: Fixture, threadId: string, viewerEmail?: string) {
   };
 }
 
-/** A new private Thread whose first Turn waits in its first step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
@@ -104,7 +99,6 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
       };
       await fixture.drain();
 
-      // No Turn starts while the input waits, so its Turn is not placed yet.
       let read: unknown;
       let dashboard: Awaited<ReturnType<typeof shown>> | undefined;
       await fixture.together(async () => {

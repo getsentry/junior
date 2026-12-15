@@ -1,20 +1,3 @@
-/**
- * How each surface renders each construct that reply content can hold: a
- * Markdown feature, a Slack token agents write, or structured Message content,
- * not surface chrome. `check-reply-rendering.mjs` reads it. `fallback` keeps
- * the content in a simpler form; `unsupported` loses it. `note` says what the
- * reader sees or why. MCP and ACP send Markdown source, so GFM is native there.
- */
-
-/**
- * @typedef {"slack" | "dashboard" | "ios" | "mcp" | "acp"} Surface
- * @typedef {"native" | "fallback" | "unsupported"} How
- * @typedef {{ how: How, file: string, marker: string, note?: string,
- *   handles?: string[] }} Support
- * @typedef {{ id: string, support: Record<Surface, Support> }} Construct
- */
-
-/** Surfaces that show replies, with the code that renders them. */
 export const SURFACES = {
   slack:
     "Slack `markdown` blocks and Block Kit (packages/junior/src/chat/slack/)",
@@ -60,12 +43,10 @@ const ACP_TEXT = {
   marker: 'content: { type: "text", text: message.text }',
 };
 
-/** @returns {Support} */
 function native(ref, handles) {
   return { how: "native", ...ref, ...(handles ? { handles } : undefined) };
 }
 
-/** @returns {Support} */
 function fallback(note, ref, handles) {
   return {
     how: "fallback",
@@ -75,14 +56,12 @@ function fallback(note, ref, handles) {
   };
 }
 
-/** @returns {Support} */
 function unsupported(note, ref) {
   return { how: "unsupported", note, ...ref };
 }
 
 const at = (file, marker) => ({ file, marker });
 
-/** A Markdown feature that MCP and ACP pass through as source. */
 function markdown(id, support) {
   return {
     id,
@@ -93,7 +72,6 @@ function markdown(id, support) {
 const RAW_MENTION =
   "shows the raw Slack markup, and the client cannot resolve the Slack id";
 
-/** @type {Construct[]} */
 export const CONSTRUCTS = [
   markdown("paragraph", {
     slack: native(SLACK_BLOCK),
@@ -161,7 +139,7 @@ export const CONSTRUCTS = [
     ),
     dashboard: fallback(
       "a link to the image, with the alt text as its label",
-      at(DASHBOARD_MARKDOWN, "Do not load remote images from transcript text"),
+      at(DASHBOARD_MARKDOWN, "img: ({ alt, src }) => ("),
       ["img"],
     ),
     ios: unsupported(

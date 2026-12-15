@@ -5,7 +5,6 @@ import { leaveThread } from "../participation";
 import { agentParticipation } from "./agent-tool";
 import { threadIdInput } from "./inputs";
 
-/** The viewer leaves a Thread. Nobody removes another person. */
 export const leaveThreadOperation = defineOperation({
   name: "leaveThread",
   description:

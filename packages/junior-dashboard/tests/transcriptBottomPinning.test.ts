@@ -456,7 +456,6 @@ describe("transcript bottom pinning", () => {
         hasPendingUpdate: true,
       }),
     ).toBe(false);
-    // Newer pages are not loaded, so the end is not the latest event.
     expect(
       shouldShowJumpToLatest({
         enabled: false,
@@ -503,7 +502,6 @@ describe("transcript bottom pinning", () => {
         },
       }),
     ).toBe("pause");
-    // Layout clamps can drop scrollTop while still near the bottom.
     expect(
       programmaticSettleScrollAction({
         intent: "pause",

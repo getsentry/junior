@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** Model-facing id of one attachment that the current Thread can read. */
 export const attachmentIdParam = z
   .string()
   .min(1)

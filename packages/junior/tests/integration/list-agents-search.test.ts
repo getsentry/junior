@@ -84,7 +84,6 @@ describe("listAgents query", () => {
       visibility: "private",
     });
     const requester = await recordPublic("CREQUEST", "Planning");
-    // An older child agent of the requester still ranks first.
     const harness = await createHarness(testApp());
     let child: string;
     try {
@@ -102,8 +101,6 @@ describe("listAgents query", () => {
     } finally {
       await harness.close();
     }
-    // Its person takes part in this one. It matches the query less closely
-    // than the other public match and still ranks before it.
     const person = await signedInViewer(
       testApp(),
       "list-agents-person@example.com",
@@ -124,7 +121,6 @@ describe("listAgents query", () => {
       conversationId: requester,
       resolvePersonUserId: async () => person.id,
     });
-    // Default values and a limit alone still list the team.
     expect(
       await executeTool(tool, {
         include_archived: false,
@@ -157,7 +153,6 @@ describe("listAgents query", () => {
         title: "Launch decision",
         updated_at: expect.any(String),
         url: `https://junior.example.com/conversations/${encodeURIComponent(other)}`,
-        // Its updates do not reach the requester, so it offers a Watch.
         subscribable: {
           identifier: other,
           label: "Thread Launch decision",
@@ -179,7 +174,6 @@ describe("listAgents query", () => {
   });
 
   it("returns bounded summary details with a dashboard link, else a best-effort Slack link", async () => {
-    // GitHub makes the label of the link. Search reads no state.
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -256,7 +250,6 @@ describe("listAgents query", () => {
       ],
     });
 
-    // Without the dashboard, the Slack thread is the link.
     const withoutDashboard = patchConfig(configured, {
       dashboard: undefined,
     });
@@ -285,7 +278,6 @@ describe("listAgents query", () => {
     });
     expect(resultWithoutUrl.agents[0]).not.toHaveProperty("url");
 
-    // A child agent gives the Slack channel and thread of its root.
     const childId = "agent:launch-child";
     await withoutDashboard.stores.conversations.createChild({
       childConversationId: childId,
@@ -358,7 +350,6 @@ describe("listAgents query", () => {
         summary,
         throughSeq: 1,
       });
-      // The vector of the model before the change.
       await db.insert(juniorThreadEmbeddings).values({
         conversationId: threadId,
         dimensions: 3,
@@ -372,7 +363,6 @@ describe("listAgents query", () => {
     const kafka = await record("CKAFKA", "Kafka consumer lag spiked");
     const lunch = await record("CLUNCH", "Team lunch moved to Friday");
 
-    // The fake model puts text about message queues on one axis.
     const requests: string[][] = [];
     const embedder: PluginEmbedder = {
       model: "current-embedding-model",
@@ -393,7 +383,6 @@ describe("listAgents query", () => {
     await runThreadEmbeddingBackfill(testApp(), embedder);
     await runThreadEmbeddingBackfill(testApp(), embedder);
 
-    // One batch for both summaries. The second run finds the model done.
     expect(requests).toEqual([
       [
         "Title for CKAFKA\nKafka consumer lag spiked",
@@ -426,7 +415,6 @@ describe("listAgents query", () => {
       conversationId: "local:test:embedding-requester",
       embedder,
     });
-    // No summary has these words. Only the new vectors match.
     const result = await executeTool(tool, { query: "message queue backlog" });
     expect(result.agents).toEqual([
       expect.objectContaining({ thread_id: kafka }),
@@ -471,7 +459,6 @@ describe("listAgents query", () => {
         visibility: "public",
       });
     }
-    // The Automation moved from COLD to CNEW.
     const oldRun = await recordRun({
       automationId: "sched_digest",
       channelId: "COLD",
@@ -515,7 +502,6 @@ describe("listAgents query", () => {
       }),
       expect.objectContaining({ thread_id: oldRun, relation: "sibling" }),
     ]);
-    // A search ranks the runs of its Automation first, as its team.
     const found = await executeTool(tool, { query: "digest" });
     expect(ids(found)).toEqual([newRun, oldRun, otherRun]);
     expect(found.agents[2].relation).toBe("other");
@@ -535,8 +521,6 @@ describe("listAgents query", () => {
       title: "Retry uploads",
       visibility: "public",
     });
-    // GitHub renamed the repository after the Thread opened the
-    // pull request, so its Annotation keeps the old key and link.
     await createPluginAnnotations({
       conversationId: threadId,
       db,
@@ -569,7 +553,6 @@ describe("listAgents query", () => {
     await expect(
       found("https://github.com/getsentry/uploader/pull/12"),
     ).resolves.toEqual([threadId]);
-    // The stored key, its repository, and the stored link still match.
     await expect(found("GetSentry/Uploads#12")).resolves.toEqual([threadId]);
     await expect(found("getsentry/uploads")).resolves.toEqual([threadId]);
     await expect(
@@ -580,8 +563,6 @@ describe("listAgents query", () => {
   });
 
   it("lets plugin tools find other Conversations by the subject of an Annotation", async () => {
-    // The Annotations name the repository by its name before a rename. The
-    // subject is GitHub's id of the pull request, which the rename keeps.
     const key = "getsentry/junior-old#691";
     const subject = { id: "2900691", kind: "pull_request" };
     const db = testApp().sql.db();
@@ -647,7 +628,6 @@ describe("listAgents query", () => {
       channelId: "CREQUEST",
       visibility: "public",
     });
-    // The requester's own child agent touched the pull request too.
     const ownChild = "agent:own-child";
     await testApp().stores.conversations.createChild({
       childConversationId: ownChild,
@@ -657,8 +637,6 @@ describe("listAgents query", () => {
       source: "slack",
     });
     await annotate(ownChild);
-    // Its last activity is older than every idle match, and it still ranks
-    // first.
     const working = await record({
       activityAtMs: twoMonthsAgoMs,
       channelId: "CWORKING",
@@ -671,8 +649,6 @@ describe("listAgents query", () => {
       channelId: "CNEWER",
       visibility: "public",
     });
-    // A parent that works on other things is not listed for its child's
-    // Annotation. The child is.
     const parent = await record({
       activityAtMs: nowMs,
       annotated: false,
@@ -690,7 +666,6 @@ describe("listAgents query", () => {
       title: "Review the pull request",
     });
     await annotate(otherChild);
-    // Older than a week and not archived: still a match.
     const old = await record({
       activityAtMs: monthAgoMs,
       channelId: "COLD",
@@ -745,14 +720,12 @@ describe("listAgents query", () => {
         updatedAt: new Date(monthAgoMs).toISOString(),
       },
     ]);
-    // Newer idle matches do not push a working one past the limit.
     await expect(threads.search({ limit: 1, subject })).resolves.toEqual([
       workingMatch,
     ]);
   });
 
   it("lets plugin tools find a card saved without its subject by its link", async () => {
-    // A card from a pasted link can lack GitHub's id, so it has only its link.
     const db = testApp().sql.db();
     const url = "https://github.com/getsentry/junior/pull/691";
     const subject = { id: "2900691", kind: "pull_request" };
@@ -796,7 +769,6 @@ describe("listAgents query", () => {
   });
 
   it("lets plugin tools find open Conversations about the same work by meaning", async () => {
-    // GitHub builds the links of code changes.
     const { context: app } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -840,8 +812,6 @@ describe("listAgents query", () => {
       summary: "The team lunch moved to Friday.",
       title: "Team lunch",
     });
-    // The fake model puts text about the spec on one axis, so the query
-    // matches by meaning, not by its words.
     const embedder: PluginEmbedder = {
       model: "current-embedding-model",
       provider: "vercel-ai-gateway",
@@ -861,7 +831,6 @@ describe("listAgents query", () => {
       rerank: (_query, document) => (/pull request/.test(document) ? 0.9 : 0.1),
     });
 
-    // Its open pull request, and one in another repository.
     for (const [number, repository] of [
       [134001, "getsentry/sentry"],
       [9001, "getsentry/elsewhere"],
@@ -884,7 +853,6 @@ describe("listAgents query", () => {
       reranker: createPluginReranker(app.config, "github"),
     });
 
-    // The requester's own tree is never a result.
     await expect(
       threads.findRelated({
         query: "fix(tests): Update the redirectToProject spec",

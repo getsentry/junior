@@ -15,14 +15,12 @@ import { LocationActivityChart } from "./LocationActivityChart";
 import { SectionTitle } from "../../components/layout/SectionTitle";
 import { formatRelativeTime } from "../../time";
 
-/** Render operational activity for one persisted public location. */
 export function LocationDetailPage() {
   const params = useParams();
   const query = useLocationDetailData(params["locationId"]);
   return <LocationDetailPageContent data={query.data} error={query.error} />;
 }
 
-/** Render loaded, stale, failed, and loading public-location detail states. */
 export function LocationDetailPageContent(props: {
   data: LocationDetailReport | undefined;
   error: unknown;

@@ -4,8 +4,6 @@ import { alias } from "drizzle-orm/pg-core";
 import { parseMarkdown, walkAst } from "chat";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 
-// Slack-only syntax: user, channel, and special mentions, and labeled links.
-// Special mentions start with a letter, so `<!-- comments -->` stay.
 const SLACK_TOKEN_PATTERN = new RegExp(
   [
     String.raw`<@(?<user>[UW][A-Z0-9]+)(?:\|(?<userLabel>[^<>]*))?>`,
@@ -36,11 +34,6 @@ function plainLabel(label: string | undefined): string | undefined {
 
 const slackIdentity = alias(juniorIdentities, "slack_mention_identity");
 
-/**
- * Read a name and the `provider` account handle of the people behind Slack
- * user IDs. A person with several accounts at `provider` gets the first
- * handle in sort order, so the result is stable.
- */
 async function readSlackPeople(
   app: Pick<AppContext, "sql">,
   slackUserIds: string[],
@@ -112,7 +105,6 @@ function mapStrings(
   return value;
 }
 
-/** Return the Slack tokens in `text` outside Markdown code. */
 function slackTokens(text: string): RegExpExecArray[] {
   const code: Array<[number, number]> = [];
   walkAst(parseMarkdown(text), (node) => {
@@ -147,18 +139,9 @@ function replaceToken(
     const name = plainLabel(token.channelLabel);
     return name ? `#${name}` : "a Slack channel";
   }
-  // `<!here>`, `<!subteam^S123|@team>`, and `<!date^…|fallback>`.
   return plainLabel(token.specialLabel) ?? token.special!.split("^")[0]!;
 }
 
-/**
- * Rewrite Slack syntax in every string of `value`, such as a tool input that
- * goes to another provider, because the provider shows it as literal text.
- * Markdown code stays as written. A Slack user becomes `@handle` of their
- * linked account at `provider`. Without one, they become their name, so the
- * text never mentions a guessed account. Channel and special mentions become
- * plain words, and `<url|label>` becomes a Markdown link.
- */
 export async function replaceSlackMentions<T>(
   app: Pick<AppContext, "sql">,
   value: T,
@@ -166,7 +149,6 @@ export async function replaceSlackMentions<T>(
 ): Promise<T> {
   const tokens = new Map<string, RegExpExecArray[]>();
   mapStrings(value, (text) => {
-    // Slack syntax always starts with `<`, so most strings need no parse.
     if (text.includes("<")) tokens.set(text, slackTokens(text));
     return text;
   });

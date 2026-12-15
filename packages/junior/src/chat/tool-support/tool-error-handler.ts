@@ -33,7 +33,6 @@ import {
   ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
 
-/** The span attributes of a tool call that threw `error`. */
 export function toolErrorSpanAttributes(error: unknown) {
   return {
     "error.type": getToolErrorType(error),
@@ -49,10 +48,6 @@ export function toolErrorSpanAttributes(error: unknown) {
   };
 }
 
-/**
- * Whether a tool error is expected, so it is not a Sentry exception: an MCP
- * error, a model input error, or a plugin policy denial.
- */
 export function isExpectedToolFailure(error: unknown): boolean {
   return (
     error instanceof McpToolError ||
@@ -61,7 +56,6 @@ export function isExpectedToolFailure(error: unknown): boolean {
   );
 }
 
-/** Classify tool errors into stable observability types. */
 function getToolErrorType(error: unknown): string {
   if (error instanceof McpToolError) return "tool_error";
   if (error instanceof McpProviderError) return "mcp_provider_error";
@@ -71,7 +65,6 @@ function getToolErrorType(error: unknown): string {
   return error instanceof Error ? error.name : "tool_execution_error";
 }
 
-/** The extra attributes that main reports for a Slack tool error. */
 export function getToolErrorAttributes(
   error: unknown,
 ): Record<string, string | number> {
@@ -92,7 +85,6 @@ export function getToolErrorAttributes(
   };
 }
 
-/** Handle tool execution errors: set span attributes, log, and rethrow. */
 export function handleToolExecutionError(
   error: unknown,
   toolName: string,

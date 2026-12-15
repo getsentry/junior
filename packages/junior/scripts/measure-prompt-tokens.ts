@@ -1,12 +1,3 @@
-/**
- * Measure the always-on prompt: the system prompt and tool definitions that
- * the first model request of every Turn sends. This is test equipment.
- *
- * It runs one local `junior chat` Turn of the app in the working directory
- * through the real wiring, fakes only the AI Gateway, and reads the request
- * that Pi serializes. Run it through `scripts/prompt-tokens.mjs`, which sets
- * the working directory and env. The first argument is the JSON output path.
- */
 import { writeFile } from "node:fs/promises";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -17,9 +8,6 @@ import { CAPABILITY_SECTION_TAG } from "@/chat/turn-context-tag";
 
 const GATEWAY_ORIGIN = "https://ai-gateway.vercel.sh";
 const PROMPT = "Reply with ok.";
-// The core headings of the system prompt (see `system-prompt-rules.ts`).
-// Other headings belong to the consumer's SOUL.md or WORLD.md and stay in
-// their section.
 const CORE_HEADINGS = new Map([
   ["# Identity", "Identity"],
   ["# Personality", "Personality"],
@@ -47,7 +35,6 @@ interface Measured {
   tokens: number;
 }
 
-// One Anthropic text response, so the Turn ends after its first request.
 function textResponse(model: string) {
   const events = [
     {
@@ -86,7 +73,6 @@ function textResponse(model: string) {
   );
 }
 
-/** Split the system prompt into its top-level blocks, in prompt order. */
 function splitSystemPrompt(
   text: string,
 ): Array<{ name: string; text: string }> {
@@ -118,7 +104,6 @@ function sectionGroup(name: string): string {
   return "rules";
 }
 
-// Each `- name: description` line of `<available-skills>`.
 function splitSkills(section: string): Array<{ name: string; text: string }> {
   return [...section.matchAll(/^- ([a-z0-9-]+): .*$/gm)].map(
     ([entry, name]) => ({ name: name!, text: entry }),
@@ -141,12 +126,10 @@ async function captureAgentRequest(): Promise<AnthropicRequest> {
       requests.push(body);
       return textResponse(body.model);
     }),
-    // Embeddings and side model calls do not change the agent request.
     http.post(`${GATEWAY_ORIGIN}/*`, () =>
       HttpResponse.json({ error: "Not faked" }, { status: 503 }),
     ),
   );
-  // Any other request would make the measurement depend on the network.
   server.listen({ onUnhandledRequest: "error" });
   try {
     await runUpgrade({ info: () => undefined }, { env: process.env });
@@ -160,7 +143,6 @@ async function captureAgentRequest(): Promise<AnthropicRequest> {
   } finally {
     server.close();
   }
-  // The title request has no tools.
   const agentRequest = requests.find((request) => request.tools?.length);
   if (!agentRequest) throw new Error("The Turn sent no agent model request");
   return agentRequest;
@@ -175,7 +157,6 @@ async function main(): Promise<void> {
   const model = request.model;
   const system = (request.system ?? []).map((block) => block.text).join("\n\n");
   const sections = splitSystemPrompt(system);
-  // Cache markers are request metadata, not definition text.
   const tools = (request.tools ?? []).map((definition) => {
     const tool = { ...definition };
     delete tool.cache_control;
@@ -185,15 +166,12 @@ async function main(): Promise<void> {
     sections.find(({ name }) => name === CAPABILITY_SECTION_TAG.availableSkills)
       ?.text ?? "",
   );
-  // Text messages before the current instruction: the Turn context. It
-  // changes on each request, so it is not part of the always-on total.
   const turnContext = request.messages
     .slice(0, -1)
     .map((message) => JSON.stringify(message.content))
     .join("");
 
   const stats = {
-    // `STATS_VERSION` in scripts/prompt-tokens.mjs, which reads the stats.
     version: 1,
     model,
     sections: sections.map(({ name, text }) => ({
@@ -212,5 +190,4 @@ async function main(): Promise<void> {
 }
 
 await main();
-// Local chat leaves state handles open.
 process.exit(0);

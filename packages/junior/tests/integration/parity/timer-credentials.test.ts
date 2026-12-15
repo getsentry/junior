@@ -1,6 +1,3 @@
-// A timer that a person set acts with their credentials when it fires, on
-// each engine. A timer that no person set has no credentials to act with,
-// and neither has a child's Turn on input that is not its parent's message.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -51,11 +48,9 @@ const callBudget = call("callMcpTool", {
   arguments: { query: "Q3" },
 });
 
-/** The newest tool result of a prompt, as text. */
 const lastResult = (prompt: AgentPrompt | undefined) =>
   JSON.stringify(prompt?.messages.at(-1));
 
-/** The app with the provider that each person signs in to. */
 async function budgetThread(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -78,7 +73,6 @@ describe.each(ENGINES)(
   "timer credentials on %s",
   { timeout: 60_000 },
   (engine) => {
-    // The provider sends the person back to the callback on this base URL.
     beforeEach(() => {
       vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
     });
@@ -96,7 +90,6 @@ describe.each(ENGINES)(
             intent: "Read the budget again.",
           }),
           DONE,
-          // The timer's Turn.
           callBudget,
           "Read it again.",
         );
@@ -124,7 +117,6 @@ describe.each(ENGINES)(
           searchBudget,
           callBudget,
           DONE,
-          // The timer's Turn.
           searchBudget,
           "Could not read it.",
         );
@@ -144,7 +136,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(6);
-        // The system Turn cannot use the person's grant, nor ask for one.
         expect(lastResult(prompts[5])).toContain('"is_error":true');
         expect(lastResult(prompts[5])).not.toContain(BUDGET);
         expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
@@ -162,7 +153,6 @@ describe.each(ENGINES)(
             intent: "Read the budget again.",
           }),
           DONE,
-          // One Turn for both timers.
           callBudget,
           "Could not read it.",
         );
@@ -174,14 +164,12 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         await fixture.advanceTime(2);
-        // A timer that no person set comes due with the person's timer.
         await fixture.timerFires({
           conversationId,
           intent: "Check the deploy.",
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        // The next heartbeat delivers what the first one left due.
         await fixture.heartbeat();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
@@ -206,7 +194,6 @@ describe.each(ENGINES)(
             intent: "Have a reader check the budget.",
           }),
           DONE,
-          // The timer's Turn starts a reader, and one Turn for its result.
           call("startAgent", { task: "TASK-READER.", name: "reader" }),
           "Started the reader.",
           "Noted.",
@@ -214,13 +201,10 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-HELPER", "HELPER-DONE.");
         fixture.model.replyIn(
           "TASK-READER",
-          // Its task is its parent's message, which acts with the timer's
-          // grant.
           searchBudget,
           callBudget,
           call("startAgent", { task: "TASK-HELPER.", name: "helper" }),
           "Waiting on the helper.",
-          // The helper's result is not a parent message.
           searchBudget,
           callBudget,
           "READER-DONE.",

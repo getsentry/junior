@@ -1,7 +1,3 @@
-// Artifact comments: a person's comments on elements or text that they
-// selected in an artifact's dev preview, sent with one web Message. They
-// ride on the Message input next to its text, because the preview panel is
-// core dashboard and artifacts has no plugin registration to own an input.
 import {
   escapeTagText,
   renderInlineTag,
@@ -10,27 +6,21 @@ import {
 import * as z from "zod";
 import type { RuntimeInstructionInput } from "@/chat/agent/types";
 
-/** One comment on a selection in an artifact's dev preview. */
 const artifactCommentSchema = z
   .object({
-    /** The selected element's tag, such as `h1`. Omitted for text. */
     element: z
       .string()
       .regex(/^[a-z][a-z0-9-]*$/)
       .max(64)
       .optional(),
-    /** The selected text, or the start of the element's text. */
     text: z.string().max(500),
-    /** The `file:line` of the artifact JSX that rendered the selection. */
     source: z.string().min(1).max(300).optional(),
     comment: z.string().trim().min(1).max(4_000),
   })
   .strict();
 
-/** The comments of one Message, all on one artifact. */
 export const artifactCommentsSchema = z
   .object({
-    /** Slug of the artifact. */
     artifact: z
       .string()
       .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
@@ -41,10 +31,6 @@ export const artifactCommentsSchema = z
 
 export type ArtifactComments = z.output<typeof artifactCommentsSchema>;
 
-/**
- * Render a Message's artifact comments as their own prompt input. The
- * selected text is quoted from the page; each comment is the person's.
- */
 export function artifactCommentsInput(
   comments: ArtifactComments,
 ): RuntimeInstructionInput {
@@ -69,7 +55,6 @@ export function artifactCommentsInput(
   };
 }
 
-/** The person's words in a Message's artifact comments: its request. */
 export function artifactCommentsText(comments: ArtifactComments): string {
   return comments.comments.map((comment) => comment.comment).join("\n");
 }

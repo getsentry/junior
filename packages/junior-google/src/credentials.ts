@@ -1,10 +1,3 @@
-/**
- * Credential issuing and egress policy for Google APIs.
- *
- * Only this plugin's own tools and link cards may use Junior's Google
- * account. They enforce disclosure and invite rules in code, so the sandbox
- * and other callers get no Google credential at all.
- */
 import {
   EgressPolicyDenied,
   type EgressHookContext,
@@ -21,12 +14,10 @@ import {
   type GoogleDb,
 } from "./store";
 
-/** Calendar and Drive API host. */
 export const GOOGLE_API_DOMAIN = "www.googleapis.com";
 const GOOGLE_DOCS_API_DOMAIN = "docs.googleapis.com";
 const GOOGLE_SHEETS_API_DOMAIN = "sheets.googleapis.com";
 const GOOGLE_SLIDES_API_DOMAIN = "slides.googleapis.com";
-/** Every host that receives Junior's Google access token. */
 export const GOOGLE_API_DOMAINS = [
   GOOGLE_API_DOMAIN,
   GOOGLE_DOCS_API_DOMAIN,
@@ -34,20 +25,8 @@ export const GOOGLE_API_DOMAINS = [
   GOOGLE_SLIDES_API_DOMAIN,
 ];
 const GRANT_NAME = "account";
-// Renew leases a little before Google's access token expires.
 const LEASE_SAFETY_MS = 60_000;
 
-/**
- * How a write operation checks that the requester may make the change.
- *
- * - `file-editor`: changes an existing Drive file. Its path captures the
- *   file id. `googleApiRequest` refuses it unless the tool passes the file
- *   from `requireEditableFile`, for that same id. That function checks that
- *   the requester could edit the file themselves.
- * - `own-calendar`: changes Junior's own calendar. The event tools check that
- *   Junior organizes the event and that the requester is invited.
- * - `creates`: creates a file that Junior's account owns.
- */
 type WriteCheck = "file-editor" | "own-calendar" | "creates";
 
 type GoogleOperationRule = { host: string; method: string; path: RegExp } & (
@@ -55,7 +34,6 @@ type GoogleOperationRule = { host: string; method: string; path: RegExp } & (
   | { access: "write"; writeCheck: WriteCheck }
 );
 
-/** Google API operations that plugin tools may perform. */
 export const GOOGLE_OPERATIONS = {
   "google.calendar.event.create": {
     access: "write",
@@ -134,8 +112,6 @@ export const GOOGLE_OPERATIONS = {
     method: "GET",
     path: /^\/drive\/v3\/files\/[A-Za-z0-9_-]+\/export$/,
   },
-  // `alt=media` on the file path: the bytes of a file that is not a Google
-  // Doc, Sheet, or Slides file.
   "google.drive.file.download": {
     access: "read",
     host: GOOGLE_API_DOMAIN,
@@ -154,8 +130,6 @@ export const GOOGLE_OPERATIONS = {
     method: "GET",
     path: /^\/drive\/v3\/files$/,
   },
-  // `drive.file` limits the two permission writes to files that Junior's
-  // OAuth client created.
   "google.drive.permission.create": {
     access: "write",
     writeCheck: "file-editor",
@@ -231,13 +205,10 @@ export const GOOGLE_OPERATIONS = {
 
 export type GoogleOperation = keyof typeof GOOGLE_OPERATIONS;
 
-/** Select the grant for one Google request, or deny it. */
 export function googleGrantForEgress(ctx: EgressHookContext): PluginGrant {
   const operation = ctx.request.operation as GoogleOperation | undefined;
   const rule = operation ? GOOGLE_OPERATIONS[operation] : undefined;
   if (!rule) {
-    // Sandbox commands carry no operation. Deny them so the account can only
-    // be used through tools that apply Junior's disclosure rules.
     throw new EgressPolicyDenied(
       "Google APIs are only available through the Google tools.",
     );
@@ -269,8 +240,6 @@ type AccountToken =
   | { accessToken: string; expiresAtMs: number }
   | { unavailable: string };
 
-// Refresh the access token of Junior's Google account. A token that Google
-// rejects disconnects the account.
 async function refreshAccountToken(
   ctx: Pick<PluginContext, "db" | "log">,
   config: GoogleConfig,
@@ -292,11 +261,6 @@ async function refreshAccountToken(
   return token;
 }
 
-/**
- * Return a fresh access token for Junior's Google account, for a request
- * that cannot go through egress, such as a Drive thumbnail that the image
- * proxy fetches. Return nothing when the account is not connected.
- */
 export async function readGoogleAccessToken(
   ctx: Pick<PluginContext, "db" | "log">,
   config: GoogleConfig,
@@ -305,7 +269,6 @@ export async function readGoogleAccessToken(
   return "accessToken" in token ? token.accessToken : undefined;
 }
 
-/** Mint a short-lived access token for Junior's Google account. */
 export async function issueGoogleCredential(
   ctx: IssueCredentialHookContext,
 ): Promise<PluginCredentialResult> {

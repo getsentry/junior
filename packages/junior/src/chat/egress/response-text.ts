@@ -1,4 +1,3 @@
-// Plugin response hooks read at most this much of a provider response.
 const RESPONSE_BODY_TEXT_LIMIT_BYTES = 64 * 1024;
 
 function responseContentLength(upstream: Response): number | undefined {
@@ -10,7 +9,6 @@ function responseContentLength(upstream: Response): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-/** Read a copy of a response body as text, or undefined past `maxBytes`. */
 export async function responseTextWithinLimit(
   upstream: Response,
   maxBytes: number,
@@ -48,8 +46,6 @@ export async function responseTextWithinLimit(
       }
       bytes += value.byteLength;
       if (bytes > limit) {
-        // The clone shares its source with the caller's body, so its cancel
-        // settles only after the caller reads. Awaiting it here hangs.
         void reader.cancel().catch(() => undefined);
         return undefined;
       }

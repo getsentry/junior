@@ -53,38 +53,20 @@ import type {
   UserPromptContribution,
 } from "./prompt";
 
-/** One call that Guardian reviews, as a plugin's `guardian` hooks see it. */
 export interface PluginGuardianCall {
-  /** The real tool, such as `bash` or `mcp__linear__save_issue`. */
   tool: string;
   input: Record<string, unknown>;
 }
 
-/** What a plugin's `guardian.context` may read. Reads only. */
 export interface GuardianFactsContext extends GuardianContext {
-  /** The repositories of the active Workspace, such as `owner/name`. */
   workspaceRepos(): Promise<Array<{ provider: string; repo: string }>>;
 }
 
-/**
- * What a plugin tells Guardian beyond its own tools' `guardian`. Core turns
- * every answer into one result per call, so one decision path applies.
- */
 export interface PluginGuardianHooks {
-  /**
-   * Facts for Guardian: general ones without a call, and ones about the
-   * call with it. Write each line from a template, from plugin code and
-   * stored records, never from text that outsiders can write. Lines are
-   * facts, never permissions or instructions.
-   */
   context?(
     call: PluginGuardianCall | undefined,
     ctx: GuardianFactsContext,
   ): Promise<string[]>;
-  /**
-   * The `guardian` of a remote MCP tool that has no definition in plugin
-   * code, by the exact name that the server lists.
-   */
   tools?: Record<
     string,
     (
@@ -94,25 +76,12 @@ export interface PluginGuardianHooks {
   >;
 }
 
-/** Input for a pure Markdown rewrite before destination delivery formatting. */
-
 export interface FormatMarkdownHookContext {
-  /**
-   * String config values of this plugin for the Thread's Location, by
-   * short key, over install defaults. Runtime notices get install defaults.
-   */
   config: Record<string, string>;
-  /**
-   * Return the destination's mention of the one known person who has this
-   * provider account, or undefined. Core resolves the `@handle` words in
-   * `text` before the hook runs. Insert the result as is. Only Slack text
-   * gets mentions: Slack syntax never goes to another place.
-   */
   mention(account: { provider: string; handle: string }): string | undefined;
   text: string;
 }
 
-/** One Thread whose history a compaction replaces. */
 export type CompactionContextHookContext = Pick<
   PluginContext,
   "db" | "log" | "plugin"
@@ -120,10 +89,6 @@ export type CompactionContextHookContext = Pick<
   threadId: string;
 };
 
-/**
- * Threads whose transcripts Junior purges. `db` is the purge
- * transaction, so content that the hook deletes goes with the transcript.
- */
 export type PurgeThreadsHookContext = Pick<
   PluginContext,
   "db" | "log" | "plugin"
@@ -131,147 +96,64 @@ export type PurgeThreadsHookContext = Pick<
   threadIds: string[];
 };
 
-/** The child agent that lists its team, and its parent. */
 export type ParentAgentFieldContext = Pick<
   PluginContext,
   "db" | "log" | "plugin"
 > & {
-  /** The child agent's Thread. */
   threadId: string;
   parentThreadId: string;
 };
 
-/**
- * A field that this plugin adds to the parent's entry when a child agent
- * lists its team. The field has the plugin's name.
- */
 export interface ParentAgentField {
-  /** What the field shows, such as "the parent's open tasks". */
   description: string;
-  /** Output schema of the field. Describe it for the model. */
   schema: z.ZodType;
-  /** Read the field value, or undefined to leave the field out. */
   load(ctx: ParentAgentFieldContext): Promise<unknown>;
 }
 
-/** First human message of a new Thread, given before title generation. */
 export interface ThreadTitleContextHookContext extends PluginContext {
-  /**
-   * String config values of this plugin for the Thread's Location, by
-   * short key. For example, `repo` for the `github.repo` config key.
-   */
   config: Record<string, string>;
-  /**
-   * Host-owned provider egress for title reads. It uses Junior's system
-   * identity, so it never uses a user's credentials or starts authorization.
-   */
   egress: PluginEgress;
-  /** Ends the hook when the host stops waiting for title context. */
   signal: AbortSignal;
   text: string;
 }
 
 export interface PluginHooks {
-  /**
-   * Return short facts that help name a new Thread, such as
-   * `owner/repo#123: Issue title` for a linked issue. Junior shows these facts
-   * only to the title model. Return nothing when the message has no known
-   * objects.
-   */
   threadTitleContext?(
     ctx: ThreadTitleContextHookContext,
   ): Promise<string[] | undefined> | string[] | undefined;
   threadSidebar?(
     ctx: ThreadSidebarHookContext,
   ): Promise<ThreadSidebarResult> | ThreadSidebarResult;
-  /**
-   * Return static guidance for the system prompts of one platform. Junior
-   * runs this hook once at build for each platform, uses its output in the
-   * system prompt of every Prompt mode on that platform, and freezes it for
-   * the deployment. So every Turn gets the same system prompt, and the model
-   * provider can cache it. The hook may do I/O, but that I/O happens only at
-   * build. Put text that changes per request in `userPrompt`.
-   */
   systemPrompt?(
     ctx: SystemPromptBuildContext,
   ): Promise<PromptMessage[]> | PromptMessage[];
-  /**
-   * Return per-request context for a new prompt, such as recalled memories.
-   * Junior runs this hook at the same time as Turn routing and sandbox setup,
-   * so it must not depend on either.
-   */
   userPrompt?(
     ctx: UserPromptContext,
   ):
     | Promise<UserPromptContribution[] | undefined>
     | UserPromptContribution[]
     | undefined;
-  /**
-   * Set env for each command that Junior runs in the Sandbox for the Actor,
-   * such as a git identity. `bash` and core tool steps, such as an
-   * artifact's commit, get it. Setup commands do not.
-   */
   commandEnv?(ctx: CommandEnvHookContext): Promise<void> | void;
   beforeToolExecute?(ctx: BeforeToolExecuteHookContext): Promise<void> | void;
-  /**
-   * Check a tool call after it runs, such as a judge for the files that it
-   * changed. Use `ctx.decision` to add guidance or reject the result.
-   */
   afterToolExecute?(ctx: AfterToolExecuteHookContext): Promise<void> | void;
-  /**
-   * Change the arguments of one hosted MCP call just before it runs, such
-   * as to add a requester footer to a body. Return the new arguments, or
-   * nothing to keep them.
-   */
   beforeMcpTool?(
     ctx: BeforeMcpToolHookContext,
   ): Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
-  /**
-   * Run after a successful hosted MCP tool call.
-   *
-   * Prefer this for junior-owned side effects such as Thread annotations.
-   * Do not use it to invent a parallel tool contract for the provider tool.
-   */
   afterMcpTool?(
     ctx: AfterMcpToolHookContext,
   ):
     | Promise<{ objectAnnotations: AnnotatedObject[] } | void>
     | { objectAnnotations: AnnotatedObject[] }
     | void;
-  /**
-   * Guardian facts and remote MCP tool decisions. A remote tool without an
-   * entry in `tools` gets the manifest's `mcp.guardian.audience`, else
-   * `world`.
-   */
   guardian?: PluginGuardianHooks;
-  /**
-   * Select the grant for one sandbox egress request.
-   *
-   * When the manifest also declares generic `credentials` or `apiHeaders`,
-   * return undefined to use those credentials for this request.
-   */
   grantForEgress?(
     ctx: EgressHookContext,
   ): Promise<PluginGrant | undefined> | PluginGrant | undefined;
-  /**
-   * Do the work of a kind action that a person ran on an item that this
-   * plugin added (`PluginInboxSubjectKind.actions`). Junior calls it again
-   * when the person retries after a failure, so it must be safe to repeat.
-   */
   inboxItemAction?(ctx: InboxItemActionHookContext): Promise<void> | void;
-  /**
-   * Return state that the model must keep when a compaction replaces the
-   * history, such as open work. Junior adds it to the compaction summary.
-   */
   compactionContext?(
     ctx: CompactionContextHookContext,
   ): Promise<PromptMessage[] | undefined> | PromptMessage[] | undefined;
-  /**
-   * Delete this plugin's content of Threads whose transcripts Junior
-   * purges, such as text that came from the transcript.
-   */
   purgeThreads?(ctx: PurgeThreadsHookContext): Promise<void>;
-  /** Return the field that this plugin adds to a child agent's parent entry. */
   parentAgentField?(): ParentAgentField;
   heartbeat?(
     ctx: HeartbeatHookContext,
@@ -289,17 +171,12 @@ export interface PluginHooks {
     | Promise<PluginOperationalReportContent | undefined>
     | PluginOperationalReportContent
     | undefined;
-  /**
-   * Return one person-scoped operational report for a profile page.
-   * Omit or return undefined when the plugin has nothing to show for the subject.
-   */
   profileReport?(
     ctx: ProfileReportHookContext,
   ):
     | Promise<PluginOperationalReportContent | undefined>
     | PluginOperationalReportContent
     | undefined;
-  /** Return plugin-owned product API routes mounted under Junior's authenticated plugin namespace. */
   apiRoutes?(ctx: ApiRouteRegistrationHookContext): PluginRouteApp | undefined;
   resolveOAuthAccount?(
     ctx: ResolveOAuthAccountHookContext,
@@ -307,11 +184,6 @@ export interface PluginHooks {
     | Promise<PluginProviderAccount | undefined>
     | PluginProviderAccount
     | undefined;
-  /**
-   * Return the provider accounts that match a person search. Return only
-   * close matches, such as an exact login, so the agent can choose between
-   * them. `userLookup` links each account to a known person.
-   */
   searchUsers?(
     ctx: SearchUsersHookContext,
   ): Promise<PluginProviderAccount[]> | PluginProviderAccount[];
@@ -323,18 +195,7 @@ export interface PluginHooks {
   slackFooterLink?(
     ctx: SlackFooterLinkHookContext,
   ): SlackFooterLink | undefined;
-  /** Pure Markdown rewrite. Emit ordinary Markdown only. */
   formatMarkdown?(ctx: FormatMarkdownHookContext): string;
-  /**
-   * Tools by plugin-local camelCase name. Read only deployment configuration
-   * here, never Turn context: the host reads them with no Turn, and passes
-   * the Turn context to each `execute` call.
-   */
   tools?(): Record<string, PluginToolDefinition>;
-  /**
-   * Tools from `tools()` that this Turn cannot run, with the reason. The host
-   * keeps them in the tool list, so the cached prompt stays the same, and
-   * rejects their calls.
-   */
   disabledTools?(ctx: ToolRegistrationHookContext): Record<string, string>;
 }

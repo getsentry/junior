@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-/** Migration folders of one package's `migrations` directory, in order. */
 function migrationFolders(directory) {
   return fs
     .readdirSync(directory, { withFileTypes: true })
@@ -11,13 +10,6 @@ function migrationFolders(directory) {
     .sort();
 }
 
-/**
- * Return the schema that each package's migrations create, from the Drizzle
- * snapshots. A Drizzle v1 snapshot after the first holds only the changes of
- * its migration, so drizzle-kit rebuilds the schema from all of them. Each
- * schema has the shape `{ tables: { [key]: { name, columns: { [name]:
- * { name, type } } } } }`.
- */
 export async function latestSnapshots(root) {
   const snapshots = [];
   for (const packageName of fs
@@ -34,7 +26,6 @@ export async function latestSnapshots(root) {
       }
     }
     if (Object.keys(files).length === 0) continue;
-    // drizzle-kit is a dependency of each package that has migrations.
     const require = createRequire(
       path.resolve(root, "packages", packageName, "package.json"),
     );

@@ -28,7 +28,6 @@ function webMessage(
 }
 
 describe("webConversationMessage", () => {
-  // A batch can mix changes and typed Messages. Each keeps its own record.
   it("keeps the Inbox item change record of each Message", () => {
     const taken = { kind: "taken", reviewItemId: "item-a" } as const;
     expect(webMessage("a", taken).meta?.reviewItemChanges).toEqual([taken]);
@@ -53,7 +52,6 @@ describe("savedTurnInputMessages", () => {
     ).toEqual(["a", "b"]);
   });
 
-  // Before Messages were saved apart, the Turn Message held the joined text.
   it("returns only the Turn Message when the other inputs were not saved", () => {
     const joined = webMessage("a");
     const thread = coerceThreadState({});

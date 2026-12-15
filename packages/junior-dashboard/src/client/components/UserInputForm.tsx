@@ -36,17 +36,12 @@ import {
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { Textarea } from "./ui/textarea";
 
-// In a sheet, the actions stay on its bottom edge while the fields scroll
-// under them.
 const SHEET_ACTIONS_CLASS =
   "sticky bottom-0 z-10 bg-dashboard-bg-elevated pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-0.75rem_0.75rem_-0.75rem_var(--color-dashboard-overlay-soft)]";
 
-// A described choice is one button row, so its description stays beside its
-// label. The picked row keeps the accent while the answer sends.
 const choiceButtonClass =
   "group flex w-full cursor-pointer items-center gap-3 rounded-md border border-dashboard-border bg-dashboard-surface-raised px-3 py-2.5 text-left font-sans text-sm transition-colors hover:border-dashboard-border-emphasis hover:bg-dashboard-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus disabled:cursor-not-allowed disabled:opacity-60 data-[picked]:border-dashboard-accent/60 data-[picked]:bg-dashboard-accent/10 data-[picked]:opacity-100";
 
-// Marks the choice that Junior recommends, next to its label.
 function SuggestedLabel(props: { className?: string }) {
   return (
     <span
@@ -60,7 +55,6 @@ function SuggestedLabel(props: { className?: string }) {
   );
 }
 
-// Text that the agent wrote for a question, with its mentions resolved.
 function QuestionText(props: {
   mentions: readonly ActorIdentity[] | undefined;
   text: string;
@@ -68,8 +62,6 @@ function QuestionText(props: {
   return <DisplayText inline mentions={props.mentions} text={props.text} />;
 }
 
-// Each choice is a choice card, so the hit area and the selected state read
-// at a glance. The control inside keeps its own focus ring.
 function ChoiceOption(props: {
   control: ReactNode;
   option: {
@@ -106,7 +98,6 @@ function ChoiceField(props: {
 }) {
   const id = useId();
   const { field } = props;
-  // Radios already say that one choice counts. Say it for checkboxes only.
   const legend = (
     <FieldLegend variant="label">
       {field.label}
@@ -140,8 +131,6 @@ function ChoiceField(props: {
             <ChoiceOption
               control={
                 <RadioGroupItem
-                  // A click on the picked radio takes the pick back, so a
-                  // person can leave the question for the notes.
                   onClick={(event) => {
                     if (props.values[0] !== option.label) return;
                     event.preventDefault();
@@ -217,33 +206,22 @@ function TextField(props: {
   );
 }
 
-/**
- * Render the answer controls of an action item request: one button per
- * choice for a single short choice field, otherwise every field, then the
- * additional notes. `draft`, or else the unsent answers saved by
- * `requestId`, fills the form on mount.
- */
 export function UserInputForm(props: {
-  /** An answer to start from, such as one that failed to send. */
   draft?: Pick<UserInputAnswer, "other" | "values">;
-  /** People that the question text mentions. */
   mentions?: readonly ActorIdentity[] | undefined;
   onSubmit(answer: UserInputAnswer): Promise<void>;
   onUnsentChange?(unsent: boolean): void;
   request: UserInputRequest;
   requestId: string;
   secondaryActions?: ReactNode;
-  /** False when the answer takes no words, so the form has no note. */
   words?: boolean;
 }) {
   const [sending, setSending] = useState(false);
   const choiceField = buttonUserInputField(props.request);
-  // A plugin action sends on click. It reads no words, so it has no note.
   const actionField =
     choiceField && (props.words === false || choiceField.options.length === 1)
       ? choiceField
       : undefined;
-  // A failed action comes back with its choice marked.
   const [clicked, setClicked] = useState(
     () => actionField && props.draft?.values[actionField.id]?.[0],
   );
@@ -269,8 +247,6 @@ export function UserInputForm(props: {
     saveAnswerDraft(props.requestId, { other: next });
   }
 
-  // A ref blocks a second click before React renders the disabled controls.
-  // The lock stays after a sent answer; only a failed send can retry.
   const sendLock = useRef(false);
 
   async function send(answer: UserInputAnswer) {
@@ -288,7 +264,6 @@ export function UserInputForm(props: {
     }
   }
 
-  /** Send one action as the whole answer. */
   function act(fieldId: string, label: string) {
     setClicked(label);
     void send({ requestId: props.requestId, values: { [fieldId]: [label] } });
@@ -305,7 +280,6 @@ export function UserInputForm(props: {
     (field) => normalized.values[field.id],
   ).length;
   const fieldCount = props.request.fields.length;
-  // An action sends on click, so only the form can hold unsent input.
   const unsent = !actionField && !sending && !empty;
   const onUnsentChange = props.onUnsentChange;
   useEffect(() => {
@@ -329,7 +303,6 @@ export function UserInputForm(props: {
   if (actionField) {
     return (
       <>
-        {/* The options are the main actions, so they end the row. */}
         <div
           className={cn(
             "flex flex-wrap items-center justify-end gap-2",
@@ -346,7 +319,6 @@ export function UserInputForm(props: {
               variant="outline"
             >
               {option.label}
-              {/* The button gap already spaces the label. */}
               {option.recommended ? <SuggestedLabel className="ml-0" /> : null}
             </Button>
           ))}
@@ -357,7 +329,6 @@ export function UserInputForm(props: {
   }
 
   const picked = choiceField ? values[choiceField.id]?.[0] : undefined;
-  // A second click on the picked choice takes the pick back.
   const toggle = (field: UserInputField, label: string) =>
     changeValues(field.id, picked === label ? [] : [label]);
   const described = choiceField?.options.some((option) => option.description);
@@ -452,7 +423,6 @@ export function UserInputForm(props: {
           ),
         )
       )}
-      {/* Every question card has the same notes box. */}
       <TextField
         className="min-h-16"
         description={USER_INPUT_NOTE.description}
@@ -461,20 +431,17 @@ export function UserInputForm(props: {
         onChange={changeOther}
         value={other}
       />
-      {/* Send is the main action, so it ends the row, on the right. */}
       <div
         className={cn(
           "flex flex-wrap items-center justify-end gap-2",
           inSheet && SHEET_ACTIONS_CLASS,
         )}
       >
-        {/* The actions stay on one row, also on a phone. */}
         <div className="flex items-center gap-1">
           {secondary}
           <SendButton disabled={sending || empty} />
         </div>
       </div>
-      {/* Progress is not an action, so it goes under the actions row. */}
       {fieldCount > 1 ? (
         <p
           aria-live="polite"

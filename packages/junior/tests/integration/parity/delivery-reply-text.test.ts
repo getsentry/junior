@@ -1,5 +1,3 @@
-// What a reply delivers: only cleaned text reaches Slack, a reply that was
-// already delivered is not run or posted again, and `noReply` posts nothing.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 

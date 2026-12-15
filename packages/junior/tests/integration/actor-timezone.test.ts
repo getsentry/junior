@@ -26,7 +26,6 @@ function queueSlackTimezone(userId: string, tz: string) {
   queueSlackApiResponse("users.info", { body: usersInfoOk({ userId, tz }) });
 }
 
-/** Store a Slack identity and the User that its verified email links. */
 async function linkedSlackPerson(slackUserId: string): Promise<string> {
   const identity = await upsertIdentity(testApp(), fixture.sql, {
     email: `${slackUserId.toLowerCase()}@example.com`,

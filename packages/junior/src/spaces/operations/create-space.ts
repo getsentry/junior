@@ -14,10 +14,6 @@ import { createSpace } from "../store";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
 import { agentSpaceOutput } from "../tool-support";
 
-/**
- * Create a Space with the viewer as its first member: with a new root, or
- * with a top-level Thread that the viewer is in as its root.
- */
 export const createSpaceOperation = defineOperation({
   name: "createSpace",
   description:
@@ -85,7 +81,6 @@ export const createSpaceOperation = defineOperation({
       }),
     },
     output: agentSpaceOutput,
-    // A Space is in this organization, so the change shows only to its people.
     guardian: ({ thread_id }) => ({
       target: {
         ref: `Space of ${thread_id ?? "this Thread"}`,

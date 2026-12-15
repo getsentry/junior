@@ -5,13 +5,6 @@ import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
 import { leaveInboxItem } from "./deliveries";
 import { ownerThreadId, type InboxItem } from "./store";
 
-/**
- * Take one User off an open item that others stay on. Junior cancels their
- * snooze and clears their push, as when an upsert drops them. Return `last`
- * and change nothing when nobody else is on the item, so the caller closes
- * it, and `closed` when it is closed. The row lock orders two dismisses at
- * once, so the second one sees that it is the last.
- */
 export async function leavePluginInboxItem(
   app: Pick<AppContext, "sql">,
   args: {

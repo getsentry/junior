@@ -1,11 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { pluginToolReplySchema } from "@sentry/junior-plugin-api";
 
-/**
- * Record the reply that a plugin tool posted for Junior, such as a pull
- * request comment, and remove it from the model-facing result. The model
- * wrote the text, so it reads only the provider facts.
- */
 export async function recordToolReply(
   app: Pick<AppContext, "stores">,
   args: {
@@ -29,7 +24,6 @@ export async function recordToolReply(
   if (args.toolCallId) {
     await app.stores.events.append(args.conversationId, [
       {
-        // A retried tool call must not show the reply twice.
         idempotencyKey: `reply_posted:tool:${args.toolCallId}`,
         data: {
           type: "reply_posted",

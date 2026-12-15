@@ -4,14 +4,8 @@ import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { Card } from "../../components/layout/Card";
 import { cn } from "../../styles";
 
-/** How a setting is framed: its own card, or a row in a group. */
 export type SettingFrameKind = "card" | "row";
 
-/**
- * Show one setting under a heading that people can link to. `card` puts the
- * setting in its own raised card. `row` makes it a plain row, for a group
- * that draws one line between its rows.
- */
 export function SettingFrame(props: {
   anchor: string;
   children: ReactNode;

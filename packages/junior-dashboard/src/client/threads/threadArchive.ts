@@ -27,7 +27,6 @@ import {
 } from "./threadFeedCache";
 import { threadDetailQueryKey, type ThreadSnapshot } from "./queries";
 
-/** Apply a patch to one feed row, at any depth of nested Threads. */
 export function patchFeedThread(
   items: ThreadFeedItem[],
   threadId: string,
@@ -45,7 +44,6 @@ export function patchFeedThread(
   );
 }
 
-/** Find a feed row at any depth, with the row whose `threads` hold it. */
 function findFeedRow(
   items: ThreadFeedItem[],
   threadId: string,
@@ -62,7 +60,6 @@ function findFeedRow(
   return undefined;
 }
 
-/** Put a restored Thread back under the feed row that held it. */
 function withRestoredThread(
   items: ThreadFeedItem[],
   parentThreadId: string,
@@ -85,10 +82,6 @@ function withRestoredThread(
   );
 }
 
-/**
- * An archive can also write descendants, which show in other detail pages
- * and in their ancestors' child-agents reports.
- */
 function isTreeArchiveRead({ queryKey }: { queryKey: readonly unknown[] }) {
   return (
     queryKey[0] === "conversation" &&
@@ -100,7 +93,6 @@ function archivedThreadQueryKey(threadId: string) {
   return ["dashboard", "archived-conversation", threadId] as const;
 }
 
-/** Read active/archived status from a dashboard conversations query key. */
 function threadFeedStatus(
   queryKey: readonly unknown[],
 ): "active" | "archived" | undefined {
@@ -111,7 +103,6 @@ function threadFeedStatus(
 type ArchivedThreadSnapshot = {
   conversation: ThreadFeedItem;
   feedQueryHashes: string[];
-  /** Set for a nested Thread: the feed row whose `threads` held it. */
   parentThreadId?: string | undefined;
 };
 
@@ -137,7 +128,6 @@ export type PendingArchiveThreadUpdate = {
   threadId: string;
 };
 
-/** Read pending archive state so refetches cannot visually replace optimistic UI. */
 export function usePendingArchiveThreadUpdates() {
   return useMutationState({
     filters: {
@@ -152,8 +142,6 @@ export function usePendingArchiveThreadUpdates() {
       const threadId = mutation.options.mutationKey?.[2];
       return {
         archived: variables.archived,
-        // A nested Thread is restored under its parent by the cache write, not
-        // as a top-level row.
         conversation: context?.archivedSnapshot?.parentThreadId
           ? undefined
           : context?.archivedSnapshot?.conversation,
@@ -163,15 +151,10 @@ export function usePendingArchiveThreadUpdates() {
   });
 }
 
-/**
- * Router state for home after a conversation archives itself. Home reports
- * the background archive result, because the conversation page is gone.
- */
 export type ArchivedFromThreadState = {
   archivedConversation: Thread;
 };
 
-/** Read the newest archive or restore status for one conversation. */
 function useLatestArchiveStatus(threadId: string | undefined) {
   const statuses = useMutationState({
     filters: {
@@ -180,14 +163,9 @@ function useLatestArchiveStatus(threadId: string | undefined) {
     },
     select: (mutation) => mutation.state.status,
   });
-  // The mutation cache keeps insertion order, so the last entry is newest.
   return threadId ? statuses.at(-1) : undefined;
 }
 
-/**
- * Report an archive started on the conversation page, which navigated home
- * before the request finished.
- */
 export function useThreadPageArchiveResult(
   onArchived: (conversation: Thread) => void,
   onArchiveError: (conversation: Thread, wasArchiving: boolean) => void,
@@ -201,7 +179,6 @@ export function useThreadPageArchiveResult(
     if (!conversation || (status !== "success" && status !== "error")) return;
     if (status === "success") onArchived(conversation);
     else onArchiveError(conversation, true);
-    // Clear the state so a reload or a later restore does not report again.
     void navigate(
       { hash: location.hash, search: location.search },
       { replace: true, state: null },
@@ -222,7 +199,6 @@ type ArchiveThreadOptions = {
   onSuccess?(archivedAt: string | null): void;
 };
 
-/** Archive or restore one conversation with an immediate reversible cache update. */
 export function useArchiveThread(
   threadId: string,
   options?: ArchiveThreadOptions,
@@ -233,10 +209,6 @@ export function useArchiveThread(
   );
 }
 
-/**
- * Build the archive mutation for callers that outlive a component, such as a
- * toast action. The shared mutation key keeps pending-state readers in sync.
- */
 export function archiveThreadMutationOptions(
   queryClient: QueryClient,
   threadId: string,
@@ -244,9 +216,6 @@ export function archiveThreadMutationOptions(
 ) {
   return mutationOptions({
     mutationKey: [...archiveThreadMutationKey, threadId],
-    // The dashboard archives a Thread with its children, and restores
-    // the children archived with it. A child page confirms first. A root
-    // archive hid its tree before, so it needs no confirm.
     mutationFn: async ({ archived, lastSeenAt }: ArchiveThreadVariables) => {
       const { threads: conversations } = await post(
         archiveThreadsResponseSchema,
@@ -279,8 +248,6 @@ export function archiveThreadMutationOptions(
         queryClient.getQueryData<ArchivedThreadSnapshot>(archivedQueryKey);
       const archivedAt = args.archived ? new Date().toISOString() : null;
       const viewerMarks = { archivedAt };
-      // Snapshot from any loaded feed, including archived-only fixtures that
-      // were never archived through this client session.
       const archivedSnapshot =
         buildArchivedThreadSnapshot(previousFeeds, threadId) ??
         previousArchivedSnapshot;
@@ -313,8 +280,6 @@ export function archiveThreadMutationOptions(
                       { ...archivedSnapshot!.conversation, archivedAt: null },
                     ].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
                   : pageRows;
-            // The feed nests Threads under their root, so hide an archived
-            // Thread there too.
             return args.archived
               ? withoutThreads(
                   conversations,
@@ -386,9 +351,7 @@ export function archiveThreadMutationOptions(
     onSettled: async () => {
       await Promise.all([
         invalidateThreadFeeds(queryClient),
-        // An archived Thread leaves its Space's roll-up.
         invalidateMemberSpaces(queryClient),
-        // Location and Person pages count and list archived Threads.
         // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- The client does not know which Location lists it.
         queryClient.invalidateQueries({ queryKey: ["dashboard", "locations"] }),
         // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- The client does not know which People list it.
@@ -422,10 +385,6 @@ function buildArchivedThreadSnapshot(
     : undefined;
 }
 
-/**
- * Show a pending archive change on the conversation page before the server
- * confirms it.
- */
 export function applyPendingArchiveUpdate(
   conversation: Thread | undefined,
   update: PendingArchiveThreadUpdate | undefined,
@@ -440,7 +399,6 @@ export function applyPendingArchiveUpdate(
   return { ...updatedConversation, archivedAt };
 }
 
-/** Drop matching Threads from the nested `threads` of rows, at any depth. */
 export function withoutThreads<T extends { threads?: T[] | undefined }>(
   rows: T[],
   isDropped: (thread: T) => boolean,

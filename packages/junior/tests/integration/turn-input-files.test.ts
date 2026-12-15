@@ -1,7 +1,3 @@
-// A core Turn gives the model the stored files of a web input as main's
-// worker does: an image inline, and any other file main's loadAttachment
-// note, after the input's text in the same message. Main's image cap spans
-// all the inputs of a step.
 import { onTestFinished, describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { MAX_MODEL_ATTACHMENTS } from "@/chat/attachments/model-input";
@@ -13,7 +9,6 @@ import { createTurnHarness } from "../fixtures/turn-harness";
 
 const testApp = useAppContext();
 
-// A 1x1 PNG.
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",

@@ -1,10 +1,3 @@
-/**
- * Draft builds of artifacts. After a tool call that can change files, each
- * artifact checkout that the Thread previews in its sandbox builds with
- * `pnpm build:draft` when its files changed. Junior stores the build and
- * serves it at `<short tree>--<slug>.<artifact domain>` to the people who can
- * read the Thread, so the draft shows when no dev server runs.
- */
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 import * as z from "zod";
@@ -23,7 +16,6 @@ import type { ArtifactManifest } from "./types";
 import { uploadArtifactFiles } from "./upload";
 
 const BUILD_TIMEOUT_MS = 2 * 60_000;
-// Tool calls that can change an artifact checkout's files.
 const EDIT_TOOLS = new Set([
   "bash",
   "createArtifact",
@@ -41,12 +33,6 @@ type DraftBuildApp = Pick<AppContext, "config" | "sql">;
 type DraftBuildSandbox = Pick<AgentSandbox, "sandboxRef" | "workspace">;
 type Workspace = Pick<SandboxWorkspace, "readFileToBuffer" | "runCommand">;
 
-/**
- * `built`: stored and served. `unchanged`: the files match the stored
- * build. `unsupported`: the checkout has no `build:draft` script.
- * `build_failed`: the artifact does not build. `changed_during_build`: the
- * files changed while it ran. `superseded`: a later build was stored first.
- */
 type DraftBuildOutcome =
   | "build_failed"
   | "built"
@@ -55,18 +41,11 @@ type DraftBuildOutcome =
   | "unchanged"
   | "unsupported";
 
-/** The draft builds of one Thread's sandbox during one step of a Turn. */
 export interface ArtifactDraftBuilds {
-  /**
-   * Build the previewed artifacts after a tool call that can change files,
-   * without waiting. A call during a build runs one more build after it.
-   */
   afterToolCall(toolName: string): void;
-  /** Wait for the builds that started. */
   settle(): Promise<void>;
 }
 
-/** Start draft builds for the Thread's previews in `sandbox`. */
 export function createArtifactDraftBuilds(
   app: DraftBuildApp,
   args: {
@@ -85,7 +64,6 @@ export function createArtifactDraftBuilds(
     do {
       again = false;
       try {
-        // Each build reads the files after the calls before it.
         // oxlint-disable-next-line no-await-in-loop
         await buildThreadDrafts(app, { ...args, dashboardOrigin });
       } catch (error) {
@@ -141,7 +119,6 @@ async function buildThreadDrafts(
   for (const preview of previews) {
     const { checkoutPath } = preview;
     if (!checkoutPath) continue;
-    // One build at a time keeps the sandbox's memory for the dev server.
     // oxlint-disable-next-line no-await-in-loop
     await withSpan(
       "artifact.draft_build",
@@ -208,10 +185,7 @@ async function buildArtifactDraft(
         timeoutMs: BUILD_TIMEOUT_MS,
       },
     );
-    // The dev preview shows the error; the build output is not logged.
     if (build.exitCode !== 0) return "build_failed";
-    // Files that a tool call changed during the build do not match the tree.
-    // That call's afterToolCall builds them again.
     if ((await workingTree(workspace, cwd, `${scratch}/index`)) !== tree) {
       return "changed_during_build";
     }
@@ -234,7 +208,6 @@ async function buildArtifactDraft(
       "app.artifact.draft_build.files": files.length,
       "app.artifact.draft_build.uploaded_files": uploaded.size,
     });
-    // The preview may have moved to another sandbox meanwhile.
     const saved = await app.sql
       .db()
       .update(juniorArtifactPreviews)
@@ -264,7 +237,6 @@ async function buildArtifactDraft(
   }
 }
 
-/** Whether the checkout's framework is new enough to build drafts. */
 async function hasDraftBuildScript(
   workspace: Workspace,
   cwd: string,
@@ -275,18 +247,12 @@ async function hasDraftBuildScript(
   try {
     parsed = JSON.parse(body.toString("utf8"));
   } catch {
-    // An edit in progress; the next tool call reads it again.
     return false;
   }
   const scripts = packageScriptsSchema.safeParse(parsed).data?.scripts;
   return Boolean(scripts && Object.hasOwn(scripts, DRAFT_BUILD_SCRIPT));
 }
 
-/**
- * The git tree of the checkout's files as they are now, tracked or not,
- * without the files that git ignores. It goes through its own index, so the
- * checkout's index and staged changes stay as they are.
- */
 async function workingTree(
   workspace: Workspace,
   cwd: string,

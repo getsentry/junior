@@ -11,8 +11,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Chat config reads the state adapter when it loads, so set it first. CI
-// runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
 const previousEnv = vi.hoisted(() => {
   const previous = {
     JUNIOR_STATE_ADAPTER: process.env["JUNIOR_STATE_ADAPTER"],
@@ -26,7 +24,6 @@ const previousEnv = vi.hoisted(() => {
   return previous;
 });
 
-// Later files in the same worker must not run on this file's Redis state.
 afterAll(() => {
   for (const [key, value] of Object.entries(previousEnv)) {
     if (value === undefined) delete process.env[key];

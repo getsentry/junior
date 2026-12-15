@@ -14,14 +14,12 @@ current.
   `junior.sentry.dev`. Do not put internal design in it.
 - The repo root `AGENTS.md` is the only one. Do not add one in a directory.
   Directory docs grew with each patch and repeated what the code shows.
-- Code defines its own design. Put an invariant, a boundary, or a rule that is
-  easy to break in a comment next to the code that it governs (see
+- Code defines its own design. Code has no comments (see
   `code-comments.md`). Put a repo-wide rule in a policy.
 - Do not write feature descriptions. Do not write
   tool-by-tool behavior, step lists that repeat the code, schemas, test
   inventories, history, or rollout notes. The code, types, and tests own
   those.
-- Put a fact that one symbol owns in the JSDoc of that symbol.
 - Put procedures (how to run, record, or debug something) in a command table
   or a skill, not in prose.
 - Say a rule once. Point to the owning doc instead of copying it.

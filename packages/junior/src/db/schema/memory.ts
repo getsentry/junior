@@ -22,12 +22,6 @@ import {
   MEMORY_KINDS,
 } from "@/chat/memory/types";
 
-/**
- * The words of a memory for typed search. The `simple` config keeps each
- * word as typed, so a half-typed word is a prefix of it. The `english`
- * search vector stems words, so a half-typed word is not a prefix of its
- * stem.
- */
 export function memoryPrefixDocument(table: { content: AnyPgColumn }): SQL {
   return sql`to_tsvector('simple', ${table.content})`;
 }
@@ -42,10 +36,6 @@ export const juniorMemoryMemories = pgTable(
     subjectType: text("subject_type", { enum: MEMORY_SUBJECT_TYPES }).notNull(),
     subjectKey: text("subject_key"),
     content: text("content").notNull(),
-    /**
-     * `hashEmbeddedContent(content)`, so the heartbeat matches vectors to
-     * the current content without hashing every row.
-     */
     contentHash: text("content_hash"),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
       sql`to_tsvector('english', "content")`,
@@ -54,9 +44,7 @@ export const juniorMemoryMemories = pgTable(
       enum: MEMORY_SOURCE_PLATFORMS,
     }).notNull(),
     sourceKey: text("source_key").notNull(),
-    /** Location where Junior learned the memory, when known. */
     locationId: text("location_id"),
-    /** Thread where Junior learned the memory, when known. */
     conversationId: text("conversation_id"),
     idempotencyKey: text("idempotency_key"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
@@ -93,7 +81,6 @@ export const juniorMemoryMemories = pgTable(
       .where(
         sql`${table.idempotencyKey} IS NOT NULL AND ${table.archivedAtMs} IS NULL AND ${table.supersededAtMs} IS NULL AND ${table.supersededById} IS NULL`,
       ),
-    // Finds the archived memory that a retried write would re-create.
     index("junior_memory_memories_archived_idempotency_idx")
       .on(table.scope, table.scopeKey, table.idempotencyKey)
       .where(
@@ -137,15 +124,10 @@ export const juniorMemoryEmbeddings = pgTable(
     dimensions: integer("dimensions").notNull(),
     metric: text("metric", { enum: MEMORY_EMBEDDING_METRICS }).notNull(),
     contentHash: text("content_hash").notNull(),
-    // A migration sets STORAGE MAIN, so a vector stays in its row. Then the
-    // planner costs an exact scan by the vectors it reads, and picks the HNSW
-    // index on a large table.
     embedding: embeddingVector("embedding").notNull(),
     createdAtMs: bigint("created_at_ms", { mode: "number" }).notNull(),
   },
   (table) => [
-    // One vector per memory per model, so a new model can be backfilled while
-    // reads still use the old one.
     primaryKey({ columns: [table.memoryId, table.provider, table.model] }),
     index("junior_memory_embeddings_model_idx").on(
       table.provider,
@@ -153,19 +135,12 @@ export const juniorMemoryEmbeddings = pgTable(
       table.dimensions,
       table.metric,
     ),
-    // The heartbeat's missing-vector check reads only this index. Each row
-    // holds a full vector, so a check that reads the table reads every vector.
     index("junior_memory_embeddings_current_hash_idx").on(
       table.memoryId,
       table.provider,
       table.model,
       table.contentHash,
     ),
-    // Cosine ANN for 1024-dimensional vectors. Queries must use the same cast
-    // and a literal dimensions filter to use it. 1536-dimensional vectors have
-    // no ANN index: one can only be built after the embedding column becomes
-    // untyped, and building it over existing rows in that migration would
-    // lock the table for too long. Add it with a CONCURRENTLY prebuild later.
     index("junior_memory_embeddings_embedding_1024_hnsw_idx")
       .using("hnsw", sql`(${table.embedding}::vector(1024)) vector_cosine_ops`)
       .with({ m: 16, ef_construction: 64 })
@@ -181,10 +156,6 @@ export const juniorMemoryEmbeddings = pgTable(
   ],
 );
 
-/**
- * Thin log of signals about stored memories, such as a capture that resolved
- * to an existing memory. Callers count recent rows to weigh memories.
- */
 export const juniorMemorySignals = pgTable(
   "junior_memory_signals",
   {
@@ -193,7 +164,6 @@ export const juniorMemorySignals = pgTable(
       .references(() => juniorMemoryMemories.id, { onDelete: "cascade" }),
     signal: text("signal", { enum: MEMORY_SIGNALS }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
-    /** Thread where Junior saw the signal, when known. */
     conversationId: text("conversation_id"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
   },

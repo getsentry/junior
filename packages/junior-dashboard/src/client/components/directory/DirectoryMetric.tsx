@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** Render a responsive metric value inside directory rows. */
 export function DirectoryMetric(props: { label: string; value: ReactNode }) {
   return (
     <div className="justify-self-end text-right max-md:justify-self-stretch max-md:text-left">

@@ -16,11 +16,6 @@ type RouteErrorBoundaryState = {
   resetKey: string;
 };
 
-/**
- * Catch a page that fails to render, such as a lazy page whose file is gone
- * after a deploy, so the shell around it stays usable. A new `resetKey`,
- * such as the next path, clears the error.
- */
 export class RouteErrorBoundary extends Component<
   { children: ReactNode; resetKey: string },
   RouteErrorBoundaryState
@@ -47,11 +42,6 @@ export class RouteErrorBoundary extends Component<
   }
 }
 
-/**
- * Show that the page failed, with a reload. When the server serves a newer
- * client build, the failure is likely this tab's old files, so it reloads
- * once instead.
- */
 export function RouteLoadError() {
   const [checked, setChecked] = useState(false);
   useEffect(() => {

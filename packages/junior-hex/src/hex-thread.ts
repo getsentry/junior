@@ -4,22 +4,16 @@ import {
   type PluginMcpContent,
 } from "@sentry/junior-plugin-api";
 
-// Hex reports a thread in text only. The first `get_thread` text part says
-// `Status: RUNNING`, `IDLE`, or `ERROR` and links the thread; the rest are the
-// thread's messages. `create_thread` text links the new thread.
 const STATUS = /Status: (\w+)/;
 const URLS = /https:\/\/[^\s()[\]]*[\w/]/g;
 
-/** One `get_thread` read: the thread's state, link, and messages. */
 export interface ThreadRead {
-  /** `error` also covers a reply with no status, whose text is in `raw`. */
   status: "complete" | "running" | "error";
   thread_id: string;
   url?: string;
   raw: string;
 }
 
-/** The first `.../thread/<id>` link in Hex's text, without its query. */
 export function threadLink(
   text: string,
 ): { id: string; url: string } | undefined {
@@ -35,7 +29,6 @@ export function threadLink(
   return undefined;
 }
 
-/** Call one Hex thread tool and return its text parts. */
 export async function callHex(
   mcp: PluginMcp,
   name: string,
@@ -58,10 +51,6 @@ export async function callHex(
   );
 }
 
-/**
- * Read a thread once. Hex holds a `get_thread` call on a running thread for
- * about 20 seconds before it answers.
- */
 export async function readThread(
   mcp: PluginMcp,
   threadId: string,

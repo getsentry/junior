@@ -31,7 +31,6 @@ import { getDashboardTimeZone } from "../../../time";
 
 const PAGE_SIZE = 25;
 
-/** Placeholder rows while a list of the repository loads. */
 export function RepositoryRowsLoading(props: { label: string }) {
   return (
     <div aria-busy="true" className="grid" role="status">
@@ -49,11 +48,6 @@ export function RepositoryRowsLoading(props: { label: string }) {
   );
 }
 
-/**
- * Threads linked to the repository, in the home list layout. A pin
- * stays in its time section. `?state=` shows the Threads in one viewer
- * state, or `?pinned=1` only the viewer's pins, in one control.
- */
 export function RepositoryThreadsTab(props: { repositoryId: string }) {
   const [page, setPage] = useState(1);
   const [params] = useSearchParams();
@@ -114,15 +108,9 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
   );
 }
 
-/**
- * Recent code changes in the repository, filtered by state. The command
- * palette finds a change.
- */
 export function RepositoryChangesTab(props: { data: CodeRepositoryReport }) {
   const [state, setState] = useState("");
   const [page, setPage] = useState(1);
-  // The report lists open changes first, up to its limit, so each state tab
-  // loads its own changes. The counts cover every change.
   const selectedState = codeChangeStateSchema.safeParse(state).data;
   const stateQuery = useCodeRepositoryData(
     selectedState && props.data.repository.id,

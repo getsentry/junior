@@ -1,11 +1,9 @@
 import { cn } from "../../styles";
 import { ChartLegend } from "./ChartLegend";
 
-// The SVG draws in its own units and scales to the width of its box.
 const WIDTH = 100;
 const HEIGHT = 24;
 
-// One color for each of up to five series, in series order.
 const SERIES_COLORS = [
   "var(--color-violet-400)",
   "var(--color-cyan-300)",
@@ -20,12 +18,6 @@ function x(index: number, count: number): number {
   return count > 1 ? (index * WIDTH) / (count - 1) : 0;
 }
 
-/**
- * Draw a small chart of one or more series, oldest first, under a label. It
- * shows the shape only: the highest value sits at the top. Bars stack, so
- * the top of a column is the sum of its series. A legend names the series
- * when there is more than one.
- */
 export function Sparkline({
   display = "area",
   label,

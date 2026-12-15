@@ -1,8 +1,3 @@
-/**
- * The cache warming recorder of one agent run. It sees each model request of
- * the run, records the finished calls, and starts the idle period when the
- * Turn ends. `warmup.ts` owns the idle period and its warmups.
- */
 import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { logWarn } from "@/chat/logging";
@@ -18,32 +13,14 @@ import {
   type TurnEnding,
 } from "./warmup";
 
-/** Records the model calls of one agent run and schedules cache warmups. */
 export interface CacheWarmingRecorder {
-  /**
-   * Wrap the stream function so the recorder sees each model request. The
-   * wrapper also sets the cache retention that warming assumes while warming
-   * is on.
-   */
   wrap(base: AgentRequestStreamFn): AgentRequestStreamFn;
-  /** Record the finished assistant message of the last model request. */
   record(message: AssistantMessage): Promise<void>;
-  /** Mark that the tools of the last request returned. */
   toolsReturned(): void;
-  /**
-   * Mark that an answer tool call of the last request ended the run. After
-   * `reply`, `noReply` or `reportBlocked`, `stop` starts the idle period from
-   * that request, as a final response would.
-   */
   answerToolEnded(toolName: string): void;
-  /** Stop the warmups of this run. Call it when the run ends. */
   stop(): Promise<void>;
 }
 
-/**
- * Create a recorder for one agent run. A failure to record only loses cache
- * warming, so it is logged and does not stop the run.
- */
 export function createCacheWarmingRecorder(
   app: Pick<
     AppContext,
@@ -64,13 +41,10 @@ export function createCacheWarmingRecorder(
   definitionsKey: ToolDefinitionsKey,
 ): CacheWarmingRecorder {
   let lastRequest: ModelRequest | undefined;
-  // The last finished call, for an idle period that an answer tool starts.
   let lastCall:
     | { request: ModelRequest; message: AssistantMessage }
     | undefined;
   let answerToolEnding: TurnEnding | undefined;
-  // After the first call of the run ends the idle period, the next mid-turn
-  // calls have nothing to record. This keeps them free of state reads.
   let idleEnded = false;
   let warmupsStopped: Promise<void> | undefined;
   const toolWait = createToolWaitWarmer(app, threadId, turn.engine);
@@ -79,15 +53,12 @@ export function createCacheWarmingRecorder(
       if (!warmupsStopped && app.config.cacheWarmingEnabled) {
         warmupsStopped = stopIdleWarmups(app, threadId);
       }
-      // The tools returned, so this request reads the cache.
       toolWait.stop();
-      // With warming off, Pi's own retention applies.
       const cacheRetention =
         options?.cacheRetention ??
         (app.config.cacheWarmingEnabled ? CACHE_RETENTION : undefined);
       lastRequest = {
         model,
-        // Copy the list, so later changes to the run do not change it.
         context: { ...context, messages: [...context.messages] },
         ...(options?.reasoning ? { reasoning: options.reasoning } : undefined),
         ...(cacheRetention ? { cacheRetention } : undefined),
@@ -152,8 +123,6 @@ export function createCacheWarmingRecorder(
             error instanceof Error ? error.message : String(error),
         });
       }
-      // The answer tool call stopped the run, so no final response came. Its
-      // request holds the prefix that the next Turn reads.
       if (!answerToolEnding || !lastCall) return;
       try {
         await recordModelCall(

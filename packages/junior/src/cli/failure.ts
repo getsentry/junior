@@ -1,9 +1,5 @@
 const MAX_CAUSE_DEPTH = 5;
 
-/**
- * Format a failed CLI command with its cause chain. Drizzle wraps database
- * errors in "Failed query: ...", so the Postgres reason is only in `cause`.
- */
 export function formatCliFailure(error: unknown): string {
   const lines: string[] = [];
   let current: unknown = error;

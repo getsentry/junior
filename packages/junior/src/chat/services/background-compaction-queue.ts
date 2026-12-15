@@ -1,10 +1,3 @@
-/**
- * Messages of background compaction jobs.
- *
- * A message names one `compaction_requested` event. The event log holds the
- * request, and the State adapter holds the request snapshot, so the message
- * stays small.
- */
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -23,12 +16,10 @@ const backgroundCompactionMessageSchema = z
   })
   .strict();
 
-/** One background compaction job: the request that it prepares a summary for. */
 export type BackgroundCompactionMessage = z.output<
   typeof backgroundCompactionMessageSchema
 >;
 
-/** Sends background compaction jobs. Tests and evals can run them in process. */
 export interface BackgroundCompactionQueue {
   send(message: BackgroundCompactionMessage): Promise<void>;
 }
@@ -44,7 +35,6 @@ const backgroundCompactionSign = {
   ],
 };
 
-/** Stable id of one request, for event, snapshot, and delivery dedupe. */
 export function backgroundCompactionId(
   message: BackgroundCompactionMessage,
 ): string {
@@ -59,7 +49,6 @@ export function backgroundCompactionId(
   return `context-compaction_${digest}`;
 }
 
-/** Check that a recent queue message came from Junior. */
 export function verifyBackgroundCompactionMessage(
   app: Pick<AppContext, "config">,
   value: unknown,
@@ -71,7 +60,6 @@ export function verifyBackgroundCompactionMessage(
   );
 }
 
-/** Create the production background compaction queue on the app queue. */
 export function createVercelBackgroundCompactionQueue(
   app: Pick<AppContext, "config" | "queue">,
 ): BackgroundCompactionQueue {

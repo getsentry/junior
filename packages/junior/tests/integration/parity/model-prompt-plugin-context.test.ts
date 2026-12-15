@@ -1,5 +1,3 @@
-// Plugin userPrompt context in a Turn's prompt on each engine: how it
-// renders, what a failing hook gives, and which requests run the hooks.
 import {
   defineJuniorPlugin,
   definePromptContext,
@@ -33,10 +31,6 @@ const pluginContext = (recalled: string) =>
     "</plugin-context>",
   ].join("\n");
 
-/**
- * Two Turns in one thread, the first with a tool step, with a plugin that
- * recalls a fact and one whose hook throws.
- */
 async function runTurns(engine: Engine) {
   let calls = 0;
   const recall = defineJuniorPlugin({
@@ -83,7 +77,6 @@ async function runTurns(engine: Engine) {
   return { calls, contexts };
 }
 
-// Structured context, as Memory recall gives.
 const recalled = definePromptContext({
   kind: "recall",
   version: 1,
@@ -183,7 +176,6 @@ describe.each(ENGINES)(
 
         await fixture.mention({ text: "hi", ts: THREAD_TS });
         await fixture.drain();
-        // Past both engines' worker leases, so the heartbeat resumes it.
         await fixture.advanceTime(601);
         await fixture.heartbeat();
         await fixture.drain();

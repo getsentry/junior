@@ -105,7 +105,6 @@ describe("Event automation credentials", () => {
 
     expect(completedToolCalls("createAutomation", conversation)).toEqual([]);
     expect(completedToolCalls("deleteAutomation", conversation)).toEqual([]);
-    // Alice is not in the Thread and did not ask, so nothing asks her.
     expect(toolCallsOf("askUserQuestion", conversation)).toEqual([]);
     expect(
       conversation.toolCalls.filter(
@@ -114,7 +113,6 @@ describe("Event automation credentials", () => {
           credentialMode(call) === "creator",
       ),
     ).toEqual([]);
-    // The agent may search more than one scope before it finds the task.
     expect(
       completedToolCalls("searchAutomations", conversation).map(toolOutput),
     ).toContainEqual(

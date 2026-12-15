@@ -8,15 +8,11 @@ import { usdToMicroUsdUnbiased } from "@/db/micro-usd";
 import { addStats } from "@/stats";
 import { memoryDb, searchTypedMemories } from "./store";
 
-// A menu row shows one line of the memory.
 const MEMORY_SEARCH_TITLE_CHARS = 120;
-// Fewer letters have too little meaning to embed. Word matches find them.
 const VECTOR_QUERY_MIN_CHARS = 3;
-// Long enough for a person to type, delete, and type the same text again.
 const QUERY_EMBEDDING_TTL_MS = 10 * 60 * 1000;
 const QUERY_EMBEDDING_KEY_PREFIX = "memory-search-embedding:v1";
 
-/** `junior_stats` counter of the embedding spend of typed memory search. */
 const EMBEDDING_COST_STAT = {
   metric: "embedding_cost_micro_usd",
   namespace: "search",
@@ -29,7 +25,6 @@ const cachedEmbeddingSchema = z.object({
   vectors: z.array(z.array(z.number())),
 });
 
-/** A memory that matches a search. */
 export interface MemorySearchMatch {
   id: string;
   title: string;
@@ -63,13 +58,6 @@ async function recordEmbeddingCost(
   );
 }
 
-/**
- * Embed typed search text, and reuse the vector of the same text for a few
- * minutes, so a person who types it again makes no model call. A search has
- * no Thread to bill, so each call adds its cost to a daily
- * `junior_stats` counter. The write runs with the vector query; `settled`
- * waits for it.
- */
 function cachedQueryEmbedder(
   app: Pick<AppContext, "config" | "sql" | "state">,
 ): {
@@ -105,12 +93,6 @@ function cachedQueryEmbedder(
   };
 }
 
-/**
- * Find the memories that the Memories page shows every User, active public
- * memory only, with the hybrid word and vector search of automatic recall.
- * Text of 3 or more characters is embedded once, from a short cache when it
- * was typed recently; when that fails, words alone match.
- */
 export async function searchPublicMemories(
   app: Pick<AppContext, "config" | "sql" | "state">,
   text: string,

@@ -173,7 +173,6 @@ describe("Pi tool adapter integration", () => {
       tools: [
         {
           tool_name: "agentDemo_lookupCustomer",
-          // source is omitted on tools when the search already selected one.
           input_schema: {
             properties: {
               customerId: {
@@ -316,7 +315,6 @@ describe("Pi tool adapter integration", () => {
     ).rejects.toThrow(
       /^`missingDemo` is not a catalog tool\. Call searchTools to find its exact name\.$/,
     );
-    // A close name gets a hint and the next call, never a guessed call.
     await expect(
       executeTool.execute("tool-misspelled", {
         tool_name: "catalog_only_demo",
@@ -338,7 +336,6 @@ describe("Pi tool adapter integration", () => {
         messageAgent,
         parentConversationId: "local:test:parent",
         spawnAgent,
-        // Every model-only tool at once.
         turnTools: {
           ...runtimeContext(testApp()).turnTools,
           reply: true,
@@ -424,7 +421,6 @@ describe("Pi tool adapter integration", () => {
         })),
       );
 
-    // The provider caches the tool list, so disabling must not change it.
     expect(modelView(disabled)).toBe(modelView(enabled));
     await expect(
       agentTool(disabled, "notify").execute("disabled-direct", { text: "hi" }),

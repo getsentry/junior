@@ -1,10 +1,3 @@
-/**
- * Own the dashboard-authenticated MCP consent page.
- *
- * The dashboard verifies Google sign-in before it calls this page. A POST must
- * come from the same origin and carry the form token issued to the same user
- * on GET. Approve and deny each end the pending authorization.
- */
 import { timingSafeEqual } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { escapeHtml, renderHtmlPage, requestHasSameOrigin } from "@/api/html";
@@ -48,24 +41,13 @@ function isWebUrl(url: URL): boolean {
   return url.protocol === "https:" || url.protocol === "http:";
 }
 
-// A web callback gets a redirect page, so the consent form only posts to
-// Junior. A custom-scheme callback, such as the iOS app's, still gets a 303,
-// so the form must reach its scheme. Its origin is "null", which matches
-// nothing in CSP.
 function formActionSource(redirectUri: string): string | undefined {
   const url = new URL(redirectUri);
   return isWebUrl(url) ? undefined : url.protocol;
 }
 
-/*
- * Chrome and Safari check `form-action` on every redirect after a form POST,
- * even `302`/`303` hops; Firefox does not. Ending the POST with this page
- * keeps a web callback's own redirects out of `form-action`. Return a `303`
- * once browsers skip those hops: https://github.com/w3c/webappsec-csp/issues/8
- */
 function authorizationResponse(args: AuthorizationResponse): Response {
   const url = authorizationResponseUrl(args);
-  // Safari can ignore a meta refresh to a custom scheme, such as the iOS app's.
   if (!isWebUrl(url)) return authorizationRedirect(args);
   const href = escapeHtml(url.toString());
   return renderHtmlPage({
@@ -74,7 +56,6 @@ function authorizationResponse(args: AuthorizationResponse): Response {
     headers: {
       "content-security-policy":
         "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
-      // The callback URL carries the code, so no page it reaches may see it.
       "referrer-policy": "no-referrer",
     },
     status: 200,
@@ -137,12 +118,10 @@ async function readForm(
       csrf: typeof csrf === "string" ? csrf : undefined,
     };
   } catch {
-    // Invalid form input is handled as a blocked request.
     return {};
   }
 }
 
-/** Show or complete MCP consent for one dashboard-authenticated user. */
 export async function handleMcpConsentPage(args: {
   agentName: string;
   baseURL?: string | undefined;

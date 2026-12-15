@@ -1,11 +1,3 @@
-/**
- * Google Calendar for tests that run the agent with the Google plugin.
- *
- * `connectGoogleAccount()` stores the connection of Junior's Google account
- * through the plugin store. `mockGoogleCalendars()` answers the Google token,
- * free/busy, event list, and event create APIs from calendars that repeat each
- * week, so the calendars are the same on each run date.
- */
 import type { AppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { mswServer } from "@junior-tests/msw/server";
@@ -20,7 +12,6 @@ const TIME_ZONE = "America/Los_Angeles";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-/** An event that repeats each week. Times are Pacific time, 24-hour `HH:MM`. */
 export interface WeeklyEvent {
   end: string;
   start: string;
@@ -28,15 +19,12 @@ export interface WeeklyEvent {
   weekdays: Array<(typeof WEEKDAYS)[number]>;
 }
 
-/** The calendar of one person, as Junior's Google account sees it. */
 export interface MockCalendar {
   email: string;
   events: WeeklyEvent[];
 }
 
-/** Store the connection of Junior's Google account. */
 export async function connectGoogleAccount(app: AppContext): Promise<void> {
-  // Junior and the plugin type the same Drizzle client with separate schemas.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions
   await saveGoogleAccount(app.sql.db() as unknown as GoogleDb, {
     accountEmail: GOOGLE_ACCOUNT_EMAIL,
@@ -47,7 +35,6 @@ export async function connectGoogleAccount(app: AppContext): Promise<void> {
   });
 }
 
-/** The offset of Pacific time from UTC at one instant. */
 function offsetMs(ms: number): number {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
@@ -73,15 +60,12 @@ function offsetMs(ms: number): number {
   return wall - Math.floor(ms / 60_000) * 60_000;
 }
 
-/** The instant of a Pacific time on a day, given as UTC midnight. */
 function pacificMs(dayMs: number, clock: string): number {
   const [hours = 0, minutes = 0] = clock.split(":").map(Number);
   const wall = dayMs + hours * 3_600_000 + minutes * 60_000;
-  // A second pass corrects the offset on days when it changes.
   return wall - offsetMs(wall - offsetMs(wall));
 }
 
-/** The events of a calendar that overlap one window, in start order. */
 function occurrences(calendar: MockCalendar, timeMin: string, timeMax: string) {
   const minMs = Date.parse(timeMin);
   const maxMs = Date.parse(timeMax);
@@ -117,10 +101,6 @@ function occurrences(calendar: MockCalendar, timeMin: string, timeMax: string) {
   return found.sort((a, b) => a.start.localeCompare(b.start));
 }
 
-/**
- * Answer Google APIs from these calendars in the current test. Junior's
- * account cannot see a calendar that is not in the list.
- */
 export function mockGoogleCalendars(calendars: MockCalendar[]): void {
   const find = (email: string) =>
     calendars.find((calendar) => calendar.email === email.toLowerCase());
@@ -175,7 +155,6 @@ export function mockGoogleCalendars(calendars: MockCalendar[]): void {
         });
       },
     ),
-    // Google answers with the stored event. The fixture stores nothing.
     http.post(`${GOOGLE_API}/calendars/primary/events`, async ({ request }) => {
       const event = (await request.json()) as { id: string };
       return HttpResponse.json({

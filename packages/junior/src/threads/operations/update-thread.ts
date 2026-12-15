@@ -10,8 +10,6 @@ import { THREADS_TOOL_SOURCE } from "../tool-source";
 import { updateThread } from "../update";
 import { threadIdInput } from "./inputs";
 
-// The agent's input: the body's fields in snake_case, and the Thread,
-// which defaults to the Turn's own.
 const agentInputSchema = z
   .object({
     thread_id: z
@@ -50,8 +48,6 @@ const agentInputSchema = z
     "Set at least one of title, space, or delivery_paused.",
   );
 
-// Space names are not unique, so the agent passes an ID, or the ID at the
-// end of a dashboard Space link.
 function parseSpaceId(space: string): string {
   const id = space.match(/\/spaces\/([^/?#]+)\/?(?:[?#].*)?$/)?.[1] ?? space;
   const parsed = z.uuid().safeParse(id);
@@ -63,7 +59,6 @@ function parseSpaceId(space: string): string {
   return parsed.data;
 }
 
-/** Change the title, Space, or Slack Delivery of one Thread. */
 export const updateThreadOperation = defineOperation({
   name: "updateThread",
   description:
@@ -119,8 +114,6 @@ export const updateThreadOperation = defineOperation({
           : undefined),
       }),
     },
-    // A conversation is in this organization. A detach also posts a notice
-    // in its Slack thread, which already shows its replies.
     guardian: ({ thread_id }) => ({
       target: { ref: thread_id ?? "this Thread", audience: "internal" },
     }),

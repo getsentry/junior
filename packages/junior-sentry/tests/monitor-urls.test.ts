@@ -57,7 +57,6 @@ describe("Sentry alert URLs", () => {
       "https://acme.sentry.io/monitors/alerts/new/",
       "https://acme.sentry.io/monitors/alerts/42/edit/",
       "https://acme.sentry.io/monitors/42/",
-      // A rule id, which the public API cannot map to its workflow.
       "https://acme.sentry.io/alerts/rules/web/42/details/",
     ]) {
       expect(parseAlert(url)).toBeUndefined();

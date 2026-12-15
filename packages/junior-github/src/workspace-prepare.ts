@@ -4,7 +4,6 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { isReservedSandboxDirectory } from "./sandbox-paths.js";
 
-/** Clone missing GitHub repositories or refresh existing Workspace checkouts. */
 export async function prepareWorkspace(
   ctx: WorkspacePrepareHookContext,
 ): Promise<WorkspaceFinalize> {
@@ -60,7 +59,6 @@ const GIT_ENV = {
   GIT_CONFIG_NOSYSTEM: "1",
 };
 
-/** Clone one repository, or find the target that refreshes its checkout. */
 async function prepareCheckout(
   ctx: WorkspacePrepareHookContext,
   {
@@ -169,9 +167,6 @@ async function prepareCheckout(
     return { path, repo, target };
   }
 
-  // A stopped execution slice can leave a complete or partial checkout. The
-  // next preparation owns this fixed path and must start the clone from clean
-  // state.
   const cleanup = await ctx.sandbox.run({
     cmd: "rm",
     args: ["-rf", "--", path],
@@ -182,8 +177,6 @@ async function prepareCheckout(
       `GitHub workspace checkout cleanup failed for ${repo}: ${cleanup.stderr.trim() || `exit ${cleanup.exitCode}`}`,
     );
   }
-  // Full clone: Workspace checkouts need normal git history for blame,
-  // merge-base, branch switches, and later refreshes.
   const result = await ctx.sandbox.run({
     cmd: "git",
     args: ["clone", "--quiet", "--", cloneUrl, path],
@@ -198,7 +191,6 @@ async function prepareCheckout(
   return { path, repo, target: "HEAD" };
 }
 
-/** Reset one checkout to its target and remove untracked files. */
 async function refreshCheckout(
   ctx: WorkspacePrepareHookContext,
   { path, repo, target }: Checkout,

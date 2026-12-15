@@ -7,30 +7,17 @@ import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 
-/** Where an item sits in its Thread tree, for the Inbox's stacks. */
 type ItemRoot = { label: string; rootConversationId: string };
 
-/** Name a child with no title by its kind: "Thread" or "Task". */
 function kindLabel(kind: string | null): string {
   return kind ? `${kind[0]!.toUpperCase()}${kind.slice(1)}` : "Child agent";
 }
 
-/**
- * Read the root of each Thread that owns an item, at any depth, from
- * the root that each Thread stores, with a label for a child, such as
- * its Thread title. A root needs no read. A child is left out when the
- * viewer cannot see its root's content, so the viewer learns no root,
- * title, or name of a tree they cannot see
- * (`policies/thread-access.md`, rule for people). The payload then
- * names the owner Thread as its root.
- */
 export async function readItemRoots(
   db: JuniorDatabase,
   items: readonly Pick<InboxItem, "owner" | "ownerRootConversationId">[],
   viewer: User,
 ): Promise<Map<string, ItemRoot>> {
-  // A search already read each owner's stored root. Most items come from
-  // roots, and then no read follows. An owner of another kind has no root.
   const ids = [
     ...new Set(
       items.flatMap((item) => {
@@ -81,13 +68,6 @@ export async function readItemRoots(
   );
 }
 
-/**
- * Read the owner Threads of a page of items that the viewer cannot
- * see. Only a role on a plugin item's object (`assigneeRoles`) puts a
- * person on an item outside its Thread, so only those owners are
- * read. Their card then shows the item and its subject, and no
- * Thread.
- */
 export async function readHiddenOwners(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,

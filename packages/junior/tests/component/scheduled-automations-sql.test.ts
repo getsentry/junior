@@ -23,7 +23,6 @@ const testApp = useAppContext();
 const TEST_RUN_AT_MS = Date.parse("2026-05-26T12:00:00.000Z");
 const TEST_NOW_MS = Date.parse("2026-05-26T12:05:00.000Z");
 
-/** Store the Slack identity that creates tasks. */
 async function prepareDatabase(sql: JuniorSqlExecutor): Promise<string> {
   const identity = await upsertIdentity(testApp(), sql, {
     kind: "user",

@@ -1,11 +1,3 @@
-/**
- * Slack provider runtime.
- *
- * This module owns inbound Slack routing decisions for mentions, subscribed
- * messages, assistant lifecycle events, and retryable turn pauses. It should
- * normalize text/queued context and decide reply vs silence while keeping
- * Pi/MCP internals and durable session storage behind injected services.
- */
 import type { AppContext } from "@/app/context-types";
 import type { Message, MessageContext, Thread as SlackThread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -112,11 +104,9 @@ export interface SlackTurnOptions extends ReplyHooks {
   telemetry?: TurnInputTelemetry;
 }
 
-/** Sent when a stop decision unsubscribes a thread. */
 export const SLACK_THREAD_OPTOUT_ACK =
   "Understood. I'll stay out of this thread unless someone @mentions me again.";
 
-/** Preserve retry/yield control flow for the durable worker boundary. */
 function shouldRethrowTurnControlError(error: unknown): boolean {
   return (
     isCooperativeTurnYieldError(error) ||
@@ -138,7 +128,6 @@ type RuntimeLogContext = Record<string, unknown> & {
 };
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
-  /** Records Turn starts and ends in the Thread events. */
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
@@ -216,10 +205,6 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
   decideSubscribedReply: SubscribedReplyPolicy;
 }
 
-/**
- * Convert skipped Slack messages into the same raw/user text pair as the active
- * message so mention detection and prompt text see consistent inputs.
- */
 function getQueuedMessages(
   context: MessageContext | undefined,
   options: {
@@ -278,7 +263,6 @@ interface SteeringMessageSelection {
   skipped: SteeringMessageDecision[];
 }
 
-/** Drain explicit mailbox interruptions after applying subscribed reply policy. */
 function createAcceptedSteeringDrain(
   hooks: ReplyHooks,
   options: {
@@ -336,7 +320,6 @@ export interface SlackTurnRuntime<
     message: Message,
     hooks: SlackTurnOptions,
   ) => Promise<void>;
-  /** Webhook entry for subscribed Slack Message traffic. */
   handleSubscribedMessage: (
     slackThread: SlackThread,
     message: Message,
@@ -375,7 +358,6 @@ function actorUserName(message: Message): string | undefined {
   return getMessageActorIdentity(message)?.userName;
 }
 
-/** Build the Slack event runtime that routes mentions and subscribed messages. */
 export function createSlackTurnRuntime<
   TPreparedState,
   TAssistantEvent extends AssistantLifecycleEvent = AssistantLifecycleEvent,
@@ -392,7 +374,6 @@ export function createSlackTurnRuntime<
     runId?: string | undefined;
   }): RuntimeLogContext => buildLogContext(deps, args);
 
-  /** Unsubscribe the thread and cancel resource watches for a stop decision. */
   const maybeHandleSlackThreadOptOutDecision = async (args: {
     beforeFirstResponsePost?: (() => Promise<void>) | undefined;
     conversationId: string;
@@ -584,7 +565,6 @@ export function createSlackTurnRuntime<
     );
   };
 
-  /** Persist the skip decision at the same boundary that a reply would update. */
   const skipSubscribedMessage = async (args: {
     conversationId: string;
     message: Message;
@@ -613,9 +593,6 @@ export function createSlackTurnRuntime<
         completedAtMs,
       });
     }
-    // Mark the inbound mailbox messages as consumed even though we are not
-    // replying. Without this, completeThreadWork sees pendingMessages > 0
-    // and re-enqueues indefinitely — an infinite loop for every skipped message.
     await args.ack?.();
   };
 
@@ -670,7 +647,6 @@ export function createSlackTurnRuntime<
     };
   };
 
-  /** Persist skipped steering before mailbox commit, without reactions or injection. */
   const handleSkippedSteeringMessages = async (args: {
     beforeFirstResponsePost?: (() => Promise<void>) | undefined;
     conversationId: string;
@@ -698,7 +674,6 @@ export function createSlackTurnRuntime<
     }
   };
 
-  /** Reapply skipped steering after final turn persistence so replayed state keeps skipped context. */
   const flushSkippedSteeringMessagesBestEffort = async (args: {
     context: RuntimeLogContext;
     conversationId: string;
@@ -870,8 +845,6 @@ export function createSlackTurnRuntime<
             logException(failureCause, "mention.handler.failed"),
           );
         if (!acked && hooks.isFinalAttempt === false) {
-          // The mailbox redelivers this message; only the final bounded
-          // attempt posts the visible failure reply.
           return;
         }
         if (!eventId) {
@@ -966,8 +939,6 @@ export function createSlackTurnRuntime<
           if (hooks.telemetry) {
             set(getTurnInputSpanAttributes(hooks.telemetry, turnStartedAtMs));
           }
-          // This path can run router/vision model calls before
-          // executeSlackTurn() opens the main reply span.
           const content = parseContent(message);
           const strippedUserText = stripLeadingBotMention(
             stripLeadingSteeringOverride(content.topLevelText),
@@ -997,7 +968,6 @@ export function createSlackTurnRuntime<
           const turnIsExplicitMention =
             Boolean(message.isMention) ||
             queuedMessages.some((queued) => queued.explicitMention);
-          // Joined deferred text can hide a bare `stop`. Check each body alone.
           const stopDecision = [
             ...queuedMessages,
             { ...currentText, explicitMention: Boolean(message.isMention) },
@@ -1057,8 +1027,6 @@ export function createSlackTurnRuntime<
             return;
           }
 
-          // When non-mention replies are off, skip prepare and stay quiet unless
-          // the decision unsubscribes the thread (!stop).
           if (
             !turnIsExplicitMention &&
             !isExperimentalFeatureEnabled(deps.app, "passive-routing")
@@ -1259,8 +1227,6 @@ export function createSlackTurnRuntime<
             logException(failureCause, "subscribed_message.handler.failed"),
           );
         if (!acked && hooks.isFinalAttempt === false) {
-          // The mailbox redelivers this message; only the final bounded
-          // attempt posts the visible failure reply.
           return;
         }
         if (!eventId) {

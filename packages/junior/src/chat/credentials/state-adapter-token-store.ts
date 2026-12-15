@@ -18,7 +18,7 @@ import {
 import type { AppContext } from "@/app/context-types";
 
 const KEY_PREFIX = "oauth-token";
-const BUFFER_MS = 24 * 60 * 60 * 1000; // 24h buffer for refresh token lifetime
+const BUFFER_MS = 24 * 60 * 60 * 1000;
 const LONG_LIVED_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const REFRESH_LOCK_WAIT_MS = 30_000;
 const REFRESH_LOCK_RETRY_MS = 100;
@@ -57,11 +57,6 @@ export class StateAdapterTokenStore implements UserTokenStore {
     return tokens;
   }
 
-  /**
-   * Save stale tokens again with the active key. It runs only when the
-   * refresh gate is free, so it cannot write back a refresh token that a
-   * refresh replaced.
-   */
   private async saveStale(userId: string, provider: string): Promise<void> {
     await withLock(
       this.state,
@@ -97,7 +92,6 @@ export class StateAdapterTokenStore implements UserTokenStore {
     await this.state.delete(tokenKey(userId, provider));
   }
 
-  /** Wait for the per-slot refresh gate so rotated refresh tokens are used once. */
   async withRefresh<T>(
     userId: string,
     provider: string,

@@ -64,7 +64,6 @@ async function callback(
   );
 }
 
-/** Record that the conversation waits on `authSessionId` from `actorId`. */
 async function waitForSignIn(args: {
   conversationId: string;
   authSessionId: string;
@@ -85,7 +84,6 @@ async function waitForSignIn(args: {
   });
 }
 
-/** Store a Slack sign-in attempt that has not reached the provider. */
 async function putSlackAuthSession(authSessionId: string): Promise<void> {
   await putMcpAuthSession(testApp(), {
     schemaVersion: 2,
@@ -102,10 +100,6 @@ async function putSlackAuthSession(authSessionId: string): Promise<void> {
   });
 }
 
-/**
- * Start a sign-in like an agent run does, then approve it at the provider.
- * Returns the callback query that the provider redirects to.
- */
 async function approveSignIn(session: {
   conversationId: string;
   userId?: string;
@@ -304,8 +298,6 @@ describe("mcp oauth callback handler", () => {
       conversationId: SLACK_THREAD_ID,
       authSessionId: signIn.state,
     });
-    // A newer sign-in replaces this one while the provider issues its token.
-    // The resolver returns nothing, so the provider still answers.
     mswServer.use(
       http.post(TOKEN_ENDPOINT, async () => {
         await waitForSignIn({

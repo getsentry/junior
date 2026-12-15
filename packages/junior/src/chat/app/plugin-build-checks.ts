@@ -1,11 +1,6 @@
-/**
- * Build checks that the plugins createApp() registers match the plugins that
- * juniorNitro() bundled.
- */
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 
-/** Report whether the app config names any plugin manifests or packages. */
 export function hasConfiguredPluginCatalog(
   config: PluginCatalogConfig | undefined,
 ): boolean {
@@ -24,7 +19,6 @@ function pluginPackageNames(config: PluginCatalogConfig | undefined): string[] {
   return config?.packages ?? [];
 }
 
-/** Fail when createApp() registers a plugin package that the build left out. */
 export function validateBuildIncludesPluginPackages(
   pluginConfig: PluginCatalogConfig | undefined,
   virtualConfig: { plugins?: PluginCatalogConfig | undefined } | undefined,
@@ -44,7 +38,6 @@ export function validateBuildIncludesPluginPackages(
   );
 }
 
-/** Fail when the build bundles plugin runtime code that createApp() omits. */
 export function validateBuildIncludesPluginRuntimeRegistrations(
   runtimeRegistrations: PluginRegistration[],
   virtualConfig: { pluginRuntimeRegistrations: string[] } | undefined,

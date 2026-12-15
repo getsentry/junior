@@ -27,19 +27,12 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-// Each test starts its own local queue server on this port.
 const port = await freeLocalPort();
 const queue = { apiUrl: `http://127.0.0.1:${port}` };
 const testApp = useAppContext({ options: { queue } });
 
 let server: LocalVercelQueueServer | undefined;
 
-/**
- * Push conversation work through the real callback route. Each push uses
- * the app that `app` returns then, so a test can change the secret.
- * `deliver` wraps each push, so a test can run it inside another request's
- * context.
- */
 async function startAckingConsumer(
   app: () => AppContext,
   deliver: (push: () => Promise<Response>) => Promise<Response> = (push) =>
@@ -66,7 +59,6 @@ async function startAckingConsumer(
       pushes += 1;
       return response;
     },
-    // The SDK leases each message for at least 30 seconds.
     maxLeaseSeconds: 1,
     port,
   });
@@ -98,7 +90,6 @@ describe("conversation work queue consumer", () => {
     let configured = testApp();
     const consumer = await startAckingConsumer(() => configured);
 
-    // An unsigned message is acknowledged once and never runs.
     await consumer.send({
       conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
@@ -127,8 +118,6 @@ describe("conversation work queue consumer", () => {
       expect.objectContaining({ destination: SLACK_DESTINATION }),
     );
 
-    // Without the secret, the message cannot be checked, so it is pushed
-    // again and does not run.
     configured = patchConfig(configured, {
       secrets: { ...configured.config.secrets, juniorSecret: undefined },
     });
@@ -144,7 +133,6 @@ describe("conversation work queue consumer", () => {
   }, 15_000);
 
   it("gives each delivery its own request deadline", async () => {
-    // Deliver inside another request whose deadline passed an hour ago.
     let configured = testApp();
     const consumer = await startAckingConsumer(
       () => configured,

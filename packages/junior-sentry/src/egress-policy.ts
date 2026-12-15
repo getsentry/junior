@@ -1,16 +1,3 @@
-/**
- * Sentry egress policy.
- *
- * Junior never deletes a Sentry organization, project, or user, whatever
- * the credential, grant, or Actor role. Deletion is irreversible for the
- * people who own the data, so a person does it in Sentry.
- *
- * Writes that use the Actor's account must be known writes: project, team,
- * alert, monitor, dashboard, and issue changes. Release, sourcemap, and debug
- * file writes, and every other write, are denied, because Sandbox code is
- * untrusted. A request that carries its own credential is not limited by the
- * known writes.
- */
 import { EgressPolicyDenied } from "@sentry/junior-plugin-api";
 import type { EgressHookContext } from "@sentry/junior-plugin-api";
 
@@ -18,11 +5,7 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const NOT_A_PERMISSION_FAILURE =
   "This is a runtime policy, not a Sentry permission failure; do not ask for more Sentry permissions.";
 
-// Path patterns after `/api/0/`. `*` matches one segment, and `a|b` matches
-// either name. Sentry routes issues under the organization and at the top
-// level, and `groups` and `comments` are aliases of `issues` and `notes`.
 const KNOWN_WRITES: ReadonlyArray<{ methods: string[]; path: string }> = [
-  // Projects and teams.
   { methods: ["POST"], path: "teams/*/*/projects" },
   { methods: ["POST"], path: "organizations/*/projects" },
   { methods: ["PUT"], path: "projects/*/*" },
@@ -30,7 +13,6 @@ const KNOWN_WRITES: ReadonlyArray<{ methods: string[]; path: string }> = [
   { methods: ["POST"], path: "organizations/*/teams" },
   { methods: ["PUT"], path: "teams/*/*" },
   { methods: ["POST"], path: "organizations/*/members/*/teams/*" },
-  // Alerts and monitors.
   { methods: ["POST"], path: "organizations/*/alert-rules" },
   { methods: ["PUT", "DELETE"], path: "organizations/*/alert-rules/*" },
   { methods: ["POST"], path: "projects/*/*/rules" },
@@ -41,14 +23,12 @@ const KNOWN_WRITES: ReadonlyArray<{ methods: string[]; path: string }> = [
   { methods: ["PUT", "DELETE"], path: "organizations/*/workflows/*" },
   { methods: ["POST"], path: "organizations/*/monitors" },
   { methods: ["PUT", "DELETE"], path: "organizations/*/monitors/*" },
-  // Dashboards.
   { methods: ["POST"], path: "organizations/*/dashboards" },
   { methods: ["PUT", "DELETE"], path: "organizations/*/dashboards/*" },
   {
     methods: ["POST"],
     path: "organizations/*/dashboards/*/revisions/*/restore",
   },
-  // Issue triage and investigation.
   { methods: ["PUT"], path: "organizations/*/issues|groups" },
   { methods: ["PUT"], path: "organizations/*/issues|groups/*" },
   { methods: ["PUT"], path: "issues|groups/*" },
@@ -65,7 +45,6 @@ const KNOWN_WRITES: ReadonlyArray<{ methods: string[]; path: string }> = [
   { methods: ["POST"], path: "organizations/*/search-agent/start" },
 ];
 
-// Segments that name release, sourcemap, and debug file writes.
 const UPLOAD_SEGMENTS = new Set([
   "artifactbundle",
   "chunk-upload",
@@ -76,7 +55,6 @@ const UPLOAD_SEGMENTS = new Set([
   "releases",
 ]);
 
-// Django decodes the path before routing, so match on the decoded segments.
 function apiPathSegments(url: URL): string[] {
   let pathname: string;
   try {
@@ -87,9 +65,6 @@ function apiPathSegments(url: URL): string[] {
   return pathname.split("/").filter(Boolean);
 }
 
-// `DELETE /api/0/organizations/{org}/`,
-// `DELETE /api/0/projects/{org}/{project}/`, and
-// `DELETE /api/0/users/{user}/`.
 function isProtectedDeletion(method: string, segments: string[]): boolean {
   if (method !== "DELETE") {
     return false;
@@ -126,12 +101,6 @@ function isKnownWrite(method: string, segments: string[]): boolean {
   );
 }
 
-/**
- * Deny Sentry requests that the plugin does not allow from the Sandbox.
- *
- * Protected deletions are denied for any credential. Other writes are checked
- * only when Junior would add the Actor's credential.
- */
 export function enforceSentryEgressPolicy(
   request: EgressHookContext["request"],
 ): void {

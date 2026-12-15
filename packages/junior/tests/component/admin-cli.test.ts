@@ -26,7 +26,6 @@ describe("junior admin CLI", () => {
     try {
       await migrateSchema(fixture.sql);
 
-      // Granting works before the person first signs in.
       await expect(
         runAdmin(["grant", "Person@Example.com"], process.env),
       ).resolves.toBe(0);
@@ -41,7 +40,6 @@ describe("junior admin CLI", () => {
       await expect(runAdmin(["list"], process.env)).resolves.toBe(0);
       expect(log).toHaveBeenLastCalledWith("Person@Example.com");
 
-      // The list reads the identities of every admin in one query.
       const slack = await upsertIdentity(testApp(), fixture.sql, {
         email: "person@example.com",
         emailVerified: true,
@@ -82,14 +80,12 @@ describe("junior admin CLI", () => {
       );
       expect(revoked?.isAdmin).toBeUndefined();
 
-      // Revoking an unknown email fails without creating a user.
       await expect(
         runAdmin(["revoke", "nobody@example.com"], process.env),
       ).resolves.toBe(1);
       expect(error).toHaveBeenLastCalledWith(
         'No User has the email "nobody@example.com".',
       );
-      // Bad arguments print usage before the CLI loads any config.
       await expect(runAdmin(["grant"], {})).resolves.toBe(1);
       expect(error).toHaveBeenLastCalledWith(CLI_USAGE);
     } finally {

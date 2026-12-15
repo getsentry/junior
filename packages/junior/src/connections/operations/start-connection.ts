@@ -7,7 +7,6 @@ import {
   startConnectionResponseSchema,
 } from "../schema/connection";
 
-/** Start connecting a plugin account, and return its authorization URL. */
 export const startConnectionOperation = defineOperation({
   name: "startConnection",
   description: "Start connecting one plugin account.",

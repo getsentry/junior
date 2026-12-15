@@ -1,6 +1,3 @@
-// Rules of a child agent's own Turn, on each engine: a child past its
-// tool-call limit reports its progress, and a child never waits for a
-// person's sign-in.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
@@ -26,7 +23,6 @@ import {
   EVAL_MCP_SERVER_URL,
 } from "../../msw/handlers/eval-mcp-auth";
 
-// An MCP provider that each person signs in to.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -42,7 +38,6 @@ const budgetPlugin = defineJuniorPlugin({
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// The sign-in that a Thread waits for, if any.
 async function pendingAuthorization(fixture: Fixture, threadId: string) {
   const response = await fixture.webRequest(
     `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
@@ -64,7 +59,6 @@ describe.each(ENGINES)(
           { engine, limits: { maxToolCallsPerTurn: 1 } },
           calls(startAgent({ task: "TASK-BUDGET.", name: "checker" })),
         );
-        // The second call is past the limit and gets the wrap-up result.
         fixture.model.replyIn(
           "TASK-BUDGET",
           TIME,
@@ -95,7 +89,6 @@ describe.each(ENGINES)(
         expect(messageTexts(result!).at(-1)).toMatch(
           /^<agent-result thread_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
         );
-        // The parent's result Turn ends with its reply.
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", "Noted."]);
       });
     });
@@ -127,7 +120,6 @@ describe.each(ENGINES)(
         const prompts = fixture.model.agentPrompts();
         const childId = JSON.parse(rootResults(prompts, 1)[0]!)
           .thread_id as string;
-        // The call fails at once, and the child goes on in the same Turn.
         expect(resultsIn(prompts, "TASK-SIGN-IN")).toEqual([
           "Authorization is required for eval-auth, but this turn cannot start an authorization flow.",
         ]);
@@ -136,7 +128,6 @@ describe.each(ENGINES)(
         expect(
           promptWith(prompts, "CHILD-AFTER-SEARCH\n</agent-result>"),
         ).toBeDefined();
-        // No sign-in link goes to anyone.
         expect(fixture.slackMessages()).toEqual([
           { channel: TEST_CHANNEL_ID, text: "Started." },
           { channel: TEST_CHANNEL_ID, text: "Noted." },

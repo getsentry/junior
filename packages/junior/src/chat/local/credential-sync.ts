@@ -28,7 +28,6 @@ function syncSecret(app: Pick<AppContext, "config">): string {
   return secret;
 }
 
-/** Sign one local credential payload in its own HMAC domain. */
 function signature(app: Pick<AppContext, "config">, body: string): string {
   const signingKey = createSecretKey(Buffer.from(syncSecret(app), "utf8"));
   return createHmac("sha256", signingKey)
@@ -36,7 +35,6 @@ function signature(app: Pick<AppContext, "config">, body: string): string {
     .digest("base64url");
 }
 
-/** Compare credential signatures without leaking a matching prefix by timing. */
 function signaturesMatch(expected: string, actual: string): boolean {
   const expectedBuffer = Buffer.from(expected);
   const actualBuffer = Buffer.from(actual);
@@ -46,7 +44,6 @@ function signaturesMatch(expected: string, actual: string): boolean {
   );
 }
 
-/** Copy a local user's provider credential to the loopback dev-server broker. */
 export async function syncLocalOAuthCredential(
   app: Pick<AppContext, "config">,
   provider: string,
@@ -76,7 +73,6 @@ export async function syncLocalOAuthCredential(
   }
 }
 
-/** Verify and store one credential sent by the local CLI over loopback. */
 export async function receiveLocalOAuthCredential(
   app: Pick<AppContext, "config" | "sql" | "state">,
   request: Request,

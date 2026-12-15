@@ -67,7 +67,6 @@ describe("getAutomation MCP tool", () => {
   });
 
   it("reports a missing or hidden Automation as not found", async () => {
-    // The viewer's own Automation gives them a Slack identity in the team.
     await seedMcpAutomation(testApp(), {
       email: MCP_TEST_VIEWER,
       id: "sched_viewer_digest",

@@ -60,10 +60,8 @@ describe("conversation rename API", () => {
       THREAD_DETAIL_VERSION_HEADER,
     )!;
 
-    // A reader who is not a participant cannot change the shared title.
     expect((await rename(reader.app, threadId, "Taken")).status).toBe(404);
     expect((await rename(owner.app, threadId, "   ")).status).toBe(400);
-    // An update sets at least one field, and only its own fields.
     for (const body of [{}, { spaceRoot: true }]) {
       const refused = await owner.app.request(detailPath, {
         body: JSON.stringify(body),
@@ -85,13 +83,11 @@ describe("conversation rename API", () => {
     expect(
       feed.threads.find((item) => item.threadId === threadId)?.displayTitle,
     ).toBe("Checkout fix");
-    // An open detail page revalidates and gets the new title.
     const detail = await reader.app.request(detailPath, {
       headers: { [THREAD_DETAIL_VERSION_HEADER]: etag },
     });
     expect(detail.status).toBe(200);
 
-    // Automatic titles are set once, so later activity keeps the rename.
     await store.recordActivity({
       conversationId: threadId,
       nowMs: 2_000,

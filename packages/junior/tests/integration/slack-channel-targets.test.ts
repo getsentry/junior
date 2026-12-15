@@ -26,7 +26,6 @@ const context: AutomationToolContext = {
   users: { resolveActor: async () => undefined },
 };
 
-/** Slack's answer for a channel that another organization shares. */
 function queueSharedChannel(channelId: string, name: string) {
   const body = threadsInfoOk({ channelId, name, isMember: true });
   queueSlackApiResponse("conversations.info", {

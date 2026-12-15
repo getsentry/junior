@@ -1,5 +1,3 @@
-// Delivery stream locks for tests: hold a stream's lock as a delivery that
-// still sends does, and wait until a transaction waits for one.
 import {
   exactDestinationKey,
   type Destination,
@@ -9,11 +7,6 @@ import * as z from "zod";
 import type { EngineContext } from "@/core/engine-context";
 import { deliveryStreamLockKey } from "@/delivery/retry";
 
-/**
- * Holds the delivery lock of the Thread's stream to `destinationKey`,
- * as a delivery that is still sending does, until the returned function is
- * called.
- */
 export async function holdStreamLock(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -41,7 +34,6 @@ export async function holdStreamLock(
   };
 }
 
-/** Holds the delivery lock of the Thread's stream to `destination`. */
 export function holdDeliveryLock(
   engineCtx: Pick<EngineContext, "executor">,
   threadId: string,
@@ -54,7 +46,6 @@ const lockWaitsSchema = z.object({
   rows: z.array(z.object({ waiting: z.number() })).length(1),
 });
 
-/** Resolves once a transaction waits for an advisory lock. */
 export async function waitForAdvisoryLockWait({
   executor,
 }: Pick<EngineContext, "executor">) {

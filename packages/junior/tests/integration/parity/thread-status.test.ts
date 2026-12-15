@@ -1,6 +1,3 @@
-// The stored Thread status that a Turn's end sets, and the execution
-// state that readers show, on both Turn engines, read through the dashboard
-// API.
 import { eq } from "drizzle-orm";
 import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -56,7 +53,6 @@ const NO_REPLY: AgentStep = {
   toolCalls: [{ name: "noReply", arguments: {} }],
 };
 
-/** A new private web Thread whose first Turn ran to its end. */
 async function webThread(engine: Engine, ...steps: AgentStep[]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(...(steps.length ? steps : ["FIRST-DONE"]));
@@ -65,7 +61,6 @@ async function webThread(engine: Engine, ...steps: AgentStep[]) {
   return { conversationId: threadId, fixture };
 }
 
-/** The stored status and the active state that readers show. */
 async function readerStatus(threadId: string) {
   const [row] = await testApp()
     .sql.db()
@@ -79,7 +74,6 @@ async function readerStatus(threadId: string) {
   return row;
 }
 
-/** The person starts a private web Thread. */
 async function startWebThread(fixture: Fixture) {
   const response = await fixture.webRequest("/api/threads", {
     method: "POST",
@@ -96,13 +90,11 @@ async function startWebThread(fixture: Fixture) {
   return conversationId;
 }
 
-/** The person sends a second message, and its Turn runs to its end. */
 async function sendSecondMessage(fixture: Fixture, threadId: string) {
   await postSecondMessage(fixture, threadId);
   await fixture.drain();
 }
 
-/** The person sends a second message, with no drain. */
 async function postSecondMessage(fixture: Fixture, threadId: string) {
   await fixture.webRequest(
     `/api/threads/${encodeURIComponent(threadId)}/messages`,
@@ -114,7 +106,6 @@ async function postSecondMessage(fixture: Fixture, threadId: string) {
   );
 }
 
-/** The Thread's detail, as the dashboard reads it. */
 async function detail(fixture: Fixture, threadId: string) {
   const response = await fixture.webRequest(
     `/api/threads/${encodeURIComponent(threadId)}`,
@@ -151,7 +142,6 @@ describe.each(ENGINES)(
         fixture.model.reply(step, "WATCHING");
         const threadId = await startWebThread(fixture);
         await step.requested;
-        // The Turn starts a Watch, as `watchEvents` does.
         await fixture.watch({
           conversationId: threadId,
           events: ["deploy.finished"],
@@ -170,8 +160,6 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:status-watch-read-after-reply-posts", () => {
-      // Main's run posts a Slack reply, then main reads the Watches
-      // (chat/runtime/turn-execution.ts:executeTurn).
       it("is done when the person cancels its Watch while its reply posts", async () => {
         const fixture = await createEngineFixture({ engine });
         const threadId = fixture.conversationId(THREAD_TS);
@@ -209,7 +197,6 @@ describe.each(ENGINES)(
                 );
                 cancelled = response.ok;
               }
-              // Falls through to the Slack handler, which records the post.
               return undefined;
             },
             { once: true },
@@ -299,8 +286,6 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:status-failed-execution-reset", () => {
       it("archives as done after a later Turn ends main's failed execution", async () => {
         const { conversationId, fixture } = await webThread(engine);
-        // Main's execution ran out of retries before this Turn, such as one
-        // left from before a switch of the Turn engine.
         await testApp()
           .sql.db()
           .update(juniorThreads)
@@ -359,7 +344,6 @@ describe.each(ENGINES)(
           execution: "pending",
           status: "working",
         });
-        // As main's work that ends with no Turn end, a skip leaves `idle`.
         expect(await readerStatus(threadId)).toEqual({
           active: false,
           execution: "idle",
@@ -396,8 +380,6 @@ describe.each(ENGINES)(
         second.release();
         await drained;
 
-        // Main's worker decides the later message in the same run, so its
-        // execution reads `running`; core's reads `pending`.
         expect({ active: held?.active, status: held?.status }).toEqual({
           active: true,
           status: "working",

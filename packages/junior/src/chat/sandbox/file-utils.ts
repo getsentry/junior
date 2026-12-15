@@ -12,7 +12,6 @@ export type SandboxCommandRunner = (
   input: SandboxCommandInput,
 ) => Promise<SandboxCommandResult>;
 
-/** Normalize model-supplied numeric knobs before they reach filesystem tools. */
 export function positiveInteger(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return undefined;
@@ -21,12 +20,10 @@ export function positiveInteger(value: unknown): number | undefined {
   return integer > 0 ? integer : undefined;
 }
 
-/** Compare and slice text in one line-ending space while preserving callers' output rules. */
 export function normalizeToLf(value: string): string {
   return value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
-/** Detect model-facing missing paths without swallowing sandbox lifecycle/API failures. */
 export function isMissingPathError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return false;
@@ -41,11 +38,8 @@ export function isMissingPathError(error: unknown): boolean {
   );
 }
 
-// Models write scratch files to /tmp by habit. `bash` can already write
-// there, so the file tools allow it too.
 const SANDBOX_FILE_ROOTS = [SANDBOX_WORKSPACE_ROOT, "/tmp"];
 
-/** Keep sandbox filesystem tools scoped to the workspace root and /tmp. */
 export function resolveWorkspacePath(
   input: string | undefined,
   fallback = ".",

@@ -69,8 +69,6 @@ function continueAgentRun(args: {
   sessionId: string;
   expectedVersion: number;
 }): Promise<boolean> {
-  // Direct resume only. Worker-owned timeout lease handback is covered by
-  // durable-queue, not reimplemented here.
   return requestDeadlineModule.runWithTurnRequestDeadline(app, () =>
     pausedTurnModule.runPausedTurn(
       {
@@ -132,8 +130,6 @@ describe("paused turn Slack integration", () => {
   it("posts the resumed reply through the Slack MSW harness and persists completion", async () => {
     const threadId = "slack:C123:1712345.0001";
     const sessionId = "turn_msg_1";
-    // SQL sessionSource is the resume authority and intentionally drops
-    // per-message timestamps; resume routing must match that locator shape.
     const storedSource = createSlackSource({
       teamId: "T123",
       channelId: "C123",
@@ -524,7 +520,6 @@ describe("paused turn Slack integration", () => {
         isError: false,
         timestamp: 10,
       },
-      // Main's resume reads only direct calls, so this one does not count.
       {
         role: "assistant",
         api: "test",
@@ -554,7 +549,6 @@ describe("paused turn Slack integration", () => {
         timestamp: 12,
       },
     ];
-    // The first three messages are an earlier Turn.
     const { commitMessages } = await import("@/threads/projection");
     await commitMessages(app, {
       conversationId: threadId,
@@ -663,7 +657,6 @@ describe("paused turn Slack integration", () => {
       expectedVersion: sessionRecord.version,
     });
 
-    // Missing author id is fail-closed without throwing out of beforeStart.
     expect(continued).toBe(false);
     await expect(
       turnSessionStoreModule.getTurnRecord(app, threadId, sessionId),
@@ -749,7 +742,6 @@ describe("paused turn Slack integration", () => {
       destination: SLACK_DESTINATION,
       source: storedSource,
     });
-    // The saved Event is runtime input, not words in <current-instruction>.
     expect(agentRuns[0]?.instruction).toMatchObject({
       inputs: [{ kind: "runtime", text: EVENT_TASK }],
       text: EVENT_TASK,
@@ -757,9 +749,6 @@ describe("paused turn Slack integration", () => {
   });
 
   it("rebuilds the resume actor from the message author when redis has no actor", async () => {
-    // Issue #727: missing redis actor must never throw out of the continue
-    // callback. With SQL-only routing, bare author id + destination team is
-    // enough to rebuild a Slack resume actor.
     const threadId = "slack:C123:1712345.0010";
     const sessionId = "turn_msg_10";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
@@ -879,9 +868,6 @@ describe("paused turn Slack integration", () => {
   });
 
   it("recovers the resume actor from the durable conversation record", async () => {
-    // Issue #727 recovery path: older session records were persisted without
-    // a actor; the durable conversation work record still carries the
-    // matching identity, so the resume completes instead of failing.
     const threadId = "slack:C123:1712345.0011";
     const sessionId = "turn_msg_11";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {

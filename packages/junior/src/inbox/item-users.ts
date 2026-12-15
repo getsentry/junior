@@ -17,7 +17,6 @@ import type { InboxItemAssignee } from "./store";
 
 const userPhotos = alias(juniorIdentities, "inbox_item_user_photos");
 
-/** Read Users by id, with the avatar from their photo Identities. */
 export async function readItemUsers(
   db: JuniorDatabase,
   userIds: readonly string[],
@@ -26,11 +25,6 @@ export async function readItemUsers(
   return await readUsers(db, inArray(juniorUsers.id, [...new Set(userIds)]));
 }
 
-/**
- * Read the Users that one Inbox item names: its assignees, who closed it,
- * and who answered its question. It reads the ids from the item's rows
- * itself, so it runs beside the read of those rows.
- */
 export async function readUsersOfItem(
   db: JuniorDatabase,
   itemId: string,
@@ -75,7 +69,6 @@ async function readUsers(
   db: JuniorDatabase,
   where: SQL,
 ): Promise<Map<string, InboxItemAssignee>> {
-  // One read returns each User with their photo Identities.
   const rows = await db
     .select({
       displayName: juniorUsers.displayName,

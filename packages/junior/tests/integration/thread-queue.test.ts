@@ -5,11 +5,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/**
- * Contract test for the transport substituted by durable-queue integration tests.
- * Product code depends only on `send`; signing and provider option mapping belong
- * to the production Vercel implementation tested here.
- */
 describe("conversation queue transport", () => {
   it("sends a signed wake with delay and idempotency", async () => {
     process.env["JUNIOR_SECRET"] = "conversation-work-secret";

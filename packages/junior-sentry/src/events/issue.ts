@@ -6,7 +6,6 @@ import { sentryProjectsMatchFields } from "./scope.js";
 
 export const SENTRY_ISSUE_EVENTS = ["issue.created"] as const;
 
-/** Issue levels that Sentry sets, from most to least severe. */
 export const SENTRY_ISSUE_LEVELS = [
   "fatal",
   "error",
@@ -15,10 +14,8 @@ export const SENTRY_ISSUE_LEVELS = [
   "debug",
 ] as const;
 
-/** Issue priorities that Sentry sets. */
 export const SENTRY_ISSUE_PRIORITIES = ["high", "medium", "low"] as const;
 
-/** Trusted values that Sentry issue events set, when the webhook has them. */
 export const SENTRY_ISSUE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   ...sentryProjectsMatchFields(SENTRY_ISSUE_EVENTS),
   issueId: {
@@ -46,7 +43,6 @@ export const SENTRY_ISSUE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   },
 });
 
-/** Build the stable Sentry issue identity shared by tools and webhooks. */
 export function sentryIssueResource(input: {
   issueId: string;
   org: string;
@@ -59,7 +55,6 @@ export function sentryIssueResource(input: {
   };
 }
 
-/** Build the stable Sentry project identity used for project-scoped events. */
 export function sentryProjectResource(input: {
   org: string;
   project: string;

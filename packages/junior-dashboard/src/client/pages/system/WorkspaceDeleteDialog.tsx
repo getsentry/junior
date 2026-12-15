@@ -23,7 +23,6 @@ import {
 } from "./workspaceQueries";
 import { StableLabel } from "../../components/ui/stable-label";
 
-/** Confirm Workspace deletion by name and keep a failed request open for retry. */
 export function WorkspaceDeleteDialog(props: {
   onClose(): void;
   onDeleted(): void;
@@ -50,7 +49,6 @@ export function WorkspaceDeleteDialog(props: {
           },
       );
       props.onDeleted();
-      // Drop the detail read too, so a later visit shows the not-found state.
       queryClient.removeQueries({
         queryKey: workspaceQueryKey(props.workspace.id),
       });

@@ -1,8 +1,6 @@
 import type { SlackInboundEvent } from "./slack-payload";
 
 const IGNORED_MESSAGE_SUBTYPES = new Set([
-  // Thread Messages are immutable once accepted. An edit must not
-  // rewrite input or start another Turn. Send a new Slack Message instead.
   "message_changed",
   "message_deleted",
   "message_replied",
@@ -24,7 +22,6 @@ const IGNORED_MESSAGE_SUBTYPES = new Set([
   "tombstone",
 ]);
 
-/** Whether ingress ignores a Slack message event for its subtype. */
 export function shouldIgnoreMessageSubtype(event: SlackInboundEvent): boolean {
   return Boolean(event.subtype && IGNORED_MESSAGE_SUBTYPES.has(event.subtype));
 }

@@ -14,12 +14,6 @@ import type { PluginManifest } from "@/chat/plugins/types";
 const MAX_LEASE_MS = 60 * 60 * 1000;
 const ENV_PLACEHOLDER_RE = /\$\{([A-Z_][A-Z0-9_]*)\}/g;
 
-/**
- * Fill `${NAME}` refs in plugin header values from the app's env.
- *
- * Manifests keep the placeholder so secrets never reach build output, and the
- * parser has already required each name to be declared without a default.
- */
 export function resolvePluginHeaderEnvRefs(
   app: PluginEnvSource,
   provider: string,
@@ -43,7 +37,6 @@ export function resolvePluginHeaderEnvRefs(
   );
 }
 
-/** Resolve plugin-level API headers into sandbox header transforms. */
 export function resolveApiHeaderTransforms(
   app: PluginEnvSource,
   manifest: PluginManifest,
@@ -63,7 +56,6 @@ export function resolveApiHeaderTransforms(
   }));
 }
 
-/** Issue host-managed API header transforms backed by the app's env. */
 export function createApiHeadersBroker(
   app: PluginEnvSource,
   manifest: PluginManifest,

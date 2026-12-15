@@ -83,7 +83,6 @@ async function moveTo(
   );
 }
 
-/** The id of a Space's Lead, whose Participants are its members. */
 async function leadOf(app: Hono<JuniorApiEnv>, spaceId: string) {
   const response = await send(app, "GET", `/${spaceId}`);
   expect(response.status).toBe(200);
@@ -122,7 +121,6 @@ async function listNames(
     .spaces.map((space) => space.name);
 }
 
-/** The Spaces that the viewer's Thread search finds, by their roots. */
 async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
   const response = await request(
     app,
@@ -134,13 +132,11 @@ async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
     .parse(await response.json())
     .threads.flatMap((row) => {
       if (!row.space || row.parentThreadId) return [];
-      // The palette shows only the Space, so its Threads are not read.
       expect(row.threads).toBeUndefined();
       return [row.space?.name];
     });
 }
 
-/** A Slack channel's configuration, kept in memory. */
 function memoryStorage(): LocationConfigurationStorage {
   const entries = new Map<string, ConfigEntry>();
   return {
@@ -179,7 +175,6 @@ describe("Spaces API", () => {
     expect(await listNames(bo, "?membership=all")).toContain(
       "Billing migration",
     );
-    // Search finds a Space by its name, for its members.
     expect(await searchedSpaces(ana, "billing")).toEqual(["Billing migration"]);
     expect(await searchedSpaces(bo, "billing")).toEqual([]);
 
@@ -188,7 +183,6 @@ describe("Spaces API", () => {
     );
     expect(read).toMatchObject({ memberCount: 1, viewerIsMember: false });
 
-    // A mention in the Space's work adds nobody.
     await resolveActorIdentityId(testApp(), testApp().sql, {
       email: "spaces-api-bo@example.com",
       platform: "slack",
@@ -206,7 +200,6 @@ describe("Spaces API", () => {
       viewerIsMember: false,
     });
 
-    // Only a Participant posts. Bo joins the public Lead himself first.
     const lead = await leadOf(bo, space.id);
     expect((await postMessage(bo, lead, "spaces-api-post")).status).toBe(403);
     expect(await readByBo()).toMatchObject({ viewerIsMember: false });
@@ -222,7 +215,6 @@ describe("Spaces API", () => {
       viewerIsMember: true,
     });
 
-    // Leave of the Lead leaves the Space.
     expect((await leave(bo, lead)).status).toBe(200);
     expect(await readByBo()).toMatchObject({
       memberCount: 1,
@@ -230,7 +222,6 @@ describe("Spaces API", () => {
     });
     expect(await listNames(bo)).not.toContain("Billing migration");
 
-    // Leave of a public Lead keeps Bo a Participant, so he can still post.
     expect((await postMessage(bo, lead, "spaces-api-rejoin")).status).toBe(200);
   });
 
@@ -260,7 +251,6 @@ describe("Spaces API", () => {
       instructions: null,
     });
 
-    // A rename that fails keeps the old instructions too.
     const sql = testApp().sql;
     await sql.query(
       `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
@@ -288,7 +278,6 @@ describe("Spaces API", () => {
       ).json(),
     );
     expect(archived.archivedAt).not.toBeNull();
-    // Only a Participant posts, so a reader's Message never restores one.
     expect(
       (await postMessage(bo, await leadOf(bo, space.id), "spaces-api-visit"))
         .status,
@@ -317,7 +306,6 @@ describe("Spaces API", () => {
     const space = await createSpace(ana, "Ledger");
     const other = await createSpace(ana, "Payroll");
 
-    // Only members start work in a Space, and the work is public.
     expect(
       (
         await request(bo, "POST", "/threads", {
@@ -342,18 +330,14 @@ describe("Spaces API", () => {
       spaceId: space.id,
     });
     const oneOff = await startRootThread(ana, "one-off");
-    // Only members post in a Space's Threads, as in any root.
     expect((await postMessage(bo, inSpace, "bo-in-ledger-plan")).status).toBe(
       403,
     );
 
-    // Anyone can read the public Space's list. Rows and the detail name the
-    // Space.
     const rows = await spaceFeed(bo, space.id);
     expect(rows.map((row) => row.threadId)).toEqual([inSpace]);
     expect(rows[0]?.space).toEqual({ id: space.id, name: "Ledger" });
     expect(await detailSpace(ana, oneOff)).toBeNull();
-    // A child is in the Space of its root, and moves only with it.
     const thread = await startThread(
       testApp(),
       inSpace,
@@ -364,8 +348,6 @@ describe("Spaces API", () => {
       name: "Ledger",
     });
     expect((await moveTo(ana, thread, null)).status).toBe(409);
-    // The Space's feed lists its work, with each one's Threads. A member's
-    // own feed lists roots, so it leaves the Space's work out.
     const anaRow = (await spaceFeed(ana, space.id)).find(
       (row) => row.threadId === inSpace,
     );
@@ -374,14 +356,11 @@ describe("Spaces API", () => {
       inSpace,
     );
 
-    // A move writes only the root, and the child's detail token still
-    // changes, so an open child detail refreshes its Space.
     const threadVersion = await detailVersion(ana, thread);
     expect((await moveTo(ana, inSpace, other.id)).status).toBe(200);
     expect(await detailVersion(ana, thread)).not.toBe(threadVersion);
     expect((await moveTo(ana, inSpace, space.id)).status).toBe(200);
 
-    // Moving takes membership of both Spaces.
     expect((await moveTo(bo, oneOff, space.id)).status).toBe(404);
     const moved = await moveTo(ana, oneOff, space.id);
     expect(updateThreadResponseSchema.parse(await moved.json())).toEqual({
@@ -401,8 +380,6 @@ describe("Spaces API", () => {
       [inSpace],
     );
 
-    // Only a root is joined or left. The Space's work follows its Lead, so
-    // its detail offers neither, and both refuse.
     const inSpaceDetail = await detail(ana, inSpace);
     expect(inSpaceDetail).not.toHaveProperty("joined");
     const leadId = inSpaceDetail.parentThreadId!;
@@ -415,7 +392,6 @@ describe("Spaces API", () => {
       expect(refused.status).toBe(409);
     }
 
-    // The last joined Participant leaving the Lead never archives it.
     expect(await detail(ana, leadId)).toHaveProperty("joined", true);
     const left = await request(
       ana,
@@ -454,27 +430,22 @@ describe("Spaces API", () => {
         }),
       }).execute?.(input, {});
 
-    // By a dashboard link, from a Thread of the root.
     expect(
       await move({
         thread_id: threadId,
         space: `https://junior.example.com/spaces/${first.id}`,
       }),
     ).toEqual({ space: { id: first.id, name: "Tool first" } });
-    // From one Space to another, by ID.
     expect(await move({ thread_id: threadId, space: second.id })).toMatchObject(
       { space: { id: second.id } },
     );
     expect(await detailSpace(ana, thread)).toMatchObject({ id: second.id });
-    // A child stays in the Space of its root.
     await expect(move({ space: first.id })).rejects.toThrow(
       "Only a top-level conversation moves",
     );
-    // Names are not unique, so a name is not enough.
     await expect(
       move({ thread_id: threadId, space: "Tool first" }),
     ).rejects.toThrow("not a Space ID or a link to a Space");
-    // The person must be a member of the Space that it joins.
     const others = await createSpace(bo, "Tool others");
     await expect(
       move({ thread_id: threadId, space: others.id }),
@@ -482,7 +453,6 @@ describe("Spaces API", () => {
     expect(await move({ thread_id: threadId, space: null })).toMatchObject({
       space: null,
     });
-    // Nothing moves into a private Space.
     const hidden = spaceSchema.parse(
       await (
         await send(ana, "POST", "", {
@@ -495,8 +465,6 @@ describe("Spaces API", () => {
       move({ thread_id: threadId, space: hidden.id }),
     ).rejects.toThrow("A conversation can't move into a private Space.");
 
-    // The person finds every public Space, and a private one only from a
-    // conversation in it.
     const list = (input: { membership?: "all" | "member" }, spaceId?: string) =>
       createAgentOperationTool(listSpacesOperation, {
         ...context(testApp()),
@@ -537,7 +505,6 @@ describe("Spaces API", () => {
     const space = spaceSchema.parse(await created.json());
     expect(space.visibility).toBe("private");
 
-    // A person who is not a member cannot find, read, or join it.
     expect(await listNames(bo, "?membership=all")).not.toContain(
       "Payroll audit",
     );
@@ -547,7 +514,6 @@ describe("Spaces API", () => {
     const lead = await leadOf(ana, space.id);
     expect((await postMessage(bo, lead, "payroll-bo-join")).status).toBe(403);
 
-    // Its Threads take its visibility, and only members read them.
     expect(
       (
         await request(ana, "POST", "/threads", {
@@ -564,12 +530,9 @@ describe("Spaces API", () => {
     const oneOff = await startRootThread(ana, "payroll-one-off");
     const spaceRef = { id: space.id, name: "Payroll audit" };
     expect(await detailSpace(bo, inSpace)).toBeNull();
-    // Its change token does not carry the Space's name either.
     expect(await detailVersion(bo, inSpace)).not.toContain("Payroll audit");
     expect(await spaceFeed(bo, space.id)).toEqual([]);
 
-    // A member finds a User, who may have no Slack account, and invites
-    // them to the Lead. Then every member reads every Thread.
     const invite = (app: Hono<JuniorApiEnv>, userId: string) =>
       request(
         app,
@@ -609,9 +572,6 @@ describe("Spaces API", () => {
     ]);
     expect(await searchedSpaces(bo, "payroll")).toEqual(["Payroll audit"]);
 
-    // Data stays in the Space: Threads in it read each other, and a
-    // Thread outside it reads none of them. Nothing moves in, and its
-    // private work never moves out.
     expect((await moveTo(ana, oneOff, space.id)).status).toBe(409);
     const sibling = await startRootThread(ana, "payroll-sibling", {
       spaceId: space.id,
@@ -625,14 +585,12 @@ describe("Spaces API", () => {
     expect(await canReadThread(testApp().sql.db(), inSpace, oneOff)).toBe(true);
     expect((await moveTo(ana, inSpace, null)).status).toBe(409);
 
-    // A Space keeps the visibility it was created with.
     expect(
       (await send(ana, "PATCH", `/${space.id}`, { visibility: "public" }))
         .status,
     ).toBe(400);
     expect(await detailSpace(cy, inSpace)).toBeNull();
 
-    // A member who leaves the Lead no longer finds its Threads.
     expect((await leave(bo, lead)).status).toBe(200);
     expect(await spaceFeed(bo, space.id)).toEqual([]);
     expect(await detailSpace(bo, inSpace)).toBeNull();
@@ -681,8 +639,6 @@ describe("Spaces API", () => {
     expect((await moveTo(ana, threadId, hidden.id)).status).toBe(409);
     expect(slackApiOutbox.messages()).toHaveLength(0);
 
-    // The move into a public Space drops the Slack Location, so the thread
-    // hears about it once. Later moves find no Slack thread to tell.
     const open = await createSpace(ana, "Escalations");
     queueSlackApiResponse("chat.postMessage", {
       body: chatPostMessageOk({ channel: "CSPACES", ts: "1700000000.000200" }),
@@ -752,7 +708,6 @@ describe("Spaces API", () => {
         value: "a",
       }),
     ).rejects.toThrow("secret-related");
-    // A Thread with no Slack channel and no Space has nothing to set.
     await expect(
       setting("spaces-config-ana@example.com", outside, {
         key: "github.repo",
@@ -760,7 +715,6 @@ describe("Spaces API", () => {
       }),
     ).rejects.toThrow("no Slack channel or Space");
 
-    // A Thread changes the Space of its root.
     expect(
       await setting("spaces-config-ana@example.com", thread, {
         key: "github.repo",
@@ -773,13 +727,10 @@ describe("Spaces API", () => {
         entries: [{ key: "github.repo", value: "getsentry/junior" }],
       },
     });
-    // Anyone who reads the Space reads its configuration.
     expect(await read(bo)).toMatchObject([
       { key: "github.repo", value: "getsentry/junior" },
     ]);
 
-    // A Thread in the Space resolves the Space's value over the
-    // values below it, and keeps the keys that the Space does not set.
     expect(
       await resolveThreadConfiguration(appContext, {
         configuration: { "github.repo": "a/run", "sentry.org": "run-org" },
@@ -803,7 +754,6 @@ describe("Spaces API", () => {
     ).toMatchObject({ space: { entries: [] } });
     expect(await read(bo)).toEqual([]);
 
-    // A move earlier in the Turn changes the Space that the tool writes.
     const anaUser = await signedInViewer(
       appContext,
       "spaces-config-ana@example.com",
@@ -828,8 +778,6 @@ describe("Spaces API", () => {
     await setInTurn.execute?.({ key: "github.repo", value: null }, {});
     expect((await moveTo(ana, outside, null)).status).toBe(200);
 
-    // In a Slack channel and a Space, one change sets both, and a later
-    // tool in the Turn reads the new value. A read prefers the Space's.
     const channel = createLocationConfigurationService(memoryStorage());
     const configuration: Record<string, unknown> = {};
     expect(
@@ -844,7 +792,6 @@ describe("Spaces API", () => {
       space: { entries: [{ key: "sentry.org", value: "getsentry" }] },
     });
     expect(configuration).toEqual({ "sentry.org": "getsentry" });
-    // Removing it brings back the install default for the rest of the Turn.
     appContext = patchConfig(appContext, {
       configDefaults: { "sentry.org": "install-org" },
     });
@@ -872,8 +819,6 @@ describe("Spaces API", () => {
       scope: "space",
       value: "getsentry",
     });
-    // Outside a Space, it sets only the channel. A non-member never writes
-    // the channel either, because every check runs before any write.
     expect(
       await setting(
         "spaces-config-bo@example.com",
@@ -882,7 +827,6 @@ describe("Spaces API", () => {
         { locationConfiguration: channel },
       ),
     ).not.toHaveProperty("space");
-    // A key that no plugin reads still saves, with a warning.
     expect(
       await setting(
         "spaces-config-bo@example.com",

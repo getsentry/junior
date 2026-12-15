@@ -1,4 +1,3 @@
-/** Receive background compaction jobs from the queue. */
 import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
@@ -9,7 +8,6 @@ import {
   verifyBackgroundCompactionMessage,
 } from "./background-compaction-queue";
 
-// The job records model failures itself. Retries cover storage errors only.
 const BACKGROUND_COMPACTION_MAX_DELIVERIES = 3;
 
 function logRejected(reason: string, metadata: QueueMessageMetadata): void {
@@ -39,7 +37,6 @@ function backgroundCompactionCallback(
   });
 }
 
-/** Create the HTTP route for background compaction jobs. */
 export function createVercelBackgroundCompactionCallback(
   app: Pick<
     AppContext,

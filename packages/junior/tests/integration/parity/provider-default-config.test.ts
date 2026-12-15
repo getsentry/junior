@@ -1,7 +1,3 @@
-// An explicit request that sets a provider default, on each engine: Junior
-// sets it and answers with a fixed reply before any agent Turn, titles the
-// thread, and a later Turn in the thread sees both Messages. A redelivered
-// request changes nothing.
 import { describe, expect, it, vi } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -24,12 +20,10 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
-        // As after a Turn, the thread gets its title from the request.
         const threadId = fixture.conversationId(THREAD_TS);
         await expect(
           fixture.conversationMetadata(threadId),
         ).resolves.toMatchObject({ title: expect.any(String) });
-        // Junior is in the thread, so a reply with no mention reaches it.
         await expect(fixture.state.isSubscribed(threadId)).resolves.toBe(true);
 
         await fixture.mention({
@@ -42,7 +36,6 @@ describe.each(ENGINES)(
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(1);
         const text = messageTexts(prompts[0]!).join("\n");
-        // The thread context shows the request and the answer once each.
         expect(text.split(REQUEST).length - 1).toBe(1);
         expect(text.split("Default GitHub repo set to").length - 1).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER, "Done."]);
@@ -60,7 +53,6 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        // Slack sends the first request again after the newer one.
         await fixture.retry(first.event, first.eventId);
         await fixture.drain();
 
@@ -83,7 +75,6 @@ describe.each(ENGINES)(
         const events = await fixture.events(
           fixture.conversationId(THREAD_TS, "dm"),
         );
-        // A DM always addresses Junior, so its Message can clear needs_input.
         expect(
           events
             .filter(
@@ -100,8 +91,6 @@ describe.each(ENGINES)(
           new Error("state unavailable"),
         );
 
-        // Joining the thread fails after the answer. Core's webhook fails so
-        // Slack sends the request again; main's logs the failure.
         await fixture.mention({ text: REQUEST, ts: THREAD_TS }).catch(() => {});
         await fixture.drain();
         await fixture.mention({ text: REQUEST, ts: THREAD_TS });

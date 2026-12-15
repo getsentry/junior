@@ -43,7 +43,6 @@ export interface SlackRawMessageContext {
   threadTs?: SlackMessageTs;
 }
 
-/** Project only the Slack raw fields consumed by runtime thread context. */
 export function readSlackRawMessageContext(
   message: unknown,
 ): SlackRawMessageContext | undefined {
@@ -75,7 +74,6 @@ export function readSlackRawMessageContext(
   };
 }
 
-/** Extract a channel ID and validated Slack timestamp from `slack:<channel>:<ts>`. */
 export function parseSlackThreadId(
   slackThreadId: string | undefined,
 ): { channelId: SlackChannelId; threadTs: SlackMessageTs } | undefined {
@@ -98,7 +96,6 @@ export function parseSlackThreadId(
   return { channelId, threadTs };
 }
 
-/** Best-effort channel ID extraction from a raw Slack message payload. */
 export function resolveSlackChannelIdFromMessage(
   message: unknown,
 ): SlackChannelId | undefined {

@@ -56,15 +56,12 @@ describe("Space roots API", () => {
       "local:space-root-thread",
     );
 
-    // Only a participant makes it, and only a root becomes a Space.
     expect((await makeSpace(bo, root)).status).toBe(404);
     expect((await makeSpace(ana, thread)).status).toBe(409);
-    // The root keeps its own visibility and kind.
     expect((await makeSpace(ana, root, { visibility: "private" })).status).toBe(
       400,
     );
 
-    // The Space takes the root's title, visibility, and Participants.
     const space = await spaceOf(await makeSpace(ana, root));
     expect(space).toMatchObject({
       memberCount: 1,
@@ -79,8 +76,6 @@ describe("Space roots API", () => {
     });
     expect((await spaceOf(await makeSpace(ana, root))).id).toBe(space.id);
 
-    // It works as any Space: other work moves in, and members set its
-    // instructions.
     const other = await startRootThread(ana, "moved-into-new-space");
     expect(
       (
@@ -97,10 +92,8 @@ describe("Space roots API", () => {
       ).status,
     ).toBe(200);
 
-    // Only a member removes it.
     expect((await send(bo, "DELETE", `/${space.id}`)).status).toBe(403);
 
-    // Removing it deletes the Space and keeps the tree.
     const removed = await send(ana, "DELETE", `/${space.id}`);
     expect(removed.status).toBe(200);
     expect(await removed.json()).toEqual({ threadId: root });
@@ -132,7 +125,6 @@ describe("Space roots API", () => {
     });
     expect(await detail(ana, root)).toMatchObject({ displayTitle: "Payroll" });
 
-    // An older writer can leave a root's kind null, and it reads as a thread.
     const legacy = await startRootThread(ana, "legacy-root");
     await testApp()
       .sql.db()
@@ -193,7 +185,6 @@ describe("Space roots API", () => {
       name: "Tooling",
       instructions: null,
     });
-    // A child of the root removes the Space that it is in.
     expect(await remove(thread)).toEqual({ thread_id: root });
     await expect(remove(thread)).rejects.toThrow(
       "This conversation is in no Space.",

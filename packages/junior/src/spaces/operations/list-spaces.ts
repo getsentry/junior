@@ -8,7 +8,6 @@ import { spaceListQuerySchema, spaceListSchema } from "../schema/space";
 import { listSpaces } from "../store";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
 
-/** List the viewer's Spaces, or every Space that they can see. */
 export const listSpacesOperation = defineOperation({
   name: "listSpaces",
   description:
@@ -18,7 +17,6 @@ export const listSpacesOperation = defineOperation({
   annotations: readAnnotations,
   run: async (viewer, query, { app }) => {
     const spaces = await listSpaces(app, viewer.id, query);
-    // A Space shows the roll-up of its root's tree.
     const trees = await readThreadRollUps(
       app.sql.db(),
       spaces.map((space) => space.rootConversationId),
@@ -78,8 +76,6 @@ export const listSpacesOperation = defineOperation({
           ),
         })
         .strict(),
-      // A private Space's data stays with its members, so its name and ID
-      // reach only a Thread in it (`policies/thread-access.md`).
       toOutput: ({ spaces }, context) => ({
         spaces: spaces
           .filter(

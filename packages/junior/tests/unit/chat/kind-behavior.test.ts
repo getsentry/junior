@@ -37,16 +37,13 @@ const rootTurn = {
   },
 };
 
-// Memory is public, so a Thread never captures it.
 const personInThreadTurn = {
   ...rootTurn,
   promptMode: "thread",
   sender: "person",
   sessionTasks: false,
   relatedConversations: false,
-  // A child runs outside its root's Slack thread.
   slackFacts: false,
-  // A child posts nothing to its root's Location.
   tools: {
     ...rootTurn.tools,
     agents: "children_and_parent",
@@ -73,7 +70,6 @@ const agentInThreadTurn = {
     settings: false,
     reply: false,
     reportBlocked: "parent",
-    // An agent's Turn reports to its parent with its final text.
     noReply: false,
     postsToLocation: false,
   },
@@ -86,8 +82,6 @@ const agentInTaskTurn = {
   conversationMetadata: false,
 };
 
-// An Automation run almost never gets an answer, so only pending work keeps
-// its cache warm.
 const automationTurn = {
   delivery: "conversation",
   promptMode: "automation",
@@ -120,14 +114,12 @@ describe("turnBehavior", () => {
         tools: { ...rootTurn.tools, settings: false },
       },
     },
-    // A Quick question asks only about its inherited history.
     {
       kind: "quick_question",
       hasParent: false,
       personInput: true,
       expected: { ...rootTurn, relatedConversations: false },
     },
-    // A person's reply in the run's thread runs like a root Turn.
     {
       kind: "automation",
       hasParent: false,
@@ -139,14 +131,12 @@ describe("turnBehavior", () => {
         relatedConversations: false,
       },
     },
-    // The dispatch Turn and every Watch Event Turn.
     {
       kind: "automation",
       hasParent: false,
       personInput: false,
       expected: automationTurn,
     },
-    // A `thread` with a parent is a child Thread.
     {
       kind: "thread",
       hasParent: true,
@@ -172,8 +162,6 @@ describe("turnBehavior", () => {
     },
   );
 
-  // Every Turn lists the same tools, so a fork of any kind sends its source's
-  // tool list. Each tool that a Turn can use must be in it.
   it("lists every tool that a Turn of any kind can use", () => {
     const enabled = (tools: Record<string, unknown>) =>
       Object.keys(tools).filter(
@@ -197,8 +185,6 @@ describe("turnBehavior", () => {
     ).toThrow("A task Thread cannot have a person's input");
   });
 
-  // A Lead keeps one system prompt on every Turn, but only
-  // a person's Turn changes settings, such as the Space of a Thread.
   it("gives every Turn of a Lead the same tools, and settings only to a person's", () => {
     const personTurn = turnBehavior({
       kind: "lead",

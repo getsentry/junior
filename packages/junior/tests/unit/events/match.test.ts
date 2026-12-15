@@ -128,7 +128,6 @@ describe("requireValidEventTrigger", () => {
       ["pull_request.opened", "pull_request.comment.created"],
       { base: "main" },
     );
-    // The agent sees the input key, so it knows what to change.
     expect(() =>
       requireValidEventTrigger(catalog, unmatchable, "event_automation"),
     ).toThrow(
@@ -142,7 +141,6 @@ describe("requireValidEventTrigger", () => {
   });
 
   it("reports removed filters, unknown events, and wrong values", () => {
-    // A filter a plugin renamed, such as the old authorUsername, is unknown.
     expect(
       problems(["pull_request.merged"], {
         authorUsername: "dcramer",

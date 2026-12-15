@@ -3,7 +3,6 @@ import { personParamsSchema } from "../schema/person";
 import { pluginOperationalReportFeedSchema } from "@/reporting-schema";
 import { readPeoplePluginReports } from "../plugin-reports";
 
-/** Read the plugin reports about one person that the viewer may read. */
 export const getPersonPluginReportsOperation = defineOperation({
   name: "getPersonPluginReports",
   description: "Read the plugin reports about one person.",

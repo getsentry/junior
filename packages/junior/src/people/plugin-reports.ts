@@ -6,7 +6,6 @@ import {
 } from "@/reporting-schema";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 
-/** Read sanitized person-scoped plugin reports for one profile subject. */
 export async function readPeoplePluginReports(
   app: Pick<
     AppContext,

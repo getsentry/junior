@@ -115,7 +115,6 @@ describe("getThread MCP tool", () => {
           url: "https://github.com/getsentry/junior/pull/35",
         },
         {
-          // No plugin reads the link, so it has no type or title.
           plugin: "github",
           key: "getsentry/junior#36",
           objectType: "item",

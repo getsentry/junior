@@ -1,4 +1,3 @@
-/** Read-only editor support. Core owns schedules; plugins own Event choices. */
 import type { AppContext } from "@/app/context-types";
 import { automationEventCatalog } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -11,10 +10,6 @@ import { AutomationEditError } from "./edit-rules";
 import { readViewerAutomationEdit } from "./edit";
 import type { User } from "@sentry/junior-plugin-api";
 
-/**
- * Return only Event types that can start a durable Automation, one entry for
- * each namespace, with the reach of each event.
- */
 export function readAutomationEventCatalog(
   app: Pick<AppContext, "config" | "plugins">,
 ) {
@@ -34,7 +29,6 @@ export function readAutomationEventCatalog(
   );
 }
 
-/** Preview a creator's draft with the same clock and compiler used by saving. */
 export async function previewAutomationSchedule(
   app: Pick<AppContext, "sql">,
   user: User,

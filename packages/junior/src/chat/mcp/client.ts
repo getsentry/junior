@@ -65,7 +65,6 @@ export class McpAuthorizationRequiredError extends Error {
 
 type HostManagedSessionProvider = OAuthClientProvider & {
   getMcpServerSessionId?: () => Promise<string | undefined>;
-  /** The stored person login, so its refreshes share one lock. */
   mcpLoginOwner?: () => Promise<McpLoginOwner>;
   saveMcpServerSessionId?: (sessionId: string | undefined) => Promise<void>;
 };

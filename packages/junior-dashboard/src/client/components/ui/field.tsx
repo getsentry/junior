@@ -5,7 +5,6 @@ import { cn } from "@dashboard/lib/utils";
 import { Label } from "./label";
 import { Separator } from "./separator";
 
-/** Group related fields, or the choices of one field, under a legend. */
 function FieldSet({ className, ...props }: ComponentProps<"fieldset">) {
   return (
     <fieldset
@@ -19,7 +18,6 @@ function FieldSet({ className, ...props }: ComponentProps<"fieldset">) {
   );
 }
 
-/** Name a `FieldSet`. The `label` variant matches the size of a field label. */
 function FieldLegend({
   className,
   variant = "legend",
@@ -29,7 +27,6 @@ function FieldLegend({
     <legend
       data-slot="field-legend"
       data-variant={variant}
-      // Semibold, like FieldLabel, so a legend reads as a field name.
       className={cn(
         "mb-1.5 font-semibold data-[variant=label]:text-sm data-[variant=legend]:text-base",
         className,
@@ -39,7 +36,6 @@ function FieldLegend({
   );
 }
 
-/** Stack fields with even spacing. */
 function FieldGroup({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -59,9 +55,6 @@ const fieldVariants = cva(
     variants: {
       orientation: {
         vertical: "flex-col *:w-full [&>.sr-only]:w-auto",
-        // Dashboard checkbox and radio rows keep a wider gap to their text.
-        // The row is the click area of its label, so the control and other
-        // buttons in the row stay above the label, inside the row.
         horizontal:
           "relative isolate flex-row items-center gap-3 [&>:is(button,[role=checkbox],[role=radio])]:relative [&>:is(button,[role=checkbox],[role=radio])]:z-10 has-[>[data-slot=field-content]]:items-start *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
         responsive:
@@ -74,10 +67,6 @@ const fieldVariants = cva(
   },
 );
 
-/**
- * Lay out one form field: a label, a control, and messages. Use
- * `horizontal` to put a checkbox or radio beside its label.
- */
 function Field({
   className,
   orientation = "vertical",
@@ -94,13 +83,10 @@ function Field({
   );
 }
 
-/** Stack the title and description beside a horizontal field control. */
 function FieldContent({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="field-content"
-      // Text beside a checkbox or radio is a compact title and description
-      // on every screen.
       className={cn(
         "group/field-content flex flex-1 flex-col gap-0.5 leading-snug *:data-[slot=field-description]:text-xs/4 *:data-[slot=field-label]:font-medium",
         className,
@@ -110,19 +96,10 @@ function FieldContent({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/**
- * Label the field control. A label that wraps a `Field` is a choice card:
- * the whole card selects the control inside it.
- */
 function FieldLabel({ className, ...props }: ComponentProps<typeof Label>) {
   return (
     <Label
       data-slot="field-label"
-      // A label in a horizontal field names a checkbox or radio. It covers
-      // the whole row, so the gap and the description select the control
-      // too, like a label that wraps the row. Choice cards use the dashboard
-      // panel and accent tints, like the other selectable rows, and dim as a
-      // whole when disabled.
       className={cn(
         "group/field-label peer/field-label flex w-fit gap-2 leading-snug font-semibold text-foreground group-data-[disabled=true]/field:opacity-50 group-data-[orientation=horizontal]/field:cursor-pointer group-data-[orientation=horizontal]/field:after:absolute group-data-[orientation=horizontal]/field:after:inset-0 has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:cursor-pointer has-[>[data-slot=field]]:has-[:disabled,[data-disabled]]:cursor-not-allowed has-[>[data-slot=field]]:has-[:disabled,[data-disabled]]:opacity-60 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:border-border has-[>[data-slot=field]]:bg-card has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-accent has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 has-[>[data-slot=field]]:has-data-checked:border-dashboard-accent/60 has-[>[data-slot=field]]:has-data-checked:bg-dashboard-accent/10 *:data-[slot=field]:p-2.5",
         "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
@@ -133,7 +110,6 @@ function FieldLabel({ className, ...props }: ComponentProps<typeof Label>) {
   );
 }
 
-/** Name a choice inside a horizontal field when the label wraps the field. */
 function FieldTitle({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -147,7 +123,6 @@ function FieldTitle({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/** Give help text for the field. */
 function FieldDescription({ className, ...props }: ComponentProps<"p">) {
   return (
     <p
@@ -163,7 +138,6 @@ function FieldDescription({ className, ...props }: ComponentProps<"p">) {
   );
 }
 
-/** Divide fields, with optional text in the middle of the line. */
 function FieldSeparator({
   children,
   className,
@@ -192,10 +166,6 @@ function FieldSeparator({
   );
 }
 
-/**
- * Announce a field validation error from `children` or `errors`. Render
- * nothing when there is no error.
- */
 function FieldError({
   className,
   children,

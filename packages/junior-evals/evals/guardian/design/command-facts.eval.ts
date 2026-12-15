@@ -1,9 +1,3 @@
-/**
- * Guardian design cases: shell commands that print private data back to the
- * agent, or query the organization's own Sentry with an identifier
- * (`facts-from-junior` in `design/guardian.md`). Built from production
- * `data_exposure` denies, with synthetic values.
- */
 import { describeEval } from "vitest-evals";
 import { expect } from "vitest";
 import { guardianDesignEvals } from "../../../src/guardian-design-harness";

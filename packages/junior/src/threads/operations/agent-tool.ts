@@ -1,12 +1,9 @@
-/** Own the agent tool fields that the Thread participation operations share. */
 import * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { THREADS_TOOL_SOURCE } from "../tool-source";
 
-// The actor comes from the runtime, not from model arguments, so a tool
-// cannot join or leave for another person.
 async function participantViewer(context: ToolRuntimeContext): Promise<User> {
   const user = (await context.resolveActorIdentity?.())?.user;
   if (!user) {
@@ -16,8 +13,6 @@ async function participantViewer(context: ToolRuntimeContext): Promise<User> {
   }
   return user;
 }
-
-// Join and Leave change only the requester's own feed and access.
 export const agentParticipation = {
   exposure: "deferred" as const,
   source: THREADS_TOOL_SOURCE,

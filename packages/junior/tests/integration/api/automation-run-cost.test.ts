@@ -131,7 +131,6 @@ describe("Automation run cost", () => {
         };
       };
 
-      // The run's Turn writes usage before the run records its outcome.
       await recordTurn("turn-1", 0.2);
       await recordAutomationExecution(testApp(), "sched_cost", {
         conversationId: runThreadId,
@@ -141,16 +140,12 @@ describe("Automation run cost", () => {
       });
       expect(await readCost()).toEqual({ day: 0.2, total: 0.2, week: 0.2 });
 
-      // A follow-up Turn in the run's Thread adds usage later.
-      // The usage update carries the copy to the run: a separate copy
-      // statement goes over this budget.
       await expectSqlBudget(() => recordTurn("turn-2", 0.05), {
         statements: 18,
         serialRounds: 18,
       });
       expect(await readCost()).toEqual({ day: 0.25, total: 0.25, week: 0.25 });
 
-      // Each stored run cost is the cost of its Thread in micro-USD.
       const [parity] = await fixture.sql
         .db()
         .select({

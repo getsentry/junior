@@ -1,5 +1,3 @@
-// Skills on each engine: which skills a Turn lists and can load, what
-// loadSkill returns, and the skill copies in the Thread's Sandbox.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
@@ -62,10 +60,6 @@ function firstResult(prompt: AgentPrompt): ToolRun | undefined {
   );
 }
 
-/**
- * Runs one Turn for each message in one thread, each with its model steps,
- * and returns the prompts and the result of each tool step.
- */
 async function runTurns(
   engine: Engine,
   turns: Array<{ text: string; steps: AgentStep[] }>,
@@ -92,7 +86,6 @@ const TRIAGE: TestSkill = {
   body: "Triage it.",
 };
 
-/** The capability sections that a prompt's messages send, by tag. */
 const sectionTags = (prompt: AgentPrompt) =>
   messageTexts(prompt).flatMap((text) =>
     [
@@ -102,10 +95,6 @@ const sectionTags = (prompt: AgentPrompt) =>
     ].map((match) => match[1]),
   );
 
-/**
- * Two Turns, then a deploy adds the triage skill, and a third Turn loads
- * it. Returns each Turn's first prompt and the third Turn's tool result.
- */
 async function deployBetweenTurns(engine: Engine) {
   const fixture = await createEngineFixture({ engine, skills: SKILLS });
   fixture.model.reply("One.", "Two.", loadSkill("triage"), "Three.");
@@ -170,9 +159,7 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
 
       expect(first.system).toContain("<available-skills>");
       expect(sectionTags(first)).toEqual([]);
-      // Nothing changed before the second Turn.
       expect(sectionTags(second)).toEqual([]);
-      // The deploy changed only the skills.
       expect(sectionTags(third)).toEqual(["available-skills"]);
       expect(messageTexts(third).join("\n")).toContain("- triage: ");
       expect(third.system).toBe(first.system);
@@ -265,7 +252,6 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
           "</invoked-skill>",
         ].join("\n"),
       );
-      // The second Turn's history holds the block once, and adds none.
       expect(invoked(prompts[1]!)).toEqual([texts.at(-1)]);
       expect(results).toEqual([]);
     });

@@ -3,7 +3,6 @@ import { threadTodosReportSchema } from "@/api/schema/todos";
 import { requireThreadTodos } from "../report";
 import { threadIdOnly } from "@/threads/operations/inputs";
 
-/** List the To-dos of one Thread. */
 export const listThreadTodosOperation = defineOperation({
   name: "listThreadTodos",
   description: "List the to-dos of a conversation that you can read.",

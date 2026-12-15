@@ -30,7 +30,6 @@ function explicitUserLookupError(error: SlackActionError): string | undefined {
   return undefined;
 }
 
-/** Static definition of `userLookup` for these identity providers. */
 export function userLookupToolDefinition(providers: [string, ...string[]]) {
   return zodToolDefinition({
     description:
@@ -62,7 +61,6 @@ export function userLookupToolDefinition(providers: [string, ...string[]]) {
   });
 }
 
-/** Create the tool that resolves people by identity provider and query. */
 export function createUserLookupTool(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   teamId: SlackTeamId,

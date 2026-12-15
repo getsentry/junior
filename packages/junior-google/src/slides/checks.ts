@@ -1,25 +1,13 @@
 // oxlint-disable anti-slop/no-shape-in-symbol-names -- `shape` is a Slides API field.
-/**
- * Layout checks that updateGoogleSlides runs on the slides that an edit
- * touched. The Slides API accepts edits that look broken, such as an empty
- * placeholder or text that runs past its box, so the result lists them for
- * the agent to fix.
- */
 import * as z from "zod";
 
-/** Field mask for the deck read that the checks need. */
 export const SLIDE_CHECK_FIELDS =
   "pageSize,slides(objectId,pageElements(objectId,size,transform,shape(placeholder(type),text(textElements(textRun(content,style(fontSize)))))))";
 
 const EMU_PER_PT = 12700;
-// Sizes in points, for a 720 × 405 pt page.
 const MIN_FONT_PT = 12;
 const MAX_SLIDE_WORDS = 90;
-// Google's default text box inset is 7.2 pt on each side.
 const TEXT_INSET_PT = 14.4;
-// Average character width and line height of a sans font, as a share of the
-// font size. The overflow check is an estimate, so it reports only clear
-// cases.
 const CHAR_WIDTH = 0.5;
 const LINE_HEIGHT = 1.2;
 const OVERFLOW_MARGIN = 1.1;
@@ -100,7 +88,6 @@ const deckSchema = z.object({
 
 type Element = z.infer<typeof elementSchema>;
 
-/** One problem on a slide, in words that say what to fix. */
 export interface SlideIssue {
   element_id?: string;
   problem: string;
@@ -118,7 +105,6 @@ function points(value: number, unit: string | undefined): number {
   return unit === "PT" ? value : value / EMU_PER_PT;
 }
 
-/** Return the rendered box of an element in points, or nothing when rotated. */
 function elementBox(element: Element): Box | undefined {
   const { size, transform } = element;
   if (!size || !transform || transform.shearX || transform.shearY) {
@@ -126,8 +112,6 @@ function elementBox(element: Element): Box | undefined {
   }
   const left = points(transform.translateX, transform.unit);
   const top = points(transform.translateY, transform.unit);
-  // A negative scale flips the element, so it extends left or up from its
-  // translation.
   const right =
     left + points(size.width.magnitude, size.width.unit) * transform.scaleX;
   const bottom =
@@ -146,7 +130,6 @@ function elementText(element: Element): string {
     .join("");
 }
 
-/** Return the largest font size that the text sets on every run, if any. */
 function explicitFontSize(element: Element): number | undefined {
   let largest = 0;
   for (const item of element.shape?.text?.textElements ?? []) {
@@ -169,7 +152,6 @@ function smallestFontSize(element: Element): number | undefined {
   return sizes.length ? Math.min(...sizes) : undefined;
 }
 
-/** Estimate whether the text needs more height than its box has. */
 function mayOverflow(text: string, fontSize: number, box: Box): boolean {
   const width = box.right - box.left - TEXT_INSET_PT;
   const height = box.bottom - box.top;
@@ -183,7 +165,6 @@ function mayOverflow(text: string, fontSize: number, box: Box): boolean {
         sum + Math.max(1, Math.ceil(paragraph.length / perLine)),
       0,
     );
-  // One line spills past a short box without hiding text, such as a label.
   if (lines < 2) return false;
   const needed = lines * LINE_HEIGHT * fontSize + TEXT_INSET_PT;
   return needed > height * OVERFLOW_MARGIN;
@@ -197,7 +178,6 @@ function overlapShare(a: Box, b: Box): number {
   return (width * height) / Math.min(area(a), area(b));
 }
 
-/** Collect every object id that a request or reply names. */
 function namedIds(value: unknown, ids: Set<string>): void {
   if (Array.isArray(value)) {
     for (const item of value) namedIds(item, ids);
@@ -293,10 +273,6 @@ function slideProblems(
   return problems;
 }
 
-/**
- * Check the slides that an edit touched. A slide is touched when a request
- * or reply names the slide or one of its elements.
- */
 export function checkTouchedSlides(
   deck: unknown,
   requests: unknown[],

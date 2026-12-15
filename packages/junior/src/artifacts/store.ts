@@ -4,14 +4,11 @@ import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";
 import type { ArtifactManifest } from "./types";
 
-// junior-artifacts limits slugs to 48 characters. A slug is a stem plus a
-// `-xxxx` suffix, so names cannot collide.
 const MAX_STEM_LENGTH = 43;
 const SUFFIX_LENGTH = 4;
 const SUFFIX_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 const RESERVE_ATTEMPTS = 5;
 
-/** The stem of a slug for `name`: lowercase words joined by `-`. */
 export function artifactSlugStem(name: string): string {
   const words = name.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   let stem = "";
@@ -31,17 +28,12 @@ function randomSuffix(): string {
   return suffix;
 }
 
-/**
- * Reserve a new artifact slug for `stem` and record its owner. Returns
- * undefined when every attempt hit a taken slug.
- */
 export async function reserveArtifact(
   db: JuniorSqlDatabase,
   args: { ownerUserId: string; stem: string },
 ): Promise<string | undefined> {
   for (let attempt = 0; attempt < RESERVE_ATTEMPTS; attempt += 1) {
     const slug = `${args.stem}-${randomSuffix()}`;
-    // Each attempt depends on the last one missing.
     // oxlint-disable-next-line no-await-in-loop
     const [row] = await db
       .db()
@@ -54,7 +46,6 @@ export async function reserveArtifact(
   return undefined;
 }
 
-/** Read one artifact, or undefined when no artifact has the slug. */
 export async function readArtifact(
   db: JuniorSqlDatabase,
   slug: string,
@@ -70,7 +61,6 @@ export async function readArtifact(
   return row;
 }
 
-/** The commit of an artifact's published version, or null when none is. */
 export async function readPublishedCommit(
   db: JuniorSqlDatabase,
   slug: string,
@@ -88,9 +78,6 @@ export async function readPublishedCommit(
   return row?.commitSha ?? null;
 }
 
-// One transaction, locked per artifact: two publishes at once would both try
-// to be the published version. Returns false, and changes nothing, when the
-// published commit is no longer `expectedCommitSha`.
 async function publishLocked(
   db: JuniorSqlDatabase,
   args: { expectedCommitSha: string | null; slug: string },
@@ -109,13 +96,6 @@ async function publishLocked(
   );
 }
 
-/**
- * Save a built commit of an artifact and make it the published version,
- * when the published commit is still `expectedCommitSha`. Returns false,
- * and changes nothing, when another publish got there first. Publishing a
- * commit again keeps its first manifest: a commit always builds the same
- * files.
- */
 export async function publishArtifactVersion(
   db: JuniorSqlDatabase,
   args: {
@@ -128,7 +108,6 @@ export async function publishArtifactVersion(
 ): Promise<boolean> {
   const { commitSha, manifest, message, slug } = args;
   return await publishLocked(db, args, async (tx) => {
-    // At most one version is published, so the old one goes first.
     await tx
       .update(juniorArtifactVersions)
       .set({ published: false })
@@ -156,11 +135,6 @@ export async function publishArtifactVersion(
   });
 }
 
-/**
- * Make a saved version the published one, when the published commit is
- * still `expectedCommitSha`. Returns false, and changes nothing, when
- * another publish got there first or the artifact has no such version.
- */
 export async function publishSavedArtifactVersion(
   db: JuniorSqlDatabase,
   args: { commitSha: string; expectedCommitSha: string | null; slug: string },
@@ -199,7 +173,6 @@ export async function publishSavedArtifactVersion(
   });
 }
 
-/** Read the saved versions of an artifact, newest first. */
 export async function listArtifactVersions(
   db: JuniorSqlDatabase,
   slug: string,
@@ -224,7 +197,6 @@ export async function listArtifactVersions(
     .orderBy(desc(juniorArtifactVersions.createdAt));
 }
 
-/** Stop serving an artifact. Its versions stay, so it can publish again. */
 export async function unpublishArtifact(
   db: JuniorSqlDatabase,
   slug: string,

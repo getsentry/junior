@@ -33,7 +33,6 @@ function viewerApi(app: AppContext, email: string) {
 }
 
 describe("people code API", () => {
-  // The GitHub plugin builds the code links.
   let app: AppContext;
 
   beforeEach(async () => {
@@ -125,7 +124,6 @@ describe("people code API", () => {
         title: "Alice stale change",
         updatedAt: new Date("2026-05-01T12:00:00.000Z"),
       } satisfies CodeChangeInput;
-      // Updated last, but opened after the stale change's latest activity.
       const aliceFreshChange = {
         ...aliceStaleChange,
         number: 13,
@@ -134,8 +132,6 @@ describe("people code API", () => {
         title: "Alice fresh change",
         updatedAt: new Date("2026-08-24T08:00:00.000Z"),
       } satisfies CodeChangeInput;
-      // Bob's Thread opened it, but Alice asked for it, as in a child Thread
-      // that someone else started.
       const alice = await resolveViewerUserFromSql(
         app,
         fixture.sql.db(),
@@ -159,7 +155,6 @@ describe("people code API", () => {
         identityIds: [alice!.identities[0]!.id],
         providerId: aliceRequestedChange.providerId,
       });
-      // A later update keeps the requesters.
       await recordCodeChange(fixture.sql.db(), "github", {
         ...aliceRequestedChange,
         updatedAt: new Date("2026-08-23T13:00:00.000Z"),
@@ -169,7 +164,6 @@ describe("people code API", () => {
         ...activity,
         at: new Date("2026-08-23T09:00:00.000Z"),
       });
-      // Late webhook deliveries do not move activity back in time.
       await codeChanges.recordActivity({
         ...activity,
         at: new Date("2026-08-01T09:00:00.000Z"),
@@ -190,7 +184,6 @@ describe("people code API", () => {
         mergeRate: 1,
         open: 3,
       });
-      // Open changes come first, longest idle first, by activity or opening.
       expect(report.changes).toEqual([
         expect.objectContaining({
           lastActivityAt: "2026-08-23T09:00:00.000Z",
@@ -215,7 +208,6 @@ describe("people code API", () => {
         merged: 1,
       });
 
-      // A person with no User gets an empty report.
       const unknown = await viewerApi(app, "alice@example.com").request(
         "http://localhost/api/people/nobody@example.com/code",
       );
@@ -302,7 +294,6 @@ describe("people code API", () => {
           timezone: "UTC",
         },
         status: "active",
-        // Untitled, so it is named from its task.
         task: { kind: "instruction", instruction: "Bump dependencies." },
         updatedAtMs: nowMs,
       });
@@ -341,7 +332,6 @@ describe("people code API", () => {
         "github",
         change(3, "agent-dispatch:sweep-run"),
       );
-      // The earliest Thread is the source, not the first id.
       await recordCodeChange(
         fixture.sql.db(),
         "github",
@@ -362,7 +352,6 @@ describe("people code API", () => {
             .changes.map((entry) => [entry.number, entry.stack]),
         );
 
-      // A participant reads the private source too.
       expect(await stacks(viewerApi(app, "alice@example.com"))).toEqual({
         1: {
           id: "slack:C1:fix",
@@ -385,8 +374,6 @@ describe("people code API", () => {
           title: "Fix the flaky deploy",
         },
       });
-      // Anyone else gets no stack for a private source, so its title stays
-      // hidden.
       expect(
         (await stacks(viewerApi(app, "bob@example.com")))[2],
       ).toBeUndefined();

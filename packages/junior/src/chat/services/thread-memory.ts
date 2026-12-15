@@ -17,7 +17,6 @@ import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
 const CONTEXT_MIN_LIVE_MESSAGES = 12;
 const SLACK_USER_ID_DISPLAY_PATTERN = /^[UW][A-Z0-9]{5,}$/;
 
-/** Normalize message boundaries without changing transcript formatting. */
 export function normalizeThreadText(text: string): string {
   return text.replace(/\r\n?/g, "\n").trim();
 }
@@ -42,10 +41,6 @@ function buildImageContextSuffix(
   return ` [image context: ${escapeTagTextAndQuotes(summaries.join(" | "))}]`;
 }
 
-/**
- * Render one Message as a single escaped transcript line. `text` replaces the
- * Message text, such as when a caller cuts it to a budget.
- */
 export function renderThreadMessageLine(
   message: ThreadMessage,
   assistantName: string,
@@ -74,10 +69,6 @@ export function renderThreadMessageLine(
   return `[${message.role}] ${displayName}: ${lineText}${imageContext}${markerSuffix}`;
 }
 
-/**
- * Return the name to show for a Message author, never a raw Slack id. An
- * assistant Message with no author name shows `assistantName`.
- */
 export function threadAuthorDisplayName(
   message: ThreadMessage,
   assistantName: string,
@@ -102,7 +93,6 @@ function authorDisplayField(
   return value;
 }
 
-/** Estimate the visible Message working set that trimming bounds. */
 export function estimateThreadMessagesTokens(
   thread: ThreadState,
   assistantName: string,
@@ -137,9 +127,7 @@ export function upsertThreadMessage(
   return message.id;
 }
 
-/** Record one assistant message after its destination accepts it. */
 export function recordDeliveredAssistantMessage(args: {
-  /** The bot name, as the author of the reply. */
   assistantName: string;
   cards?: MessageCard[] | undefined;
   conversation: ThreadState;
@@ -177,7 +165,6 @@ export function recordDeliveredAssistantMessage(args: {
   return messageId;
 }
 
-/** Return whether a turn already has a destination-accepted assistant reply. */
 export function turnHasReply(thread: ThreadState, turnId: string): boolean {
   const assistantPrefix = `${turnId}:assistant:`;
   return thread.messages.some(
@@ -209,7 +196,6 @@ export function markThreadMessage(
   };
 }
 
-/** Return the highest saved Message seq, the thread context cursor of a Turn. */
 export function latestThreadMessageSeq(
   thread: Pick<ThreadState, "messages">,
 ): number | undefined {
@@ -222,7 +208,6 @@ export function latestThreadMessageSeq(
   return latest;
 }
 
-/** Return the earliest human-authored message known for a thread. */
 export function getThreadTitleSourceMessage(
   thread: ThreadState,
 ): ThreadMessage | undefined {
@@ -254,15 +239,9 @@ export function getThreadTitleSourceMessage(
   return firstMessage;
 }
 
-/**
- * Drop the oldest visible Messages until the working set fits the target, so
- * the Messages that each Turn loads stay bounded. This makes no model call.
- * Return whether a Message was dropped.
- */
 export async function trimThreadMessages(
   thread: ThreadState,
   bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "name">,
-  /** Load the seq after which a thread context delta still needs Messages. */
   loadKeepAfterSeq: () => Promise<number | undefined>,
 ): Promise<boolean> {
   let estimatedTokens = estimateThreadMessagesTokens(thread, bot.name);
@@ -290,7 +269,6 @@ export async function trimThreadMessages(
   if (dropped === 0) return false;
 
   thread.messages = thread.messages.slice(dropped);
-  // Messages load in seq order, so the first kept Message starts the window.
   const historyFromSeq = thread.messages[0]?.seq;
   if (historyFromSeq !== undefined) {
     thread.historyFromSeq = historyFromSeq;
@@ -309,7 +287,6 @@ export function isHumanThreadMessage(message: ThreadMessage): boolean {
   return message.role === "user" && message.author?.isBot !== true;
 }
 
-/** Return the native Slack timestamp for a persisted conversation message. */
 export function getThreadMessageSlackTs(
   message: ThreadMessage,
 ): SlackMessageTs | undefined {

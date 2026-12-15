@@ -47,11 +47,6 @@ import { isPublicThread } from "@/threads/sql/privacy";
 
 const RECENT_LIMIT = 25;
 const ACTIVITY_DAYS = 90;
-/**
- * Location id for every public Thread with a `local` destination. Each
- * such Thread has its own destination row, so they report as one
- * Dashboard location instead of one row per Thread.
- */
 const DASHBOARD_LOCATION_ID = "dashboard";
 const treeThread = alias(juniorThreads, "location_tree_conversation");
 const treeAggregateColumns = threadAggregateColumns({
@@ -147,8 +142,6 @@ function locationColumns() {
     destinationProvider: juniorDestinations.provider,
     destinationProviderId: juniorDestinations.providerDestinationId,
     destinationVisibility: juniorDestinations.visibility,
-    // A root keeps the visibility it was created with, even after its
-    // Destination changes, so a public Location can hold private roots.
     rootVisibility: juniorThreads.visibility,
   };
 }
@@ -179,10 +172,6 @@ type LocationAggregateRow = AggregateRow & {
   lastSeenAt: Date;
 };
 
-/**
- * Admit only public roots at complete persisted-public destinations as named
- * locations.
- */
 function locationFromAggregate(
   row: LocationAggregateRow,
 ): LocationSummaryReport | undefined {
@@ -219,7 +208,6 @@ function locationFromAggregate(
   return location;
 }
 
-/** Add one location, merging it into an earlier one with the same id. */
 function mergeLocation(
   locations: Map<string, LocationSummaryReport>,
   location: LocationSummaryReport,
@@ -363,7 +351,6 @@ function directoryActivitySixHours(
   }>,
   nowMs: number,
 ): LocationActivityDayReport[] {
-  // hourRows use hour keys; sum into 6-hour buckets for 7d charts.
   const hours = fillUtcHours({
     count: WINDOW_SEVEN_DAY_HOURS,
     empty: emptyLocationActivityDay,
@@ -377,7 +364,6 @@ function directoryActivitySixHours(
   });
 }
 
-/** Load public locations plus one complete privacy-safe aggregate for non-public activity. */
 export async function readLocationDirectoryFromSql(
   db: JuniorDatabase,
 ): Promise<LocationDirectoryReport> {
@@ -467,7 +453,6 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
     .limit(RECENT_LIMIT);
 }
 
-/** Load one public location's complete activity while bounding only recent conversations. */
 export async function readLocationDetailFromSql(
   app: Pick<AppContext, "sql">,
   db: JuniorDatabase,

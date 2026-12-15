@@ -1,10 +1,3 @@
-/**
- * Builds the static system prompt, with no request, actor, time, or
- * Thread data, and the per-Turn context message before the instruction:
- * `<runtime-turn-context>`, `AGENTS.md`, and `<thread-context>`, a part each.
- * Runtime context stays out of durable history. A Turn adds `AGENTS.md` only
- * when it differs from history, and a later change as a new message at the end.
- */
 import type { BotNames } from "@/chat/bot-name";
 import fs from "node:fs";
 import path from "node:path";
@@ -57,14 +50,8 @@ function isMissingFile(error: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
-/** Which files that exist but give no text make a read throw. */
 type MarkdownReadChecks = { throwIfUnreadable: boolean; throwIfEmpty: boolean };
 
-/**
- * Read `fileName` in `home`, or null when it has no text. A file that exists
- * but can't be read, or is empty, throws when `checks` says so. Only the
- * build's strict read logs the file, since runtime reads it on every Turn.
- */
 function loadOptionalMarkdownFile(
   home: string,
   fileName: "SOUL.md" | "WORLD.md",
@@ -121,10 +108,6 @@ function loadWorld(home: string, strict: boolean): string | null {
   );
 }
 
-/**
- * Read the personality from `SOUL.md` in `home`. A missing, empty, or
- * unreadable file gives the default personality.
- */
 export function readPersonality(home: string): string {
   try {
     return loadSoul(home, false);
@@ -149,23 +132,12 @@ function readWorld(home: string): string | null {
   }
 }
 
-/** The text of the consumer's `SOUL.md` and `WORLD.md`. */
 export type SystemPromptFiles = { soul: string; world: string | null };
 
-/**
- * Read `SOUL.md` and `WORLD.md` for a build. A file that exists but can't be
- * read, or a `SOUL.md` that is empty, throws an error that names it, so the
- * build fails. A missing `SOUL.md` gives the default personality, and a
- * missing or empty `WORLD.md` gives no world.
- */
 export function readSystemPromptFilesForBuild(home: string): SystemPromptFiles {
   return { soul: loadSoul(home, true), world: loadWorld(home, true) };
 }
 
-/**
- * Read `SOUL.md` and `WORLD.md` at runtime, with no build. A file that
- * can't be read gives the default personality or no world.
- */
 export function readSystemPromptFiles(home: string): SystemPromptFiles {
   return { soul: readPersonality(home), world: readWorld(home) };
 }
@@ -202,9 +174,6 @@ function renderTagBlock(tag: string, content: string): string {
   return renderTag(tag, {}, [content]);
 }
 
-// `loadSkill` takes only the name and returns the skill's directory, so each
-// line leaves out the SKILL.md path. A YAML block description can have line
-// breaks, so they become spaces to keep one skill per line.
 function formatSkillEntry(skill: SkillMetadata): string {
   const description = skill.description
     .split(LINE_BREAK)
@@ -214,8 +183,6 @@ function formatSkillEntry(skill: SkillMetadata): string {
   return `- ${skill.name}: ${escapeTagText(description)}`;
 }
 
-// A child tag of a capability section and its body lines are indented under
-// it. Text after a line break in a body line keeps its bytes.
 function renderChildTag(block: string): string {
   return indentTagLines(block, "  ");
 }
@@ -227,7 +194,6 @@ function childLine(line: string): string {
 function formatAvailableSkillsForPrompt(
   skills: SkillMetadata[],
 ): string | null {
-  // The model may load these when they match the request.
   const entries = skills
     .filter((skill) => skill.disableModelInvocation !== true)
     .map(formatSkillEntry);
@@ -265,12 +231,6 @@ function formatActiveMcpCatalogsForPrompt(
 
 type PromptWorkspace = Pick<Workspace, "name" | "repos">;
 
-/**
- * Context message block that names each Workspace and its repositories, so
- * the agent can pick `switchWorkspace` before it starts sandbox work instead
- * of finding the Workspace through a rejected clone. Facts only: rules for
- * when to switch belong in the Workspace and clone tool contracts.
- */
 function formatWorkspacesForPrompt(
   workspaces: PromptWorkspace[],
 ): string | null {
@@ -358,14 +318,9 @@ function formatConfigurationLines(
 
 type PromptPlatform = Platform;
 
-/**
- * Header of the context message. Trust levels live in `<context-trust>`, so
- * this header only points there.
- */
 const TURN_CONTEXT_HEADER =
   "Runtime context for this request. `<context-trust>` in the system prompt says how much authority each block has. The static system prompt remains authoritative.";
 
-/** Block 1, `# Identity`: the name and platform identity. Keep it short. */
 function buildIdentitySection(platform: PromptPlatform, bot: BotNames): string {
   if (platform !== "slack") {
     return ["# Identity", `Your assistant name is \`${bot.name}\`.`].join("\n");
@@ -379,18 +334,10 @@ function buildIdentitySection(platform: PromptPlatform, bot: BotNames): string {
   ].join("\n");
 }
 
-/**
- * Block 7, `# Personality`: the consumer's `SOUL.md`. It sets voice and tone
- * only. Core behavior must not depend on it.
- */
 function buildPersonalitySection(soul: string): string {
   return ["# Personality", soul.trim()].join("\n");
 }
 
-/**
- * Block 8, `# World`: the consumer's `WORLD.md`. It holds facts about the
- * operator, such as the company, repos, and resources.
- */
 function buildWorldSection(world: string | null): string | null {
   if (!world) {
     return null;
@@ -426,10 +373,6 @@ function buildRuntimeSection(params: {
   return renderTagBlock(SESSION_CONTEXT_SECTION_TAG, lines.join("\n"));
 }
 
-/**
- * Session context: the Slack channel topic and description. Channel members
- * write them, so they render as untrusted data apart from `<runtime>` facts.
- */
 function buildSlackChannelDetailsSection(
   slackChannel: SlackChannelContext | undefined,
 ): string | null {
@@ -450,12 +393,6 @@ function buildSlackChannelDetailsSection(
   ].join("\n");
 }
 
-/**
- * Session context: the Thread's Space, with its id for the Space tools.
- * Space members write its name, so it renders as untrusted data. The
- * Space's instructions reach the Thread through the `space-instructions`
- * registration.
- */
 function buildSpaceDetailsSection(
   space: { id: string; name: string } | undefined,
 ): string | null {
@@ -543,8 +480,6 @@ function buildDispatchSection(
       ([key, value]) =>
         `- dispatch.metadata.${escapeTagTextAndQuotes(key)}: ${escapeTagTextAndQuotes(value)}`,
     );
-  // An Automation run posts through `reply`, whose contract already says
-  // where the reply goes.
   const deliveryLines = params.declaresResult
     ? []
     : [
@@ -628,35 +563,21 @@ function buildContextSection(params: {
   return renderTagBlock("context", body);
 }
 
-// A web fork of a Slack Thread, such as a Quick question, keeps its
-// source's Slack system prompt and cached prompt prefix. This section
-// corrects the rules that the prompt gets wrong for it.
 const REPLIES_ON_WEB =
   "This Thread replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
-/**
- * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,
- * and script tools the model can use now, or null when empty. At Turn start,
- * one system message sets or removes each section that differs from history,
- * so the Turn context and history stay the same. Compaction folds the section
- * state into one system message.
- */
 export function buildCapabilitySections(params: {
   availableSkills: SkillMetadata[];
   activeMcpCatalogs: ActiveMcpCatalogSummary[];
-  /** From `renderScriptTools`. */
   scriptTools: string;
   toolGuidance: ToolPromptContext[];
   workspaces: PromptWorkspace[];
-  /** A web fork that has its Slack source's system prompt. */
   repliesOnWeb?: boolean;
 }): Record<string, string | null> {
   const contents: Record<CapabilitySectionTag, string | null> = {
     [CAPABILITY_SECTION_TAG.availableSkills]: formatAvailableSkillsForPrompt(
       params.availableSkills,
     ),
-    // MCP tool catalogs are dynamic, so the model reaches them through
-    // `searchMcpTools` and `callMcpTool`, not the native tool list.
     [CAPABILITY_SECTION_TAG.activeMcpCatalogs]:
       formatActiveMcpCatalogsForPrompt(params.activeMcpCatalogs),
     [CAPABILITY_SECTION_TAG.toolGuidance]: formatToolGuidanceForPrompt(
@@ -665,7 +586,6 @@ export function buildCapabilitySections(params: {
     [CAPABILITY_SECTION_TAG.workspaces]: formatWorkspacesForPrompt(
       params.workspaces,
     ),
-    // Runtime declarations go in raw, like a tool description.
     [CAPABILITY_SECTION_TAG.scriptTools]: params.scriptTools
       ? escapeClosingTag(params.scriptTools, CAPABILITY_SECTION_TAG.scriptTools)
       : null,
@@ -681,10 +601,6 @@ export function buildCapabilitySections(params: {
   );
 }
 
-/**
- * Render plugin contributions as one `<plugin-context>` block, or null for
- * none. Turn contexts and compaction summaries hold this block.
- */
 export function renderPluginContextSection(
   contributions: PluginPromptContributionContext[] | undefined,
 ): string | null {
@@ -704,7 +620,6 @@ export function renderPluginContextSection(
   );
 }
 
-// One plugin's text, under the core-owned wrapper of its block.
 function renderPluginContribution(
   contribution: PluginPromptContributionContext,
 ): string {
@@ -719,10 +634,6 @@ function renderPluginContribution(
   );
 }
 
-/**
- * Read back the text of one plugin's contributions in a prompt text, such
- * as a Turn context, oldest first. Escaped text cannot fake a contribution.
- */
 export function readPluginContributions(
   text: string,
   pluginName: string,
@@ -743,8 +654,6 @@ const TURN_INPUT_FACTS: Record<TurnInputSender, string> = {
   automation: "The automation sent the input of this Turn.",
 };
 
-// The `thread` and `automation` system prompts hold rules for each sender.
-// This fact says which of them apply to this Turn.
 function buildTurnInputSection(
   sender: TurnInputSender | undefined,
 ): string | null {
@@ -769,12 +678,6 @@ function buildThreadNotesSection(notes: string[] | undefined): string | null {
   );
 }
 
-/**
- * Context message, `<user-customization>`: the text the current actor saved to
- * change how Junior replies to them. It is added on each Turn of that actor,
- * so each person in a shared thread gets their own text. Rules about its
- * authority live in `<context-trust>`, not here.
- */
 function buildUserCustomizationSection(
   customization: string | undefined,
 ): string | null {
@@ -787,11 +690,6 @@ function buildUserCustomizationSection(
   );
 }
 
-/**
- * Block 9, `<plugin-system-context>`: static guidance from plugin
- * `systemPrompt` hooks, under a core-owned wrapper. It comes after all core
- * rules and must be the same text on each Turn.
- */
 export function buildPluginSystemPromptContributions(
   contributions: PluginPromptContributionContext[],
 ): string | null {
@@ -809,14 +707,11 @@ export function buildPluginSystemPromptContributions(
 }
 
 type TurnContextPromptInput = {
-  /** IANA timezone of the person who asked. */
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
   conversationNotes?: string[];
   pluginPromptContributions?: PluginPromptContributionContext[];
-  /** Text the current actor saved to change how Junior replies to them. */
   userCustomization?: string;
-  /** Who sent the input of a Turn with two senders, from `turnBehavior`. */
   turnInput?: TurnInputSender;
   runtime?: {
     conversationId?: string | undefined;
@@ -836,19 +731,12 @@ type TurnContextPromptInput = {
     userId?: string;
   };
   configuration?: Record<string, unknown>;
-  /** The app's reference files, from `listReferenceFiles`. */
   referenceFiles?: readonly string[];
-  /** The Space that the Thread is in. Its members wrote its name. */
   space?: { id: string; name: string } | undefined;
 };
 
-/** A named, static piece of the system prompt. */
 export type SystemPromptSection = { name: string; text: string };
 
-/**
- * Build the core blocks of the system prompt for one platform and Prompt
- * mode, in order, from `bot` and `files`.
- */
 export function buildCoreSystemPromptSections(
   platform: PromptPlatform,
   mode: PromptMode,
@@ -868,7 +756,6 @@ export function buildCoreSystemPromptSections(
   ];
 }
 
-/** Build the per-Turn runtime context, which stays out of the system prompt. */
 export function buildTurnContextPrompt(
   params: TurnContextPromptInput,
 ): string | null {
@@ -887,9 +774,6 @@ export function buildTurnContextPrompt(
       )
     : null;
   const turnInput = buildTurnInputSection(params.turnInput);
-  // Session context, including Slack conversation facts, is bootstrap material.
-  // Once recorded in Pi history, follow-up and resumed user messages should
-  // carry only the user's input and request-scoped context.
   if (
     !includeSessionContext &&
     !pluginPromptContributions &&
@@ -926,7 +810,6 @@ export function buildTurnContextPrompt(
     return null;
   }
 
-  // A blank line sets each section apart, and the tag lines too.
   return renderTag(TURN_CONTEXT_TAG, {}, [
     "",
     [TURN_CONTEXT_HEADER, ...runtimeSections].join("\n\n"),

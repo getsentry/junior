@@ -1,10 +1,7 @@
-// The session sections of the Turn context that name where a Turn came
-// from: a dispatch's `<dispatch>` block and a Space's `<space-details>`.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
-/** Each block with this tag in the texts of the model's first request. */
 function blocks(texts: string[], tag: string): string[] {
   return texts.flatMap(
     (text) => text.match(new RegExp(`<${tag}>[\\s\\S]*?</${tag}>`, "g")) ?? [],
@@ -24,7 +21,6 @@ describe.each(ENGINES)("Turn origin on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       const texts = messageTexts(fixture.model.agentPrompts()[0]!);
-      // Ids and times change on each run, so only their names are compared.
       const lines = blocks(texts, "dispatch").map((block) =>
         block
           .split("\n")

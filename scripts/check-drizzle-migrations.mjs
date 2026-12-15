@@ -2,17 +2,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-/**
- * Drizzle migration check. Each folder, `YYYYMMDDHHMMSS_name`, needs
- * `migration.sql` (the migrator skips a folder without it) and `snapshot.json`
- * (drizzle-kit finds conflicts with it). `drizzle-kit check` misses two
- * branches that change different things, so this also requires one leaf: one
- * snapshot that no other snapshot lists in `prevIds`.
- */
-
 const MIGRATION_FOLDER = /^\d{14}_[a-z0-9_]+$/;
 
-/** Report migration folders that the migrator or drizzle-kit cannot read. */
 export function checkDrizzleMigrationDirectory(directory) {
   const errors = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -38,11 +29,6 @@ export function checkDrizzleMigrationDirectory(directory) {
   return errors;
 }
 
-/**
- * Report more than one leaf snapshot in a migrations directory. Run this only
- * after `checkDrizzleMigrationDirectory` passes, so every folder has a
- * snapshot.
- */
 export function drizzleLeafErrors(directory) {
   const snapshots = fs
     .readdirSync(directory)
@@ -63,10 +49,6 @@ export function drizzleLeafErrors(directory) {
   ];
 }
 
-/**
- * Report the problems that `drizzle-kit check --output json` finds in one
- * package. On an error, its stderr says what conflicts and how to fix it.
- */
 export function drizzleKitCheckErrors(packageDirectory, { stdout, stderr }) {
   let result;
   try {
@@ -83,7 +65,6 @@ export function drizzleKitCheckErrors(packageDirectory, { stdout, stderr }) {
   return messages.map((message) => `${packageDirectory}: ${message}`);
 }
 
-/** List the packages that have Drizzle migrations. */
 function migrationPackages(root) {
   const packagesDirectory = path.join(root, "packages");
   return fs
@@ -97,7 +78,6 @@ function migrationPackages(root) {
     );
 }
 
-/** Check each package's migration folders, then run `drizzle-kit check`. */
 export function run({ root }) {
   const errors = [];
   for (const directory of migrationPackages(root)) {

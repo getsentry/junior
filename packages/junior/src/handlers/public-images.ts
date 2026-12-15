@@ -7,7 +7,6 @@ import {
 import { logException } from "@/chat/logging";
 import type { JuniorSqlDatabase } from "@/db/db";
 
-/** Serve one content-addressed public image without authentication. */
 export async function publicImageGET(args: {
   db: JuniorSqlDatabase;
   filename: string;

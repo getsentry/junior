@@ -12,10 +12,6 @@ describe("Conversation Actions", () => {
       ),
     );
 
-    // The requested emoji is also the processing reaction. Junior keeps it,
-    // so the turn does not replace it with the completed reaction. Without the
-    // requested reaction, the completed reaction would follow. The model can
-    // add it directly or from a script, so check the Slack effect.
     expect(conversation.reactions).toEqual(["eyes"]);
   });
 });

@@ -8,7 +8,6 @@ describe("Conversation Storage", () => {
   test("when asked about an earlier public thread in the same workspace, search stored conversation history", async ({
     run,
   }) => {
-    // Each run() posts to a new thread in a new public channel.
     await run(
       slackMention(
         "Record this decision for our launch: the rollback owner is Priya.",

@@ -1,6 +1,3 @@
-// What the model gets back from a tool call on each engine: a thrown error,
-// a structured result, a refused URL, and a tool that the Thread
-// disables.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
@@ -58,7 +55,6 @@ const resultsPlugin = defineJuniorPlugin({
         outputSchema: pluginToolOutputSchema,
         description: "Give text where an object is due.",
         inputSchema: z.object({}),
-        // A plugin that breaks its own output schema, as an untyped one can.
         execute: () => JSON.parse('"plain text"'),
       }),
     }),
@@ -82,7 +78,6 @@ function firstResult(prompt: AgentPrompt) {
   return block && { content: block["content"], isError: block["is_error"] };
 }
 
-/** Runs the calls in one Slack Turn and returns each result and the posts. */
 async function runCalls(
   engine: Engine,
   ...calls: Array<ReturnType<typeof call>>

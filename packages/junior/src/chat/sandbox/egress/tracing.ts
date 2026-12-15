@@ -9,7 +9,6 @@ function isValidDomainPattern(domain: string): boolean {
   return true;
 }
 
-/** Normalize exact and leading-wildcard sandbox egress trace domains. */
 export function normalizeSandboxEgressTracePropagationDomains(
   domains: string[] | undefined,
 ): string[] {
@@ -46,7 +45,6 @@ export function normalizeSandboxEgressTracePropagationDomains(
   ].sort((left, right) => left.localeCompare(right));
 }
 
-/** Return whether a host may carry sandbox egress trace propagation headers. */
 export function shouldPropagateSandboxEgressTrace(
   host: string,
   config: SandboxEgressTracePropagationConfig = {},

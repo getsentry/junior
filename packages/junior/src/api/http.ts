@@ -6,7 +6,6 @@ import { apiErrorSchema } from "./schema/response";
 
 const NO_STORE_HEADERS = { "cache-control": "no-store" } as const;
 
-/** Build response init that keeps personalized API payloads out of shared caches. */
 function noStoreInit(init?: ResponseInit): ResponseInit {
   if (!init) return { headers: NO_STORE_HEADERS };
   const headers = new Headers(init.headers);
@@ -16,13 +15,11 @@ function noStoreInit(init?: ResponseInit): ResponseInit {
   return { ...init, headers };
 }
 
-/** A JSON body and the span attributes that describe it. */
 export interface SerializedResponse {
   attributes?: Record<string, number>;
   body: string;
 }
 
-/** Serialize a REST response only after it satisfies its declared schema. */
 export function jsonResponse<TSchema extends z.ZodType>(
   schema: TSchema,
   value: z.input<TSchema>,
@@ -31,9 +28,6 @@ export function jsonResponse<TSchema extends z.ZodType>(
     body: JSON.stringify(parsed),
   }),
 ): Response {
-  // Validation and serialization run after the last query. Large reports
-  // spend real time here, and without this span it is a gap at the end of
-  // the request trace.
   return startSpan({ name: "Write API response", op: "serialize" }, (span) => {
     const startedAt = performance.now();
     const parsed = schema.parse(value);
@@ -56,15 +50,10 @@ export function jsonResponse<TSchema extends z.ZodType>(
   });
 }
 
-/** Return an empty personalized API response with no-store caching. */
 export function emptyResponse(status: 204 | 200 = 204): Response {
   return new Response(null, noStoreInit({ status }));
 }
 
-/**
- * Add the first invalid field and its problem to a request error, so a
- * person or agent can fix the request without guessing.
- */
 export function invalidRequestMessage(
   message: string,
   error: Pick<z.ZodError, "issues">,
@@ -78,7 +67,6 @@ export function invalidRequestMessage(
   return `${message} ${path ? `${path}: ` : ""}${problem}`;
 }
 
-/** Stop a request with Junior's stable JSON error contract. */
 export function throwApiError(
   status: ContentfulStatusCode,
   message: string,

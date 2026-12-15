@@ -1,7 +1,3 @@
-// The Slack receipt of a core Turn: Slack ingress added the processing
-// reaction to a mention, and the Turn's end settles it, as main's Slack
-// runtime does. Only the model and the reply's Delivery are fakes; the
-// reactions go to the fake Slack API.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopThreadTree } from "@/threads/session-stop";
 import { stopTurns } from "@/core/turn/schedule";
@@ -28,7 +24,6 @@ const testApp = useAppContext();
 
 const MESSAGE_TS = "1712345.0002";
 
-// Every reaction call to Slack, in order.
 function reactionCalls() {
   return getCapturedSlackApiCalls().flatMap((call) =>
     call.method === "reactions.add" || call.method === "reactions.remove"
@@ -85,14 +80,12 @@ describe("Slack receipts of core Turns", () => {
 
     await harness.send({ text: "How many Turns?", slackReceiptTs: MESSAGE_TS });
     await harness.runUntilIdle();
-    // The failed try.
     expect(harness.sends()).toHaveLength(1);
     expect(reactionCalls()).toEqual([]);
 
     await harness.advanceTime(120);
     await harness.runUntilIdle();
     expect(harness.sends()).toHaveLength(2);
-    // The Turn-ended step checks back after its wait, then the receipt runs.
     await harness.advanceTime(10);
     await harness.runUntilIdle();
     expect(reactionCalls()).toEqual([
@@ -101,7 +94,6 @@ describe("Slack receipts of core Turns", () => {
     ]);
   });
 
-  // A harness on the host's tools, so the model's `addReaction` runs.
   async function hostToolsHarness(leaseMs?: number) {
     await harness.close();
     harness = await createTurnHarness(testApp(), {
@@ -111,8 +103,6 @@ describe("Slack receipts of core Turns", () => {
     return harness;
   }
 
-  // The model's call of the catalog `addReaction` tool with the processing
-  // emoji, which main's runtime treats as the Turn's own reaction.
   function addProcessingReaction() {
     return createAssistantMessage({
       type: "toolCall",
@@ -124,8 +114,6 @@ describe("Slack receipts of core Turns", () => {
     });
   }
 
-  // The reaction calls that settle a receipt on `timestamp`. The Turn's own
-  // `reactions.add` of the processing emoji is not one.
   function settleCalls(timestamp: string) {
     return reactionCalls().filter(
       (call) =>
@@ -151,7 +139,6 @@ describe("Slack receipts of core Turns", () => {
     await expect(run.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    // The Turn's own reaction ran.
     expect(reactionCalls()).toContainEqual(
       reaction("reactions.add", emoji().processingReactionEmoji),
     );
@@ -191,7 +178,6 @@ describe("Slack receipts of core Turns", () => {
     await expect(run.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    // The tool tried to react, as main's `keep()` needs, and Slack refused.
     expect(reactionCalls()).toEqual([
       reaction("reactions.add", emoji().processingReactionEmoji),
     ]);
@@ -199,7 +185,6 @@ describe("Slack receipts of core Turns", () => {
 
   it("keeps the receipt that a failed `addReaction` targeted when a newer message joins the Turn after it", async () => {
     const earlierTs = "1712345.0001";
-    // One step per wake, so the newer message joins after the tool ran.
     const run = await hostToolsHarness(ONE_STEP_LEASE_MS);
     queueSlackApiError("reactions.add", { error: "invalid_name" });
     await setModelReplies([
@@ -211,7 +196,6 @@ describe("Slack receipts of core Turns", () => {
       text: "React with eyes",
       slackReceiptTs: earlierTs,
     });
-    // The model's call, then the call's run, which Slack refuses.
     await run.runWake();
     await run.runWake();
     expect(reactionCalls()).toEqual([
@@ -238,8 +222,6 @@ describe("Slack receipts of core Turns", () => {
   });
 
   it("removes the processing reaction when the Turn stops before its `addReaction` runs", async () => {
-    // One step per wake: the model's call is stored, and its tool runs in
-    // the next step.
     const run = await hostToolsHarness(ONE_STEP_LEASE_MS);
     await setModelReplies([addProcessingReaction()]);
 
@@ -277,8 +259,6 @@ describe("Slack receipts of core Turns", () => {
     await expect(run.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    // The tool reacts to the Turn's latest message, so only that receipt
-    // is kept.
     expect(settleCalls(MESSAGE_TS)).toEqual([]);
     expect(settleCalls(earlierTs)).toEqual([
       {
@@ -301,7 +281,6 @@ describe("Slack receipts of core Turns", () => {
       slackReceiptTs: MESSAGE_TS,
     });
     await harness.runUntilIdle();
-    // As main, the Turn fails, and its notice's first send fails.
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       failureCode: "model_failed",
@@ -371,7 +350,6 @@ describe("Slack receipts of core Turns", () => {
     ]);
   });
 
-  // The host's stop on the core Turn engine, with the harness's queue.
   function stopThread(stoppedAtMs: number) {
     const app = harness.withAppQueue(
       patchConfig(testApp(), { turnEngine: "core" }),
@@ -397,7 +375,6 @@ describe("Slack receipts of core Turns", () => {
   it("stops and clears the other dropped receipts when one cannot be cleared", async () => {
     await harness.append({ text: "First", slackReceiptTs: "1712345.0001" });
     await harness.append({ text: "Second", slackReceiptTs: MESSAGE_TS });
-    // As main's case: the Slack setup for one receipt fails.
     const configured = patchConfig(testApp(), { turnEngine: "core" });
     let setups = 0;
     const app = harness.withAppQueue({
@@ -422,7 +399,6 @@ describe("Slack receipts of core Turns", () => {
   });
 
   it("removes the processing reaction of a mention that placement drops while the Conversation is stopped", async () => {
-    // Sent before the stop and received after it, so placement drops it.
     await stopThread(Date.now() + 60_000);
     const sent = await harness.append({
       text: "How many Turns?",

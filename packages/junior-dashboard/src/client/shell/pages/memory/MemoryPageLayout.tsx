@@ -11,14 +11,11 @@ import { NAV_PAGES } from "../../../navPages";
 const MEMORY_LIBRARY_PATH = NAV_PAGES.memoryLibrary.to;
 const RESERVED_MEMORY_SEGMENTS = new Set(["library"]);
 
-/** The Memories pages, for the in-page links and the pane list. */
 export const memoryNavigationItems = [
-  // The Overview is the area's root page.
   { end: true, label: "Overview", to: NAV_PAGES.memoryLibrary.area },
   { ...NAV_PAGES.memoryLibrary, isActive: isMemoryLibraryPath },
 ];
 
-/** Identify library and memory routes that keep the list beside its details. */
 export function isMemoryLibraryPath(pathname: string): boolean {
   if (
     pathname === MEMORY_LIBRARY_PATH ||
@@ -30,10 +27,6 @@ export function isMemoryLibraryPath(pathname: string): boolean {
   return Boolean(match?.[1] && !RESERVED_MEMORY_SEGMENTS.has(match[1]));
 }
 
-/**
- * Place the shared secondary navigation above one Memories page. Library
- * children fill the remaining height and own their scroll frames.
- */
 export function MemoryPageLayout(props: { children: ReactNode }) {
   const library = isMemoryLibraryPath(useLocation().pathname);
   return (
@@ -57,7 +50,6 @@ export function MemoryPageLayout(props: { children: ReactNode }) {
   );
 }
 
-/** Keep Memories chrome stable while shell or page data is still loading. */
 export function MemoryRouteLoading(props: {
   description?: string;
   label: string;

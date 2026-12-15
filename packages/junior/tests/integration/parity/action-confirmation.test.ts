@@ -1,6 +1,3 @@
-// When action review asks the person to confirm and the model then ends
-// with nothing that anyone sees, the run goes on once, so the person hears
-// what to confirm.
 import { describe, expect, it } from "vitest";
 import { LOST_WORKER } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -26,8 +23,6 @@ describe.each(ENGINES)(
           engine,
           plugins: [ticketsPlugin],
         });
-        // The emulator sends no reply without an event, so a space stands
-        // for none.
         fixture.model.reply(call("tickets_file"), " ", QUESTION);
 
         await fixture.mention({ text: "Look at the ticket.", ts: THREAD_TS });
@@ -96,7 +91,6 @@ describe.each(ENGINES)(
 
         await fixture.mention({ text: "Look at the ticket.", ts: THREAD_TS });
         await fixture.drain();
-        // Past both engines' worker leases, so the heartbeat takes it over.
         await fixture.advanceTime(601);
         await fixture.heartbeat();
         await fixture.drain();

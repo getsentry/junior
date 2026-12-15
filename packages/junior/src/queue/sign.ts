@@ -1,4 +1,3 @@
-/** Sign and check queue messages before public callbacks run them. */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 
@@ -18,7 +17,6 @@ export interface QueueSignConfig<
   context: string;
   maxAgeMs?: number;
   schema: z.ZodType<Message>;
-  /** Kept for jobs that already signed with `:` instead of null bytes. */
   separator?: string;
   signatureVersion: Version;
   parts(message: Message): readonly string[];
@@ -52,7 +50,6 @@ function body(value: Record<string, unknown>): Record<string, unknown> {
   return message;
 }
 
-/** Sign one queue message. */
 export function signQueueMessage<
   Message extends object,
   Version extends string,
@@ -87,7 +84,6 @@ export function signQueueMessage<
   };
 }
 
-/** Check one signed queue message. */
 export function verifyQueueMessage<
   Message extends object,
   Version extends string,

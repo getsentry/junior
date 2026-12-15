@@ -10,7 +10,6 @@ const SANDBOX_ERROR_FIELDS = [
   },
 ] as const;
 
-/** Extract HTTP error details from a sandbox error for span data and checks. */
 export function getSandboxErrorDetails(error: unknown) {
   return extractHttpErrorDetails(error, {
     attributePrefix: "app.sandbox.api_error",
@@ -18,7 +17,6 @@ export function getSandboxErrorDetails(error: unknown) {
   });
 }
 
-/** Return true when any error in the `cause` chain matches the predicate. */
 export function findInErrorChain(
   error: unknown,
   predicate: (candidate: unknown) => boolean,
@@ -59,7 +57,6 @@ function getFirstErrorMessage(error: unknown): string | undefined {
   return undefined;
 }
 
-/** Detect sandbox filesystem operations that can safely ignore existing directories. */
 export function isAlreadyExistsError(error: unknown): boolean {
   const details = getSandboxErrorDetails(error);
   return (
@@ -69,7 +66,6 @@ export function isAlreadyExistsError(error: unknown): boolean {
   );
 }
 
-/** Detect cancellation so a durable builder stays available for check-in. */
 export function isAbortError(error: unknown): boolean {
   return findInErrorChain(error, (candidate) => {
     if (
@@ -82,7 +78,6 @@ export function isAbortError(error: unknown): boolean {
   });
 }
 
-/** A sandbox call that Junior owns did not finish within its time limit. */
 export class SandboxCallTimeoutError extends Error {
   constructor(operation: string, timeoutMs: number, options?: ErrorOptions) {
     super(`${operation} did not finish within ${timeoutMs}ms`, options);
@@ -90,7 +85,6 @@ export class SandboxCallTimeoutError extends Error {
   }
 }
 
-/** Wrap setup failures. Keep WorkspaceSnapshotNotReadyError as-is. */
 export function wrapSandboxSetupError(error: unknown): Error {
   const notReady = getWorkspaceSnapshotNotReadyError(error);
   if (notReady) {
@@ -104,9 +98,7 @@ export function wrapSandboxSetupError(error: unknown): Error {
         cause: error,
       });
     }
-  } catch {
-    // Keep fallback message below if detail extraction fails.
-  }
+  } catch {}
 
   let causeMessage: string | undefined;
   try {
@@ -127,7 +119,6 @@ export function wrapSandboxSetupError(error: unknown): Error {
   return new Error("sandbox setup failed", { cause: error });
 }
 
-/** Record span data and throw one stable sandbox operation error. */
 export function throwSandboxOperationError(
   action: string,
   error: unknown,

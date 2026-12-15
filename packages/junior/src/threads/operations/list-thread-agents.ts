@@ -3,7 +3,6 @@ import { threadChildAgentsReportSchema } from "@/api/schema/child-agent";
 import { requireThreadChildAgents } from "../child-agents";
 import { threadIdOnly } from "./inputs";
 
-/** List the child agents of one Thread. */
 export const listThreadAgentsOperation = defineOperation({
   name: "listThreadAgents",
   description: "List the child agents of a conversation that you can read.",

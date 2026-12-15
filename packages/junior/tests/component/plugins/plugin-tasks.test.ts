@@ -106,11 +106,6 @@ async function recordCompletedSession(
   });
 }
 
-/**
- * Seed the durable visible transcript through the SQL-backed message store, the
- * authority the task runner now hydrates its public-Slack context from. The
- * legacy `conversation.messages` thread-state field is no longer persisted.
- */
 async function seedVisibleMessages(
   app: AppContext,
   conversationId: string,
@@ -201,7 +196,6 @@ describe("plugin background tasks", () => {
         content: "Understood.",
       },
     ]);
-    // The first two messages are an earlier Turn.
     const { commitMessages } = await import("@/threads/projection");
     await commitMessages(builtApp, {
       conversationId: runThreadId,
@@ -230,8 +224,6 @@ describe("plugin background tasks", () => {
       (message) => queue.send(message),
     );
     const messages = queue.queuedMessages();
-    // Core Memory also extracts memories from every completed Turn, and core
-    // Thread metadata updates the summary.
     expect(messages.map((message) => message.plugin)).toEqual([
       "task-demo",
       "memory",
@@ -245,7 +237,6 @@ describe("plugin background tasks", () => {
         threadId: runThreadId,
         destination: runDestination,
         runId: runSessionId,
-        // Exposed from the full-run provenance: the single instruction author.
         actors: [runActor],
         transcript: [
           {
@@ -306,10 +297,6 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    // The live runtime embeds prior-thread context (here Bob's verbatim
-    // message) in the same user-turn text that carries the current
-    // instruction. The projection must never surface that embedded text on an
-    // instruction-authority entry.
     const embeddedUserText = [
       "<thread-transcript>",
       '  <message index="1" role="user" author_id="U_BOB" author_name="bob">',
@@ -380,9 +367,6 @@ describe("plugin background tasks", () => {
         isRunActor: true,
       },
     ]);
-    // Bob's embedded preference must not appear in ANY instruction-authority
-    // entry, so a passive consumer cannot cite Alice's instruction while
-    // reading Bob's text out of the same block.
     for (const entry of instructionEntries) {
       expect(entry.type === "message" && entry.text).not.toMatch(/emoji/i);
       expect(entry.type === "message" && entry.text).not.toMatch(
@@ -485,8 +469,6 @@ describe("plugin background tasks", () => {
       },
       isRunActor: false,
     });
-    // The active run-actor instruction appears once; the context projection is
-    // deduplicated against messages already present in the run transcript.
     expect(
       transcript.filter(
         (entry) =>

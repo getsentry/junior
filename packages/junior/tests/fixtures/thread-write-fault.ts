@@ -1,15 +1,10 @@
 import { onTestFinished } from "vitest";
 import type { JuniorSqlExecutor } from "@/db/db";
 
-/**
- * Make the database refuse the first insert or update of a Thread row
- * that matches `condition`, an SQL test on the new row, until the test ends.
- */
 export async function failFirstThreadWrite(
   sql: JuniorSqlExecutor,
   condition: string,
 ) {
-  // A sequence keeps its count when the failed write rolls back.
   await sql.query(`create sequence fail_conversation_write_count`);
   await sql.query(
     `create function fail_conversation_write() returns trigger language plpgsql as $$ begin if nextval('fail_conversation_write_count') = 1 then raise exception 'conversation write failed'; end if; return new; end $$`,

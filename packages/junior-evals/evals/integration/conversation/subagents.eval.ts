@@ -12,7 +12,6 @@ import { test, type CallOptions } from "@junior-evals/fixture/test";
 
 const UPDATE_DOC_TOOL = "mcp__eval-docs__update-doc";
 
-/** Record the name of each tool that the parent or a child agent requests. */
 function recordToolRequests(names: string[]): CallOptions["onProgress"] {
   return (progress) => {
     if (progress.type === "tool_request") {
@@ -21,8 +20,6 @@ function recordToolRequests(names: string[]): CallOptions["onProgress"] {
   };
 }
 
-// A child agent result starts a later Turn in the parent thread. These tests
-// check that the thread gets exactly one such Turn for each child result.
 describe("Child Agents", () => {
   test("when work goes to a child agent, post its result in a later turn", async ({
     agent,
@@ -37,11 +34,8 @@ describe("Child Agents", () => {
     );
 
     expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
-    // The child's final text is its reply. It has no `reply` tool.
     expect(requestedTools).not.toContain("reply");
     expect(conversation.turns).toHaveLength(2);
-    // The parent decides whether a status is worth posting; the result
-    // itself arrives only in the later Turn.
     expect(conversation.turns[0]?.replies.length).toBeLessThanOrEqual(1);
     expect(conversation.turns[0]?.replies[0]?.text ?? "").not.toContain(
       "MAPLE-7",
@@ -75,8 +69,6 @@ describe("Child Agents", () => {
         "Hand off writing a one-line commit message for that typo fix to a child agent. The message must cite the ticket. When its result arrives, post the message here. No repo changes.",
       ),
       {
-        // The child gets no thread history, so the ticket id reaches it only
-        // through the task.
         history: [
           slackMention("I filed the README typo as ticket TYPO-4821."),
           reply("Got it."),
@@ -96,9 +88,6 @@ describe("Child Agents", () => {
   test("when a child agent needs a person's confirmation, it reports the block in one result turn", async ({
     agent,
   }) => {
-    // Injected faults: Guardian allows the spawn and asks the person to
-    // confirm the child's doc update. A child cannot ask a person itself, so
-    // it reports what it needs to the parent.
     forceNextGuardianDecision("allow", { tool: "startAgent" });
     forceNextGuardianDecision("ask", { tool: UPDATE_DOC_TOOL });
     const { run } = await agent({
@@ -116,16 +105,9 @@ describe("Child Agents", () => {
     expect(guardianReviews().map((review) => review.tool)).toContain(
       UPDATE_DOC_TOOL,
     );
-    // Only the child agent has reportBlocked.
     expect(requestedTools).toContain("reportBlocked");
-    // The block reaches the parent in one result Turn. The parent can end it
-    // with only an inbox item card, so `no_reply` is a success.
-    // `asking.eval.ts` owns how the parent asks.
     const [, blockTurn, ...laterTurns] = conversation.turns;
     expect(["no_reply", "succeeded"]).toContain(blockTurn?.status);
-    // The parent can also send the person's own request back to the child
-    // agent, which needs no second confirmation (`handoff-check` in
-    // `design/guardian.md`). The child's next result is one more Turn.
     const resent = blockTurn
       ? completedToolCalls("messageAgent", blockTurn).length
       : 0;
@@ -136,11 +118,6 @@ describe("Child Agents", () => {
     agent,
   }) => {
     const { run } = await agent();
-    // The child agent and the parent run at the same time. A replayed model
-    // response comes back at once, so without this order the child can make
-    // more model requests before the stop reaches it than it made in the
-    // recording run. The child gets its first response, and then it waits
-    // until stopAgent ran and the worker checked for the stop.
     let childAsked!: () => void;
     const childAskedOnce = new Promise<void>((resolve) => {
       childAsked = resolve;
@@ -163,8 +140,6 @@ describe("Child Agents", () => {
             stopRan();
           } else if (progress.type === "tool_request") {
             if (requestsTool(progress, "stopAgent")) {
-              // A script that also spawns the child must run before the
-              // child can ask.
               if (!requestsTool(progress, "startAgent")) await childAskedOnce;
               stopRequested = true;
             } else if (requestsTool(progress, "webSearch")) {
@@ -179,7 +154,6 @@ describe("Child Agents", () => {
 
     expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
     expect(completedToolCalls("stopAgent", conversation)).toHaveLength(1);
-    // A stopped child agent sends no result, so no later Turn starts.
     expect(conversation.turns).toHaveLength(1);
     expect(conversation.turns[0]?.replies.map((reply) => reply.text)).toEqual([
       expect.stringContaining("STOPPED"),
@@ -189,8 +163,6 @@ describe("Child Agents", () => {
   test("when a child agent uses its turn budget, its result starts a turn that succeeds", async ({
     agent,
   }) => {
-    // Three tool calls stand in for a spent budget. Past the limit, Junior
-    // blocks the next tool call and asks the child to reply with its progress.
     const { run } = await agent({
       limits: { maxToolCallsPerTurn: 3 },
     });
@@ -206,7 +178,6 @@ describe("Child Agents", () => {
     expect(
       requestedTools.filter((name) => name === "systemTime").length,
     ).toBeGreaterThan(3);
-    // Past the budget, the child still replies with final text.
     expect(requestedTools).not.toContain("reply");
     expect(conversation.turns).toHaveLength(2);
     expect(conversation.turns[1]?.status).toBe("succeeded");

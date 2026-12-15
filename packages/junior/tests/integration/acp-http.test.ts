@@ -690,9 +690,7 @@ describe("remote ACP HTTP", () => {
       throw new Error("ACP session SSE returned no body");
     const sessionReader = sessionStream.body.getReader();
     const sessionClosed = (async () => {
-      while (!(await sessionReader.read()).done) {
-        // Drain all session output until the server ends the stream.
-      }
+      while (!(await sessionReader.read()).done) {}
     })();
     if (!connectionId) throw new Error("ACP initialize returned no connection");
     if (!cookie) throw new Error("ACP client sent no connection cookie");

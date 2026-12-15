@@ -8,7 +8,6 @@ import {
 } from "@/chat/tool-support/catalog-search";
 import { tool } from "@/chat/tool-support/definition";
 
-// These cases never reach the rerank model, so no cost is recorded.
 const NO_COST = { owner: "none" } as const;
 const NO_RERANK = { cost: NO_COST, modelId: "test-fast-model" };
 
@@ -322,7 +321,6 @@ describe("searchTools", () => {
       ],
     });
 
-    // The model already has direct tools, so search does not return them.
     const directResult = await searchTools.execute!({ query: "shell" }, {});
     expect(directResult).toMatchObject({ total_matches: 0, tools: [] });
   });
@@ -384,7 +382,6 @@ describe("searchTools", () => {
           exposure: "deferred",
           inputSchema: Type.Object({}),
         }),
-        // zod `toJSONSchema` lists a `.default()` field as required.
         tracker_listIssues: tool({
           description: "List issues.",
           source,
@@ -394,7 +391,6 @@ describe("searchTools", () => {
             limit: Type.Number({ default: 20 }),
           }),
         }),
-        // A root union, such as `z.union([...])`, has no root properties.
         tracker_moveIssue: tool({
           description: "Move an issue.",
           source,
@@ -408,7 +404,6 @@ describe("searchTools", () => {
       NO_RERANK,
     );
 
-    // A source listing is not ranked, so every tool gets a summary.
     const listing = await searchTools.execute!({ source: "tracker" }, {});
     expect(
       listing.tools.map(({ tool_name, input_schema, params }) => ({
@@ -484,8 +479,6 @@ describe("searchTools", () => {
     });
   });
 
-  // Unclear word matches go to the model, which these tests do not run. They
-  // check the word match itself.
   it("ranks production search variations by relevant catalog metadata", () => {
     const cases = [
       ["clone repository", "github_cloneRepository", "github"],
@@ -602,7 +595,6 @@ describe("searchTools", () => {
     );
 
     expect(names[0]).toBe("github_createPullRequest");
-    // Every GitHub tool shares the source; only pull request tools fit.
     for (const unrelated of [
       "github_cloneRepository",
       "github_getRepository",

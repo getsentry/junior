@@ -2,7 +2,6 @@ import { defineRule, eslintCompatPlugin } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-// Toast manager calls that show a toast. `update` takes the toast id first.
 const TOAST_METHODS = new Set(["add", "update"]);
 
 function propertyValue(
@@ -39,11 +38,6 @@ function calledMethod(node: ESTree.CallExpression): string | undefined {
   return undefined;
 }
 
-/**
- * Keep toasts for actions, errors, and results that the screen does not
- * show. A success toast with no action only confirms a change, and the
- * screen already shows that change.
- */
 export const actionlessSuccessToastRule = defineRule({
   meta: {
     type: "problem",
@@ -63,7 +57,6 @@ export const actionlessSuccessToastRule = defineRule({
         if (!method || !TOAST_METHODS.has(method)) return;
         for (const argument of node.arguments) {
           if (argument.type !== "ObjectExpression") continue;
-          // A spread can carry the action or the type, so it is not known.
           if (argument.properties.some((item) => item.type !== "Property"))
             continue;
           const type = propertyValue(argument, "type");
@@ -77,7 +70,6 @@ export const actionlessSuccessToastRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rules for toasts. */
 export default eslintCompatPlugin({
   meta: { name: "toast" },
   rules: { "no-actionless-success": actionlessSuccessToastRule },

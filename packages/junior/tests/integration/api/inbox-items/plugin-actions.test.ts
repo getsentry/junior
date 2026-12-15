@@ -31,7 +31,6 @@ import { createTestApp } from "../../../fixtures/test-app";
 
 const THREAD_ID = "slack:CPUB:1.000001";
 
-/** A person in the Thread, with a Slack Identity in workspace T123. */
 async function person(
   app: AppContext,
   email: string,
@@ -123,8 +122,6 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
           async inboxItemAction(ctx) {
             const { action, threadId, itemId, subject } = ctx;
             actions.push({ action, threadId, itemId, subject });
-            // The plugin can watch again for the item's Thread, such
-            // as when the Watch that the work needs has expired.
             const watch = { eventType: "deploy.stopped", identifier: "api" };
             watching.push(await ctx.watches.watching(watch));
             await ctx.watches.subscribe({
@@ -167,7 +164,6 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   };
   await items.upsert(notice);
 
-  // The kind's action is a button: the item waits on Ana and asks nothing.
   const [row] = await created.context.sql.db().select().from(juniorInboxItems);
   const shown = await (
     await api(created.context, fixture, ana.user).get(row!.id)
@@ -211,16 +207,12 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     status: "done",
   });
   expect(watching).toEqual([false, true]);
-  // A retry of the same action calls the plugin again.
   await api(created.context, fixture, ana.user).act(row!.id, {
     action: "done",
     id: "resume",
   });
   expect(actions).toHaveLength(2);
 
-  // An item from before kinds had actions asks with a choice. Its pick
-  // runs the action that the old label names by id, and its history reads
-  // the same.
   await items.upsert(notice);
   const [legacy] = await created.context.sql
     .db()
@@ -253,8 +245,6 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     itemId: legacy!.id,
   });
 
-  // The item history keeps each Resume, also after a new ask opens, so the
-  // plugin keeps no record of what Ana did.
   await items.upsert(notice);
   const [asked] = await created.context.sql
     .db()
@@ -285,7 +275,6 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       namespace: "deploys",
     }),
   ]);
-  // The plugin does the work, so the Thread only records the actions.
   const thread = await getThread({
     state: created.context.state,
     conversationId: THREAD_ID,

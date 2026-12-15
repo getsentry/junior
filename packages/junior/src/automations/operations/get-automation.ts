@@ -6,7 +6,6 @@ import { defineOperation, readAnnotations } from "@/api/operation";
 import { automationSummarySchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 
-/** Read one Automation. */
 export const getAutomationOperation = defineOperation({
   name: "getAutomation",
   description: "Read one automation that you can see.",

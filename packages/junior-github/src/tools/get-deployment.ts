@@ -101,7 +101,6 @@ const providerStatusSchema = z
   })
   .passthrough();
 
-/** Route repairable lookup failures through the model-visible tool error path. */
 function throwLookupError(
   target: "deployment" | "deployment status",
   status: number,
@@ -125,7 +124,6 @@ function throwLookupError(
   throw new Error(message);
 }
 
-/** Read deployment metadata and expose its stable subscription identity. */
 export const gitHubGetDeploymentTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -195,7 +193,6 @@ export const gitHubGetDeploymentTool = definePluginTool({
         ref: providerDeployment.ref,
         sha: providerDeployment.sha.toLowerCase(),
         updated_at: providerDeployment.updated_at,
-        // A deployment has no page of its own. Its run log is the closest.
         url:
           providerStatus?.log_url ||
           `https://github.com/${repo.ref}/deployments`,

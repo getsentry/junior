@@ -1,6 +1,3 @@
-// Automation management from Slack Turns on each engine: the timezone that
-// a schedule without one uses, moving an Automation to another Slack
-// Thread, and the report of a trigger whose plugin is gone.
 import { githubPlugin } from "@sentry/junior-github";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -10,7 +7,6 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { usersInfoOk } from "../../fixtures/slack/factories/api";
 import { mswServer } from "../../msw/server";
 
-/** A deferred tool's call, through executeTool. */
 const call = (name: string, args: Record<string, unknown>): AgentStep => ({
   text: "",
   toolCalls: [
@@ -18,7 +14,6 @@ const call = (name: string, args: Record<string, unknown>): AgentStep => ({
   ],
 });
 
-/** The first tool result of the prompt's last message, parsed. */
 function firstResult(prompt: AgentPrompt | undefined): unknown {
   const last = prompt?.messages.at(-1);
   if (!last || typeof last.content === "string") return undefined;
@@ -33,7 +28,6 @@ function firstResult(prompt: AgentPrompt | undefined): unknown {
 
 const idSchema = z.object({ automation: z.object({ id: z.string() }) });
 
-// A one-off schedule with no timezone, so the creator's timezone sets it.
 const createAt9 = call("createAutomation", {
   instruction: "Post the agenda.",
   outcomes: [{ action: "send_message", destination: "current_conversation" }],
@@ -46,7 +40,6 @@ const createAt9 = call("createAutomation", {
   },
 });
 
-/** Slack's profile of each user now has `tz`. */
 function slackTimezone(tz: string) {
   mswServer.use(
     http.get("https://slack.com/api/users.info", ({ request }) =>
@@ -60,7 +53,6 @@ function slackTimezone(tz: string) {
   );
 }
 
-// Slack's profile cache keeps an answer for five minutes.
 const PROFILE_CACHE_SECONDS = 301;
 
 describe.each(ENGINES)(
@@ -75,7 +67,6 @@ describe.each(ENGINES)(
         fixture.model.reply(createAt9, "Done.", createAt9, "Done.");
         await fixture.mention({ text: "schedule it", ts: "slack-zone" });
         await fixture.drain();
-        // Slack now has no valid timezone, so the saved one wins.
         slackTimezone("Not/AZone");
         await fixture.advanceTime(PROFILE_CACHE_SECONDS);
         await fixture.mention({ text: "schedule it", ts: "saved-zone" });
@@ -113,7 +104,6 @@ describe.each(ENGINES)(
       it("moves a channel's Automation to the DM that asks, and lists it only there", async () => {
         const fixture = await createEngineFixture({ engine });
         let id = "";
-        // A call on the Automation that the first Turn created.
         const onIt = (name: string, args: Record<string, unknown> = {}) => ({
           text: "",
           toolCalls: [
@@ -139,7 +129,6 @@ describe.each(ENGINES)(
         );
         await fixture.directMessage({ text: "post it here", ts: "target" });
         await fixture.drain();
-        // Its next run posts in the DM.
         fixture.model.reply({
           text: "",
           toolCalls: [
@@ -202,7 +191,6 @@ describe.each(ENGINES)(
         await withGitHub.mention({ text: "watch the PR", ts: "create" });
         await withGitHub.drain();
         const created = firstResult(withGitHub.model.agentPrompts()[1]);
-        // The next deploy has no GitHub plugin.
         const withoutGitHub = await createEngineFixture({ engine });
         withoutGitHub.model.reply(call("searchAutomations", {}), "Listed.");
         await withoutGitHub.mention({ text: "list them", ts: "list" });

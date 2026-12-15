@@ -1,5 +1,3 @@
-// The Messages that a Slack Turn saves for main's readers: the seed of a
-// thread that has none, a person's message text, and the Message window.
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
@@ -14,7 +12,6 @@ const THREAD_TS = "1712345.000100";
 const MENTION_TS = "1712345.000200";
 const REPLY_TS = "1712345.000300";
 const APP_ALERT = "Deploy failed: OOM on pod-42. Service: checkout.";
-// A thread over the trim trigger of this context window, which is 90% of it.
 const CONTEXT_WINDOW = 40_000;
 const CHATTER_COUNT = 60;
 const CHATTER_CHARS = 2_500;
@@ -32,8 +29,6 @@ describe.each(ENGINES)("thread input on %s", { timeout: 60_000 }, (engine) => {
       mswServer.use(
         http.post("https://slack.com/api/conversations.replies", () => {
           reads += 1;
-          // Injected fault: Slack fails the first read. Later reads fall
-          // through to the fixture's thread history.
           return reads === 1
             ? HttpResponse.json({ ok: false, error: "internal_error" })
             : undefined;
@@ -126,7 +121,6 @@ describe.each(ENGINES)("thread input on %s", { timeout: 60_000 }, (engine) => {
 
       const events = await fixture.events(fixture.conversationId(THREAD_TS));
       const texts = messageTextsOf(events).map((text) => text.split(" ")[0]);
-      // The seed saves before the input, so the window keeps the input.
       expect(texts.at(0)).toBe("[attachment]");
       expect(texts.slice(-2)).toEqual(["Summarize", "Done."]);
       expect(

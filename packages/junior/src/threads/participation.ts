@@ -24,24 +24,11 @@ import {
   readThreadAccessFromSql,
 } from "./access";
 
-/*
- * Join and Leave: archive applies to everyone, so a person drops a shared
- * root from only their own feed by leaving it. Entry points act only on the
- * signed-in person or the Turn actor, and only Invite adds another person.
- * When the last joined Participant leaves, the tree is archived for
- * everyone; root row locks order it against a concurrent mention or pin.
- */
-
-/** Why a person cannot join or leave a Thread. */
 type JoinLeaveRefusal = "not_participant" | "not_root";
 
 const NOT_ROOT_MESSAGE =
   "Only a root conversation can be joined or left. Use the root.";
 
-/**
- * The viewer joins a public root, or rejoins a root they left. Only Invite
- * adds someone to a private root that they left.
- */
 export async function joinThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -50,7 +37,6 @@ export async function joinThread(
   return throwJoinLeaveRefusal(await setJoined(app, viewer, threadId, true));
 }
 
-/** Throw the API error for a refusal, or return the result. */
 function throwJoinLeaveRefusal<T extends object>(
   result: T | JoinLeaveRefusal,
 ): T {
@@ -59,11 +45,6 @@ function throwJoinLeaveRefusal<T extends object>(
   throwApiError(404, "Thread not found.");
 }
 
-/**
- * Put a root Thread in a person's feed, or take it out, and return
- * the root's archive time. Every caller passes the person who asked, so
- * nobody changes another person's feed.
- */
 async function setJoined(
   app: Pick<AppContext, "sql">,
   person: User,
@@ -73,8 +54,6 @@ async function setJoined(
   const access = (
     await readThreadAccessFromSql(app.sql.db(), [threadId], person)
   ).get(threadId);
-  // A person joins a public root explicitly. A Message on the web does not
-  // add its author.
   const joins = joined && access?.visibility === "public";
   if (!access || (!access.isParticipant && !joins)) return "not_participant";
   if (access.rootConversationId !== threadId) return "not_root";
@@ -82,11 +61,6 @@ async function setJoined(
   const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
-    // Join, Leave, pins, archives, and Turns in the root itself all lock the
-    // root row, so they run one at a time. `no key update` does not block a
-    // Turn in a child that adds a participant or child row (a foreign key to
-    // the root), so this transaction never waits on a lock that such a Turn
-    // waits on, and the two cannot deadlock.
     const [root] = await db
       .select({
         archivedAt: juniorThreads.archivedAt,
@@ -97,7 +71,6 @@ async function setJoined(
       .for("no key update");
     if (!root) return "not_participant";
     const leftAt = joined ? null : new Date();
-    // The detail ETag and the feed version read `leftAt` on each request.
     // oxlint-disable-next-line junior/touch-conversation-detail -- see above.
     await db
       .insert(juniorThreadParticipants)
@@ -125,10 +98,6 @@ async function setJoined(
   });
 }
 
-/**
- * The viewer leaves a Thread. In a private Thread with its own
- * Participant list, this also ends access. Nobody removes another person.
- */
 export async function leaveThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -148,16 +117,12 @@ async function leaveThreadAs(
   const rootThreadId = access?.rootConversationId;
   if (!rootThreadId || !access.isParticipant) return "not_participant";
   if (rootThreadId !== threadId) return "not_root";
-  // Where the Thread is public, or a Slack channel decides who reads
-  // it, Leave only takes it out of the person's feed.
   if (!leaveEndsAccess(access)) {
     return await setJoined(app, person, threadId, false);
   }
   const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
-    // Lock the root as a feed-only Leave does, so a last-Participant archive
-    // and a concurrent Invite are ordered.
     const [root] = await db
       .select({ archivedAt: juniorThreads.archivedAt })
       .from(juniorThreads)
@@ -172,7 +137,6 @@ async function leaveThreadAs(
           eq(juniorThreadParticipants.userId, person.id),
         ),
       );
-    // The root's detail lists its Participants.
     await touchThreadDetail(db, [rootThreadId]);
     if (root.archivedAt) return { archivedAt: root.archivedAt.toISOString() };
     return {
@@ -181,12 +145,6 @@ async function leaveThreadAs(
   });
 }
 
-/**
- * Archive the tree for everyone when no Participant still has it in their
- * feed. Returns the archive time, or null when a joined Participant
- * remains. Runs under the root's row lock. A Space root's tree is its whole
- * Space, which only a Space archive ends, so it never archives here.
- */
 async function archiveWhenNobodyJoined(
   db: JuniorDatabase,
   rootThreadId: string,
@@ -203,22 +161,13 @@ async function archiveWhenNobodyJoined(
   if (spaceRoot) return null;
   if (await hasJoinedParticipant(db, rootThreadId)) return null;
   const archivedAt = new Date();
-  // Archive the root and each descendant that is not archived, so an
-  // archived descendant keeps its own time. The guard runs on the latest
-  // row, so a descendant that a Turn restores while this waits is archived
-  // too. A child that a Turn adds while this runs stays unarchived, and its
-  // next Message restores the root.
   await setArchivedAt(
     db,
     inThreadTree(rootThreadId),
     archivedAt,
     isNull(juniorThreads.archivedAt),
   );
-  // The archive waited for each Turn in a child that held its row. Such a
-  // Turn can join someone, so check again and undo the archive if it
-  // did. A Turn that starts later sees the archive and restores it.
   if (await hasJoinedParticipant(db, rootThreadId)) {
-    // Restore only what this archive wrote.
     await setArchivedAt(
       db,
       inThreadTree(rootThreadId),
@@ -230,11 +179,6 @@ async function archiveWhenNobodyJoined(
   return archivedAt.toISOString();
 }
 
-/**
- * Invite a User into a Thread's feed. An existing Participant keeps
- * their row, so Invite does not undo their Leave. An archived root
- * refuses Invite, because a restore is for everyone.
- */
 export async function inviteToThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -259,10 +203,6 @@ export async function inviteToThread(
   return { added: added > 0 };
 }
 
-/**
- * The root, visibility, and Slack workspace of a Thread that the
- * viewer may Invite people to.
- */
 async function readInvitableThread(
   db: JuniorDatabase,
   viewer: User,
@@ -280,7 +220,6 @@ async function readInvitableThread(
   );
   const rootThreadId = access?.rootConversationId;
   if (!rootThreadId || !canInviteToThread(access)) {
-    // A reader of a public root may Invite once they Join it.
     if (access?.canViewPrivateContent && !access.isParticipant) {
       throwApiError(
         403,
@@ -296,7 +235,6 @@ async function readInvitableThread(
   };
 }
 
-/** Add each User as a joined Participant of the root. */
 async function addInvitedParticipants(
   executor: JuniorSqlExecutor,
   rootThreadId: string,
@@ -305,8 +243,6 @@ async function addInvitedParticipants(
 ): Promise<number> {
   return await executor.transaction(async () => {
     const db = executor.db();
-    // Lock the root as a Leave does, so a last-Participant archive either
-    // sees these Participants or happens before them.
     const [root] = await db
       .select({
         archivedAt: juniorThreads.archivedAt,
@@ -331,7 +267,6 @@ async function addInvitedParticipants(
       )
       .onConflictDoNothing()
       .returning({ userId: juniorThreadParticipants.userId });
-    // The root's detail lists its Participants.
     if (added.length > 0) {
       await touchThreadDetail(db, [rootThreadId]);
     }
@@ -339,7 +274,6 @@ async function addInvitedParticipants(
   });
 }
 
-/** True when a Participant who has not left still has the root. */
 async function hasJoinedParticipant(
   db: JuniorDatabase,
   rootThreadId: string,

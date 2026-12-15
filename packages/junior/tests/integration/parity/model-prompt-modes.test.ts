@@ -1,5 +1,3 @@
-// The prompt mode and the sender fact of a child Thread's Turns on each
-// engine, compared with its root's Turn.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { juniorThreads } from "@/db/schema";
@@ -18,10 +16,6 @@ const TASK = "Check <CI> & report.";
 const hasText = (prompt: AgentPrompt, text: string) =>
   messageTexts(prompt).some((each) => each.includes(text));
 
-/**
- * A root Turn that starts a Thread, the Thread's Turn for its task, and a
- * person's Turn in the Thread.
- */
 async function threadTurns(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(
@@ -47,7 +41,6 @@ async function threadTurns(engine: Engine) {
     .where(
       eq(juniorThreads.parentConversationId, fixture.conversationId(THREAD_TS)),
     );
-  // Thread participation follows the root.
   await fixture.webJoin(fixture.conversationId(THREAD_TS));
   await fixture.webMessage({
     text: "rerun it please",

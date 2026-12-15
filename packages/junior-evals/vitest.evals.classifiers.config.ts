@@ -8,7 +8,6 @@ const juniorPackageRoot = path.resolve(__dirname, "../junior");
 const workspaceRoot = path.resolve(__dirname, "../..");
 const evalsPackageRoot = __dirname;
 const pluginApiPackageRoot = path.resolve(__dirname, "../junior-plugin-api");
-// Leave room for provider retry around the 10-second decision budget.
 const CLASSIFIER_EVAL_TEST_TIMEOUT_MS = 90_000;
 const evalReportPath = path.resolve(
   evalsPackageRoot,
@@ -23,8 +22,6 @@ loadJuniorTestEnvFiles({
 
 process.env["JUNIOR_SECRET"] = "junior-test-secret";
 process.env["JUNIOR_BASE_URL"] ??= "https://junior.example.com";
-// Each Pi model call reads the enabled gateway providers from state. The
-// loopback default keeps that read sandboxed.
 process.env["JUNIOR_STATE_ADAPTER"] = "redis";
 process.env["JUNIOR_STATE_KEY_PREFIX"] ??=
   `junior:eval-classifiers:${randomUUID()}`;
@@ -44,15 +41,11 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    // Sentry's runtime hook injects the pi-ai tracing channels, which the
-    // spans that `model-spans.ts` reads come from.
     execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
     fileParallelism: false,
-    // Cases only need AI Gateway access through Roach (`roach.json`).
     globalSetup: ["@sentry/roach/vitest"],
     include: ["evals/classifiers/**/*.eval.ts"],
     maxWorkers: 1,
-    // `fetch-setup.ts` must run after the Roach setup file.
     sequence: { setupFiles: "list" },
     setupFiles: [
       path.resolve(__dirname, "src/stable-setup.ts"),

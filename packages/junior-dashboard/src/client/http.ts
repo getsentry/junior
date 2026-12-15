@@ -11,10 +11,6 @@ declare global {
   }
 }
 
-// The page shell starts the first read of a Thread or Inbox page before
-// this module loads (see `threadOpenScript` and `inboxOpenScript`).
-// The first request for the same path takes it, once, so later reads see
-// fresh data.
 function takeEarlyResponse(path: string): Promise<Response> | undefined {
   if (typeof window === "undefined") return undefined;
   const early = window.__JUNIOR_DASHBOARD_EARLY_RESPONSE__;
@@ -26,7 +22,6 @@ function takeEarlyResponse(path: string): Promise<Response> | undefined {
   });
 }
 
-/** An authenticated dashboard request rejected by the product API. */
 export class DashboardApiError extends Error {
   readonly status: number;
   readonly fields?: Record<string, string[]> | undefined;
@@ -74,9 +69,7 @@ async function throwDashboardApiError(
         ),
       );
     }
-  } catch {
-    // Keep the status-only fallback when the body is not JSON.
-  }
+  } catch {}
   throw new DashboardApiError(path, response.status, apiError, {
     fields,
     code,
@@ -105,7 +98,6 @@ function restartDashboardSignIn(): void {
   }
 }
 
-/** Send one authenticated PATCH request and validate its response. */
 export async function patch<T>(
   schema: ZodType<T>,
   path: string,
@@ -122,7 +114,6 @@ export async function patch<T>(
   return readResponseJson(response, schema);
 }
 
-/** Send one authenticated POST request and validate its response. */
 export async function post<T>(
   schema: ZodType<T>,
   path: string,
@@ -139,7 +130,6 @@ export async function post<T>(
   return readResponseJson(response, schema);
 }
 
-/** Send one authenticated PUT request and validate its response. */
 export async function put<T>(
   schema: ZodType<T>,
   path: string,
@@ -156,7 +146,6 @@ export async function put<T>(
   return readResponseJson(response, schema);
 }
 
-/** Delete one authenticated dashboard resource, named by a JSON `body` if given. */
 export async function deleteDashboardResource(
   path: string,
   body?: unknown,
@@ -175,7 +164,6 @@ export async function deleteDashboardResource(
   if (!response.ok) await throwDashboardApiError(path, response);
 }
 
-/** Send one authenticated DELETE request with JSON body and validate its response. */
 export async function del<T>(
   schema: ZodType<T>,
   path: string,
@@ -201,12 +189,6 @@ async function fetchDashboard(
   return response;
 }
 
-/**
- * Check that an authenticated dashboard file can be downloaded, without
- * downloading it, and throw the server's reason when it cannot. A HEAD
- * response has no body, so a refused check asks again with GET to read the
- * error. That GET fails before it sends file bytes.
- */
 export async function checkDashboardDownload(path: string): Promise<void> {
   const head = await fetchDashboard(path, {
     credentials: "same-origin",
@@ -216,17 +198,12 @@ export async function checkDashboardDownload(path: string): Promise<void> {
   if (head.ok) return;
   const response = await fetchDashboard(path, { credentials: "same-origin" });
   if (response.ok) {
-    // The file became readable after the check. Do not read it here.
     await response.body?.cancel();
     return;
   }
   await throwDashboardApiError(path, response);
 }
 
-/**
- * Read at most `maxBytes` from the start of an authenticated dashboard file.
- * It asks for one byte range, so a large file does not download whole.
- */
 export async function readDashboardBytes(
   path: string,
   maxBytes: number,
@@ -239,11 +216,9 @@ export async function readDashboardBytes(
   });
   if (response.status === 401) restartDashboardSignIn();
   if (!response.ok) await throwDashboardApiError(path, response);
-  // HTTP lets a server ignore the range and send the whole file.
   return new Uint8Array(await response.arrayBuffer()).subarray(0, maxBytes);
 }
 
-/** Fetch one authenticated dashboard JSON resource and validate its response. */
 export async function fetchDashboardJson<T>(
   schema: ZodType<T>,
   path: string,
@@ -253,13 +228,11 @@ export async function fetchDashboardJson<T>(
   return readResponseJson(response, schema);
 }
 
-/** Read an authenticated response, allowing 304 only for explicit validator headers. */
 export async function readDashboardResponse(
   path: string,
   signal?: AbortSignal,
   validator?: Record<string, string>,
 ): Promise<Response> {
-  // A read with a validator has a cached copy, so it is never the first.
   const early = validator ? undefined : takeEarlyResponse(path);
   const response = await (early ??
     fetchDashboard(path, {

@@ -3,7 +3,6 @@ import { test, expect } from "./test";
 import { screenshot } from "./screenshot";
 import { mockAutomationEditor } from "./automation-editor-fixture";
 
-/** Save, and wait for the Automation page that opens to read its versions. */
 async function saveChanges(page: Page, id: string) {
   const versionsRead = page.waitForResponse(
     (response) =>
@@ -27,7 +26,6 @@ test("edits an Automation in place, preserves list state, and protects the draft
   await expect(page).toHaveURL(
     /\/automations\/scheduled-1\/edit\?scope=mine&q=weekly/,
   );
-  // Edit mode is part of the Overview tab.
   await expect(
     page
       .getByLabel("Automation navigation")
@@ -41,7 +39,6 @@ test("edits an Automation in place, preserves list state, and protects the draft
   });
   await page.getByLabel("Title", { exact: true }).fill("Temporary title");
   await expect(yourChanges.getByText("Title", { exact: true })).toBeVisible();
-  // Each change shows the saved value and the new value.
   await expect(yourChanges).toContainText("Saved: Weekly project summary");
   await expect(yourChanges).toContainText("New: Temporary title");
   await yourChanges
@@ -165,8 +162,6 @@ test("runs a skill with optional context instead of an instruction", async ({
   await page.getByLabel("Skill", { exact: true }).click();
   await screenshot(page, "automation-skill-picker", { view: "desktop" });
   const search = page.getByPlaceholder("Search by name or description");
-  // A name match outranks a description match, even from a plugin. The
-  // `$` from the shown skill label still matches by name.
   await search.fill("$self");
   await expect(
     page.getByRole("listbox", { name: "Suggestions" }).getByRole("option"),
@@ -190,7 +185,6 @@ test("runs a skill with optional context instead of an instruction", async ({
   await skillDrawer
     .getByRole("button", { name: "Close $release-check", exact: true })
     .click();
-  // Reopening after a pick starts from an empty search.
   await page.getByLabel("Skill", { exact: true }).click();
   await expect(search).toHaveValue("");
   await page.keyboard.press("Escape");
@@ -219,7 +213,6 @@ test("runs a skill with optional context instead of an instruction", async ({
     },
   ]);
 
-  // A saved skill that is gone stays selected and says why runs block.
   state.value = {
     ...state.value,
     task: { kind: "skill", skill: "removed-check" },
@@ -268,7 +261,6 @@ test("keeps Event edits through validation, failed saves, and concurrent changes
     "getsentry/junior#42",
   );
   await screenshot(page, "automation-event-editor");
-  // Only issue.closed sets closedBy, so the filter hides for issue.opened.
   await expect(page.getByLabel("closedBy", { exact: true })).toBeVisible();
   await page
     .getByRole("checkbox", { name: "issue opened", exact: true })
@@ -333,11 +325,9 @@ test("replaces an Event trigger with one for any resource", async ({
   await page.getByLabel("Resource type").selectOption("github:*");
   await page.getByRole("button", { name: "Replace trigger" }).click();
   await expect(page.getByLabel("Resource identifier")).toHaveCount(0);
-  // A trigger with no identifier names no resource.
   await page.getByLabel("Trigger name").fill("Closed issues");
   await page.getByRole("checkbox", { name: /^issue closed/ }).check();
   await screenshot(page, "automation-event-editor-any-resource");
-  // The shared check names the filter that this event needs.
   await expect(
     page.getByText('This trigger needs a "state" filter'),
   ).toBeVisible();
@@ -374,7 +364,6 @@ test("public non-creators edit settings without creator credentials", async ({
   await expect(
     page.getByText(/You can edit it because it is in a public channel/),
   ).toBeVisible();
-  // Public readers can change where results go.
   await expect(page.getByRole("button", { name: "Add message" })).toBeVisible();
   await page
     .getByLabel("Instruction", { exact: true })
@@ -461,7 +450,6 @@ test("makes an earlier version active from version history", async ({
   await expect(page).toHaveURL(/\/automations\/scheduled-1\/versions/);
   const versionList = page.getByRole("navigation", { name: "Versions" });
   await expect(versionList.getByText("Changed what to do")).toBeVisible();
-  // The newest version is compared with the one before it.
   await expect(page.getByText("Compared with version 1")).toBeVisible();
   await expect(page.getByText("Added: Post a shorter summary")).toBeAttached();
   await screenshot(page, "automation-versions");

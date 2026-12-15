@@ -1,19 +1,11 @@
 import { expect, type Page, type Request } from "@playwright/test";
 import { waitForRequestsToEnd } from "./harness";
 
-/** The API requests of one page load. */
 export type RequestBudget = {
-  /** Requests to `/api/`, mocked ones included. */
   requests: number;
-  /**
-   * The longest chain of requests where each one starts after the one before
-   * it ends. Requests that the page sends at the same time share a round.
-   */
   serialRounds: number;
 };
 
-// A head read is one that an inline script of the page started. The client
-// only takes its response, so no read waits on it.
 type Span = { start: number; end?: number; head?: boolean; url: string };
 
 function serialRounds(spans: readonly Span[]): number {
@@ -30,18 +22,11 @@ function serialRounds(spans: readonly Span[]): number {
   return Math.max(0, ...rounds);
 }
 
-/**
- * Run `load`, wait until each request that it started has ended, and assert
- * that the page sent at most the budgeted API requests and serial rounds. Set
- * the budget to the measured value. Lower it when a change sends fewer
- * requests. Do not raise it to pass.
- */
 export async function expectRequestBudget(
   page: Page,
   load: () => Promise<void>,
   budget: RequestBudget,
 ): Promise<void> {
-  // Event order, not time, decides whether one request waits on another.
   let order = 0;
   const spans = new Map<Request, Span>();
   const onRequest = (request: Request) => {
@@ -55,7 +40,6 @@ export async function expectRequestBudget(
     order += 1;
     span.end = order;
   };
-  // Only CDP names the script that started a request.
   const cdp = await page.context().newCDPSession(page);
   const headUrls: string[] = [];
   cdp.on("Network.requestWillBeSent", (event) => {

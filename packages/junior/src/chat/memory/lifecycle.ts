@@ -1,11 +1,3 @@
-/**
- * Automatic retirement of stale memories.
- *
- * After a Turn, passive extraction can report that the Turn's cited evidence
- * contradicts a recalled memory, or a new memory can say that an older fact
- * changed. Both soft-archive the old memory with a reason, so a person can
- * restore it. Callers own the evidence gate; this module owns the write.
- */
 import {
   and,
   eq,
@@ -25,7 +17,6 @@ import {
 import { publicMemoryScope, type ResolvedMemoryScope } from "./scope";
 import type { MemoryDb } from "./store";
 
-/** Archive reasons that automatic retirement writes. */
 export const RETIRE_REASONS = ["contradicted", "superseded"] as const;
 export type RetireReason = (typeof RETIRE_REASONS)[number];
 
@@ -46,7 +37,6 @@ function activePublicPredicate(nowMs: number): SQL[] {
   ];
 }
 
-/** Read the active public memories in `ids`, in the order of `ids`. */
 export async function loadActiveMemoryRows(
   db: MemoryDb,
   ids: readonly string[],
@@ -69,11 +59,6 @@ export async function loadActiveMemoryRows(
   });
 }
 
-/**
- * Find the archived memory that holds a write key. A retried write with that
- * key must not bring back a memory that a person or a Turn retired. An
- * expired memory is not retired: a retry may write it again.
- */
 export async function findArchivedWriteKeyMemory(
   db: MemoryDb,
   args: { idempotencyKey: string; scope: ResolvedMemoryScope },
@@ -94,15 +79,9 @@ export async function findArchivedWriteKeyMemory(
   return row;
 }
 
-/**
- * Soft-archive active public memories with an automatic reason, drop their
- * vectors, and record one signal per memory with the evidence Thread.
- * A memory that is no longer active is left as it is.
- */
 export async function retireMemoryRows(
   db: MemoryDb | MemoryTx,
   args: {
-    /** Write key of the Turn or memory that retired the rows. */
     auditKey: string;
     conversationId: string | undefined;
     filters?: SQL[];
@@ -113,16 +92,12 @@ export async function retireMemoryRows(
   },
 ): Promise<MemoryRow[]> {
   if (args.ids.length === 0) return [];
-  // Archive and signal commit together, so the audit trail has no gaps. In a
-  // caller's transaction this is a savepoint.
   return await db.transaction(async (tx) => {
     const retired = await tx
       .update(juniorMemoryMemories)
       .set({
         archivedAtMs: args.nowMs,
         archiveReason: args.reason,
-        // supersededAtMs stays empty: with it, an archived row would read as
-        // an idempotency alias. An active row has no supersededById yet.
         supersededById: args.supersededById ?? null,
       })
       .where(

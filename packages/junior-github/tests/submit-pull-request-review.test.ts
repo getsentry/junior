@@ -21,8 +21,6 @@ function toolContext(response?: Response) {
     tool: bindPluginTool(gitHubSubmitPullRequestReviewTool, {
       egress: { fetch },
       log: { error() {}, info() {}, warn() {} },
-      // Work that Junior does on its own, such as a scheduled review, names
-      // nobody.
       resolveWorkOwner: async () => undefined,
     }),
   };

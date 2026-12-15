@@ -25,7 +25,6 @@ type LogException = (
   attributes?: Record<string, unknown>,
 ) => string | undefined;
 
-/** Build the static user-facing response for a failed turn. */
 export function buildTurnFailureResponse(
   app: Pick<AppContext, "config">,
   eventId: string,
@@ -33,7 +32,6 @@ export function buildTurnFailureResponse(
   return `I ran into an internal error while processing that. Reference: ${formatSentryEventReference(app, eventId)}.`;
 }
 
-/** Require captured turn failures to carry a real Sentry event reference. */
 export function requireTurnFailureEventId(
   eventId: string | undefined,
   eventName: string,
@@ -64,7 +62,6 @@ function getExecutionFailureReason(reply: {
   return "empty assistant turn";
 }
 
-/** Return a fixed reason label for a failed model turn. */
 export function getTurnFailureReason(
   reply: AgentRunResult,
 ): ThreadTurnFailureReason | undefined {
@@ -128,7 +125,6 @@ function getFailureCapture(reply: AgentRunResult): {
   };
 }
 
-/** Keep failed-turn Sentry captures and completion spans on the same keys. */
 export function getAgentTurnDiagnosticsAttributes(
   reply: AgentRunResult,
 ): Record<string, unknown> {
@@ -156,11 +152,6 @@ export function getAgentTurnDiagnosticsAttributes(
   };
 }
 
-/**
- * Build the failure reply that names the upstream provider when a model call
- * in the error's cause chain failed, or undefined for any other failure.
- * Action review runs its own model, so its failure says which step it served.
- */
 export function buildProviderFailureResponse(
   app: Pick<AppContext, "config">,
   error: unknown,
@@ -181,20 +172,12 @@ export function buildProviderFailureResponse(
   return `${message} Reference: ${formatSentryEventReference(app, eventId)}.`;
 }
 
-/** Sanitized failure fallback plus its optional captured event ID. */
 export interface FinalizedTurnFailure {
   eventId?: string;
   failureReason?: ThreadTurnFailureReason;
   reply: AgentRunResult;
 }
 
-/**
- * Report one failed agent run to Sentry and attach the event ID.
- *
- * The agent run is the only caller. It reports inside its log and privacy
- * context, so the event has the run's context and redaction. Callers read the
- * ID from `diagnostics.eventId` and never report the run again.
- */
 export function captureTurnFailure(
   result: AgentRunResult,
   logException: LogException,
@@ -214,11 +197,6 @@ export function captureTurnFailure(
   return { ...result, diagnostics: { ...result.diagnostics, eventId } };
 }
 
-/**
- * The provider failure behind a failed run. A model message that ends the
- * run with no text, no tool call, and no error is an empty provider
- * response, as model APIs return during some outages.
- */
 function runProviderError(
   reply: AgentRunResult,
   failureReason: ThreadTurnFailureReason | undefined,
@@ -236,7 +214,6 @@ function runProviderError(
   return reply.diagnostics.providerError;
 }
 
-/** Build the failure reply for a reported failed run, with its event ID. */
 export function finalizeFailedTurnReplyWithEvent(
   app: Pick<AppContext, "config">,
   args: {
@@ -253,10 +230,6 @@ export function finalizeFailedTurnReplyWithEvent(
     throw new Error("Failed agent run has no Sentry event ID");
   }
 
-  // Only text derived from actual assistant messages may be delivered as
-  // partial output. Synthesized failure replies (runtime catch-alls) report
-  // zero assistant messages, so raw exception text never reaches the user;
-  // the sanitized fallback with its event id owns the visible failure.
   const providerPartialText =
     args.reply.diagnostics.outcome === "provider_error" &&
     args.reply.diagnostics.assistantMessageCount > 0
@@ -267,8 +240,6 @@ export function finalizeFailedTurnReplyWithEvent(
     runProviderError(args.reply, failureReason),
     eventId,
   );
-  // Partial text keeps the provider failure after it, so the person still
-  // learns why the reply stopped.
   const text = providerPartialText
     ? [`${providerPartialText}${getInterruptionMarker()}`, providerFailureText]
         .filter(Boolean)
@@ -282,7 +253,6 @@ export function finalizeFailedTurnReplyWithEvent(
   };
 }
 
-/** Enforce one captured, event-ID-bearing failure response before delivery. */
 export function finalizeFailedTurnReply(
   app: Pick<AppContext, "config">,
   args: Parameters<typeof finalizeFailedTurnReplyWithEvent>[1],

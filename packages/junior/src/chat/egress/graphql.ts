@@ -1,13 +1,3 @@
-/**
- * GraphQL request reading for egress hooks.
- *
- * A GraphQL POST names its operation in a JSON body. The host parses the
- * document with graphql-js and gives plugins the selected operation, so a
- * plugin can judge a request without parsing GraphQL. Reading fails closed:
- * a body that the host cannot read is `unreadable`, never a query.
- *
- * graphql-js loads on the first GraphQL request, not at startup.
- */
 import type {
   PluginGraphqlField,
   PluginGraphqlOperation,
@@ -23,16 +13,12 @@ import type {
   SelectionSetNode,
 } from "graphql";
 
-// graphql-js loads lazily, so this file compares `kind` with its stable string
-// values instead of importing the `Kind` enum at startup.
 /* oxlint-disable typescript/no-unsafe-enum-comparison */
 
-/** Largest GraphQL body that the host reads before it issues credentials. */
 const GRAPHQL_BODY_LIMIT_BYTES = 64 * 1024;
 
 type Fragments = Map<string, FragmentDefinitionNode>;
 
-/** Match a GraphQL request whose body names the operation. */
 export function isGraphqlPost(method: string, upstreamUrl: URL): boolean {
   return (
     method.toUpperCase() === "POST" &&
@@ -46,12 +32,6 @@ function unreadable(
   return { kind: "unreadable", reason };
 }
 
-/**
- * Read the operations of a GraphQL POST body.
- *
- * A JSON array is a batch. One unreadable entry makes the whole batch
- * unreadable.
- */
 export async function readGraphqlRequest(
   body: ArrayBuffer | undefined,
 ): Promise<PluginGraphqlRequest> {
@@ -116,14 +96,12 @@ async function readOperation(
     if (definition.kind === "OperationDefinition") {
       operations.push(definition);
     } else if (definition.kind === "FragmentDefinition") {
-      // Two fragments with one name leave the spread ambiguous.
       if (fragments.has(definition.name.value)) {
         return "document";
       }
       fragments.set(definition.name.value, definition);
     }
   }
-  // Same selection rule as graphql-js `getOperationAST`.
   const operation = operationName
     ? operations.find((candidate) => candidate.name?.value === operationName)
     : operations.length === 1
@@ -148,7 +126,6 @@ async function readOperation(
   };
 }
 
-/** Add each distinct field at any depth. Each fragment is read once. */
 function collectFields(
   selectionSet: SelectionSetNode,
   fragments: Fragments,
@@ -182,7 +159,6 @@ function collectFields(
   return true;
 }
 
-/** Add the operation root fields, through fragments. */
 function collectRootFields(
   selectionSet: SelectionSetNode,
   fragments: Fragments,
@@ -205,12 +181,6 @@ function collectRootFields(
   return true;
 }
 
-/**
- * Return the selections of an inline fragment or a fragment spread.
- *
- * Returns undefined for a fragment already read, which also stops cycles, and
- * false for a spread of an undefined fragment.
- */
 function fragmentSelectionSet(
   selection: FragmentSpreadNode | InlineFragmentNode,
   fragments: Fragments,

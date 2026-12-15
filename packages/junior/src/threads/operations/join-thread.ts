@@ -5,7 +5,6 @@ import { joinThread } from "../participation";
 import { agentParticipation } from "./agent-tool";
 import { threadIdInput } from "./inputs";
 
-/** The viewer joins a Thread. Nobody adds another person this way. */
 export const joinThreadOperation = defineOperation({
   name: "joinThread",
   description:

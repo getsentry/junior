@@ -5,7 +5,6 @@ import {
 } from "../schema/pin";
 import { reorderPinnedThreads } from "../pin";
 
-/** Set the order of the viewer's pinned Threads. */
 export const reorderPinnedThreadsOperation = defineOperation({
   name: "reorderPinnedThreads",
   description: "Set the order of your pinned conversations.",

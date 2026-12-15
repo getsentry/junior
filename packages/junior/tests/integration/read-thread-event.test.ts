@@ -58,7 +58,6 @@ function context(): ToolRuntimeContext {
   };
 }
 
-/** Run a Code Mode script against the tools a real turn exposes to scripts. */
 async function runScript(source: string) {
   const review = vi.fn<ProposalReviewer["review"]>(async () => ({
     decision: "allow",
@@ -197,7 +196,6 @@ describe("readThreadEvent", () => {
       whole: { hasMore: boolean; text: string };
     };
     expect(value.text).toBe(log);
-    // With no limit, the tool returns all of the text.
     expect(value.whole).toEqual({ hasMore: false, text: log });
     expect(value.pageCount).toBe(Math.ceil(log.length / 15_000));
     expect(value.first).toMatchObject({
@@ -223,7 +221,6 @@ describe("readThreadEvent", () => {
       `Thread event not found: seq 999 in ${CURRENT_THREAD_ID}`,
     );
 
-    // Past the int4 seq column: a fixable input error, not a failed query.
     const pastColumn = await runScript(`
       try {
         await tools.readThreadEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
@@ -269,7 +266,6 @@ describe("readThreadEvent", () => {
         api: "openai-responses",
         provider: "openai",
         model: "test-model",
-        // Above the compaction threshold, so the Turn swaps the summary in.
         usage: { input: 400_000, output: 20, totalTokens: 400_020 },
         stopReason: "toolUse",
         timestamp,

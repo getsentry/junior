@@ -9,8 +9,6 @@ import {
   SEARCH_METHODS,
 } from "../prompt-tag-patterns.ts";
 
-// The text that a search method looks for belongs to
-// `no-prompt-tag-matching`, which reports it once.
 function isSearchedText(node: ESTree.Node): boolean {
   const parent = node.parent;
   return (
@@ -20,11 +18,6 @@ function isSearchedText(node: ESTree.Node): boolean {
   );
 }
 
-/**
- * Ban prompt tags that code writes by hand. `renderTag`, `renderInlineTag`,
- * and `renderEmptyTag` from `@sentry/junior-plugin-api` write every tag, so
- * the tag format and its escape stay in one place.
- */
 export const noHandBuiltPromptTagsRule = defineRule({
   meta: {
     type: "problem",

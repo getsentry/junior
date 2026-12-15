@@ -16,12 +16,10 @@ import {
 import type { ToolState } from "@/chat/tool-support/types";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 
-/** Read and validate a sandbox file before storage or delivery. */
 export type MaterializeFile = (
   input: SandboxFileMaterializationInput,
 ) => Promise<SandboxFileUpload>;
 
-/** Result of `sendFiles`: the stored attachments. */
 export const sendFilesResultSchema = juniorToolOutputSchema.extend({
   deduplicated: z.boolean().optional(),
   attachment_refs: z.array(
@@ -39,7 +37,6 @@ type DeliveredAttachment = {
   id: string;
 };
 
-/** Keep the first delivery identity when a tool call is retried. */
 type CachedSendFiles = {
   delivered: DeliveredAttachment[];
   toolCallId?: string;
@@ -55,7 +52,6 @@ function normalizeFiles(
   }));
 }
 
-/** Include file bytes in idempotency so rewritten paths can be sent again. */
 function fileOperationInput(files: SandboxFileUpload[]) {
   return files.map((file) => ({
     bytes: file.bytes,
@@ -66,20 +62,17 @@ function fileOperationInput(files: SandboxFileUpload[]) {
   }));
 }
 
-/** Thread storage for sent files. */
 export type FileAttachments = {
   conversationId: string;
   db: JuniorSqlDatabase;
   storage: AttachmentStorage;
 };
 
-/** Delivery of sent files to the Location of the Thread. */
 export type FileDelivery = {
   key: string;
   send: (files: SandboxFileUpload[]) => Promise<void>;
 };
 
-/** Input of `sendFiles`: sandbox files to send. */
 export const sendFilesInputSchema = z.object({
   files: z
     .array(sandboxFileReferenceSchema)
@@ -89,10 +82,6 @@ export const sendFilesInputSchema = z.object({
     ),
 });
 
-/**
- * Store files in the active Thread and optionally deliver them to its
- * Location. A retried tool call does not store or deliver the files again.
- */
 export async function sendFiles(
   app: Pick<AppContext, "stores">,
   { files }: z.output<typeof sendFilesInputSchema>,
@@ -135,7 +124,6 @@ export async function sendFiles(
         bytes: file.bytes,
       };
     });
-    // Cache before recording the event so a retry cannot send files twice.
     cached = {
       delivered,
       ...(options.toolCallId ? { toolCallId: options.toolCallId } : undefined),

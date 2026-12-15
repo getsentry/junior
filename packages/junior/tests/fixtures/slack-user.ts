@@ -4,7 +4,6 @@ import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
 
-/** A Junior User with a linked Slack identity, like a person who signed in. */
 export async function linkSlackUser(
   app: AppContext,
   email: string,
@@ -41,11 +40,6 @@ export async function linkSlackUser(
   return user;
 }
 
-/**
- * Seed one Slack member, and optionally a provider account that the OAuth
- * account-linking flow linked to them, like a person who connected it.
- * Return the User id.
- */
 export async function seedLinkedPerson(
   app: AppContext,
   args: {

@@ -34,7 +34,6 @@ async function requestDetail(threadId: string, etag?: string) {
 }
 
 async function childAgentsRequest(threadId: string) {
-  // Sign in first, so a measured read counts only the report's statements.
   const api = await signedInJuniorApi(testApp(), "reader@example.com");
   return () =>
     api.request(
@@ -47,7 +46,6 @@ describe("conversation child agents API", () => {
     vi.useRealTimers();
   });
 
-  // A child's update time is the time of its task in its mailbox.
   function spawn(
     threadStore: ThreadStore,
     args: Omit<
@@ -64,7 +62,6 @@ describe("conversation child agents API", () => {
     });
   }
 
-  // A fork spawn reads its parent's history, so the parent needs some.
   async function addParentContext(threadId: string) {
     await testApp().stores.events.append(threadId, [
       {
@@ -99,7 +96,6 @@ describe("conversation child agents API", () => {
       title: "Private repo read",
     });
 
-    // Archived Threads and Tasks stay in the report.
     const thread = await spawn(conversationStore, {
       idempotencyKey: "child-agents-thread",
       kind: "thread",
@@ -131,7 +127,6 @@ describe("conversation child agents API", () => {
         usage: { cost: { total: 0.02 }, inputTokens: 900, outputTokens: 100 },
       })
       .where(eq(juniorThreads.conversationId, reviewer));
-    // A nested child agent counts toward the reviewer, not only the root.
     const helper = await spawn(conversationStore, {
       idempotencyKey: "child-agents-reviewer-helper",
       nowMs: 1_500,
@@ -149,11 +144,6 @@ describe("conversation child agents API", () => {
 
     const response = await expectSqlBudget(
       await childAgentsRequest(slackParentThreadId),
-      // Each running child also checks, in one read, that its waiting task
-      // comes from its parent and was sent after any stop. The tree states
-      // of the children take one more read beside the metrics. The signed-in
-      // viewer's access read runs beside the child list and ends one round
-      // later.
       { statements: 9, serialRounds: 6 },
     );
     const reviewerDetail = threadDetailReportSchema.parse(
@@ -196,7 +186,6 @@ describe("conversation child agents API", () => {
           name: "reviewer",
           status: "working",
           title: "Plan review",
-          // The reviewer's Turn is queued.
           treeState: "working",
           updatedAt: new Date(1_000).toISOString(),
           watching: false,
@@ -274,8 +263,6 @@ describe("conversation child agents API", () => {
       },
     ]);
 
-    // An unchanged child answers 304. Renaming an ancestor changes the label
-    // that the agent tree shows, so it changes the ETag.
     const etag = response.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
     expect((await requestDetail(helper, etag)).status).toBe(304);
     await setThreadTitle(testApp().sql, slackParentThreadId, "Renamed plan");
@@ -326,7 +313,6 @@ describe("conversation child agents API", () => {
           kind: "task",
           redacted: true,
           status: "working",
-          // Status shows no content, so a redacted row keeps it.
           treeState: "working",
           updatedAt: new Date(1_000).toISOString(),
           watching: false,
