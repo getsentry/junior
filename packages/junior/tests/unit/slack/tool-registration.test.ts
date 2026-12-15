@@ -444,7 +444,6 @@ describe("Slack tool registration", () => {
     expect(tools).not.toHaveProperty("slackCanvasRead");
     expect(tools).not.toHaveProperty("sendFiles");
     expect(tools).not.toHaveProperty("slackChannelListMessages");
-    expect(tools).not.toHaveProperty("addReaction");
   });
 
   it("loads the tool that asks a person in every root Turn", () => {

@@ -14,7 +14,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 export function createAddReactionTool(
   app: Pick<AppContext, "stores">,
   state: ToolState,
-  target: ReactionTarget,
+  target: ReactionTarget | undefined,
 ) {
   return zodTool({
     exposure: "deferred",
@@ -23,7 +23,7 @@ export function createAddReactionTool(
     annotations: {
       destructiveHint: false,
       idempotentHint: true,
-      openWorldHint: false,
+      openWorldHint: true,
       readOnlyHint: false,
     },
     description: ADD_REACTION_DESCRIPTION,
