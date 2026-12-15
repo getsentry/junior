@@ -460,7 +460,10 @@ export function createDashboardApp(
       return Response.redirect(returnUrl, 302);
     }
     const session = await auth.getSession(c.req.raw);
-    if (session && dashboardSessionIsAuthorized(session, allowedDomains)) {
+    if (
+      session &&
+      (await dashboardSessionIsAuthorized(options.app, session, allowedDomains))
+    ) {
       return Response.redirect(returnUrl, 302);
     }
     return auth.signInWithGoogle(
@@ -570,7 +573,13 @@ export function createDashboardApp(
         authenticatedRoutes,
       });
     }
-    if (!dashboardSessionIsAuthorized(session, allowedDomains)) {
+    if (
+      !(await dashboardSessionIsAuthorized(
+        options.app,
+        session,
+        allowedDomains,
+      ))
+    ) {
       return forbidden(c.req.raw, agentName);
     }
     const sanitizedSession = sanitizeDashboardSession(session);

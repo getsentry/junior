@@ -97,3 +97,9 @@ unpublishes it when the edit ends. If the install cannot publish public images,
 only public image URLs work.
 
 Plugin setup: https://junior.sentry.dev/extend/
+
+## Google groups
+
+`googleGroupsPlugin` syncs the members of the groups in `allowedGroups`, so
+only those members can use Junior. It uses workload identity federation, not
+the account above. See the "Google Groups Access" docs page for setup.

@@ -6015,21 +6015,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 98,
+        "line": 99,
         "name": "connects a CIMD client and lists only the signed-in user's Conversations",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 437,
+        "line": 438,
         "name": "rejects a personal token and a token for a domain that is no longer allowed",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 562,
+        "line": 587,
         "name": "shows the requested scopes and lists only their tools",
         "path": "engine-neutral"
       },
@@ -13330,28 +13330,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4496,
+        "line": 4498,
         "name": "skips memories that the replayed history already holds",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4610,
+        "line": 4612,
         "name": "admits only candidates whose rerank score clears the threshold",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4766,
+        "line": 4768,
         "name": "continues without recalled context when reranking fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4813,
+        "line": 4815,
         "name": "skips recall when no person wrote text for the Turn",
         "path": "main-only"
       },
@@ -13382,14 +13382,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3598,
+        "line": 3600,
         "name": "returns an existing same-kind memory for exact duplicate content",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 5002,
+        "line": 5004,
         "name": "returns the original memory for idempotent create retries",
         "path": "main-only"
       },
@@ -13417,7 +13417,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 733,
+        "line": 735,
         "name": "disables memory write tools outside a public main Conversation",
         "path": "main-only"
       },
@@ -13532,14 +13532,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3821,
+        "line": 3823,
         "name": "hides expired memories from reads and archives them in the heartbeat",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3071,
+        "line": 3073,
         "name": "moves memory vectors to a new embedding model in the heartbeat",
         "path": "engine-neutral"
       }
@@ -13561,35 +13561,35 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 979,
+        "line": 981,
         "name": "extracts and stores accepted memories from completed sessions",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1114,
+        "line": 1116,
         "name": "does not extract Memory from Event Turns",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1791,
+        "line": 1793,
         "name": "skips passive extraction in a private Slack Conversation",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1500,
+        "line": 1502,
         "name": "skips passive extraction for successful memory mutation tool turns",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 2074,
+        "line": 2076,
         "name": "drops a cached passive preference when the completed run has multiple actors",
         "path": "main-only"
       },

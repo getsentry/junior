@@ -380,6 +380,26 @@ const { app } = await createApp({
 });
 ```
 
+## Allowed groups
+
+`createApp({ allowedGroups })` is a list of Google Workspace group emails.
+When it is set, a person must be on an allowed domain and in one of the
+groups. Junior checks the email of the person against the group members that
+it stored from the last sync. Junior checks it at these places:
+
+- **Slack:** the email of the author's Slack profile, when Junior starts work
+  from a mention or DM. Bots in `slack.allowedBotUserIds` skip the check.
+- **Plugin events and dispatches:** the Slack email of a linked person.
+- **Dashboard:** the verified email of the Google sign-in, and of each
+  request, also a request with an API token.
+- **MCP:** the email of the grant, on each request.
+
+A group with no successful sync in the last 2 hours counts as empty. So
+nobody passes before the first sync, or when the sync stops. To sync groups,
+register a directory plugin, such as
+[Google Groups Access](/extend/google-groups/). A group does not make a person
+an Admin.
+
 ## Models
 
 Without overrides, Junior runs every agent Turn on Claude Opus 5.5 with high reasoning. Keep this default unless the app needs different behavior.

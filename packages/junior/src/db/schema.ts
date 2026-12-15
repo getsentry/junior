@@ -4,6 +4,10 @@ import {
   juniorArtifacts,
   juniorArtifactVersions,
 } from "./schema/artifacts";
+import {
+  juniorDirectoryGroupMembers,
+  juniorDirectoryGroups,
+} from "./schema/directory-groups";
 import { juniorFiles } from "./schema/files";
 import {
   juniorMemoryEmbeddings,
@@ -64,6 +68,8 @@ export {
   juniorArtifactPublishes,
   juniorArtifacts,
   juniorArtifactVersions,
+  juniorDirectoryGroupMembers,
+  juniorDirectoryGroups,
   juniorFiles,
   juniorAttachmentUploads,
   juniorAttachments,
@@ -121,6 +127,8 @@ export const juniorSqlSchema = {
   juniorArtifactPublishes,
   juniorArtifacts,
   juniorArtifactVersions,
+  juniorDirectoryGroupMembers,
+  juniorDirectoryGroups,
   juniorFiles,
   juniorAttachmentUploads,
   juniorAttachments,

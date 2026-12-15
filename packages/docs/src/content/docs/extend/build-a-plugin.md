@@ -629,6 +629,13 @@ agent task, and `ctx.agent.get(...)` to reconcile that dispatch later. Use
 `ctx.events`, `ctx.annotations`, `ctx.codeChanges`, `ctx.inboxItems`, and
 `ctx.threadChanges` as from a plugin route.
 
+`ctx.egress.fetch(...)` calls a host of the plugin with the plugin's own
+credentials, as a system Actor. A directory plugin reads the groups in
+`allowedGroups` that need a sync with `ctx.directoryGroups.listDue()`, and
+saves all members of one group, by email, with
+`ctx.directoryGroups.replaceMembers(...)`. See
+[Google Groups Access](/extend/google-groups/).
+
 A plugin that adds Inbox items with `ctx.inboxItems` registers each subject
 kind in `inboxSubjects`. Each kind sets `owner`: a table of the plugin, the
 column that holds the subject id, and the column that holds the Thread

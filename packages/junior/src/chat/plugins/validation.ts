@@ -68,7 +68,9 @@ export function validatePluginEgressCredentialHooks(
       continue;
     }
 
-    if (!hasGrantHook || !hasIssueHook) {
+    const grantPolicyOnly =
+      hasGrantHook && !hasIssueHook && hasGenericCredentials;
+    if ((!hasGrantHook || !hasIssueHook) && !grantPolicyOnly) {
       throw new Error(
         `Plugin "${provider.manifest.name}" egress credential hooks must include both grantForEgress and issueCredential.`,
       );

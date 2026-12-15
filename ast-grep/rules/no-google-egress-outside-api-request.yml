@@ -6,5 +6,6 @@ files:
   - packages/junior-google/src/**/*.ts
 ignores:
   - packages/junior-google/src/google-api.ts
+  - packages/junior-google/src/groups/sync.ts
 rule:
   pattern: $CTX.egress.fetch($$$ARGS)

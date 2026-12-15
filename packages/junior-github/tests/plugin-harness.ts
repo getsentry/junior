@@ -348,6 +348,8 @@ export function createPluginHarness(
       annotations,
       cache,
       codeChanges,
+      directoryGroups: { listDue: unused, replaceMembers: unused },
+      egress: { fetch: unused },
       threadChanges: conversationChangesThrough({
         batches: recorded.batches,
         inboxItems,

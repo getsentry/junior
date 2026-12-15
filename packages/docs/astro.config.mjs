@@ -164,6 +164,10 @@ export default defineConfig({
               link: "/extend/workload-identity/",
             },
             {
+              label: "Google Groups Access",
+              link: "/extend/google-groups/",
+            },
+            {
               label: "Agent Browser Plugin",
               link: "/extend/agent-browser-plugin/",
             },

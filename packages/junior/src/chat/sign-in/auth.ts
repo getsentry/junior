@@ -12,7 +12,7 @@ import {
 } from "@/chat/identities/identity";
 import { recordGoogleSignIn } from "@/chat/identities/sql";
 import { getActiveSpan, getRootSpan } from "@/chat/sentry";
-import { isAllowedDomain } from "@/chat/identities/trust";
+import { isAllowedDomain, isInAllowedGroups } from "@/chat/identities/trust";
 import { parseEnvList } from "@/config/env-list";
 
 const DEFAULT_AUTH_PATH = "/api/auth";
@@ -174,6 +174,14 @@ function createBetterAuth(
               allowedDomains,
               ifNoDomains: "allow",
             })
+          ) {
+            return null;
+          }
+          if (
+            !(await isInAllowedGroups(
+              app,
+              claims.email_verified ? claims.email : undefined,
+            ))
           ) {
             return null;
           }
