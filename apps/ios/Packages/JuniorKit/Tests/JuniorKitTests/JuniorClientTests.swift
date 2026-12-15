@@ -141,6 +141,14 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(StubServer.requests.count == 1)
   }
 
+  @Test func readsPhotosFromTheRESTPathOnARESTSignIn() async throws {
+    let session = StubServer.serve { _ in (200, "photo") }
+    let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
+    #expect(try await client.photo("/api/people/avatars/U1?v=abc") == Data("photo".utf8))
+    await #expect(throws: JuniorAPIError.self) { try await client.photo("/api/mcp/avatars/U1") }
+    #expect(StubServer.requests.map(\.url.path) == ["/api/people/avatars/U1"])
+  }
+
   @Test func uploadsAFileToItsSignedTargetWithoutTheToken() async throws {
     let reserved =
       #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"uploadId":"u1","target":{"method":"PUT","url":"https://blob.example.com/u1?sig=s","headers":{"x-content-type":"image/jpeg"}}}}}"#

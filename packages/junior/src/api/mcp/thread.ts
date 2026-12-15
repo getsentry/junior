@@ -195,10 +195,37 @@ function mcpAuthor(
   return {
     ...(author ? { author } : undefined),
     ...(photo?.startsWith(AVATAR_PATH_PREFIX)
-      ? {
-          authorAvatarUrl:
-            MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
-        }
+      ? { authorAvatarUrl: photo }
+      : undefined),
+  };
+}
+
+type WithAuthorAvatar = { authorAvatarUrl?: string };
+
+function atMcpEdge<T extends WithAuthorAvatar>(message: T): T {
+  const photo = message.authorAvatarUrl;
+  return photo?.startsWith(AVATAR_PATH_PREFIX)
+    ? {
+        ...message,
+        authorAvatarUrl:
+          MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
+      }
+    : message;
+}
+
+export function withMcpAvatarPaths<
+  T extends {
+    lastReply?: WithAuthorAvatar;
+    messages?: WithAuthorAvatar[];
+    pendingMessages?: WithAuthorAvatar[];
+  },
+>(view: T): T {
+  return {
+    ...view,
+    ...(view.lastReply ? { lastReply: atMcpEdge(view.lastReply) } : undefined),
+    ...(view.messages ? { messages: view.messages.map(atMcpEdge) } : undefined),
+    ...(view.pendingMessages
+      ? { pendingMessages: view.pendingMessages.map(atMcpEdge) }
       : undefined),
   };
 }
