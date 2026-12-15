@@ -1,4 +1,4 @@
-/** A Conversation status, as `StatusBadge` shows it. */
+/** A Thread status, as `StatusBadge` shows it. */
 export type ConversationStatus =
   | "needs_input"
   | "failed"

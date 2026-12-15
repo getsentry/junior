@@ -85,7 +85,7 @@ This file intentionally separates:
 3. For `message.im`, assistant-thread status/title updates require an explicit live `thread_ts`. Do not synthesize DM assistant roots from generic `ts` or persisted state.
 4. For lifecycle events, use `assistant_thread.channel_id + assistant_thread.thread_ts`.
 5. Reply continuity and assistant-thread API eligibility are separate concerns. A persisted thread root can be valid for reply threading without being valid for `assistant.threads.*`.
-6. Conversation-specific thread titles are DM-only in the normal reply path and come from the earliest human message the runtime actually knows about for that thread.
+6. Per-thread titles are DM-only in the normal reply path and come from the earliest human message the runtime actually knows about for that thread.
 7. `assistant_thread_context_changed` may refresh prompts/context, but must not clobber an already established conversation title.
 
 ## Implementation Map In This Repo

@@ -13,18 +13,18 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Driving conventions
 
-- Start each recipe in a new Conversation from the composer on `/`, unless its preconditions say otherwise. Conversations do not share state, so recipes in different Conversations can run at the same time.
+- Start each recipe in a new Thread from the composer on `/`, unless its preconditions say otherwise. Threads do not share state, so recipes in different Threads can run at the same time.
 - Run browser steps through `$S/browse.mjs`. Prefer ARIA roles and accessible names over CSS selectors or DOM position.
 - Treat every command and prompt as literal. A different prompt is a different journey.
 - Wait for a Turn with `--idle`, then check the result with `--expect`. Give drives that wait for a Turn `--timeout 300000`.
-- Go back to a Conversation by the URL that `--snap` saved, not by its title. Junior renames it after the first reply.
+- Go back to a Thread by the URL that `--snap` saved, not by its title. Junior renames it after the first reply.
 - Do not clean up a mutation by hand. `instance.mjs stop` drops the run database. Do not remove proof artifacts.
 
 ## Proof and skip reporting
 
 - Capture the user action and the resulting state, not only the final screen.
 - UI proof is the `steps.log`, ARIA snapshot, screenshot, tab title, and URL that `browse.mjs` writes for each `--snap`.
-- Mutation proof includes a second view: another page, a search, the Inbox count, or the event log of the Conversation.
+- Mutation proof includes a second view: another page, a search, the Inbox count, or the event log of the Thread.
 - The agent's reply alone does not prove a side effect. Find the effect on the page that owns it.
 - Keep evidence in `$RUN_DIR/evidence/<feature>/<sub-feature>/`. It is outside the checkout, and `instance.mjs stop` keeps it.
 - Record the sub-feature ID (`<file>#<id>`) and the entry point with every artifact.
