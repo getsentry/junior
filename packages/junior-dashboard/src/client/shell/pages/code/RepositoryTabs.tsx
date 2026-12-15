@@ -50,8 +50,8 @@ export function RepositoryRowsLoading(props: { label: string }) {
 }
 
 /**
- * Conversations linked to the repository, in the home list layout. A pin
- * stays in its time section. `?state=` shows the Conversations in one viewer
+ * Threads linked to the repository, in the home list layout. A pin
+ * stays in its time section. `?state=` shows the Threads in one viewer
  * state, or `?pinned=1` only the viewer's pins, in one control.
  */
 export function RepositoryThreadsTab(props: { repositoryId: string }) {

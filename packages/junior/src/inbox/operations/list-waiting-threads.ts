@@ -3,7 +3,7 @@ import { defineOperation, readAnnotations } from "@/api/operation";
 import { inboxItemWaitingThreadsSchema } from "@/inbox/schema";
 import { listWaitingThreads } from "@/inbox/waiting";
 
-/** List the Conversations that wait on the viewer. */
+/** List the Threads that wait on the viewer. */
 export const listWaitingThreadsOperation = defineOperation({
   name: "listWaitingThreads",
   description: "List the conversations that wait for you.",

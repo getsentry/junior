@@ -51,7 +51,7 @@ export interface GitHubConflictFix {
 
 /**
  * What Junior records for each pull request classified as Junior-owned. The
- * lifecycle, repository, number, and linked Conversations are in Junior's
+ * lifecycle, repository, number, and linked Threads are in Junior's
  * code index.
  */
 export const juniorGitHubPullRequests = pgTable("junior_github_pull_requests", {
@@ -113,7 +113,7 @@ export const juniorGitHubPullRequestRequesters = pgTable(
     number: integer("number").notNull(),
     /** Core `junior_identities.id` of the person who acted. */
     identityId: text("identity_id").notNull(),
-    /** The Conversation where the person asked Junior to open the pull request. */
+    /** The Thread where the person asked Junior to open the pull request. */
     conversationId: text("conversation_id"),
     /**
      * GitHub's id of the pull request (`databaseId`), the id of its Inbox
@@ -128,8 +128,8 @@ export const juniorGitHubPullRequestRequesters = pgTable(
     primaryKey({
       columns: [table.repositoryFullName, table.number, table.identityId],
     }),
-    // The opener's row maps the id of a pull request to the Conversation that
-    // owns its Inbox items, so one id names one Conversation.
+    // The opener's row maps the id of a pull request to the Thread that
+    // owns its Inbox items, so one id names one Thread.
     uniqueIndex("junior_github_pull_request_requesters_opener_id_uidx")
       .on(table.pullRequestId)
       .where(sql`${table.conversationId} is not null`),

@@ -10,7 +10,7 @@ export const threadQueueMessageSchema = z
   })
   .strict();
 
-/** Conversation work hint accepted by the queue callback and worker. */
+/** Thread work hint accepted by the queue callback and worker. */
 export type ThreadQueueMessage = z.output<typeof threadQueueMessageSchema>;
 
 export type ThreadQueueMessageRejectReason =

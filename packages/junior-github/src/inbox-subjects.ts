@@ -24,7 +24,7 @@ export const GITHUB_INBOX_SUBJECTS = {
 export const GITHUB_CONFLICT_RESUME = "resume";
 
 // Both kinds use GitHub's pull request id as the subject id. The item
-// belongs to the Conversation where a person asked Junior to open the pull
+// belongs to the Thread where a person asked Junior to open the pull
 // request: only that opener row has both columns set.
 const pullRequestOwner: PluginInboxSubjectOwner = {
   threadId: "conversation_id",
@@ -35,7 +35,7 @@ const pullRequestOwner: PluginInboxSubjectOwner = {
 /** The registered kinds and labels, for the plugin registration. */
 export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
   // A requested reviewer with a linked account is on the item, also from
-  // outside the Conversation. A dismiss removes only the person who
+  // outside the Thread. A dismiss removes only the person who
   // dismissed it.
   {
     codeChange: true,
@@ -62,7 +62,7 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
     owner: pullRequestOwner,
   },
   // An issue that Junior created, for its assignees. It belongs to the
-  // Conversation that created the issue: the first to save its card. A
+  // Thread that created the issue: the first to save its card. A
   // dismiss removes only the person who dismissed it.
   {
     ask: { label: "Assigned" },

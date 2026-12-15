@@ -67,7 +67,7 @@ export const threadMemorySchema = z
   })
   .strict();
 
-/** One recall or capture in a Conversation, and the memories it touched. */
+/** One recall or capture in a Thread, and the memories it touched. */
 const threadMemoryEventSchema = z
   .object({
     memoryIds: z.array(z.string().min(1)).min(1),
@@ -79,8 +79,8 @@ const threadMemoryEventSchema = z
   .strict();
 
 /**
- * Memories that a Conversation recalled or captured. `events` are in
- * Conversation order, and each id in them is a key of `memories`.
+ * Memories that a Thread recalled or captured. `events` are in
+ * Thread order, and each id in them is a key of `memories`.
  */
 export const threadMemoryListResponseSchema = z
   .object({
@@ -194,7 +194,7 @@ function viewerEmail(context: unknown): string | undefined {
 }
 
 /**
- * List what one Conversation recalled and captured, in Conversation order.
+ * List what one Thread recalled and captured, in Thread order.
  *
  * Captured memories come from the event snapshot. Recall events store only
  * ids, so recalled memories are read from the store, and the viewer sees only
@@ -351,7 +351,7 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
           });
           if (!body) return json({ error: "Thread not found." }, 404);
           // The dashboard reads this again on each change of the
-          // Conversation, and most reads find it unchanged.
+          // Thread, and most reads find it unchanged.
           const version = contentVersion(body);
           const headers = contentVersionHeaders(version);
           if (request.headers.get(CONTENT_VERSION_HEADER) === version) {

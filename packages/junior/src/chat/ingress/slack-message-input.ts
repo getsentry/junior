@@ -1,4 +1,4 @@
-// Persisting one Slack message: its Conversation, its mailbox input, and
+// Persisting one Slack message: its Thread, its mailbox input, and
 // its processing reaction, or the hold of core's reply decision.
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
@@ -109,7 +109,7 @@ export async function resolveThreadIdForSlackThread(
     return args.canonicalSlackThreadId;
   }
   // Claim the thread now, not at the first reply. Otherwise another
-  // Conversation that posts here first takes the thread, and later replies
+  // Thread that posts here first takes the thread, and later replies
   // split between the two.
   return await threadStore.claimProviderConversation({
     atMs: args.claimAtMs,
@@ -159,7 +159,7 @@ export type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
   Parameters<typeof writeThreadTitle>[0];
 
 /**
- * Appends one Slack message to its Conversation's mailbox with its
+ * Appends one Slack message to its Thread's mailbox with its
  * processing reaction, or holds it for core's reply decision.
  */
 export async function persistSlackMessage(

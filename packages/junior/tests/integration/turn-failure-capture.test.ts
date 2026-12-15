@@ -222,7 +222,7 @@ describe("the failure reports of a core Turn's steps", () => {
     expect(toolCall?.attributes).not.toHaveProperty("app.tool_batch.count");
     expect(reply?.attributes).not.toHaveProperty("app.tool_batch.count");
     // As main, a step's agent span sums its model requests. A private
-    // Conversation records message metadata, never content.
+    // Thread records message metadata, never content.
     for (const step of [toolCall, reply]) {
       expect(step?.attributes).toMatchObject({
         "gen_ai.usage.input_tokens": expect.any(Number),

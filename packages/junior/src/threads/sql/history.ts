@@ -151,7 +151,7 @@ function rowFromEvent(
   };
 }
 
-/** Read a Conversation's stored event rows as they are, in seq order. */
+/** Read a Thread's stored event rows as they are, in seq order. */
 export async function readThreadEventRows(
   db: JuniorDatabase,
   threadId: string,
@@ -330,7 +330,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       const { data } = eventFromRow(row);
       if (!row.actorIdentityId || data.type !== "message") continue;
       // An Event author writes its Message for attribution only. They did
-      // not address this Conversation, so they do not join it.
+      // not address this Thread, so they do not join it.
       if (data.meta?.["eventType"]) continue;
       const unarchives = eventUnarchivesThread(data);
       // Only a Participant restores an archive, as only one may Unarchive.

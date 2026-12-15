@@ -121,7 +121,7 @@ async function listNames(
     .spaces.map((space) => space.name);
 }
 
-/** The Spaces that the viewer's Conversation search finds, by their roots. */
+/** The Spaces that the viewer's Thread search finds, by their roots. */
 async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
   const response = await request(
     app,
@@ -341,7 +341,7 @@ describe("Spaces API", () => {
       spaceId: space.id,
     });
     const oneOff = await startRootThread(ana, "one-off");
-    // Only members post in a Space's Conversations, as in any root.
+    // Only members post in a Space's Threads, as in any root.
     expect((await postMessage(bo, inSpace, "bo-in-ledger-plan")).status).toBe(
       403,
     );
@@ -562,7 +562,7 @@ describe("Spaces API", () => {
     const lead = await leadOf(ana, space.id);
     expect((await postMessage(bo, lead, "payroll-bo-join")).status).toBe(403);
 
-    // Its Conversations take its visibility, and only members read them.
+    // Its Threads take its visibility, and only members read them.
     expect(
       (
         await request(ana, "POST", "/threads", {
@@ -584,7 +584,7 @@ describe("Spaces API", () => {
     expect(await spaceFeed(bo, space.id)).toEqual([]);
 
     // A member finds a User, who may have no Slack account, and invites
-    // them to the Lead. Then every member reads every Conversation.
+    // them to the Lead. Then every member reads every Thread.
     const invite = (app: Hono<JuniorApiEnv>, userId: string) =>
       request(
         app,
@@ -624,8 +624,8 @@ describe("Spaces API", () => {
     ]);
     expect(await searchedSpaces(bo, "payroll")).toEqual(["Payroll audit"]);
 
-    // Data stays in the Space: Conversations in it read each other, and a
-    // Conversation outside it reads none of them. Nothing moves in, and its
+    // Data stays in the Space: Threads in it read each other, and a
+    // Thread outside it reads none of them. Nothing moves in, and its
     // private work never moves out.
     expect((await moveTo(ana, oneOff, space.id)).status).toBe(409);
     const sibling = await startRootThread(ana, "payroll-sibling", {
@@ -647,7 +647,7 @@ describe("Spaces API", () => {
     ).toBe(400);
     expect(await detailSpace(cy, inSpace)).toBeNull();
 
-    // A member who leaves the Lead no longer finds its Conversations.
+    // A member who leaves the Lead no longer finds its Threads.
     expect((await leave(bo, lead)).status).toBe(200);
     expect(await spaceFeed(bo, space.id)).toEqual([]);
     expect(await detailSpace(bo, inSpace)).toBeNull();
@@ -767,7 +767,7 @@ describe("Spaces API", () => {
         value: "a",
       }),
     ).rejects.toThrow("secret-related");
-    // A Conversation with no Slack channel and no Space has nothing to set.
+    // A Thread with no Slack channel and no Space has nothing to set.
     await expect(
       setting("spaces-config-ana@example.com", outside, {
         key: "github.repo",
@@ -793,7 +793,7 @@ describe("Spaces API", () => {
       { key: "github.repo", value: "getsentry/junior" },
     ]);
 
-    // A Conversation in the Space resolves the Space's value over the
+    // A Thread in the Space resolves the Space's value over the
     // values below it, and keeps the keys that the Space does not set.
     expect(
       await resolveThreadConfiguration(appContext, {

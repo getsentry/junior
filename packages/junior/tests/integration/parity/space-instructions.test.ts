@@ -1,4 +1,4 @@
-// The instructions of a Space in the prompts of a Conversation in it, on
+// The instructions of a Space in the prompts of a Thread in it, on
 // each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";

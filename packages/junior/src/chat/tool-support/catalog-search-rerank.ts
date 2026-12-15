@@ -28,7 +28,7 @@ const RERANK_TIMEOUT_MS = 5_000;
 /** One word-match candidate that the model reads. */
 /** The model call that orders unclear tool search matches. */
 export interface SearchToolsRerank {
-  /** The Conversation that pays for the call. */
+  /** The Thread that pays for the call. */
   cost: ThreadModelCost;
   modelId: string;
 }

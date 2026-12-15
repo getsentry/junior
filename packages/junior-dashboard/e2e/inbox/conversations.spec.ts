@@ -238,7 +238,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // A running Conversation polls every 2 seconds, so a slow load would
+    // A running Thread polls every 2 seconds, so a slow load would
     // count a poll. Measure a finished one, which does not poll its detail.
     await expectRequestBudget(
       page,
@@ -842,7 +842,7 @@ test.describe("new UI", () => {
       },
     });
 
-    // Leaving the Conversation sends a pending Good at once.
+    // Leaving the Thread sends a pending Good at once.
     await open();
     await good.hover();
     await good.click();
@@ -896,7 +896,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await screenshot(page, "conversation-child-agent-page");
 
-    // Each visit reads the outline of its Conversation.
+    // Each visit reads the outline of its Thread.
     const outlineRead = waitForOutlineRead(page, "internal:dashboard-qa");
     await tree.getByRole("link", { name: "Dashboard QA edge cases" }).click();
     await expect(

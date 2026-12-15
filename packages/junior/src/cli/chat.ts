@@ -243,7 +243,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
     await processThreadWork(app, message, {
       state: app.state,
       queue: localThreadWork.queue,
-      // The local queue carries only child Conversation work.
+      // The local queue carries only child Thread work.
       run: async (context) => {
         await resumeForPersonInput(
           app,
@@ -257,7 +257,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   agentRunner = createAgentRunner(executeAgentRun, {
     app,
     // The local CLI does not send child results or messages back to the
-    // root Conversation, so a Turn that can message its parent gets no
+    // root Thread, so a Turn that can message its parent gets no
     // messageAgent here.
     bindMessageAgent: (request, agents) =>
       agents === "children_and_parent"

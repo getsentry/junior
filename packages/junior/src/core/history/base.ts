@@ -86,7 +86,7 @@ export async function appendHistoryBase(
 /**
  * Add the source rows of the History base in `rows` of one History version,
  * with the source rows of `hostTypes` that the host's model history reads.
- * They take the base row's version and Conversation and no Turn. Throws
+ * They take the base row's version and Thread and no Turn. Throws
  * `HistoryBaseMissingError` when the source rows are gone, such as after a
  * purge of the source, so a fork never runs with part of its context.
  */
@@ -232,7 +232,7 @@ export async function historyBaseSession(
 }
 
 /**
- * The model session of a Conversation: its History base's session while
+ * The model session of a Thread: its History base's session while
  * its current History version reads the base, else its own id. After a
  * History replacement of its own, the fork's prompt is its own.
  */
@@ -255,7 +255,7 @@ export async function loadModelSession(
 }
 
 /**
- * Find the source row that a Conversation's History base stands for at
+ * Find the source row that a Thread's History base stands for at
  * `seq`, of any History version of the source through the base. The model
  * of a fork reads these rows as its own, such as a cleared tool result that
  * names its seq. Undefined when no base covers the seq.

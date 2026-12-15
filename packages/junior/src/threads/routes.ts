@@ -236,7 +236,7 @@ export function createThreadRoutes(
 
 /**
  * Create the route that takes the bytes of an upload when storage cannot sign
- * a browser write. An upload belongs to no Conversation until a Message
+ * a browser write. An upload belongs to no Thread until a Message
  * attaches it, so it has its own path.
  */
 export function createAttachmentUploadRoutes(

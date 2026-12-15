@@ -181,7 +181,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     page,
     dashboard,
   }) => {
-    // The release Conversation saved the card of this pull request.
+    // The release Thread saved the card of this pull request.
     const releaseId = "slack:CQA456:1770021600.000600";
     const detailPath = `/api/threads/${encodeURIComponent(releaseId)}`;
     const item = {
@@ -193,7 +193,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     let token = "1:1";
     let merged = false;
     let detailReads = 0;
-    // The Conversation ids of each answered check.
+    // The Thread ids of each answered check.
     const checks: string[][] = [];
     const answered = async (count: number) => {
       await expect.poll(() => checks.length).toBeGreaterThanOrEqual(count);
@@ -259,7 +259,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     });
     await expect(card.getByText("open", { exact: true })).toBeVisible();
 
-    // The check asks for the card's Conversation, though it is not open.
+    // The check asks for the card's Thread, though it is not open.
     const tick = async () => {
       const count = checks.length;
       await page.clock.fastForward(5_000);
@@ -273,7 +273,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     for (let step = 0; step < 6; step += 1) await tick();
     expect(detailReads).toBe(settled);
 
-    // The moved token refreshes the Conversation and the live card.
+    // The moved token refreshes the Thread and the live card.
     merged = true;
     token = "1:2";
     await page.clock.fastForward(5_000);
@@ -285,7 +285,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     page,
     dashboard,
   }) => {
-    // The release Conversation saved the card of this pull request.
+    // The release Thread saved the card of this pull request.
     const releaseId = "slack:CQA456:1770021600.000600";
     const detailPath = `/api/threads/${encodeURIComponent(releaseId)}`;
     const item = {
@@ -307,7 +307,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     await mockInboxItems(page, { open: [item] });
     await page.route("**/api/versions*", async (route) => {
       const ids = requestedThreadIds(route);
-      // The merge webhook moves both tokens: the card's Conversation and,
+      // The merge webhook moves both tokens: the card's Thread and,
       // as it closes the item, the Inbox items.
       await route.fulfill({
         json: {

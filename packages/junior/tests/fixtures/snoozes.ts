@@ -29,7 +29,7 @@ export async function user(app: AppContext, email: string): Promise<User> {
   return (await resolveViewerUserFromSql(app, app.sql.db(), email))!;
 }
 
-/** Record a Slack root Conversation. */
+/** Record a Slack root Thread. */
 export async function thread(
   app: AppContext,
   threadId: string,
@@ -46,7 +46,7 @@ export async function thread(
 
 /**
  * Add an open action item for these assignees, linked to `conversationId`
- * and to `linkedConversationIds`. Another Conversation can add it, so it
+ * and to `linkedConversationIds`. Another Thread can add it, so it
  * gets a row of its own.
  */
 export async function addItem(

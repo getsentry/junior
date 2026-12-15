@@ -1,6 +1,6 @@
-// The event search index. Each event write raises its Conversation's search
+// The event search index. Each event write raises its Thread's search
 // watermark, and the event search heartbeat queues one index run for each
-// Conversation with searchable events above it. No Turn end indexes, so
+// Thread with searchable events above it. No Turn end indexes, so
 // every path that writes events gets indexed.
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -50,7 +50,7 @@ import {
 
 const THREAD_ID = "slack:C123:1700000000.500000";
 
-/** Searchable events of one Conversation, and those with stored rows. */
+/** Searchable events of one Thread, and those with stored rows. */
 async function indexed(app: AppContext, threadId: string) {
   const db = app.sql.db();
   const [events, lexemes, vectors] = await Promise.all([
@@ -79,7 +79,7 @@ async function indexed(app: AppContext, threadId: string) {
   };
 }
 
-/** The search watermark of one Conversation. */
+/** The search watermark of one Thread. */
 async function watermark(app: AppContext, threadId: string) {
   const [row] = await app.sql
     .db()

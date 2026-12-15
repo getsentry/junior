@@ -219,7 +219,7 @@ export async function ingestEventAutomations(
             }
           : undefined;
       // The run's row exists before its dispatch, so the dispatch links it
-      // to the run's Conversation before the run's agent can act.
+      // to the run's Thread before the run's agent can act.
       await recordEventAutomationRunStarted(db, {
         automation: task,
         dispatchId: eventAutomationDispatchId(idempotencyKey),

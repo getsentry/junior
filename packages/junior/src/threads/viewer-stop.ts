@@ -11,7 +11,7 @@ import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
 
 /**
- * Stop one Conversation for a participant: its active Turn, its session, and
+ * Stop one Thread for a participant: its active Turn, its session, and
  * every child agent below it.
  *
  * The stop also removes the human messages queued before it. The viewer's own
@@ -49,7 +49,7 @@ export async function stopThreadTurnForViewer(
     [threadId],
     viewer,
   );
-  // A non-participant learns nothing, not even that the Conversation exists.
+  // A non-participant learns nothing, not even that the Thread exists.
   if (!access.get(threadId)?.isParticipant) {
     throwApiError(404, "Thread not found.");
   }

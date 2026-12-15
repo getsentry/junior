@@ -1,6 +1,6 @@
 // Automation management from Slack Turns on each engine: the timezone that
 // a schedule without one uses, moving an Automation to another Slack
-// Conversation, and the report of a trigger whose plugin is gone.
+// Thread, and the report of a trigger whose plugin is gone.
 import { githubPlugin } from "@sentry/junior-github";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";

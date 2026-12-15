@@ -89,7 +89,7 @@ type RecalledMemory = z.output<typeof recalledMemorySchema>;
 /**
  * Return a check for memories that the replayed model history already
  * holds: each memory that an earlier recall in this history injected, until
- * its content changes, and each memory captured from this Conversation since
+ * its content changes, and each memory captured from this Thread since
  * this history started, because the history holds the facts that it came
  * from.
  */

@@ -13,7 +13,7 @@ import { threadPath } from "./threadRoutes";
 import { FeedThreads } from "./feedThreads";
 
 /**
- * Show the parents of a child Conversation as links, root first, then
+ * Show the parents of a child Thread as links, root first, then
  * `current`, the page title. The title carries its own `aria-current`. The
  * mobile header already shows the title, so it may be left out. The agent
  * tree labels a Thread with its task title, so a Thread in the feed

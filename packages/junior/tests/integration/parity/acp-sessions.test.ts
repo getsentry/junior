@@ -1,5 +1,5 @@
 // An ACP client's session on each engine: `session/new` makes a private
-// Conversation for the person, a prompt is their input and streams until its
+// Thread for the person, a prompt is their input and streams until its
 // own Turn ends, an exact retry runs no second Turn, and a failed Turn is one
 // protocol error.
 import * as acp from "@agentclientprotocol/sdk";

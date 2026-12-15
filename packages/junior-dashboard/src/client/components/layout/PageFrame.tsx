@@ -17,7 +17,7 @@ import { cn } from "../../styles";
  * Inbox list has it. On a desktop a header bar holds the way back, the
  * title, and the page's actions. On a phone the actions go in the phone
  * header, which has the way back and the title. The body scrolls under it.
- * With `returnPath`, Back from a Conversation opened here returns here.
+ * With `returnPath`, Back from a Thread opened here returns here.
  */
 export function PageFrame(props: {
   back?: { label: string; to: string };

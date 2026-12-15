@@ -55,7 +55,7 @@ const DETAIL_RUNS = 5;
 
 /**
  * Show one Automation as an Inbox card: its kind's icon where a
- * Conversation's dot goes, what it does and where it posts, then who owns
+ * Thread's dot goes, what it does and where it posts, then who owns
  * it, how its recent runs went, and when it runs next. A problem adds what
  * is wrong and the link that fixes it. The title opens the Automation. A
  * click anywhere else on the card, or its Details button, expands it in

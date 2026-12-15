@@ -409,7 +409,7 @@ export function createUpdateAutomationTool(
           "Completed scheduled automations cannot be updated. Create a new automation instead.",
         );
       }
-      // Only a Conversation in Slack can move an Automation.
+      // Only a Thread in Slack can move an Automation.
       if (input.destination && !context.destination) {
         throw new ToolInputError(
           "Move an automation from a Slack channel or DM, not from a web conversation.",

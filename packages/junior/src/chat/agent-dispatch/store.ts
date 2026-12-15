@@ -27,7 +27,7 @@ import type {
 
 const DISPATCH_PREFIX = "junior:agent_dispatch";
 const DISPATCH_LOCK_TTL_MS = 10 * 60 * 1000;
-// Duplicate Conversation work deliveries contend for one dispatch. Each holder
+// Duplicate Thread work deliveries contend for one dispatch. Each holder
 // only reads and writes the record and the mailbox append index.
 const DISPATCH_LOCK_WAIT_MS = 5_000;
 const DISPATCH_MAILBOX_APPEND_INDEX_LOCK_TTL_MS = 10_000;
@@ -205,8 +205,8 @@ export function getDispatchInputMessageId(dispatchId: string): string {
 }
 
 /**
- * Return the dispatch id of a dispatch Conversation, such as an Automation
- * run. Other Conversations have no dispatch.
+ * Return the dispatch id of a dispatch Thread, such as an Automation
+ * run. Other Threads have no dispatch.
  */
 export function getDispatchIdForThread(threadId: string): string | undefined {
   if (!threadId.startsWith(DISPATCH_ID_PREFIX)) return undefined;

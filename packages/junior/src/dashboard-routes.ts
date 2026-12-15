@@ -22,7 +22,7 @@ export interface JuniorDashboardOptions {
   baseURL?: string;
   /** Disable dashboard route mounting while preserving serializable config shape. */
   disabled?: boolean;
-  /** Replace Conversation route responses with dashboard visual-QA fixtures. */
+  /** Replace Thread route responses with dashboard visual-QA fixtures. */
   mockConversations?: boolean;
   /** Browser session lifetime in seconds. */
   sessionMaxAgeSeconds?: number;

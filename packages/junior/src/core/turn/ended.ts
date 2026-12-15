@@ -30,7 +30,7 @@ const turnEndedMessageSchema = z
   })
   .strict();
 
-/** The Turn that ended, and its Conversation. */
+/** The Turn that ended, and its Thread. */
 export type TurnEndedMessage = { conversationId: string; turnId: string };
 
 const turnEndedTopic = signedTopic<TurnEndedMessage>({
@@ -65,7 +65,7 @@ export async function publishTurnEnded(
 }
 
 /**
- * Sends the Turn-ended message of each ended Turn of the Conversation that
+ * Sends the Turn-ended message of each ended Turn of the Thread that
  * has none sent yet, then records them sent and reports each Turn that this
  * call recorded. Sending before recording gives at-least-once delivery: a
  * failed send throws, records nothing, and a later call sends again.
@@ -79,7 +79,7 @@ export async function publishEndedTurns(
 ): Promise<void> {
   const unsent = await findUnpublishedEnds(ctx, threadId);
   for (const turnId of unsent) {
-    // oxlint-disable-next-line no-await-in-loop -- A Conversation has few unsent ends.
+    // oxlint-disable-next-line no-await-in-loop -- A Thread has few unsent ends.
     await publishTurnEnded(ctx, { conversationId: threadId, turnId });
   }
   // Two callers can both send, but only one records each Turn, so each end
@@ -87,7 +87,7 @@ export async function publishEndedTurns(
   await reportTurnsEnded(ctx, await markEndsPublished(ctx, unsent));
 }
 
-/** The ended Turns of the Conversation with no Turn-ended message sent. */
+/** The ended Turns of the Thread with no Turn-ended message sent. */
 async function findUnpublishedEnds(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -175,7 +175,7 @@ export function readTurnEndedMessages(
 /** Says whether this try of the Turn-ended work is its last allowed one. */
 export type TurnEndedTry = { finalAttempt: boolean };
 
-/** Runs the Turn-ended work that the Conversation's next Turn waits for. */
+/** Runs the Turn-ended work that the Thread's next Turn waits for. */
 export type HandleTurnEndedWork = (
   message: TurnEndedMessage,
   metadata: QueueMessageMetadata,
@@ -186,7 +186,7 @@ export type HandleTurnEndedWork = (
  * Reads the Turn-ended messages for the one consumer that the next Turn
  * waits for (`endWorkPending`), counting tries in `end_handle_attempts`
  * across sweep resends. When `handle` returns, or its last try throws, it
- * runs `beforeDone`, records the work done and wakes the Conversation. It
+ * runs `beforeDone`, records the work done and wakes the Thread. It
  * skips a Turn that has not ended, or whose work is done.
  */
 export function readTurnEndedWork(
@@ -227,7 +227,7 @@ export function readTurnEndedWork(
   });
 }
 
-// Records the Turn's end work finished, then wakes the Conversation when its
+// Records the Turn's end work finished, then wakes the Thread when its
 // next Turn waits for it.
 async function finishEndWork(
   ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,

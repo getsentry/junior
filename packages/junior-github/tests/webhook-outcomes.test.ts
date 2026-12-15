@@ -1925,7 +1925,7 @@ describe("GitHub-owned issue outcomes", () => {
         undefined,
         { "slack:C123:1712345.0001": [card(990), card(991)] },
       );
-      // The footer also names a Conversation with no card for the issue,
+      // The footer also names a Thread with no card for the issue,
       // such as one that a person added by editing the footer.
       const footer =
         "Created by Junior\n\n<!-- junior-session-footer:start -->\n<!-- junior-conversation-id:slack%3AC123%3A1712345.0001 -->\n<!-- junior-conversation-id:slack%3AC999%3A1.0001 -->\n<!-- junior-session-footer:end -->";
@@ -3116,7 +3116,7 @@ describe("GitHub-owned pull request outcomes", () => {
         ["dcramer", "admin"],
         ["dcramer", "admin"],
       ]);
-      // Only the opener names the Conversation where they asked.
+      // Only the opener names the Thread where they asked.
       expect(await savedRequesters()).toEqual([
         [946, "slack-identity-dcramer", "slack:C123:1712345.0001", "9460"],
         [946, "slack-identity-octocat", null, null],

@@ -1,7 +1,7 @@
 /**
  * Dev previews of artifacts. An artifact's dev server runs in the sandbox of
- * one Conversation, and `dev--<slug>.<artifact domain>` proxies to it for the
- * people who can read that Conversation. The sandbox port is public, so the
+ * one Thread, and `dev--<slug>.<artifact domain>` proxies to it for the
+ * people who can read that Thread. The sandbox port is public, so the
  * dev server answers only requests with the preview's secret, which only this
  * proxy sends. junior-artifacts' `pnpm dev:preview` owns that check.
  */
@@ -88,7 +88,7 @@ export function artifactPreviewSecret(
     .digest("base64url");
 }
 
-/** Read an artifact's preview when the viewer can read its Conversation. */
+/** Read an artifact's preview when the viewer can read its Thread. */
 export async function readVisibleArtifactPreview(
   db: JuniorSqlDatabase,
   slug: string,
@@ -213,7 +213,7 @@ function notFound(): Response {
 
 /**
  * Proxy one request on a signed-in dev host to the artifact's dev server. A
- * viewer who cannot read the preview's Conversation gets the same 404 as a
+ * viewer who cannot read the preview's Thread gets the same 404 as a
  * missing preview.
  */
 export async function serveArtifactPreview(args: {

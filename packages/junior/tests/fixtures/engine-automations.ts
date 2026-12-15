@@ -92,7 +92,7 @@ export function engineAutomations({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
-    /** The Conversation of each of an Automation's runs. */
+    /** The Thread of each of an Automation's runs. */
     automationRunConversations: async (automationId: string) =>
       (
         await app.sql

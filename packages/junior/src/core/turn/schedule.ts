@@ -1,6 +1,6 @@
 // Writes the inputs of core Turns. `appendInput` stores each input that
-// arrives with no Turn, and wakes the Conversation. `placeInputs` gives
-// waiting inputs their Turns under the Conversation lock at each pass of the
+// arrives with no Turn, and wakes the Thread. `placeInputs` gives
+// waiting inputs their Turns under the Thread lock at each pass of the
 // wake's loop, with `planPlacement` and the host's rules.
 //
 // After any change to a Turn, `reconcileTurn` brings the queue in line with
@@ -82,7 +82,7 @@ import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 
 /**
- * Stores an input to wait for placement, then wakes its Conversation, whose
+ * Stores an input to wait for placement, then wakes its Thread, whose
  * loop places it. A known idempotency key writes nothing, and still wakes:
  * the source retries after a send that failed after the insert. The wake's
  * key drops a second wake for the same input. It takes no lock. Call it
@@ -105,7 +105,7 @@ export async function appendInput(
 /**
  * Stores an input to wait for placement, with no wake. A known idempotency
  * key writes nothing. Call it in the transaction that makes the input true,
- * then `wakeForInput` after the commit. The sweep wakes a Conversation whose
+ * then `wakeForInput` after the commit. The sweep wakes a Thread whose
  * wake was lost.
  */
 export async function writeInput(
@@ -124,9 +124,9 @@ export async function writeInput(
 }
 
 /**
- * Stores an input as `writeInput` does, but only when its Conversation has
+ * Stores an input as `writeInput` does, but only when its Thread has
  * no open work: no Turn that is queued, running or waiting, and no input
- * that waits. A known idempotency key writes nothing. The Conversation lock
+ * that waits. A known idempotency key writes nothing. The Thread lock
  * keeps two such writes from both finding no open work.
  */
 export async function writeExclusiveInput(
@@ -145,7 +145,7 @@ export async function writeExclusiveInput(
 }
 
 /**
- * Wakes the Conversation of an input that `writeInput` stored. The wake's
+ * Wakes the Thread of an input that `writeInput` stored. The wake's
  * key drops a second wake for the same input.
  */
 export async function wakeForInput(
@@ -162,8 +162,8 @@ export async function wakeForInput(
 }
 
 /**
- * Places the Conversation's waiting inputs as the host's rules and
- * `planPlacement` decide, under the Conversation lock, then sends the
+ * Places the Thread's waiting inputs as the host's rules and
+ * `planPlacement` decide, under the Thread lock, then sends the
  * Turn-ended message of each queued or waiting Turn that a new Turn ended,
  * and the wake that a hold asks for. Call it outside a transaction.
  */
@@ -229,7 +229,7 @@ export async function placeInputs(
   }
 }
 
-// Writes a plan under the Conversation lock. Returns the queued or waiting
+// Writes a plan under the Thread lock. Returns the queued or waiting
 // Turns that a new Turn ended, and the inputs it dropped.
 async function applyPlacement(
   { executor }: Pick<EngineContext, "executor">,
@@ -303,7 +303,7 @@ async function applyPlacement(
 
 // Takes inputs of an ended Turn off it, so they wait again and the next
 // placement places them. The end keeps their Turn-scoped payload. Call it
-// under the Conversation lock.
+// under the Thread lock.
 async function returnInputs(
   { executor }: Pick<EngineContext, "executor">,
   inputs: Array<Pick<UnreadInput, "inputId">>,
@@ -324,7 +324,7 @@ async function returnInputs(
 }
 
 // Marks waiting inputs dropped, so no placement takes them. Call it under
-// the Conversation lock.
+// the Thread lock.
 async function dropInputs(
   { executor }: Pick<EngineContext, "executor">,
   inputs: Array<Pick<UnreadInput, "inputId">>,
@@ -345,7 +345,7 @@ async function dropInputs(
 }
 
 /**
- * Drops a Conversation's waiting inputs that `where` matches, under its
+ * Drops a Thread's waiting inputs that `where` matches, under its
  * lock, so no placement takes them. An input that a Turn took stays.
  */
 export async function dropWaitingInputsWhere(
@@ -372,7 +372,7 @@ export async function dropWaitingInputsWhere(
 }
 
 /**
- * Marks a Conversation's waiting deferred inputs that `where` matches as
+ * Marks a Thread's waiting deferred inputs that `where` matches as
  * `steer`, under its lock, so the placement at the running Turn's next step
  * joins them to their author's Turn. Returns their idempotency keys.
  */
@@ -403,7 +403,7 @@ export async function steerWaitingInputsWhere(
 }
 
 /**
- * Drops a Conversation's inputs that `where` matches and that no attempt
+ * Drops a Thread's inputs that `where` matches and that no attempt
  * claimed, under its lock: each one that waits, or that an open Turn took
  * and has not claimed. It takes them off their Turn, so that Turn goes on
  * without them, and cancels a Turn that never started and keeps no input.
@@ -466,7 +466,7 @@ export async function dropUnclaimedInputsWhere(
 
 /**
  * Finds the Turn's unread inputs and records the attempt under the
- * Conversation lock, so a drop of unclaimed inputs
+ * Thread lock, so a drop of unclaimed inputs
  * (`dropUnclaimedInputsWhere`) comes wholly before or after. Undefined when
  * the lease no longer holds, such as after that drop cancelled the Turn.
  */
@@ -500,7 +500,7 @@ const INPUTS_CANCELLED_END = {
 // none, so no attempt runs it with nothing to read: a queued Turn, or one
 // that an attempt claimed and has not taken inputs for
 // (`takeUnreadInputs`). The cancel ends that attempt's lease. Call it under
-// the Conversation lock.
+// the Thread lock.
 async function cancelEmptyTurns(
   { executor }: Pick<EngineContext, "executor">,
   dropped: readonly SourcedUnreadInput[],
@@ -644,11 +644,11 @@ export type StopTurnsOptions = {
   ) => Promise<void>;
 };
 
-/** A committed stop, before `settleStoppedTurns` wakes its Conversation. */
+/** A committed stop, before `settleStoppedTurns` wakes its Thread. */
 export type UnsettledStop = StoppedTurns & { keptAny: boolean };
 
 /**
- * Stops a Conversation's work by sent time, in one commit under the lock.
+ * Stops a Thread's work by sent time, in one commit under the lock.
  * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
  * accepts wait; waiting ones and unread ones that no attempt took, that
  * `keepWaiting` accepts, stay, in neither list; the rest drop. Then it wakes.
@@ -776,7 +776,7 @@ export async function settleStoppedTurns(
 
 /**
  * Brings the queue in line with this Turn's stored state, so it is safe to
- * repeat: it wakes the Conversation unless a Turn runs, then, if the Turn
+ * repeat: it wakes the Thread unless a Turn runs, then, if the Turn
  * ended, sends the unsent Turn-ended messages, so a failed send leaves a
  * wake. `wake: false` leaves the wake out, for the wake's own loop. Call it
  * after its commit, outside a transaction.

@@ -46,7 +46,7 @@ async function readUnreadEvents(
 }
 
 /**
- * Summarize what happened in one Conversation after the viewer's read
+ * Summarize what happened in one Thread after the viewer's read
  * position. It runs only on request, because each reader stops at a different
  * place and nothing is stored to share.
  */
@@ -92,7 +92,7 @@ export async function catchUpOnThread(
   return await generateCatchUp(app, {
     completeText,
     conversationId: threadId,
-    // The Conversation pays for its catch-up.
+    // The Thread pays for its catch-up.
     cost: { conversationId: threadId },
     entries,
     modelId,

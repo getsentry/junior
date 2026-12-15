@@ -63,7 +63,7 @@ async function slackIdentityId(userId: string): Promise<string> {
   return id;
 }
 
-/** Read the core Turns and inputs of a Conversation. */
+/** Read the core Turns and inputs of a Thread. */
 async function coreRows(threadId: string) {
   const [turns, inputs] = await Promise.all([
     app()
@@ -197,7 +197,7 @@ describe("Slack webhook Turn engine switch", () => {
           receivedAtMs: expect.toSatisfy(
             (at: number) => at >= sentAtMs && at <= receivedByMs,
           ),
-          // The Turn's step saves the visibility on the Conversation, and
+          // The Turn's step saves the visibility on the Thread, and
           // the Turn context shows the rest, as main's Slack Turn does.
           slackChannel: {
             visibility: "public",
@@ -473,7 +473,7 @@ describe("Slack webhook Turn engine switch", () => {
     );
     expect(canary).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     // A mention sent before this stop but delivered after it starts no Turn
-    // and leaves the Conversation stopped: placement drops it.
+    // and leaves the Thread stopped: placement drops it.
     await sendSlack(threadMessage("check the deploy", "1712345.0035"), queue);
     await place();
     expect(
@@ -509,7 +509,7 @@ describe("Slack webhook Turn engine switch", () => {
     await place();
     const stopping = deferred();
     const locked = deferred();
-    // The test holds the Conversation lock and stops the Conversation under
+    // The test holds the Thread lock and stops the Thread under
     // it. Intake takes no lock, so it stores the mention meanwhile.
     const stop = withThreadEventLock(app().sql, threadId, async () => {
       locked.resolve();
@@ -548,7 +548,7 @@ describe("Slack webhook Turn engine switch", () => {
     await place();
     const locked = deferred();
     const release = deferred();
-    // The test holds the Conversation lock. Intake takes none, so it stores
+    // The test holds the Thread lock. Intake takes none, so it stores
     // the mention; the stop waits for the lock before it saves, so the stop
     // and its cancel commit together.
     const holder = withThreadEventLock(app().sql, threadId, async () => {

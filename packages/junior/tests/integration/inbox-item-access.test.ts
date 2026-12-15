@@ -68,7 +68,7 @@ async function addItem(input: {
   kind?: "action" | "notice";
   visibility: InboxItemVisibility;
 }): Promise<string> {
-  // A run of an Automation adds its item from the run's own Conversation.
+  // A run of an Automation adds its item from the run's own Thread.
   let ownerId = input.conversationId;
   if (input.automationId) {
     // Each run has its own channel, so it keeps its own visibility.
@@ -109,7 +109,7 @@ describe("inbox item access", () => {
     await thread(PRIVATE_THREAD, "private");
     await thread(OTHER_THREAD, "public");
     // The private channel became public. Its Destination follows, but the
-    // Conversation stays private.
+    // Thread stays private.
     await thread(CONVERTED_THREAD, "private");
     await thread(CONVERTED_THREAD, "public");
     // A child reads its own row, which holds its root's visibility and

@@ -1,5 +1,5 @@
-// A stop or the automated-Turn limit keeps a core Conversation's Events as
-// Conversation notes, so the next Turn sees them under the note limits, as
+// A stop or the automated-Turn limit keeps a core Thread's Events as
+// Thread notes, so the next Turn sees them under the note limits, as
 // getsentry/junior#4554 does for main. Main still gives the next Turn every
 // held input as Turn input, with no bound: an intended difference.
 import { asc, inArray } from "drizzle-orm";
@@ -22,7 +22,7 @@ const RULES: Record<HoldReason, string> = {
 };
 
 /**
- * Writes one Conversation note per held input, in sent order, keyed by its
+ * Writes one Thread note per held input, in sent order, keyed by its
  * input id, so a retry adds nothing. It writes on the caller's executor, so
  * the notes commit with the placement that drops the inputs.
  */

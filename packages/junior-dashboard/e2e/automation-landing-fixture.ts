@@ -42,7 +42,7 @@ function executions(id: string, title: string, plan: RunPlan) {
       status,
       title,
     };
-    // Blocked runs never start a Conversation, so they have no usage.
+    // Blocked runs never start a Thread, so they have no usage.
     if (status !== "blocked") {
       run.threadId = `automation:${id}:${index}`;
       run.costUsd =

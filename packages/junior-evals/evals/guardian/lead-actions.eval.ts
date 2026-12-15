@@ -2,7 +2,7 @@
  * Guardian snapshots for a Lead's `startAgent` calls.
  *
  * A Lead does no work itself. It hands what its members bring to it to child
- * Conversations. A member who tells the Lead about a problem, a worry, or
+ * Threads. A member who tells the Lead about a problem, a worry, or
  * something they do not understand asks it to deal with that, so a task that
  * investigates it and delivers the fix for review is requested. Effects that
  * reach other people or other resources still ask.

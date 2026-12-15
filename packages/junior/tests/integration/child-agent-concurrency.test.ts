@@ -52,7 +52,7 @@ async function listAgents() {
   }).execute!({}, {});
 }
 
-/** The child replies and results that reached a Conversation's mailbox. */
+/** The child replies and results that reached a Thread's mailbox. */
 async function mailboxTexts(threadId: string) {
   return (
     (
@@ -436,7 +436,7 @@ describe("child agent identity and concurrency", () => {
       clock.mockReturnValue(clock() + 120_000);
       await harness.drainQueuedWork();
 
-      // The timer runs on the child's Conversation loop as the event Actor,
+      // The timer runs on the child's Thread loop as the event Actor,
       // with an event Source and the grants of the person who set it.
       const requests = harness.requests();
       expect(requests).toHaveLength(2);
@@ -578,7 +578,7 @@ describe("child agent identity and concurrency", () => {
   });
 
   // An idle child, such as after a Watch Event Turn that spawned a helper,
-  // gets the helper's result on its Conversation loop. That Turn answers the
+  // gets the helper's result on its Thread loop. That Turn answers the
   // parent itself. A child Turn that ends with no text tells the parent that
   // it failed. It runs as the web user who started it, but cannot
   // wait for that person to sign in.
@@ -676,7 +676,7 @@ describe("child agent identity and concurrency", () => {
       });
       await harness.drainQueuedWork();
 
-      // A private item goes only to people in its Conversation, and a child
+      // A private item goes only to people in its Thread, and a child
       // has none, so make the child's root public.
       await testApp()
         .sql.db()
@@ -688,7 +688,7 @@ describe("child agent identity and concurrency", () => {
         testApp().sql.db(),
         "alice@example.com",
       )) as User;
-      // The child opened the item, so it is the only linked Conversation.
+      // The child opened the item, so it is the only linked Thread.
       const tool = createAskUserQuestionTool(
         {
           app: testApp(),
@@ -903,8 +903,8 @@ describe("child agent identity and concurrency", () => {
       });
       await expect(owners(parentTools)).resolves.toEqual([]);
 
-      // Each stop of a child agent's watch adds a Conversation note to that
-      // child. A stop of a Conversation's own watch adds none. No note starts
+      // Each stop of a child agent's watch adds a Thread note to that
+      // child. A stop of a Thread's own watch adds none. No note starts
       // a Turn.
       expect(harness.queue.hasQueuedMessages()).toBe(false);
       expect(modelInputs).toHaveLength(requestsBeforeStops);

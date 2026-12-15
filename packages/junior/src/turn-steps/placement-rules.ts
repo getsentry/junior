@@ -1,7 +1,7 @@
 // The host's placement rules for core Turns: a person's input runs before
 // automated input, and Events wait out a batching window. A stop or the
 // automated-Turn limit holds Events, as main's `enqueueAutomatedInput`
-// does, and keeps them as Conversation notes for the next Turn. A stop also
+// does, and keeps them as Thread notes for the next Turn. A stop also
 // drops a person's input or a parent message sent by it.
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -52,7 +52,7 @@ type Decided = {
 };
 
 /**
- * Decides the waiting inputs of one Conversation, given its holds and the
+ * Decides the waiting inputs of one Thread, given its holds and the
  * time now. Events wait after the oldest waiting Event arrived as long as
  * main's delayed wake does for that many Events, so Events that arrive close
  * together share a Turn. An Event's sent time is when it occurred, which a
@@ -181,7 +181,7 @@ export function createTurnPlacementRules(
         await compat__writeHeldInputs(host, threadId, kept.inputIds);
       }
       if (resumeAtMs !== undefined) {
-        // Core holds the Conversation lock, and the resume takes it first, so
+        // Core holds the Thread lock, and the resume takes it first, so
         // the lock order matches every other writer's.
         await resumeThreadTree(app, threadId, resumeAtMs);
       }
@@ -206,7 +206,7 @@ export function createTurnPlacementRules(
   };
 }
 
-// Its parent can change when a person moves the Conversation, so it is read
+// Its parent can change when a person moves the Thread, so it is read
 // when a parent message takes a Turn.
 async function readStoredParent(
   { executor }: Pick<EngineContext, "executor">,

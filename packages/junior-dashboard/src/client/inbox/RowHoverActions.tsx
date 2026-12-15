@@ -103,7 +103,7 @@ export function RowQuickActions(props: {
 }
 
 /**
- * The hover action that opens the row's Conversation, or another owner such
+ * The hover action that opens the row's Thread, or another owner such
  * as an Automation, in the main area.
  */
 export function RowOpenLink(props: {
@@ -116,7 +116,7 @@ export function RowOpenLink(props: {
     <Tooltip>
       <TooltipTrigger
         render={
-          // The row names the Conversation; a search for its title finds
+          // The row names the Thread; a search for its title finds
           // the row's head only.
           <Link
             aria-label={props.label}

@@ -120,7 +120,7 @@ export function ThreadJoinDock(props: { joining: boolean; onJoin(): void }) {
 
 /**
  * Take the place of the composer for a Participant of an archived
- * Conversation, so they restore it on purpose before they post.
+ * Thread, so they restore it on purpose before they post.
  */
 export function ThreadArchivedDock(props: {
   notice: string;

@@ -12,7 +12,7 @@ export type SlackChannelType =
   | "direct_message"
   | "private_channel_or_group_dm";
 
-/** Conversation visibility classification derived from source-provided signals. */
+/** Thread visibility classification derived from source-provided signals. */
 export type SlackChannelVisibility = "public" | "private";
 
 /** Slack conversation facts available to the bot for runtime context. */

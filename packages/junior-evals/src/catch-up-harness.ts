@@ -1,6 +1,6 @@
 /**
  * Isolated harness for the catch-up summary that a reader asks for when they
- * come back to a Conversation.
+ * come back to a Thread.
  *
  * Calls the real `generateCatchUp` with the configured fast model. It does
  * not run the agent, the API, Postgres, or Redis.
@@ -39,7 +39,7 @@ function catchUpHarness(testApp: () => AppContext) {
       const catchUp = await generateCatchUp(testApp(), {
         completeText,
         conversationId: "slack:CEVAL:1712345.0001",
-        // The eval Conversation is not stored, so it records no cost.
+        // The eval Thread is not stored, so it records no cost.
         cost: { owner: "none" },
         entries: input.rows.map((row, index) => ({
           ...row,

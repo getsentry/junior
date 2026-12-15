@@ -43,7 +43,7 @@ function createRuntime(
   });
 }
 
-/** Turn options; an unowned Slack thread's Conversation id is its thread id. */
+/** Turn options; an unowned Slack thread's Thread id is its thread id. */
 function opts(thread: TestSlackThread, threadId = thread.id) {
   return {
     conversationId: threadId,
@@ -275,7 +275,7 @@ describe("Slack behavior: subscribed messages", () => {
     const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.500",
     });
-    // An Automation run owns this thread; its Conversation id differs.
+    // An Automation run owns this thread; its Thread id differs.
     const threadId = "agent-dispatch:stop-thread-owner";
     const turn = opts(thread, threadId);
 

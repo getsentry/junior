@@ -53,13 +53,13 @@ const NO_EVENTS: ThreadReportEvent[] = [];
 const JUMP_MARGIN_PX = 12;
 
 /**
- * Show the person messages of a Conversation in an outline beside the
+ * Show the person messages of a Thread in an outline beside the
  * transcript. The item of the message being read is active, and a click puts
  * the message at the top of the transcript viewport. It shows two or more
  * messages only.
  *
  * The transcript loads only some pages, so the items come from the outline
- * of the whole Conversation and from the loaded rows. `onSelect` must make
+ * of the whole Thread and from the loaded rows. `onSelect` must make
  * the transcript load and mount the row of the seq, because the transcript
  * mounts only the rows near the viewport.
  *
@@ -327,7 +327,7 @@ export function ThreadOutline(props: {
 }
 
 /**
- * Read the outline of the whole Conversation once per mount. It does not
+ * Read the outline of the whole Thread once per mount. It does not
  * poll: messages that arrive later come with the transcript.
  */
 export function useThreadOutline(threadId: string, enabled = true) {

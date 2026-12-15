@@ -2,7 +2,7 @@
  * Slack mock for the agent test fixture.
  *
  * Shared MSW handlers mock the Slack Web API. This module adds the parts a
- * Conversation needs: the bot identity, unique reply timestamps, thread
+ * Thread needs: the bot identity, unique reply timestamps, thread
  * history for `conversations.replies`, and profiles for `users.info`. It also
  * signs Events API webhooks and App Home actions for the app route.
  */
@@ -190,7 +190,7 @@ const SLACK_TS_EPOCH_SECONDS = 1_780_000_000;
 
 /**
  * The first second of the Slack timestamps of a test. It comes from the test
- * name, so a test has the same timestamps, channels, and Conversation ids on
+ * name, so a test has the same timestamps, channels, and Thread ids on
  * each run, and model replay sees the same requests. Different tests get
  * different seconds, so they do not share threads in shared state.
  */

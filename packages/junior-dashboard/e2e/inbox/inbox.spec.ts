@@ -33,11 +33,11 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     await page.goto(`${dashboard.baseURL}/inbox`);
     const todo = page.getByRole("region", { name: "To do" });
-    // One row, or one stack of rows, per Conversation.
+    // One row, or one stack of rows, per Thread.
     await expect(
       todo.getByRole("link", { name: new RegExp(checkout) }),
     ).toBeVisible();
-    // A Conversation with no title is named after its newest item.
+    // A Thread with no title is named after its newest item.
     await expect(
       todo
         .locator("li[data-inbox-stack]")
@@ -147,7 +147,7 @@ test.describe("new UI", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: "Threads" }),
       ).toBeVisible();
-      // The row's own link; its summary can link the same Conversation.
+      // The row's own link; its summary can link the same Thread.
       await expect(
         page
           .getByRole("region", { name: "Today" })
@@ -197,7 +197,7 @@ test.describe("new UI", () => {
     ).toHaveCount(0);
     const licenseRow = row(license);
     const licenseItem = licenseRow.locator("[data-inbox-card]");
-    // Next opens it: alone in its Conversation now, still in its own row.
+    // Next opens it: alone in its Thread now, still in its own row.
     await expect(licenseRow).toHaveAttribute("data-expanded", "true");
     await expect(licenseItem).toBeVisible();
     await expect(
@@ -225,7 +225,7 @@ test.describe("new UI", () => {
       rootThreadId: "slack:C789:1770021600.000900",
       assignedToEveryone: true,
       assignees: [],
-      // Recent, so it shows in Today above the older Conversations.
+      // Recent, so it shows in Today above the older Threads.
       createdAt: new Date(NOW_MS - 30 * 60_000).toISOString(),
       id: "item-team-ask",
       title: "Pick the on-call rotation",
@@ -281,7 +281,7 @@ test.describe("new UI", () => {
     await expect(page.getByText(/^Dismissed \d+ FYIs?$/)).toBeVisible();
     await expect(clearFyi).toHaveCount(0);
 
-    // The toast stays while a Conversation opens and while the Inbox leaves
+    // The toast stays while a Thread opens and while the Inbox leaves
     // the page, and its Undo still works.
     await page
       .getByRole("list", { name: "In flight" })
@@ -470,9 +470,9 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(card.getByRole("heading")).toHaveCount(0);
 
-    // A Conversation row's head names the Conversation, so the ask keeps its
-    // title. In the Inbox, these asks stack as rows; Conversations keeps the
-    // Conversation row.
+    // A Thread row's head names the Thread, so the ask keeps its
+    // title. In the Inbox, these asks stack as rows; Threads keeps the
+    // Thread row.
     await page.goto(
       `${dashboard.baseURL}/inbox?view=conversations&item=${prReady.id}`,
     );
@@ -501,8 +501,8 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The Conversation that added the item is not in the feed, and no mock
-    // Conversation has its id, so its title does not load.
+    // The Thread that added the item is not in the feed, and no mock
+    // Thread has its id, so its title does not load.
     await mockInboxItems(page, { open: [prReview] });
     await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
     const row = page
@@ -689,8 +689,8 @@ test.describe("new UI", () => {
     await expect(message.getByText("Roll out when ready.")).toBeInViewport();
     expect(reads).toBe(1);
     // A pin updates every cached feed. The Turn's message is not one of them,
-    // so the page keeps working. An item row has no Pin: the Conversations
-    // view pins its Conversation.
+    // so the page keeps working. An item row has no Pin: the Threads
+    // view pins its Thread.
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Threads/ })
@@ -750,7 +750,7 @@ test.describe("new UI", () => {
     ];
     const outsideIds = outside.map((item) => item.rootThreadId);
     await mockInboxItems(page, { open: outside });
-    // The feed leaves the Conversations out, so their titles load on their
+    // The feed leaves the Threads out, so their titles load on their
     // own.
     let feedLoaded = false;
     await page.route(
@@ -800,7 +800,7 @@ test.describe("new UI", () => {
       }),
     ).toContainText("Sandbox validation");
     // Both titles come from one read of their cards, after the feed, and no
-    // Conversation is read on its own.
+    // Thread is read on its own.
     expect(titleReads).toEqual([
       { afterFeed: true, ids: expect.arrayContaining(outsideIds) },
     ]);

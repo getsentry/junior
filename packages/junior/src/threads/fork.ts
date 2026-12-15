@@ -27,7 +27,7 @@ const FORK_NOTE =
 export class ThreadForkError extends Error {}
 
 /**
- * Fork a root Conversation at one completed assistant reply: a new web root
+ * Fork a root Thread at one completed assistant reply: a new web root
  * that reads the source's history through it, through a History base, then
  * one note. It keeps any Turn's prompt, tools, and model, so it reads the
  * source's prompt cache. A retry with the same `conversationId` returns it.

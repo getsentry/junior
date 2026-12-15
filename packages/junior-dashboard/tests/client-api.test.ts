@@ -242,7 +242,7 @@ describe("dashboard client API", () => {
     const detailPath = `/api/threads/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
     // The details panel and the transcript's questions read these beside
     // the detail report. An Inbox list that
-    // shows an item of this Conversation shows its subject from this
+    // shows an item of this Thread shows its subject from this
     // detail, so it refreshes with it. The versions poll refreshes the other
     // Inbox item reads.
     const inbox = inboxItemListQueryKey({ forViewer: true, sort: "waiting" });

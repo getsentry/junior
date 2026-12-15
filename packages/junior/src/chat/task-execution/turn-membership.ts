@@ -2,7 +2,7 @@
  * Which committed messages belong to a Turn.
  *
  * A message belongs to the Turn when its event seq is above the seq of the
- * Turn's `turn_started` event. Seqs only grow in a Conversation, and a history
+ * Turn's `turn_started` event. Seqs only grow in a Thread, and a history
  * replacement keeps the source seq of each entry, so the messages of earlier
  * Turns stay below the line through any compaction. A fork child commits the
  * history that it inherits before its first `turn_started`, so that history

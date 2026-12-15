@@ -35,7 +35,7 @@ const KnownObjectsContext = createContext<KnownObjects>(new Map());
 
 /**
  * Let display text show the saved object of each link that points to an
- * Annotation of this Conversation, until the link's live card resolves.
+ * Annotation of this Thread, until the link's live card resolves.
  */
 export function KnownObjectsProvider(props: {
   annotations: ThreadDetailReport["annotations"];

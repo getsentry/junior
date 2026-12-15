@@ -41,7 +41,7 @@ export function readSlackActionToken(
 
 /**
  * The record that a sealed token belongs to: a Slack message's mailbox id in
- * its Conversation. Core's input for the message has the same key.
+ * its Thread. Core's input for the message has the same key.
  */
 export type SlackActionTokenOwner = {
   conversationId: string;

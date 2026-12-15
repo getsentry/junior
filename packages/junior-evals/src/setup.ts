@@ -33,7 +33,7 @@ beforeEach(async () => {
   // Redis outlives the Postgres reset of each test, so delete the keys that
   // point at rows of an earlier test. A cached email would point the viewer
   // at a User that no longer exists. A Watch would deliver an Event to a
-  // Conversation that no longer exists. Do not flush Redis: tests share the
+  // Thread that no longer exists. Do not flush Redis: tests share the
   // cached Sandbox snapshots in it.
   const [{ loadConfig }, adapter, cache, users, watches, timers] =
     await Promise.all([

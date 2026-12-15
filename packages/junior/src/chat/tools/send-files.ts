@@ -10,7 +10,7 @@ import {
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 /**
- * Store files in the active Conversation, on a platform with no Location to
+ * Store files in the active Thread, on a platform with no Location to
  * deliver them to.
  *
  * @runBuilt sendFiles

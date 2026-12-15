@@ -198,7 +198,7 @@ describe("continue a dashboard conversation in Slack", () => {
       SLACK_DESTINATION,
     ]);
 
-    // A mention in the new thread reaches the same Conversation.
+    // A mention in the new thread reaches the same Thread.
     const slackAdapter = createSlackAdapterFixture();
     const before = fixture.queue.queuedMessages().length;
     const webhook = await handleSlackWebhookAndFlush({

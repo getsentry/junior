@@ -1,5 +1,5 @@
 /**
- * Track how far the reader has read a Conversation transcript.
+ * Track how far the reader has read a Thread transcript.
  *
  * Rows from stored events carry `data-transcript-seq`. While the page is
  * visible, the reporter sends the sequence of the last row that has reached
@@ -7,7 +7,7 @@
  * same user shares one position. A write does not change the detail version,
  * so other clients get it with the next detail change or a reload.
  *
- * The page reads the position once when a Conversation opens. That value
+ * The page reads the position once when a Thread opens. That value
  * places the "New" marker and, by the reader's preference, where the
  * transcript starts. It does not move during the visit, like Slack.
  */
@@ -39,17 +39,17 @@ const SCROLL_KEYS = new Set([
   "PageUp",
 ]);
 
-/** Where a Conversation opens: at the first unread row or at the latest. */
+/** Where a Thread opens: at the first unread row or at the latest. */
 export type ThreadStartPosition = "unread" | "latest";
 
 /**
- * Event sequences that were unread when the Conversation opened. Rows that
+ * Event sequences that were unread when the Thread opened. Rows that
  * arrive later are not in it, so a reader who follows new replies gets no
  * marker for them.
  */
 export type TranscriptUnreadRange = { afterSeq: number; throughSeq: number };
 
-/** The read state when the Conversation opened. */
+/** The read state when the Thread opened. */
 export type ReadPositionAtOpen = {
   lastReadSeq?: number;
   unread?: TranscriptUnreadRange;
@@ -59,7 +59,7 @@ export type ReadPositionAtOpen = {
   unreadPage?: ThreadEventPage | undefined;
 };
 
-/** Edit the browser-only preference for where Conversations open. */
+/** Edit the browser-only preference for where Threads open. */
 export function useThreadStartPosition() {
   return useLocalStorage<ThreadStartPosition>(
     START_POSITION_STORAGE_KEY,
@@ -68,7 +68,7 @@ export function useThreadStartPosition() {
 }
 
 /**
- * Read the start preference without subscribing. A Conversation reads it once
+ * Read the start preference without subscribing. A Thread reads it once
  * when it opens, and this works where `useLocalStorage` cannot, such as
  * server rendering.
  */
@@ -83,8 +83,8 @@ export function readThreadStartPosition(): ThreadStartPosition {
 }
 
 /**
- * Keep the read state from when the reader opened the Conversation. The page
- * is keyed by Conversation, so this runs once for each visit.
+ * Keep the read state from when the reader opened the Thread. The page
+ * is keyed by Thread, so this runs once for each visit.
  *
  * The read position comes from the first detail, which can be a cached copy.
  * The last unread row comes from the first detail fetched in this visit, so a
@@ -171,7 +171,7 @@ function withReadPosition(
 }
 
 /**
- * Send read positions for one Conversation. A position at or before the one
+ * Send read positions for one Thread. A position at or before the one
  * in the cached detail is not sent, because the server already has it. The
  * cached detail keeps the stored value, so the next visit in this session
  * opens at the right place.
@@ -214,7 +214,7 @@ export function useMarkThreadRead(threadId: string) {
  * report. Leaving the page or hiding it sends the pending row at once, so a
  * quick exit keeps progress.
  *
- * Opening a Conversation is not reading it, so nothing reports until the
+ * Opening a Thread is not reading it, so nothing reports until the
  * reader acts in this visit: a wheel, touch, pointer, or key input in the
  * transcript, or `engaged` from the composer. A scroll that the page makes,
  * such as to the "New" marker or to follow new rows, does not count. After
@@ -239,7 +239,7 @@ export function useTranscriptReadReporter(input: {
   const pausedRef = useRef(input.paused);
   pausedRef.current = input.paused;
   const reportedRef = useRef(input.lastReadSeq ?? -1);
-  // Once per visit: the page is keyed by Conversation.
+  // Once per visit: the page is keyed by Thread.
   const engagedRef = useRef(false);
   const engageRef = useRef<() => void>(undefined);
   const engagedInputRef = useRef(input.engaged);

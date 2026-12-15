@@ -80,11 +80,11 @@ function SpaceNavRow(props: {
 
 /**
  * The pane's Spaces: each Space that the viewer is a member of, one click
- * away, with the state of its Conversations, and a way to create one. A
+ * away, with the state of its Threads, and a way to create one. A
  * Space's context menu edits, archives, or leaves it.
  */
 export function SpacesNav(props: {
-  /** The Space of the open Conversation, which marks its row. */
+  /** The Space of the open Thread, which marks its row. */
   conversationSpaceId?: string;
   phone?: boolean;
   signedIn: boolean;

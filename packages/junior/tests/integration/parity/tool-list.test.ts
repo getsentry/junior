@@ -92,7 +92,7 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
-      // The tools that the requests of one Conversation refused.
+      // The tools that the requests of one Thread refused.
       const refused = (text: string, not?: string) =>
         Object.assign(
           {},

@@ -216,7 +216,7 @@ describe("inbox item prompt inputs", () => {
       },
     );
 
-    // The web batch of one Turn, as the Conversation worker reads it.
+    // The web batch of one Turn, as the Thread worker reads it.
     const batch = await pendingMessages(testApp(), WEB_THREAD_ID);
     const inputs = await webTurnInputs(
       testApp(),
@@ -265,7 +265,7 @@ describe("inbox item prompt inputs", () => {
       ].join("\n\n"),
     );
 
-    // A local CLI Conversation has no identity for the person, so the change
+    // A local CLI Thread has no identity for the person, so the change
     // arrives as a system Event. The model reads the same answer as on web.
     for (const id of [deployId, ownerId]) {
       const item = await getInboxItem(testApp().sql.db(), id);

@@ -45,7 +45,7 @@ function waitsOnAny(reasons: string[]): SQL {
 
 /**
  * The newest Turn to wait on a reason wins: ends each older Turn of the
- * Conversation that waits on one of its reasons, drops their unread inputs,
+ * Thread that waits on one of its reasons, drops their unread inputs,
  * and returns their ids.
  */
 export async function cancelOlderWaits(
@@ -65,7 +65,7 @@ export async function cancelOlderWaits(
 
 /**
  * Ends the waiting Turns that `where` matches as superseded, drops their
- * unread inputs, and returns their ids. Call it under the Conversation lock.
+ * unread inputs, and returns their ids. Call it under the Thread lock.
  */
 export async function cancelWaits(
   { executor }: Pick<EngineContext, "executor">,
@@ -88,10 +88,10 @@ export async function cancelWaits(
 }
 
 /**
- * Queues the waiting Turns of a Conversation, or one Turn of it, that wait on
+ * Queues the waiting Turns of a Thread, or one Turn of it, that wait on
  * `reason` again, behind the Turns that came while they waited. Also records
  * `reason` on its queued and running Turns until their next commit, so a step
- * in flight does not wait on it. Call it under the Conversation lock. True
+ * in flight does not wait on it. Call it under the Thread lock. True
  * when a Turn queued.
  */
 export async function clearWaitReason(
@@ -121,7 +121,7 @@ export async function clearWaitReason(
  * Queues the waiting Turns that `where` matches again, behind the Turns that
  * came while they waited, with the wait reasons that `cleared`. An input
  * that joins a Turn clears none, and the empty list still marks the Turn as
- * resumed. Call it under the Conversation lock. Returns how many it queued.
+ * resumed. Call it under the Thread lock. Returns how many it queued.
  */
 export async function resumeTurns(
   { executor }: Pick<EngineContext, "executor">,
@@ -145,7 +145,7 @@ export async function resumeTurns(
   return rows.length;
 }
 
-/** A waiting Turn past its `wait_until`, of one Conversation if set. */
+/** A waiting Turn past its `wait_until`, of one Thread if set. */
 export function waitExpired(threadId?: string): SQL {
   return and(
     threadId ? eq(juniorTurns.conversationId, threadId) : undefined,
@@ -155,9 +155,9 @@ export function waitExpired(threadId?: string): SQL {
 }
 
 /**
- * Ends the expired waits of a Conversation as `cancelled` with
+ * Ends the expired waits of a Thread as `cancelled` with
  * `wait_expired`, drops their unread inputs, and returns their ids. Call it
- * under the Conversation lock.
+ * under the Thread lock.
  */
 export async function endExpiredWaits(
   { executor }: Pick<EngineContext, "executor">,

@@ -9,7 +9,7 @@ import { personalSpendVersionQuery } from "@/people/spend.query";
 import type { Versions } from "../schema/versions";
 
 /**
- * Build a JSON object of each Conversation's tree token by id, with no entry
+ * Build a JSON object of each Thread's tree token by id, with no entry
  * for a missing one. The tokens come from one grouped pass over all the ids.
  */
 function threadDetailsVersionQuery(
@@ -34,7 +34,7 @@ function threadDetailsVersionQuery(
 /**
  * Read the change tokens of the dashboard reads in one statement, so one
  * cheap poll can tell which reads to refresh. The real endpoints still check
- * access. A Conversation token shows no more than its detail report does:
+ * access. A Thread token shows no more than its detail report does:
  * that report answers any viewer, with private content redacted.
  */
 export async function readVersions(

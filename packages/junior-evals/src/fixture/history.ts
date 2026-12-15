@@ -2,7 +2,7 @@
  * Load earlier turns as stored data before a call.
  *
  * Loading never runs the agent or calls the model. It writes rows with the
- * product functions that turns use: the Conversation store, the turn
+ * product functions that turns use: the Thread store, the turn
  * lifecycle service, agent history commits, and `commitAcceptedReply`. For
  * Slack it also adds the messages to the Slack mock and subscribes the thread
  * when Junior replied in it. A message from another app is in the Slack mock
@@ -457,7 +457,7 @@ function slackInputText(text: string): string {
 
 /**
  * Write `items` as earlier turns. Return the last event sequence. In a
- * Conversation that already started, the turns follow its current agent
+ * Thread that already started, the turns follow its current agent
  * history, as later real turns would.
  */
 export async function loadHistory(
@@ -502,7 +502,7 @@ export async function loadHistory(
     ? await loadThreadProjection(appContext, { conversationId })
     : undefined;
   // Earlier turns happened before the call, one millisecond apart, and after
-  // the turns that the Conversation already has.
+  // the turns that the Thread already has.
   let clockMs = Math.max(
     Date.now() - args.items.length - 1,
     current?.messages.at(-1)?.timestamp ?? 0,
@@ -517,7 +517,7 @@ export async function loadHistory(
     ...(current?.provenance ?? []),
   ];
 
-  /* oxlint-disable no-await-in-loop -- History replays each Turn in order, like a real Conversation. */
+  /* oxlint-disable no-await-in-loop -- History replays each Turn in order, like a real Thread. */
   for (const [index, turn] of turns.entries()) {
     const message = await historyUserMessage(appContext, {
       conversation,

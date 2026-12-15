@@ -39,7 +39,7 @@ function requestPrefix(
   request: Pick<ModelCallRequest, "baseSystemPrompt" | "model" | "tools">,
 ): TurnRequestPrefix {
   return {
-    // The Turn records content only for a public Conversation.
+    // The Turn records content only for a public Thread.
     conversationPrivacy: request.model.recordContent ? "public" : "private",
     modelId: request.model.id,
     systemPrompt: request.baseSystemPrompt,

@@ -333,7 +333,7 @@ export function createUpdateTodosTool(
     exposure: "direct",
     inputSchema: updateTodosInputSchema,
     // To-dos are the agent's own upkeep, and their effects stay in this
-    // Conversation, so no person confirms a change (`review-by-default`).
+    // Thread, so no person confirms a change (`review-by-default`).
     approvalMode: "approve",
     outputSchema: updateTodosOutputSchema,
     // A caller that binds `context` passes no Turn context.

@@ -1,6 +1,6 @@
-// An MCP client's messages, on each engine: a new Conversation and its
+// An MCP client's messages, on each engine: a new Thread and its
 // retry, a follow-up that waits for the running Turn or joins it, another
-// person's Conversation, and a steer of a queued message.
+// person's Thread, and a steer of a queued message.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { steerThreadPendingMessagesResponseSchema } from "@/api/schema";
@@ -23,7 +23,7 @@ const accepted = z.object({
   messageId: z.string(),
 });
 
-/** A Conversation that an MCP client started, whose first Turn waits. */
+/** A Thread that an MCP client started, whose first Turn waits. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({
     allowedDomains: MCP_TEST_ALLOWED_DOMAINS,

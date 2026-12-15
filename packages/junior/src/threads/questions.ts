@@ -16,11 +16,11 @@ import type { ThreadQuestionsReport } from "./schema/questions";
 import { readThreadAccessFromSql } from "./access";
 
 /**
- * Load the requested questions of one Conversation, newest first, with
+ * Load the requested questions of one Thread, newest first, with
  * their answers and the viewer's rights on each waiting one. It reads only
- * those ids, such as the loaded transcript's asks, so a long Conversation
+ * those ids, such as the loaded transcript's asks, so a long Thread
  * costs no more. A viewer who cannot see its private content gets the same
- * 404 as a missing Conversation.
+ * 404 as a missing Thread.
  */
 export async function requireThreadQuestions(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,

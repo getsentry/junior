@@ -69,7 +69,7 @@ export function apiRoutePrefix(name: string): string {
 
 /**
  * Return enabled core registrations: event search, Memory, mentioned
- * people, related Conversations, Space instructions, To-dos, and reply
+ * people, related Threads, Space instructions, To-dos, and reply
  * notifications. Event search always stores lexemes, which cost no
  * provider call. It embeds events only when event embeddings are enabled.
  */

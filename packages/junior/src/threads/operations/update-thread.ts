@@ -6,7 +6,7 @@ import {
 import { updateThread } from "../update";
 import { threadIdInput } from "./inputs";
 
-/** Change the title, Space, or Slack Delivery of one Conversation. */
+/** Change the title, Space, or Slack Delivery of one Thread. */
 export const updateThreadOperation = defineOperation({
   name: "updateThread",
   description:

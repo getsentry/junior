@@ -34,8 +34,8 @@ export type TurnSource = { kind: string; [field: string]: unknown };
 export type TurnInputTraceContext = { trace: string; baggage?: string };
 
 /**
- * Inputs for a Conversation. An input with no `turn_id` waits for a Turn. A
- * row is read when the Conversation's history has an event with the
+ * Inputs for a Thread. An input with no `turn_id` waits for a Turn. A
+ * row is read when the Thread's history has an event with the
  * `idempotency_key` `inbox:<row id>`.
  */
 export const juniorTurnInbox = pgTable(
@@ -54,7 +54,7 @@ export const juniorTurnInbox = pgTable(
     // have the same key. Core compares it and never reads its parts.
     groupKey: text("group_key").notNull(),
     // Where the answer to the input goes, set by the code that sent it. Null
-    // when the Conversation history is the only answer, as for the dashboard.
+    // when the Thread history is the only answer, as for the dashboard.
     destination: jsonb("destination").$type<TurnDestination>(),
     // The host's key for the exact place that the Destination names, such as
     // one Slack thread. Core copies it to outbox rows and never reads it.
@@ -108,7 +108,7 @@ export const juniorTurnInbox = pgTable(
     ),
     // The inputs of a Turn, in order.
     index("junior_turn_inbox_turn_idx").on(table.turnId, table.createdAt),
-    // Placement: the waiting inputs of a Conversation, in sent order.
+    // Placement: the waiting inputs of a Thread, in sent order.
     index("junior_turn_inbox_waiting_idx")
       .on(
         table.conversationId,

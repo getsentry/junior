@@ -1,6 +1,6 @@
 /**
- * Open a long Conversation at the reader's read position or at a linked
- * event, Turn, or memory. Every read joins the Conversation's runs
+ * Open a long Thread at the reader's read position or at a linked
+ * event, Turn, or memory. Every read joins the Thread's runs
  * (`transcriptEventRuns`), so a held start shows at once. The latest page
  * joins only after the run reaches it, so the transcript never has a gap; a
  * jump to the latest, or a poll past the run, shows the latest page at once.
@@ -105,7 +105,7 @@ export function useHistoryAround(input: {
   const { threadId, detail, onShowLatest, onStartFailed, start } = input;
   const startKey = start ? historyStartKey(start) : undefined;
   const queryClient = useQueryClient();
-  // The runs live as long as the Conversation's queries: while a page shows
+  // The runs live as long as the Thread's queries: while a page shows
   // it, and for the cache time after.
   const heldRuns = useQuery({
     initialData: NO_RUNS,
@@ -288,7 +288,7 @@ export function prefetchHistoryAround(
   return queryClient.prefetchQuery(aroundQuery(threadId, start));
 }
 
-/** True when the runs of the Conversation hold the row of a start. */
+/** True when the runs of the Thread hold the row of a start. */
 export function holdsHistoryStart(
   queryClient: QueryClient,
   threadId: string,
@@ -318,7 +318,7 @@ function heldStartSeq(
 
 /**
  * The row that the transcript shows for a start, once the runs hold the
- * events around it. A Conversation with no events to show gives its page.
+ * events around it. A Thread with no events to show gives its page.
  */
 type AroundRow = { seq: number } | { page: ThreadEventPage };
 

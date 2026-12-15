@@ -131,7 +131,7 @@ async function selectChildResultCards(
   }
 }
 
-// The person who started the root Conversation of this one, when Junior
+// The person who started the root Thread of this one, when Junior
 // knows their User. In a Space that is the root's child, not the root: a
 // thread moved into a Space keeps the person who started it, and only the
 // root's own work reads as the Space's creator. System work, such as an
@@ -188,7 +188,7 @@ export async function selectMessageCardRefs(
 
 /**
  * Select undelivered cards and read each object once, with the access of
- * the person who started the Conversation. The delivered Message keeps
+ * the person who started the Thread. The delivered Message keeps
  * that copy. A card whose object cannot be read that way shows only the
  * stored title, the label, and the link.
  */

@@ -24,7 +24,7 @@ const RETRY_DELAY_MS = 1_000;
 
 /**
  * Wraps `withStepContext` so that a step that leaves its Turn open with a
- * pending reply sends the Conversation's replies before the next step. A
+ * pending reply sends the Thread's replies before the next step. A
  * Turn that ends sends them from its Turn-ended message. When the send
  * throws, the stream's retry message sends them. An open Turn with no
  * Destination gets its replies in the transcript after each step.
@@ -74,7 +74,7 @@ export function deliverAfterStep(
           "app.turn.id": turn.turnId,
           "gen_ai.conversation.id": turn.conversationId,
         });
-        // The retry sends the whole Conversation.
+        // The retry sends the whole Thread.
         await publishDeliveryRetry(
           engineCtx,
           {

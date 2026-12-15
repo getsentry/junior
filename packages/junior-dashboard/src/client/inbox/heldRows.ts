@@ -1,7 +1,7 @@
 import type { ThreadRow } from "./inboxData";
 
 /**
- * Where each Inbox row showed, by Conversation, when the pointer came onto
+ * Where each Inbox row showed, by Thread, when the pointer came onto
  * the list, and the time that placed it in its section.
  */
 export type RowPlaces = ReadonlyMap<string, { index: number; time: string }>;

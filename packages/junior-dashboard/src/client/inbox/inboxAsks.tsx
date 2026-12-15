@@ -45,7 +45,7 @@ export type AskPill = {
 };
 
 // The change a pull request ask names: its saved linked work when the
-// Conversation has it, else the item's own subject.
+// Thread has it, else the item's own subject.
 function askChange(item: InboxItemPayload, annotations: readonly Annotation[]) {
   const url = item.subject.url;
   const work = url

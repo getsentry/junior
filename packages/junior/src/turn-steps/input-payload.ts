@@ -25,7 +25,7 @@ import {
 /**
  * Where a gated Turn's `reply` answer goes, in order, keyed by
  * `exactDestinationKey`: an Automation run's outcomes, or for an Event the
- * Conversation's Location. Only gated inputs from before it have none.
+ * Thread's Location. Only gated inputs from before it have none.
  */
 export const answerDestinationsSchema = z
   .array(
@@ -86,7 +86,7 @@ export const turnInputPayloadSchema = z
     // `message.author.isBot === true`. The sign-in gate sends a bot no link.
     authorIsBot: z.literal(true).optional(),
     // A Slack input's live channel facts, which the Turn's step saves on the
-    // Conversation as main's Slack Turn does. `visibility` is set only when
+    // Thread as main's Slack Turn does. `visibility` is set only when
     // Slack said what kind of channel it is.
     slackChannel: z
       .object({
@@ -167,7 +167,7 @@ export const turnInputPayloadSchema = z
     // Compat: main's pending text of a Slack input, with the raw mentions.
     // `slackInputPayloadSchema` requires it on a Slack input.
     compat__slackText: z.string().optional(),
-    // A child agent's reply or message to this Conversation, and the child
+    // A child agent's reply or message to this Thread, and the child
     // and its Turn that sent it. It is context, not an instruction of its
     // Actor. `stopped` marks the update that reports the child's stop.
     agentUpdate: z

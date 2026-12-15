@@ -1,4 +1,4 @@
-// Open Conversations about the same work in a person's first request, on
+// Open Threads about the same work in a person's first request, on
 // each engine.
 import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ const KAFKA_THREAD_ID = "slack:CKAFKA:1700000000.100000";
 const LUNCH_THREAD_ID = "slack:CLUNCH:1700000000.200000";
 const RELATED_CONTEXT = "These open conversations may be about the same work";
 
-// A public Conversation that another person started, with a summary.
+// A public Thread that another person started, with a summary.
 async function recordOpenThread(
   app: AppContext,
   input: {
@@ -67,7 +67,7 @@ describe.each(ENGINES)(
           title: "Kafka lunch and learn",
         });
         const fixture = await createEngineFixture({ engine });
-        // The reranker keeps only the Conversation about the same work.
+        // The reranker keeps only the Thread about the same work.
         const rerankRequests = await mockRetrievalModels({
           rerank: (_query, document) =>
             /consumer lag/i.test(document) ? 0.9 : 0.1,

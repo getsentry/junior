@@ -261,7 +261,7 @@ describe("conversation list sidebar annotations", () => {
         ids("https://github.com/getsentry/roach/pull/12"),
       ).resolves.toEqual([publicId]);
       await expect(ids("getsentry/cockroach#13")).resolves.toEqual([]);
-      // A word of every link matches no Conversation.
+      // A word of every link matches no Thread.
       await expect(ids("pull")).resolves.toEqual([]);
       await expect(ids("sentry/relay")).resolves.toEqual([]);
     } finally {
@@ -370,7 +370,7 @@ describe("conversation list sidebar annotations", () => {
       ];
       await expect(chips(alice)).resolves.toEqual(stored);
       // A reader who cannot see the repository but can read the
-      // Conversation sees the stored object too.
+      // Thread sees the stored object too.
       await expect(chips(bob)).resolves.toEqual(stored);
       // A pull request at its issue URL shows from the pulls cache too.
       const [atIssueUrl] = await resolveObjectLinks(

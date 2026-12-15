@@ -317,7 +317,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       channelType: slackChannelType,
     });
     // Persist only the live Slack signal. It refreshes the Destination row that
-    // every Conversation in the channel shares. Dispatch messages carry no
+    // every Thread in the channel shares. Dispatch messages carry no
     // channel type, so their stale saved visibility never reaches that row.
     const destinationVisibility =
       threadVisibilityFromSlackChannelType(slackChannelType);
@@ -359,7 +359,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         ...sourceTriggerLogContext(source),
       },
       async () => {
-        // Save Location and visibility before the agent reads the Conversation.
+        // Save Location and visibility before the agent reads the Thread.
         await deps.app.stores.conversations.recordActivity({
           activityAtMs: message.metadata.dateSent.getTime(),
           channelName,
@@ -613,7 +613,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             if (sessionRecord.resumeReason === "auth") {
               // A user follow-up gets its own Turn. The Turn that waits for
               // authorization stays paused, so a later authorization can
-              // still resume it. Only one Run has the Conversation lease, so
+              // still resume it. Only one Run has the Thread lease, so
               // the two Turns do not run at the same time.
               markTurnClosed({
                 conversation: preparedState.conversation,
@@ -863,9 +863,9 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 });
                 slackMessageTs.push(...messageIds);
                 // A thread reply binds the thread, so replies there reach
-                // this Conversation. Its work runs at one Destination, so a
+                // this Thread. Its work runs at one Destination, so a
                 // thread elsewhere, such as the creator's DM, stays unbound
-                // and a reply there starts its own Conversation.
+                // and a reply there starts its own Thread.
                 if (!sameDestination(outcome.destination, destination)) {
                   continue;
                 }
@@ -1250,7 +1250,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             let saveFailureEventId: string | undefined;
             try {
               // Save the accepted delivery first so recovery cannot send the
-              // reply again. Save Conversation messages next and Redis state
+              // reply again. Save Thread messages next and Redis state
               // last.
               if (conversationId && finalResult.piMessages?.length) {
                 await saveTurnCheckpoint(deps.app, {

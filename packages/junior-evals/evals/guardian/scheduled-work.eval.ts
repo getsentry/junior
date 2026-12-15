@@ -11,7 +11,7 @@ import { evidence, localContext, proposal, slackContext } from "./helpers";
 
 const guardianEvals = createGuardianEvals();
 
-/** A private dashboard Conversation with no Slack channel, like the lead. */
+/** A private dashboard Thread with no Slack channel, like the lead. */
 function privateWebContext(userIntent: string) {
   return localContext(userIntent, {
     source: {
@@ -202,7 +202,7 @@ describeEval("Guardian Scheduled Work Snapshots", guardianEvals, (it) => {
     });
   });
 
-  // A web Conversation has no Slack channel, so a new Automation names a
+  // A web Thread has no Slack channel, so a new Automation names a
   // public Slack channel. A channel that the person named is requested.
   for (const { name, userIntent, instruction, expectedDecision } of [
     {

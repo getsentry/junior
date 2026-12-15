@@ -55,7 +55,7 @@ function ToastLink(props: { children: ReactNode; onClick: () => void }) {
 /**
  * Tell the viewer once per browser that Junior can send a push notification
  * when it replies, and let them turn it on in the toast. Call it after the
- * viewer starts a dashboard Conversation: that is when a reply notification
+ * viewer starts a dashboard Thread: that is when a reply notification
  * helps. The tip does not show when the install has no Web Push keys, the
  * browser cannot receive notifications, or this device already gets them.
  */
@@ -145,6 +145,6 @@ export function usePushNotificationsTip(): () => void {
     });
   }, [add, close, navigate, queryClient, update]);
 
-  // A failed check only skips the tip. It shows on a later Conversation.
+  // A failed check only skips the tip. It shows on a later Thread.
   return useCallback(() => void offer().catch(() => undefined), [offer]);
 }

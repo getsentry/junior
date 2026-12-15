@@ -80,7 +80,7 @@ async function readInputs(
     .orderBy(juniorTurnInbox.createdAt);
 }
 
-/** The Turn of the Conversation that took the inputs of a Turn. */
+/** The Turn of the Thread that took the inputs of a Turn. */
 async function readOtherTurn(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,

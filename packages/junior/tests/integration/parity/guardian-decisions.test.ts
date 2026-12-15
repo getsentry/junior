@@ -1,7 +1,7 @@
 // What each Guardian decision does to a reviewed call, on each engine: an
 // allow runs it, an ask or a deny does not and tells the model what to do
 // instead, an Automation run keeps an ask, the calls of a step are reviewed
-// at the same time and each runs after its own review, and the Conversation
+// at the same time and each runs after its own review, and the Thread
 // pays for each review.
 import { describe, expect, it } from "vitest";
 import { threadDetailReportSchema } from "@/api/schema";

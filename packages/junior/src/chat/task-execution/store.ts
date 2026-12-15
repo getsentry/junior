@@ -167,7 +167,7 @@ export async function getThreadWorkState(args: {
   return await workState.getThreadWorkState(args);
 }
 
-/** Return the persisted work records of several Conversations in one read. */
+/** Return the persisted work records of several Threads in one read. */
 export async function getThreadWorkStates(
   app: Pick<AppContext, "config" | "state">,
   threadIds: readonly string[],
@@ -415,7 +415,7 @@ export async function isInboundMessageSaved(
   );
 }
 
-// Compat: the engine of the input's Conversation, as its root's Space or
+// Compat: the engine of the input's Thread, as its root's Space or
 // channel sets it.
 async function inputEngine(
   app: Pick<AppContext, "config" | "sql">,
@@ -516,7 +516,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
   });
 }
 
-/** Persist a stop request for the current Conversation run. */
+/** Persist a stop request for the current Thread run. */
 export async function stopThreadWork(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -735,7 +735,7 @@ export async function dropPendingMessages(
   return dropped;
 }
 
-/** Remove and return the pending Event input of a Conversation. */
+/** Remove and return the pending Event input of a Thread. */
 export async function takePendingEventMessages(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -838,7 +838,7 @@ export async function completeThreadWork(
 }
 
 /**
- * Store one Destination move until the Run that holds the Conversation ends,
+ * Store one Destination move until the Run that holds the Thread ends,
  * on either Turn engine. `idle` means the caller moves now.
  */
 export async function deferThreadMove(

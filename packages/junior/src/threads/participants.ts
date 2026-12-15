@@ -91,7 +91,7 @@ async function readParticipantRows(
   threadIds: readonly string[],
 ): Promise<ThreadParticipantRow[]> {
   // Find each author's first message before the joins. This reads only the
-  // authored rows of these Conversations from
+  // authored rows of these Threads from
   // `junior_conversation_events_author_idx`, not every event or every author.
   const authors = db
     .select({
@@ -164,7 +164,7 @@ async function readParticipantRows(
   ];
 }
 
-// Group rows by Conversation, then by person, in first-appearance order.
+// Group rows by Thread, then by person, in first-appearance order.
 function groupParticipants(
   rows: readonly ThreadParticipantRow[],
 ): Map<string, Map<string, ActorIdentity>> {
@@ -182,7 +182,7 @@ function groupParticipants(
   return groups;
 }
 
-/** Read actor identities in first-appearance order for each Conversation. */
+/** Read actor identities in first-appearance order for each Thread. */
 export async function readThreadParticipants(
   db: JuniorDatabase,
   threadIds: readonly string[],
@@ -198,7 +198,7 @@ export async function readThreadParticipants(
 }
 
 /**
- * Read the participants of one Conversation, and each of them by each of
+ * Read the participants of one Thread, and each of them by each of
  * their Identity ids. A person is listed under every Identity of their
  * user, so a pending Message from another provider resolves too.
  */

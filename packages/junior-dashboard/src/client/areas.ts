@@ -28,7 +28,7 @@ export function areaForPath(
   },
   isTabPath: boolean,
 ): Area | undefined {
-  // A Space page keeps the Conversations pane, where its Space row lists.
+  // A Space page keeps the Threads pane, where its Space row lists.
   if (isTabPath || under(pathname, "/spaces")) return undefined;
   if (under(pathname, NAV_PAGES.settings.to))
     return {

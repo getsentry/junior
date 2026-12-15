@@ -16,7 +16,7 @@ import { readCoreCompletedTurn } from "@/turn-steps/completed-turn";
 const CORE_TURN_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** A completed Turn, as session tasks and Conversation metadata read it. */
+/** A completed Turn, as session tasks and Thread metadata read it. */
 export type CompletedTurn = {
   conversationId: string;
   turnId: string;

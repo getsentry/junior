@@ -56,7 +56,7 @@ function attentionStatus(automation: AutomationListItem): string {
 
 /**
  * An Automation that needs attention, as a row of its own on the
- * Automations page, on the same columns as a Conversation row: its icon in
+ * Automations page, on the same columns as a Thread row: its icon in
  * the dot's place, then its title, its status where the summary goes, and
  * "Automation" with the ages. A click expands it in place with its
  * attention details (`AutomationAttentionDetails`), or opens them in a sheet

@@ -1,6 +1,6 @@
 // The automated-Turn limit of core Turns, as main's
 // (`threads/automated-turn-limit.ts`). Each Turn's end counts in
-// the commit that ends it, under the Conversation lock, so every later
+// the commit that ends it, under the Thread lock, so every later
 // placement, in any worker, sees the hold. The notice follows the Turn's
 // replies (`automated-turn-limit-notice.ts`).
 import { eq, sql } from "drizzle-orm";
@@ -28,7 +28,7 @@ export function endsAutomatedTurnLimit(input: Pick<WaitingInput, "source">) {
 
 /**
  * Counts a Turn's end toward the limit, as main counts each model run that
- * returns, and holds the Conversation's automated input when the Turn
+ * returns, and holds the Thread's automated input when the Turn
  * reaches it, unless new work already waits. Call it in the commit that
  * ends the Turn.
  */

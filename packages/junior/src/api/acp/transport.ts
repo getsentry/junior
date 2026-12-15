@@ -2,7 +2,7 @@
  * Short-lived ACP transport state.
  *
  * Shared state records replace process-local connection maps and stream
- * buffers. Session history and Turn results remain in the Conversation log.
+ * buffers. Session history and Turn results remain in the Thread log.
  */
 import { createHash, randomUUID } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
@@ -15,13 +15,13 @@ import { sleep } from "./sleep";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import type { AcpLock, AcpState } from "./state";
 
-// Transport records can expire because the Conversation log owns durable history.
+// Transport records can expire because the Thread log owns durable history.
 export const ACP_STATE_TTL_MS = 24 * 60 * 60 * 1000;
 const ACP_SSE_LEASE_TTL_MS = 60_000;
 const ACP_SSE_LEASE_RENEW_INTERVAL_MS = 20_000;
 const EVENT_POLL_INTERVAL_MS = 100;
 const LOCK_WAIT_MS = 5_000;
-// Bound undelivered transport output without truncating Conversation history.
+// Bound undelivered transport output without truncating Thread history.
 const MAX_STREAM_ITEMS = 1_024;
 const MUTATION_LOCK_OPTIONS = {
   keepAlive: true,
@@ -341,7 +341,7 @@ class AcpStreamFullError extends Error {
 
 type EmitAcpMessage = (message: acp.AnyMessage) => Promise<boolean>;
 
-/** Replay durable Conversation Messages as ACP session updates. */
+/** Replay durable Thread Messages as ACP session updates. */
 async function streamSessionReplay(args: {
   conversations: AcpThreads;
   emit: EmitAcpMessage;

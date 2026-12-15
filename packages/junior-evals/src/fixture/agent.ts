@@ -112,21 +112,21 @@ export interface FixtureTestContext {
 }
 
 /**
- * A Conversation that an automation started. Its replies are the Slack posts
+ * A Thread that an automation started. Its replies are the Slack posts
  * of the call. It takes no input until the automation posts; then it is the
  * Slack thread of the first post.
  */
 type AutomationThread = { conversationId: string; surface: "automation" };
 
-/** What the fixture knows about one Conversation of the test. */
+/** What the fixture knows about one Thread of the test. */
 type ThreadRecord = (LoadedThread | AutomationThread) & {
-  /** Key of the request that creates a web Conversation. */
+  /** Key of the request that creates a web Thread. */
   idempotencyKey: string;
-  /** Whether an input or loaded history created the Conversation. */
+  /** Whether an input or loaded history created the Thread. */
   started: boolean;
   /** Last event seen by an earlier call or by history loading. */
   lastSeq: number;
-  /** The person who started the Conversation reads its results. */
+  /** The person who started the Thread reads its results. */
   viewerEmail: string;
   /** User-visible messages so far, for the judge's context. */
   visibleMessages: VisibleMessage[];
@@ -138,7 +138,7 @@ export interface FixtureAgent {
   /**
    * Replace the app with one that has these options, as a deploy does. Work
    * that runs finishes on the old app first. Stores, mocks, and the
-   * Conversations of the test stay, so a Conversation continues on the new
+   * Threads of the test stay, so a Thread continues on the new
    * app.
    */
   redeploy(options: JuniorAppOptions): Promise<void>;
@@ -148,7 +148,7 @@ export interface FixtureAgent {
    * person is not a member of it.
    */
   createOtherSpace(name: string): Promise<{ id: string }>;
-  /** Read the Space of a Conversation as the web person sees it. */
+  /** Read the Space of a Thread as the web person sees it. */
   readConversationSpace(
     conversationId: string,
   ): Promise<{ id: string; name: string } | null>;
@@ -216,7 +216,7 @@ export async function createFixtureAgent(
     fetch: async (request) => await app.request(request),
     track,
   });
-  // The Conversations that got Turn work, in order: main sends each to its
+  // The Threads that got Turn work, in order: main sends each to its
   // work queue, and core sends each a wake.
   const workConversationIds = () =>
     coreQueue?.wokenConversationIds() ?? queue.sentConversationIds();
@@ -271,7 +271,7 @@ export async function createFixtureAgent(
     for (;;) {
       const waitingDueAtMs = queue.waitingDueAtMs();
       // The product delays some deliveries. For example, the worker checks
-      // a busy Conversation again after 15 seconds. The budget starts when
+      // a busy Thread again after 15 seconds. The budget starts when
       // the last delivery is due to start.
       const deadline =
         Math.max(
@@ -342,7 +342,7 @@ export async function createFixtureAgent(
 
   /**
    * Post one input through its app route. The first web input creates the
-   * Conversation, and the first Slack mention is the thread root.
+   * Thread, and the first Slack mention is the thread root.
    */
   const sendInput = async (
     record: ThreadRecord,
@@ -354,7 +354,7 @@ export async function createFixtureAgent(
       );
     }
     if (isAutomationInput(input)) {
-      // On a started Conversation, the automation input reaches its watches.
+      // On a started Thread, the automation input reaches its watches.
       if (!record.started) {
         throw new Error(`run(${input.kind}) starts its own Conversation`);
       }
@@ -492,7 +492,7 @@ export async function createFixtureAgent(
     });
   };
 
-  /** Create the record for a new Conversation. It starts with its first input. */
+  /** Create the record for a new Thread. It starts with its first input. */
   const newConversation = async (
     first: MessageInput | InboxItemActionInput,
     history: CallOptions["history"],
@@ -510,8 +510,8 @@ export async function createFixtureAgent(
     }
     // An Inbox action comes from the dashboard.
     if (first.kind === "web_message" || first.kind === "inbox_item_action") {
-      // The Conversation id comes from this key, and attachment ids come
-      // from the Conversation id.
+      // The Thread id comes from this key, and attachment ids come
+      // from the Thread id.
       const idempotencyKey = fixtureId("web-conversation", 32);
       return newRecord({
         conversationId: createThreadId({
@@ -577,7 +577,7 @@ export async function createFixtureAgent(
 
   /**
    * Send the inputs of one call and wait until the agent is idle. A target
-   * function finds a Conversation that the call started, such as the one a
+   * function finds a Thread that the call started, such as the one a
    * due automation started.
    */
   const call = async (
@@ -858,7 +858,7 @@ export async function createFixtureAgent(
   };
 
   /**
-   * Open a web Conversation that already exists, such as a Quick question or
+   * Open a web Thread that already exists, such as a Quick question or
    * a child, as one person. Its stored messages are the earlier messages of
    * its calls.
    */
@@ -921,7 +921,7 @@ export async function createFixtureAgent(
       ),
   });
 
-  /** Send an automation input and return the Conversation it started. */
+  /** Send an automation input and return the Thread it started. */
   const runAutomation = async (
     input: AutomationInput,
     options: CallOptions,

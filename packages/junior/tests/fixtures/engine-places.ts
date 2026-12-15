@@ -62,7 +62,7 @@ export async function setSpaceEngine(
 }
 
 /**
- * The engine of each Turn that started in a Conversation, oldest first.
+ * The engine of each Turn that started in a Thread, oldest first.
  * Only core's Turns have a `junior_turns` row.
  */
 export async function turnEngines(

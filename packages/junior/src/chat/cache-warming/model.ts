@@ -47,18 +47,18 @@ const GAP_BIN_COUNT = GAP_BIN_EDGES_MS.length;
 const BLEND_PSEUDOCOUNT = 20;
 
 /**
- * Gaps that a Conversation needs before its gaps replace its segment's gaps.
- * One Conversation has few gaps, and a few unusual replies say little about
+ * Gaps that a Thread needs before its gaps replace its segment's gaps.
+ * One Thread has few gaps, and a few unusual replies say little about
  * its next one. A backtest of time-ordered decisions showed that a weight
  * this slow predicts returns better than both a faster weight and no
- * Conversation weight at all.
+ * Thread weight at all.
  */
 const THREAD_BLEND_PSEUDOCOUNT = 100;
 
 /**
- * Gaps that a decision needs in total, from the Conversation, its segment,
+ * Gaps that a decision needs in total, from the Thread, its segment,
  * and the parents of a thin segment. With fewer, one gap sets the return
- * chance for each Conversation of the segment, such as at launch or after the
+ * chance for each Thread of the segment, such as at launch or after the
  * gap lists expire.
  */
 const MIN_GAP_SAMPLES = 20;
@@ -103,9 +103,9 @@ export function idleHorizonMs(waitingOn: WaitingOn | undefined): number {
 /**
  * Whether a failed warmup request counts as a miss for the provider breaker.
  * A request that the provider rejects fails the same way for each
- * Conversation, so it counts. A retryable failure, such as an overload or a
+ * Thread, so it counts. A retryable failure, such as an overload or a
  * timeout, says nothing about the cache, so it must not stop warming for
- * every Conversation.
+ * every Thread.
  */
 export function warmupFailureCountsAsMiss(error: unknown): boolean {
   return !isProviderRetryError(error);
@@ -160,7 +160,7 @@ function histogramOf(gapsMs: readonly number[]): GapHistogram {
   return { counts, total: gapsMs.length };
 }
 
-// A list with few gaps leans on a larger prior list: a Conversation on its
+// A list with few gaps leans on a larger prior list: a Thread on its
 // segment, or a thin segment on its parent. Each own gap moves the weight by
 // 1/pseudocount. The two histograms are mixed as shares, so a much larger
 // prior list does not hide the own gaps.
@@ -222,7 +222,7 @@ function returnProbability(
 export const WARMUP_MARGIN_MS = 20_000;
 
 /**
- * Plugin work of a Conversation when its idle period starts. `open`: a plugin
+ * Plugin work of a Thread when its idle period starts. `open`: a plugin
  * reports unfinished work, so an event, such as a CI result, can still come.
  * `done`: all reported work finished and no person wrote after it finished.
  * `none`: no reported work, a person wrote after it finished, or a plugin
@@ -230,11 +230,11 @@ export const WARMUP_MARGIN_MS = 20_000;
  */
 export type WorkState = "open" | "done" | "none";
 
-/** What Junior knows about a Conversation when its idle period starts. */
+/** What Junior knows about a Thread when its idle period starts. */
 export interface GapSegmentInput {
   /** A person started the Turn that ended. */
   userActor: boolean;
-  /** Turns of the Conversation that ended before this one. */
+  /** Turns of the Thread that ended before this one. */
   endedTurns: number;
   workState: WorkState;
   archived: boolean;
@@ -244,7 +244,7 @@ export interface GapSegmentInput {
  * Pick the gap histogram for an idle period. Return chances differ most by
  * who started the Turn and how many Turns came before it. The work state
  * learns how often anything returns after work is done. Most returns to an
- * archived Conversation are events, so its segment has only the work state.
+ * archived Thread are events, so its segment has only the work state.
  */
 export function gapSegment(input: GapSegmentInput): string {
   if (input.archived) return `archived:${input.workState}`;
@@ -325,13 +325,13 @@ export interface WarmupDecisionInput {
   cacheReadPrice: number;
   cacheWritePrice: number;
   /**
-   * Idle time at which a timer of the Conversation is due, when it is due
+   * Idle time at which a timer of the Thread is due, when it is due
    * within `timerFloorMaxDueIdleMs`.
    */
   timerDueIdleMs?: number;
 }
 
-// The return chances of an idle period: its Conversation's gaps blended
+// The return chances of an idle period: its Thread's gaps blended
 // with its segment's, and a thin segment's with its parents'.
 function returnCurve(
   input: Pick<

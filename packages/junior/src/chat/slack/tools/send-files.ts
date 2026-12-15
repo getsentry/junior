@@ -16,9 +16,9 @@ import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 /**
- * Deliver files to the active Slack Location and retain Conversation
- * attachments. While the Conversation is detached from Slack, or when the
- * Turn answers only in the Conversation, files are only retained.
+ * Deliver files to the active Slack Location and retain Thread
+ * attachments. While the Thread is detached from Slack, or when the
+ * Turn answers only in the Thread, files are only retained.
  *
  * @runBuilt sendFiles
  */

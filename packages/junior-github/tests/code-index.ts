@@ -17,7 +17,7 @@ type StoredChange = CodeChange & { updatedAt: Date };
  * Junior's code index in memory, for the GitHub plugin. Core owns the real
  * one (`packages/junior/src/chat/code/store.ts`). This keeps the rules that
  * the plugin relies on: an older update does not move a code change back,
- * Conversation links and requesters only grow, requesters need a recorded
+ * Thread links and requesters only grow, requesters need a recorded
  * code change, and a read matches the repository name in
  * any case. Reads list the oldest update first, then by provider id, so
  * tests see one order.

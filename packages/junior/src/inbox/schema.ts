@@ -39,7 +39,7 @@ export const personSchema = z
 export const inboxItemSchema = z
   .object({
     /**
-     * Names the Conversation that owns the item when it is not
+     * Names the Thread that owns the item when it is not
      * `rootThreadId`, such as a child agent's Thread title.
      */
     addedByLabel: z.string().min(1).optional(),
@@ -80,7 +80,7 @@ export const inboxItemSchema = z
     /** People that the title, body, and question mention. */
     mentions: z.array(actorIdentitySchema).optional(),
     /**
-     * What the item belongs to: the Conversation of the agent or plugin
+     * What the item belongs to: the Thread of the agent or plugin
      * that added it, or the Automation of an Automation alert. Its kind
      * decides the item's visibility and where the Inbox stacks it.
      */
@@ -96,11 +96,11 @@ export const inboxItemSchema = z
      */
     related: z
       .object({
-        /** Linked Conversations other than the one that added the item. */
+        /** Linked Threads other than the one that added the item. */
         threadIds: z.array(z.string().min(1)),
         /**
          * Open items with the same subject id or URL, or linked to one of
-         * those Conversations, newest first.
+         * those Threads, newest first.
          */
         items: z.array(
           z
@@ -118,10 +118,10 @@ export const inboxItemSchema = z
       .union([inboxItemRequestSchema, inboxItemNoticeRequestSchema])
       .optional(),
     /**
-     * The top of the owner Conversation's tree that the viewer can see. The
-     * Inbox stacks items by it. Unset when the owner is not a Conversation,
+     * The top of the owner Thread's tree that the viewer can see. The
+     * Inbox stacks items by it. Unset when the owner is not a Thread,
      * or when the viewer cannot see it, such as a person on the item by a
-     * role on the subject; then the payload names no Conversation or Turn.
+     * role on the subject; then the payload names no Thread or Turn.
      */
     rootThreadId: z.string().min(1).optional(),
     status: z.enum(["open", "done", "dismissed"]),
@@ -180,7 +180,7 @@ export const inboxItemSchema = z
     title: z.string().min(1),
     /**
      * The id of the To-do that the item shows, for a To-do assigned to the
-     * viewer. Its owner Conversation holds the To-do. The item takes Done
+     * viewer. Its owner Thread holds the To-do. The item takes Done
      * instead of an answer or Dismiss.
      */
     todoId: z.number().int().positive().optional(),
@@ -338,7 +338,7 @@ export const inboxItemCountSchema = z
   .strict();
 
 /**
- * Conversations linked to an open action item assigned to the viewer. `title`
+ * Threads linked to an open action item assigned to the viewer. `title`
  * is the newest such item; `count` is how many there are; `waitingSince` is
  * when the oldest was added.
  */

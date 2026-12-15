@@ -93,7 +93,7 @@ export const juniorTurns = pgTable(
     // waits for, so its last allowed try can tell that it is the last.
     endHandleAttempts: integer("end_handle_attempts").default(0).notNull(),
     // When that work finished, or gave up on its last try. Null until then.
-    // The Conversation's next Turn does not start before it is set.
+    // The Thread's next Turn does not start before it is set.
     endHandledAt: timestamptz("end_handled_at"),
     // A queued Turn is not claimed before this time, such as during a retry
     // backoff.
@@ -146,11 +146,11 @@ export const juniorTurns = pgTable(
       sql`${table.stepSeq} >= 0 and ${table.leaseEpoch} >= 0 and ${table.attempts} >= 0`,
     ),
     check("junior_turns_priority_check", sql`${table.priority} >= 0`),
-    // At most one running Turn per Conversation. More Turns can wait queued.
+    // At most one running Turn per Thread. More Turns can wait queued.
     uniqueIndex("junior_turns_running_conversation_idx")
       .on(table.conversationId)
       .where(sql`${table.state} = 'running'`),
-    // The next queued Turn of a Conversation.
+    // The next queued Turn of a Thread.
     index("junior_turns_queued_priority_idx")
       .on(table.conversationId, table.priority, table.createdAt)
       .where(sql`${table.state} = 'queued'`),
@@ -162,7 +162,7 @@ export const juniorTurns = pgTable(
     index("junior_turns_queued_updated_idx")
       .on(table.updatedAt)
       .where(sql`${table.state} = 'queued'`),
-    // The waiting Turns of a Conversation.
+    // The waiting Turns of a Thread.
     index("junior_turns_waiting_conversation_idx")
       .on(table.conversationId)
       .where(sql`${table.state} = 'waiting'`),

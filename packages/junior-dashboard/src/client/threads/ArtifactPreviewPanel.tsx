@@ -41,7 +41,7 @@ import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
 
 /**
- * Open a dev preview beside the Conversation. Null where no Conversation
+ * Open a dev preview beside the Thread. Null where no Thread
  * page shows the card, so the card links out instead. A published artifact
  * always links out.
  */
@@ -61,7 +61,7 @@ export function isArtifactPreviewCard(
 }
 
 /**
- * Show an artifact beside its Conversation: its live version, or its dev
+ * Show an artifact beside its Thread: its live version, or its dev
  * preview to edit. Editing starts the dev preview, so only a person's Edit,
  * a reply that posts the card, or an artifact with no live version starts it.
  */
@@ -71,7 +71,7 @@ export function ArtifactPreviewPanel(props: {
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
-  /** Junior is working in the Conversation, so it may still be editing. */
+  /** Junior is working in the Thread, so it may still be editing. */
   working: boolean;
 }) {
   const slug = props.card.subject?.id ?? "";

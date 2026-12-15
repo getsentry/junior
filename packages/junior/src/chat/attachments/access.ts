@@ -6,7 +6,7 @@ import { type AttachmentRecord, readLiveAttachment } from "./store";
 
 /**
  * Load one live attachment that work in `conversationId` may read: its own,
- * or one in a Conversation that `canReadThread` allows, such as its
+ * or one in a Thread that `canReadThread` allows, such as its
  * parent. Returns null when the attachment is missing or not readable, so a
  * caller gives one error for both.
  */

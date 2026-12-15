@@ -33,7 +33,7 @@ const childThreadKindSchema = z.enum(["thread", "task"]);
 const CHILD_AGENT_LIST_LIMIT = 200;
 
 /**
- * List the direct child agents of one parent Conversation, with the newest
+ * List the direct child agents of one parent Thread, with the newest
  * activity first. The state comes from each child's Turns and mailbox, not
  * from model output. Each child agent stores its agent config, so older
  * children of a parent, such as ones that a removed feature created, are not
@@ -159,7 +159,7 @@ function runsOnThreadLoop(
   );
 }
 
-// The children whose open Conversation loop Turn has a reply in the parent's
+// The children whose open Thread loop Turn has a reply in the parent's
 // mailbox. Before its first checkpoint, a Turn's id comes from its input, and
 // any pending input may start it, so each one gives a candidate id.
 async function listAnsweredLoopChildren(
@@ -241,7 +241,7 @@ export async function listUnreportedCoreSiblingAgents(
   return children.filter((_, index) => unreported[index]);
 }
 
-/** One child agent below a Conversation, at any depth. */
+/** One child agent below a Thread, at any depth. */
 export type DescendantAgent = {
   conversationId: string;
   /** The agent binding name. An unnamed child agent has none. */
@@ -249,9 +249,9 @@ export type DescendantAgent = {
 };
 
 /**
- * List every child agent below one Conversation, at any depth. A parent owns
+ * List every child agent below one Thread, at any depth. A parent owns
  * the work of its child agents and of their child agents. The list never has
- * the Conversation itself, its parent, or a sibling.
+ * the Thread itself, its parent, or a sibling.
  */
 export async function listDescendantAgents(
   app: Pick<AppContext, "sql">,
@@ -288,7 +288,7 @@ export type ParentAgent = {
 };
 
 /**
- * List the agents that one Conversation can see. A root Conversation sees
+ * List the agents that one Thread can see. A root Thread sees
  * only its child agents. A child agent also sees itself, its parent, and the
  * other child agents of its parent.
  */

@@ -93,7 +93,7 @@ test.describe("new UI", () => {
     );
     await openRowOf(page).getByRole("button", { name: "Snooze" }).click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
-    // The alert has no Conversation, so the snooze names the item only.
+    // The alert has no Thread, so the snooze names the item only.
     expect((await created).postDataJSON()).toEqual({
       inboxItemId: alert.id,
       wakeAt: expect.any(String),
@@ -133,7 +133,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // An FYI notice in the ask's Conversation, on a row of its own.
+    // An FYI notice in the ask's Thread, on a row of its own.
     const notice = {
       ...releaseNotes,
       owner: { id: rollout.owner.id, kind: "conversation" },
@@ -227,7 +227,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Another Conversation added this ask, and it links the release one.
+    // Another Thread added this ask, and it links the release one.
     const linked = {
       ...license,
       owner: { id: "slack:CLINK:1770030000.000100", kind: "conversation" },
@@ -235,7 +235,7 @@ test.describe("new UI", () => {
       id: "item-linked-release",
       title: "Approve the release window",
     };
-    // A second ask makes the release Conversation a stack, with its own Snooze.
+    // A second ask makes the release Thread a stack, with its own Snooze.
     const checklist = {
       ...pinReview,
       createdAt: "2026-08-07T09:50:00.000Z",

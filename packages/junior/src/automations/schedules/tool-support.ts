@@ -47,7 +47,7 @@ export const compactTaskResultSchema = z
 
 /**
  * Return the access class of a Destination. A DM is direct and a group DM is
- * a group. A channel keeps the visibility of the Conversation.
+ * a group. A channel keeps the visibility of the Thread.
  */
 export function getThreadAccess(
   destination: AutomationDestination,

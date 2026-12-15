@@ -55,8 +55,8 @@ async function readTurnReply(
 
 /**
  * Return the starter: the User of the root's actor. Only a root runs
- * session tasks, so the run's Conversation is the root. A root from before
- * Conversations stored their actor has none, so the Actor of the run, who
+ * session tasks, so the run's Thread is the root. A root from before
+ * Threads stored their actor has none, so the Actor of the run, who
  * sent the message, stands in. A dashboard Actor carries the verified
  * sign-in email, so read its user by that email.
  */
@@ -118,7 +118,7 @@ function skip(reason: SkipReason): void {
  * Turn the reply of a finished Turn into the reply notice of its starter,
  * and push the notice to them.
  *
- * Only Conversations without a Location qualify. A Conversation with a
+ * Only Threads without a Location qualify. A Thread with a
  * Location, such as a Slack thread, already notifies people there. A Turn
  * that a provider Event started, such as a pull request review, adds no
  * notice: the Event goes to the agent and takes no attention. A core Event,

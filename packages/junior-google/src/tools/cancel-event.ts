@@ -84,7 +84,7 @@ export const cancelCalendarEventTool = definePluginTool({
     if (response.status !== 204 && response.status !== 410) {
       throw googleApiError("google.calendar.event.delete", response);
     }
-    // The card stays in the Conversation and reads that the event is gone.
+    // The card stays in the Thread and reads that the event is gone.
     return { ...result, cancelled: response.status === 204 };
   },
 });

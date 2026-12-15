@@ -104,7 +104,7 @@ describe("HTTP route names on request spans", () => {
       undefined,
     ],
     ["/api/plugins/notes/memories", "/api/plugins/notes/*", undefined],
-    // The page reads its Conversation detail through the API routes.
+    // The page reads its Thread detail through the API routes.
     [
       "/conversations/internal%3Aquestion-qa",
       "/conversations/:threadId",

@@ -128,7 +128,7 @@ export async function commitForkHistory(
 // Fork children made before History bases copied the parent's history, with
 // the parent's timestamps, after the input of their first Turn. So it is older
 // than the child's first event, and the child's own history cannot be. The
-// parent Conversation already shows and counts the inherited history.
+// parent Thread already shows and counts the inherited history.
 
 /** True for agent history that an old fork child copied from its parent. */
 export function legacyIsInheritedForkHistory(
@@ -149,7 +149,7 @@ const firstRow = alias(juniorThreadEvents, "first_event");
 /**
  * SQL filter for event rows that an old fork child did not copy from its
  * parent. Usage reports use it, so inherited model calls count only in the
- * parent. It reads only a lower seq, the Conversation's first event, so a
+ * parent. It reads only a lower seq, the Thread's first event, so a
  * counted row never changes whether it counts.
  */
 export function legacyNotInheritedByForkChild(): SQL {

@@ -8,7 +8,7 @@ const CORE_STOP_PREFIX = "junior:core_stop:v1";
 const CORE_STOP_TTL_MS = 60 * 60 * 1000;
 
 const coreStopRecordSchema = z.object({
-  /** The Conversation's stop time after the stop committed. */
+  /** The Thread's stop time after the stop committed. */
   stoppedAtMs: z.number(),
   runId: z.string(),
   /** The dropped person inputs that no attempt claimed. */
@@ -30,7 +30,7 @@ export async function saveCoreStopRecord(
 }
 
 /**
- * The result of the stop that left the Conversation stopped at
+ * The result of the stop that left the Thread stopped at
  * `stoppedAtMs`, if that stop failed before it returned.
  */
 export async function readCoreStopRecord(

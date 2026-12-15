@@ -100,7 +100,7 @@ export function InboxRowCard(props: {
       className={cn(
         "grid min-w-0 font-sans text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus",
         // An item row's head names the item, so its one card is the row's
-        // detail, with no box of its own. A Conversation row boxes each ask.
+        // detail, with no box of its own. A Thread row boxes each ask.
         props.headTitled
           ? "gap-3 rounded-md"
           : "gap-2 rounded-lg border border-dashboard-border bg-dashboard-surface-panel p-3",
@@ -184,7 +184,7 @@ export function InboxRowCard(props: {
         {/* A question's row head and Related already link its subject. */}
         {item.subject.url && !inboxItemQuestion(item.request) ? (
           <InboxItemSubjectPreview
-            // The Conversation that added the item keeps its subject card.
+            // The Thread that added the item keeps its subject card.
             threadId={itemThreadId(item)}
             subject={item.subject}
             // An item row's head, or the card above it, names the subject.

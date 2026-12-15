@@ -36,7 +36,7 @@ describe("conversation pending messages API", () => {
       { conversationStore, queue, state },
     );
     // The row names its author, so the client can read the author photo from
-    // the Conversation authors before the Message reaches history.
+    // the Thread authors before the Message reaches history.
     const [author] = await testApp()
       .sql.db()
       .select({ id: juniorIdentities.id })

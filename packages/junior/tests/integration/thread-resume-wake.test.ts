@@ -174,7 +174,7 @@ describe("Conversation resume wake routing", () => {
       neverRunAgentRunner(),
     );
     const threadId = "agent-dispatch:no_destination";
-    // Work with no Conversation record, so no Destination.
+    // Work with no Thread record, so no Destination.
     const input = inboundMessage("no-destination-input", {
       conversationId: threadId,
       destination: undefined,

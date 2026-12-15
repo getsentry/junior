@@ -36,8 +36,8 @@ function latestSentInstructions(
 export const SPACE_INSTRUCTIONS_REGISTRATION_NAME = "space-instructions";
 
 /**
- * Core feature that gives each Conversation in a Space, its root and every
- * child agent, the instructions that its members saved. A Conversation gets
+ * Core feature that gives each Thread in a Space, its root and every
+ * child agent, the instructions that its members saved. A Thread gets
  * them on its first Turn, after compaction drops them, and on the next Turn
  * after members change or remove them.
  */

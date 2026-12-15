@@ -1,5 +1,5 @@
 // Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. Main saves the Events that a stopped Conversation
+// read `junior_turns`. Main saves the Events that a stopped Thread
 // holds as a skipped visible message, which the dashboard shows. This writes
 // that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
@@ -17,7 +17,7 @@ const heldMessageMetaSchema = z.record(z.string(), z.unknown());
 const KEPT_AS_NOTE = "compat__keptAsNote";
 
 /**
- * Compat: whether core also keeps this held message's input as a Conversation
+ * Compat: whether core also keeps this held message's input as a Thread
  * note, which main's next Turn shows too after a flip from core.
  */
 export function compat__keptAsNote({

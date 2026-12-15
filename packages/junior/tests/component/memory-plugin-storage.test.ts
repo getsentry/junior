@@ -589,7 +589,7 @@ describe("memory host wiring", () => {
       ),
     ).rejects.toThrow(PluginToolInputError);
 
-    // An event Turn in the same Conversation has no Source visibility. It
+    // An event Turn in the same Thread has no Source visibility. It
     // gets the same tool list, so the cached prompt stays valid, but it
     // cannot write memory.
     const eventTools = getPluginTools({

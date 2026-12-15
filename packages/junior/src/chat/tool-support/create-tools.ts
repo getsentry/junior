@@ -198,7 +198,7 @@ function workspaceWriteTool(
   return run.context.workspaces && providers ? build(providers) : undefined;
 }
 
-// Embeds the query of a Conversation search, at the cost of this Turn.
+// Embeds the query of a Thread search, at the cost of this Turn.
 function threadSearchEmbedder(run: ToolRun) {
   return createThreadEmbedder(run.context.app, {
     modelId: run.context.app.config.bot.embeddingModelId,
@@ -210,7 +210,7 @@ function threadSearchEmbedder(run: ToolRun) {
   });
 }
 
-// A web fork of a Slack Conversation replies on the web, so it cannot act
+// A web fork of a Slack Thread replies on the web, so it cannot act
 // in Slack.
 function forkSlackTool(
   tool: AnyToolDefinition | undefined,
@@ -364,7 +364,7 @@ const STATIC_TOOL_BINDERS = {
   updateSpace: (run) =>
     createAgentOperationTool(updateSpaceOperation, run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
-  // a Conversation with a Slack channel or a Space can use it.
+  // a Thread with a Slack channel or a Space can use it.
   setConfiguration: (run) =>
     withDisabledReason(
       createSetConfigurationTool(run.context),
@@ -411,7 +411,7 @@ const STATIC_TOOL_BINDERS = {
     run.context.spawnAgent
       ? createArchiveAgentTool(run.context.app, run.context.conversationId)
       : undefined,
-  // Every Turn but a Lead's finds the Conversations it may read, also a
+  // Every Turn but a Lead's finds the Threads it may read, also a
   // child agent that is too deep to start child agents.
   listAgents: (run) =>
     createListAgentsTool(run.context.app, {
@@ -484,7 +484,7 @@ const STATIC_TOOL_BINDERS = {
   // model can read the active destination or another accessible public channel.
   slackChannelListMessages: (run) =>
     createSlackChannelListMessagesTool(run.context.app, slackOf(run)),
-  // Inbox items link to root Conversations, where a person can see them.
+  // Inbox items link to root Threads, where a person can see them.
   // `askUserQuestion` is how the agent asks a person anything, so it is
   // loaded in every root Turn. A child agent asks its parent instead.
   askUserQuestion: (run) =>
@@ -779,8 +779,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined;
   },
   // The Slack write tools that post to the Turn's own place get only its
-  // post target, which a Conversation that posts nothing to its Location
-  // lacks. A Turn that answers in its Conversation lists them disabled.
+  // post target, which a Thread that posts nothing to its Location
+  // lacks. A Turn that answers in its Thread lists them disabled.
   slackCanvasCreate: (run) => {
     const post = run.slack?.post;
     if (!post) return undefined;
@@ -829,7 +829,7 @@ function once<T>(build: () => T): () => T {
  * Build the model-facing tool registry from runtime-owned context and capabilities.
  *
  * The static tool registry decides which tools the Turn has and their order;
- * this binds each one to the run. Choose tools from the Conversation, not
+ * this binds each one to the run. Choose tools from the Thread, not
  * from one Turn, so the cached tool list stays the same. Use
  * `disabledReason` when a Turn cannot use a tool.
  */
@@ -873,7 +873,7 @@ export function createTools(
     catalogTools: () => planToolExposure(tools).catalogTools,
   };
 
-  // A web fork of a Slack Conversation lists its source's Slack tools,
+  // A web fork of a Slack Thread lists its source's Slack tools,
   // bound to the source's Slack context and disabled.
   const forkSlack =
     !slack && context.forkPromptLocation

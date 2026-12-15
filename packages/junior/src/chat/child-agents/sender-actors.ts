@@ -47,7 +47,7 @@ function senderActorFromMetadata(metadata: unknown): Actor | undefined {
 /**
  * The Actor that a child's reply or message runs as in its parent: the Actor
  * of the child Turn that sent it, which the input carries, when the input
- * names a child of this Conversation and has that Actor's author id. Other
+ * names a child of this Thread and has that Actor's author id. Other
  * child input runs as the Event system Actor. Undefined for input that no
  * child agent sent.
  */
@@ -71,7 +71,7 @@ export async function childInputActor(
  * it, which the input carries, so the parent never gets more authority than
  * that Turn. A parent message from the stored parent runs as the Actor of the
  * parent's Turn, with its grants and text. Input that a Turn with another
- * Actor sent, or that names no child of this Conversation, runs as the Event
+ * Actor sent, or that names no child of this Thread, runs as the Event
  * system Actor. Input that `isDroppedChildInput` drops is left out. Returns
  * undefined when no input is left.
  */

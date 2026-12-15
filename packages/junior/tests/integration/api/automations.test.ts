@@ -493,7 +493,7 @@ describe("Automations API", () => {
         automationSummarySchema.parse(await summaryResponse.json()),
       ).toEqual(
         expect.objectContaining({
-          // Spend sums the linked Conversation cost of each run.
+          // Spend sums the linked Thread cost of each run.
           costUsd: costWindows(
             [scheduledRun1AtMs, 0.18],
             [scheduledRun2AtMs, 0.42],

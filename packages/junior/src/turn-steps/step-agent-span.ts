@@ -1,7 +1,7 @@
 // The model calls of one core step, for its `gen_ai.invoke_agent` span: the
 // step's new input, and the output, usage and cost of its replies, as main
 // sets them on its agent span (chat/agent/index.ts). The `gen_ai.chat` spans
-// of the step note them while it runs. A private Conversation records only
+// of the step note them while it runs. A private Thread records only
 // message metadata, never content.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai";

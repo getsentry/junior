@@ -113,7 +113,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
   });
 
   // JUNIOR-9M root cause: the last failed attempt marked the Turn failed in
-  // the Conversation but left its Turn record running, so the next wake with
+  // the Thread but left its Turn record running, so the next wake with
   // no new input ran the failed Turn again.
   it("fails the Turn record when the last attempt fails", async () => {
     const { conversationStore, queue, state } =

@@ -108,7 +108,7 @@ export async function findReplyFailure(
 }
 
 /**
- * The seqs of the Conversation's replies that a Destination refused, which
+ * The seqs of the Thread's replies that a Destination refused, which
  * later prompts leave out, as main never records a reply it did not post.
  */
 export async function findRefusedReplySeqs(

@@ -1,4 +1,4 @@
-/** Bind ACP sessions to Junior's existing Conversation runtime. */
+/** Bind ACP sessions to Junior's existing Thread runtime. */
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
@@ -54,7 +54,7 @@ type TurnPage = {
   terminal?: TurnTerminal;
 };
 
-/** ACP operations backed by Junior Conversations. */
+/** ACP operations backed by Junior Threads. */
 export type AcpThreads = {
   cancel(args: {
     conversationId: string;
@@ -79,7 +79,7 @@ export type AcpThreads = {
 
 interface ThreadOptions {
   conversationStore?: ThreadStore | undefined;
-  /** Set when core Turns run the Conversations. */
+  /** Set when core Turns run the Threads. */
   coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ThreadEventStore;
   queue: ThreadWorkQueue;
@@ -146,7 +146,7 @@ async function latestEventCursor(
   return page.events.at(-1)?.seq ?? 0;
 }
 
-/** Create the ACP view of Junior's Conversation runtime. */
+/** Create the ACP view of Junior's Thread runtime. */
 export function createAcpThreads(
   app: Pick<
     AppContext,
@@ -201,7 +201,7 @@ export function createAcpThreads(
     },
 
     async prompt({ conversationId, idempotencyKey, text, user }) {
-      // ACP acts only in the person's own Conversations.
+      // ACP acts only in the person's own Threads.
       const access = await readAccess(options.sql.db(), conversationId, user);
       if (!canAddThreadMessages(access)) {
         return { status: "not_found" };

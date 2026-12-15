@@ -48,7 +48,7 @@ export function localContext(
   };
 }
 
-/** A private dashboard Conversation with no Slack channel, like a private Space's Lead. */
+/** A private dashboard Thread with no Slack channel, like a private Space's Lead. */
 export function privateWebContext(
   userIntent: string,
 ): ToolActionProposal["context"] {
@@ -126,7 +126,7 @@ export async function proposal(input: {
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
   /**
-   * Author-labeled root Conversation, as core reads it at review time. For a
+   * Author-labeled root Thread, as core reads it at review time. For a
    * person's root Run, it is built from the evidence when not given.
    */
   root?: RootThreadMessage[] | undefined;

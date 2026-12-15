@@ -1,6 +1,6 @@
 // Compat: delete with main's mailbox. A Space or a Slack channel can run on
 // the other Turn engine than the install, through `turn.engine`. Each input
-// reads it again, and the exclusivity check hands the Conversation to the
+// reads it again, and the exclusivity check hands the Thread to the
 // new engine as the old engine's Turns end (`compat__whileCoreIdle`,
 // `compat__holdWhileMainRuns`).
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -30,7 +30,7 @@ type TurnEngineSource = "space" | "channel" | "default" | "env";
 const engineRoot = alias(juniorThreads, "turn_engine_root");
 
 /**
- * The Turn engine of a Conversation's next input, from the first layer that
+ * The Turn engine of a Thread's next input, from the first layer that
  * sets `turn.engine`: the root's Space, the root's Slack channel, the
  * install defaults, then `JUNIOR_TURN_ENGINE`. Every child follows its root.
  * `destination` names the channel of a root that stores none yet.

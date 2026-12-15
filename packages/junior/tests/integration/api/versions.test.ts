@@ -116,7 +116,7 @@ describe("versions API", () => {
     const { app, viewer } = await authenticatedApi();
     await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
     await recordRoot(testApp(), OTHER, "private");
-    // The one Conversation's token reads as `conversation`, so each step
+    // The one Thread's token reads as `conversation`, so each step
     // names the tokens that moved.
     const read = async (conversationId = OWN) => {
       const { threadDetails: conversationDetails, ...tokens } =
@@ -136,12 +136,12 @@ describe("versions API", () => {
     });
     expect(await read()).toEqual(first);
     expect(detail).toBe(first.conversation);
-    // A Conversation that does not exist has no token.
+    // A Thread that does not exist has no token.
     expect(
       (await read("slack:CVERSIONS:missing")).conversation,
     ).toBeUndefined();
 
-    // Another person's Conversation is outside the viewer's feed.
+    // Another person's Thread is outside the viewer's feed.
     await appendVisibleHistory(testApp(), OTHER);
     expect(await read()).toEqual(first);
 
@@ -168,7 +168,7 @@ describe("versions API", () => {
     expect(feedMoved(withChild, withChildTurn)).toEqual(["threads"]);
     expect(await detailVersion()).toBe(withChildTurn.conversation);
 
-    // Input that waits in the mailbox of an idle Conversation is part of its
+    // Input that waits in the mailbox of an idle Thread is part of its
     // detail, so it moves the tree token.
     await appendInboundMessage(testApp(), {
       state: testApp().state,
@@ -435,7 +435,7 @@ describe("versions API", () => {
     const taskRunning = await taskTurn("running", nowMs + 300_000);
     expect(feedMoved(threadEnded, taskRunning)).toEqual(["threads"]);
     // A take changes whom a running Task's item up for grabs waits on. The
-    // Conversation is private, so the item has no assignees: it cannot name
+    // Thread is private, so the item has no assignees: it cannot name
     // Everyone yet.
     const everyone = await insertInboxItem(testApp(), testApp().sql.db(), {
       owner: { id: `${OWN}:child`, kind: "conversation" },
@@ -575,14 +575,14 @@ describe("versions API", () => {
       statements: 1,
       serialRounds: 1,
     });
-    // Each token is the one that the detail report sends. A Conversation
+    // Each token is the one that the detail report sends. A Thread
     // that does not exist has no entry.
     expect(first.threadDetails).toEqual({
       [OTHER]: await detailVersion(OTHER),
       [OWN]: await detailVersion(OWN),
     });
 
-    // A change to one Conversation moves only its token.
+    // A change to one Thread moves only its token.
     await appendVisibleHistory(testApp(), OTHER);
     const next = await readVersions(app, onScreen);
     expect(next.threadDetails[OWN]).toBe(first.threadDetails[OWN]);

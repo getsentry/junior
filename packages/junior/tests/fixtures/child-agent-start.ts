@@ -54,7 +54,7 @@ export async function sendParentMessage(
 }
 
 /**
- * Spawn a child agent as `startAgent` does: the child Conversation with its
+ * Spawn a child agent as `startAgent` does: the child Thread with its
  * agent config, and its task as a parent message in its mailbox.
  */
 export async function startChildAgent(

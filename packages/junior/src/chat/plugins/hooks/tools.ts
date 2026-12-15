@@ -89,7 +89,7 @@ function pluginToolDefinitions(
           }
         : undefined),
       // An app plugin cannot skip review (`review-by-default`). A core
-      // registration can, for a tool whose effects stay in the Conversation.
+      // registration can, for a tool whose effects stay in the Thread.
       approvalMode:
         approvalMode && isCoreRegistrationName(pluginName)
           ? approvalMode

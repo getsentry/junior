@@ -54,7 +54,7 @@ export interface GitHubState {
   baseRefName?: string;
   /** The head branches of the other open pull requests in the repo. */
   openPullRequestHeads?: string[];
-  /** Conversation comments on the pull request, oldest first. */
+  /** Thread comments on the pull request, oldest first. */
   comments?: Array<{ at: string; login: string }>;
   draft: boolean;
   /** The commit at the head of the pull request. */
@@ -709,7 +709,7 @@ export function route(
       };
     },
   };
-  // These webhooks use no Conversation dispatch.
+  // These webhooks use no Thread dispatch.
   const unused = () => {
     throw new Error("The next-action webhooks do not use this");
   };

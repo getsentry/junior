@@ -546,7 +546,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:background-summary-request", () => {
-    /** The background compaction events of the Conversation, in order. */
+    /** The background compaction events of the Thread, in order. */
     const backgroundFacts = async (
       fixture: Awaited<ReturnType<typeof startRootThread>>["fixture"],
     ) =>

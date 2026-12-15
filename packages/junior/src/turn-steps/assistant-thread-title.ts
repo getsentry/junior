@@ -82,7 +82,7 @@ export async function queueAssistantThreadTitle(
 
 /**
  * Reads the queued titles. Each sets the Slack title of its Turn's assistant
- * thread to the Conversation title, once per thread. As main, a failure is
+ * thread to the Thread title, once per thread. As main, a failure is
  * logged and not tried again.
  */
 export function assistantThreadTitleConsumer(

@@ -111,7 +111,7 @@ interface RefreshArgs {
   /** The App bot's commit email, which names its login. */
   botEmail?: string | undefined;
   cache: PluginCache;
-  /** Marks the Conversations that annotate a changed object as changed. */
+  /** Marks the Threads that annotate a changed object as changed. */
   objectChanged(subject: ObjectSubject): Promise<void>;
   nowMs: number;
   state: PluginState;

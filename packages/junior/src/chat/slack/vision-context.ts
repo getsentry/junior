@@ -242,7 +242,7 @@ function buildFileReferencePromptText(args: {
       });
 }
 
-// Without a stored Conversation, such as a local run, the cost stays on the
+// Without a stored Thread, such as a local run, the cost stays on the
 // span.
 function visionCost(threadId: string | undefined): ThreadModelCost {
   return threadId ? { conversationId: threadId } : { owner: "none" };

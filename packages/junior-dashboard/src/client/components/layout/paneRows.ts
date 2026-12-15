@@ -17,7 +17,7 @@ import { isSpacePath } from "../../spaces/spaceRoutes";
  */
 export type PaneRow = InboxView | "automations" | "code" | (string & {});
 
-/** The list that opened a Conversation: an Inbox view, or Code. */
+/** The list that opened a Thread: an Inbox view, or Code. */
 export type ThreadOrigin = InboxView | "code";
 
 /** A row shows the page, or the list that opened it. */
@@ -44,7 +44,7 @@ export function returnPathLabel(path: string): string {
   return INBOX_VIEW_LABELS[inboxViewOfPath(path)];
 }
 
-/** True for a row that can open a Conversation and stay its origin. */
+/** True for a row that can open a Thread and stay its origin. */
 export const isThreadOrigin = (row: PaneRow | undefined): row is ThreadOrigin =>
   row === "code" || isInboxView(row);
 
@@ -74,9 +74,9 @@ export function paneDestinationForPath(
 }
 
 /**
- * Name the row that owns a path. A Conversation belongs to `origin`, the
+ * Name the row that owns a path. A Thread belongs to `origin`, the
  * list that opened it, so that list reopens it; one with no origin, such as
- * a direct link, belongs to Conversations.
+ * a direct link, belongs to Threads.
  */
 export function paneRowForPath(
   location: { pathname: string; search: string },
@@ -96,9 +96,9 @@ export function paneRowForPath(
 }
 
 /**
- * How the row that owns a path marks it. On a Conversation page, the row is
- * the list that opened it, not the page: the Conversation's own row, such
- * as its In flight row, marks the page. The composer is no Conversation
+ * How the row that owns a path marks it. On a Thread page, the row is
+ * the list that opened it, not the page: the Thread's own row, such
+ * as its In flight row, marks the page. The composer is no Thread
  * yet, so its row marks the page.
  */
 export function paneRowMark(pathname: string): PaneRowMark {

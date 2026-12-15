@@ -106,8 +106,8 @@ export type SpawnAgent = (
  */
 export type MessageAgentInput = {
   /**
-   * `parent`, the name or Conversation id of a child agent, or the
-   * Conversation id of another top-level agent.
+   * `parent`, the name or Thread id of a child agent, or the
+   * Thread id of another top-level agent.
    */
   to: string;
   text: string;
@@ -119,7 +119,7 @@ export type MessageAgentResult = {
   /**
    * `started`: the target child agent starts work on the message now.
    * `queued`: the target reads it after its current work. `noted`: the
-   * sender is stopped, so the child got it as a Conversation note and
+   * sender is stopped, so the child got it as a Thread note and
    * started no work.
    */
   delivery: "noted" | "queued" | "started";
@@ -229,7 +229,7 @@ export type AgentRunState = {
  * The runner must commit the preceding agent boundary before invoking this
  * port; the accepted reply transaction appends only this message.
  *
- * TODO(dcramer): Remove Conversation Message persistence from Delivery
+ * TODO(dcramer): Remove Thread Message persistence from Delivery
  * implementations after the core Turn lifecycle stores each completed
  * assistant Message.
  */
@@ -249,12 +249,12 @@ export type AgentDurability = {
   /** Return true when the durable worker should pause at the next Pi boundary. */
   shouldYield?: (() => boolean) | undefined;
   /**
-   * Return false when the durable worker no longer holds the Conversation
+   * Return false when the durable worker no longer holds the Thread
    * Lease. The run checks it before each saved step and each reply.
    */
   checkIn?: (() => Promise<boolean>) | undefined;
   /**
-   * Read the stored stop of the Conversation and abort the Run's signal when
+   * Read the stored stop of the Thread and abort the Run's signal when
    * it stopped. The run calls it before each later model step.
    */
   checkStop?: (() => Promise<void>) | undefined;
@@ -286,7 +286,7 @@ export type AgentEnvironment = {
   /** Queue for background compaction jobs. Without it, Turns request none. */
   backgroundCompactionQueue?: BackgroundCompactionQueue | undefined;
   configuration?: Record<string, unknown> | undefined;
-  /** Queue of the app, for tools that wake other Conversations. */
+  /** Queue of the app, for tools that wake other Threads. */
   conversationWorkQueue?: ThreadWorkQueue | undefined;
   /**
    * Bind the child-agent start of `startAgent` to a Run, with the
@@ -331,7 +331,7 @@ export interface AgentHistory {
 export type AgentRun = {
   /** Durable conversation advanced by this run. */
   conversationId: string;
-  /** Parent Conversation. Unset for a root. Use it only as the tree edge. */
+  /** Parent Thread. Unset for a root. Use it only as the tree edge. */
   parentConversationId?: string;
   /** Stable turn advanced across this run and any continuation runs. */
   turnId: string;
@@ -356,7 +356,7 @@ export type AgentRun = {
   /** Credential authority projected from actor (plus optional subject). */
   credentialContext?: CredentialContext | undefined;
   source: Source;
-  /** Conversation Location available to this Run. */
+  /** Thread Location available to this Run. */
   location?: Location;
   // TODO(dcramer): Remove AgentRun.destination after tool side effects use
   // feature-owned targets and place context comes from Location.
@@ -425,7 +425,7 @@ export function actorFromRun(
 
 /**
  * Reject contradictory provider coordinates before the run touches state.
- * `conversation` comes from the stored Conversation, never from the Run.
+ * `conversation` comes from the stored Thread, never from the Run.
  */
 export function assertRunConsistency(
   run: Pick<

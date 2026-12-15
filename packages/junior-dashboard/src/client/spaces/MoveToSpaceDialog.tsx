@@ -17,7 +17,7 @@ export type MoveToSpaceDialogProps = {
 };
 
 /**
- * Pick the Space of a top-level Conversation, or no Space. The viewer can
+ * Pick the Space of a top-level Thread, or no Space. The viewer can
  * move work only into a Space that they are a member of, so the list shows
  * those, and the current Space.
  */

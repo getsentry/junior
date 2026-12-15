@@ -614,10 +614,10 @@ export function projectThreadReportEventPage(args: {
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   canExposePayload: boolean;
-  /** Child Conversations that subagent events name and that are Threads. */
+  /** Child Threads that subagent events name and that are kind `thread`. */
   threadIds?: ReadonlySet<string>;
   events: ThreadEvent[];
-  /** The Conversation's first event. */
+  /** The Thread's first event. */
   firstEvent?: ThreadEvent;
   subagentStartEvents?: ThreadEvent[];
   toolStartEvents?: ThreadEvent[];

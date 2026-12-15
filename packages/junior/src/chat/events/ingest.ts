@@ -91,7 +91,7 @@ export async function ingestEvent(
     author.status === "trusted" && author.actor
       ? { mention: slackMention(author.actor.userId), handle: author.handle }
       : undefined;
-  // A Conversation whose Turn got this Event from another Watch needs no
+  // A Thread whose Turn got this Event from another Watch needs no
   // note that says nobody was told. Watches that start a Turn go first, so
   // the set is complete before any Quiet Event. A duplicate means an earlier
   // delivery already gave the Turn this Event. A Watch that the
@@ -161,7 +161,7 @@ export async function ingestEvent(
   return { enqueued };
 }
 
-/** Return the Conversations whose Watches may get this Event quietly. */
+/** Return the Threads whose Watches may get this Event quietly. */
 async function quietThreads(
   app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
@@ -175,7 +175,7 @@ async function quietThreads(
     ),
   ];
   const quiet = await Promise.all(
-    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
+    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Thread with a Quiet Event, usually one.
     threadIds.map((threadId) => receivesQuietEvents(app, threadId)),
   );
   return new Set(threadIds.filter((_, index) => quiet[index]));

@@ -8,12 +8,12 @@ import {
   slackChannelRefParam,
 } from "@/chat/slack/tool-support/channel-target";
 
-/** Slack channel filter of Conversation search. Its schema is part of the tool definition. */
+/** Slack channel filter of Thread search. Its schema is part of the tool definition. */
 export const slackThreadSearchChannelFilter = {
   channelFilterSchema: slackChannelRefParam,
 };
 
-/** Create Slack-owned channel filtering and match details for Conversation search. */
+/** Create Slack-owned channel filtering and match details for Thread search. */
 export function createSlackThreadSearchChannelPort(
   app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,

@@ -118,7 +118,7 @@ describe("event automations", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    // The creator starts the Conversation, so its cards read the
+    // The creator starts the Thread, so its cards read the
     // Automation with the creator's access.
     await seedLinkedPerson(configured, {
       email: "creator@example.com",
@@ -287,7 +287,7 @@ describe("event automations", () => {
       },
       { nowMs: Date.now(), queue, teamId },
     );
-    // The run's row names its Conversation before the run's agent acts.
+    // The run's row names its Thread before the run's agent acts.
     const [record] = queue.sentRecords();
     const runThreadId = record!.conversationId;
     expect(await db.select().from(juniorAutomationRuns)).toEqual([
@@ -451,7 +451,7 @@ describe("event automations", () => {
         automationRunId: dispatch!.id,
       });
     }
-    // Each dispatch starts one run that links its Conversation.
+    // Each dispatch starts one run that links its Thread.
     const readRuns = () =>
       db
         .select()

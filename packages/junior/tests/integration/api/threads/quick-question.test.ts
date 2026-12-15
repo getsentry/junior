@@ -565,7 +565,7 @@ describe("Quick questions", () => {
       turn: "first",
       visibility: "public",
     });
-    // A reader of a public Conversation asks in a fork of their own.
+    // A reader of a public Thread asks in a fork of their own.
     const reader = await authenticatedApi("reader@example.com");
     // The feed change token covers the same rows as the feed.
     const feedToken = async () =>

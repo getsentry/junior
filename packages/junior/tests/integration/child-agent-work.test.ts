@@ -355,8 +355,8 @@ describe("child agent task work", () => {
       );
       expect(observedVisibility).toBe("public");
 
-      // A child Conversation has one prompt cache. A Watch Event and its own
-      // child agent's reply run on its Conversation loop, as its task does,
+      // A child Thread has one prompt cache. A Watch Event and its own
+      // child agent's reply run on its Thread loop, as its task does,
       // and they must send the same system prompt and tools.
       vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
       const processChild = async () => {

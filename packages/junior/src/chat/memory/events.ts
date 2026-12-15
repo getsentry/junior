@@ -129,7 +129,7 @@ export const memoriesCapturedEventV2 = defineThreadEvent({
 /**
  * Durable outcome emitted after every completed passive memory extraction:
  * the memories it captured and the ones that its evidence retired. The event
- * lives in the evidence Conversation and Turn, so it is the audit trail.
+ * lives in the evidence Thread and Turn, so it is the audit trail.
  */
 export const memoriesCapturedEvent = defineThreadEvent({
   name: "memories_captured",

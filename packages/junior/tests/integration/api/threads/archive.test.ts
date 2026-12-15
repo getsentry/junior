@@ -45,7 +45,7 @@ async function addParticipant(args: {
   return viewer;
 }
 
-/** The archive time of the one Conversation that an archive request changed. */
+/** The archive time of the one Thread that an archive request changed. */
 async function archivedAtOf(response: Response): Promise<string | null> {
   const [row] = archiveThreadsResponseSchema.parse(
     await response.json(),

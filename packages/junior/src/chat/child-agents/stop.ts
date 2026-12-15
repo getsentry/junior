@@ -29,8 +29,8 @@ import { isStopResult } from "./child-input";
 import { getChildAgentLockName } from "./ids";
 
 /**
- * Stop one child agent of a parent Conversation and every child agent below
- * it. The parent gets no result. Each Conversation in the tree stops through
+ * Stop one child agent of a parent Thread and every child agent below
+ * it. The parent gets no result. Each Thread in the tree stops through
  * `stopThreadTree`, which keeps their Watches and holds their
  * automated input.
  *
@@ -85,20 +85,20 @@ export async function stopChildAgent(
 }
 
 /**
- * Stop the child agents of a Conversation whose run saw its stop. The work
+ * Stop the child agents of a Thread whose run saw its stop. The work
  * path in `app/thread-work.ts` calls it after the run, for a root or a
- * child agent. So this sends no stop request to that Conversation.
+ * child agent. So this sends no stop request to that Thread.
  *
  * The run can see its stop late. The stop already reached every child agent
- * that existed then, so this stops only child agents that this Conversation
+ * that existed then, so this stops only child agents that this Thread
  * spawned after its stop, even when they already finished, and everything
  * below them. A child that a person resumed after the stop keeps running.
  * When the stop already ended, because a person or the parent gave the
- * Conversation new input, this does nothing.
+ * Thread new input, this does nothing.
  *
- * Only a person's stop of this Conversation itself leaves child agents to
- * stop here: an agent stop, or a stop of a Conversation above it, stops this
- * Conversation first under its lock, so it cannot spawn more.
+ * Only a person's stop of this Thread itself leaves child agents to
+ * stop here: an agent stop, or a stop of a Thread above it, stops this
+ * Thread first under its lock, so it cannot spawn more.
  */
 export async function stopChildAgentsOf(
   app: Pick<
@@ -127,7 +127,7 @@ export async function stopChildAgentsOf(
   const threadIds = await lockChildAgentTree(app, threadId, {
     createdAfterMs: stoppedAtMs,
   });
-  // They take the stop of this Conversation, so input that ends it ends
+  // They take the stop of this Thread, so input that ends it ends
   // theirs too.
   const stoppedIds = threadIds.filter((id) => id !== threadId);
   await finishStoppedTree(app, stoppedIds, {
@@ -140,11 +140,11 @@ export async function stopChildAgentsOf(
 }
 
 /**
- * Stop every child agent below a Conversation that a person stops. Call it
- * through `stopThread`, which cancels the Conversation's own waiting
+ * Stop every child agent below a Thread that a person stops. Call it
+ * through `stopThread`, which cancels the Thread's own waiting
  * parent messages and stops its Turn next.
  *
- * The Conversation's run sees its stop only at its next stop signal check.
+ * The Thread's run sees its stop only at its next stop signal check.
  * When it does, `stopChildAgentsOf` stops the child agents that it spawned
  * after this stop, at the time of this stop. So
  * input that ends this stop ends theirs too.
@@ -190,7 +190,7 @@ export async function stopChildAgentsBelow(
 }
 
 /**
- * Drop the unread replies that the stopped Conversations left in each
+ * Drop the unread replies that the stopped Threads left in each
  * mailbox of `mailboxIds`, by their sender fields.
  * A reply sent after the stop is dropped when it is read, while the sender
  * is stopped. Call this after the stop is stored.
@@ -204,7 +204,7 @@ async function dropUnreadLoopReplies(
   stoppedIds: readonly string[],
   state: StateAdapter,
 ): Promise<void> {
-  // A stop of one Conversation with no child agents stops no sender.
+  // A stop of one Thread with no child agents stops no sender.
   if (stoppedIds.length === 0) return;
   // Both engines: a reply sent before a flip of the configured engine
   // waits in the old engine's mailbox.
@@ -234,7 +234,7 @@ async function dropUnreadLoopReplies(
 }
 
 /**
- * Drop the unread loop replies that a Conversation that a person stopped
+ * Drop the unread loop replies that a Thread that a person stopped
  * left in its parent's mailbox, outside its tree. Call this after its stop
  * is stored: the parent mailbox lock then drops a later reply.
  */
@@ -258,7 +258,7 @@ export async function dropOwnUnreadLoopReplies(
 }
 
 /**
- * Finish the stop of each Conversation in a stopped tree: cancel its waiting
+ * Finish the stop of each Thread in a stopped tree: cancel its waiting
  * parent messages, then stop it through `stopThreadTree`.
  */
 async function finishStoppedTree(
@@ -290,7 +290,7 @@ async function finishStoppedTree(
 }
 
 /**
- * Cancel the parent messages that wait for a Conversation that stops: end
+ * Cancel the parent messages that wait for a Thread that stops: end
  * their markers and drop them. Call it before the stop request is saved, so
  * none of them runs after the stop and no stop request outlives the stop.
  */
@@ -334,7 +334,7 @@ export async function reportPersonStopToParent(
     return;
   }
   // Either engine can hold the cut work after a flip of the configured
-  // engine. Core input that waits while a main Run holds the Conversation
+  // engine. Core input that waits while a main Run holds the Thread
   // is not the cut work.
   const starter =
     (await findMailboxCutWorkActor(app, threadId, options.state)) ??
@@ -392,9 +392,9 @@ async function findMailboxCutWorkActor(
 }
 
 /**
- * List one Conversation and every child agent below it, the Conversation
- * first. It takes the create lock of each Conversation before it reads that
- * Conversation's children, so no child agent can start in the tree until the
+ * List one Thread and every child agent below it, the Thread
+ * first. It takes the create lock of each Thread before it reads that
+ * Thread's children, so no child agent can start in the tree until the
  * caller's transaction ends. Each child agent stores its agent config.
  */
 async function lockAgentThreadTree(
@@ -432,8 +432,8 @@ async function lockAgentThreadTree(
 }
 
 /**
- * Keep a Conversation, its child agents created after `createdAfterMs`, and
- * every Conversation below those child agents. A stopped parent gives a
+ * Keep a Thread, its child agents created after `createdAfterMs`, and
+ * every Thread below those child agents. A stopped parent gives a
  * child agent no work, so only a spawn that raced the stop created one after
  * it.
  */
@@ -502,11 +502,11 @@ async function lockOwnedChildAgentTree(
 }
 
 /**
- * List one agent Conversation and every child agent below it, under the
+ * List one agent Thread and every child agent below it, under the
  * create locks of the tree, so the read sees every spawn that committed
  * before it. With
  * `createdAfterMs`, only the direct child agents created after that time,
- * and the Conversations below them, are listed.
+ * and the Threads below them, are listed.
  */
 async function lockChildAgentTree(
   app: Pick<AppContext, "sql">,

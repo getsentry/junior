@@ -46,8 +46,8 @@ export function apiToolError(error: unknown): CallToolResult {
 }
 
 /**
- * Return whether `user` started or takes part in a Conversation. MCP tools
- * read and change only these Conversations, the same set that
+ * Return whether `user` started or takes part in a Thread. MCP tools
+ * read and change only these Threads, the same set that
  * `searchThreads` shows.
  */
 export async function isThreadParticipant(

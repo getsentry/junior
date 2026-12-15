@@ -6,7 +6,7 @@ import type { UpdateThreadBody, UpdateThreadResponse } from "./schema/update";
 import { setThreadSpaceForViewer, setThreadSpaceRootForViewer } from "./space";
 
 /**
- * Apply each field that the body sets to one Conversation, in the order
+ * Apply each field that the body sets to one Thread, in the order
  * title, Space, Delivery. Each change checks the viewer's access itself.
  * The first change that fails stops the request, and the changes before it
  * stay.

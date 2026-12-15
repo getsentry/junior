@@ -129,7 +129,7 @@ async function boundaryPosition(
 
 /**
  * Find the event that started a Turn. The `(conversation_id, type, seq)`
- * index reads only this Conversation's `turn_started` rows.
+ * index reads only this Thread's `turn_started` rows.
  */
 async function readTurnStartedSeq(
   db: JuniorDatabase,
@@ -152,7 +152,7 @@ async function readTurnStartedSeq(
 
 /**
  * Find the event that stored a Message. A fork copies its events with their
- * seq and payload, so the same id names one row in each Conversation.
+ * seq and payload, so the same id names one row in each Thread.
  */
 async function readMessageSeq(
   db: JuniorDatabase,

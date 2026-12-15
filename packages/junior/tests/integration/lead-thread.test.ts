@@ -96,7 +96,7 @@ async function startAgent(
   return childConversationId;
 }
 
-/** The stored tree columns of some Conversations, by id. */
+/** The stored tree columns of some Threads, by id. */
 async function treeRows(threadIds: string[]) {
   const rows = await testApp()
     .sql.db()

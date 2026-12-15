@@ -57,7 +57,7 @@ export function embeddedBootstrap(
     : undefined;
 }
 
-/** Read the detail read that a Conversation page hands to the client. */
+/** Read the detail read that a Thread page hands to the client. */
 export function embeddedThreadDetail(
   html: string,
 ): ThreadOpenDetail | undefined {

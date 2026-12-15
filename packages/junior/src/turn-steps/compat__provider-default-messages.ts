@@ -16,7 +16,7 @@ import {
   buildDeterministicTurnId,
 } from "@/chat/state/turn-id";
 
-/** Whether the Conversation's Messages hold the message as handled. */
+/** Whether the Thread's Messages hold the message as handled. */
 export async function compat__isMessageHandled(
   app: Pick<AppContext, "stores">,
   threadId: string,

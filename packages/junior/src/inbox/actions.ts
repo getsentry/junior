@@ -138,7 +138,7 @@ function submittedAnswer(
 }
 
 /**
- * Do one person action on an Inbox item and tell its linked Conversations. A
+ * Do one person action on an Inbox item and tell its linked Threads. A
  * retry of the same close resends missing messages and succeeds. With
  * `firstCloseOnly`, only the closing call succeeds, so a card click adds one
  * Turn. `exceptConversationId`, where the person acted, gets no message.
@@ -448,7 +448,7 @@ function messageAnswer(
  * `text` as each answer, after the reply is saved so it reaches the agent. An
  * item closes only if the agent added it here, the replier is an assigned User,
  * and the decision model matches it. A failed decision closes none, and a click
- * that closes first wins. Only other linked Conversations get a keyed message.
+ * that closes first wins. Only other linked Threads get a keyed message.
  */
 export async function closeInboxItemsAnsweredByReply(
   app: Pick<

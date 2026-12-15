@@ -42,8 +42,8 @@ export const threadFeedQuerySchema = z
 export const THREAD_FEED_MEDIA_LIMIT = 3;
 
 /**
- * One stored file of a Conversation that a feed row previews, newest first.
- * Read it through the Conversation's attachment route.
+ * One stored file of a Thread that a feed row previews, newest first.
+ * Read it through the Thread's attachment route.
  */
 export const threadFeedMediaSchema = z
   .object({
@@ -87,7 +87,7 @@ export type ThreadFeedItem = ThreadSummaryReport & {
 const threadFeedItemSchema: z.ZodType<ThreadFeedItem> =
   threadSummaryReportSchema.extend({
     /**
-     * Web links from the Conversation's recent messages, newest first, for
+     * Web links from the Thread's recent messages, newest first, for
      * the row to resolve into cards. URLs only: never message text. Only
      * with `include=links`.
      */

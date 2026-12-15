@@ -55,8 +55,8 @@ function itemSubject(item: InboxItemPayload): InboxSnoozeSubjectBody {
 }
 
 /**
- * The snooze subject of a row: a root Conversation's stack, one item of it,
- * or the item of an owner that is not a Conversation. Such an owner, an
+ * The snooze subject of a row: a root Thread's stack, one item of it,
+ * or the item of an owner that is not a Thread. Such an owner, an
  * Automation, has one open alert at a time, so its stack is that item.
  */
 function rowSubject(bundle: InboxBundle): InboxSnoozeSubjectBody {
@@ -69,7 +69,7 @@ function rowSubject(bundle: InboxBundle): InboxSnoozeSubjectBody {
 /**
  * Snooze Inbox items on the server, so a snooze holds in every browser. A
  * row snoozes its item, and a stack's Snooze its root's items. An item
- * wakes at its time or on its Event, or when its root Conversation adds an
+ * wakes at its time or on its Event, or when its root Thread adds an
  * item; the versions poll then refreshes the lists. The server hides
  * snoozed rows from the Inbox lists and counts; until the Inbox list reads
  * the server again, `hides` keeps a row that was just snoozed out of the
@@ -160,7 +160,7 @@ export function useInboxSnoozes(read: SnoozedRead) {
     }
   };
   /**
-   * Snooze a row until `end`. A root Conversation's row, such as a stack's
+   * Snooze a row until `end`. A root Thread's row, such as a stack's
    * Snooze, snoozes each of its open items; a row of one item, such as an
    * FYI notice, only that item.
    */
@@ -204,8 +204,8 @@ export function useInboxSnoozes(read: SnoozedRead) {
   return {
     /**
      * The item's row was just snoozed, and the lists have not refreshed
-     * yet: the item alone, or a Conversation that added or links it. The
-     * server also hides items that link a thread of that Conversation;
+     * yet: the item alone, or a Thread that added or links it. The
+     * server also hides items that link a thread of that Thread;
      * those leave when the lists refresh.
      */
     hides: (item: InboxItemPayload) =>

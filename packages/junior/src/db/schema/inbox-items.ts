@@ -26,7 +26,7 @@ export function inboxItemSearchDocument(table: { body: AnyPgColumn }): SQL {
   return sql`setweight(to_tsvector('simple', ${table.body}), 'B')`;
 }
 
-/** What owns an Inbox item: a Conversation, or the Automation of an alert. */
+/** What owns an Inbox item: a Thread, or the Automation of an alert. */
 export type InboxItemOwnerKind = "conversation" | "automation";
 
 /**
@@ -113,7 +113,7 @@ export const juniorInboxItems = pgTable(
       .on(table.closedAt.desc().nullsFirst(), table.id.desc().nullsFirst())
       .where(sql`${table.status} <> 'open'`),
     index("junior_inbox_items_subject_idx").on(table.subjectId, table.status),
-    // Reads find the items of one owner, such as a Conversation's.
+    // Reads find the items of one owner, such as a Thread's.
     index("junior_inbox_items_owner_idx").on(
       table.ownerId,
       table.ownerKind,
@@ -148,7 +148,7 @@ export const juniorInboxItemAssignees = pgTable(
   ],
 );
 
-/** The Conversations linked to an Inbox item. */
+/** The Threads linked to an Inbox item. */
 export const juniorInboxItemThreads = pgTable(
   "junior_inbox_item_conversations",
   {

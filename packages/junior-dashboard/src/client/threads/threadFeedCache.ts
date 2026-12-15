@@ -72,7 +72,7 @@ export function mapThreadFeedCache(
 }
 
 /**
- * Refresh every cached Conversation feed after a change that can add, move,
+ * Refresh every cached Thread feed after a change that can add, move,
  * or remove a feed row. The client cannot tell which feeds list the row, so
  * the change refreshes the feed family. Only mounted feeds refetch. Prefer an
  * optimistic `setQueriesData` patch and the versions poll when the change is

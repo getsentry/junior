@@ -236,7 +236,7 @@ async function withIndexLock<T>(
   key: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  // Parallel Watch writes in one Conversation, such as watchEvents and
+  // Parallel Watch writes in one Thread, such as watchEvents and
   // watchTimer in one step, contend here. Each holder writes a few keys, so
   // wait out even a crashed holder's TTL before calling it a failure.
   const attempt = await withLock(state, indexLockKey(key), callback, {
@@ -600,9 +600,9 @@ export async function listWatches(
 }
 
 /**
- * Return which of these Conversations have an active Watch or Timer. It reads
- * the Conversation indexes in one batch, then the Watches in one batch, so a
- * page of Conversations costs two state reads.
+ * Return which of these Threads have an active Watch or Timer. It reads
+ * the Thread indexes in one batch, then the Watches in one batch, so a
+ * page of Threads costs two state reads.
  */
 export async function listThreadsWithWatches(
   app: Pick<AppContext, "config" | "state">,
@@ -635,7 +635,7 @@ export async function listThreadsWithWatches(
 }
 
 /**
- * Read one watch by id in any status. The caller checks that its Conversation
+ * Read one watch by id in any status. The caller checks that its Thread
  * owns the watch before it acts on it.
  */
 export async function getWatch(

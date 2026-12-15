@@ -492,7 +492,7 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
   cancelTargetInboundMessageId?: string | undefined;
   /** Message ids already present in committed history. */
   committedMessageIds?: readonly string[];
-  /** Conversation that owns stored attachment previews. */
+  /** Thread that owns stored attachment previews. */
   threadId?: string;
   /** Inbound id of the row that an edit is taking out of the queue. */
   editTargetInboundMessageId?: string | undefined;

@@ -23,8 +23,8 @@ export interface SlackPostTarget {
   messageTs?: SlackMessageTs | undefined;
   threadTs?: SlackMessageTs | undefined;
   /**
-   * Set when this Turn answers only in the Conversation, such as a web
-   * message in a Slack Conversation. Its tools stay listed, so the tool list
+   * Set when this Turn answers only in the Thread, such as a web
+   * message in a Slack Thread. Its tools stay listed, so the tool list
    * stays the same, but they post nothing to Slack.
    */
   answersInConversation?: true | undefined;
@@ -43,12 +43,12 @@ export interface SlackToolContext {
   post?: SlackPostTarget | undefined;
 }
 
-/** Resolve Slack tool context from the Conversation Location. */
+/** Resolve Slack tool context from the Thread Location. */
 export function getSlackToolContext(
   context: ToolRuntimeContext,
 ): SlackToolContext | undefined {
   // TODO(dcramer): Remove the Slack Source fallback after every deployed
-  // Conversation that came from Slack has a stored Location.
+  // Thread that came from Slack has a stored Location.
   const source: SlackSource | undefined =
     context.source.kind === "slack" ? context.source : undefined;
   const location =
@@ -75,7 +75,7 @@ export function getSlackToolContext(
     return undefined;
   }
 
-  // The listed tools pick it, so each Conversation keeps one tool list.
+  // The listed tools pick it, so each Thread keeps one tool list.
   const { postsToLocation } = context.listedTools ?? context.turnTools;
   return {
     actor: context.actor?.platform === "slack" ? context.actor : undefined,

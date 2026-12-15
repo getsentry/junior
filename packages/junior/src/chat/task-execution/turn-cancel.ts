@@ -98,7 +98,7 @@ export async function completeCancelledThreadTurn(
 }
 
 /**
- * End the Turn of a stopped Conversation that waits for sign-in, so a later
+ * End the Turn of a stopped Thread that waits for sign-in, so a later
  * sign-in cannot resume it. A web Turn waits as an auth-paused Turn record. A
  * Slack request waits as the thread's pending sign-in. Every stop path calls
  * this, because no worker holds a waiting Turn and the stop wake can go to

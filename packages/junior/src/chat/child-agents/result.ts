@@ -420,7 +420,7 @@ export async function starterUpdateInput(
 }
 
 /**
- * End the work of a child Conversation whose last attempt lost its worker.
+ * End the work of a child Thread whose last attempt lost its worker.
  * Its open markers end with `error`. Then the child tells its starter that
  * it failed, as a failed Turn does.
  */

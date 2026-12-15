@@ -63,7 +63,7 @@ describe("code API", () => {
         updatedAt: new Date("2026-08-22T12:00:00.000Z"),
       } satisfies CodeChangeInput;
       await recordCodeChange(fixture.sql.db(), "github", codeChange);
-      // A change costs its whole linked tree, child Conversations included.
+      // A change costs its whole linked tree, child Threads included.
       await fixture.sql
         .db()
         .insert(juniorThreads)

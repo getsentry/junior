@@ -1,5 +1,5 @@
 // The operator SQL tool on each engine: only an app that opts in lists it,
-// never in a public Conversation, and it reads and writes the deployment's
+// never in a public Thread, and it reads and writes the deployment's
 // database, with SQL mistakes as tool errors.
 import { describe, expect, it } from "vitest";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";

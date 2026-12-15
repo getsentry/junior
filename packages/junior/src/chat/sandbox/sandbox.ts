@@ -121,7 +121,7 @@ export interface SandboxOptions {
   timeoutMs?: number | undefined;
   traceContext?: LogContext | undefined;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
-  /** Conversation that sandbox egress records for its credentialed requests. */
+  /** Thread that sandbox egress records for its credentialed requests. */
   conversationId?: string | undefined;
   credentialEgress?: CredentialContext | undefined;
   /** Only these hosts get credentials. Without it, every provider's do. */

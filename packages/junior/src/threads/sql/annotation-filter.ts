@@ -157,7 +157,7 @@ export function annotationMatches(filter: AnnotationFilter): SQL {
   );
 }
 
-/** Match Conversations that have an Annotation that the filter names. */
+/** Match Threads that have an Annotation that the filter names. */
 export function hasMatchingAnnotation(
   threadId: AnyPgColumn,
   filter: AnnotationFilter,
@@ -175,16 +175,16 @@ export function hasMatchingAnnotation(
 const ANNOTATED_ALIAS = "annotated_conversations";
 
 /**
- * Match root Conversations where any Conversation in the tree has an
+ * Match root Threads where any Thread in the tree has an
  * Annotation that `matches` accepts, such as `annotationMatches`. Tools
- * write the Annotation on the Conversation that ran them, which can be a
+ * write the Annotation on the Thread that ran them, which can be a
  * child agent.
  */
 export function treeHasMatchingAnnotation(
   rootThreadId: AnyPgColumn,
   matches: SQL,
 ): SQL {
-  // An alias, so the outer query's Conversation columns are not shadowed.
+  // An alias, so the outer query's Thread columns are not shadowed.
   const annotated = alias(juniorThreads, ANNOTATED_ALIAS);
   return sql`exists (
     select 1

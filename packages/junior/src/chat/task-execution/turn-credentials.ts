@@ -7,7 +7,7 @@ import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
 
 /**
  * Return a saved timer creator subject when it is still valid here. The
- * timer's Watch belongs to this Conversation. It may also belong to an
+ * timer's Watch belongs to this Thread. It may also belong to an
  * ancestor when `fromParent`: the input is a parent message that passed its
  * sender check, so the child continues the work of the parent's timer Turn.
  */

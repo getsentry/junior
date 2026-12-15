@@ -96,7 +96,7 @@ export const TOP_LEVEL_AGENT_USE =
 
 /**
  * Return the `<agent-message>` inputs that other top-level agents sent: the
- * sender's Conversation and the words without their tag and data notice.
+ * sender's Thread and the words without their tag and data notice.
  * Returns nothing when the text holds anything else. Core counts such a
  * message as the brief of the Run (`brief-is-instruction`), so Guardian
  * reads its words, not the notice.

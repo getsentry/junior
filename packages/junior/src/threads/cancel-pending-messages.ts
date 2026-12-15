@@ -31,7 +31,7 @@ export async function cancelThreadPendingMessagesForViewer(
     [threadId],
     viewer,
   );
-  // A non-participant learns nothing, not even that the Conversation exists.
+  // A non-participant learns nothing, not even that the Thread exists.
   if (!access.get(threadId)?.isParticipant) {
     throwApiError(404, "Thread not found.");
   }

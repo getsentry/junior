@@ -1,6 +1,6 @@
 /**
  * Builds the static system prompt, with no request, actor, time, or
- * Conversation data, and the per-Turn context message before the instruction:
+ * Thread data, and the per-Turn context message before the instruction:
  * `<runtime-turn-context>`, `AGENTS.md`, and `<thread-context>`, a part each.
  * Runtime context stays out of durable history. A Turn adds `AGENTS.md` only
  * when it differs from history, and a later change as a new message at the end.
@@ -451,9 +451,9 @@ function buildSlackChannelDetailsSection(
 }
 
 /**
- * Session context: the name of the Conversation's Space. Space members write
+ * Session context: the name of the Thread's Space. Space members write
  * it, so it renders as untrusted data. The Space's instructions reach the
- * Conversation through the `space-instructions` registration.
+ * Thread through the `space-instructions` registration.
  */
 function buildSpaceDetailsSection(
   space: { name: string } | undefined,
@@ -624,7 +624,7 @@ function buildContextSection(params: {
   return renderTagBlock("context", body);
 }
 
-// A web fork of a Slack Conversation, such as a Quick question, keeps its
+// A web fork of a Slack Thread, such as a Quick question, keeps its
 // source's Slack system prompt and cached prompt prefix. This section
 // corrects the rules that the prompt gets wrong for it.
 const REPLIES_ON_WEB =
@@ -834,7 +834,7 @@ type TurnContextPromptInput = {
   configuration?: Record<string, unknown>;
   /** The app's reference files, from `listReferenceFiles`. */
   referenceFiles?: readonly string[];
-  /** The Space that the Conversation is in. Its members wrote its name. */
+  /** The Space that the Thread is in. Its members wrote its name. */
   space?: { name: string } | undefined;
 };
 

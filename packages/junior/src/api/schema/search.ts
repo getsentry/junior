@@ -53,7 +53,7 @@ export const searchMemorySchema = z
   })
   .strict();
 
-/** A To-do that matches a search, in a Conversation that shows its title. */
+/** A To-do that matches a search, in a Thread that shows its title. */
 export const searchTodoSchema = z
   .object({
     threadId: z.string().min(1),

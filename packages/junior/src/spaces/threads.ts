@@ -1,6 +1,6 @@
 /**
- * Conversations in a Space (`design/spaces.md`). Only the Space's root stores
- * its Space. The Space's other Conversations are its children, and their child
+ * Threads in a Space (`design/spaces.md`). Only the Space's root stores
+ * its Space. The Space's other Threads are its children, and their child
  * agents are in the Space of their root, so none can disagree with it.
  */
 import type { AppContext } from "@/app/context-types";
@@ -21,7 +21,7 @@ import { juniorThreads } from "@/db/schema";
 
 const spaceParent = alias(juniorThreads, "space_parent");
 
-/** The id and name that label a Conversation's Space. */
+/** The id and name that label a Thread's Space. */
 export interface SpaceRef {
   id: string;
   name: string;
@@ -49,18 +49,18 @@ export async function readSpaceRefs(
   );
 }
 
-/** Why `setThreadSpace` did not move a Conversation. */
+/** Why `setThreadSpace` did not move a Thread. */
 export type SpaceMoveRefusal =
-  /** No movable Conversation has the id. */
+  /** No movable Thread has the id. */
   | "not_found"
   /** Another move changed its Space after the caller checked it. */
   | "moved"
   /** It is private. Private work never moves, so it never becomes public. */
   | "private"
-  /** The Space is private. No Conversation moves into one. */
+  /** The Space is private. No Thread moves into one. */
   | "private_space";
 
-/** The Space that a move puts a Conversation in, with the Space's root. */
+/** The Space that a move puts a Thread in, with the Space's root. */
 export interface SpaceMoveTarget {
   rootConversationId: string;
   spaceId: string;
@@ -80,7 +80,7 @@ export async function setThreadSpace(
   fromSpaceId: string | null,
 ): Promise<SpaceMoveRefusal | undefined> {
   const executor = app.sql;
-  // A write reads the Conversation under this lock, so no write from before
+  // A write reads the Thread under this lock, so no write from before
   // the move puts back its old parent or Destination.
   return await withThreadMutationLock(executor, threadId, async () => {
     const db = executor.db();

@@ -151,7 +151,7 @@ describe("inbox item in a private Conversation", () => {
     });
     const ana = await user(testApp(), "ana@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    // Ana takes part in the private Conversation. Ben does not.
+    // Ana takes part in the private Thread. Ben does not.
     await testApp()
       .sql.db()
       .insert(juniorThreadParticipants)
@@ -198,7 +198,7 @@ describe("inbox item in a private Conversation", () => {
       id: added.item.id,
       canAct: true,
     });
-    // Ben cannot see the Conversation, so the item is not for him.
+    // Ben cannot see the Thread, so the item is not for him.
     expect((await api(fixture, ben)("?for=viewer&sort=waiting")).items).toEqual(
       [],
     );
@@ -400,7 +400,7 @@ describe("inbox item for Everyone", () => {
         },
       ],
     });
-    // A take starts no Turn. The Conversation saves it as a handled
+    // A take starts no Turn. The Thread saves it as a handled
     // Message with its record, so the dashboard still shows it, and a later
     // answer does not change what it shows.
     expect(await pendingMessages(testApp(), "slack:CPUB:1.000001")).toEqual([]);
@@ -414,7 +414,7 @@ describe("inbox item for Everyone", () => {
         }),
       }),
     ]);
-    // A local CLI Conversation saves it the same way.
+    // A local CLI Thread saves it the same way.
     await testApp().stores.conversations.recordActivity({
       conversationId: CLI_THREAD_ID,
       destination: { platform: "local", conversationId: CLI_THREAD_ID },

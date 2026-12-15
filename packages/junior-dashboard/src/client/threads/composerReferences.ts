@@ -113,7 +113,7 @@ const MEMORY_PATH = /^\/memories\/[^/]+$/;
 
 /**
  * Split message text into plain text, mentions, and references. A link is
- * a reference only when it is a Conversation or memory link of `origin`, or
+ * a reference only when it is a Thread or memory link of `origin`, or
  * a GitHub pull request link labeled `owner/repo#123`. Other links stay
  * text.
  */

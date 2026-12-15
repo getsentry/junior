@@ -5,19 +5,19 @@ import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 
 /**
- * The word-search vector of a Conversation's title and summary. It matches
+ * The word-search vector of a Thread's title and summary. It matches
  * the expression of `junior_conversations_search_idx`, so searches use it.
  */
 export const threadSearchVector = sql`to_tsvector('english', coalesce(${juniorThreads.title}, '') || ' ' || coalesce(${juniorThreads.summary}, ''))`;
 
-/** The stored Conversation metadata that a Turn may update. */
+/** The stored Thread metadata that a Turn may update. */
 export type ThreadMetadata = {
   summary?: string;
   throughSeq?: number;
   title?: string;
 };
 
-/** Read the Conversation metadata of one Conversation. */
+/** Read the Thread metadata of one Thread. */
 export async function readThreadMetadata(
   db: JuniorDatabase,
   threadId: string,
@@ -61,7 +61,7 @@ export async function writeThreadMetadata(
     if (!conversation) {
       throw new Error(`Thread ${input.conversationId} is unavailable`);
     }
-    // Purge cleared the metadata of a private Conversation. A summary written
+    // Purge cleared the metadata of a private Thread. A summary written
     // now would bring purged content back.
     if (conversation.transcriptPurgedAt) {
       const root = await resolveRootVisibility(

@@ -11,20 +11,20 @@ import {
 import { logWarn } from "@/chat/logging";
 
 // TODO(dcramer): Rename ConversationPrivacy to ConversationVisibility after
-// all readers use Conversation visibility instead of legacy Destination rows.
+// all readers use Thread visibility instead of legacy Destination rows.
 export type ThreadPrivacy = "public" | "private";
 type TraceAttributeValue = string | number | boolean | string[];
 const SAFE_METADATA_KEY_LIMIT = 20;
 const threadPrivacyStorage = new AsyncLocalStorage<ThreadPrivacy>();
 
 /**
- * Resolve whether a Conversation may expose full transcript and tool data.
+ * Resolve whether a Thread may expose full transcript and tool data.
  *
- * Read visibility from the stored Conversation. If it is missing, warn and
- * treat the Conversation as private. Do not infer visibility from identifiers.
+ * Read visibility from the stored Thread. If it is missing, warn and
+ * treat the Thread as private. Do not infer visibility from identifiers.
  */
 export function resolveThreadPrivacy(input: {
-  /** Stored Conversation visibility, when known. */
+  /** Stored Thread visibility, when known. */
   visibility?: ThreadPrivacy | "direct" | "unknown" | undefined;
 }): ThreadPrivacy {
   if (input.visibility === undefined) {
@@ -33,9 +33,9 @@ export function resolveThreadPrivacy(input: {
   return input.visibility === "public" ? "public" : "private";
 }
 
-/** Return whether a public Conversation may expose transcript and tool data. */
+/** Return whether a public Thread may expose transcript and tool data. */
 export function canExposeThreadPayload(input: {
-  /** Conversation visibility, when known. */
+  /** Thread visibility, when known. */
   visibility?: ThreadPrivacy | "direct" | "unknown" | undefined;
 }): boolean {
   return resolveThreadPrivacy(input) === "public";

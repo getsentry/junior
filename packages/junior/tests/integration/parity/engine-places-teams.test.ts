@@ -42,7 +42,7 @@ const settle = async (fixture: Fixture) => {
   await fixture.drain();
 };
 
-/** The Conversation id of the child that a root step's first result names. */
+/** The Thread id of the child that a root step's first result names. */
 const childOf = (fixture: Fixture, step: number) =>
   JSON.parse(rootResults(fixture.model.agentPrompts(), step)[0]!)
     .thread_id as string;

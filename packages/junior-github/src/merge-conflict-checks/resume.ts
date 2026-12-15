@@ -46,7 +46,7 @@ export async function resumeGitHubConflictFixes(args: {
   ref: GitHubPullRequestRef;
   /** The Watch that Junior makes for its pull requests, if the app has one. */
   subscription: GitHubPullRequestSubscriptionConfig | undefined;
-  /** Watches of the item's Conversation. */
+  /** Watches of the item's Thread. */
   watches: PluginThreadWatches;
 }): Promise<void> {
   const t = juniorGitHubPullRequests;
@@ -75,9 +75,9 @@ export async function resumeGitHubConflictFixes(args: {
     // the Resume too.
     eventKey: `${event.eventKey}:resume:${args.itemId}`,
   }));
-  // The item's Conversation asked for the fix, and its Watch can expire
+  // The item's Thread asked for the fix, and its Watch can expire
   // while fixes are stopped. Then add it again first, so the fix event
-  // reaches that Conversation. A Watch that it still has stays as it is:
+  // reaches that Thread. A Watch that it still has stays as it is:
   // one with other events, such as the Watch of a draft, would get a
   // second Watch, and each would start a Turn.
   const resource = gitHubPullRequestSubscribable({

@@ -88,7 +88,7 @@ describe("Turn sweep", () => {
       .where(eq(juniorTurns.id, turnId));
   }
 
-  /** Moves the times of this Conversation's outbox rows and Turn ends back. */
+  /** Moves the times of this Thread's outbox rows and Turn ends back. */
   async function ageReplies(minutes: number) {
     const ago = sql`now() - make_interval(mins => ${minutes})`;
     await db()
@@ -129,7 +129,7 @@ describe("Turn sweep", () => {
 
   /**
    * Records the Turn's end work finished with its reply still pending, as
-   * the work's last try does, so the Conversation's next Turn can start.
+   * the work's last try does, so the Thread's next Turn can start.
    */
   async function giveUpEndWork(turnId: string) {
     await db()
@@ -643,7 +643,7 @@ describe("Turn sweep", () => {
       retries: [exactDestinationKey(otherThread)],
     });
     await harness.runUntilIdle();
-    // The retry sends the whole Conversation in order, so the first stream's
+    // The retry sends the whole Thread in order, so the first stream's
     // reply, due now, goes out first.
     expect(harness.sends()).toEqual([
       { text: "One.", destination: harness.destination },

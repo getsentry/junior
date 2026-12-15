@@ -611,7 +611,7 @@ describe("conversation auto-archive API", () => {
     const unreadId = "local:test:archive-needs-unread";
     const readId = "local:test:archive-needs-read";
     // Only an action item that the tree added needs a person. An item that
-    // another Conversation added and linked here does not keep the tree.
+    // another Thread added and linked here does not keep the tree.
     const linkedItemId = "local:test:archive-needs-linked-item";
     // A stopped tree counts from its stop, even while held input keeps
     // adding Messages. Its twin stopped inside the grace period.

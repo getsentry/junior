@@ -15,7 +15,7 @@ export type SweptMessages = {
   wakes: number;
   /** The Turns of `turnIds` that got a Turn-ended message. */
   ends: string[];
-  /** The Destination keys of this Conversation's streams that got a retry. */
+  /** The Destination keys of this Thread's streams that got a retry. */
   retries: string[];
 };
 
@@ -27,7 +27,7 @@ const retrySchema = z.looseObject({
 
 /**
  * Runs the Turn and delivery sweeps and returns the wakes and the retries
- * they sent for the harness's Conversation, and the Turns of `turnIds` they
+ * they sent for the harness's Thread, and the Turns of `turnIds` they
  * sent a Turn-ended message for.
  */
 export async function sweepTurnsOf(

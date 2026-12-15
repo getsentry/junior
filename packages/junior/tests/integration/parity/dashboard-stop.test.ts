@@ -74,7 +74,7 @@ const THREAD_TS = "1712345.000100";
 // The Slack person that the fixture mentions as, in the dashboard.
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
-/** The Conversation's visible messages and Turn rows, in order. */
+/** The Thread's visible messages and Turn rows, in order. */
 async function transcript(fixture: Fixture, threadId: string) {
   return (await fixture.events(threadId)).flatMap((event) => {
     if (event.type === "message") {
@@ -92,7 +92,7 @@ async function transcript(fixture: Fixture, threadId: string) {
   });
 }
 
-/** A new private Conversation whose first Turn waits after one step. */
+/** A new private Thread whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
@@ -304,7 +304,7 @@ describe.each(ENGINES)(
           idempotencyKey: "later",
           message: "WEB-LATER",
         });
-        // Injected fault: the stop's first lock of the Conversation's state
+        // Injected fault: the stop's first lock of the Thread's state
         // fails, after core's cut commits and before main's stop runs.
         const mutationLock = `junior:conversation:v2:mutation:${conversationId}`;
         let failLock = true;

@@ -1,4 +1,4 @@
-// The AI Gateway session of the model's requests: one per Conversation, so
+// The AI Gateway session of the model's requests: one per Thread, so
 // its requests share prompt-cache affinity. Also the model and reasoning
 // effort that each request asks for.
 import { afterEach, describe, expect, it, vi } from "vitest";

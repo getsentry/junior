@@ -1,7 +1,7 @@
 /**
- * Rank the open Conversations that may cover the same work as a text, such
+ * Rank the open Threads that may cover the same work as a text, such
  * as a person's first request or a pull request about to open. Search uses
- * the access of the requester Conversation. See `searchThreads`.
+ * the access of the requester Thread. See `searchThreads`.
  */
 import type { AppContext } from "@/app/context-types";
 import type { PluginEmbedder, PluginReranker } from "@sentry/junior-plugin-api";
@@ -11,14 +11,14 @@ const CANDIDATE_LIMIT = 10;
 const MAX_RELATED = 3;
 const MAX_QUERY_CHARS = 2_000;
 const RECENT_ACTIVITY_MS = 14 * 24 * 60 * 60 * 1_000;
-// Lowest reranker score that admits a Conversation. Not tuned for
-// Conversation summaries yet. It starts at the floor that Memory recall
+// Lowest reranker score that admits a Thread. Not tuned for
+// Thread summaries yet. It starts at the floor that Memory recall
 // measured with the same reranking model (`chat/memory/recall.ts`).
 const MIN_RERANK_SCORE = 0.55;
 
 export interface RelatedWorkRanking {
   candidateCount: number;
-  /** Missing when no Conversation was a candidate. */
+  /** Missing when no Thread was a candidate. */
   maxScore?: number;
   /** The best matches first. */
   results: ThreadSearchResult[];
@@ -32,7 +32,7 @@ function rerankDocument(result: ThreadSearchResult): string | undefined {
 }
 
 /**
- * Find at most three open Conversations, active in the last two weeks, whose
+ * Find at most three open Threads, active in the last two weeks, whose
  * title and summary the reranker scores as the same work as `query`. The
  * requester's own tree is never a result.
  */

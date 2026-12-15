@@ -21,7 +21,7 @@ const todoAssigneeSchema = z.discriminatedUnion("kind", [
 ]);
 
 /**
- * One To-do of a Conversation. Viewers who cannot see private content
+ * One To-do of a Thread. Viewers who cannot see private content
  * get the status, assignee kind, and times, but not the title, notes, or
  * names.
  */
@@ -47,7 +47,7 @@ export const threadTodoSchema = z
     }
   });
 
-/** The open To-dos of one Conversation, then every closed one. */
+/** The open To-dos of one Thread, then every closed one. */
 export const threadTodosReportSchema = z
   .object({
     threadId: z.string().min(1),

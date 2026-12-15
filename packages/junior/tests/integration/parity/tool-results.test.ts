@@ -1,5 +1,5 @@
 // What the model gets back from a tool call on each engine: a thrown error,
-// a structured result, a refused URL, and a tool that the Conversation
+// a structured result, a refused URL, and a tool that the Thread
 // disables.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";

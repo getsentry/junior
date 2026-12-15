@@ -66,10 +66,10 @@ export interface ThreadWorkerContext {
   destination?: Destination | undefined;
   /** True when the current execution slice must stop at its next safe boundary. */
   shouldYield(): boolean;
-  /** Return an AbortSignal backed by the durable Conversation stop request. */
+  /** Return an AbortSignal backed by the durable Thread stop request. */
   stopSignal?(): AbortSignal;
   /**
-   * Read the stored stop of the Conversation once, and abort `stopSignal`
+   * Read the stored stop of the Thread once, and abort `stopSignal`
    * when it stopped during this attempt. A Run calls it at each step.
    */
   checkStop?(): Promise<void>;
@@ -235,7 +235,7 @@ function startLeaseCheckIn(args: {
 
 /**
  * Poll the run-scoped stop marker only when an adapter observes remote stops.
- * The stored stop time of the Conversation is the source of truth. The stop
+ * The stored stop time of the Thread is the source of truth. The stop
  * marker only makes a running model call end sooner.
  */
 function createThreadStopSignal(
@@ -391,7 +391,7 @@ async function processThreadWorkInContext(
     });
     return { status: "no_work" };
   }
-  // Compat: `deferred` is a core Turn that holds the Conversation. Main
+  // Compat: `deferred` is a core Turn that holds the Thread. Main
   // waits for it as for its own Run, and the Turn's end wakes it sooner.
   if (lease.status === "active" || lease.status === "deferred") {
     const nudgeNowMs = now(options);

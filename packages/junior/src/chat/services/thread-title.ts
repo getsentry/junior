@@ -288,7 +288,7 @@ export function scheduleThreadTitle(
 }
 
 /**
- * Wait for title generation started for one Conversation. The queue worker
+ * Wait for title generation started for one Thread. The queue worker
  * gives this to `waitUntil` so title work has an owner.
  */
 export async function settleThreadTitleWork(

@@ -1342,7 +1342,7 @@ function dashboardQaAgentMessages(
     },
   });
   // A top-level agent outside this tree messages it for a person. The API
-  // names that Conversation and the person, and the reply goes back.
+  // names that Thread and the person, and the reply goes back.
   const peer = {
     threadId: DASHBOARD_QA_PEER_ID,
     title: "Guardian false positive on a direct ask",
@@ -1492,7 +1492,7 @@ function mockChildThread(
 
 /**
  * Attach files to a Thread's follow-up message, so the composer can mention
- * files that are already in the Conversation.
+ * files that are already in the Thread.
  */
 function withFollowUpFiles(conversation: MockThread): MockThread {
   const followUp = `${conversation.threadId}:follow-up`;
@@ -1996,7 +1996,7 @@ function failedThread(nowMs: number): ThreadDetailReport {
   });
 }
 
-/** A Conversation longer than its detail page, for the outline. */
+/** A Thread longer than its detail page, for the outline. */
 function manyTurnsThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -26 * 60 * 60_000);
   const topics = [
@@ -2113,7 +2113,7 @@ const BUSY_TOPICS = [
 ];
 
 /**
- * A Conversation with about 90 pull requests and a dozen images, so its
+ * A Thread with about 90 pull requests and a dozen images, so its
  * Inbox row shows the linked-work cap, "+N more" and the image strip.
  */
 function busyThread(nowMs: number): ThreadDetailReport {
@@ -2226,7 +2226,7 @@ const SENTAUR_ISSUE_TITLES = [
 ];
 
 /**
- * A Conversation shaped like a live triage row: a long title, a long
+ * A Thread shaped like a live triage row: a long title, a long
  * summary, pull requests from two repos, Linear issues with and
  * without titles, a running outcome and Threads. Its Inbox row shows one
  * cap across every kind of linked work.
@@ -2445,7 +2445,7 @@ function usage(cost: number) {
   };
 }
 
-/** Fixture Conversations with the mock sends of this process. */
+/** Fixture Threads with the mock sends of this process. */
 function mockThreads(nowMs: number): MockThread[] {
   return withMockSends(fixtureThreads(nowMs));
 }
@@ -2687,7 +2687,7 @@ function feedItemFromThread(conversation: MockThread): ThreadFeedItem {
 }
 
 /**
- * What the Conversation menu offers, on feed rows and the detail alike, as
+ * What the Thread menu offers, on feed rows and the detail alike, as
  * in the API.
  */
 function mockMenuFlags(
@@ -2784,7 +2784,7 @@ export function readMockLeadFeedRows(): ThreadFeedItem[] {
 
 /**
  * Active root summaries used by mock aggregates and directories. Like the
- * feed, they leave out unlisted Conversations.
+ * feed, they leave out unlisted Threads.
  */
 function activeMockSummaries(nowMs: number): ThreadSummaryReport[] {
   return mockThreads(nowMs)
@@ -3456,7 +3456,7 @@ export function readMockThreadPendingMessages(
   };
 }
 
-/** Return the child agents of one mock Conversation, matching its transcript. */
+/** Return the child agents of one mock Thread, matching its transcript. */
 export function readMockThreadChildAgents(
   threadId: string,
 ): ThreadChildAgentsReport | undefined {
@@ -3466,7 +3466,7 @@ export function readMockThreadChildAgents(
   );
   if (!conversation) return undefined;
   const startedAtMs = NOW_MS - 5 * 60 * 60_000;
-  // Match the API: each row has the usage of its child Conversation and of
+  // Match the API: each row has the usage of its child Thread and of
   // that child's own subagents.
   const childMetrics = (childThreadId: string) => {
     const child = conversations.find(
@@ -3570,7 +3570,7 @@ const MOCK_CHILD_AGENTS: Readonly<
   [DASHBOARD_QA_PLAN_CHECK_ID]: { fork: true },
 };
 
-/** Build the agent tree of a mock child Conversation, like the API. */
+/** Build the agent tree of a mock child Thread, like the API. */
 function mockAgentTree(
   conversation: MockThread,
 ): ThreadDetailReport["agentTree"] {
@@ -3625,7 +3625,7 @@ export function readMockThreadDetail(
   const detail = {
     ...conversation,
     ...(agentTree ? { agentTree } : undefined),
-    // Match the API: only readable root Conversations have Quick questions.
+    // Match the API: only readable root Threads have Quick questions.
     canAskQuickQuestion:
       !conversation.parentThreadId &&
       !isUnlistedMockThread(threadId) &&
@@ -3726,7 +3726,7 @@ export function readMockThreadEvents(
   };
 }
 
-/** Return every event of a mock Conversation, with its earlier page. */
+/** Return every event of a mock Thread, with its earlier page. */
 export function readMockThreadAllEvents(
   threadId: string,
 ): ThreadEventPage | undefined {
@@ -3741,7 +3741,7 @@ export function readMockThreadAllEvents(
   };
 }
 
-/** The fixed earlier page of a Conversation that has a previous cursor. */
+/** The fixed earlier page of a Thread that has a previous cursor. */
 function mockEarlierEvents(
   conversation: ThreadDetailReport,
 ): ThreadReportEvent[] {
@@ -3758,7 +3758,7 @@ function mockEarlierEvents(
 
 /**
  * Return the page around a linked event or Turn. Mock transcripts fit one
- * page, so it holds every event of the Conversation.
+ * page, so it holds every event of the Thread.
  */
 export function readMockThreadEventsAround(
   threadId: string,
@@ -4352,7 +4352,7 @@ export function readMockPeopleCode(
       ? { mergedAt: daysAgo(done.merged), state: "merged" as const }
       : { closedAt: daysAgo(done.closed), state: "closed" as const }),
   });
-  // Two changes from one Conversation and two from one Automation, so
+  // Two changes from one Thread and two from one Automation, so
   // Code · Mine shows a stack of each.
   const checkout = {
     stack: {

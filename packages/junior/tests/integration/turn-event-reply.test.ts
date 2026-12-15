@@ -33,7 +33,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Fires a timer Watch that ACTOR set on the harness's Conversation, then runs
+// Fires a timer Watch that ACTOR set on the harness's Thread, then runs
 // its Turn once the Event batching window ends. Placement reads the window
 // on the database clock, so the Event arrives a window earlier.
 async function fireTimer(harness: TurnHarness, intent: string) {
@@ -70,7 +70,7 @@ async function outboxKeys(harness: TurnHarness) {
   return rows.map((row) => row.destinationKey);
 }
 
-// A harness whose Conversation is an Automation run's, on the host's tools,
+// A harness whose Thread is an Automation run's, on the host's tools,
 // so its Turns are gated: they answer with `reply`, `noReply`, or
 // `reportBlocked`.
 async function automationRunHarness(): Promise<TurnHarness> {

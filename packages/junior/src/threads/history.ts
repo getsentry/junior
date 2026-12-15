@@ -39,7 +39,7 @@ const mcpProviderConnectedEventDataSchema = z
   .strict();
 
 // A manual-only skill that `loadSkill` loaded. It stays loadable for the rest
-// of the Conversation, also after compaction drops the call.
+// of the Thread, also after compaction drops the call.
 const skillLoadedEventDataSchema = z
   .object({
     type: z.literal("skill_loaded"),

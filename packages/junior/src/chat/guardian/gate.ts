@@ -62,7 +62,7 @@ export interface ToolActionReviewContext {
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   actor?: Actor | undefined;
   conversationId: string;
-  /** The ids of the Conversation's tree, for the plugins' Guardian hooks. */
+  /** The ids of the Thread's tree, for the plugins' Guardian hooks. */
   conversationIds: () => Promise<string[]>;
   plugins: GuardianPlugins;
   credentialContext?: CredentialContext | undefined;
@@ -71,7 +71,7 @@ export interface ToolActionReviewContext {
   source: Source;
   userIntent?: () => string;
   evidence?: () => ToolActionEvidence;
-  /** Read the Run's own Conversation when an action needs review. */
+  /** Read the Run's own Thread when an action needs review. */
   rootConversation?: () => Promise<RootThread>;
   /** The Watch that started the Turn. */
   watch?: TurnWatch | undefined;

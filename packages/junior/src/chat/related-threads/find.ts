@@ -1,6 +1,6 @@
 /**
- * Find the open Conversations that may cover the same work as a person's
- * first request in a root Conversation, so the agent can point the person to
+ * Find the open Threads that may cover the same work as a person's
+ * first request in a root Thread, so the agent can point the person to
  * work that someone already does. See `findRelatedWork`.
  */
 import type { AppContext } from "@/app/context-types";
@@ -18,7 +18,7 @@ import { ProviderError } from "@/chat/services/provider-error";
 import { relatedThreadsContext } from "./prompt-context";
 import { findRelatedWork } from "./work";
 
-// Only the first request of a Conversation gets related work. Later Turns
+// Only the first request of a Thread gets related work. Later Turns
 // already know what they work on.
 async function isFirstRequest(
   app: Pick<AppContext, "config" | "stores">,
@@ -70,8 +70,8 @@ async function rankRelatedThreads(
 }
 
 /**
- * Return the related Conversations context for a person's first request in
- * a root Conversation, or nothing. The reranker decides relevance, so most
+ * Return the related Threads context for a person's first request in
+ * a root Thread, or nothing. The reranker decides relevance, so most
  * requests get none.
  */
 export async function findRelatedThreads(

@@ -161,7 +161,7 @@ describe("Conversation search", () => {
         },
       });
       // Public is public: another workspace matches; private, child, and
-      // current Conversations do not.
+      // current Threads do not.
       expect(
         deploymentMatches.map((match) => match.conversationId).sort(),
       ).toEqual([otherTenantId, targetThreadId].sort());

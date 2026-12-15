@@ -68,7 +68,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       slackUserId: person.userId,
     });
     const { fixture } = await prepareSlackParentThread(appContext);
-    // Pat requested the review from the Conversation.
+    // Pat requested the review from the Thread.
     const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
@@ -246,7 +246,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    // Out is not in the pull request's Conversation.
+    // Out is not in the pull request's Thread.
     await seedLinkedPerson(appContext, {
       email: "out@example.com",
       linked: { handle: "out", provider: "github", subjectId: "2004" },
@@ -406,7 +406,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       });
 
       // Out sees the item and the pull request, but not the private
-      // Conversation. A live read, such as the Inbox tools make, keeps the
+      // Thread. A live read, such as the Inbox tools make, keeps the
       // card, and the page reads only the caches.
       const viewer = await signedInViewer(configured, "out@example.com");
       await readLiveCards(configured, viewer, [PULL_URL]);

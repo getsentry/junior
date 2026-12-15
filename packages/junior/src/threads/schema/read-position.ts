@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 /**
- * How far the signed-in viewer has read a Conversation transcript.
+ * How far the signed-in viewer has read a Thread transcript.
  *
  * `lastReadSeq` is the event sequence of the last transcript row the viewer
  * saw. Reports only move it forward: the server keeps the highest value it

@@ -143,7 +143,7 @@ describe("child agent spawn and result delivery", () => {
         parentConversationId: slackParentThreadId,
         source: "internal",
       });
-      // A child stores its parent's Destination row, like every Conversation.
+      // A child stores its parent's Destination row, like every Thread.
       expect(child?.destination).toEqual(slackDestination);
     } finally {
       await harness.close();
@@ -211,7 +211,7 @@ describe("child agent spawn and result delivery", () => {
       ).rejects.toMatchObject(refusal);
 
       // Bad data: no writer can link a root to its own descendant. The chain
-      // then has no root, so no Conversation in it can spawn.
+      // then has no root, so no Thread in it can spawn.
       await testApp()
         .sql.db()
         .update(juniorThreads)

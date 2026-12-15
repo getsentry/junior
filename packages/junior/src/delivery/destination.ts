@@ -1,10 +1,10 @@
-// The Destinations of outbox rows that go to another Conversation: a child
+// The Destinations of outbox rows that go to another Thread: a child
 // agent's update to its parent's core inbox, and an agent update to a Watch.
 // Only the host writes and reads them, so plugin-api's Destination does not
 // name them.
 import * as z from "zod";
 
-/** A Destination that delivery appends to a Conversation's core inbox. */
+/** A Destination that delivery appends to a Thread's core inbox. */
 export const threadDestinationSchema = z
   .object({
     platform: z.literal("conversation"),

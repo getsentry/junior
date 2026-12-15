@@ -18,7 +18,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   page,
   dashboard,
 }) => {
-  // The fixture Conversations finished "today" at fixture time.
+  // The fixture Threads finished "today" at fixture time.
   await page.clock.setFixedTime(NOW_MS);
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
@@ -82,7 +82,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeVisible();
   await expect(transcript.getByText(SENTAUR_WAITING)).toBeVisible();
 
-  // A message from the page goes to the Lead, not to a new Conversation.
+  // A message from the page goes to the Lead, not to a new Thread.
   const sends: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
@@ -99,7 +99,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     expect.stringMatching(/^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/),
   ]);
 
-  // A child agent row opens its Conversation.
+  // A child agent row opens its Thread.
   await working.click();
   await expect(
     page.getByRole("heading", { name: "Investigate checkout latency" }),
@@ -119,8 +119,8 @@ test("loads a Space page within its request budget", async ({
         page.getByLabel("Thread transcript").getByText(LEAD_REPLY),
       ).toBeVisible();
     },
-    // A Lead shows Conversation details and the outline, so it reads its
-    // Inbox items, To-dos, Watches, and outline as any Conversation does.
+    // A Lead shows Thread details and the outline, so it reads its
+    // Inbox items, To-dos, Watches, and outline as any Thread does.
     { requests: 19, serialRounds: 3 },
   );
 });

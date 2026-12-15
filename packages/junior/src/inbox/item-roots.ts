@@ -7,7 +7,7 @@ import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 
-/** Where an item sits in its Conversation tree, for the Inbox's stacks. */
+/** Where an item sits in its Thread tree, for the Inbox's stacks. */
 type ItemRoot = { label: string; rootConversationId: string };
 
 /** Name a child with no title by its kind: "Thread" or "Task". */
@@ -16,13 +16,13 @@ function kindLabel(kind: string | null): string {
 }
 
 /**
- * Read the root of each Conversation that owns an item, at any depth, from
- * the root that each Conversation stores, with a label for a child, such as
+ * Read the root of each Thread that owns an item, at any depth, from
+ * the root that each Thread stores, with a label for a child, such as
  * its Thread title. A root needs no read. A child is left out when the
  * viewer cannot see its root's content, so the viewer learns no root,
  * title, or name of a tree they cannot see
  * (`policies/conversation-access.md`, rule for people). The payload then
- * names the owner Conversation as its root.
+ * names the owner Thread as its root.
  */
 export async function readItemRoots(
   db: JuniorDatabase,
@@ -82,11 +82,11 @@ export async function readItemRoots(
 }
 
 /**
- * Read the owner Conversations of a page of items that the viewer cannot
+ * Read the owner Threads of a page of items that the viewer cannot
  * see. Only a role on a plugin item's object (`assigneeRoles`) puts a
- * person on an item outside its Conversation, so only those owners are
+ * person on an item outside its Thread, so only those owners are
  * read. Their card then shows the item and its subject, and no
- * Conversation.
+ * Thread.
  */
 export async function readHiddenOwners(
   app: Pick<AppContext, "plugins">,

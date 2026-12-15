@@ -15,19 +15,19 @@ import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 
 type ResolvedActor = { identity: Identity; user?: User };
 
-/** The person and the Conversation of one Automation tool call. */
+/** The person and the Thread of one Automation tool call. */
 export interface AutomationToolContext {
   conversationId: string;
   /** The person who started this Turn. Unset when no person started it. */
   actor?: UserActor;
   /**
-   * Destination of the Conversation Location. Unset when the Conversation has
+   * Destination of the Thread Location. Unset when the Thread has
    * no Location that an Automation can deliver to.
    */
   destination?: AutomationDestination;
   /** The model that writes a title when the input has none. */
   titleModelId: string;
-  /** Conversation visibility. A new or moved Automation stores it. */
+  /** Thread visibility. A new or moved Automation stores it. */
   visibility?: "public" | "private";
   now?: () => number;
   users: { resolveActor(): Promise<ResolvedActor | undefined> };
@@ -73,7 +73,7 @@ export function automationToolContext(
   context: ToolRuntimeContext,
 ): AutomationToolContext {
   const actor = personActor(context);
-  // TODO(dcramer): Read `context.location` directly after every Conversation
+  // TODO(dcramer): Read `context.location` directly after every Thread
   // that came from Slack has a stored Location.
   const location = getSlackToolContext(context);
   const { source } = context;
@@ -118,7 +118,7 @@ function storedIdentities(resolved: ResolvedActor | undefined): Identity[] {
 /**
  * Resolve the person who calls an Automation tool. They manage Automations
  * with the dashboard rule, and also the Automations that deliver to the
- * Location of this Conversation.
+ * Location of this Thread.
  */
 export async function requireToolCaller(
   context: AutomationToolContext,
@@ -149,7 +149,7 @@ export async function automationToolViewer(
   return (await requireToolCaller(automationToolContext(context))).viewer;
 }
 
-/** Require the Destination of this Conversation for a new or moved Automation. */
+/** Require the Destination of this Thread for a new or moved Automation. */
 export function requireToolDestination(
   context: Pick<AutomationToolContext, "destination">,
 ): AutomationDestination {

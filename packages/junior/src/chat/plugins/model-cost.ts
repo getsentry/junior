@@ -7,8 +7,8 @@ import type { PluginModelCostRecorder } from "@/chat/plugins/model";
 export type PluginModelCostSource = keyof typeof pluginModelCostEventNames;
 
 /**
- * Bind plugin model cost to one Conversation. Each priced call becomes an
- * event in the plugin's namespace, so Conversation cost counts it without
+ * Bind plugin model cost to one Thread. Each priced call becomes an
+ * event in the plugin's namespace, so Thread cost counts it without
  * the plugin reporting it. A failed write is logged, not thrown, so it
  * cannot discard a model result that already succeeded.
  */

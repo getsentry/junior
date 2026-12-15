@@ -89,25 +89,25 @@ function usageFromAggregate(
   return hasAgentTurnUsage(result) ? result : undefined;
 }
 
-/** Saved work of all child agents below one Conversation, at any depth. */
+/** Saved work of all child agents below one Thread, at any depth. */
 export interface ChildAgentMetrics {
-  /** Number of child Conversations below the Conversation. */
+  /** Number of child Threads below the Thread. */
   count: number;
   durationMs: number;
   usage?: AgentTurnUsage;
 }
 
-/** Saved work of one Conversation and all its child agents. */
+/** Saved work of one Thread and all its child agents. */
 export interface ThreadTreeMetrics {
   durationMs: number;
   usage?: AgentTurnUsage;
-  /** Present only when the Conversation has child agents. */
+  /** Present only when the Thread has child agents. */
   childAgents?: ChildAgentMetrics;
 }
 
 /**
  * Aggregate saved runtime and usage in PostgreSQL. The total for each selected
- * Conversation includes itself and all its child agents at any depth.
+ * Thread includes itself and all its child agents at any depth.
  */
 export async function readThreadTreeMetricsFromSql(
   db: JuniorDatabase,
@@ -182,7 +182,7 @@ export async function readThreadTreeMetricsFromSql(
 
 /**
  * Project the child agent part of tree metrics into the API shape. Return
- * nothing when the Conversation has no child agents.
+ * nothing when the Thread has no child agents.
  */
 export function childAgentTotalsReport(
   metrics: ThreadTreeMetrics | undefined,

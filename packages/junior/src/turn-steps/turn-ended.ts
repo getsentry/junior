@@ -89,7 +89,7 @@ const TURN_ENDED_MAX_ATTEMPTS =
  * The queue consumer of the messages that a Turn ended. It sends the Turn's
  * replies and notices, blocks the Automation of a blocked run, then sends
  * the Turn-settled message. Each step is safe to rerun, so it retries until
- * the replies are sent, and the Conversation's next Turn waits for it. The
+ * the replies are sent, and the Thread's next Turn waits for it. The
  * app's bot authors the replies.
  */
 export function turnEndedConsumer(

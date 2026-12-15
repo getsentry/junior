@@ -173,7 +173,7 @@ describe("plugin conversation events", () => {
     await eventStore.append(threadId, [
       turnContext("prompt-event-demo", 3_000),
     ]);
-    // Another Turn of the same Conversation emits its own event.
+    // Another Turn of the same Thread emits its own event.
     await getPluginUserPromptContributions(builtApp, {
       ...request,
       turnId: `${sessionId}:next`,

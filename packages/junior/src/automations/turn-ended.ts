@@ -52,7 +52,7 @@ export function automationTurnEndedConsumer(
   );
 }
 
-// The dispatch whose Turn this is. A later Turn of the dispatch Conversation,
+// The dispatch whose Turn this is. A later Turn of the dispatch Thread,
 // such as a Watch Event Turn, has none.
 async function turnDispatchId(
   engineCtx: Pick<EngineContext, "executor">,

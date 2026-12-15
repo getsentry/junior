@@ -71,18 +71,18 @@ export const juniorThreadEvents = pgTable(
         table.createdAt,
       )
       .where(sql`${table.type} = 'structured_event'`),
-    // Guardian review counts over a time window, across all Conversations.
+    // Guardian review counts over a time window, across all Threads.
     index("junior_conversation_events_guardian_review_time_idx")
       .on(table.createdAt)
       .where(sql`${table.type} = 'guardian_action_reviewed'`),
-    // Recent authorization requests of one Conversation. Few events are
-    // requests, so a Conversation with none reads one small index page.
+    // Recent authorization requests of one Thread. Few events are
+    // requests, so a Thread with none reads one small index page.
     index("junior_conversation_events_authorization_request_idx")
       .on(table.conversationId, table.createdAt)
       .where(sql`${table.type} = 'authorization_requested'`),
-    // Reads of one plugin event in one Conversation. Postgres ignores the
+    // Reads of one plugin event in one Thread. Postgres ignores the
     // statistics of partial expression indexes, so without this index it
-    // reads the plugin_report_idx rows of every Conversation.
+    // reads the plugin_report_idx rows of every Thread.
     index("junior_conversation_events_plugin_conversation_idx")
       .on(
         table.conversationId,
@@ -108,12 +108,12 @@ export const juniorThreadEvents = pgTable(
     index("junior_conversation_events_turn_idx")
       .on(table.turnId, table.seq)
       .where(sql`${table.turnId} is not null`),
-    // Message authors of a set of Conversations. The dashboard reads them for
-    // each Conversation list and detail request.
+    // Message authors of a set of Threads. The dashboard reads them for
+    // each Thread list and detail request.
     index("junior_conversation_events_author_idx")
       .on(table.conversationId, table.actorIdentityId, table.seq)
       .where(sql`${table.actorIdentityId} is not null`),
-    // The newest Message with one role, for each listed Conversation. With
+    // The newest Message with one role, for each listed Thread. With
     // the role in the index, a newest-first read stops at the first match.
     // The index also gives Postgres statistics on the role.
     index("junior_conversation_events_message_role_idx")

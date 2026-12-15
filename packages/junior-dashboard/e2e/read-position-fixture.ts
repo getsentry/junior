@@ -15,7 +15,7 @@ export function recordPageRequests(page: Page) {
 }
 
 /**
- * Mock one completed Conversation whose server read position moves forward.
+ * Mock one completed Thread whose server read position moves forward.
  * Its detail brings `unreadPage` only when `servesUnreadPage` is set. Else the
  * page around the read position comes from the events API, like when the
  * first fetch did not ask for it.

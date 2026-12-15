@@ -107,7 +107,7 @@ function logInvalidPromptContributions(args: {
   });
 }
 
-/** Conversation facts that plugin Markdown rewrites may use. */
+/** Thread facts that plugin Markdown rewrites may use. */
 export interface PluginMarkdownFormat {
   /** Config values by full key. Install defaults fill keys it does not set. */
   configuration?: Record<string, unknown> | undefined;

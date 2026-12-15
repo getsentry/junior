@@ -1,7 +1,7 @@
 // The Annotations that plugin tools save, and the object card that a
 // delivered Slack reply posts, on each engine: a write saves one pointer per
 // object, a read saves none, and Junior reads the card once with the access
-// of the person who started the Conversation, and posts only its saved
+// of the person who started the Thread, and posts only its saved
 // title, label, and link when it cannot read it.
 import {
   defineJuniorPlugin,
@@ -209,7 +209,7 @@ describe.each(ENGINES)(
           .select()
           .from(juniorThreadAnnotations)
           .where(eq(juniorThreadAnnotations.conversationId, threadId));
-        // A later change keeps `created`: the Conversation created it.
+        // A later change keeps `created`: the Thread created it.
         expect(rows).toMatchObject([
           {
             plugin: "tickets",

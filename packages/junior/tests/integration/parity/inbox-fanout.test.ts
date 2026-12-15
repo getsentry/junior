@@ -1,4 +1,4 @@
-// An Inbox item change on each engine reaches every linked Conversation: a
+// An Inbox item change on each engine reaches every linked Thread: a
 // failed send to one does not hide it from the others, and a retry sends
 // only the missing messages.
 import { eq } from "drizzle-orm";
@@ -38,7 +38,7 @@ const NO_REPLY: AgentStep = {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** The messages that tell a Conversation about the answer. */
+/** The messages that tell a Thread about the answer. */
 async function answerMessages(fixture: Fixture, threadId: string) {
   return (await fixture.events(threadId)).filter(
     (event) =>
@@ -111,7 +111,7 @@ describe.each(ENGINES)(
           () => "failed",
         );
         await fixture.drain();
-        // The Conversations that have the answer after the failed try.
+        // The Threads that have the answer after the failed try.
         const firstTry = [
           (await answerMessages(fixture, rootId)).length,
           (await answerMessages(fixture, otherId)).length,
@@ -120,11 +120,11 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(failed).toBe("failed");
-        // The send that did not fail reached its Conversation.
+        // The send that did not fail reached its Thread.
         expect([...firstTry].sort()).toEqual([0, 1]);
         expect(await answerMessages(fixture, rootId)).toHaveLength(1);
         expect(await answerMessages(fixture, otherId)).toHaveLength(1);
-        // Each Conversation's next Turn gets the answer once.
+        // Each Thread's next Turn gets the answer once.
         expect(
           fixture.model
             .agentPrompts()

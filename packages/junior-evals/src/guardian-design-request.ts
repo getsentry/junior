@@ -21,7 +21,7 @@ import {
   guardianEvalAgent,
 } from "./guardian-tools";
 /**
- * The proposal with the person's request lines in its root Conversation, as
+ * The proposal with the person's request lines in its root Thread, as
  * core reads them: for a Run of a person, and for a Watch Turn as the
  * Watch's creator (`agent/tools.ts`). Any other Event Turn gets none.
  */

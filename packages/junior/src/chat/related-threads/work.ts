@@ -1,5 +1,5 @@
 /**
- * Build the related work for a text: the ranked open Conversations, with
+ * Build the related work for a text: the ranked open Threads, with
  * their roots, who takes part, and their open code changes. A person's first
  * request and plugin tools both read this one shape. See `rankRelatedWork`.
  */
@@ -20,7 +20,7 @@ import {
 } from "./participants";
 import { rankRelatedWork, type RelatedWorkRanking } from "./rank";
 
-// Short enough that three Conversations stay a small part of the prompt.
+// Short enough that three Threads stay a small part of the prompt.
 const MAX_SUMMARY_CHARS = 300;
 
 type RelatedWorkApp = Pick<
@@ -48,7 +48,7 @@ function truncateSummary(summary: string): string {
     : summary;
 }
 
-// A pull request is linked only to the Conversation that opened it, and a
+// A pull request is linked only to the Thread that opened it, and a
 // child agent's work can be its root's pull request.
 async function listOpenCodeChanges(
   app: RelatedWorkApp,
@@ -134,7 +134,7 @@ async function toRelatedWorkThread(
 }
 
 /**
- * Find the related work for `query` from the requester Conversation. With
+ * Find the related work for `query` from the requester Thread. With
  * `repository`, list only code changes in that repository.
  */
 export async function findRelatedWork(

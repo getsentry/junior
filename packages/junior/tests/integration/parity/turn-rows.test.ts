@@ -1,4 +1,4 @@
-// How a Turn starts and ends in the Conversation's events, and what a failing
+// How a Turn starts and ends in the Thread's events, and what a failing
 // Turn leaves: its note, and its late input and own input for the next one.
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";

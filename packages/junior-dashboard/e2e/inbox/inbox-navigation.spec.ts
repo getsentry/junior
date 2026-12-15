@@ -146,7 +146,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(page.getByLabel("Start a thread")).toBeFocused();
     // The pane keeps its entries beside the composer. The composer is no
-    // Conversation yet, so the Inbox row stays the page.
+    // Thread yet, so the Inbox row stays the page.
     await expect(
       page.getByRole("navigation", { name: "Primary" }).getByRole("link", {
         name: /^Inbox/,
@@ -246,8 +246,8 @@ test.describe("new UI", () => {
     // The linked items are past the first page, and later pages never
     // load, so the linked row shows only while the link keeps its item.
     const kept = { ...rollout, createdAt: "2026-08-06T09:00:00.000Z" };
-    // The kept item alone puts its Conversation in To do, so a sibling in
-    // the same Conversation that waits on someone else has no row either.
+    // The kept item alone puts its Thread in To do, so a sibling in
+    // the same Thread that waits on someone else has no row either.
     const sibling = {
       ...kept,
       assignees: [],
@@ -404,8 +404,8 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Newer Conversations fill the first rows the list shows, so the linked
-    // Conversation renders only after the list shows more.
+    // Newer Threads fill the first rows the list shows, so the linked
+    // Thread renders only after the list shows more.
     await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       const linked = feed.threads.find(
@@ -513,7 +513,7 @@ test.describe("new UI", () => {
           node.scrollTop = node.scrollHeight;
         });
 
-    // Conversations loads every page it can, until one fails.
+    // Threads loads every page it can, until one fails.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await scrollListUntil(
       () => scrollToEnd("Threads"),
@@ -522,7 +522,7 @@ test.describe("new UI", () => {
     );
     expect(oldestAttempts).toBe(1);
 
-    // The Inbox lists no Conversations, so it reads no older page, and the
+    // The Inbox lists no Threads, so it reads no older page, and the
     // failure does not show there.
     const nav = page.getByRole("navigation", { name: "Primary" });
     await nav.getByRole("link", { name: /^Inbox\b/ }).click();
@@ -532,7 +532,7 @@ test.describe("new UI", () => {
     await expect(retry).toHaveCount(0);
     expect(oldestAttempts).toBe(1);
 
-    // Back in Conversations, Try again loads the failed page.
+    // Back in Threads, Try again loads the failed page.
     await nav.getByRole("link", { name: /^Threads\b/ }).click();
     await scrollListUntil(
       () => scrollToEnd("Threads"),
@@ -647,7 +647,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // A Conversations row names its Conversation; an Inbox row names its
+    // A Threads row names its Thread; an Inbox row names its
     // item.
     await mockInboxItems(page, { open: [rollout] });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
@@ -656,7 +656,7 @@ test.describe("new UI", () => {
     const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
     const asks = page.getByRole("region", { name: `${checkout}: asks` });
 
-    // The head is a link to the Conversation, not a disclosure.
+    // The head is a link to the Thread, not a disclosure.
     await expect(head).not.toHaveAttribute("aria-expanded");
     await head.click();
     await expect(page).toHaveURL(/\/conversations\//);
@@ -664,7 +664,7 @@ test.describe("new UI", () => {
     await head.press("Enter");
     await expect(page).toHaveURL(/\/conversations\//);
     await page.goBack();
-    // A click on the head outside its link opens the Conversation too.
+    // A click on the head outside its link opens the Thread too.
     await row.locator('[data-inbox-slot="dot"]').click();
     await expect(page).toHaveURL(/\/conversations\//);
     await page.goBack();

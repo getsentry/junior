@@ -70,7 +70,7 @@ export type RelatedThreadsContent = z.output<
   typeof relatedThreadsContentSchema
 >;
 
-/** Parse the open Conversations that a first request may repeat. */
+/** Parse the open Threads that a first request may repeat. */
 export function relatedThreadsContent(context: TranscriptViewTurnContext) {
   if (
     context.pluginName !== "related-conversations" ||

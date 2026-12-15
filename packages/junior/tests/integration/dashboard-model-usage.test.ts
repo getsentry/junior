@@ -16,7 +16,7 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 /**
- * Change the stored assistant calls of a Conversation by hand. Events are
+ * Change the stored assistant calls of a Thread by hand. Events are
  * append-only, so only a read that sums these calls again shows the change.
  */
 async function changeStoredCallInput(threadId: string): Promise<void> {
@@ -242,7 +242,7 @@ describe("dashboard model usage reporting", () => {
       },
     ]);
 
-    // The root read cached the sums of each Conversation in its tree, each
+    // The root read cached the sums of each Thread in its tree, each
     // with its own watermark. A read sums only events after the watermark,
     // and events are append-only. A changed stored call shows that the child
     // read reuses the child's entry.

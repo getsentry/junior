@@ -1,13 +1,13 @@
 /**
- * Agent updates of one Conversation, for its Watches and its starter. When
+ * Agent updates of one Thread, for its Watches and its starter. When
  * work there ends a Turn, waits on a person, or stops, every kind of
- * Conversation sends one update. A Watch on it and the agent that started
+ * Thread sends one update. A Watch on it and the agent that started
  * it get that update, in the same `<agent-result>` format, from the same
  * code. No update is terminal: a Watch lasts until it expires or is
  * stopped, so it reports every Turn.
  *
  * The starter's Watch is the stored parent edge of a child agent. It never
- * expires, and no stop cancels it. Only a Conversation that may read the
+ * expires, and no stop cancels it. Only a Thread that may read the
  * target makes another Watch on it, under `policies/conversation-access.md`.
  * Delivery checks again and fails closed before any text from the target
  * reaches that watcher, because visibility can change.
@@ -42,7 +42,7 @@ export function starterWatchId(childThreadId: string): string {
   return `starter:${childThreadId}`;
 }
 
-/** Core catalog entry for the agent updates of a Conversation. */
+/** Core catalog entry for the agent updates of a Thread. */
 export function agentEvents(): EventRegistrationInput {
   return {
     resourceTypes: [
@@ -63,7 +63,7 @@ export function agentEvents(): EventRegistrationInput {
   };
 }
 
-/** Describe the Watch that a tool offers for one Conversation. */
+/** Describe the Watch that a tool offers for one Thread. */
 export function agentWatch(input: {
   conversationId: string;
   title: string;
@@ -102,7 +102,7 @@ export function updateEventKey(threadId: string, key: UpdateKey): string {
 /** One Watch that matched an update, with the Event type it names. */
 export type MatchedWatch = { eventType: string; watch: Watch };
 
-/** Finds the active Watches that get the agent updates of a Conversation. */
+/** Finds the active Watches that get the agent updates of a Thread. */
 export async function findUpdateWatches(
   app: Pick<AppContext, "config" | "state">,
   threadId: string,
@@ -123,7 +123,7 @@ export async function findUpdateWatches(
 }
 
 /**
- * Deliver one agent update of a Conversation to its starter and to the
+ * Deliver one agent update of a Thread to its starter and to the
  * Watches that may still read it. `skip` and `update` run only when someone
  * gets the update, so a root that no one watches pays only the reads that
  * find nobody. An undefined update reports nothing. A Watch skips the
@@ -158,7 +158,7 @@ export async function publishAgentUpdate(
   const eventKey = updateEventKey(threadId, key);
   let update: Promise<AgentUpdate | undefined> | undefined;
   const readUpdate = () => (update ??= options.update());
-  // Loaded on use: delivery reaches the Conversation mailbox, which imports
+  // Loaded on use: delivery reaches the Thread mailbox, which imports
   // this module, and its graph is too large for every Inbox item writer.
   const delivery = () => import("./agent-update-delivery");
   if (options.starter !== false) {

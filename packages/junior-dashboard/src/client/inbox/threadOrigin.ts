@@ -10,12 +10,12 @@ import {
 import { isSpacePath } from "../spaces/spaceRoutes";
 
 /**
- * What opened a Conversation: a list of the pane, or the path of a Space
+ * What opened a Thread: a list of the pane, or the path of a Space
  * page.
  */
 export type ThreadOpener = ThreadOrigin | (string & {});
 
-/** True for a value that can be the opener of a Conversation. */
+/** True for a value that can be the opener of a Thread. */
 function isThreadOpener(value: string | undefined): value is ThreadOpener {
   return isThreadOrigin(value) || (!!value && isSpacePath(value));
 }
@@ -29,7 +29,7 @@ const MAX_ORIGINS = 100;
 
 /**
  * The history state of a pane row's link. When the row reopens a
- * Conversation, that row stays its origin, so the row owns the page and its
+ * Thread, that row stays its origin, so the row owns the page and its
  * next press goes back to its top level.
  */
 export function paneRowLinkState(row: PaneRow) {
@@ -46,7 +46,7 @@ function readPaneRow(state: unknown): string | undefined {
 }
 
 /**
- * Name the list or Space page that opened the Conversation in this history
+ * Name the list or Space page that opened the Thread in this history
  * entry, so the pane and Back keep it after a reload, Back, or Forward too.
  * A pane row that reopens it is its origin; else `lastList`, the list or
  * Space page the reader came from. A direct link has none.

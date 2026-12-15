@@ -154,7 +154,7 @@ export function createMemoryRegistration(
         );
       },
       disabledTools(ctx): Record<string, string> {
-        // Only a person's message in a public Conversation may write memory.
+        // Only a person's message in a public Thread may write memory.
         // Disable the write tools instead of omitting them, so the tool list
         // and the prompt cache stay the same in every Turn.
         if ("visibility" in ctx.source && ctx.source.visibility === "public") {

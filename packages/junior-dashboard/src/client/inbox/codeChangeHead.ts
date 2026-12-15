@@ -50,7 +50,7 @@ function hostName(url: string): string | undefined {
 }
 
 // The repo part of a linked work key such as "getsentry/payments#91". With
-// no Conversation, such as one that the viewer cannot see, the key comes
+// no Thread, such as one that the viewer cannot see, the key comes
 // from the subject's card.
 function shortRepo(
   url: string,

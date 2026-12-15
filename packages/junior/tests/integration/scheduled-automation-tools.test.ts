@@ -2437,7 +2437,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         }),
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
       });
-      // A dashboard Turn in a Conversation with a Slack Location delivers to
+      // A dashboard Turn in a Thread with a Slack Location delivers to
       // that channel. The creator is the person's linked Slack account there.
       const located = createTools(
         [],
@@ -2486,7 +2486,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         destination: { teamId: TEAM_ID, channelId: "C123" },
       });
 
-      // A dashboard Conversation with no Location can find and manage it.
+      // A dashboard Thread with no Location can find and manage it.
       const threadId = "test:schedule-cards";
       const unlocated = createTools(
         [],
@@ -2521,7 +2521,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         }),
       ).rejects.toThrow("Move an automation from a Slack channel or DM");
 
-      // A new one never delivers to the web Conversation. It needs a public
+      // A new one never delivers to the web Thread. It needs a public
       // Slack channel in the person's workspace, not a DM or private channel.
       const createFromWeb = (destination?: string) =>
         executeRegisteredTool<{

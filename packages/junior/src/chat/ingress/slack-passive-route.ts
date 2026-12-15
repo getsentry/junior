@@ -87,7 +87,7 @@ const HELD_MAX = 100;
 // A drain waits this long for the drain that holds the route lock.
 const ROUTE_LOCK_WAIT_MS = 30_000;
 
-/** The Conversation whose held messages need a reply decision. */
+/** The Thread whose held messages need a reply decision. */
 type PassiveRouteMessage = { conversationId: string };
 
 const passiveRouteMessageSchema = z
@@ -164,7 +164,7 @@ export async function holdSubscribedSlackMessage(
 }
 
 /**
- * Asks for the reply decision of the messages that a Conversation's Turn
+ * Asks for the reply decision of the messages that a Thread's Turn
  * held back. Call it once the Turn ended.
  */
 export async function routeHeldSlackMessages(

@@ -184,7 +184,7 @@ describe("a waiting Turn", () => {
     });
     const db = testApp().sql.db();
     const thread = eq(juniorThreads.conversationId, harness.conversationId);
-    // As main, a wait that is not a sign-in leaves the Conversation working.
+    // As main, a wait that is not a sign-in leaves the Thread working.
     await db.update(juniorThreads).set({ status: "working" }).where(thread);
     await harness.send({
       text: "Hello?",

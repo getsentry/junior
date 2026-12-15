@@ -83,7 +83,7 @@ export function inputProvenance(input: {
 export type SourcedTurnInput = {
   /** Null when the input's author has no Identity. */
   actorIdentityId: string | null;
-  /** The input's key in its Conversation, which binds its sealed fields. */
+  /** The input's key in its Thread, which binds its sealed fields. */
   idempotencyKey: string;
   payload: TurnInputPayload;
   source: Source;
@@ -102,7 +102,7 @@ export type TurnRequester = {
 };
 
 // A timer's subject is checked again at each step, as main checks it again
-// at each resume. It comes from this Conversation's own inputs, never an
+// at each resume. It comes from this Thread's own inputs, never an
 // ancestor's. A dispatch's subject is used as stored, as main's dispatch run
 // uses its record.
 async function verifiedSubject(

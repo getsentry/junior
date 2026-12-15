@@ -4,7 +4,7 @@ import type { ThreadMedia } from "./useThreadImages";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 
 /**
- * The newest files of a Conversation that are not images, by name, on a
+ * The newest files of a Thread that are not images, by name, on a
  * comfortable Inbox row. Each opens the stored file in a new tab. Images
  * show in the row's image strip.
  */

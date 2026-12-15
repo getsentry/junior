@@ -166,7 +166,7 @@ export async function replaceAnnotationSubjectId(
 }
 
 /**
- * Add or replace one annotation of a plugin, and mark the Conversation detail
+ * Add or replace one annotation of a plugin, and mark the Thread detail
  * changed in the same statement. `subject` overrides the annotation's, such
  * as for an attached link; without it or an `action`, the database fills
  * them from the saved JSON. A later change keeps `created`.
@@ -272,7 +272,7 @@ export async function upsertPluginAnnotation(
   // This object has no row here yet. The provider gives it the key now, so
   // the row of the other object there is stale. This object takes it as a
   // new Annotation, so the other object's time and action do not make this
-  // Conversation its first one.
+  // Thread its first one.
   await db
     .with(threadDetailTouch(db, [args.conversationId]))
     .update(table)
@@ -298,7 +298,7 @@ export async function upsertPluginAnnotation(
 
 // A move at the provider, such as a repository rename, changes the key of
 // an object but not its subject. Give the Annotation that names the object
-// in this Conversation the new key, so that the upsert changes it and adds
+// in this Thread the new key, so that the upsert changes it and adds
 // no second Annotation. It keeps its key when the new key is taken.
 async function rekeyBySubject(
   db: JuniorDatabase,
@@ -349,7 +349,7 @@ async function rekeyBySubject(
 }
 
 /**
- * Mark each Conversation that annotates one object of a plugin as changed,
+ * Mark each Thread that annotates one object of a plugin as changed,
  * so its detail and its row read the live card again. Writes no Annotation.
  */
 export async function touchAnnotatedThreads(
@@ -357,8 +357,8 @@ export async function touchAnnotatedThreads(
   plugin: string,
   subject: ObjectSubject,
 ): Promise<void> {
-  // Lock in id order, as other writes of several Conversation rows do, so
-  // concurrent touches of objects that share Conversations cannot deadlock.
+  // Lock in id order, as other writes of several Thread rows do, so
+  // concurrent touches of objects that share Threads cannot deadlock.
   const annotated = db.$with("annotated_conversations").as(
     db
       .select({ conversationId: juniorThreads.conversationId })
@@ -393,7 +393,7 @@ export async function touchAnnotatedThreads(
 }
 
 // Plugin writes that repair the stored names of objects across
-// Conversations: the provider id that an old row lacks, and the keys and
+// Threads: the provider id that an old row lacks, and the keys and
 // links of objects that the provider moved. The plugin reads the provider,
 // and core owns the rows (`policies/provider-boundaries.md`).
 
@@ -425,7 +425,7 @@ async function listAnnotationObjects(
 /**
  * Give each Annotation of a plugin with this key and only a link subject
  * the object's subject and current link. Its update time stays, so the
- * Annotation keeps its place in the Conversation.
+ * Annotation keeps its place in the Thread.
  */
 async function nameAnnotationObject(
   db: JuniorDatabase,
@@ -459,7 +459,7 @@ async function nameAnnotationObject(
 
 /**
  * Replace the key prefix and the link prefix of a plugin's moved objects.
- * A key moves only when its Conversation has no Annotation of the same
+ * A key moves only when its Thread has no Annotation of the same
  * kind with the new key, so the primary key holds.
  */
 async function moveAnnotationObjects(
@@ -571,7 +571,7 @@ export function createPluginAnnotations(args: {
 
 /**
  * Load stored annotations for one conversation, newest update first. A root
- * Conversation also reads the annotations of its child Conversations.
+ * Thread also reads the annotations of its child Threads.
  */
 export async function listThreadAnnotations(
   db: JuniorDatabase,
@@ -583,9 +583,9 @@ export async function listThreadAnnotations(
 
 /**
  * Load stored annotations for a bounded set of conversations, newest update
- * first. Child agents save annotations in their own Conversation, but people
- * see the top-level Conversation. So each Conversation also reads the
- * annotations of every Conversation below it. The newest annotation wins for
+ * first. Child agents save annotations in their own Thread, but people
+ * see the top-level Thread. So each Thread also reads the
+ * annotations of every Thread below it. The newest annotation wins for
  * each object.
  */
 export async function listThreadAnnotationsById(

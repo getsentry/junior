@@ -200,7 +200,7 @@ describe("dashboard conversation formatting", () => {
         sourceSeq: 1,
       }),
     ).toBe(owner);
-    // An author who is not in the Conversation yet keeps the saved identity.
+    // An author who is not in the Thread yet keeps the saved identity.
     expect(
       transcriptMessageActor(conversation, {
         actorIdentity: { fullName: "New Person" },

@@ -62,7 +62,7 @@ function call(name: string, args: JsonObject = {}) {
 }
 
 // Starts a dispatch whose Turn answers with `answers`, `reply` by default,
-// and returns its Conversation. The test delivers its queue messages.
+// and returns its Thread. The test delivers its queue messages.
 async function startDispatch(
   harness: TurnHarness,
   outcomes: TaskOutcome[] | undefined,
@@ -446,7 +446,7 @@ describe("an Automation run's dispatch Turn on core", () => {
       status: "completed",
     });
     await run.advanceTime(60);
-    // The harness moves only its own Conversation's retry times.
+    // The harness moves only its own Thread's retry times.
     await testApp()
       .sql.db()
       .update(juniorTurnOutbox)

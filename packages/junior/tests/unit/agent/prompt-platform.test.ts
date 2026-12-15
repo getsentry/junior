@@ -20,8 +20,8 @@ describe("promptPlatform", () => {
     expect(promptPlatform(slackRun, "conversation")).toBe("slack");
   });
 
-  // Every Turn of a Thread or an Automation Conversation uses its Location's
-  // platform, also a Turn with no Delivery, so the Conversation keeps one
+  // Every Turn of a child Thread or an Automation run uses its Location's
+  // platform, also a Turn with no Delivery, so the Thread keeps one
   // system prompt.
   it.each(["thread", "automation"] as const)(
     "gives every Turn of a %s its Location's platform",

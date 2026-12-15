@@ -1,4 +1,4 @@
-/** Browser storage key for where a Conversation opens: unread or latest. */
+/** Browser storage key for where a Thread opens: unread or latest. */
 export const CONVERSATION_START_POSITION_STORAGE_KEY =
   "junior:conversation:start-position";
 
@@ -13,7 +13,7 @@ export interface ThreadOpenDetail {
 }
 
 /**
- * The first detail read of a Conversation page, for a reader who opens at
+ * The first detail read of a Thread page, for a reader who opens at
  * the unread page. It matches the path that `threadOpenScript` asks
  * for.
  */
@@ -22,7 +22,7 @@ export function threadOpenReadPath(threadId: string): string {
 }
 
 /**
- * Inline head script that starts the first detail read of a Conversation
+ * Inline head script that starts the first detail read of a Thread
  * page while the browser still downloads the client. Without it, that read
  * starts only after the entry module runs.
  *

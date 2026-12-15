@@ -128,7 +128,7 @@ function parseDashboardPageLink(
   }
 }
 
-/** Return the Conversation id in a dashboard conversation URL, if it is one. */
+/** Return the Thread id in a dashboard conversation URL, if it is one. */
 export function parseDashboardThreadLink(
   app: Pick<AppContext, "config">,
   url: string,

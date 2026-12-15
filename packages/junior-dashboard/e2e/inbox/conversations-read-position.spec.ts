@@ -21,7 +21,7 @@ test.describe("new UI", () => {
       lastReadSeq: 20,
     });
     const { reported } = mock;
-    // The server cannot read this mocked Conversation, so the end of the
+    // The server cannot read this mocked Thread, so the end of the
     // page has no detail and the shell reads it before the client loads.
     let releaseClient!: () => void;
     const clientHeld = new Promise<void>((resolve) => {
@@ -116,7 +116,7 @@ test.describe("new UI", () => {
     await expect(
       transcript.getByRole("group", { name: "Catch-up" }),
     ).not.toContainText("Needs you");
-    // The range is the one from when the Conversation opened.
+    // The range is the one from when the Thread opened.
     expect(requested).toEqual([{ afterSeq: 20, throughSeq: 59 }]);
     await screenshot(page, "conversation-catch-up", { view: "mobile" });
 
@@ -156,7 +156,7 @@ test.describe("new UI", () => {
       // cached copy first. The fetch then brings the read position's cursor,
       // although the cached copy has none. The cached copy stays until the page
       // after the read position loads, and the transcript opens there.
-      // A direct link has no origin, so Back returns to Conversations, which
+      // A direct link has no origin, so Back returns to Threads, which
       // lists the row.
       await page.getByRole("link", { name: "Back to Threads" }).click();
       mock.eventCount = 120;
@@ -348,7 +348,7 @@ test.describe("new UI", () => {
         expect(readsByTouch).toEqual(["held"]);
         expect(mock.detailRequests).toEqual(["?unreadPage=true&mailbox=true"]);
 
-        // The tap opens the Conversation from that read. It only checks for
+        // The tap opens the Thread from that read. It only checks for
         // newer events.
         await page.clock.resume();
         await lift();
@@ -502,7 +502,7 @@ test.describe("new UI", () => {
       lastProgressAt: generatedAt,
       lastSeenAt: generatedAt,
       startedAt: generatedAt,
-      // Active Conversations poll every 2s, so new events reach the page.
+      // Active Threads poll every 2s, so new events reach the page.
       status: "working",
       turnActive: true,
       surface: "internal",

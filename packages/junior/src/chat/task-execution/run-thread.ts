@@ -15,7 +15,7 @@ import type {
 
 type RunWork = (context: ThreadWorkerContext) => Promise<ThreadWorkerResult>;
 
-/** The workers that one queue has for the work of a Conversation. */
+/** The workers that one queue has for the work of a Thread. */
 type ThreadWorkers = {
   runTurn: (
     context: ThreadWorkerContext,
@@ -35,7 +35,7 @@ type ThreadWorkers = {
 };
 
 /**
- * Run one attempt of any Conversation, root or child: its mailbox Turn,
+ * Run one attempt of any Thread, root or child: its mailbox Turn,
  * then its dispatch, then its Destination work. An attempt with none of
  * them, such as an empty wake after a stop, completes.
  */
@@ -80,7 +80,7 @@ export async function runThread(
     );
   }
   // No open Turn is left, such as after a late stop request or a retry of a
-  // killed Turn. Work with no Conversation record has no Destination, and a
+  // killed Turn. Work with no Thread record has no Destination, and a
   // Destination with no worker, such as `local`, has no other work.
   await context.attempt.ack();
   return { status: "completed" };

@@ -9,7 +9,7 @@ import { findTrustedUser } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 
-/** Start a public Conversation for one person on behalf of one plugin. */
+/** Start a public Thread for one person on behalf of one plugin. */
 export type IdentityDispatcher = (
   plugin: string,
   options: IdentityDispatchOptions,
@@ -25,7 +25,7 @@ export type IdentityDispatcher = (
  * a Slack bot, nothing matches.
  *
  * On a match, the input is that person's first Message in a new public
- * Conversation, as if they sent it from the dashboard. The Conversation has no
+ * Thread, as if they sent it from the dashboard. The Thread has no
  * Slack Destination.
  */
 export function createIdentityDispatcher(

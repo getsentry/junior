@@ -220,7 +220,7 @@ describe("conversation detail annotations", () => {
       });
 
       // A reader without access to the repository sees the stored object
-      // too, because they can read the Conversation.
+      // too, because they can read the Thread.
       const outsider = await readThreadDetail(appContext, threadId, {
         viewer: await signedInViewer(appContext, "bob@example.com"),
       });
@@ -451,7 +451,7 @@ describe("conversation detail annotations", () => {
   });
 });
 
-// A public Conversation that annotates pull request `number`, and a poll
+// A public Thread that annotates pull request `number`, and a poll
 // of its detail page as a GitHub-linked viewer whose access is cached.
 async function annotatedPullRequestPage(
   appContext: AppContext,

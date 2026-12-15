@@ -76,7 +76,7 @@ export async function supersedeTurns(
       errorMessage: "Turn superseded by new input",
     });
     // The Turn ends without a reply, like a stopped Turn, so the
-    // Conversation report does not show it as running.
+    // Thread report does not show it as running.
     // oxlint-disable-next-line no-await-in-loop -- Check for a stop before each Turn ends.
     await createTurnLifecycle(app).complete({
       conversationId: args.conversationId,

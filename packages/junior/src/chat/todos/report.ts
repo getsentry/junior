@@ -59,7 +59,7 @@ function reportTodo(
 }
 
 /**
- * Load the To-dos of one Conversation: every open To-do, then every closed
+ * Load the To-dos of one Thread: every open To-do, then every closed
  * one, newest first. Throws a standard API not-found error. Viewers who
  * cannot see private content get no titles, notes, or names.
  */

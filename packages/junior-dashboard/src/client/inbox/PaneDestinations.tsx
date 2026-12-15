@@ -72,7 +72,7 @@ function Entry(props: {
   /**
    * Marks the row on a phone, where the entries are their own page. The
    * pane marks the row that owns the page, such as the view that opened a
-   * Conversation.
+   * Thread.
    */
   phoneSelected: boolean;
   /** The count waits on the viewer, so it shows in the row's text color. */
@@ -133,7 +133,7 @@ function Entry(props: {
 
 /**
  * The pane's destinations, in one list: the Inbox, Snoozed, and Done; then
- * Conversations, Code, Automations, and the primary plugin pages.
+ * Threads, Code, Automations, and the primary plugin pages.
  * The Inbox filters its asks by type itself. Each row reopens where the
  * reader left it, and the Inbox and Automations rows count what waits on the
  * viewer.

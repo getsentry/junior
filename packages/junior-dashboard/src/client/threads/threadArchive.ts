@@ -244,7 +244,7 @@ export function archiveThreadMutationOptions(
 ) {
   return mutationOptions({
     mutationKey: [...archiveThreadMutationKey, threadId],
-    // The dashboard archives a Conversation with its children, and restores
+    // The dashboard archives a Thread with its children, and restores
     // the children archived with it. A child page confirms first. A root
     // archive hid its tree before, so it needs no confirm.
     mutationFn: async ({ archived, lastSeenAt }: ArchiveThreadVariables) => {
@@ -386,9 +386,9 @@ export function archiveThreadMutationOptions(
     onSettled: async () => {
       await Promise.all([
         invalidateThreadFeeds(queryClient),
-        // An archived Conversation leaves its Space's roll-up.
+        // An archived Thread leaves its Space's roll-up.
         invalidateMemberSpaces(queryClient),
-        // Location and Person pages count and list archived Conversations.
+        // Location and Person pages count and list archived Threads.
         // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- The client does not know which Location lists it.
         queryClient.invalidateQueries({ queryKey: ["dashboard", "locations"] }),
         // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- The client does not know which People list it.

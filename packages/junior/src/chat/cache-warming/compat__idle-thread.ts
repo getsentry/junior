@@ -10,9 +10,9 @@ class CoreTurnOpenError extends Error {}
 
 /**
  * Main's `withIdleThread`, which sees only main's Runs, that is also
- * busy while the Conversation has an open core Turn: queued, running, or
+ * busy while the Thread has an open core Turn: queued, running, or
  * waiting, as main is busy while a Run is paused. `work` writes with `write`,
- * which checks under the Conversation lock that core places Turns under.
+ * which checks under the Thread lock that core places Turns under.
  */
 export async function compat__withIdleThread<T>(
   app: Pick<AppContext, "sql">,

@@ -11,7 +11,7 @@ import type { WriteWhileOtherEngineIdle } from "@/chat/task-execution/state";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { logException } from "@/chat/logging";
 
-/** True while the Conversation has a queued, running, or waiting core Turn. */
+/** True while the Thread has a queued, running, or waiting core Turn. */
 export async function compat__coreTurnOpen(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -64,7 +64,7 @@ export function compat__whileCoreIdle(
   };
 }
 
-// Ends the Conversation's waiting core Turns as superseded and drops their
+// Ends the Thread's waiting core Turns as superseded and drops their
 // unread inputs, as core's newer wait ends an older one (`cancelOlderWaits`).
 async function endWaits(
   app: Pick<AppContext, "sql">,
@@ -90,7 +90,7 @@ async function endWaits(
 
 /**
  * Wakes core after main's Run ends when core inputs wait, which core held
- * while the Run held the Conversation (`compat__holdWhileMainRuns`). Its
+ * while the Run held the Thread (`compat__holdWhileMainRuns`). Its
  * failure is logged here, so it never fails the Run that already finished;
  * core's sweep wakes the waiting inputs later.
  */

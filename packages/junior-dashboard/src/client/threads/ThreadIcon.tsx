@@ -25,7 +25,7 @@ const LOCK_SIZES = {
 } as const;
 
 /**
- * A Conversation's colored icon with the initials of its name, and a lock on
+ * A Thread's colored icon with the initials of its name, and a lock on
  * its corner when it is private. A Space shows its Lead's icon.
  */
 export function ThreadIcon(props: {

@@ -235,7 +235,7 @@ describe("Conversation metadata task", () => {
         throughSeq: firstTurn.throughSeq,
       },
     ]);
-    // Each model cost goes to the Conversation as a `junior` cost event.
+    // Each model cost goes to the Thread as a `junior` cost event.
     const costEvents = await testApp()
       .sql.db()
       .select({ payload: juniorThreadEvents.payload })
@@ -434,7 +434,7 @@ describe("Conversation metadata task", () => {
   it("fits the escaped transcript in the input budget, oldest messages first", async () => {
     const CLOSE = "</conversation-metadata-input>";
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    // Summarize one Conversation whose transcript starts with `texts`, then
+    // Summarize one Thread whose transcript starts with `texts`, then
     // read the serialized input that the model got.
     const summarize = async (texts: string[]) => {
       const threadId = `local:metadata-budget:${randomUUID()}`;
@@ -484,7 +484,7 @@ describe("Conversation metadata task", () => {
       return { input, length: text.length };
     };
 
-    // A long Conversation keeps only its newest messages, in order. Text
+    // A long Thread keeps only its newest messages, in order. Text
     // that tries to close the input tag stays escaped.
     const long = Array.from(
       { length: 6_000 },

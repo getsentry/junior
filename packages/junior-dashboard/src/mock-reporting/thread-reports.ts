@@ -109,7 +109,7 @@ export function readMockThreadDetailReport(
 
 /**
  * Build the child agents that `GET /conversations/:threadId/agents`
- * answers. A Lead's children are its Space's Conversations, as the API makes
+ * answers. A Lead's children are its Space's Threads, as the API makes
  * them. Undefined means not found.
  */
 export function readMockChildAgentsReport(

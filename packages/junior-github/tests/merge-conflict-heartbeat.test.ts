@@ -620,9 +620,9 @@ describe("merge conflict check after a push to the default branch", () => {
     // Resume reads the head commit from GitHub and starts a fix of it,
     // even when a check already started one of the same commit.
     github.pullRequest.head.sha = "1".repeat(40);
-    // The Conversation's Watch expired while fixes waited, though another
-    // Conversation still watches. Resume adds the Watch again before it
-    // starts the fix, so the fix reaches the Conversation.
+    // The Thread's Watch expired while fixes waited, though another
+    // Thread still watches. Resume adds the Watch again before it
+    // starts the fix, so the fix reaches the Thread.
     h.watches.ownConflicts = false;
     const publishedBefore = h.published.length;
     await h.act(resume);
@@ -708,7 +708,7 @@ describe("merge conflict check after a push to the default branch", () => {
     await askedInSlack();
     await fixThatDoesNotLand();
     expect(h.notices).toHaveLength(1);
-    // No pull request with the item's id was opened in this Conversation,
+    // No pull request with the item's id was opened in this Thread,
     // so the Resume starts no fix. Core closed the item already.
     const published = conflicts().length;
     await h.act({ ...resume, threadId: "slack:C9:9.0" });

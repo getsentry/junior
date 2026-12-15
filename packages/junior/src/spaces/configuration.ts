@@ -1,6 +1,6 @@
 /**
  * Configuration of a Space: the same keys that a Slack channel sets, such as
- * a default repository. A value applies to every Conversation in the Space.
+ * a default repository. A value applies to every Thread in the Space.
  * It wins over the Slack channel's value and the install default, and an
  * explicit target in a request wins over it.
  */
@@ -103,14 +103,14 @@ export async function unsetSpaceConfiguration(
     );
 }
 
-/** The Space that a Conversation's root is in. Its name is the root's title. */
+/** The Space that a Thread's root is in. Its name is the root's title. */
 export interface ThreadSpace {
   id: string;
   name: string;
   instructions: string | null;
 }
 
-/** Return the Space that a Conversation's root is in, if any. */
+/** Return the Space that a Thread's root is in, if any. */
 export async function readThreadSpace(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -138,8 +138,8 @@ export async function readThreadSpace(
 }
 
 /**
- * Return the configuration of the Space that a Conversation's root is in. A
- * child is in the Space of its root. A Conversation outside a Space has none.
+ * Return the configuration of the Space that a Thread's root is in. A
+ * child is in the Space of its root. A Thread outside a Space has none.
  */
 export async function readThreadSpaceConfiguration(
   app: Pick<AppContext, "sql">,

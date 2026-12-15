@@ -35,9 +35,9 @@ interface SlackThreadReadAttachmentDeps {
 }
 
 /**
- * Find stored Conversations for a Slack thread.
+ * Find stored Threads for a Slack thread.
  *
- * A thread that an automation run started is bound to the run's Conversation.
+ * A thread that an automation run started is bound to the run's Thread.
  * Other threads use `slack:<channel>:<threadTs>`. Return both when both exist.
  */
 async function findThreadIdsForSlackThread(

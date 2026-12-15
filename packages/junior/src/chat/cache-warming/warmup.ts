@@ -1,8 +1,8 @@
 /**
- * Prompt cache warming for idle Conversations: before the cache expires, a
+ * Prompt cache warming for idle Threads: before the cache expires, a
  * warmup resends the request that ended a Turn with a one-token output limit.
  * Each idle period records one reply gap, or `NO_REPLY_GAP_MS` at its horizon.
- * Only a Turn writes Conversation state. Warmups write only keys of their
+ * Only a Turn writes Thread state. Warmups write only keys of their
  * idle period (`generation`), so an old idle period cannot change a newer one.
  */
 import type { AppContext } from "@/app/context-types";
@@ -79,7 +79,7 @@ export const GLOBAL_GAPS_MAX = 2_000;
 /** A segment list expires this long after its last gap. */
 export const GLOBAL_GAPS_TTL_MS = 30 * 24 * 60 * MINUTE_MS;
 const THREAD_GAPS_MAX = 50;
-/** The Turn count of a Conversation resets after this long with no call. */
+/** The Turn count of a Thread resets after this long with no call. */
 export const THREAD_STATE_TTL_MS = 7 * 24 * 60 * MINUTE_MS;
 /** How the Turn before an idle period ended. */
 export type TurnEnding = "reply" | "no_reply" | "blocked";
@@ -154,7 +154,7 @@ interface IdlePeriod {
 }
 
 interface ThreadCacheState {
-  /** Turns of this Conversation that ended. */
+  /** Turns of this Thread that ended. */
   endedTurns?: number;
   idle?: IdlePeriod;
 }
@@ -165,7 +165,7 @@ export const segmentGapsKey = (segment: string) =>
 const threadKey = (threadId: string) =>
   `${KEY_PREFIX}:conversation:${threadId}`;
 /**
- * Recent reply gaps (ms) of the idle periods of this Conversation, per
+ * Recent reply gaps (ms) of the idle periods of this Thread, per
  * `gapSegment`. A person's quick replies must not set the return chance of an
  * idle period that a system Turn started.
  */
@@ -192,7 +192,7 @@ const segmentAttributes = (warm: WarmState) => ({
     ? { "app.cache_warming.timer_due_ms": warm.timerDueIdleMs }
     : undefined),
 });
-// Segment whose gaps decide the warmups of an idle period. The Conversation's
+// Segment whose gaps decide the warmups of an idle period. The Thread's
 // gaps use it too, so a child agent's return does not count as a person's.
 const decisionSegment = (warm: WarmState) =>
   warm.waitingOn

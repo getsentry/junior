@@ -420,7 +420,7 @@ export function summarizeCost(
   return total !== undefined || componentTotal > 0 ? summary : undefined;
 }
 
-/** Sum the model costs shown in a Conversation's breakdown. */
+/** Sum the model costs shown in a Thread's breakdown. */
 export function summarizeModelCost(
   modelUsage: ThreadModelUsage[] | undefined,
 ): CostUsageSummary | undefined {
@@ -499,7 +499,7 @@ function compareTimeDesc(a: string | undefined, b: string | undefined): number {
 }
 
 /**
- * Return the title of a loaded Conversation. A Thread has its own title. A
+ * Return the title of a loaded Thread. A child Thread has its own title. A
  * Task uses its agent label from the agent tree, because it has no title.
  */
 export function threadDetailTitle(

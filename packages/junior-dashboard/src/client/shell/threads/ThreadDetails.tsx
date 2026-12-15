@@ -61,7 +61,7 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
 };
 
 /**
- * Show what a Conversation is and where its work stands, top to bottom:
+ * Show what a Thread is and where its work stands, top to bottom:
  * one row with the Participants and the cost, which opens Usage in place of
  * the details; then where it came from, the summary, a Space's
  * instructions, what needs the viewer, its Agents, linked work, To-dos, and
@@ -331,13 +331,13 @@ type ThreadOriginLink = {
 };
 
 /**
- * Find where a Conversation came from: the parent of a child Conversation,
+ * Find where a Thread came from: the parent of a child Thread,
  * or the Automation that started it.
  */
 function threadOrigin(
   detail: ThreadDetailReport | undefined,
 ): ThreadOriginLink | undefined {
-  // The last node is this Conversation, so the one before it is the parent.
+  // The last node is this Thread, so the one before it is the parent.
   const parent = detail?.agentTree?.at(-2);
   if (parent) {
     return {
@@ -364,7 +364,7 @@ function bodyInset(panel: boolean) {
   return panel ? "px-5" : "px-4";
 }
 
-/** Name where a Conversation came from in one muted line. */
+/** Name where a Thread came from in one muted line. */
 function ThreadOrigin(props: { origin: ThreadOriginLink }) {
   const { origin } = props;
   const Icon = origin.icon;

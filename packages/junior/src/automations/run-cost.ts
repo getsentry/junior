@@ -5,7 +5,7 @@ import { juniorThreads } from "@/db/schema";
 import { usdToMicroUsdSql } from "@/db/micro-usd";
 
 /**
- * SQL for a Conversation's usage cost in whole micro-USD, the unit of a run's
+ * SQL for a Thread's usage cost in whole micro-USD, the unit of a run's
  * `cost_micro_usd`.
  */
 export function costMicroUsdExpr(usage: AnyPgColumn): SQL<number | null> {
@@ -13,9 +13,9 @@ export function costMicroUsdExpr(usage: AnyPgColumn): SQL<number | null> {
 }
 
 /**
- * SQL that reads the cost of one Conversation, for the `cost_micro_usd` of its
- * run. Set it in each run write that links a run to its Conversation, because
- * the Conversation can record usage before its run row exists.
+ * SQL that reads the cost of one Thread, for the `cost_micro_usd` of its
+ * run. Set it in each run write that links a run to its Thread, because
+ * the Thread can record usage before its run row exists.
  */
 export function threadCostOf(threadId: SQL | string): SQL<number | null> {
   return sql`(select ${costMicroUsdExpr(juniorThreads.usage)} from ${juniorThreads} where ${juniorThreads.conversationId} = ${threadId})`;

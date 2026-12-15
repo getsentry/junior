@@ -27,7 +27,7 @@ function toolError(error: unknown): unknown {
 
 /**
  * Create a tool that restores one attachment to the sandbox: one of this
- * Conversation's, or one of a Conversation that it can read.
+ * Thread's, or one of a Thread that it can read.
  *
  * The first load of a large Slack file streams it from Slack into storage
  * through the host. The sandbox never gets a Slack URL or token.

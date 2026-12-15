@@ -79,7 +79,7 @@ function surfaceFromSource(
     source === "web" ||
     source === "scheduler"
   ) {
-    // Dashboard Conversations share the product api surface label.
+    // Dashboard Threads share the product api surface label.
     return source === "web" ? "api" : source;
   }
   return surfaceFromThreadId(threadId);
@@ -324,7 +324,7 @@ export function threadSummaryFromStoredThread(args: {
     ...(args.locationId && !channelNameRedacted
       ? { locationId: args.locationId }
       : undefined),
-    // What the Conversation menu offers, so a row's menu opens with all of
+    // What the Thread menu offers, so a row's menu opens with all of
     // its rows and none appears later.
     ...(canContinueInSlack(conversation, args.access)
       ? { canContinueInSlack: true as const }

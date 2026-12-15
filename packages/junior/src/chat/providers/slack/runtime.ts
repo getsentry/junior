@@ -138,7 +138,7 @@ type RuntimeLogContext = Record<string, unknown> & {
 };
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
-  /** Records Turn starts and ends in the Conversation events. */
+  /** Records Turn starts and ends in the Thread events. */
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"

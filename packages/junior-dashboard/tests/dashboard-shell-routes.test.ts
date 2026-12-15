@@ -183,7 +183,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("leaves out a detail read that does not succeed", async () => {
-    // Mock reports answer 404 for a Conversation they do not have, as the
+    // Mock reports answer 404 for a Thread they do not have, as the
     // API does for one that the viewer cannot read.
     const app = createDashboardApp({
       app: appContext,

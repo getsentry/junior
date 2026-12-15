@@ -7,7 +7,7 @@ import { isSpacePath } from "../spaces/spaceRoutes";
 
 /**
  * Where the phone header's Back goes on an Inbox page, and its title: a
- * Conversation and the composer go back to the list, a list and Code go
+ * Thread and the composer go back to the list, a list and Code go
  * back to the entries, and a repository goes back to Code · All. A Space
  * goes back to the entries too, and its page sets the title and the menu.
  */

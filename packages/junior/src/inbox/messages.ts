@@ -30,7 +30,7 @@ import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/inbox/request";
 import { inboxItemHeadline } from "./subject-heads";
 
-/** One change to an Inbox item that linked Conversations learn about. */
+/** One change to an Inbox item that linked Threads learn about. */
 export type InboxItemChange =
   | { kind: "submitted"; user: User }
   | { kind: "dismissed"; user: User }
@@ -57,9 +57,9 @@ export function personName(user: Pick<User, "displayName" | "email">): string {
 }
 
 /**
- * Write the message that tells a linked Conversation about a change. It has
+ * Write the message that tells a linked Thread about a change. It has
  * the item title, what happened, who did it, and the question or answer, so
- * the agent has context even when the Conversation moved on.
+ * the agent has context even when the Thread moved on.
  */
 export function renderInboxItemMessage(
   app: Pick<AppContext, "plugins">,
@@ -163,10 +163,10 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
 
 /**
  * Save a take, a dismiss, or the answer to a plugin item as a handled
- * Message in one Conversation. None starts a Turn or reaches the model as a
+ * Message in one Thread. None starts a Turn or reaches the model as a
  * Message: a take or a dismiss is not a decision, and the plugin does the
  * work of its answer. The dashboard shows the Message from its record. A
- * dismiss also adds a Conversation note, so the next Turn knows the item
+ * dismiss also adds a Thread note, so the next Turn knows the item
  * closed. Without it, the agent only has its own `askUserQuestion` result and
  * still treats the item as open. A retry is safe, because the Message id and
  * the note key are the change key.
@@ -277,7 +277,7 @@ async function sendOne(
       return;
     }
   }
-  // A local CLI Conversation is like web, but it has no identity for the
+  // A local CLI Thread is like web, but it has no identity for the
   // person, so the change arrives as a system Event. Its record still gives
   // the same prompt input as on web.
   const metadata: EventMailboxMetadata = {
@@ -313,8 +313,8 @@ async function sendOne(
 }
 
 /**
- * Send one change to every open linked Conversation, except the
- * Conversation that made the change. A Conversation is open until Junior
+ * Send one change to every open linked Thread, except the
+ * Thread that made the change. A Thread is open until Junior
  * purges its transcript; archive is only a per-viewer list state. Each
  * message starts a new Turn, except a take or a dismiss, which is only
  * recorded. Repeat calls for the same change are safe.
@@ -361,9 +361,9 @@ export async function sendInboxItemMessages(
       ),
     ),
   );
-  // Try every Conversation first, so one failure does not hide the change
+  // Try every Thread first, so one failure does not hide the change
   // from the others. A retry sends only the missing messages. The caller
-  // reports the error; this log names each Conversation that missed it.
+  // reports the error; this log names each Thread that missed it.
   for (const [index, result] of results.entries()) {
     if (result.status === "rejected") {
       logWarn("inbox_item.message.failed", {

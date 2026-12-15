@@ -36,7 +36,7 @@ export type MainTurnsApp = Pick<
 
 /**
  * Holds each Turn that core would place while a main Run holds the
- * Conversation, as main's worker waits while a lease is active. `decide` runs
+ * Thread, as main's worker waits while a lease is active. `decide` runs
  * under the lock that main writes its lease under (`compat__whileCoreIdle`),
  * so the two engines never both start. Each hold reads main's state again;
  * main's Run end wakes core sooner (`compat__wakeCoreAfterMainRun`).
@@ -54,7 +54,7 @@ export async function compat__holdWhileMainRuns(
   if (!main || !isHeldByRun(main)) return decisions;
   // The next point on a fixed grid, so every placement in the same window
   // gives the same `until`, and core's keyed wake keeps one wake per
-  // Conversation, however many wakes arrive while main's Run lasts.
+  // Thread, however many wakes arrive while main's Run lasts.
   const until =
     (Math.floor(nowMs / THREAD_WORK_DEFER_DELAY_MS) + 1) *
     THREAD_WORK_DEFER_DELAY_MS;
@@ -105,7 +105,7 @@ export async function compat__endMainWaitsForPlaced(
   });
 }
 
-// Main's open mailbox Turns while no main Run holds the Conversation.
+// Main's open mailbox Turns while no main Run holds the Thread.
 async function openMainTurns(
   app: MainTurnsApp,
   threadId: string,

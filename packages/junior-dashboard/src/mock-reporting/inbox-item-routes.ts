@@ -38,7 +38,7 @@ function readMockInboxItemList(query: Record<string, string>) {
     items: readMockInboxItems(NOW_MS, {
       closed: Boolean(status && status !== "open"),
       threadId,
-      // A search and a Conversation's own list still show snoozed rows.
+      // A search and a Thread's own list still show snoozed rows.
       forViewer: forViewer === "viewer" && !q && !threadId,
       q: q || undefined,
       snoozed: snoozed === "true",

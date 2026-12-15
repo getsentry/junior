@@ -134,7 +134,7 @@ async function readPublicThread(
   return access?.visibility === "public" ? thread : undefined;
 }
 
-/** Whether a thread in this channel can take a moved Conversation. */
+/** Whether a thread in this channel can take a moved Thread. */
 async function canReceiveThread(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   teamId: SlackTeamId,
@@ -166,8 +166,8 @@ async function isPublicChannel(
 /**
  * Preview dashboard conversation links that a workspace member posted.
  *
- * Only public root Conversations get a preview, and only in channels that are
- * not shared with other organizations. A public dashboard Conversation that
+ * Only public root Threads get a preview, and only in channels that are
+ * not shared with other organizations. A public dashboard Thread that
  * can still move gets a "Continue here" button when the channel is public.
  */
 export async function unfurlDashboardThreadLinks(
@@ -240,7 +240,7 @@ export async function unfurlDashboardThreadLinks(
   });
 }
 
-// A click that waits for the Run of its Conversation keeps what the move
+// A click that waits for the Run of its Thread keeps what the move
 // needs to act later as the person who clicked.
 const continueHereClickSchema = continueHereValueSchema.extend({
   channelId: slackChannelIdSchema,
@@ -299,8 +299,8 @@ async function showContinuesIn(
 }
 
 /**
- * Move the Conversation of a click into its thread, or store the click until
- * the Run that holds the Conversation ends. The clicker gets each refusal.
+ * Move the Thread of a click into its thread, or store the click until
+ * the Run that holds the Thread ends. The clicker gets each refusal.
  * A stored click (`deferred`) stays quiet when it has to wait again.
  */
 async function continueHere(
@@ -326,7 +326,7 @@ async function continueHere(
           )
         ).get(click.conversationId)
       : undefined;
-    // Anyone who can read a public Conversation may move it, as anyone may
+    // Anyone who can read a public Thread may move it, as anyone may
     // post in it. Private ones never get a button; refuse a stale one.
     if (!thread || access?.visibility !== "public") {
       await tell("Only public conversations can move here.");
@@ -375,9 +375,9 @@ async function continueHere(
 }
 
 /**
- * Move a dashboard Conversation into the thread of the message that shared
+ * Move a dashboard Thread into the thread of the message that shared
  * its link, as the person who clicked "Continue here". While a Run holds
- * the Conversation, the move waits for that Run to end.
+ * the Thread, the move waits for that Run to end.
  */
 export async function handleSlackContinueHereClick(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
@@ -416,7 +416,7 @@ export async function handleSlackContinueHereClick(
 
 /**
  * Run a stored "Continue here" click, as the person who clicked, after the
- * Run that held its Conversation ended. Without an adapter, Slack calls use
+ * Run that held its Thread ended. Without an adapter, Slack calls use
  * the default bot token.
  */
 export async function continueDeferredSlackClick(

@@ -5,7 +5,7 @@ export const USER_SEARCH_DEFAULT_LIMIT = 10;
 /** The most Users one search returns. */
 export const USER_SEARCH_MAX_LIMIT = 25;
 
-/** A search for Users to add to one Conversation that the viewer can read. */
+/** A search for Users to add to one Thread that the viewer can read. */
 export const userSearchQuerySchema = z
   .object({
     threadId: z.string().min(1).max(500),
@@ -21,7 +21,7 @@ export const userSearchQuerySchema = z
 
 /**
  * One User that the people picker shows. `isMember` is true when they are
- * already a Participant of the Conversation. Invite names them by `userId`.
+ * already a Participant of the Thread. Invite names them by `userId`.
  */
 export const userSearchResultSchema = z
   .object({

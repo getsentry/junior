@@ -4,12 +4,12 @@ import { mobile, screenshot } from "../screenshot";
 import { viewAsParticipant } from "./conversationMenu";
 
 test.describe("new UI", () => {
-  /** The Conversations bundle, which lists every Conversation with its menu. */
+  /** The Threads bundle, which lists every Thread with its menu. */
   function conversationsList(page: Page): Locator {
     return page.getByRole("region", { name: "Threads", exact: true });
   }
 
-  // A row's own link. Other rows' summaries can link the same Conversation
+  // A row's own link. Other rows' summaries can link the same Thread
   // by its title.
   function rowLink(scope: Page | Locator, title: string): Locator {
     const page = "page" in scope ? scope.page() : scope;

@@ -18,7 +18,7 @@ type ArtifactVersions = z.output<typeof artifactVersionsSchema>;
 
 /**
  * Every artifact's versions. A Turn that publishes or saves a draft moves its
- * Conversation, which refreshes them.
+ * Thread, which refreshes them.
  */
 export const ARTIFACT_VERSIONS_QUERY_KEY = ["dashboard", "artifact-versions"];
 // A publish of the draft takes about a minute.
@@ -46,7 +46,7 @@ export function useArtifactVersions(slug: string) {
         `/api/artifacts/${encodeURIComponent(slug)}/versions`,
         signal,
       ),
-    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- A publish of the draft runs in a job that moves no Conversation, so the panel polls only while it runs.
+    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- A publish of the draft runs in a job that moves no Thread, so the panel polls only while it runs.
     refetchInterval: (current) =>
       publishing(current.state.data) ? PUBLISH_POLL_MS : false,
   });

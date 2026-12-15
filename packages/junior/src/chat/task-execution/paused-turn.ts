@@ -111,7 +111,7 @@ export interface PausedTurnRunOptions {
   ) => AgentDurability["drainSteeringMessages"];
   shouldYield?: (() => boolean) | undefined;
   checkIn?: (() => Promise<boolean>) | undefined;
-  /** Aborts the resumed Run when someone stops the Conversation. */
+  /** Aborts the resumed Run when someone stops the Thread. */
   stopSignal?: AbortSignal | undefined;
 }
 
@@ -589,7 +589,7 @@ async function runPausedTurnInContext(
             },
             // A dispatch reads only history saved for this Turn. Other input
             // must not become part of a system Turn. Other Turns read
-            // Conversation history. This keeps queued steering visible.
+            // Thread history. This keeps queued steering visible.
             history: dispatchId
               ? {
                   messages: activeTurn.piMessages,
@@ -764,8 +764,8 @@ async function failStrandedTurnWithFallback(
   });
   let replyAttribution: ReplyAttribution | undefined;
   if (failed.dispatchId) {
-    // The dispatch record owns the routing of a dispatch Conversation. Its
-    // Conversation has no Slack session Source.
+    // The dispatch record owns the routing of a dispatch Thread. Its
+    // Thread has no Slack session Source.
     const dispatch = await getDispatchRecord(app, failed.dispatchId);
     await recordTurnSummary(app, {
       conversationId: args.conversationId,

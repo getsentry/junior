@@ -1,4 +1,4 @@
-/** Shared setup for the Conversation status and tree state tests. */
+/** Shared setup for the Thread status and tree state tests. */
 import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { actorAs, ask } from "./questions";
@@ -60,7 +60,7 @@ export const failingAgentRunner: AgentRunner = {
   },
 };
 
-/** The newest Event seq of the Conversation. */
+/** The newest Event seq of the Thread. */
 export async function lastSeq(
   app: AppContext,
   threadId: string,
@@ -73,12 +73,12 @@ export async function lastSeq(
   return row?.seq ?? -1;
 }
 
-/** The dashboard API path of one Conversation detail. */
+/** The dashboard API path of one Thread detail. */
 export function detailPath(threadId: string): string {
   return `/api/threads/${encodeURIComponent(threadId)}`;
 }
 
-/** Wire Conversation work and the dashboard API as the web test viewer. */
+/** Wire Thread work and the dashboard API as the web test viewer. */
 export async function createStatusFixture(
   appContext: AppContext,
   agentRunner = neverRunAgentRunner(),
@@ -167,7 +167,7 @@ export async function createStatusFixture(
   };
 }
 
-/** Record an idle public Slack Conversation that the web test viewer is in. */
+/** Record an idle public Slack Thread that the web test viewer is in. */
 export async function recordSlackRoot(
   threadStore: ThreadStore,
   threadTs: string,

@@ -435,7 +435,7 @@ describe("advanceTurn", () => {
       }
       const before = await harness.turn(turnId);
 
-      // A stop also wakes the Conversation, to place what waits.
+      // A stop also wakes the Thread, to place what waits.
       await harness.runUntilIdle();
 
       await expect(modelCalls()).resolves.toEqual([]);

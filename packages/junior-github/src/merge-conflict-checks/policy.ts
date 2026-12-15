@@ -331,7 +331,7 @@ export async function applyGitHubConflictPolicy(args: {
       repositoryFullName: args.ref.repositoryFullName,
     })
   ).get(args.ref.number);
-  // Only a pull request that a person asked for has a Conversation. The
+  // Only a pull request that a person asked for has a Thread. The
   // opener's row keeps the name from when Junior opened it, so the id finds
   // the item history after a rename.
   const conversationId =
@@ -372,7 +372,7 @@ export async function applyGitHubConflictPolicy(args: {
       .where(pullRequest);
     return args.events;
   }
-  // Ask only in the opener's Conversation, as found by name.
+  // Ask only in the opener's Thread, as found by name.
   if (!opener?.conversationId) return [];
   try {
     // The item is the ask, so a failed item is asked again.

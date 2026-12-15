@@ -13,7 +13,7 @@ export type Audience = "internal" | "world";
 /** One message of the work, labeled by code from who wrote it. */
 export interface Message {
   /**
-   * `instruction`: a person in the Conversation, or the allowed brief.
+   * `instruction`: a person in the Thread, or the allowed brief.
    * `context`: neither, such as Events, notes, and the agent's question
    * that the person's next line answers.
    */

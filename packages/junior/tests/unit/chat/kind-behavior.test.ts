@@ -198,7 +198,7 @@ describe("turnBehavior", () => {
   });
 
   // A Lead keeps one system prompt on every Turn, but only
-  // a person's Turn changes settings, such as the Space of a Conversation.
+  // a person's Turn changes settings, such as the Space of a Thread.
   it("gives every Turn of a Lead the same tools, and settings only to a person's", () => {
     const personTurn = turnBehavior({
       kind: "lead",

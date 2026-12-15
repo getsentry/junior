@@ -6,8 +6,8 @@ import { findRelatedThreads } from "./find";
 export const RELATED_THREADS_REGISTRATION_NAME = "related-conversations";
 
 /**
- * Core feature that adds open Conversations about the same work to a
- * person's first request in a root Conversation. When it fails, the Turn
+ * Core feature that adds open Threads about the same work to a
+ * person's first request in a root Thread. When it fails, the Turn
  * runs without this context.
  */
 export function relatedThreadsRegistration(

@@ -59,7 +59,7 @@ describe("conversationOpenScript", () => {
   ])(
     "starts the detail read that the server embeds (%s, %s)",
     async (basePath, pathname, read) => {
-      // Mock reports answer the QA Conversation's detail with a 200.
+      // Mock reports answer the QA Thread's detail with a 200.
       const app = createDashboardApp({
         app: appContext,
         agentName: "Junior",

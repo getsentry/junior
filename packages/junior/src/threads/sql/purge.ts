@@ -44,7 +44,7 @@ import { withThreadMutationLock } from "./store";
 import { isPublicThread } from "@/threads/sql/privacy";
 
 // No runtime code reads legacy Briefs, but the table stays in the database
-// for one release. A Brief holds Conversation content, so purge still
+// for one release. A Brief holds Thread content, so purge still
 // deletes the Briefs of a purged non-public tree.
 // TODO(dcramer): Delete with the migration that drops the table.
 const juniorThreadBriefs = pgTable("junior_conversation_briefs", {
@@ -101,7 +101,7 @@ async function discoverThreadTree(
   return [...all.values()];
 }
 
-// Whether a root fork outside these Conversations, such as a Quick question,
+// Whether a root fork outside these Threads, such as a Quick question,
 // still reads one of them through its History base.
 async function forkReadsThreads(
   executor: JuniorSqlDatabase,
@@ -285,7 +285,7 @@ export async function selectExpiredRoots(
  * conversations keep only safe metadata. Turns, Turn inputs and
  * deliveries, and the data that plugins keep for these conversations go
  * with the transcript.
- * Non-public content also loses its summary, Conversation embedding, legacy
+ * Non-public content also loses its summary, Thread embedding, legacy
  * Briefs, and the Inbox items that it added. The metadata rows themselves
  * survive. A tree that a root fork still reads is not purged.
  */
@@ -407,7 +407,7 @@ export async function purgeThreadTree(
                 inArray(juniorAgentBindings.childConversationId, ids),
               ),
             );
-          // No agent can act on an item after its Conversation is purged.
+          // No agent can act on an item after its Thread is purged.
           await dismissOpenInboxItems(app.sql.db(), {
             ownerConversationIds: ids,
             nowMs: args.nowMs,
@@ -419,7 +419,7 @@ export async function purgeThreadTree(
             ? !isPublic
             : resolvedScrubMetadata;
           // Clear the metadata before the embedding delete. The update locks
-          // each Conversation row, so an embedding write that holds a share
+          // each Thread row, so an embedding write that holds a share
           // lock commits first and is deleted below, and a later one finds
           // no metadata. See `writeThreadEmbeddings`.
           await app.sql
@@ -449,8 +449,8 @@ export async function purgeThreadTree(
               .db()
               .delete(juniorThreadEmbeddings)
               .where(inArray(juniorThreadEmbeddings.conversationId, ids));
-            // A private Inbox item holds content from its Conversation. A
-            // public item stays, because other Conversations can still link
+            // A private Inbox item holds content from its Thread. A
+            // public item stays, because other Threads can still link
             // to it. An item is as private as its owner's Destination is
             // now. An open item of an Automation also stays, because a later
             // run can still change it. A later purge deletes it after it

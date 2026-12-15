@@ -165,11 +165,11 @@ async function wakeAuthorizedMcpTurn(
 }
 
 /**
- * How one sign-in attempt relates to its Conversation. `waiting`: the request
+ * How one sign-in attempt relates to its Thread. `waiting`: the request
  * that sent the link still waits for it. `ended`: that request no longer
  * waits, for example because a person stopped it. The sign-in still saves
  * the credential for later requests. `expired`: a newer attempt replaced this
- * one, or it has no Conversation.
+ * one, or it has no Thread.
  */
 type McpAuthorizationAttempt = "waiting" | "ended" | "expired";
 

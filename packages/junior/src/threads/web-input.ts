@@ -1,4 +1,4 @@
-/** Store web input in a Conversation mailbox. */
+/** Store web input in a Thread mailbox. */
 import type { AppContext } from "@/app/context-types";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -42,7 +42,7 @@ type EnqueueOptions = {
   state?: StateAdapter;
 };
 
-/** Input for a new Conversation from web input. */
+/** Input for a new Thread from web input. */
 export interface CreateThreadInput {
   actor: WebActor;
   /** Comments on selections in an artifact's dev preview. */
@@ -57,7 +57,7 @@ export interface CreateThreadInput {
   /** New roots default public. Continues never rewrite visibility. */
   visibility?: ThreadPrivacy;
   /**
-   * Root of the Space that the new Conversation starts in, as the root's
+   * Root of the Space that the new Thread starts in, as the root's
    * child. The caller checks that the person may use the Space.
    */
   spaceRootConversationId?: string;
@@ -70,7 +70,7 @@ export interface AppendWebMessageInput {
   artifactComments?: ArtifactComments | undefined;
   /** Identity of `actor`, when the caller already resolved it. */
   authorIdentityId?: string | undefined;
-  /** The Conversation as the caller just read it, so it is not read again. */
+  /** The Thread as the caller just read it, so it is not read again. */
   conversation?: Thread | undefined;
   conversationId: string;
   /** `interrupt` joins the running Turn at its next step. Default `defer`. */
@@ -85,7 +85,7 @@ export interface AppendWebMessageInput {
   rootTitle?: string;
   /** Applied only when this call creates the conversation root. */
   rootVisibility?: ThreadPrivacy;
-  /** Applied only when this call creates the Conversation, as its parent. */
+  /** Applied only when this call creates the Thread, as its parent. */
   spaceRootConversationId?: string;
 }
 
@@ -113,9 +113,9 @@ function stableHex(...parts: string[]): string {
 }
 
 /**
- * Build a durable Conversation id for one web Actor and create key.
+ * Build a durable Thread id for one web Actor and create key.
  *
- * Retries with the same key must address the same Conversation before the
+ * Retries with the same key must address the same Thread before the
  * mailbox Message id is derived.
  */
 export function createThreadId(args: {
@@ -134,9 +134,9 @@ export function threadTurnIdForMessage(messageId: string): string {
 }
 
 /**
- * Store the dashboard participant in the current Conversation actor field.
+ * Store the dashboard participant in the current Thread actor field.
  *
- * TODO(dcramer): Remove this StoredSlackActor conversion after Conversation
+ * TODO(dcramer): Remove this StoredSlackActor conversion after Thread
  * actor storage accepts web Actors directly.
  */
 function storedActorFromWeb(actor: WebActor): StoredSlackActor {
@@ -148,7 +148,7 @@ function storedActorFromWeb(actor: WebActor): StoredSlackActor {
 
 /**
  * Return whether a person can add a web Message to an existing
- * Conversation: a dashboard Conversation, a Slack thread, or a Thread.
+ * Thread: a dashboard Thread, a Slack thread, or a child Thread.
  */
 export function acceptsWebMessages(
   thread: Pick<
@@ -190,7 +190,7 @@ export function buildWebInboundMessage(args: {
   conversationId: string;
   createdAtMs?: number;
   delivery?: InboundMessageDelivery | undefined;
-  /** Existing Conversation Destination. A child's work keeps none. */
+  /** Existing Thread Destination. A child's work keeps none. */
   destination?: Destination | undefined;
   message: string;
   attachments?: MessageAttachment[];
@@ -213,7 +213,7 @@ export function buildWebInboundMessage(args: {
     createdAtMs: args.createdAtMs ?? nowMs,
     delivery: args.delivery ?? "defer",
     // TODO(dcramer): Remove InboundMessage.destination after workers read the
-    // Conversation Location and no mailbox reader requires Destination.
+    // Thread Location and no mailbox reader requires Destination.
     ...(args.destination ? { destination: args.destination } : undefined),
     inboundMessageId: args.messageId,
     input: {
@@ -251,9 +251,9 @@ export function buildWebInboundMessage(args: {
 }
 
 /**
- * Record web activity and create a Conversation root when needed. Returns the
+ * Record web activity and create a Thread root when needed. Returns the
  * Destination for the Message's work. A child's work keeps none, so its
- * workers read the Conversation.
+ * workers read the Thread.
  */
 export async function recordWebThreadActivity(
   app: Pick<AppContext, "stores">,
@@ -261,17 +261,17 @@ export async function recordWebThreadActivity(
     actor: WebActor;
     conversationId: string;
     conversationStore?: ThreadStore | undefined;
-    /** The Conversation as the caller just read it, so it is not read again. */
+    /** The Thread as the caller just read it, so it is not read again. */
     existing?: Thread | undefined;
     nowMs: number;
-    /** Applied only when this call creates the Conversation root. */
+    /** Applied only when this call creates the Thread root. */
     rootTitle?: string;
-    /** Applied only when this call creates the Conversation root. */
+    /** Applied only when this call creates the Thread root. */
     rootVisibility?: ThreadPrivacy;
-    /** Applied only when this call creates the Conversation root. */
+    /** Applied only when this call creates the Thread root. */
     rootKind?: TopLevelThreadKind;
     /**
-     * Applied only when this call creates the Conversation: it starts as a
+     * Applied only when this call creates the Thread: it starts as a
      * child of this Space root, in its Space, with its Location.
      */
     spaceRootConversationId?: string;
@@ -302,14 +302,14 @@ export async function recordWebThreadActivity(
     : undefined;
   await store.recordActivity({
     conversationId: args.conversationId,
-    // TODO(dcramer): Remove the Conversation destination write after all
+    // TODO(dcramer): Remove the Thread destination write after all
     // readers use its stored Location. A stored Destination is not resent:
     // Continue in Slack may replace it after the read above.
     ...(existing?.destination ? undefined : { destination }),
     nowMs: args.nowMs,
     actor: storedActorFromWeb(args.actor),
     // A dashboard continuation does not replace the root Source.
-    // TODO(dcramer): Remove the Conversation source and sessionSource writes
+    // TODO(dcramer): Remove the Thread source and sessionSource writes
     // after every Turn stores Source and all resume readers use that Turn fact.
     ...(isNewRoot ? { source: "web" as const } : undefined),
     ...(source ? { sessionSource: source } : undefined),
@@ -320,7 +320,7 @@ export async function recordWebThreadActivity(
   return existing && !isTopLevel(existing) ? undefined : destination;
 }
 
-/** Create a Conversation from web input and enqueue its first Message. */
+/** Create a Thread from web input and enqueue its first Message. */
 export async function createAndEnqueueThread(
   app: Pick<
     AppContext,
@@ -355,7 +355,7 @@ export async function createAndEnqueueThread(
   );
 }
 
-/** Append one web Message and optionally require an idle Conversation. */
+/** Append one web Message and optionally require an idle Thread. */
 export function appendAndEnqueueWebMessage(
   app: Pick<
     AppContext,
@@ -408,7 +408,7 @@ export async function appendAndEnqueueWebMessage(
   if (input.uploads?.length) {
     if (!options.attachmentStorage)
       throw new Error("Attachment storage is unavailable.");
-    // The Conversation row exists now, so attachment rows can refer to it.
+    // The Thread row exists now, so attachment rows can refer to it.
     attachments = await recordAttachmentUploads({
       conversationId: input.conversationId,
       db: app.sql,
@@ -451,7 +451,7 @@ export async function appendAndEnqueueWebMessage(
   } catch (error) {
     // Continue in Slack moves only a root.
     if (!destination) throw error;
-    // Continue in Slack can move an idle Conversation between the read
+    // Continue in Slack can move an idle Thread between the read
     // above and the mailbox lock. The Message follows the move.
     const stored = await (
       options.conversationStore ?? app.stores.conversations

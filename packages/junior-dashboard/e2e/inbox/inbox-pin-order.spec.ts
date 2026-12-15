@@ -152,7 +152,7 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
     const inFlight = page.getByRole("list", { name: "In flight" });
-    // The running Conversation that is not pinned shows after the pins.
+    // The running Thread that is not pinned shows after the pins.
     await expect(inFlight.getByRole("listitem")).toHaveText([
       /Alpha pin/,
       /Bravo pin/,

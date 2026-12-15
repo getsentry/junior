@@ -26,7 +26,7 @@ export type AutomationRunStatus =
  * Scheduled automation run id is `<automation id>:<scheduled time>`. An event
  * automation run id is its dispatch id. Automation code sets
  * `conversation_id` when it dispatches the run. A run that was skipped, or
- * that failed before dispatch, has no Conversation.
+ * that failed before dispatch, has no Thread.
  *
  * `automation_version` is the Automation version that the run dispatched. It
  * shows which instruction ran and who saved it after the definition changes.
@@ -53,7 +53,7 @@ export const juniorAutomationRuns = pgTable(
     completedAtMs: bigint("completed_at_ms", { mode: "number" }),
     errorMessage: text("error_message"),
     resultMessageTs: text("result_message_ts"),
-    // Cost of the run's Conversation in micro-USD, copied from its usage on
+    // Cost of the run's Thread in micro-USD, copied from its usage on
     // each usage write, so Automation cost totals read only runs. Integer sums
     // are exact; the read layer converts them to USD.
     costMicroUsd: bigint("cost_micro_usd", { mode: "number" }),
@@ -76,7 +76,7 @@ export const juniorAutomationRuns = pgTable(
       table.completedAtMs,
     ),
     index("junior_automation_runs_completed_idx").on(table.completedAtMs),
-    // An Inbox item names its Automation through the run of its Conversation.
+    // An Inbox item names its Automation through the run of its Thread.
     index("junior_automation_runs_conversation_idx").on(table.conversationId),
     index("junior_automation_runs_incomplete_idx")
       .on(table.automationId, table.scheduledForMs)

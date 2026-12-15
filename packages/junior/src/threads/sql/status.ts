@@ -21,7 +21,7 @@ const ACTIVE_EXECUTION_STATUSES = [
 ];
 
 /**
- * SQL: main's mailbox runs work for the Conversation. Only main writes
+ * SQL: main's mailbox runs work for the Thread. Only main writes
  * `execution_status`, and core's compat for a held Slack thread message
  * (src/chat/ingress/compat__passive-held-status.ts), so only main's own
  * writers read it alone. Readers use `threadIsActiveSql`, which sees
@@ -48,7 +48,7 @@ function coreTurnInStateSql(
 }
 
 /**
- * Condition on `junior_turn_inbox`: an input of the Conversation waits for a
+ * Condition on `junior_turn_inbox`: an input of the Thread waits for a
  * core Turn, as no Turn took it and no rule dropped it.
  */
 export function coreInputWaitsWhere(
@@ -71,7 +71,7 @@ function coreInputWaitsSql(
 }
 
 /**
- * SQL: a Turn of the Conversation is queued or running, on either engine:
+ * SQL: a Turn of the Thread is queued or running, on either engine:
  * main's execution is active, a core Turn is queued or running, or a core
  * input waits for its Turn.
  */
@@ -107,7 +107,7 @@ export function executionIsActive(executionStatus: string): boolean {
 }
 
 /**
- * SQL: how the Conversation's newest finished Turn that was not stopped
+ * SQL: how the Thread's newest finished Turn that was not stopped
  * ended: the `turn_completed` outcome, or `failed` for `turn_failed`. A
  * stop is not a result, so a cancelled Turn is skipped. Null when no Turn
  * finished. A later Turn does not clear a failure until it finishes.

@@ -678,7 +678,7 @@ export function createDashboardApp(
       return undefined;
     }
   };
-  // The first detail read of a Conversation page starts with the page, and
+  // The first detail read of a Thread page starts with the page, and
   // its response ends the streamed document (`threadOpenScript`). It
   // goes through this app with the page's cookie, so it gets the auth, access
   // check, and headers of the client's own read. Any other answer than 200 is

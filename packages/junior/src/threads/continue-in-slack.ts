@@ -46,7 +46,7 @@ async function readSlackChannelLocation(
   };
 }
 
-/** Move a participant's public dashboard Conversation to a new Slack thread. */
+/** Move a participant's public dashboard Thread to a new Slack thread. */
 export async function continueThreadInSlackForViewer(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,

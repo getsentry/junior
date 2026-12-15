@@ -16,7 +16,7 @@ export const AUTOMATION_LIST_SEARCH = "pageSize=100";
 
 /**
  * New on the Automations pages. The dashboard has no Automation form:
- * Junior sets one up from a Conversation, so New starts one with the ask
+ * Junior sets one up from a Thread, so New starts one with the ask
  * typed in.
  */
 export function useNewAutomationAction(): PaneNewAction {

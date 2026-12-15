@@ -60,7 +60,7 @@ const changePlugin = defineJuniorPlugin({
   },
 });
 
-/** A Conversation that watches the change, and a person linked on Demo. */
+/** A Thread that watches the change, and a person linked on Demo. */
 async function watchingChange(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,

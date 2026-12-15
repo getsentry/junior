@@ -271,10 +271,10 @@ function messageExistedAtRunCompletion(
 /**
  * Project bounded public-thread context into the run transcript.
  *
- * Prior public Slack messages from the current Conversation are durable
+ * Prior public Slack messages from the current Thread are durable
  * evidence a completed run may have acted on, so passive consumers can cite
  * them. They are always context authority (never instruction), and private or
- * local Conversations add nothing here.
+ * local Threads add nothing here.
  */
 async function loadThreadContextTranscriptEntries(
   app: Pick<AppContext, "state" | "stores">,
@@ -500,7 +500,7 @@ function findPluginTask(
 }
 
 /**
- * Schedule the Conversation metadata task and all plugin tasks interested in
+ * Schedule the Thread metadata task and all plugin tasks interested in
  * a completed agent-run session.
  */
 export async function scheduleSessionCompletedPluginTasks(

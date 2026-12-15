@@ -51,7 +51,7 @@ describe("Space archive API", () => {
         ],
       });
     };
-    // A Conversation archived on its own stays archived after a restore.
+    // A Thread archived on its own stays archived after a restore.
     expect((await archiveThread(done)).status).toBe(200);
 
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });

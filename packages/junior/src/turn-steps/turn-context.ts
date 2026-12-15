@@ -1,7 +1,7 @@
 // The Turn context of a core Turn: main's `<runtime-turn-context>` block,
 // one user message before the inputs of the step that starts the prompt. It
 // holds the plugin prompt contributions, such as recalled memories, the
-// Conversation notes, the sender's user customization and timezone, and the
+// Thread notes, the sender's user customization and timezone, and the
 // session context until the history has it.
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -65,7 +65,7 @@ import { promptContextEvents } from "./prompt-context-events";
 const TURN_CONTEXT_TIMEOUT_MS = 15_000;
 
 // Where the Turn acts: its Destination, else its Slack Location's thread,
-// else the Conversation's local Destination. Core keeps a Destination of a
+// else the Thread's local Destination. Core keeps a Destination of a
 // platform that plugins do not know, and Delivery fails it.
 function turnDestination(
   threadId: string,
@@ -87,7 +87,7 @@ function turnDestination(
   return ownLocalDestination(threadId);
 }
 
-/** Reads where the Turn acts, and its Conversation's Location. */
+/** Reads where the Turn acts, and its Thread's Location. */
 export async function readTurnDestination(
   { executor }: Pick<EngineContext, "executor">,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
@@ -111,7 +111,7 @@ export async function readTurnDestination(
 
 /**
  * Main's configuration of a Turn: the install defaults, the channel or DM of
- * a Slack Destination, then the Conversation's Space.
+ * a Slack Destination, then the Thread's Space.
  */
 export async function resolveTurnConfiguration(
   app: AppContext,

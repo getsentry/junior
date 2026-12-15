@@ -1,5 +1,5 @@
 // Messages between agents on the core Turn engine. Placement drops a parent
-// message that does not come from the Conversation's stored parent, as
+// message that does not come from the Thread's stored parent, as
 // main's sender check does, and a child's message to its parent runs as the
 // child Turn's Actor. tests/integration/parity/agent-teams.test.ts covers
 // what both engines do.

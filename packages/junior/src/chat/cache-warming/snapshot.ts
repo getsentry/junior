@@ -40,7 +40,7 @@ const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 const MAX_SNAPSHOT_IMAGE_BYTES = 32 * 1024 * 1024;
 
 const IMAGE_REF_PREFIX = "sha256:";
-// Images are user content of the Conversation, so their keys have the same
+// Images are user content of the Thread, so their keys have the same
 // scope as its snapshot.
 const imageKey = (threadId: string, sha256: string) =>
   `${KEY_PREFIX}:image:${threadId}:${sha256}`;

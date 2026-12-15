@@ -535,7 +535,7 @@ describe("listAgents query", () => {
       title: "Retry uploads",
       visibility: "public",
     });
-    // GitHub renamed the repository after the Conversation opened the
+    // GitHub renamed the repository after the Thread opened the
     // pull request, so its Annotation keeps the old key and link.
     await createPluginAnnotations({
       conversationId: threadId,

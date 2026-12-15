@@ -83,7 +83,7 @@ export async function saveObjectAnnotations(
 
 /**
  * Refuse the Annotations of a read-only tool. An Annotation marks an object
- * that the Conversation created, changed, or deleted. Looking up an object
+ * that the Thread created, changed, or deleted. Looking up an object
  * does not link it.
  */
 export function assertToolChangesObjects(

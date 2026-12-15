@@ -219,7 +219,7 @@ describe("snoozes", () => {
       "Review acme entry": untilClosed,
       "Review globex entry": untilClosed,
     });
-    // The Conversation's own list still shows both, marked for Ana only.
+    // The Thread's own list still shows both, marked for Ana only.
     const threadList = `/inbox-items?threadId=${encodeURIComponent(ROOT)}`;
     const marks = async (as: typeof asAna) =>
       (
@@ -288,7 +288,7 @@ describe("snoozes", () => {
     const other = "slack:CSNOOZE:1.000002";
     await thread(testApp(), other, "public");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
-    // Another Conversation adds an item linked to the root: its own row.
+    // Another Thread adds an item linked to the root: its own row.
     await addItem(testApp(), ROOT, [ana], "Review beta entry", other);
     const asAna = api(testApp(), fixture, ana);
     await asAna.snooze({ conversationId: ROOT }, NOW_MS + 3 * HOUR_MS);

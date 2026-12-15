@@ -6,7 +6,7 @@ import {
 import { appendThreadMessageForViewer } from "../create";
 import { threadIdInput, MESSAGE_BODY_LIMIT } from "./inputs";
 
-/** Send the viewer's Message to one Conversation. */
+/** Send the viewer's Message to one Thread. */
 export const sendThreadMessageOperation = defineOperation({
   name: "sendThreadMessage",
   description:

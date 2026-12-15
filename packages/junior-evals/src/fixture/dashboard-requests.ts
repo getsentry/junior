@@ -121,7 +121,7 @@ async function expectAccepted(response: Response) {
 /**
 /**
  * Send one message as the dashboard composer does: upload its files and
- * post it. With no `conversationId`, the post creates the Conversation.
+ * post it. With no `conversationId`, the post creates the Thread.
  */
 export async function postWebMessage(
   api: Hono<JuniorApiEnv>,
@@ -175,7 +175,7 @@ export async function createSpace(
 }
 
 /**
- * Read the Space of a Conversation as `viewerEmail` sees it on its page, or
+ * Read the Space of a Thread as `viewerEmail` sees it on its page, or
  * null when it is in no Space.
  */
 export async function readThreadSpace(
@@ -207,7 +207,7 @@ export async function createLeadThread(
 
 /**
  * Answer or dismiss one Inbox item as the person in the Inbox does.
- * Junior tells each linked Conversation about the change.
+ * Junior tells each linked Thread about the change.
  */
 export async function actOnInboxItem(
   api: Hono<JuniorApiEnv>,

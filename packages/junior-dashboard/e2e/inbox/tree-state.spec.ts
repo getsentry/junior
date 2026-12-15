@@ -64,7 +64,7 @@ test.describe("new UI", () => {
       }),
     ).toHaveCount(0);
     // A pinned done tree is in flight too, with its pin but no status.
-    // The Inbox lists only what needs the viewer, so pin from Conversations.
+    // The Inbox lists only what needs the viewer, so pin from Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const list = page.getByRole("region", {
       exact: true,
@@ -89,7 +89,7 @@ test.describe("new UI", () => {
     await expect(inFlight.getByRole("listitem")).toHaveCount(6);
     await screenshot(page, "inbox-tree-state", { lightTheme: true });
 
-    // Each Conversation row shows the same one icon.
+    // Each Thread row shows the same one icon.
     const row = list
       .getByRole("listitem")
       .filter({
@@ -99,7 +99,7 @@ test.describe("new UI", () => {
     const meta = row.locator('[data-inbox-slot="meta"]').first();
     await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
 
-    // So does the Conversation header.
+    // So does the Thread header.
     await flightRow(/Package release and self-update/)
       .getByRole("link")
       .click();

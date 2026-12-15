@@ -44,11 +44,11 @@ export interface RuntimeLimits {
   /**
    * Levels of child agents that can start their own child agents. The
    * default, 2, lets a child of the root and its children start child
-   * agents. 0 lets only the root Conversation start them.
+   * agents. 0 lets only the root Thread start them.
    */
   maxAgentDepth?: number;
   /**
-   * Automated Turns in a sliding window before a Conversation holds its
+   * Automated Turns in a sliding window before a Thread holds its
    * automated input until a person writes. It stops runaway loops.
    */
   automatedTurnLimit?: {

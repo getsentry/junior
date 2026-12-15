@@ -1,6 +1,6 @@
 // A deploy that flips `JUNIOR_TURN_ENGINE` leaves the old engine's work
 // running, since queue sends stay on the deployment that sent them. The
-// Conversation's next input goes to the new engine, which waits until the
+// Thread's next input goes to the new engine, which waits until the
 // old engine's Turn ends.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";

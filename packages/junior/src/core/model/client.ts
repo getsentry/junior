@@ -45,7 +45,7 @@ export type ModelSettings = {
 /** One model request. */
 export type ModelRequest = {
   model: ModelSettings;
-  /** Keeps the requests of one Conversation together, for the prompt cache. */
+  /** Keeps the requests of one Thread together, for the prompt cache. */
   session: string;
   context: Context;
   /** Caps the reply's output tokens. */

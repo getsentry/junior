@@ -1,6 +1,6 @@
 /**
  * Delivery of one agent update to the starter and the Watches of a
- * Conversation. The starter of a child agent gets the update as its child's
+ * Thread. The starter of a child agent gets the update as its child's
  * `<agent-result>`. Each Watch gets the same `<agent-result>`, as data under
  * the intent that the watcher wrote for the Watch. The update text never
  * adds instructions.
@@ -45,7 +45,7 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
 };
 
 /**
- * Deliver one agent update to each matched Watch whose Conversation may
+ * Deliver one agent update to each matched Watch whose Thread may
  * still read the target. The access check runs before the update text
  * reaches the watcher. A Watch that names the update as quiet gives a note
  * that starts no Turn.
@@ -88,7 +88,7 @@ export async function deliverAgentUpdate(
     AGENT_UPDATE_EVENT_TYPE,
   );
   // As in Event ingest: Watches that start a Turn go first, so a Quiet Event
-  // adds no note to a Conversation whose Turn already gets this update.
+  // adds no note to a Thread whose Turn already gets this update.
   const ordered = [...args.watches].sort(
     (left, right) =>
       Number(isQuietEvent(left.watch, left.eventType)) -
@@ -176,7 +176,7 @@ function starterMessageKey(
  * Deliver one agent update of a child agent to the agent that started it.
  * The stored parent edge is the starter's Watch: it never expires, and the
  * parent's Turn runs as `actor`, never with more authority than the work
- * that the update reports. A Conversation without a parent has no starter,
+ * that the update reports. A Thread without a parent has no starter,
  * and its update is not read.
  */
 export async function deliverToStarter(

@@ -4,7 +4,7 @@ import { juniorThreads } from "@/db/schema";
 import { threadKindFromRow } from "./sql/thread-row";
 import type { ThreadKind } from "./store";
 
-/** One Conversation in a parent chain. */
+/** One Thread in a parent chain. */
 export interface ThreadLineageEntry {
   conversationId: string;
   kind: ThreadKind;
@@ -12,8 +12,8 @@ export interface ThreadLineageEntry {
 }
 
 /**
- * Read the parent chain of a Conversation in one query, root first, with the
- * Conversation last. Returns an empty list when the Conversation is missing.
+ * Read the parent chain of a Thread in one query, root first, with the
+ * Thread last. Returns an empty list when the Thread is missing.
  *
  * The chain stops at a parent that is missing or that is already in the
  * chain. Then the first entry still has a `parentThreadId`, so callers

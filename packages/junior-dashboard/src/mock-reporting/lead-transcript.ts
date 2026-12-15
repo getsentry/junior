@@ -38,7 +38,7 @@ const deploy: MockStart = {
 
 /**
  * A mock Lead's transcript, at fixture time: two Turns that start fixture
- * Conversations in each state and watch some, two routine Watch reports, then
+ * Threads in each state and watch some, two routine Watch reports, then
  * a Watch report for one that needs the viewer and one that failed. Another
  * member asks first, and the viewer asks next, since members share their
  * Space's Lead.
@@ -60,7 +60,7 @@ export function mockLeadEvents(
     id: string;
     input: MockEventData & { type: "message" };
     reply: string;
-    /** Messages to Conversations that the Lead started. */
+    /** Messages to Threads that the Lead started. */
     sends?: { text: string; to: MockStart }[];
     starts?: MockStart[];
     watches?: MockStart[];

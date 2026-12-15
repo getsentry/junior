@@ -2,7 +2,7 @@
  * Own the remote ACP v1 Streamable HTTP edge.
  *
  * Shared state records route short-lived JSON-RPC messages. The
- * Conversation log remains the source for session replay and Turn output. No
+ * Thread log remains the source for session replay and Turn output. No
  * request relies on another request reaching the same app process.
  */
 import { createHash } from "node:crypto";
@@ -118,7 +118,7 @@ function resourceLinkText(
   ].join("\n");
 }
 
-/** Convert supported ACP content blocks to one bounded Conversation Message. */
+/** Convert supported ACP content blocks to one bounded Thread Message. */
 function promptText(prompt: PromptParams["prompt"]): string {
   if (prompt.length === 0) {
     throw acp.RequestError.invalidParams(
@@ -265,7 +265,7 @@ function emptyResponse(status: number): Response {
   return new Response(null, { status });
 }
 
-/** Create a deterministic private Conversation for one session/new request. */
+/** Create a deterministic private Thread for one session/new request. */
 async function createSession(args: {
   call: AcpCall;
   connection: AcpConnection;
@@ -288,7 +288,7 @@ async function createSession(args: {
   return sessionId;
 }
 
-/** Accept one prompt into the existing durable Conversation mailbox. */
+/** Accept one prompt into the existing durable Thread mailbox. */
 async function acceptPrompt(args: {
   call: AcpCall;
   connection: AcpConnection;

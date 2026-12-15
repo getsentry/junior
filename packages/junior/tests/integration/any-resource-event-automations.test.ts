@@ -39,7 +39,7 @@ describe("event automations with no identifier", () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
-    // The automation tools save cards to the creation Conversation.
+    // The automation tools save cards to the creation Thread.
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {

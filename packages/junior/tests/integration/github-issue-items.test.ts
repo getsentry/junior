@@ -209,7 +209,7 @@ async function inboxOf(
   return ((await response.json()) as { items: InboxItemPayload[] }).items;
 }
 
-/** Make the issue's Conversation and its Destination private. */
+/** Make the issue's Thread and its Destination private. */
 async function makeThreadPrivate(app: AppContext): Promise<void> {
   await app.sql.db().update(juniorDestinations).set({ visibility: "private" });
   await app.sql.db().update(juniorThreads).set({ visibility: "private" });
@@ -251,7 +251,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       slackUserId: "U_SAM",
     });
     const { fixture } = await prepareSlackParentThread(appContext);
-    // Only the people in the issue's Conversation can be on its item.
+    // Only the people in the issue's Thread can be on its item.
     const people = await appContext.sql
       .db()
       .select({ id: juniorIdentities.id })
@@ -266,7 +266,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         conversationId: slackParentThreadId,
       });
     }
-    // The footer that links the issue to its Conversation needs a
+    // The footer that links the issue to its Thread needs a
     // dashboard link.
     const configured = patchConfig(appContext, {
       dashboard: { baseURL: "https://junior.example.com" },
@@ -285,8 +285,8 @@ describe("the Inbox item of an issue that Junior created", () => {
       );
 
       const body = await createIssue(configured);
-      // Another Conversation attached a link to the issue before the card
-      // was saved. A link does not make that Conversation the item's owner.
+      // Another Thread attached a link to the issue before the card
+      // was saved. A link does not make that Thread the item's owner.
       await seedThread(configured.sql, {
         conversationId: "slack:C999:1.0001",
         lastActivityAtMs: Date.now(),
@@ -424,7 +424,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       await sendGitHubWebhook("issues", issueEvent(body, "deleted", ["pat"]));
       expect(await issueItem(configured)).toMatchObject({ status: "done" });
 
-      // The other Conversation's earlier link becomes a card, so it owns
+      // The other Thread's earlier link becomes a card, so it owns
       // the issue, and the footer does not name it. A new ask skips the
       // issue with no item, and GitHub gets no failure to retry.
       await configured.sql
@@ -457,7 +457,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    // Out is not in the issue's Conversation, but is assigned on GitHub.
+    // Out is not in the issue's Thread, but is assigned on GitHub.
     await seedLinkedPerson(appContext, {
       email: "out@example.com",
       linked: { handle: "out", provider: "github", subjectId: "2004" },
@@ -514,7 +514,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         status: "open",
       });
 
-      // Out sees the item and the issue, but not the private Conversation.
+      // Out sees the item and the issue, but not the private Thread.
       const [card] = (await inboxOf(configured, "out@example.com")).filter(
         (listed) => listed.id === item!.id,
       );

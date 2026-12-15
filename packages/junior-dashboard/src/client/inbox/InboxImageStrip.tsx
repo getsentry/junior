@@ -269,11 +269,11 @@ function ScrollButton(props: {
 }
 
 /**
- * Every image of a Conversation in one row under its title, at preview
- * size: PR images first, each with its line, then the Conversation's
+ * Every image of a Thread in one row under its title, at preview
+ * size: PR images first, each with its line, then the Thread's
  * images, newest first. The row scrolls sideways and loads each image as
  * it comes near. The feed sends only the newest files, so the strip reads
- * older images from the Conversation's history as the person scrolls near
+ * older images from the Thread's history as the person scrolls near
  * its end, one batch at a time, until the history runs out.
  */
 export function InboxImageStrip(props: {

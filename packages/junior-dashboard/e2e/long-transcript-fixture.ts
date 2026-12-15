@@ -2,7 +2,7 @@ import type { Locator, Page, Request } from "@playwright/test";
 
 import { withRequestedMailbox } from "./harness";
 
-/** A mock Conversation and helpers for the long transcript specs. */
+/** A mock Thread and helpers for the long transcript specs. */
 
 export const EVENT_COUNT = 2_000;
 export const PAGE_SIZE = 40;
@@ -12,7 +12,7 @@ export const MAX_MOUNTED_ROWS = 60;
 export const MEMORY_CAPTURE_SEQ = 1_000;
 
 /**
- * Mock one completed Conversation with 2,000 message events. With `paged`,
+ * Mock one completed Thread with 2,000 message events. With `paged`,
  * the detail holds only the latest page, like the server, and earlier pages
  * wait for `holdEarlier` before they load. Every page read takes
  * `readDelayMs` to load, like a server read, and waits for `holdReads`.

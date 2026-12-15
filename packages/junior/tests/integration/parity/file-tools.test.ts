@@ -50,7 +50,7 @@ function toolResults(prompts: readonly AgentPrompt[]): ToolResult[] {
   });
 }
 
-/** The tools that Guardian reviewed in the Conversation, in order. */
+/** The tools that Guardian reviewed in the Thread, in order. */
 async function reviewedTools(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ): Promise<unknown[]> {
@@ -265,7 +265,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:web-send-files", () => {
-    /** Each file that the web Conversation stored as delivered. */
+    /** Each file that the web Thread stored as delivered. */
     async function delivered(
       fixture: Awaited<ReturnType<typeof createEngineFixture>>,
       threadId: string,

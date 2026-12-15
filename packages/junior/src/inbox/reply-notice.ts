@@ -22,15 +22,15 @@ import {
 import { closeInboxItem } from "./close";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
-// A reply in a dashboard Conversation is a notice for its starter. The
-// Conversation has one open reply notice at a time. Each reply replaces its
+// A reply in a dashboard Thread is a notice for its starter. The
+// Thread has one open reply notice at a time. Each reply replaces its
 // content, and the starter's read of the latest reply closes it. An open
 // action that waits on the starter, or their answer to an item, also closes
 // it: the item has their attention. A Slack thread already tells people, so
-// a Conversation with a Location gets none.
+// a Thread with a Location gets none.
 
 /**
- * Add the reply notice of a Conversation for its starter, or replace the
+ * Add the reply notice of a Thread for its starter, or replace the
  * content of the open one with the latest reply. Return the id of the
  * open item.
  */
@@ -69,7 +69,7 @@ export async function upsertReplyNotice(
     nowMs: input.nowMs,
     owner: { id: input.conversationId, kind: "conversation" },
   });
-  // Turns of one Conversation run one at a time, so a race here is
+  // Turns of one Thread run one at a time, so a race here is
   // unexpected. The task retry then finds the open notice and updates it.
   if (!inserted) {
     throw new Error(`Reply notice of ${input.conversationId} changed`);
@@ -78,8 +78,8 @@ export async function upsertReplyNotice(
 }
 
 /**
- * Return whether the User read the latest reply of a Conversation: their
- * read position reaches it, or they wrote a later Message. Conversation
+ * Return whether the User read the latest reply of a Thread: their
+ * read position reaches it, or they wrote a later Message. Thread
  * status reads a starter's read the same way.
  */
 export async function hasReadLatestReply(
@@ -130,7 +130,7 @@ export async function hasReadLatestReply(
 }
 
 /**
- * Close the User's open reply notice of a Conversation when they read the
+ * Close the User's open reply notice of a Thread when they read the
  * latest reply. The notice holds that reply, so an earlier read leaves it
  * open.
  */
@@ -147,7 +147,7 @@ export async function closeReadReplyNotice(
 }
 
 /**
- * Close the User's open reply notice of a Conversation, because an open
+ * Close the User's open reply notice of a Thread, because an open
  * action in it already waits on them.
  */
 export async function closeWaitingReplyNotice(
@@ -165,8 +165,8 @@ export async function closeWaitingReplyNotice(
 }
 
 /**
- * Close the User's open reply notices of the Conversations of an Inbox item
- * that they answered or dismissed. An item of a child Conversation closes
+ * Close the User's open reply notices of the Threads of an Inbox item
+ * that they answered or dismissed. An item of a child Thread closes
  * the notice of its root too. A dismissed reply notice is already closed,
  * so it finds no open notice. One read finds the notices of all of them.
  */

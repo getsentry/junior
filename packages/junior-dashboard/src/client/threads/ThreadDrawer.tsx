@@ -25,7 +25,7 @@ import { useTranscriptSearchMatch } from "./transcriptSearch";
 import type { TranscriptViewMode } from "./transcriptRenderModel";
 import { formatMessageTimestamp, formatRelativeTime } from "../time";
 
-/** One Conversation to show, with what the page that opens it already knows. */
+/** One Thread to show, with what the page that opens it already knows. */
 export interface ThreadDrawerTarget {
   /** Agent name, such as "planner". Shown beside the status. */
   agentName?: string;
@@ -33,14 +33,14 @@ export interface ThreadDrawerTarget {
   /** Task title or agent name, shown before the child loads. */
   label?: string | undefined;
   /** When the opener's work started, such as a run. Defaults to the
-   * Conversation start, which can be much earlier. */
+   * Thread start, which can be much earlier. */
   startedAt?: string;
   /** Status from the opener, such as how a child agent or a run ended. */
   status?: string;
 }
 
 /**
- * Show a Conversation in a side drawer through the ordinary authorized
+ * Show a Thread in a side drawer through the ordinary authorized
  * detail API. The opener names it with `icon` and the target, and can add
  * its own `details` under the status line.
  */
@@ -54,7 +54,7 @@ type ThreadDrawerProps = {
   icon: ReactNode;
   onClose: () => void;
   /** Keep one drawer open while the target changes, such as when stepping
-   * through runs. By default each Conversation opens its own drawer. */
+   * through runs. By default each Thread opens its own drawer. */
   openKey?: string;
   target: ThreadDrawerTarget | undefined;
 };
@@ -196,7 +196,7 @@ function ThreadDrawerContent(
             <Link
               className="inline-flex w-fit items-center gap-1 font-medium text-dashboard-accent-text no-underline hover:underline"
               onClick={() => {
-                // The page shows the Conversation, so no sheet stays over it.
+                // The page shows the Thread, so no sheet stays over it.
                 parentSheet?.closeAll();
                 props.onClose();
               }}

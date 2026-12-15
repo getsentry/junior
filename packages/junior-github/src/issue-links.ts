@@ -341,7 +341,7 @@ async function canViewLink(ctx: ObjectLinkContext, url: URL): Promise<boolean> {
   const link = parseLink(url);
   if (!link) return false;
   // A page load shows the stored card to anyone who can read the
-  // Conversation, so it checks no viewer access.
+  // Thread, so it checks no viewer access.
   if (ctx.cacheOnly) return true;
   if (!(await viewerCanSeeRepository(ctx, link))) return false;
   const card = await readObject(ctx, link);

@@ -164,7 +164,7 @@ export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   /**
-   * Embed the searchable events of a Conversation after each completed Turn,
+   * Embed the searchable events of a Thread after each completed Turn,
    * so `searchThreadEvents` also matches its history by meaning. This
    * costs one embedding call per 32 new events. Disabled by default. Word
    * search works without it.
@@ -641,7 +641,7 @@ async function mountApp({
         state: StateAdapter;
       }
     | undefined;
-  /** Create ACP state and Conversation bindings only after the first ACP request. */
+  /** Create ACP state and Thread bindings only after the first ACP request. */
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
     const work = getThreadWorkOptions();

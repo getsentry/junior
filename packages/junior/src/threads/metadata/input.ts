@@ -15,7 +15,7 @@ import {
 
 const EVENT_PAGE_SIZE = 500;
 
-/** What the Conversation metadata model reads for one Conversation. */
+/** What the Thread metadata model reads for one Thread. */
 export type ThreadMetadataInput = {
   title?: string;
   visibility: "private" | "public";

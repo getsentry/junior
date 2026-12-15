@@ -32,7 +32,7 @@ export type GitHubPullRequestOutcomeInput = z.output<
   typeof githubPullRequestOutcomeInputSchema
 >;
 
-/** Conversations that a pull request body links to its pull request. */
+/** Threads that a pull request body links to its pull request. */
 export interface GitHubPullRequestConversationsInput {
   conversationIds: string[];
   pullRequestId: string;

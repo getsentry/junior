@@ -478,7 +478,7 @@ describe("event automation management", () => {
     );
     expect(deleted).not.toHaveProperty("cards");
     expect(deleted).not.toHaveProperty("objectCards");
-    // The tools ran in this Conversation, so it holds the Annotation.
+    // The tools ran in this Thread, so it holds the Annotation.
     const threadId = "test:event-annotations";
     await appContext.stores.events.append(threadId, [
       {

@@ -42,7 +42,7 @@ describe.each(ENGINES)("Kill switch on %s", { timeout: 60_000 }, (engine) => {
         await fixture.mention({ text: "hi", ts: THREAD_TS });
         await fixture.drain();
         // The mention waits unplaced as if its wake was lost an hour ago, so
-        // the sweep would wake its Conversation.
+        // the sweep would wake its Thread.
         await testApp()
           .sql.db()
           .update(juniorTurnInbox)

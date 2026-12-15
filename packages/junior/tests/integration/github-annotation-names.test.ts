@@ -62,7 +62,7 @@ async function heartbeat(): Promise<number> {
   return await tasks.deliver();
 }
 
-/** Add a public Conversation. */
+/** Add a public Thread. */
 async function thread(app: AppContext, id: string): Promise<string> {
   await app.stores.conversations.recordActivity({
     conversationId: id,
@@ -541,7 +541,7 @@ describe("a GitHub issue of a renamed repository", () => {
 
   /** Create issue #4254 of `getsentry/junior` from the person's Turn. */
   async function createIssue(app: AppContext): Promise<AppContext> {
-    // The footer that links the issue to its Conversation needs a link.
+    // The footer that links the issue to its Thread needs a link.
     const configured = patchConfig(app, {
       dashboard: { baseURL: "https://junior.example.com" },
     });

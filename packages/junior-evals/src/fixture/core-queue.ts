@@ -1,6 +1,6 @@
 /**
  * Core's Turn queue for the eval agent: the local queue server that runs
- * core's Turns, the delayed work that it holds, and the Conversations that it
+ * core's Turns, the delayed work that it holds, and the Threads that it
  * wakes. Main has no Turn queue.
  */
 import type { JuniorAppOptions } from "@/app";
@@ -91,11 +91,11 @@ export async function startEvalCoreQueue(
       held?.open();
       held = undefined;
     },
-    /** Call `hook` with the Conversation of each Turn that yields its wake. */
+    /** Call `hook` with the Thread of each Turn that yields its wake. */
     setYieldHook: (hook: typeof yieldHook) => {
       yieldHook = hook;
     },
-    /** The Conversations that core woke, in order. */
+    /** The Threads that core woke, in order. */
     wokenConversationIds: () => wokenConversationIds,
     close: async () => {
       delays.stop();

@@ -7,7 +7,7 @@ import {
 import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "./title";
 
 /**
- * The fields of one Conversation that a participant changes. Each field is
+ * The fields of one Thread that a participant changes. Each field is
  * optional, and the request sets at least one. `spaceId` and `spaceRoot`
  * both change the Space, so a request sets only one of them.
  */

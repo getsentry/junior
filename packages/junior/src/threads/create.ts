@@ -55,10 +55,10 @@ async function verifyUploads(
 }
 
 /**
- * Return the Conversation that a viewer's web Message goes to.
+ * Return the Thread that a viewer's web Message goes to.
  *
  * Without an id, it is the new root that the Message idempotency key names.
- * An existing Conversation must accept web Messages from this viewer.
+ * An existing Thread must accept web Messages from this viewer.
  */
 export async function requireWebMessageThread(
   app: Pick<AppContext, "sql" | "stores">,
@@ -116,7 +116,7 @@ export async function createThreadForViewer(
   body: CreateThreadBody,
   services: WebInputServices,
 ): Promise<AcceptedThreadMessage> {
-  // A Conversation in a Space has the Space's visibility.
+  // A Thread in a Space has the Space's visibility.
   const space = body.spaceId
     ? await requireSpaceForWork(app, viewer, body.spaceId)
     : undefined;
@@ -219,7 +219,7 @@ export async function appendThreadMessageForViewer(
       },
     );
   // A dashboard message answers the open questions that the agent asked in
-  // this Conversation, like a typed Slack reply. The viewer also saw the
+  // this Thread, like a typed Slack reply. The viewer also saw the
   // transcript so far. The message can wait as pending with no event, so
   // move the read position here: it closes the reply notice, and a reply
   // task that runs later sees the read and adds no notice.

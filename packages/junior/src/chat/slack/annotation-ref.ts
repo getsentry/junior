@@ -4,7 +4,7 @@ import { slackExternalRefIdSchema } from "./work-object";
 
 // 16 bytes of SHA-256 in base64url. A plugin key can be 256 characters, so the
 // reference stores a fixed-size digest and the detail handler matches it
-// against the Conversation's saved annotations.
+// against the Thread's saved annotations.
 const KEY_DIGEST_LENGTH = 22;
 
 // Slack kept short references in the earlier
@@ -36,7 +36,7 @@ export function annotationKeyDigest(plugin: string, key: string): string {
 
 /**
  * Build the Slack `external_ref.id` for an annotation, or null when the
- * Conversation ID is too long for Slack's limit.
+ * Thread ID is too long for Slack's limit.
  */
 export function encodeAnnotationRef(
   threadId: string,
@@ -51,7 +51,7 @@ export function encodeAnnotationRef(
 
 /**
  * Split a current or legacy annotation `external_ref.id` into its
- * Conversation ID and key digest.
+ * Thread ID and key digest.
  */
 export function decodeAnnotationRef(
   id: string,

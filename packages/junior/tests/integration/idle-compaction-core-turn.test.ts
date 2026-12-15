@@ -85,7 +85,7 @@ async function startHarness(tools: ToolDefinition[] = []) {
   return harness.conversationId;
 }
 
-// An idle Conversation at the mark: a ready background summary, an ended
+// An idle Thread at the mark: a ready background summary, an ended
 // model call, and people who come back after 30 minutes, so the first
 // warmup picks the swap. A core Turn whose step runs after this compacts
 // the History itself, so the open Turns get here first.
@@ -300,7 +300,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       expect(requests).toHaveLength(1);
     });
 
-    // Core places Turns under the Conversation lock that the swap writes
+    // Core places Turns under the Thread lock that the swap writes
     // under, so a placement that starts at the write waits for it.
     it("opens no core Turn between the open-Turn check and the write", async () => {
       const threadId = await startHarness();

@@ -124,7 +124,7 @@ async function archivedAtMs(harness: Harness, threadId: string) {
     ?.archivedAtMs;
 }
 
-/** Expect each Conversation stopped, with no work that runs. */
+/** Expect each Thread stopped, with no work that runs. */
 async function expectStopped(harness: Harness, threadIds: string[]) {
   const runCount = harness.runs.length;
   for (const threadId of threadIds) {

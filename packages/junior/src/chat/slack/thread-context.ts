@@ -110,7 +110,7 @@ export function buildThreadContext(
     excludeMessageIds?: readonly string[];
     /**
      * Set when agent history exists. `afterSeq` is the cursor of the previous
-     * Turn. A Conversation from before cursors has none.
+     * Turn. A Thread from before cursors has none.
      */
     history?: { afterSeq?: number | undefined };
   },

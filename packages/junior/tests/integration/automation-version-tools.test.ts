@@ -64,7 +64,7 @@ describe("Automation version tools", () => {
     const restored = await execute<{ automation: { title: string | null } }>(
       createAgentOperationTool(activateAutomationVersionOperation, {
         ...context(testApp(), "U456", "C123", "public", undefined, "T123"),
-        // The seeded run Conversation holds the Automation's card.
+        // The seeded run Thread holds the Automation's card.
         conversationId: `slack:C123:${AUTOMATION_ID}`,
       }),
       { automation_id: AUTOMATION_ID, version: original?.version },

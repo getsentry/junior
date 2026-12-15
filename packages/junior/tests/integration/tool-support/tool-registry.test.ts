@@ -35,9 +35,9 @@ async function unavailable(): Promise<never> {
   throw new Error("not used by this test");
 }
 
-// A public Conversation with every run capability, so `createTools` builds
+// A public Thread with every run capability, so `createTools` builds
 // each tool that a Turn can get. Operator tools, which need a
-// private Conversation, are off in tests.
+// private Thread, are off in tests.
 function fullContext(
   app: AppContext,
   platform: (typeof PLATFORMS)[number],
@@ -115,7 +115,7 @@ function modelFacing(tools: ToolRegistry): Record<string, unknown> {
 const plugins = () => defineJuniorPlugins([githubPlugin()]);
 
 // A Turn's run as the agent gets it: a person's Turn runs on the
-// Conversation loop with a Delivery, and any other Turn has none. All have
+// Thread loop with a Delivery, and any other Turn has none. All have
 // the same Slack Location.
 function turnRun(
   threadId: string,
@@ -280,7 +280,7 @@ describe("static tool registry", () => {
     // A person's Turn starts and messages child agents, as an agent's does.
     expect(person.disabled).not.toContain("startAgent");
     expect(person.disabled).not.toContain("messageAgent");
-    // Finding agents and Conversations reports nothing to the parent.
+    // Finding agents and Threads reports nothing to the parent.
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
@@ -428,7 +428,7 @@ describe("static tool registry", () => {
     // This Lead has no Slack channel and no Space, so it has no
     // configuration to change.
     expect(person.disabled).toContain("setConfiguration");
-    // Only a person's request moves a Conversation or changes configuration.
+    // Only a person's request moves a Thread or changes configuration.
     expect(watch.disabled).toEqual(
       expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
     );

@@ -38,7 +38,7 @@ interface ChatRequestTelemetry {
   attributes?: TraceAttributes;
   /** Attributes from the final message. */
   endAttributes?: (message: AssistantMessage) => TraceAttributes | undefined;
-  /** `metadata` drops content even in a public Conversation. */
+  /** `metadata` drops content even in a public Thread. */
   messageAttributeMode?: "metadata";
 }
 
@@ -68,7 +68,7 @@ export function withChatStreamTelemetry(
 
 /**
  * Whether the AI integrations record the prompt and response of the current
- * call: only in a public Conversation, and not for a request that drops
+ * call: only in a public Thread, and not for a request that drops
  * content. They ask when each call starts.
  */
 export function shouldRecordChatContent(): boolean {

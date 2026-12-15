@@ -62,7 +62,7 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
+/** Build `switchWorkspace` for the Run's Thread and Workspace switcher. */
 export function createSwitchWorkspaceTool(
   app: Pick<
     AppContext,

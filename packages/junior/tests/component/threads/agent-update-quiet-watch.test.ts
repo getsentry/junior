@@ -19,7 +19,7 @@ const WATCHER_ID = "local:web:watcher";
 const TARGET_ID = "agent:watched";
 const NOW_MS = 1_800_000_000_000;
 
-// The watched Conversation is in the watcher's tree, so the watcher may
+// The watched Thread is in the watcher's tree, so the watcher may
 // read it.
 async function storeThreads() {
   await testApp()

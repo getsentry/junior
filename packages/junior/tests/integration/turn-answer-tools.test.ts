@@ -38,7 +38,7 @@ const AUTOMATION_RUN = {
   actor: { platform: "system", name: "automation" },
 } as const;
 
-/** A harness whose Conversation is an Automation's, on `tools`. */
+/** A harness whose Thread is an Automation's, on `tools`. */
 async function automationHarness(tools = hostTurnTools(testApp())) {
   harness = await createTurnHarness(testApp(), { tools });
   await harness.engineCtx.executor

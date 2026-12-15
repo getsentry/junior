@@ -34,7 +34,7 @@ test.describe("new UI", () => {
       scopes.getByRole("link", { exact: true, name: "Mine" }),
     ).toHaveAttribute("aria-current", "page");
 
-    // A Conversation opened from a repository keeps Code as its origin.
+    // A Thread opened from a repository keeps Code as its origin.
     const list = await openRepositoryThreads(page, dashboard.baseURL);
     await expect(code).toHaveAttribute("aria-current", "page");
     await list
@@ -46,7 +46,7 @@ test.describe("new UI", () => {
     await page.getByRole("link", { name: "Back to Code" }).click();
     await expect(page).toHaveURL(/\/code\/[^/]+\/conversations$/);
 
-    // From another row, Code reopens that Conversation and owns it, so the
+    // From another row, Code reopens that Thread and owns it, so the
     // next press goes back to its top level.
     await list
       .getByRole("link", { name: /^Open / })

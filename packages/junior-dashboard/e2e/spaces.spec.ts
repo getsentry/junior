@@ -7,9 +7,9 @@ import { expect, test } from "./test";
 const BILLING = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
 // A private Space that the viewer and Avery are in.
 const PRICING = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a24";
-// A child of the mock dashboard QA Conversation.
+// A child of the mock dashboard QA Thread.
 const CHILD_ID = "junior:internal:dashboard-qa:advisor-plan";
-// A top-level Conversation with no visibility.
+// A top-level Thread with no visibility.
 const NON_PUBLIC_ID = "internal:history-2";
 
 test("the pane lists the viewer's Spaces, and a Space page shows its details", async ({
@@ -83,7 +83,7 @@ test("the command palette finds a Space by its name and opens its page", async (
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Go to thread" });
   await palette.getByRole("combobox").fill("billing");
-  // The Space shows apart from the Conversation in it that also matches.
+  // The Space shows apart from the Thread in it that also matches.
   const space = palette
     .getByRole("group", { name: "Spaces" })
     .getByRole("option", { name: "Billing migration" });
@@ -127,7 +127,7 @@ test("the pane marks the Space of an open Conversation", async ({
     },
   );
   const spaces = page.getByRole("list", { name: "Spaces" });
-  // Only the open Conversation's Space, if any, is the current row.
+  // Only the open Thread's Space, if any, is the current row.
   const expectCurrentSpace = async (current?: string) => {
     for (const name of ["Billing migration", "Mobile app", "Pricing launch"]) {
       const row = spaces.getByRole("link", { name });
@@ -141,7 +141,7 @@ test("the pane marks the Space of an open Conversation", async ({
     await openThreadInApp(page, dashboard.baseURL, threadId);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   };
-  // A phone shows no pane beside a Conversation, so only the desktop pane
+  // A phone shows no pane beside a Thread, so only the desktop pane
   // marks its Space.
   await page.setViewportSize(desktop);
   await open("internal:questions-qa", "Plan the billing migration");
@@ -469,7 +469,7 @@ test("Move to Space moves a top-level Conversation", async ({
 
 for (const [kind, threadId] of [
   ["child", CHILD_ID],
-  // The API lets only a public Conversation join a Space.
+  // The API lets only a public Thread join a Space.
   ["non-public", NON_PUBLIC_ID],
 ] as const) {
   test(`a ${kind} Conversation has no Move to Space`, async ({

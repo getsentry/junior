@@ -1,5 +1,5 @@
 // The conversation notes that a Turn's prompt carries on each engine after
-// the Conversation's previous Turn failed.
+// the Thread's previous Turn failed.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {

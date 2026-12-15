@@ -37,7 +37,7 @@ export async function requireSpaceForWork(
 }
 
 /**
- * Put one Conversation in a Space, as a child of the Space's root, or make it
+ * Put one Thread in a Space, as a child of the Space's root, or make it
  * a one-off root with null. Only a participant moves it. They must be a
  * member of the Space that it leaves and of the Space that it joins. Only
  * public work moves, and only into a public Space. A move drops a Slack
@@ -117,8 +117,8 @@ export async function setThreadSpaceForViewer(
 }
 
 /**
- * Make one root Conversation the root of a new Space, or turn its Space back
- * into a plain Conversation. Only a participant changes it. The new Space
+ * Make one root Thread the root of a new Space, or turn its Space back
+ * into a plain Thread. Only a participant changes it. The new Space
  * keeps the root's visibility, and its Participants become the members. Only
  * a member removes a Space. That deletes the Space's instructions and
  * configuration, and the root keeps its children.

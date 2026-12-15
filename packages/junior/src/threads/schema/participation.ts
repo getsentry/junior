@@ -28,7 +28,7 @@ export const threadLeaveResponseSchema = z
   })
   .strict();
 
-/** Invite one User, by the id that user search returns, to a Conversation. */
+/** Invite one User, by the id that user search returns, to a Thread. */
 export const threadInviteBodySchema = z
   .object({ userId: z.string().min(1).max(64) })
   .strict();

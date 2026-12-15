@@ -1,12 +1,12 @@
 import * as z from "zod";
 
-/** The most Conversations that one versions read gives tokens for. */
+/** The most Threads that one versions read gives tokens for. */
 export const VERSIONS_THREAD_LIMIT = 50;
 
 export const versionsQuerySchema = z
   .object({
     /**
-     * The Conversations on screen, comma separated. Their tokens come back
+     * The Threads on screen, comma separated. Their tokens come back
      * in `conversationDetails`.
      */
     threadIds: z
@@ -25,13 +25,13 @@ export const versionsQuerySchema = z
 export const versionsSchema = z
   .object({
     /**
-     * Tree token of each requested Conversation by id, the same value as
-     * its detail report's `THREAD_VERSION_HEADER`. A Conversation
+     * Tree token of each requested Thread by id, the same value as
+     * its detail report's `THREAD_VERSION_HEADER`. A Thread
      * that does not exist has no entry.
      */
     threadDetails: z.record(z.string(), z.string().min(1)),
     /**
-     * The viewer's Conversation feed. It lists a short token for each
+     * The viewer's Thread feed. It lists a short token for each
      * feed-row input as `name:token`, separated by spaces, so the dashboard
      * can record which inputs moved it.
      */

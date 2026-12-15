@@ -162,7 +162,7 @@ export interface Lease {
   token: string;
 }
 
-/** Durable request to stop one Conversation run. */
+/** Durable request to stop one Thread run. */
 export interface ThreadStop {
   inboundMessageIds: string[];
   runId: string;
@@ -189,7 +189,7 @@ export interface ThreadExecution {
   updatedAtMs?: number | undefined;
 }
 
-/** Redis execution state. SQL owns the durable Conversation. */
+/** Redis execution state. SQL owns the durable Thread. */
 export interface ThreadExecutionState {
   channelName?: string | undefined;
   conversationId: string;
@@ -238,7 +238,7 @@ export interface StartThreadWorkNoWork {
   status: "no_work";
 }
 
-/** The other Turn engine runs a Turn on the Conversation, so main waits. */
+/** The other Turn engine runs a Turn on the Thread, so main waits. */
 export interface StartThreadWorkDeferred {
   status: "deferred";
 }
@@ -251,7 +251,7 @@ export type StartThreadWorkResult =
 
 /**
  * Write the lease only while the other Turn engine runs no Turn on the
- * Conversation, under the lock that both engines start work under. False
+ * Thread, under the lock that both engines start work under. False
  * when it skipped the write. `waiting` is the input that waits for the Run.
  */
 export type WriteWhileOtherEngineIdle = (
@@ -269,7 +269,7 @@ export interface AppendAndEnqueueInboundMessageResult extends AppendInboundMessa
   queueMessageId?: string | undefined;
 }
 
-/** Result of requesting that the current Conversation run stop. */
+/** Result of requesting that the current Thread run stop. */
 export type StopThreadWorkResult =
   | { status: "no_work" }
   | { runId: string; status: "requested"; pendingMessages: InboundMessage[] };
@@ -285,7 +285,7 @@ export interface CompleteThreadStopResult {
   removedInboundMessageIds: string[];
 }
 
-/** Result of an append that rejects new work while a Conversation is runnable. */
+/** Result of an append that rejects new work while a Thread is runnable. */
 export type AppendExclusiveInboundMessageResult =
   | AppendInboundMessageResult
   | { status: "active" };
@@ -688,7 +688,7 @@ function pendingMessages(thread: ThreadExecutionState): InboundMessage[] {
 }
 
 /**
- * The one runnable check: a worker must start or resume this Conversation.
+ * The one runnable check: a worker must start or resume this Thread.
  * A `failed` execution is runnable only while new input waits.
  */
 function hasRunnableWork(thread: ThreadExecutionState): boolean {
@@ -701,7 +701,7 @@ function hasRunnableWork(thread: ThreadExecutionState): boolean {
 
 /**
  * Reject an execution that no transition may write. Only a Run holds the
- * lease, and an `idle` Conversation has no input that waits.
+ * lease, and an `idle` Thread has no input that waits.
  */
 function assertLegalExecution(
   threadId: string,
@@ -1106,7 +1106,7 @@ function threadFromValue(
 /**
  * Persist a conversation and refresh its reporting and active-recovery indexes.
  *
- * Conversation writes are lock-serialized blind whole-record writes, so the
+ * Thread writes are lock-serialized blind whole-record writes, so the
  * mutation lock is re-validated (and extended) immediately before the write:
  * a stalled mutator that lost its lock must fail loudly instead of clobbering
  * a newer record with a stale copy.
@@ -1233,7 +1233,7 @@ export async function getThread(args: {
 }
 
 /**
- * Run `callback` under a Conversation's mailbox lock with the inbound
+ * Run `callback` under a Thread's mailbox lock with the inbound
  * message ids that its mailbox saved. Every append writes them under it.
  */
 export async function withSavedInboundMessageIds<T>(
@@ -1281,8 +1281,8 @@ export async function getThreadWorkState(args: {
 }
 
 /**
- * Return the persisted work records of several Conversations in one state
- * read. A Conversation with no record has no entry.
+ * Return the persisted work records of several Threads in one state
+ * read. A Thread with no record has no entry.
  */
 export async function getThreadWorkStates(
   app: Pick<AppContext, "config" | "state">,
@@ -1312,13 +1312,13 @@ export function hasRunnableThreadWork(thread: ThreadExecutionState): boolean {
   return hasRunnableWork(thread);
 }
 
-/** The fields that claim an inbound message id for its Conversation. */
+/** The fields that claim an inbound message id for its Thread. */
 export type InboundMessageClaim = Pick<
   InboundMessage,
   "conversationId" | "destination" | "inboundMessageId" | "source"
 >;
 
-/** Read the Conversation of an inbound message, or a new one for it. */
+/** Read the Thread of an inbound message, or a new one for it. */
 async function readInboundThread(
   state: StateAdapter,
   message: InboundMessageClaim,
@@ -1635,7 +1635,7 @@ export async function releaseInboundMessage(args: {
   }
 }
 
-/** Append only when the Conversation has no other runnable work. */
+/** Append only when the Thread has no other runnable work. */
 export async function appendExclusiveInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
@@ -1750,7 +1750,7 @@ export async function recordThreadActivity(args: {
 }
 
 /**
- * Move a Conversation that has no active Run to a new Destination.
+ * Move a Thread that has no active Run to a new Destination.
  *
  * `move` commits the durable change while this holds the mutation lock, so
  * no inbound Message can join with the old Destination in between. Pending
@@ -1787,10 +1787,10 @@ export async function moveIdleThreadDestination(args: {
 }
 
 /**
- * Run `work` while no Run holds the Conversation and no work waits for one.
+ * Run `work` while no Run holds the Thread and no work waits for one.
  * A Run takes its lease under the same mutation lock, so none can start until
  * `work` ends. Returns `busy` without calling `work` when a Run holds the
- * Conversation or work waits, such as a pending mailbox message: that Run
+ * Thread or work waits, such as a pending mailbox message: that Run
  * reads the history next, so `work` must not change it first. `work` calls
  * `fence` right before its durable write; it throws when the lock expired.
  */
@@ -1809,7 +1809,7 @@ export async function withIdleThread<T>(
   });
 }
 
-/** True while a Run holds the Conversation: a lease, or running or paused. */
+/** True while a Run holds the Thread: a lease, or running or paused. */
 export function isHeldByRun(thread: ThreadExecutionState): boolean {
   return (
     thread.execution.lease !== undefined ||
@@ -1819,7 +1819,7 @@ export function isHeldByRun(thread: ThreadExecutionState): boolean {
 }
 
 /**
- * Store one Destination move until the Run that holds the Conversation ends,
+ * Store one Destination move until the Run that holds the Thread ends,
  * or the other Turn engine's Turn.
  *
  * The first stored move wins: a later call gets it back. With no Run, this
@@ -1828,7 +1828,7 @@ export function isHeldByRun(thread: ThreadExecutionState): boolean {
 export async function deferThreadMove(args: {
   conversationId: string;
   move: unknown;
-  /** True while the other Turn engine runs a Turn on the Conversation. */
+  /** True while the other Turn engine runs a Turn on the Thread. */
   otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<{ status: "idle" } | { move: unknown; status: "deferred" }> {
@@ -1851,12 +1851,12 @@ export async function deferThreadMove(args: {
 
 /**
  * Remove and return the deferred move once no Run of either Turn engine holds
- * the Conversation.
+ * the Thread.
  * The caller runs it, and defers it again when a new Run started first.
  */
 export async function takeDeferredThreadMove(args: {
   conversationId: string;
-  /** True while the other Turn engine runs a Turn on the Conversation. */
+  /** True while the other Turn engine runs a Turn on the Thread. */
   otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<unknown> {
@@ -1966,7 +1966,7 @@ export async function startThreadWork(args: {
       expiresAtMs: nowMs + THREAD_WORK_LEASE_TTL_MS,
     };
     const startsNewRun = current.execution.runId === undefined;
-    // This is the only write that takes a Conversation that no Run holds.
+    // This is the only write that takes a Thread that no Run holds.
     // Every later write of a Run needs its lease token.
     const written = await args.whileOtherEngineIdle(
       () =>
@@ -2173,7 +2173,7 @@ async function fenceThreadMutation(
   }
 }
 
-/** Return whether one Conversation run has a durable stop request. */
+/** Return whether one Thread run has a durable stop request. */
 export async function hasThreadStop(args: {
   conversationId: string;
   runId: string;
@@ -2422,7 +2422,7 @@ export async function claimThreadAttempt(args: {
 }
 
 /**
- * Remove the pending Event input of a Conversation and return it, so a stop
+ * Remove the pending Event input of a Thread and return it, so a stop
  * can hold input that reached the mailbox before it. The input of a running
  * attempt stays and is marked held: that Turn saves it, or the next claim
  * holds it.

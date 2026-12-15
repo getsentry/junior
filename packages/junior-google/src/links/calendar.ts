@@ -174,7 +174,7 @@ async function canViewGoogleCalendarLink(
   url: URL,
 ): Promise<boolean> {
   // A page load shows the stored card to anyone who can read the
-  // Conversation, so it checks no viewer access.
+  // Thread, so it checks no viewer access.
   if (ctx.cacheOnly) return true;
   // The guests decide access, so a live check never uses the last good
   // event. The card then reads the entry that this check stored.

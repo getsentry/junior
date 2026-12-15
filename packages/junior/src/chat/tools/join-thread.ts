@@ -26,7 +26,7 @@ export const joinThreadToolDefinition = zodToolDefinition({
 
 /**
  * Build the tool that lets the person who started the Turn join the current
- * Conversation. The registry never offers it to a Turn on a parent message,
+ * Thread. The registry never offers it to a Turn on a parent message,
  * because an agent wrote its input.
  */
 export function createJoinThreadTool(context: ToolRuntimeContext) {

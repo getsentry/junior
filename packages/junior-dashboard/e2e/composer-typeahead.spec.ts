@@ -105,7 +105,7 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   await expect(
     people.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
-  // The Conversations below People come from a slower search.
+  // The Threads below People come from a slower search.
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
 
   // Arrows move the choice and wrap. Escape closes the menu.
@@ -139,7 +139,7 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   await composer.press("Enter");
   await expect.poll(() => sent).toEqual(["Hi <@U789> can you look?"]);
   await expect(composer).toHaveText("");
-  // The API finds people of this Conversation's Slack workspace.
+  // The API finds people of this Thread's Slack workspace.
   expect(new Set(searches)).toEqual(new Set([PUBLIC_THREAD_ID]));
 });
 

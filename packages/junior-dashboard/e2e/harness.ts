@@ -30,7 +30,7 @@ const BUILT_INSTRUMENTATION = pathToFileURL(
 ).href;
 
 /**
- * Open a Conversation from another page, as a link in the app does. A direct
+ * Open a Thread from another page, as a link in the app does. A direct
  * load reads its first detail on the server, where `page.route` cannot answer
  * it. Here the client reads it.
  */
@@ -70,7 +70,7 @@ export function withRequestedMailbox<T extends { threadId: string }>(
     : report;
 }
 
-/** The Conversation ids that a versions poll asks tokens for. */
+/** The Thread ids that a versions poll asks tokens for. */
 export function requestedThreadIds(route: Route): string[] {
   const ids = new URL(route.request().url()).searchParams.get("threadIds");
   return ids ? ids.split(",") : [];
@@ -78,7 +78,7 @@ export function requestedThreadIds(route: Route): string[] {
 
 /**
  * Answer the versions poll with one tree token for each requested
- * Conversation, so a mocked detail that sends the same token refreshes when
+ * Thread, so a mocked detail that sends the same token refreshes when
  * it moves, as on the server. Mock details send no token, so the others do
  * not refresh. The other tokens stay fixed.
  */
@@ -101,7 +101,7 @@ export async function routeThreadVersion(
 }
 
 /**
- * Wait for the next outline read of a Conversation. Each visit to its page
+ * Wait for the next outline read of a Thread. Each visit to its page
  * reads the outline once, so a test that ends on the page waits for it.
  */
 export function waitForOutlineRead(page: Page, threadId: string) {

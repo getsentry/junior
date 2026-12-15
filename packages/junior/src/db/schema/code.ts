@@ -99,7 +99,7 @@ export const juniorCodeChanges = pgTable(
       "gin",
       codeChangeSearchDocument(table),
     ),
-    // Plugins read the code changes of some Conversations.
+    // Plugins read the code changes of some Threads.
     index("junior_code_changes_conversation_ids_idx").using(
       "gin",
       table.conversationIds,

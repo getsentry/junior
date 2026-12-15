@@ -24,7 +24,7 @@ export async function resolveInboxItemSubjects(
   items: readonly Pick<InboxItem, "subject">[],
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<Map<string, InboxSubjectView>> {
-  // Pass only the subject: an item's own `owner` is its Conversation.
+  // Pass only the subject: an item's own `owner` is its Thread.
   const views = await resolveObjectCards(
     app,
     viewer,

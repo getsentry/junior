@@ -4300,7 +4300,7 @@ INSERT INTO junior_memory_memories (
         expiresAtMs: TEST_NOW_MS + 1,
         idempotencyKey: "memory-test:recall-expired",
       });
-      // Recall in a private Conversation still skips stored private rows,
+      // Recall in a private Thread still skips stored private rows,
       // also the person's own.
       await insertLegacyPrivateMemory(
         fixture,
