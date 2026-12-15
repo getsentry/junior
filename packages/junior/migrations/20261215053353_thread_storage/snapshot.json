@@ -3,7 +3,7 @@
   "version": "10",
   "dialect": "postgres",
   "id": "30a33255-ad45-4b97-87aa-92d682b0c69f",
-  "prevIds": ["990a7a57-b92d-4ee2-aaad-23b4ffbf9423"],
+  "prevIds": ["023600ae-e36c-4f76-9988-71ba51d31367"],
   "footprints": [
     {
       "statementType": "rename_table",
