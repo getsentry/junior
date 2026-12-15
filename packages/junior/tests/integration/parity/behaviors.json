@@ -743,7 +743,7 @@
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists the tools of a root, with joinConversation, leaveConversation, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
+    "behavior": "A Lead's Turn lists the tools of a root, with joinThread, leaveThread, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
       "src/threads/kind-behavior.ts:LEAD, LISTED_TURN_TOOLS",
       "design/lead.md Rules Tools \"The Lead lists the same tools as a root\"",
@@ -13645,7 +13645,7 @@
     "area": "spaces",
     "behavior": "listSpaces lists the public Spaces and the person's own; a private Space's name and id show only inside it, and a person with no linked User gets a tool error.",
     "sources": [
-      "packages/junior/src/chat/tools/list-spaces.ts:createListSpacesTool"
+      "packages/junior/src/spaces/operations/list-spaces.ts:listSpacesOperation"
     ],
     "entryPoints": ["listSpaces tool"],
     "mainCases": [
@@ -14031,24 +14031,24 @@
     "id": "product-features:user-customization-tool",
     "domain": "product-features",
     "area": "user-customization",
-    "behavior": "When the app enables user-customization, a person's Turn can save that person's own customization with updateUserCustomization; it is never offered to child agents or agent-written input, and a person with no linked User gets a tool error.",
+    "behavior": "When the app enables user-customization, a person's Turn can save that person's own customization with saveUserCustomization; it is never offered to child agents or agent-written input, and a person with no linked User gets a tool error.",
     "sources": [
-      "packages/junior/src/chat/tools/user-customization.ts:createUpdateUserCustomizationTool",
-      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.updateUserCustomization"
+      "packages/junior/src/api/user-customization/operations.ts:saveUserCustomizationOperation",
+      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.saveUserCustomization"
     ],
-    "entryPoints": ["updateUserCustomization tool"],
+    "entryPoints": ["saveUserCustomization tool"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/user-customization-tool.test.ts",
-        "line": 60,
+        "line": 64,
         "name": "exists only when the app opts in, and never for child agents",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/user-customization-tool.test.ts",
-        "line": 90,
+        "line": 94,
         "name": "replaces the current user's text and rejects people without a user",
         "path": "main-only"
       }
@@ -17148,7 +17148,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 406,
+        "line": 402,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17960,7 +17960,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/user-customization-tool.test.ts",
-        "line": 60,
+        "line": 64,
         "name": "exists only when the app opts in, and never for child agents",
         "path": "main-only"
       }

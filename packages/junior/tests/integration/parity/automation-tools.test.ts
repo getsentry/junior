@@ -257,7 +257,7 @@ describe.each(ENGINES)(
           experimental: { "user-customization": true },
         });
         fixture.model.reply(
-          call("updateUserCustomization", { customization: "Be brief." }),
+          call("saveUserCustomization", { customization: "Be brief." }),
           "Saved.",
         );
         await fixture.webMessage({ text: "remember to be brief" });

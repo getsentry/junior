@@ -24,7 +24,7 @@ import {
   readThreadAccessFromSql,
 } from "./access";
 
-export type JoinLeaveRefusal = "not_participant" | "not_root";
+type JoinLeaveRefusal = "not_participant" | "not_root";
 
 const NOT_ROOT_MESSAGE =
   "Only a root conversation can be joined or left. Use the root.";
@@ -34,15 +34,7 @@ export async function joinThread(
   viewer: User,
   threadId: string,
 ): Promise<ThreadJoinResponse> {
-  return throwJoinLeaveRefusal(await joinThreadAs(app, viewer, threadId));
-}
-
-export async function joinThreadAs(
-  app: Pick<AppContext, "sql">,
-  person: User,
-  threadId: string,
-): Promise<ThreadJoinResponse | JoinLeaveRefusal> {
-  return await setJoined(app, person, threadId, true);
+  return throwJoinLeaveRefusal(await setJoined(app, viewer, threadId, true));
 }
 
 function throwJoinLeaveRefusal<T extends object>(
@@ -114,7 +106,7 @@ export async function leaveThread(
   return throwJoinLeaveRefusal(await leaveThreadAs(app, viewer, threadId));
 }
 
-export async function leaveThreadAs(
+async function leaveThreadAs(
   app: Pick<AppContext, "sql">,
   person: User,
   threadId: string,
