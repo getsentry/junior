@@ -598,7 +598,6 @@ describe("remote MCP HTTP", () => {
       "activateAutomationVersion",
       "archiveThreads",
       "cancelQueuedMessages",
-      "createAttachmentUpload",
       "createAutomation",
       "createSpace",
       "createThread",

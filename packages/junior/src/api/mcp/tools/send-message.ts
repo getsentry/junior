@@ -8,8 +8,6 @@ import {
   mcpThreadIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
-  mcpSendInputError,
-  mcpUploadIdsSchema,
   readSentMessageFollowUp,
   withMcpAvatarPaths,
 } from "../thread";
@@ -35,7 +33,6 @@ export function registerSendMessageTool(
         threadId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
-        uploadIds: mcpUploadIdsSchema.optional(),
         delivery: threadPendingMessageDeliverySchema
           .default("defer")
           .describe(
@@ -50,13 +47,7 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({ threadId, delivery, idempotencyKey, message, uploadIds }) => {
-      const inputError = mcpSendInputError({
-        idempotencyKey,
-        message,
-        uploadIds,
-      });
-      if (inputError) return mcpToolError(inputError);
+    async ({ threadId, delivery, idempotencyKey, message }) => {
       if (!(await isThreadParticipant(app.sql.db(), user, threadId))) {
         return mcpToolError("Thread not found.");
       }
@@ -70,7 +61,6 @@ export function registerSendMessageTool(
           {
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
-            ...(uploadIds ? { uploadIds } : undefined),
           },
           { attachmentStorage, queue },
           delivery,

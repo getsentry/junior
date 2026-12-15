@@ -7,14 +7,11 @@ import {
   mcpAcceptedMessageSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
-  mcpSendInputError,
-  mcpUploadIdsSchema,
   readSentMessageFollowUp,
   withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
-  mcpToolError,
   mcpToolResult,
   type McpToolContext,
 } from "../tool-context";
@@ -43,7 +40,6 @@ export function registerCreateThreadTool(
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
           ),
         idempotencyKey: mcpIdempotencyKeySchema,
-        uploadIds: mcpUploadIdsSchema.optional(),
       },
       outputSchema: mcpAcceptedMessageSchema,
       annotations: {
@@ -53,13 +49,7 @@ export function registerCreateThreadTool(
         readOnlyHint: false,
       },
     },
-    async ({ idempotencyKey, message, title, uploadIds, visibility }) => {
-      const inputError = mcpSendInputError({
-        idempotencyKey,
-        message,
-        uploadIds,
-      });
-      if (inputError) return mcpToolError(inputError);
+    async ({ idempotencyKey, message, title, visibility }) => {
       let accepted;
       try {
         accepted = await createThreadForViewer(
@@ -69,7 +59,6 @@ export function registerCreateThreadTool(
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
             ...(title ? { title } : undefined),
-            ...(uploadIds ? { uploadIds } : undefined),
             visibility,
           },
           { attachmentStorage, queue },
