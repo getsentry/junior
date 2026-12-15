@@ -253,6 +253,34 @@ describe("conversation messages API", () => {
     expect(page.status).toBe(200);
     expect(await page.json()).toEqual({ messages: [] });
   });
+
+  it("returns what a REST client needs to follow a new conversation", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = await api.request("http://localhost/api/threads", {
+      body: JSON.stringify({ idempotencyKey: "follow-rest", message: "Hi" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(created.status).toBe(200);
+    const accepted = (await created.json()) as {
+      cursor: string;
+      messageId: string;
+      threadId: string;
+    };
+    expect(accepted).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: [
+        expect.objectContaining({ messageId: accepted.messageId }),
+      ],
+    });
+
+    const state = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}/state?after=${encodeURIComponent(accepted.cursor)}`,
+    );
+    expect(state.status).toBe(200);
+    expect(await state.json()).toMatchObject({ messages: [] });
+  });
 });
 
 describe("conversation messages on the core Turn engine", () => {
