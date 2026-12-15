@@ -113,7 +113,7 @@ async function writeFileStream(
     query: { path: "/" },
     body: tarFileStream({
       bytes: file.bytes,
-      content: file.content,
+      content: await file.open(),
       gid: SANDBOX_FILE_OWNER.gid,
       mode: 0o644,
       path: target.replace(/^\/+/, ""),

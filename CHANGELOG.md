@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.348.0
+
+### Breaking Changes 🛠
+
+- (sentry) Set up Sentry with @sentry/node/nitro instead of @sentry/nitro by @mydea with @sentry-junior in [#5695](https://github.com/getsentry/junior/pull/5695)
+
+### New Features ✨
+
+- (dashboard) Swap to a newer draft build in place, at the same scroll by @thomasjiangcy with @sentry-junior in [#5737](https://github.com/getsentry/junior/pull/5737)
+- (sandbox) Run bash commands at the same time by @thomasjiangcy with @sentry-junior in [#5609](https://github.com/getsentry/junior/pull/5609)
+- (threads) Expose Thread and Space operations to the agent by @dcramer with @sentry-junior in [#5729](https://github.com/getsentry/junior/pull/5729)
+
+### Bug Fixes 🐛
+
+#### Sandbox
+
+- Open a streamed file only after the sandbox is ready by @BYK with @sentry-junior in [#5740](https://github.com/getsentry/junior/pull/5740)
+- Cap agent commands in their own cgroup on Vercel by @thomasjiangcy with @sentry-junior in [#5739](https://github.com/getsentry/junior/pull/5739)
+
+#### Other
+
+- (agent) Keep the AGENTS.md copy when the Sandbox cannot answer by @BYK with @sentry-junior in [#5741](https://github.com/getsentry/junior/pull/5741)
+
+### Internal Changes 🔧
+
+- Remove code comments by @joshcirre and @dcramer with @sentry-junior in [#5709](https://github.com/getsentry/junior/pull/5709)
+
 ## 0.347.0
 
 ### New Features ✨

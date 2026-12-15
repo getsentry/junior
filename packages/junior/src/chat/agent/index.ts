@@ -658,7 +658,12 @@ async function executeAgentRunInPrivacyContext(
       invokedSkills,
     });
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
-      ? runSandbox.agentSandbox.captureRepositoryInstructions()
+      ? runSandbox.agentSandbox
+          .captureRepositoryInstructions()
+          .catch((error: unknown) => {
+            logException(error, "agent.agents_instructions.read.failed");
+            return undefined;
+          })
       : Promise.resolve(undefined);
     const promptTurnContextPromise = loadPromptTurnContext(app, {
       context: createPromptHookContext({ actor, app, run }),

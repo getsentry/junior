@@ -97,6 +97,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -220,6 +221,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -313,6 +315,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -347,6 +350,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -403,6 +407,7 @@ describe("juniorNitro plugin modules", () => {
     const nitro = {
       hooks: { hook() {} },
       options: {
+        plugins: [] as string[],
         output: { serverDir: "/tmp/junior-output" },
         rootDir: "/tmp/junior-app",
         vercel: {
@@ -462,6 +467,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -513,6 +519,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -544,6 +551,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -578,6 +586,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -634,6 +643,7 @@ describe("juniorNitro plugin modules", () => {
         },
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -655,7 +665,7 @@ describe("juniorNitro plugin modules", () => {
     expect(code).toContain(
       'export const plugins = {"packages":["@acme/junior-demo"]};',
     );
-    expect(rollupBeforeHooks).toHaveLength(1);
+    expect(rollupBeforeHooks).toHaveLength(2);
   });
 
   it("resolves package plugin modules with custom exports", async () => {
@@ -694,6 +704,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -741,6 +752,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -837,6 +849,7 @@ describe("juniorNitro plugin modules", () => {
         },
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir,
         },

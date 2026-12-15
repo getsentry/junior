@@ -1,1 +1,1 @@
-import "@sentry/nitro/import";
+import "@sentry/node/import";

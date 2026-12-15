@@ -1,5 +1,4 @@
 import path from "node:path";
-import { sentryOrchestrionPlugin } from "@sentry/server-utils/orchestrion/rollup";
 import type { Nitro } from "nitro/types";
 import { applyRolldownTreeshakeWorkaround } from "@/build/rolldown-workarounds";
 import {
@@ -263,7 +262,6 @@ export function setupJuniorNitro(
     if (!Array.isArray(config.plugins)) {
       throw new Error("juniorNitro needs the bundler plugins as an array");
     }
-    config.plugins.push(sentryOrchestrionPlugin());
     config.plugins.push({
       name: "junior:copy-build-content",
       async writeBundle() {
