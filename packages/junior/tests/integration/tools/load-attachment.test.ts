@@ -105,15 +105,30 @@ describe("loadAttachment tool", () => {
       },
       storage,
     });
+    const order: string[] = [];
+    const workspace = localWorkspace(root);
     const tool = createLoadAttachmentTool({
       conversationId: THREAD_ID,
       db,
-      storage,
-      workspace: localWorkspace(root),
+      storage: {
+        ...storage,
+        get: async (key, range) => {
+          order.push("storage read");
+          return await storage.get(key, range);
+        },
+      },
+      workspace: {
+        ...workspace,
+        writeFileStream: async (file) => {
+          order.push("sandbox acquired");
+          await workspace.writeFileStream(file);
+        },
+      },
     });
 
     const result = await tool.execute?.({ attachment_id: stored.id }, {});
 
+    expect(order).toEqual(["sandbox acquired", "storage read"]);
     const sandboxPath = `.junior/attachments/${stored.id}/chart.png`;
     expect(result).toMatchObject({
       bytes: 11,

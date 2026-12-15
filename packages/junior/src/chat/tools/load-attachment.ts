@@ -82,7 +82,7 @@ export function createLoadAttachmentTool(args: {
       try {
         await args.workspace.writeFileStream({
           bytes: content.bytes,
-          content: await content.open(),
+          open: content.open,
           path: sandboxPath,
         });
       } catch (error) {
