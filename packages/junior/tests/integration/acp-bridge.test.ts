@@ -401,40 +401,43 @@ describe("ACP stdio bridge", () => {
     expect(second.signIns).toHaveLength(0);
   });
 
-  it("opens a fresh connection when another process holds the stored one", async () => {
+  it("takes over the streams of a process that stopped without closing them", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const store = await tempConnectionStore();
-    const start = () =>
+    const start = (fetch: typeof globalThis.fetch) =>
       startBridge({
         appContext,
         email: fixture.actor.email,
-        fetch: cuttableFetch(app).fetch,
+        fetch,
         state: appContext.state,
         store,
       });
-    const holder = start();
-    const held = attachClient(holder.bridge);
-    await acp
-      .client({ name: "holding-client" })
-      .connectWith(
-        acp.ndJsonStream(held.input, held.output),
-        async (context) => {
-          await initializeWithoutElicitation(context);
-          return await newSession(context);
-        },
+    const stopped = start(async (input, init) => {
+      const request = new Request(input, init);
+      return await app.fetch(
+        request.method === "GET"
+          ? new Request(request, { signal: new AbortController().signal })
+          : request,
       );
-
-    const other = start();
-    const session = await withBridgeClient(other.bridge, async (context) => {
-      await initializeWithoutElicitation(context);
-      return await newSession(context);
     });
-    held.end();
-    await held.attached;
+    const sessionId = await withBridgeClient(
+      stopped.bridge,
+      async (context) => {
+        await initializeWithoutElicitation(context);
+        return await newSession(context);
+      },
+    );
+    stopped.bridge.close();
 
-    expect(session).toMatch(/^local:acp:/);
-    expect(holder.signIns).toHaveLength(1);
-    expect(other.signIns).toHaveLength(1);
+    const next = start(cuttableFetch(app).fetch);
+    const loaded = await withBridgeClient(next.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      return await loadSession(context, sessionId);
+    });
+
+    expect(loaded).toEqual({});
+    expect(stopped.signIns).toHaveLength(1);
+    expect(next.signIns).toHaveLength(0);
   });
 
   it("reconnects ended streams and fails only the prompt whose stream ended", async () => {

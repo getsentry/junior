@@ -316,6 +316,13 @@ async function appendStreamOutputWithLock(args: {
   args.existingIds.add(id);
 }
 
+class AcpStreamReplacedError extends Error {
+  constructor() {
+    super("ACP SSE stream was replaced");
+    this.name = "AcpStreamReplacedError";
+  }
+}
+
 class AcpStreamFullError extends Error {
   constructor() {
     super("ACP stream has too much undelivered output");
@@ -640,6 +647,16 @@ function serializeSseKeepAlive(): Uint8Array {
   return new TextEncoder().encode(":\n\n");
 }
 
+async function takeOverStreamLock(
+  state: AcpState,
+  key: string,
+): Promise<AcpLock | null> {
+  const lock = await state.acquireLock(key, ACP_SSE_LEASE_TTL_MS);
+  if (lock) return lock;
+  await state.forceReleaseLock(key);
+  return await state.acquireLock(key, ACP_SSE_LEASE_TTL_MS);
+}
+
 export async function openAcpSse(args: {
   conversations: AcpThreads;
   maintain?: () => Promise<void>;
@@ -650,10 +667,7 @@ export async function openAcpSse(args: {
   userId?: string;
 }): Promise<Response> {
   const route = acpStreamRouteSchema.parse(args.route);
-  const lock = await args.state.acquireLock(
-    streamLockKey(route),
-    ACP_SSE_LEASE_TTL_MS,
-  );
+  const lock = await takeOverStreamLock(args.state, streamLockKey(route));
   if (!lock) {
     return new Response("ACP SSE stream already connected", { status: 409 });
   }
@@ -718,9 +732,7 @@ function createSseBody(args: {
           cause: error,
         });
       }
-      if (!extended) {
-        throw new Error("ACP SSE stream lease expired");
-      }
+      if (!extended) throw new AcpStreamReplacedError();
       leaseExpiresAt = Date.now() + ACP_SSE_LEASE_TTL_MS;
     })();
     try {
@@ -740,6 +752,10 @@ function createSseBody(args: {
       };
       const fail = (error: unknown): void => {
         if (cleaned) return;
+        if (error instanceof AcpStreamReplacedError) {
+          void cleanup();
+          return;
+        }
         const failure =
           error instanceof Error
             ? error

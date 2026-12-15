@@ -319,7 +319,9 @@ ACP stores short-lived connection, authorization, and stream records in the
 configured `StateAdapter`. Production Redis state lets requests reach different
 app instances. It does not need process affinity. Memory state remains local to
 one process. A client must reconnect and call `session/load` when its live SSE
-request reaches the deployment request limit. Run `pnpm acp:local` in this
+request reaches the deployment request limit. Each stream has one reader. A new
+GET for the same stream replaces the earlier one, which closes before it
+delivers more messages. Run `pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 
@@ -346,9 +348,7 @@ the verification code in a desktop notification. It also writes the code to
 `~/.config/junior/acp-connections.json`, which only your user can read. The
 connection is valid for 24 hours. When a live stream ends, the command opens it
 again. A prompt that was in progress when its stream ended returns an error. Its
-Turn continues, and `session/load` shows the reply. After the background process
-stops, the hosted endpoint can refuse the stored connection for some minutes.
-The command then opens a new connection, and you sign in again.
+Turn continues, and `session/load` shows the reply.
 
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.
