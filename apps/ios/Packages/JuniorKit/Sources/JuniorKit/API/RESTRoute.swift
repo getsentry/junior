@@ -17,6 +17,7 @@ struct RESTRoute: Sendable {
   /// The route of each tool that the app calls on the REST API.
   static let routes: [String: RESTRoute] = [
     "getCurrentUser": RESTRoute("GET", "/api/people/me"),
+    "getThread": RESTRoute("GET", "/api/threads/:threadId/state"),
     "searchThreads": RESTRoute("GET", "/api/threads"),
   ]
 

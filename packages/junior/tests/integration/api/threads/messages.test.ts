@@ -203,6 +203,38 @@ describe("conversation messages API", () => {
       }),
     ]);
   });
+
+  it("serves the getThread view as a REST route", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "state-rest", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { messageId: string; threadId: string };
+    const state = `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/state`;
+
+    const opened = await api.request(`${state}?includeReasoning=true`);
+    expect(opened.status).toBe(200);
+    const view = (await opened.json()) as { cursor: string };
+    expect(view).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: [
+        expect.objectContaining({ messageId: created.messageId }),
+      ],
+      thread: expect.objectContaining({ threadId: created.threadId }),
+    });
+
+    const after = await api.request(
+      `${state}?after=${encodeURIComponent(view.cursor)}`,
+    );
+    expect(after.status).toBe(200);
+    expect(await after.json()).toMatchObject({ messages: [] });
+
+    expect((await api.request(`${state}?after=bogus`)).status).toBe(400);
+  });
 });
 
 describe("conversation messages on the core Turn engine", () => {
