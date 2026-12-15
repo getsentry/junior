@@ -2,13 +2,11 @@ import { inArray } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItemAssignees, juniorInboxItemThreads } from "@/db/schema";
 
-/** The assignee rows and the Thread link rows of some Inbox items. */
 export type ItemLinks = [
   (typeof juniorInboxItemAssignees.$inferSelect)[],
   (typeof juniorInboxItemThreads.$inferSelect)[],
 ];
 
-/** Read the assignees and the linked Threads of Inbox items by id. */
 export async function readItemLinks(
   db: JuniorDatabase,
   ids: readonly string[],

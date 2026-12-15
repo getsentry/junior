@@ -16,7 +16,6 @@ import {
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 
-// The mock Thread whose asks include a release review and notes.
 const RELEASE_THREAD_ID = "slack:CQA456:1770021600.000600";
 
 test.describe("new UI", () => {
@@ -28,7 +27,6 @@ test.describe("new UI", () => {
     );
   }
 
-  // The head slots of a row, in DOM order.
   function slots(row: Locator) {
     return row
       .locator("[data-inbox-slot]")
@@ -42,21 +40,15 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // The Inbox stacks this Thread's asks. Its Thread row, with
-    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" });
     const title = row.locator('[data-inbox-slot="title"]');
-    // The pills follow the title in the title column, before the summary.
-    // #2201 has no preview image, so its ask keeps its pill.
     await expect(
       title.getByRole("button", { name: /^Ready to merge #2201/ }),
     ).toBeVisible();
-    // #91 has one: its image card carries the ask's icon, so it has no pill.
-    // The icon is a button that does the pill's job.
     await expect(
       title.getByRole("button", { name: /^Review requested #91/ }),
     ).toHaveCount(0);
@@ -72,15 +64,11 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The Inbox stacks this Thread's asks. Its Thread row, with
-    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" });
-    // Each pull request ask says its kind in short words, then names its
-    // change by title and number.
     const review = row.getByRole("button", {
       name: "Review requested #91: Pin the release train to payments 4.2",
     });
@@ -101,8 +89,6 @@ test.describe("new UI", () => {
       "data-ask-kind",
       "Ready to merge",
     );
-    // The changes the pills name get no chip of their own. A chip shows
-    // its number, and names its title, which shows on hover.
     const chip = row.getByRole("link", {
       name: "Return 429 before parsing oversized envelopes #44",
     });
@@ -113,8 +99,6 @@ test.describe("new UI", () => {
       "Return 429 before parsing oversized envelopes",
     );
 
-    // An FYI says so in words too. To do leaves it out, so Threads
-    // shows it.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const fyi = page
       .getByRole("listitem")
@@ -123,7 +107,6 @@ test.describe("new UI", () => {
     await expect(fyi).toHaveAttribute("title", "FYI");
     await expect(fyi).toHaveText("FYI");
 
-    // The PRs filter marks its asks the same way.
     await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
     await expect(
       page
@@ -139,8 +122,6 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // Inbox rows name one item each, so a Threads row shows the
-    // summary.
     await mockInboxItems(page, {
       open: [
         {
@@ -150,8 +131,6 @@ test.describe("new UI", () => {
         },
       ],
     });
-    // The preview holds only the first 400 chars of the message, so give
-    // the row a short one with a mention and a pull request.
     await page.route(
       (url) => url.pathname === "/api/threads",
       async (route) => {
@@ -171,8 +150,6 @@ test.describe("new UI", () => {
       .getByRole("listitem")
       .filter({ hasText: "Package release and self-update" })
       .locator('[data-inbox-slot="summary"]');
-    // A person shows a chip. A pull request shows its title as a plain
-    // link, also past the closed row's clamp.
     await expect(
       summary.getByRole("link", { name: /Morgan Lee/ }).first(),
     ).toBeVisible();
@@ -188,8 +165,6 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // In the Inbox, its two asks stack as rows; Threads keeps the
-    // Thread row and its summary.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .locator("li[data-inbox-row]")
@@ -198,12 +173,10 @@ test.describe("new UI", () => {
     const paragraphs = row
       .locator('[data-inbox-slot="summary"]')
       .getByRole("paragraph");
-    // The message's first paragraph keeps its line break.
     await expect(paragraphs.first()).toHaveText(
       /^Released the package\.\nOpened the update pull request/,
       { useInnerText: true },
     );
-    // The open row shows each paragraph on its own.
     await expandRow(row.locator("[data-inbox-head]"));
     await expect(paragraphs.nth(1)).toHaveText(
       "Pin the release train to payments 4.2 (#91)",
@@ -229,7 +202,6 @@ test.describe("new UI", () => {
     const row = sentaurRow(page);
     await row.scrollIntoViewIfNeeded();
     await expect.poll(() => slots(row)).toEqual(SLOTS);
-    // The summary spans the title's column and the meta's, under the title.
     const summary = row.locator('[data-inbox-slot="summary"]');
     await expect(summary).toHaveClass(/\bcol-span-2\b/);
     await expect(summary).toHaveClass(/\brow-start-2\b/);
@@ -237,8 +209,6 @@ test.describe("new UI", () => {
       "data-summary-lines",
       "2",
     );
-    // Compact rows clamp it to one line. A new page has no comfortable
-    // density script.
     const compact = await page.context().newPage();
     await compact.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await compact.evaluate(() =>
@@ -300,8 +270,6 @@ test.describe("new UI", () => {
         await route.fulfill({ json: feed });
       },
     );
-    // The versions poll refreshes the feed once its token moves. Its first
-    // answer is only the baseline, so that one must be the short token.
     await page.route("**/api/versions*", async (route) => {
       const moved = grown;
       await route.fulfill({
@@ -319,7 +287,6 @@ test.describe("new UI", () => {
     const title = (text: string) => inFlight.getByText(text, { exact: true });
     await expect(title(CHECKOUT)).toBeVisible();
     await expect(title(CHECKOUT)).not.toHaveAttribute("data-overflow");
-    // A refetch makes the title longer. Its box keeps the column's width.
     await expect.poll(() => baseline).toBe(true);
     grown = true;
     await expect(title(long)).toHaveAttribute("data-overflow", "", {
@@ -347,8 +314,6 @@ test.describe("new UI", () => {
     await row.scrollIntoViewIfNeeded();
     const meta = row.locator('[data-inbox-slot="meta"]').first();
     await row.locator("a[data-inbox-head]").first().hover();
-    // The actions take their own room in the meta's cell, so they cover
-    // neither the title nor the summary, and the state stays in view.
     await meta.getByRole("button", { name: /^Pin Triage Sentaur/ }).click();
     await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
     await expect(meta.getByText("1d")).toBeVisible();
@@ -356,7 +321,6 @@ test.describe("new UI", () => {
       "aria-pressed",
       "true",
     );
-    // With the pointer on the row's own Threads, the row keeps its state.
     await row.getByRole("link", { name: /Read the canary agent logs/ }).hover();
     await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
     await expect(meta.getByText("1d")).toBeVisible();
@@ -373,11 +337,9 @@ test.describe("new UI", () => {
       .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("listitem")
       .filter({ has: page.getByRole("link", { exact: true, name: title }) })
-      // Another row's summary links to it, after it.
       .first();
     const head = row.getByRole("link", { exact: true, name: title });
     const menu = page.getByRole("menu");
-    // A closed row opens it anywhere on the row.
     await row.getByRole("group", { name: "Linked work" }).click({
       button: "right",
     });
@@ -387,8 +349,6 @@ test.describe("new UI", () => {
     await row.getByRole("button", { name: "Question" }).click();
     const asks = page.getByRole("region", { name: `${title}: asks` });
     await expect(asks).toBeVisible();
-    // An open row's text selects and copies, so a right-click there is the
-    // browser's.
     await asks.click({ button: "right" });
     await expect(menu).toHaveCount(0);
     await head.click({ button: "right" });
@@ -403,8 +363,6 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // The Inbox stacks this Thread's asks. Its Thread row, with
-    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })
@@ -428,13 +386,9 @@ test.describe("new UI", () => {
     await row.scrollIntoViewIfNeeded();
     const work = row.getByRole("group", { name: "Linked work" });
     const lines = work.locator("[data-linked-work-card]");
-    // 6 pull requests and 9 Linear issues share 3 lines and one "+12 more",
-    // with no separate row of Linear ids.
     await expect(lines).toHaveCount(3);
     await expect(work.locator("[data-linked-work-chip]")).toHaveCount(0);
     await work.getByRole("button", { name: "+12 more" }).click();
-    // Titled work has a line each, Linear issues too. Issues saved with no
-    // title share one line of ids.
     await expect(lines).toHaveCount(9);
     await expect(
       lines.filter({ hasText: "Grow the GoCD agent pool" }),
@@ -443,15 +397,12 @@ test.describe("new UI", () => {
       work.locator("[data-linked-work-chip]").filter({ hasText: "DI-2874" }),
     ).not.toHaveCount(0);
     await expect(lines.filter({ hasText: "DI-2874" })).toHaveCount(0);
-    // A repo that isn't the row's main one gives way before the title, and
-    // the tooltip names it in full.
     const other = lines.filter({ has: page.locator("[data-work-repo]") });
     await expect(other.first()).toBeVisible();
     await expect(other.first()).toHaveAttribute(
       "title",
       /getsentry|devinfra-deployment-service#|sentaur#/,
     );
-    // Each pull request's icon names its state.
     for (const state of ["open", "draft", "merged", "closed"]) {
       await expect(
         lines.getByRole("img", { name: new RegExp(state, "i") }).first(),
@@ -478,7 +429,6 @@ test.describe("new UI", () => {
         ),
       }),
     );
-    // The Automations page lists the Automations of the Inbox's alerts.
     await mockInboxItems(page, {
       open: [
         automationAlert("scheduled-1", "Weekly project summary"),
@@ -492,7 +442,6 @@ test.describe("new UI", () => {
     const blocked = todo.getByRole("button", { name: /Closed issue summary/ });
     await expect.poll(() => slots(failed)).toEqual(SLOTS);
     await expect.poll(() => slots(blocked)).toEqual(SLOTS);
-    // The status says what happened, not only why the row is here.
     await expect(failed.locator('[data-inbox-slot="summary"]')).toContainText(
       /^Last run failed /,
     );
@@ -505,8 +454,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The Inbox stacks this Thread's asks. Its Thread row, with
-    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })
@@ -519,12 +466,9 @@ test.describe("new UI", () => {
       name: "Pull request: Pin the release train to payments 4.2",
     });
     await expect(card).toHaveCount(1);
-    // The card carries the title. The item's text names the pull request by
-    // number only.
     await expect(
       panel.getByText("GitHub asks you to review #91."),
     ).toBeVisible();
-    // The card's own description may quote it, so match the title alone.
     await expect(
       panel.getByText(/^Pin the release train to payments 4\.2( \(#91\))?$/),
     ).toHaveCount(1);
@@ -534,8 +478,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // 35 pull requests and an issue, saved with no title or URL, as older
-    // plugins wrote them.
     const work = [
       {
         key: "SEC-2172",
@@ -573,12 +515,9 @@ test.describe("new UI", () => {
         .first();
       await expandRow(row.locator("a[data-inbox-head]").first());
       const linked = row.getByRole("group", { name: "Linked work" }).last();
-      // Each item names itself, its number in its status color, on one
-      // line.
       await expect(
         linked.locator("[data-linked-work-chip]").first(),
       ).toHaveText("SEC-2172");
-      // The rest folds away: +N on the line, or one "+N more".
       await expect(
         linked
           .locator("[data-linked-work-overflow], [data-linked-work-more]")
@@ -645,7 +584,6 @@ test.describe("new UI", () => {
     const todo = page.getByRole("region", { name: "To do" });
     await expandRow(rowHead(todo, alert.title));
     await expect(todo.getByRole("button", { name: "Pause" })).toBeVisible();
-    // Core takes the step and reads no words, so there is no Other….
     await expect(todo.getByRole("button", { name: "Other…" })).toHaveCount(0);
     await expect(
       todo.getByText("Slack rejected the result message: channel_not_found."),
@@ -708,7 +646,6 @@ test.describe("new UI", () => {
     const details = page.getByRole("region", {
       name: "Weekly project summary: attention",
     });
-    // The header and Last run say that it failed; Why says what failed.
     const why = details.getByRole("definition").first();
     await expect(details.getByRole("term").first()).toHaveText("Why");
     await expect(why).toHaveText(error);

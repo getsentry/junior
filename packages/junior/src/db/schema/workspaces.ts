@@ -7,7 +7,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { timestamptz } from "./timestamps";
 
-/** Named recipe used to prepare a reusable Sandbox. */
 export const juniorWorkspaces = pgTable(
   "junior_workspaces",
   {
@@ -21,7 +20,6 @@ export const juniorWorkspaces = pgTable(
   (table) => [uniqueIndex("junior_workspaces_name_idx").on(table.name)],
 );
 
-/** Repository included in one Workspace recipe. */
 export const juniorWorkspaceRepos = pgTable(
   "junior_workspace_repos",
   {

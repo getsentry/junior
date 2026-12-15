@@ -27,10 +27,6 @@ const eventSchema = z.object({
   >
 >;
 
-/**
- * Show an annotation's object, as the viewer can read it now, only to a
- * viewer who can read its Thread.
- */
 export async function presentSlackAnnotationDetails(
   app: Pick<
     AppContext,
@@ -107,7 +103,6 @@ export async function presentSlackAnnotationDetails(
     await missing();
     return;
   }
-  // The posted card keeps its facts. Its details read the object live.
   const [annotation] = await readLiveAnnotations(app, identity.user, [saved]);
   const entity =
     annotation &&
@@ -123,7 +118,6 @@ export async function presentSlackAnnotationDetails(
   }
   await client.entity.presentDetails({
     trigger_id: parsed.data.trigger_id,
-    // Echo the posted reference so a legacy card keeps its identity.
     metadata: slackEntitySchema.parse({
       ...entity,
       external_ref: parsed.data.external_ref,

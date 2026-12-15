@@ -1,5 +1,3 @@
-// The conversation notes that a Turn's prompt carries on each engine after
-// the Thread's previous Turn failed.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
@@ -15,10 +13,6 @@ const NOTES_START = [
   "- Your previous turn failed before it finished. The person may have seen an error reply or no reply. Error reference: event_id=",
 ].join("\n");
 
-/**
- * A failed Turn and two more Turns in its thread. Returns the texts of
- * each prompt that hold conversation notes.
- */
 async function notesAfterFailure(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(
@@ -60,7 +54,6 @@ describe.each(ENGINES)(
         expect(notes[1]![0]).toMatch(
           /event_id=[0-9a-f]{32}\. Do not assume that request was completed\.\n<\/thread-notes>/,
         );
-        // The third prompt holds the second Turn's note as history only.
         expect(notes[2]).toEqual(notes[1]);
       });
     });

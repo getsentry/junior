@@ -6,10 +6,6 @@ import { invalidateMemberSpaces } from "../spaces/queries";
 import { invalidateThreadFeeds } from "./threadFeedCache";
 import { threadDetailQueryKey } from "./queries";
 
-/**
- * Leave one private conversation. The viewer loses access, so the caller
- * moves off the page. The API acts only on the viewer.
- */
 export function useLeaveThread(
   threadId: string,
   options?: { onSuccess?(): void },
@@ -23,12 +19,10 @@ export function useLeaveThread(
       ),
     onSuccess: () => {
       options?.onSuccess?.();
-      // Drop the cached detail, so Back cannot show the transcript.
       queryClient.removeQueries({
         queryKey: threadDetailQueryKey(threadId),
       });
     },
-    // A Lead's joined Participants are its Space's members.
     onSettled: () =>
       Promise.all([
         invalidateThreadFeeds(queryClient),

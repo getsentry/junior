@@ -2,10 +2,6 @@ import * as z from "zod";
 import { spaceRefSchema } from "@/spaces/schema/space";
 import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "./title";
 
-/**
- * The fields of one Thread that a participant changes. Each field is
- * optional, and the request sets at least one.
- */
 export const updateThreadBodySchema = z
   .object({
     title: threadTitleSchema
@@ -29,7 +25,6 @@ export const updateThreadBodySchema = z
       ),
   })
   .strict()
-  // Refuse a body that changes nothing.
   .refine(
     (body) =>
       body.title !== undefined ||
@@ -38,7 +33,6 @@ export const updateThreadBodySchema = z
     "Set at least one of title, spaceId, or deliveryPaused.",
   );
 
-/** The changed fields after the update. A field that was not set is absent. */
 export const updateThreadResponseSchema = z
   .object({
     title: z.string().min(1).optional(),

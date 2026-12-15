@@ -6,18 +6,9 @@ import { MOBILE_LAYOUT_QUERY } from "./layoutMedia";
 const viewportHeightProperty = "--dashboard-viewport-height";
 const viewportOffsetTopProperty = "--dashboard-viewport-offset-top";
 const keyboardOpenProperty = "--dashboard-keyboard-open";
-/** The one owner of the composer bottom pad. Do no safe-area math elsewhere. */
 export const composerDockPaddingProperty = "--dashboard-composer-dock-padding";
-// Ignore small visualViewport shrink from rubber-band and transient chrome.
-// Real software keyboards reduce height by much more than this.
 const KEYBOARD_OPEN_HEIGHT_DELTA_PX = 100;
-// Keyboard open: tight pad, no safe-area. Safari often keeps the home-indicator
-// inset while the keyboard is open, which floats the composer above it:
-// https://bugs.webkit.org/show_bug.cgi?id=217754.
 const COMPOSER_DOCK_PADDING_KEYBOARD_OPEN = "0.375rem";
-// Keyboard closed: with viewport-fit=cover (and always in the standalone web
-// app) the shell reaches the screen edge, so the composer must clear the home
-// indicator and the rounded screen corners.
 const COMPOSER_DOCK_PADDING_KEYBOARD_CLOSED =
   "max(0.375rem, env(safe-area-inset-bottom))";
 
@@ -27,21 +18,9 @@ export type MobileViewportMetrics = {
   offsetTopPx: number;
 };
 
-/**
- * Map layout and visual viewport into shell geometry. Keyboard closed: layout
- * height at offset 0. Keyboard open: visual height, following the visual pan
- * capped inside the page (0 under `resizes-content`). iOS 18.7 Safari keeps
- * `clientHeight` tall and pans down, so an `innerHeight`-only cap strands the
- * shell above the screen. Body scroll lock, not the shell, stops panning.
- */
 export function mobileViewportMetrics(input: {
-  /**
-   * `documentElement.clientHeight`. iOS 18 keeps it tall while the keyboard
-   * shrinks `innerHeight`. Both shrink under `resizes-content`.
-   */
   documentClientHeight: number;
   editableFocused: boolean;
-  /** `window.innerHeight`. */
   layoutHeight: number;
   mobile: boolean;
   restingLayoutHeight: number;
@@ -58,10 +37,7 @@ export function mobileViewportMetrics(input: {
   );
   const visualOffsetTop = Math.max(0, Math.round(input.visualOffsetTop));
   const layoutVisualDelta = layoutHeight - visualHeight;
-  // Safari default: layout stays large while the keyboard shrinks visual.
   const resizesVisualOpen = layoutVisualDelta >= KEYBOARD_OPEN_HEIGHT_DELTA_PX;
-  // resizes-content: both edges shrink together. Height alone is ambiguous
-  // with orientation changes, so require focus or a non-zero visual offset.
   const bothShrunkTogether =
     Math.abs(layoutVisualDelta) < KEYBOARD_OPEN_HEIGHT_DELTA_PX &&
     restingLayoutHeight - Math.min(layoutHeight, visualHeight) >=
@@ -78,9 +54,6 @@ export function mobileViewportMetrics(input: {
     };
   }
 
-  // Cap by the taller of the two page heights. It is 0 only when both match
-  // the visible band, so a leftover offset cannot push the composer under the
-  // keyboard. It is never tighter than an `innerHeight`-only cap.
   const pageHeight = Math.max(
     layoutHeight,
     Math.round(input.documentClientHeight),
@@ -93,7 +66,6 @@ export function mobileViewportMetrics(input: {
   };
 }
 
-/** Next closed-keyboard resting height. Always track the current layout. */
 export function nextRestingLayoutHeight(input: {
   keyboardOpen: boolean;
   layoutHeight: number;
@@ -103,12 +75,9 @@ export function nextRestingLayoutHeight(input: {
   if (input.keyboardOpen) {
     return Math.max(0, Math.round(input.previousRestingLayoutHeight));
   }
-  // Closed: follow the current layout so orientation shrinks do not leave a
-  // taller stale resting value that later looks like a keyboard.
   return layoutHeight;
 }
 
-/** Keep the workspace in the visual viewport while the keyboard is open. */
 export function useMobileViewportHeight(
   rootRef: RefObject<HTMLElement | null>,
   enabled: boolean,
@@ -128,8 +97,6 @@ export function useMobileViewportHeight(
     let wasMobile = mobile.matches;
     let documentScrollLocked = false;
 
-    // Share the dashboard body-scroll lock with drawers and the mobile nav
-    // sheet so independent restore paths cannot leave overflow stuck hidden.
     const setDocumentScrollLocked = (locked: boolean) => {
       if (documentScrollLocked === locked) return;
       documentScrollLocked = locked;
@@ -165,8 +132,6 @@ export function useMobileViewportHeight(
     const syncHeight = () => {
       if (frame !== undefined) return;
       frame = requestAnimationFrame(() => {
-        // Prefer visualViewport as the single geometry owner. Fall back to
-        // layout height only when the browser has no visual viewport API.
         const layoutHeight = window.innerHeight;
         const documentClientHeight =
           document.documentElement.clientHeight || layoutHeight;
@@ -175,8 +140,6 @@ export function useMobileViewportHeight(
         const editableFocused = isEditableElement(document.activeElement);
         const isMobile = mobile.matches;
         if (!isMobile) {
-          // Desktop: keep resting in lockstep with layout so a later mobile
-          // breakpoint cannot compare against a tall stale desktop height.
           restingLayoutHeight = nextRestingLayoutHeight({
             keyboardOpen: false,
             layoutHeight,
@@ -189,7 +152,6 @@ export function useMobileViewportHeight(
           return;
         }
         if (!wasMobile) {
-          // First mobile frame after desktop: baseline against current layout.
           restingLayoutHeight = Math.round(layoutHeight);
           wasMobile = true;
         }
@@ -216,8 +178,6 @@ export function useMobileViewportHeight(
           previousRestingLayoutHeight: restingLayoutHeight,
         });
 
-        // Body lock pins the document. Do not fight scrollY with scrollTo —
-        // that snap loop is the input-drag vibration.
         setDocumentScrollLocked(true);
         const nextHeight = `${metrics.heightPx}px`;
         const nextOffsetTop = `${metrics.offsetTopPx}px`;
@@ -231,7 +191,6 @@ export function useMobileViewportHeight(
         }
         if (lastOffsetTop !== nextOffsetTop) {
           root.style.setProperty(viewportOffsetTopProperty, nextOffsetTop);
-          // Toasts portal outside the shell and follow the same pan.
           document.documentElement.style.setProperty(
             viewportOffsetTopProperty,
             nextOffsetTop,
@@ -271,7 +230,6 @@ export function useMobileViewportHeight(
   }, [enabled, rootRef]);
 }
 
-/** Whether the element takes typed text, so a touch keyboard can be open. */
 export function isEditableElement(element: Element | null): boolean {
   return (
     element instanceof HTMLInputElement ||

@@ -3,12 +3,6 @@ import { getConfigDefaults } from "@/chat/configuration/defaults";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { readThreadSpaceConfiguration } from "@/spaces/configuration";
 
-/**
- * Resolve the configuration of a Thread's Turn. Later layers win: the
- * install defaults, the Run's own values, the Slack channel, then the Space
- * of the Thread's root. An explicit target in the request wins over
- * all of them. The model applies that, because only it reads the request.
- */
 export async function resolveThreadConfiguration(
   app: Pick<AppContext, "config" | "sql">,
   args: {

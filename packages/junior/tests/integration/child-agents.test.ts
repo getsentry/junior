@@ -68,7 +68,6 @@ async function parentMessageTexts() {
   );
 }
 
-/** Send a parent message behind the child's task that the child must drop. */
 async function sendSpoofedParentMessage(
   harness: Harness,
   childThreadId: string,
@@ -89,7 +88,6 @@ async function sendSpoofedParentMessage(
   });
 }
 
-/** The child's Turn read only its task, and the dropped message is gone. */
 async function expectOnlyTheTaskRuns(harness: Harness, childThreadId: string) {
   expect(harness.runs).toHaveLength(1);
   expect(harness.runs[0]!.instruction.text).toContain("Check the deploy.");
@@ -109,7 +107,6 @@ describe("child agents", () => {
     vi.useRealTimers();
   });
 
-  /** Give a child a parent message as `messageAgent` does. */
   async function messageChild(
     harness: { queue: ThreadWorkQueue; state: Harness["state"] },
     childThreadId: string,
@@ -150,7 +147,6 @@ describe("child agents", () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
     try {
-      // The timer's Watch belongs to the parent, whose Turn spawned the child.
       const credentialContext = {
         actor: EVENT_SYSTEM_ACTOR,
         subject: bindTimerWatchCredentialSubject(testApp(), {
@@ -186,7 +182,6 @@ describe("child agents", () => {
     const harness = await createHarness(testApp());
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
-      // Watch Event Turns already counted toward the limit.
       await countAutomatedTurn(testApp(), {
         conversationId: childId,
         limit: testApp().config.bot.automatedTurnLimit,
@@ -221,7 +216,6 @@ describe("child agents", () => {
         update: { status: "done", text: "Deploy is green." },
         turnId: "turn_child",
       });
-      // The reply stores who sent it; readers never parse its id.
       const [reply] =
         (
           await getThreadWorkState({
@@ -272,7 +266,6 @@ describe("child agents", () => {
       ).resolves.toMatchObject({ stopped: true });
 
       await expect(parentMessageTexts()).resolves.toEqual(before);
-      // The stored stop shows that the child already stopped.
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
           { thread_id: childId },
@@ -292,7 +285,6 @@ describe("child agents", () => {
       await harness.processUntilRun(childId);
       await harness.drain(childId);
       const before = await parentMessageTexts();
-      // Readers take the sender from its fields, not from the message id.
       await appendInboundMessage(testApp(), {
         message: {
           conversationId: slackParentThreadId,
@@ -334,7 +326,6 @@ describe("child agents", () => {
         conversationId: slackParentThreadId,
       });
 
-      // The task waits in the child's mailbox.
       await expect(listAgents.execute!({}, {})).resolves.toEqual({
         agents: [
           expect.objectContaining({
@@ -354,7 +345,6 @@ describe("child agents", () => {
         expect.objectContaining({ childConversationId: childId }),
       ]);
 
-      // Its Turn takes the task, then pauses at a yield.
       const statuses: unknown[] = [];
       harness.onRun(async (run) => {
         await commitRunInput(testApp(), run);
@@ -386,7 +376,6 @@ describe("child agents", () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
     try {
-      // The finished children were written before the open one.
       const [parent] = await testApp()
         .sql.db()
         .select()
@@ -493,8 +482,6 @@ describe("child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         agentConfig: { fork: true },
       });
-      // The fork point is the spawn: later parent history, such as a
-      // compaction before the child starts, does not reach the child.
       await testApp().stores.events.append(slackParentThreadId, [
         {
           data: historyItemFromPiMessage(
@@ -515,14 +502,10 @@ describe("child agents", () => {
       expect(JSON.stringify(run.history)).not.toContain(
         "Later parent context.",
       );
-      // The child stores a History base, not a copy of the parent's rows.
       const stored = await testApp().stores.events.loadHistory(childId);
-      // The base comes first, so no own event shares a seq with the parent's.
       expect(stored[0]?.data.type).toBe("history_base");
       expect(JSON.stringify(stored)).not.toContain("Parent context.");
       expect(run.instruction.text).toContain(FORK_INSTRUCTIONS);
-      // Context such as memory recall follows the parent's task, without
-      // the tag and the fork instructions around it.
       expect(turnRequestText(run)).toBe("Check the deploy.");
     } finally {
       await harness.close();
@@ -554,14 +537,11 @@ describe("child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1");
       let helperId = "";
       harness.onRun(async (run) => {
-        // The spawn raced a person's stop: it created the helper after the
-        // stop time, before the stop was saved, so the stop missed it.
         vi.setSystemTime(1_800_000_001_000);
         helperId = await spawnChild(harness, "child-turn:call-1", {
           parentConversationId: childId,
         });
         await storeThreadStop(testApp(), childId, 1_800_000_000_500);
-        // The child's run sees its stop at its next step.
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
@@ -585,7 +565,6 @@ describe("child agents", () => {
         state: harness.state,
         stoppedAtMs: Date.now(),
       });
-      // The child's run has not seen its stop yet when it spawns a helper.
       vi.setSystemTime(1_800_000_001_000);
       await expect(
         spawnChild(harness, "child-turn:call-1", {
@@ -602,8 +581,6 @@ describe("child agents", () => {
     const harness = await createHarness(testApp());
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
-      // The first run takes its input and yields. The next run resumes
-      // that Turn.
       harness.onRun(async (run) => {
         if (harness.runs.length === 1) {
           await commitRunInput(testApp(), run);
@@ -615,14 +592,12 @@ describe("child agents", () => {
       await harness.processUntilRun(childId);
 
       const [first, resumed] = harness.runs;
-      // Resume reads the saved parent_message Source to rebuild the task.
       expect(resumed).toMatchObject({
         conversationId: childId,
         instruction: { provenance: { authority: "instruction" } },
         source: { kind: "parent_message" },
         turnId: first!.turnId,
       });
-      // The resumed Turn recalls from the same task words as the first.
       expect(turnRequestText(resumed!)).toBe("Check the deploy.");
       await expect(
         readRootThread(testApp(), {
@@ -668,7 +643,6 @@ describe("child agents", () => {
         await harness.drain(childId);
         await runHeartbeatAfterLeasesExpire(testApp(), harness.queue);
       }
-      // The grandchild's grants name a timer Watch of the child's parent.
       const helperId = await spawnChild(harness, "helper", {
         actor: EVENT_SYSTEM_ACTOR,
         credentialContext: {
@@ -692,7 +666,6 @@ describe("child agents", () => {
         turnId: "turn_helper",
       });
       const runCount = harness.runs.length;
-      // The result waits out its batch window.
       await runHeartbeatAfterLeasesExpire(testApp(), harness.queue);
       await harness.processUntilRun(childId);
 
@@ -714,7 +687,6 @@ describe("child agents", () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
     try {
-      // Its mailbox holds the spawn message and four more.
       const childId = await spawnChild(harness, "parent-turn:call-0");
       for (let index = 1; index < 5; index++) {
         await sendParentMessage(testApp(), {

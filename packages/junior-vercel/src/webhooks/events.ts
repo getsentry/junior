@@ -1,9 +1,3 @@
-/**
- * Owns Vercel's deployment webhook wire-format boundary.
- *
- * It validates webhook payloads, ignores unsupported or incomplete deliveries,
- * and emits canonical events for project, target, and commit watches.
- */
 import type { EventInput } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { vercelProjectIdSchema } from "../project.js";
@@ -20,20 +14,14 @@ const commitShaSchema = z
   .regex(/^[0-9a-f]{40}$/i)
   .transform((sha) => sha.toLowerCase());
 
-// Vercel sends `null` for preview deployments. Other unknown targets fail the
-// parse, so the delivery is ignored.
 const deploymentTargetSchema = z
   .string()
   .nullable()
   .transform((target) => target ?? "preview")
   .pipe(z.enum(VERCEL_DEPLOYMENT_TARGETS));
 
-// A metadata value that is not a full SHA counts as missing, so a bad value
-// does not reject the webhook.
 const metaCommitShaSchema = commitShaSchema.optional().catch(undefined);
 
-// Each Git provider writes the commit SHA to a different metadata key. The
-// first valid SHA wins.
 const deploymentMetaSchema = z
   .object({
     githubCommitSha: metaCommitShaSchema,
@@ -49,8 +37,6 @@ const deploymentMetaSchema = z
       meta.gitCommitSha,
   }));
 
-// Read only the fields used for routing. Vercel sends more fields than its docs
-// list, so unknown fields must not reject the webhook.
 const webhookEnvelopeSchema = z.object({
   createdAt: z.number().finite(),
   id: z.string().min(1),
@@ -76,7 +62,6 @@ const deploymentPayloadSchema = z
     target: payload.target,
   }));
 
-/** Trusted data on every deployment event. */
 const deploymentEventDataSchema = z
   .object({
     projectId: vercelProjectIdSchema,
@@ -92,7 +77,6 @@ const DEPLOYMENT_OUTCOMES = {
   "deployment.canceled": "was canceled",
 } satisfies Record<(typeof VERCEL_DEPLOYMENT_EVENTS)[number], string>;
 
-/** Address one deployment through project, target, and optional commit watches. */
 function deploymentTargets(input: {
   commitSha?: string | undefined;
   projectId: string;
@@ -126,10 +110,6 @@ function deploymentTargets(input: {
   return targets;
 }
 
-/**
- * Normalize one verified Vercel delivery into deployment events. Target,
- * commit, and deployment id come from Vercel, so they go in trusted data.
- */
 export function normalizeVercelEvents(args: { body: unknown }): EventInput[] {
   const envelope = webhookEnvelopeSchema.safeParse(args.body);
   if (!envelope.success) return [];

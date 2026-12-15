@@ -9,7 +9,6 @@ type ChartLegendItem = {
   value?: ReactNode;
 };
 
-/** Render chart series labels with shared spacing, markers, and values. */
 export function ChartLegend(props: {
   ariaLabel: string;
   inline?: boolean;

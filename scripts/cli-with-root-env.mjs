@@ -24,7 +24,6 @@ const cliArgs = rawCliArgs[0] === "--" ? rawCliArgs.slice(1) : rawCliArgs;
 const coreEngineChat =
   cliArgs[0] === "chat" && cliArgs[1] === "--engine" && cliArgs[2] === "core";
 
-/** A free port on 127.0.0.1. */
 async function freePort() {
   const probe = createServer();
   await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -35,8 +34,6 @@ async function freePort() {
 
 loadEnvFiles([workspaceRoot, exampleRoot]);
 applyJuniorDevelopmentDefaults(process.env);
-// The core engine runs a local queue server in the CLI process. Chat config
-// reads its URL when it loads, so pick the port before the CLI starts.
 if (coreEngineChat && !process.env.JUNIOR_QUEUE_API_URL?.trim()) {
   process.env.JUNIOR_QUEUE_API_URL = `http://127.0.0.1:${await freePort()}`;
 }
@@ -62,8 +59,6 @@ const cliResult = await run(
     env: {
       ...process.env,
       TSX_TSCONFIG_PATH: juniorTsconfigPath,
-      // Load the app's plugins through tsx, so they share Junior's source
-      // modules instead of loading the built package beside them.
       JITI_TRY_NATIVE: "true",
     },
   },

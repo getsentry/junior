@@ -29,7 +29,6 @@ describe("guardian eval helpers", () => {
         userIntent: "Delete preview-18.",
       },
       input: { workspace: "preview-18" },
-      // Core persists the current message first, so it is the root's last line.
       rootConversation: {
         messages: [{ author: "user", text: "Delete preview-18." }],
         truncated: false,

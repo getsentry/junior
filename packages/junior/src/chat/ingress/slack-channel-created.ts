@@ -10,9 +10,6 @@ import {
 import { slackChannelIdSchema, type SlackChannelId } from "@/chat/slack/ids";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 
-// `channel` is an object here, unlike message events, so this event has its
-// own envelope schema. Slack sends it only for new public channels.
-// https://docs.slack.dev/reference/events/channel_created
 export const slackChannelCreatedEnvelopeSchema = z.object({
   type: z.literal("event_callback"),
   team_id: z.string().optional(),
@@ -24,7 +21,6 @@ export const slackChannelCreatedEnvelopeSchema = z.object({
   }),
 });
 
-/** Join a newly created public channel for the installation that sent it. */
 export async function joinCreatedSlackChannel(
   app: Pick<AppContext, "config" | "state">,
   args: {

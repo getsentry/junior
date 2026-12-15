@@ -4,7 +4,6 @@ function formatDate(ms: number | null): string {
   return ms === null ? "-" : new Date(ms).toISOString();
 }
 
-/** Format a memory row as an operator-safe CLI projection. */
 export function formatMemory(
   row: typeof juniorMemoryMemories.$inferSelect,
   args: {

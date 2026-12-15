@@ -34,13 +34,11 @@ const LOCATION_SORTS = [
   "tokens",
 ] as const satisfies readonly LocationSort[];
 
-/** Render the searchable directory of persisted public conversation locations. */
 export function LocationsPage() {
   const query = useLocationDirectoryData();
   return <LocationsPageContent data={query.data} error={query.error} />;
 }
 
-/** Render loaded, failed, and empty public-location directory states. */
 export function LocationsPageContent(props: {
   data: LocationDirectoryReport | undefined;
   error: unknown;

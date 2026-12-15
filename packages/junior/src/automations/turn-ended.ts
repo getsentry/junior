@@ -1,7 +1,3 @@
-// What follows an Automation run's Turn on the core Turn engine: its
-// dispatch's outcome. The Turn-ended consumer sends a run's answer first
-// (turn-steps/turn-ended.ts), so this reads the Turn-settled messages in its
-// own consumer group, apart from the host's Turn-end steps.
 import type { AppContext } from "@/app/context-types";
 import {
   getDispatchIdForThread,
@@ -33,11 +29,6 @@ import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 type TurnRef = { conversationId: string; turnId: string };
 type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
 
-/**
- * The queue consumer of the Turn-settled messages for Automation runs. It
- * settles the Turn's dispatch once its replies are sent. A settled dispatch
- * keeps its outcome, so a redelivery changes nothing.
- */
 export function automationTurnEndedConsumer(
   app: SettleApp,
   engineCtx: HostEngineContext,
@@ -52,8 +43,6 @@ export function automationTurnEndedConsumer(
   );
 }
 
-// The dispatch whose Turn this is. A later Turn of the dispatch Thread,
-// such as a Watch Event Turn, has none.
 async function turnDispatchId(
   engineCtx: Pick<EngineContext, "executor">,
   { conversationId, turnId }: TurnRef,
@@ -69,9 +58,6 @@ async function turnDispatchId(
   return turn?.turnId === turnId ? dispatchId : undefined;
 }
 
-// Settles the Turn's dispatch as main's worker does. A cancelled Turn leaves
-// it for the heartbeat to fail, as on main. A settled dispatch keeps its
-// outcome, so a redelivery changes nothing.
 async function settleDispatchTurn(
   app: SettleApp,
   engineCtx: Pick<EngineContext, "executor">,
@@ -98,8 +84,6 @@ async function settleDispatchTurn(
   if (turn?.state !== "completed") {
     return;
   }
-  // The Turn-settled message follows main's end, which follows the run's
-  // answer rows, so this retries only if the end is missing.
   if (!(await compat__hasWrittenTurnEnd(engineCtx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
@@ -134,8 +118,6 @@ async function settleDispatchTurn(
     );
     return;
   }
-  // Main fails a run whose outcome post Slack refused, with Slack's error
-  // (chat/providers/slack/turn.ts:896-912, chat/agent-dispatch/work.ts:603).
   const refusedError = replies.find((reply) => reply.error)?.error;
   if (refusedError) {
     await markDispatchFailed(app, dispatchId, refusedError);
@@ -144,9 +126,6 @@ async function settleDispatchTurn(
   }
 }
 
-// Main's error of a failed run: the failed model reply's error, or else the
-// error that ended the Turn (chat/agent-dispatch/work.ts:395-401,603-607).
-// A Turn that ran out of tries in a later claim has no error to show.
 async function runFailureMessage(
   engineCtx: Pick<EngineContext, "executor">,
   turn: TurnRecord,
@@ -163,8 +142,6 @@ async function runFailureMessage(
     : "Agent turn failed";
 }
 
-// The provider message id of the Turn's last sent post, in event order and
-// then answer order, as main's dispatch stores its reply's last post.
 async function findResultMessage(
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,

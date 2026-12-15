@@ -12,7 +12,6 @@ export interface McpJsonRpcMessage {
   method: string;
 }
 
-/** Answer the MCP handshake and list one tool, for MSW-backed MCP server fakes. */
 export function mcpHandshakeResponse(
   message: McpJsonRpcMessage,
   serverName: string,
@@ -56,7 +55,6 @@ export function mcpHandshakeResponse(
   }
 }
 
-/** One tool of a fake MCP server. `call` answers `tools/call`. */
 export interface McpFakeTool {
   name: string;
   title?: string;
@@ -68,10 +66,6 @@ export interface McpFakeTool {
   ) => CallToolResult | Promise<CallToolResult>;
 }
 
-/**
- * Answer one Streamable HTTP POST with a real stateless `McpServer` that
- * serves `tools`. A tool without `call` returns `pong`.
- */
 export async function mcpServerResponse(
   request: Request,
   serverName: string,

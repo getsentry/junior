@@ -158,10 +158,6 @@ export const searchThreadMessagesToolDefinition = zodToolDefinition({
   outputSchema: threadMessageSearchOutputSchema,
 });
 
-/**
- * Create a tool that searches retained messages of public Slack
- * Threads. `teamId` resolves the `channel_id` filter.
- */
 export function createSlackThreadMessageSearchTool(
   app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
@@ -190,7 +186,6 @@ export function createSlackThreadMessageSearchTool(
               "Stored Slack conversation search returned an invalid destination",
             );
           }
-          // Link the dashboard. The Slack thread is only a fallback.
           const url =
             getDashboardThreadLink(app, match.conversationId) ??
             (await getSlackMessagePermalink(app, {

@@ -55,14 +55,12 @@ const STATUS_OPTIONS = [
   { label: "Blocked", value: "blocked" },
 ];
 const EMPTY_RUNS: AutomationRun[] = [];
-/** Leading label columns flex; metric columns stay equal fixed widths. */
 const RUN_GRID =
   "grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_5.5rem_5.5rem_5.5rem_2rem]";
 
 type RunKindFilter = (typeof RUN_KINDS)[number];
 type RunStatusFilter = (typeof RUN_STATUSES)[number];
 
-/** Render newest runs across every automation visible to the signed-in viewer. */
 export function AutomationRunsPage(props: { enabled: boolean }) {
   const query = useAutomationRunsData(props.enabled);
   const [kind, setKind] = useSearchParamEnum("type", "all", RUN_KINDS);
@@ -158,7 +156,6 @@ export function AutomationRunsPage(props: { enabled: boolean }) {
                   onClear={
                     activeFilters.length
                       ? () =>
-                          // One URL update, so the second clear cannot undo the first.
                           setSearchParams(
                             (current) => {
                               const next = new URLSearchParams(current);

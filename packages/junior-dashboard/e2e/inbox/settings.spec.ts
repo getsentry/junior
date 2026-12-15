@@ -14,8 +14,6 @@ import { screenshot } from "../screenshot";
 import { DASHBOARD_QA_ROOT_THREAD_ID } from "../../src/mock-reporting/fixtures";
 import { mockNotificationSettings } from "../mock-reports";
 
-// Hold the API token list until `release`, so the sections above MCP grow
-// after the page opens.
 async function holdTokenList(page: Page): Promise<() => void> {
   let release!: () => void;
   const loaded = new Promise<void>((resolve) => (release = resolve));
@@ -78,8 +76,6 @@ test.describe("new UI", () => {
     await expect(saturday).toHaveAttribute("aria-pressed", "false");
     await saturday.click();
     await page.getByLabel("Start").fill("08:30");
-    // Following Slack is on by default. The e2e user has no linked Slack
-    // account, so the hours apply.
     const followSlack = page.getByRole("checkbox", {
       name: "Follow my Slack notification schedule",
     });
@@ -117,13 +113,10 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // Headless Chromium has no push service. Stand in for it, so the tip runs
-    // the real permission, subscribe, and save path.
     await page.context().grantPermissions(["notifications"]);
     await page.addInitScript(() => {
       PushManager.prototype.getSubscription = async () => null;
       PushManager.prototype.subscribe = async () =>
-        // A partial PushSubscription stub holds only what the app reads.
         // oxlint-disable-next-line anti-slop/no-chained-type-assertions
         ({
           toJSON: () => ({
@@ -132,7 +125,6 @@ test.describe("new UI", () => {
           }),
         }) as unknown as PushSubscription;
     });
-    // The e2e install has no Web Push keys, so return a configured install.
     await page.route("**/api/notifications", async (route) => {
       await route.fulfill({
         json: {
@@ -162,7 +154,6 @@ test.describe("new UI", () => {
       }
       await route.fulfill({
         json: {
-          // A fixture Thread, so the page renders a transcript.
           threadId: DASHBOARD_QA_ROOT_THREAD_ID,
           messageId: "tip-message",
           status: "accepted",
@@ -201,13 +192,10 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/settings#push-notifications`,
     );
-    // Before the chrome offset, the heading scrolled out of view under it.
     await expect(
       page.getByRole("heading", { exact: true, name: "Push notifications" }),
     ).toBeInViewport();
 
-    // The tip checks this flag before anything else, so a later Thread
-    // cannot show it again.
     expect(
       await page.evaluate(() =>
         window.localStorage.getItem(
@@ -226,8 +214,6 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // The service worker saves the tapped URL. iOS can lose its navigation to
-    // a suspended Home Screen app, so the page opens the URL when shown.
     async function saveTappedNotification(path: string, ageMs: number) {
       await page.evaluate(
         async ({ ageMs, cacheName, key, path }) => {
@@ -256,8 +242,6 @@ test.describe("new UI", () => {
     await saveTappedNotification("/settings", 0);
     await page.reload();
     await expect(page).toHaveURL(`${dashboard.baseURL}/settings`);
-    // Wait from the commit of the new document, so a Settings read from the
-    // page before the reload does not count.
     await page.reload({ waitUntil: "commit" });
     const settingsRead = waitForSettingsReads(page);
     await expect(page).toHaveURL(`${dashboard.baseURL}/settings`);
@@ -268,13 +252,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // The DevTools Push button sends plain text like this. Chrome rejects
-    // renotify without a tag, so the worker must still show the notification.
-    // The push opens "/", so stay on another page: there the worker alerts.
     await page.context().grantPermissions(["notifications"]);
     const settingsRead = waitForSettingsReads(page);
     await page.goto(`${dashboard.baseURL}/settings`);
-    // A skip ends the test, so the page reads must be done first.
     await settingsRead;
     test.skip(
       (await page.evaluate(() => Notification.permission)) !== "granted",
@@ -297,7 +277,6 @@ test.describe("new UI", () => {
       page.getByRole("menuitemradio", { name: "System theme" }),
     ).toHaveAttribute("aria-checked", "true");
     await screenshot(page, "settings-theme-light", { view: "desktop" });
-    // Arrow keys pass the spend totals and reach the theme choices.
     await page.keyboard.press("ArrowDown");
     await expect(
       page.getByRole("menuitem", { name: /^Model spend, last 7 days/ }),
@@ -388,7 +367,6 @@ test.describe("new UI", () => {
       name: "Message box",
     });
     const link = page.getByRole("link", { name: "Link to Message box" });
-    // A screenshot resizes the page and drops hover, so show the link by focus.
     await link.focus();
     await screenshot(page, "settings-section-link", {
       target: heading.locator(".."),
@@ -403,8 +381,6 @@ test.describe("new UI", () => {
       page.getByRole("heading", { exact: true, name: "Threads" }),
     ).toBeInViewport();
 
-    // The Interface section holds the dashboard choices, and links
-    // to each choice still work.
     await page.goto(`${dashboard.baseURL}/settings#open-conversations-at`);
     const openAt = page.getByRole("heading", {
       exact: true,
@@ -431,9 +407,6 @@ test.describe("new UI", () => {
     const sections = page.getByRole("navigation", { name: "Settings" });
     const section = (name: string) =>
       sections.getByRole("link", { exact: true, name });
-    // Scroll up with the wheel, as a reader does. Reader input releases a
-    // followed link at once. A script scroll in the frame that a late read
-    // grows the page looks like layout, so the link scrolls back.
     const wheelToTop = async (heading: string) => {
       await page.getByRole("heading", { exact: true, name: heading }).hover();
       await page.mouse.wheel(0, -100_000);
@@ -452,7 +425,6 @@ test.describe("new UI", () => {
     );
     await expect(section("General")).not.toHaveAttribute("aria-current");
 
-    // Scrolling back up moves the mark to the section in view.
     await wheelToTop("Identities");
     await expect(section("General")).toHaveAttribute(
       "aria-current",
@@ -466,7 +438,6 @@ test.describe("new UI", () => {
       "aria-current",
       "location",
     );
-    // The Memories Overview lists its sections under its own row.
     await page.goto(`${dashboard.baseURL}/memories`);
     const memories = page.getByRole("navigation", {
       exact: true,
@@ -541,7 +512,6 @@ test.describe("new UI", () => {
       page.getByRole("heading", { exact: true, name: "API Tokens" }),
     ).toBeInViewport();
 
-    // The page reads the viewer's connections.
     const connectionsRead = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/connections",
     );

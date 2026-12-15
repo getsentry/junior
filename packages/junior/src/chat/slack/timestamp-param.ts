@@ -12,7 +12,6 @@ type RequiredSlackTimestampParamResult =
   | { ok: true; value: SlackMessageTs }
   | { ok: false; error: string };
 
-/** Define a model-facing Slack timestamp, normalizing numeric model args to strings. */
 export function slackTimestampParam(description: string) {
   return z
     .preprocess(
@@ -25,7 +24,6 @@ export function slackTimestampParam(description: string) {
     .describe(description);
 }
 
-/** Parse tool input into a branded Slack timestamp before provider calls. */
 export function parseSlackTimestampParam(
   field: string,
   value: string | number | undefined,
@@ -45,7 +43,6 @@ export function parseSlackTimestampParam(
   };
 }
 
-/** Parse a required tool input timestamp into a branded Slack timestamp. */
 export function parseRequiredSlackTimestampParam(
   field: string,
   value: string | number,

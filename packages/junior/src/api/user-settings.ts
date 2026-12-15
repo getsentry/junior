@@ -3,13 +3,11 @@ import { eq } from "drizzle-orm";
 import { juniorUsers } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
 
-/** A user's dashboard settings: auto-archive. */
 export type UserSettings = {
   autoArchiveDefault: boolean;
   autoArchiveGraceHours: number;
 };
 
-/** Settings of a user who has not changed any. */
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   autoArchiveDefault: false,
   autoArchiveGraceHours: AUTO_ARCHIVE_DEFAULT_GRACE_HOURS,
@@ -20,7 +18,6 @@ const userSettingsColumns = {
   autoArchiveGraceHours: juniorUsers.autoArchiveGraceHours,
 };
 
-/** Read the user's dashboard settings. */
 export async function readUserSettings(
   app: Pick<AppContext, "sql">,
   userId: string,
@@ -34,7 +31,6 @@ export async function readUserSettings(
   return user;
 }
 
-/** Save changed dashboard settings and return the saved settings. */
 export async function updateUserSettings(
   app: Pick<AppContext, "sql">,
   userId: string,

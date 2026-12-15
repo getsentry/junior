@@ -8,22 +8,12 @@ import { loadThreadContextCursor } from "@/threads/thread-context";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { compat__keptAsNote } from "@/turn-steps/compat__held-input";
 
-/**
- * Skip reason on the Message that saves held input: a stopped Thread's,
- * or one's at the automated-turn limit. Stored rows keep the old name.
- */
 export const STOPPED_THREAD_SKIP_REASON = "stopped conversation";
 
-/** Return whether a Message saves input that a stopped Thread held. */
 export function isHeldInputMessage(message: ThreadMessage): boolean {
   return message.meta?.skippedReason === STOPPED_THREAD_SKIP_REASON;
 }
 
-/**
- * Put the input that a stopped Thread held since the previous Turn
- * before the inputs of this Turn, so the Turn gets it as Turn input. The
- * cursor is read only when the Thread holds input.
- */
 export async function withHeldInput(
   app: Pick<AppContext, "stores">,
   args: {
@@ -33,7 +23,6 @@ export async function withHeldInput(
   },
   instruction: Pick<AgentInstruction, "inputs" | "text">,
 ): Promise<Pick<AgentInstruction, "inputs" | "text">> {
-  // Core also kept its held input as a note, which the Turn shows.
   const held = args.conversation.messages.filter(
     (message) => isHeldInputMessage(message) && !compat__keptAsNote(message),
   );

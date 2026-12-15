@@ -8,7 +8,6 @@ import * as z from "zod";
 import { slackTeamIdSchema } from "@/chat/slack/ids";
 import { slackMessageTsSchema } from "@/chat/slack/timestamp";
 
-// Message dates must also fit JavaScript's Date range.
 const eventTimestampSchema = slackMessageTsSchema.refine((value) =>
   Number.isFinite(new Date(Number(value) * 1_000).getTime()),
 );
@@ -40,9 +39,6 @@ type MessageFields = Partial<
     Pick<GenericMessageEvent, "channel_type">
 >;
 
-// Validate fields read by ingress and the adapter's parseMessage/extractLinks.
-// Preserve other fields, including nested blocks and files, for content projection.
-// Membership is checked separately so invalid author fields cannot fall back.
 const slackEventSchema = z.looseObject({
   type: z.string(),
   attachments: z
@@ -119,9 +115,7 @@ const slackEventSchema = z.looseObject({
   user: z.string().optional(),
 }) satisfies z.ZodType<MessageFields & AdapterEvent>;
 
-// @slack/types has event types, but no Events API envelope or interactive payload.
 export const slackEventEnvelopeSchema = z.object({
-  // Retain diagnostic fields without making them requirements for ingress.
   event_id: z.unknown().optional(),
   is_ext_shared_channel: z.unknown().optional(),
   context_enterprise_id: z.unknown().optional(),
@@ -137,21 +131,12 @@ export const slackEventEnvelopeSchema = z.object({
 export type SlackEventEnvelope = z.output<typeof slackEventEnvelopeSchema>;
 export type SlackInboundEvent = z.output<typeof slackEventSchema>;
 
-/**
- * Where an event happened, from the signed envelope. `external` is a channel
- * shared with another organization. `workspace` is a channel that only the
- * receiving workspace can post in. `enterprise` is a channel in this
- * workspace of an Enterprise Grid org, which other workspaces of the org can
- * also post in when the channel is shared across the org. Other envelopes
- * are `unknown`.
- */
 export type SlackChannelScope =
   | "workspace"
   | "enterprise"
   | "external"
   | "unknown";
 
-// https://docs.slack.dev/apis/events-api#callback-field
 const workspaceChannelSchema = z.object({
   context_enterprise_id: z.string().nullish(),
   context_team_id: slackTeamIdSchema,
@@ -160,7 +145,6 @@ const workspaceChannelSchema = z.object({
   team_id: slackTeamIdSchema,
 });
 
-/** Read the channel scope of an event from its envelope. */
 export function slackChannelScope(body: SlackEventEnvelope): SlackChannelScope {
   if (body.is_ext_shared_channel === true) return "external";
   const parsed = workspaceChannelSchema.safeParse(body);
@@ -172,10 +156,6 @@ export function slackChannelScope(body: SlackEventEnvelope): SlackChannelScope {
   return enterpriseId === parsed.data.enterprise_id ? "enterprise" : "unknown";
 }
 
-// Keep these fields loose. Each handler validates the fields it needs, so
-// one unusual payload shape does not reject unrelated interactions.
-// https://docs.slack.dev/reference/interaction-payloads/block_actions-payload
-// https://docs.slack.dev/reference/interaction-payloads/view-interactions-payload
 const slackViewStateValueSchema = z.object({
   selected_option: z.object({ value: z.string().optional() }).nullish(),
   selected_options: z

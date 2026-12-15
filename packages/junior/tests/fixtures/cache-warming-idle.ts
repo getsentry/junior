@@ -1,8 +1,3 @@
-/**
- * Harness for idle cache warming tests. Turns run through the recorder, and
- * the tests deliver the warmup and horizon messages that the app's
- * in-process queue holds.
- */
 import { type AppContext } from "@/app/context";
 import { vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -19,14 +14,11 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;
 export const threadId = "local:test:cache-warming-segments";
-// Only this Thread has plugin work, so the other cases keep `none`.
 export const workThreadId = "local:test:cache-warming-segments-work";
 export const childThreadId = `${workThreadId}:child`;
 export const openWorkThreadId = "local:test:cache-warming-segments-open";
-// Only these Threads have a timer or a child agent.
 export const timerThreadId = "local:test:cache-warming-segments-timer";
 export const parentThreadId = "local:test:cache-warming-segments-parent";
-// Only this Thread has an Automation run's Watch.
 export const automationThreadId =
   "local:test:cache-warming-segments-automation";
 export const model = resolveGatewayModel("anthropic/claude-opus-5.5");
@@ -54,10 +46,6 @@ export const finalReply: AssistantMessage = {
 
 export const definitionsKey = { platform: "local" } as const;
 
-/**
- * The recorder input of a Turn in the Thread kind that has this mode,
- * from `turnBehavior`.
- */
 export function turnOf(userActor: boolean, mode: PromptMode = "conversation") {
   const kind =
     mode === "automation"
@@ -76,7 +64,6 @@ export function turnOf(userActor: boolean, mode: PromptMode = "conversation") {
   };
 }
 
-/** Run one Turn that ends with a final response, like one agent run does. */
 export async function endTurn(
   app: AppContext,
   userActor: boolean,
@@ -100,10 +87,6 @@ export const toolCall = (name: string): AssistantMessage => ({
   stopReason: "toolUse",
 });
 
-/**
- * Run one Turn that calls a tool and then an answer tool that ends the run,
- * like one agent run does.
- */
 export async function endTurnWithAnswerTool(
   app: AppContext,
   toolName: string,
@@ -126,7 +109,6 @@ export async function endTurnWithAnswerTool(
   await recorder.stop();
 }
 
-/** Start a child agent that still runs when the parent's Turn ends. */
 export async function startChildAgent(app: AppContext) {
   const parentDestination = {
     platform: "local",
@@ -137,7 +119,6 @@ export async function startChildAgent(app: AppContext) {
     destination: parentDestination,
     source: "internal",
   });
-  // The child's task waits in its mailbox, so the child still runs.
   await spawnChildAgent(
     app,
     {
@@ -153,16 +134,13 @@ export async function startChildAgent(app: AppContext) {
   );
 }
 
-/** An app whose queue is an in-process queue that the test reads. */
 export type QueuedApp = AppContext & { queue: InProcessQueue };
 
-/** One cache warming message that the app sent, and its delay. */
 export interface SentCacheWarmup {
   message: CacheWarmupMessage;
   delayMs: number;
 }
 
-/** The cache warming messages that the app sent, oldest first. */
 export function sentCacheWarmups(app: QueuedApp): SentCacheWarmup[] {
   return app.queue.pending(CACHE_WARMUP_QUEUE_TOPIC).map((queued) => {
     const {
@@ -182,7 +160,6 @@ export function sentCacheWarmups(app: QueuedApp): SentCacheWarmup[] {
   });
 }
 
-/** The last horizon message that the idle period sent. */
 export function scheduledHorizon(app: QueuedApp): CacheWarmupMessage {
   const message = sentCacheWarmups(app)
     .map((sent) => sent.message)
@@ -194,7 +171,6 @@ export function scheduledHorizon(app: QueuedApp): CacheWarmupMessage {
 
 type WarmupMessage = Extract<CacheWarmupMessage, { kind: "warmup" }>;
 
-/** The last warmup message that the idle period sent. */
 export function scheduledWarmup(app: QueuedApp): WarmupMessage {
   const message = sentCacheWarmups(app)
     .map((sent) => sent.message)
@@ -207,11 +183,6 @@ export function scheduledWarmup(app: QueuedApp): WarmupMessage {
 export const segmentGaps = (app: AppContext, segment: string) =>
   app.state.getList<number>(`junior:cache_warming:gaps:${segment}`);
 
-/**
- * Deliver each warmup of the idle period when the queue would, and the
- * horizon before the first warmup after it. Return the idle time of each
- * warmup that refreshed the cache.
- */
 export async function runIdleWarmups(
   app: QueuedApp,
   sinceMs: number,
@@ -226,8 +197,6 @@ export async function runIdleWarmups(
     }
     await runCacheWarmup(app, warmup);
     const next = scheduledWarmup(app);
-    // The queue drops a second send of one warmup, so the same generation
-    // and cycle means the run sent no next warmup.
     if (next.generation === warmup.generation && next.cycle === warmup.cycle) {
       return refreshedAtIdleMs;
     }

@@ -1,4 +1,3 @@
-/** Automation versions keep each saved definition so people can see how it changed. */
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import {
   automationVersionSchema,
@@ -13,7 +12,6 @@ import { canonicalJson } from "./revision";
 
 type VersionedAutomation = ScheduledAutomation | EventAutomation;
 
-/** Return the versioned part of an Automation. Lifecycle and run state are excluded. */
 export function automationDefinition(task: VersionedAutomation) {
   const common = {
     title: task.title?.trim() || null,
@@ -27,18 +25,12 @@ export function automationDefinition(task: VersionedAutomation) {
     : { ...common, trigger: task.trigger };
 }
 
-/** Compare definition values after key sorting. */
 export function sameDefinitionValue(left: unknown, right: unknown): boolean {
   return (
     JSON.stringify(canonicalJson(left)) === JSON.stringify(canonicalJson(right))
   );
 }
 
-/**
- * Save a version when the definition changed. Call this in the same
- * transaction and lock as the Automation write. Without `current`, the
- * Automation is new, so the creator saves version 1.
- */
 export async function recordAutomationVersion(
   db: JuniorDatabase,
   task: VersionedAutomation,
@@ -61,13 +53,6 @@ export async function recordAutomationVersion(
   });
 }
 
-/**
- * Select the newest saved version with the same definition as `task`.
- *
- * An Automation run stores this version so that a reader can see the
- * instruction that ran after the definition changes. The value is null when
- * no saved version has this definition.
- */
 export function automationVersionOf(task: VersionedAutomation): SQL {
   return sql`(
     SELECT max(${juniorAutomationVersions.version})
@@ -102,7 +87,6 @@ function parseVersionRow(row: {
   });
 }
 
-/** Read one saved definition. */
 export async function readAutomationVersion(
   db: JuniorDatabase,
   automationId: string,
@@ -125,7 +109,6 @@ export async function readAutomationVersion(
   return row ? parseVersionRow(row) : undefined;
 }
 
-/** Read saved definitions, newest first. */
 export async function listAutomationVersions(
   db: JuniorDatabase,
   automationId: string,

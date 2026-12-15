@@ -185,7 +185,6 @@ describe("juniorNitro plugin modules", () => {
         },
       ],
     });
-    // Their own consumer groups of the Turn-settled topic.
     for (const route of [
       JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
       JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,

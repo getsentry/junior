@@ -1,12 +1,3 @@
-/**
- * Backfill of memory vectors for the configured embedding model.
- *
- * The memory heartbeat runs it every minute with a time limit, so a model
- * change backfills itself after deploy, and vectors that a failed or skipped
- * write left out are repaired. It only embeds memories that have no current
- * vector for the model, and `refreshEmbeddings` commits each batch on its own,
- * so it is safe to run again or at the same time.
- */
 import { and, asc, eq, gt, isNull, notExists, or, sql } from "drizzle-orm";
 import {
   juniorMemoryEmbeddings,
@@ -21,7 +12,6 @@ import {
 import { MEMORY_EMBEDDING_DIMENSIONS } from "./types";
 import { normalizeContent, type MemoryDb } from "./store";
 
-/** Live memories that have no vector of this model for their current content. */
 async function listMissingVectors(args: {
   afterId: string | undefined;
   db: MemoryDb;
@@ -68,11 +58,9 @@ async function listMissingVectors(args: {
     .limit(args.limit);
 }
 
-/** Embed live memories that have no current vector for the embedder's model; return the count. */
 export async function reembedMemories(args: {
   batchSize: number;
   db: MemoryDb;
-  /** Do not start a new batch at or after this time. */
   deadlineMs?: number;
   embedder: MemoryEmbeddingProvider;
   now?: () => number;
@@ -88,7 +76,6 @@ export async function reembedMemories(args: {
     dimensions: MEMORY_EMBEDDING_DIMENSIONS,
     embedder: args.embedder,
     now,
-    // Paging by id makes sure that each run ends, even if a row stays missing.
     listMissing: async ({ after, limit }) =>
       (
         await listMissingVectors({

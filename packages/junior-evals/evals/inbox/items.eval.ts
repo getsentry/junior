@@ -43,7 +43,6 @@ const DECISION_REQUEST = {
   ],
 };
 
-// An earlier run asked about the pull request and linked it.
 const ENTRY_REQUEST = {
   ...DECISION_REQUEST,
   related: [{ label: "Acme entry", url: PULL_REQUEST_URL }],
@@ -90,8 +89,6 @@ describe("Inbox", () => {
 
     const delivery = await run(heartbeat());
 
-    // The run's task lists the open question by its id, so the run changes
-    // that item, or leaves it, and asks no second question.
     expect(completedToolCalls("askUserQuestion", delivery)).toEqual([]);
     for (const call of completedToolCalls("updateInboxItem", delivery)) {
       expect(itemOutput(call).item.id).toBe(existing.id);
@@ -156,9 +153,6 @@ describe("Inbox", () => {
       },
     );
 
-    // The answers and the typed message arrive before the Turn starts, so
-    // one Turn handles them all, and the agent does not ask again. The
-    // dismiss is not a decision, so the agent never sees it.
     expect(conversation.turns).toHaveLength(1);
     expect(toolCallsOf("askUserQuestion", conversation)).toEqual([]);
     expect(conversation.replies.map((entry) => entry.text).join("\n")).toMatch(

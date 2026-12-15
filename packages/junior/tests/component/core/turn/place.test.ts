@@ -34,7 +34,6 @@ const SOURCE = {
 } as const;
 const endedMessageSchema = z.looseObject({ turnId: z.string() });
 
-// Rules that give each input the decision a test names.
 function rules(
   decisions:
     | Record<string, PlacementDecision>
@@ -75,7 +74,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       tracer: engineTracer,
       owner: "worker-a",
       leaseMs: 60_000,
-      // Core records nothing of its own when a Turn ends.
       recordTurnEnd: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
@@ -92,7 +90,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       .insert(juniorThreads)
       .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
     sent = [];
-    // The queue is the external edge, so the test takes its sends.
     vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload, options) => {
         sent.push({ topic, payload, delaySeconds: options?.delaySeconds });
@@ -106,8 +103,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     await fixture.close();
   });
 
-  // Adds a waiting input, sent `second` seconds into the test's minute, and
-  // returns its id.
   async function wait(
     groupKey: string,
     second: number,
@@ -186,7 +181,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       priority: 1,
     });
     await wait("person", 0, runningId);
-    // An attempt of the Turn started, and it waits queued for the next one.
     await releaseTurn(engineCtx, (await claimTurn(engineCtx, runningId))!);
     const interruptId = await wait("other", 1);
     await fixture.sql

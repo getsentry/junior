@@ -43,7 +43,6 @@ function createRuntime(
   });
 }
 
-/** Turn options; an unowned Slack thread's Thread id is its thread id. */
 function opts(thread: TestSlackThread, threadId = thread.id) {
   return {
     conversationId: threadId,
@@ -275,7 +274,6 @@ describe("Slack behavior: subscribed messages", () => {
     const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.500",
     });
-    // An Automation run owns this thread; its Thread id differs.
     const threadId = "agent-dispatch:stop-thread-owner";
     const turn = opts(thread, threadId);
 
@@ -788,8 +786,6 @@ describe("Slack behavior: subscribed messages", () => {
     );
   });
 
-  // Regression: skipped subscribed messages must commit inbound input so the
-  // durable mailbox does not re-enqueue them forever.
   it("calls ack when preflight skips a message directed at another user", async () => {
     const { slackRuntime } = createRuntime();
     const ack = vi.fn().mockResolvedValue(undefined);
@@ -899,7 +895,6 @@ describe("Slack behavior: subscribed messages", () => {
     const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.003",
     });
-    // Subscribe first so opt-out has something to unsubscribe from.
     await thread.subscribe();
 
     await slackRuntime.handleSubscribedMessage(

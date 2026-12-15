@@ -1,8 +1,3 @@
-/**
- * The job of a publish that a person asks for from an artifact's dev
- * preview. It publishes the artifact's draft on origin from a sandbox of its
- * own, as that person, so the Thread's sandbox and its Turn stay untouched.
- */
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -37,7 +32,6 @@ import { artifactToolConfig, GIT_TIMEOUT_MS } from "./tool-support";
 
 const SIGNATURE_CONTEXT = "junior.artifact_publish_queue.v1";
 const SIGNATURE_VERSION = "v1" as const;
-// Deliveries that cover a stale running publish, so a lost job runs again.
 const MAX_DELIVERIES = 5;
 const RETRY_DELAY_SECONDS = 180;
 const CHECKOUT_PATH = `${SANDBOX_WORKSPACE_ROOT}/junior-artifacts`;
@@ -58,7 +52,6 @@ const artifactPublishJobSign = {
   parts: (message: ArtifactPublishJobMessage) => [message.id, message.slug],
 };
 
-/** Queue the job of a requested publish. */
 export async function sendArtifactPublishJob(
   app: Pick<AppContext, "config" | "queue">,
   request: Pick<ArtifactPublishRequest, "id" | "slug">,
@@ -78,7 +71,6 @@ export async function sendArtifactPublishJob(
   );
 }
 
-/** Create the HTTP route for artifact publish jobs. */
 export function createVercelArtifactPublishJobCallback(
   app: AppContext,
 ): (request: Request) => Promise<Response> {
@@ -102,7 +94,6 @@ export function createVercelArtifactPublishJobCallback(
   }).create();
 }
 
-// What the person who clicked Publish reads when it fails.
 function failureMessage(botName: string, error: unknown): string {
   const reason = error instanceof ToolInputError ? error.reason : undefined;
   switch (reason) {
@@ -120,10 +111,6 @@ function failureMessage(botName: string, error: unknown): string {
   }
 }
 
-/**
- * Run one delivery of a publish job. A delivery whose publish another job
- * may still run throws, so the queue tries it again after that one stops.
- */
 export async function processArtifactPublishJob(
   app: AppContext,
   message: ArtifactPublishJobMessage,
@@ -161,7 +148,6 @@ export async function processArtifactPublishJob(
     );
     await finishArtifactPublish(app.sql, claimed, { status: "published" });
   } catch (error) {
-    // A step that the agent could fix is not a Junior failure.
     if (!(error instanceof ToolInputError)) {
       logException(error, "artifact.publish_job.failed", attributes);
     }
@@ -188,7 +174,6 @@ async function publishDraft(
     .from(juniorUsers)
     .where(eq(juniorUsers.id, request.requestedByUserId));
   if (!user) throw new Error("The person who asked to publish is gone");
-  // The commits and pushes are the person's, as in a Turn of theirs.
   const actor = webActorFromUser({
     ...user,
     displayName: user.displayName ?? undefined,
@@ -199,8 +184,6 @@ async function publishDraft(
     conversationId: request.conversationId,
     credentialAuditSource: { kind: "artifact_publish" },
     credentialEgress: credentialContextForActor(actor),
-    // The draft's checks run its code, so only the repository's host gets
-    // the person's credentials.
     credentialHosts: [new URL(config.repository).host],
     prepare: (workspace) => hooks.prepareSandbox(workspace),
     referenceFiles: [],
@@ -257,7 +240,6 @@ async function publishDraft(
   }
 }
 
-// The sandbox exists only for this publish.
 async function stopSandbox(
   app: Pick<AppContext, "sandboxProvider">,
   name: string | undefined,

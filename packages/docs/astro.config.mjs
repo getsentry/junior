@@ -270,8 +270,6 @@ export default defineConfig({
           ],
         },
       ],
-      // The shared theme is dark only. Junior's Product style has light and
-      // dark, so keep the theme picker and add a light code theme.
       expressiveCode: {
         themes: [monochromeCodeTheme, "github-light"],
         useStarlightDarkModeSwitch: true,
@@ -293,10 +291,6 @@ export default defineConfig({
         sentryAgentMarkdown(),
       ],
     }),
-    // Starlight adds mdx({ optimize: true }). With Astro's Satteri MDX
-    // pipeline, that renders Expressive Code's inline <style> as an empty
-    // element with a literal set:html attribute, so .mdx pages lose code
-    // block styles. Keep the optimization but leave <style> alone.
     mdx({ optimize: { ignoreElementNames: ["style"] } }),
   ],
   markdown: {

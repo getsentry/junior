@@ -4,31 +4,18 @@ import { THREAD_TITLE_MAX_LENGTH } from "@sentry/junior/api/schema";
 import { Input } from "../components/ui/input";
 import { cn } from "../styles";
 
-// Browsers reset controls to `text-rendering: auto`, which spaces glyphs
-// unlike the page's `geometricPrecision`, so the title would change width.
 const titleTextRendering = "[text-rendering:inherit]";
 
-/** The title edit that a Thread header shares with its page. */
 export type ThreadTitleEdit = {
   editing: boolean;
-  /** The longest title that saves, such as a Space name's limit. */
   maxLength?: number | undefined;
   onEditingChange(editing: boolean): void;
   onSave(title: string): void;
 };
 
-/**
- * Show a Thread title, or a text field while `editing` is set. The
- * title itself is not a control: Rename in the Thread menu sets
- * `editing`. Enter or leaving the field saves a changed title. Escape
- * cancels. The header can show it twice, for desktop and for phones; only
- * the visible copy takes focus.
- */
 export function EditableThreadTitle(
   props: ThreadTitleEdit & {
-    /** The title as it shows when not editing, such as fading text. */
     children: ReactNode;
-    /** Font classes. The field uses them too, so the text does not move. */
     className: string;
     title: string;
   },
@@ -50,14 +37,12 @@ export function EditableThreadTitle(
 function TitleField(props: {
   className: string;
   maxLength: number;
-  /** `title` is unset when nothing should save. */
   onDone(title: string | undefined): void;
   title: string;
 }) {
   const [draft, setDraft] = useState(props.title);
   const done = useRef(false);
   const finish = (save: boolean) => {
-    // Unmounting the field after Enter or Escape can blur it once more.
     if (done.current) return;
     done.current = true;
     const next = draft.trim();
@@ -74,12 +59,10 @@ function TitleField(props: {
     >
       <Input
         aria-label="Thread title"
-        // The visible copy takes focus; a hidden one cannot.
         autoFocus
         className={cn(
           "-my-px px-1.25 py-0",
           titleTextRendering,
-          // 16px on phones, so iOS does not zoom into the field.
           "max-md:text-base",
           props.className,
         )}
@@ -90,7 +73,6 @@ function TitleField(props: {
         onFocus={(event) => event.target.select()}
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
-          // Escape cancels here, not in the page behind the field.
           event.preventDefault();
           event.stopPropagation();
           finish(false);

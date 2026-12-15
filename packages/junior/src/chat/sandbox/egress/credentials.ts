@@ -32,22 +32,9 @@ import {
   type SandboxEgressCredentialLease,
 } from "@/chat/sandbox/egress/session";
 
-// Module overview: select and issue provider credentials for sandbox egress.
-//
-// The proxy has already resolved a provider for the upstream host before this
-// module runs. A plugin may choose a precise grant from the request method,
-// URL, and limited body text; otherwise we fall back to the broker's default
-// read/write grant. The result is a short-lived set of header transforms, never
-// raw provider credentials inside the sandbox.
-
 const HTTP_READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-// A workload identity token is one deployment-wide bot credential, not a
-// per-actor one. The `installation-` prefix makes egress share its lease
-// across sandboxes until shortly before it expires, so each request does not
-// mint a new token.
 const WORKLOAD_IDENTITY_GRANT_NAME = "installation-workload-identity";
 
-/** Describes whether grant selection came from plugin hooks or the broker default. */
 export type SandboxEgressGrantSelection =
   | {
       grant: PluginGrant;
@@ -60,12 +47,6 @@ export type SandboxEgressGrantSelection =
 
 export type SandboxEgressCredentialErrorKind = "auth_required" | "unavailable";
 
-/**
- * Signals that egress selected a grant but could not issue credential headers.
- *
- * Callers convert this into command-level auth-required state so the agent can
- * request authorization without exposing provider-specific lease internals.
- */
 export class SandboxEgressCredentialError extends Error {
   readonly authorization?: PluginAuthorization | undefined;
   readonly grant: PluginGrant;
@@ -88,7 +69,6 @@ export class SandboxEgressCredentialError extends Error {
   }
 }
 
-/** True when the provider's credential is a host-minted workload identity token. */
 export function isWorkloadIdentityProvider(
   app: Pick<AppContext, "catalog">,
   provider: string,
@@ -99,12 +79,6 @@ export function isWorkloadIdentityProvider(
   );
 }
 
-/**
- * Add a workload identity plugin's static `api-headers` to its lease.
- *
- * The shared lease in host state holds only the minted token. Static values,
- * such as an app API key, resolve from the app's env on each request instead.
- */
 function withStaticApiHeaders(
   app: Pick<AppContext, "catalog" | "config">,
   lease: SandboxEgressCredentialLease,
@@ -192,14 +166,6 @@ function assertLeaseTransformsOwnedByProvider(
   }
 }
 
-/**
- * Select the grant needed for one outbound request.
- *
- * GitHub GraphQL and other plugin-owned APIs may need body-aware grant choices;
- * providers without hooks use a simple read/write default based on HTTP method.
- * A hook plugin that also declares generic credentials can return no grant to
- * use that default for one request.
- */
 export async function selectSandboxEgressGrant(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: {
@@ -211,21 +177,12 @@ export async function selectSandboxEgressGrant(
     operation?: string;
     provider: string;
     upstreamUrl: URL;
-    /**
-     * Use only the credential subject's own stored OAuth token. Plugin grants
-     * are skipped, because they can issue an install or app credential.
-     */
     userOAuthOnly?: boolean;
-    /**
-     * Junior adds no credential to this request. The plugin hook still runs
-     * so its policy applies, and the returned grant is not used.
-     */
     withoutCredential?: true;
   },
 ): Promise<SandboxEgressGrantSelection> {
   if (input.userOAuthOnly) {
     const manifest = app.catalog.getDefinition(input.provider)?.manifest;
-    // Without OAuth the broker falls back to an environment token.
     if (!manifest?.credentials || !manifest.oauth) {
       throw new Error(
         `Plugin "${input.provider}" has no user OAuth for user-only egress`,
@@ -266,12 +223,6 @@ export async function selectSandboxEgressGrant(
   return { source: "plugin", grant: pluginGrant };
 }
 
-/**
- * Resolve the authorization flow attached to a broker-selected egress grant.
- *
- * Plugin-selected grants can return their own authorization metadata when
- * issuing credentials; broker defaults use the provider OAuth config.
- */
 export function authorizationForSandboxEgressGrant(
   app: Pick<AppContext, "catalog" | "plugins">,
   provider: string,
@@ -282,20 +233,11 @@ export function authorizationForSandboxEgressGrant(
     : undefined;
 }
 
-/**
- * Return credential header transforms for a selected grant.
- *
- * Only shared installation grants are remembered on the host. User and other
- * grants always issue from the live credential source so a saved login change
- * cannot leave stale auth headers in place. The sandbox context only authorizes
- * the request.
- */
 export async function sandboxEgressCredentialLease(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   provider: string,
   selection: SandboxEgressGrantSelection,
   context: SandboxEgressCredentialContext,
-  /** Operation that plugin host code named. Sandbox commands name none. */
   operation?: string,
 ): Promise<SandboxEgressCredentialLease> {
   const { grant } = selection;
@@ -352,9 +294,6 @@ export async function sandboxEgressCredentialLease(
     }
     lease = pluginResult.lease;
   } else {
-    // Normalize broker credential-needed failures into the egress error shape.
-    // All CredentialUnavailableError throws in oauth-bearer-broker are user-actionable
-    // (missing token, scope gap, expired connection) and should trigger OAuth re-auth.
     try {
       lease = await issueProviderCredentialLease(app, {
         context: context.credentials,
@@ -419,7 +358,6 @@ export async function sandboxEgressCredentialLease(
   return withStaticApiHeaders(app, issuedLease);
 }
 
-/** Return whether a credential lease can modify requests to the target host. */
 export function hasSandboxEgressLeaseTransformForHost(
   lease: SandboxEgressCredentialLease,
   host: string,

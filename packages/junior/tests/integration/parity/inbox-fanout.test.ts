@@ -1,6 +1,3 @@
-// An Inbox item change on each engine reaches every linked Thread: a
-// failed send to one does not hide it from the others, and a retry sends
-// only the missing messages.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
@@ -38,7 +35,6 @@ const NO_REPLY: AgentStep = {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** The messages that tell a Thread about the answer. */
 async function answerMessages(fixture: Fixture, threadId: string) {
   return (await fixture.events(threadId)).filter(
     (event) =>
@@ -83,7 +79,6 @@ describe.each(ENGINES)(
           .from(juniorInboxItems)
           .where(eq(juniorInboxItems.ownerId, rootId));
         itemId = item!.id;
-        // The reply does not answer the question, so the item stays open.
         fixture.model.decide({ item_0: "unrelated" });
         await fixture.mention({
           text: "Link the other thread.",
@@ -111,7 +106,6 @@ describe.each(ENGINES)(
           () => "failed",
         );
         await fixture.drain();
-        // The Threads that have the answer after the failed try.
         const firstTry = [
           (await answerMessages(fixture, rootId)).length,
           (await answerMessages(fixture, otherId)).length,
@@ -120,11 +114,9 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(failed).toBe("failed");
-        // The send that did not fail reached its Thread.
         expect([...firstTry].sort()).toEqual([0, 1]);
         expect(await answerMessages(fixture, rootId)).toHaveLength(1);
         expect(await answerMessages(fixture, otherId)).toHaveLength(1);
-        // Each Thread's next Turn gets the answer once.
         expect(
           fixture.model
             .agentPrompts()

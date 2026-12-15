@@ -3,7 +3,6 @@ import { threadWatchesReportSchema } from "@/api/schema/watch";
 import { requireThreadWatches } from "../watches";
 import { threadIdOnly } from "./inputs";
 
-/** List the active Watches of one Thread. */
 export const listThreadWatchesOperation = defineOperation({
   name: "listThreadWatches",
   description:

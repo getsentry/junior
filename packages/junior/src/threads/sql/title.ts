@@ -4,14 +4,6 @@ import { juniorThreads } from "@/db/schema";
 import { nextDetailVersion } from "./detail-version";
 import { withThreadMutationLock } from "./store";
 
-/**
- * Replace one Thread's title. Returns the stored title, or undefined
- * when the Thread does not exist.
- *
- * recordActivity reads the title and writes it back under the mutation lock,
- * so this write takes the same lock. A concurrent Turn cannot restore the old
- * title.
- */
 export async function setThreadTitle(
   executor: JuniorSqlDatabase,
   threadId: string,

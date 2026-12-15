@@ -8,7 +8,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The API rolls up each state from the whole tree.
     const release = "slack:CQA456:1770021600.000600";
     const treeStates: Record<string, object> = {
       [release]: { treeState: "working", watching: true },
@@ -44,7 +43,6 @@ test.describe("new UI", () => {
       inFlight
         .getByRole("listitem")
         .filter({ has: page.getByRole("link", { name: title }) });
-    // The root is idle, but a Task under it works, so it is in flight.
     await expect(
       flightRow(/Package release and self-update/).getByRole("img", {
         name: "Working",
@@ -55,16 +53,12 @@ test.describe("new UI", () => {
         name: "Needs input",
       }),
     ).toBeVisible();
-    // A done tree that watches for an Event or a Timer is in flight, and
-    // shows no status.
     await expect(flightRow(/Dashboard QA edge cases/)).toBeVisible();
     await expect(
       flightRow(/Dashboard QA edge cases/).getByRole("img", {
         name: anyStatus,
       }),
     ).toHaveCount(0);
-    // A pinned done tree is in flight too, with its pin but no status.
-    // The Inbox lists only what needs the viewer, so pin from Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const list = page.getByRole("region", {
       exact: true,
@@ -74,8 +68,6 @@ test.describe("new UI", () => {
     await list
       .getByRole("button", { name: "Pin Roll out payments-v42" })
       .click();
-    // The focused button shows the row actions in some runs, and a re-render
-    // drops the focus in others. The shot is of the tree icons, so blur it.
     await list
       .getByRole("button", { name: "Unpin Roll out payments-v42" })
       .blur();
@@ -83,13 +75,10 @@ test.describe("new UI", () => {
     await expect(
       flightRow(/Roll out payments-v42/).getByRole("img", { name: anyStatus }),
     ).toHaveCount(0);
-    // A done tree that is not pinned is not in flight. Every busy tree
-    // shows, with none behind Show more.
     await expect(flightRow(/Sandbox validation/)).toHaveCount(0);
     await expect(inFlight.getByRole("listitem")).toHaveCount(6);
     await screenshot(page, "inbox-tree-state", { lightTheme: true });
 
-    // Each Thread row shows the same one icon.
     const row = list
       .getByRole("listitem")
       .filter({
@@ -99,7 +88,6 @@ test.describe("new UI", () => {
     const meta = row.locator('[data-inbox-slot="meta"]').first();
     await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
 
-    // So does the Thread header.
     await flightRow(/Package release and self-update/)
       .getByRole("link")
       .click();

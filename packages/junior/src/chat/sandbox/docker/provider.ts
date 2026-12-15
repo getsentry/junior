@@ -32,7 +32,6 @@ import type {
 } from "@/chat/sandbox/workspace";
 import { mapBounded } from "@/fan-out";
 
-/** Create a sandbox container and return a session for it. */
 async function createSession(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: CreateSandboxSessionInput,
@@ -67,7 +66,6 @@ async function createSession(
   return adaptSession(app, container, input);
 }
 
-/** Return a session for a named sandbox container. Start it if it stopped. */
 async function getSession(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: { name: string } & SandboxSessionOptions,
@@ -81,7 +79,6 @@ async function getSession(
   return adaptSession(app, container, input);
 }
 
-/** Create the persistent container that runs one Workspace snapshot build. */
 async function createWorkspaceSnapshotBuilder(
   app: Pick<AppContext, "config">,
   input: CreateWorkspaceSnapshotBuilderInput,
@@ -100,13 +97,6 @@ async function createWorkspaceSnapshotBuilder(
   );
 }
 
-/**
- * Return the container that runs one Workspace snapshot build.
- *
- * A Docker snapshot is an image that does not depend on its builder. So
- * `snapshot()` removes the builder right after the commit, and the image tag
- * keeps the builder's name. Deleting the builder later removes that tag.
- */
 async function getWorkspaceSnapshotBuilder(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   name: string,
@@ -146,8 +136,6 @@ async function deleteSnapshotTag(
   name: string,
 ): Promise<void> {
   try {
-    // `force` removes only the tag while running sandboxes still use the
-    // image. Docker frees the image when its last container goes away.
     await dockerRequest(app, {
       method: "DELETE",
       path: `/images/${encodeURIComponent(`${SNAPSHOT_REPOSITORY}:${name}`)}`,
@@ -160,12 +148,6 @@ async function deleteSnapshotTag(
   }
 }
 
-/**
- * Remove Workspace builders and the snapshot images tagged with their names.
- *
- * Shared snapshot code calls this when a Workspace snapshot is no longer
- * used. Each name is tried, and the first failure is thrown at the end.
- */
 async function deleteWorkspaceSnapshotBuilders(
   app: Pick<AppContext, "config">,
   names: Iterable<string>,
@@ -185,17 +167,8 @@ async function deleteWorkspaceSnapshotBuilders(
   if (failures.length > 0) throw failures[0];
 }
 
-// Docker sandboxes are for local development. They install only these tools,
-// so the snapshot stays small and builds fast. The agent installs other tools
-// when it needs them.
 const DOCKER_SNAPSHOT_PACKAGES = new Set(["ripgrep", "gh", "jq"]);
 
-/**
- * Keep only the small Docker base from the declared runtime dependencies.
- *
- * Postinstall commands are skipped, because they often download large tools.
- * A base package that no plugin declares is not installed.
- */
 function selectSnapshotRuntime(runtime: SnapshotRuntime): SnapshotRuntime {
   return {
     dependencies: runtime.dependencies.filter(
@@ -207,10 +180,6 @@ function selectSnapshotRuntime(runtime: SnapshotRuntime): SnapshotRuntime {
   };
 }
 
-/**
- * Return the local Docker implementation of the sandbox provider contract.
- * Its sandboxes send credentialed egress through `app`.
- */
 export function createDockerSandboxProvider(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
 ): SandboxProvider {

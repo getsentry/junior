@@ -28,16 +28,6 @@ type ArchiveResult =
   | { archivedAt: string; status: "archived" }
   | { status: "restored" };
 
-/**
- * Archive or restore one Thread, root or child, for everyone. Archive
- * refuses while any descendant is unarchived, unless `applyToChildren`
- * archives them too, and when the unarchived Thread has activity
- * after `lastSeenAt`. Without `lastSeenAt`, archive does not check activity.
- * Restore changes only this Thread unless
- * `applyToChildren` also restores the descendants archived with it, and it
- * refuses while an ancestor is archived. A restore of a root by `userId`
- * turns off auto-archive for that person.
- */
 export async function setThreadArchive(
   app: Pick<AppContext, "sql">,
   args: { applyToChildren: boolean; conversationId: string } & (
@@ -59,14 +49,10 @@ export async function setThreadArchive(
       .limit(1)
       .for("update");
     if (!target) return { status: "missing" as const };
-    // A root stores itself as its root. Older rows may leave it null.
     const rootThreadId = target.rootConversationId ?? args.conversationId;
     const tree = await readThreadTrees(db, [rootThreadId]);
     const descendants = threadDescendants(tree, args.conversationId);
     if (args.archived) {
-      // An archived target has no newer activity to protect, and the stop
-      // of its work can add some. So a retry after a failed stop archives
-      // again and stops what is still running.
       if (
         !target.archivedAt &&
         args.lastSeenAt !== undefined &&
@@ -81,9 +67,6 @@ export async function setThreadArchive(
           unarchivedChildCount: unarchived.length,
         };
       }
-      // An archived target keeps its time, so a raced or repeated archive
-      // writes the time that a restore of the target clears. Descendants
-      // that are already archived keep their own time.
       const archivedAt = target.archivedAt ?? new Date();
       await setArchivedAt(
         db,
@@ -98,7 +81,6 @@ export async function setThreadArchive(
         status: "archived" as const,
       };
     }
-    // The topmost archived ancestor is the one to restore first.
     const archivedAncestor = threadAncestors(tree, args.conversationId)
       .filter((node) => node.archivedAt)
       .at(-1);
@@ -108,9 +90,6 @@ export async function setThreadArchive(
         status: "archived_ancestor" as const,
       };
     }
-    // One archive writes one time to the target and the descendants that it
-    // archived. A descendant archived before keeps its own time, so it stays
-    // archived, and an undo restores only what the archive wrote.
     const archivedAt = tree.get(args.conversationId)?.archivedAt?.getTime();
     await setArchivedAt(
       db,
@@ -125,9 +104,6 @@ export async function setThreadArchive(
       null,
     );
     if (args.conversationId === rootThreadId) {
-      // A manual restore means the conversation is not done for this person,
-      // so no auto-archive may archive it again, and it joins them again
-      // (contract: `participation.ts`).
       // oxlint-disable-next-line junior/touch-conversation-detail -- the detail ETag reads the auto-archive choice on each request.
       await db
         .insert(juniorThreadParticipants)
@@ -149,12 +125,6 @@ export async function setThreadArchive(
   });
 }
 
-/**
- * Stop the running work of an archived Thread and of the archived
- * Threads below it. Archived work is done, so nothing in the archived
- * tree keeps running. It reads the tree each time, so a retry stops what an
- * earlier call left running.
- */
 export async function stopArchivedWork(
   app: Pick<
     AppContext,
@@ -189,10 +159,6 @@ export async function stopArchivedWork(
     ...threadDescendants(tree, threadId),
   ].flatMap((node) => (node?.archivedAt ? [node.conversationId] : []));
   if (archivedIds.length === 0) return;
-  // A stop also stops the child agents below it, and only a direct stop of
-  // a child agent reports to its parent. So stop the target and each
-  // Thread that is not a child agent, and let the stop reach the rest.
-  // An earlier stop does not skip one: work may have resumed below it since.
   const stops = await db
     .select({ conversationId: juniorThreads.conversationId })
     .from(juniorThreads)
@@ -205,8 +171,6 @@ export async function stopArchivedWork(
         ),
       ),
     );
-  // Each stop drops only person input sent by its archive, so a person's
-  // message sent after it keeps running.
   await mapBounded(stops, ({ conversationId }) =>
     stopThread(app, {
       conversationId,
@@ -232,11 +196,6 @@ type ArchiveApp = Pick<
   | "stores"
 >;
 
-/**
- * Archive or restore one Thread for everyone. Only a participant may
- * do it. The rules are those of `setThreadArchive`, and an archive
- * stops the running work of what it archived.
- */
 async function archiveThread(
   app: ArchiveApp,
   viewer: User,
@@ -269,9 +228,6 @@ async function archiveThread(
   switch (result.status) {
     case "archived":
       await stopArchivedWork(app, threadId, services.queue);
-      // Archive also reads the conversation to the end for the person who
-      // archived it. The archive saw no newer activity, so the end is what
-      // they saw. Other participants keep their read position.
       await markThreadRead(db, viewer, threadId, {
         lastReadSeq: Number.MAX_SAFE_INTEGER,
       });
@@ -297,11 +253,6 @@ async function archiveThread(
   }
 }
 
-/**
- * Archive or restore the listed Threads in order, or archive every
- * done Thread of the viewer. The first listed Thread that fails
- * stops the request, and the ones before it stay changed.
- */
 export async function archiveThreads(
   app: ArchiveApp,
   viewer: User,

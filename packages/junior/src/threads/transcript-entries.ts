@@ -1,9 +1,7 @@
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import { isEventAuthorId } from "@/chat/events/actor";
 
-/** One transcript row, as model input for Thread metadata and catch-up. */
 export type TranscriptEntry = {
-  /** The event seq of the row. */
   index: number;
   role: "user" | "assistant" | "tool" | "event";
   author?: string;
@@ -84,7 +82,6 @@ function toolText(output: unknown): string | undefined {
     : `${text.slice(0, TOOL_TEXT_LIMIT - 1)}…`;
 }
 
-/** Map reporting events to transcript entries for model input. */
 export function transcriptEntriesFromReportEvents(
   events: ThreadReportEvent[],
 ): TranscriptEntry[] {

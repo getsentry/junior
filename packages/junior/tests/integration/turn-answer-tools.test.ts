@@ -38,7 +38,6 @@ const AUTOMATION_RUN = {
   actor: { platform: "system", name: "automation" },
 } as const;
 
-/** A harness whose Thread is an Automation's, on `tools`. */
 async function automationHarness(tools = hostTurnTools(testApp())) {
   harness = await createTurnHarness(testApp(), { tools });
   await harness.engineCtx.executor
@@ -238,7 +237,6 @@ describe("main's answer tools on core Turns", () => {
       state: "completed",
     });
     expect(await modelCalls()).toHaveLength(2);
-    // Main reminds no run past the limit.
     expect(eventNames()).toEqual(["agent.turn.answer.missing"]);
     const history = await harness.history();
     expect(readTurnAnswer(history)).toBeUndefined();

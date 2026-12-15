@@ -30,7 +30,6 @@ describe("Scheduled Delivery", () => {
     expect(followUp.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
     expect(followUp.replies).toHaveLength(1);
     expect(followUp.replies[0]!.text).toMatch(/5\s*pm/i);
-    // The reply is a chat Turn. It does not end with an answer tool.
     expect(toolCallsOf("reply", followUp)).toEqual([]);
   });
 

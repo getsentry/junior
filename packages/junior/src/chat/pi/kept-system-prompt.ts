@@ -1,10 +1,3 @@
-/**
- * Each model request of the app sends the system prompt that its model
- * session keeps for its history while the provider cache is warm, and stays
- * on the AI Gateway provider that served that history, so neither a
- * deployment nor gateway routing rewrites that cache. The first message
- * names the history: compaction replaces it, and a fork shares its source's.
- */
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import {
@@ -43,16 +36,11 @@ const keptSchema = z.object({
 });
 type Kept = z.infer<typeof keptSchema>;
 
-// The failures that mean the provider could not serve the request, so
-// another provider can: down, rate limited, or out of capacity. A 400 or
-// 403 that names providers is the gateway's error when no allowed provider
-// can serve the model.
 const UNSERVED_KINDS = new Set(["rate_limit", "capacity", "server"]);
 const NO_ALLOWED_PROVIDER_STATUSES = new Set([400, 403]);
 const PROVIDER_PATTERN = /\bproviders?\b/i;
 
 function logFailure(error: unknown) {
-  // A failure only loses the kept record, as a cold cache does.
   logWarn("model.kept_system_prompt.failed", {
     "exception.message": error instanceof Error ? error.message : String(error),
   });
@@ -79,8 +67,6 @@ async function writeKept(
   await app.state.set(key, compressed.toString("base64"), ttlMs);
 }
 
-// Only an answered request read or wrote the provider cache, so only it
-// keeps the record. A failed one leaves a cold cache cold.
 async function* keepWhenAnswered(
   events: AsyncIterable<AssistantMessageEvent>,
   keep: () => Promise<void>,
@@ -101,8 +87,6 @@ function providerCouldNotServe(message: AssistantMessage): boolean {
   );
 }
 
-// A request that stayed on its provider and failed before any output, because
-// that provider could not serve it, is sent once more to any provider.
 async function* withProviderFallback(
   events: AsyncIterable<AssistantMessageEvent>,
   fallback: () => AsyncIterable<AssistantMessageEvent>,
@@ -123,8 +107,6 @@ async function* withProviderFallback(
   }
 }
 
-// Routing facts for the cache report, on the `gen_ai.chat` span that the
-// request runs in.
 function setChatSpanAttributes(attributes: Record<string, string | boolean>) {
   const span = Sentry.getActiveSpan();
   if (
@@ -137,10 +119,6 @@ function setChatSpanAttributes(attributes: Record<string, string | boolean>) {
 
 type Route = { provider?: string; fallback?: boolean };
 
-// The options of one request. With `only`, AI Gateway still tries a
-// provider that it sees as degraded, instead of moving the request to a
-// provider with a cold cache. `onServed` gets the provider that served it.
-// https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering
 function routedOptions(
   options: SimpleStreamOptions | undefined,
   { provider, fallback }: Route,
@@ -165,12 +143,6 @@ function routedOptions(
   };
 }
 
-/**
- * Wrap `stream` so a request sends the system prompt that its model session
- * keeps for its history, and stays on the provider that served it. An
- * answered request keeps both for one more cache TTL. A request without a
- * session, a history, or a fixed TTL passes through.
- */
 export function withKeptSystemPrompt(
   app: Pick<AppContext, "state">,
   stream: ModelStream,

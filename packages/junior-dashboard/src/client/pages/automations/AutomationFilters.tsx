@@ -28,7 +28,6 @@ const stateOptions: FilterOption[] = [
   { value: "completed", label: "Completed" },
 ];
 
-/** The Automation list filters set in the URL, labeled for their chips. */
 export function activeAutomationFilters({
   filters,
   data,
@@ -70,7 +69,6 @@ export function activeAutomationFilters({
     }));
 }
 
-/** Edit the Automation list filters: Type, State, Creator, and Destination. */
 export function AutomationFilterPanel(
   props: FilterProps & { onClear(): void; onClose(): void },
 ) {

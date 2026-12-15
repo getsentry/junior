@@ -1,8 +1,3 @@
-// transcribeAudio on each engine: the model gets a timed transcript of a
-// Slack audio file, which the transcription model reads from a signed
-// storage URL. A long transcript is saved in the Sandbox, a file that is not
-// audio fails as a tool error, and the signed URL stays out of a failed
-// call's error.
 import { describe, expect, it } from "vitest";
 import {
   messageTexts,
@@ -18,7 +13,6 @@ import { queueSlackPrivateFileDownload } from "../../msw/handlers/slack-api";
 const THREAD_TS = "1712345.000100";
 const AUDIO = "audio bytes";
 
-/** A Slack file of a message event, as Slack sends it. */
 function slackFile(id: string, name: string, mimetype: string) {
   const url = `https://files.slack.com/files-pri/T123-${id}/${name}`;
   return {
@@ -32,7 +26,6 @@ function slackFile(id: string, name: string, mimetype: string) {
   };
 }
 
-/** The attachment id that a model request gives for `filename`. */
 function attachmentId(prompt: AgentPrompt, filename: string): string {
   const text = messageTexts(prompt).join("\n");
   const start = text.indexOf(filename);
@@ -41,7 +34,6 @@ function attachmentId(prompt: AgentPrompt, filename: string): string {
   return id;
 }
 
-/** The model transcribes the attachment of `filename`. */
 const transcribe = (filename: string): AgentStep => ({
   text: "",
   toolCalls: [
@@ -57,7 +49,6 @@ const transcribe = (filename: string): AgentStep => ({
   ],
 });
 
-/** A person mentions Junior with these Slack files, which Junior stores. */
 async function mentionWithFiles(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   files: Array<ReturnType<typeof slackFile>>,
@@ -119,7 +110,6 @@ describe.each(ENGINES)(
             await fixture.sandbox.readFile(String(parsed["transcript_path"])),
           ),
         ).toBe(`${lines}\n`);
-        // The model reads the file from storage. The request has no bytes.
         const requests = fixture.model.transcriptionRequests();
         expect(requests).toHaveLength(1);
         const sourceUrl = new URL(

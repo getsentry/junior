@@ -10,8 +10,6 @@ import {
   staticString,
 } from "../prompt-tag-patterns.ts";
 
-// Text that a search method looks for, with each part of a template literal
-// that holds expressions. A part that ends in `<` builds the tag name.
 function searchedTag(node: ESTree.Node | undefined) {
   const text = staticString(node);
   if (text !== undefined) return findSearchedTag(text);
@@ -28,12 +26,6 @@ function isRegExpCall(node: ESTree.CallExpression | ESTree.NewExpression) {
   return node.callee.type === "Identifier" && node.callee.name === "RegExp";
 }
 
-/**
- * Ban regexes and substring searches that find prompt tags. `findTag`,
- * `readTag`, and `stripTags` from `@sentry/junior-plugin-api` read a tag only
- * at the start of a line, so a tag name inside quoted or escaped text is not
- * read as a block.
- */
 export const noPromptTagMatchingRule = defineRule({
   meta: {
     type: "problem",

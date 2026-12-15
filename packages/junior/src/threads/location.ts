@@ -3,5 +3,4 @@ import type * as z from "zod";
 
 export { locationSchema };
 
-/** Validated Location associated with a Thread. */
 export type Location = z.output<typeof locationSchema>;

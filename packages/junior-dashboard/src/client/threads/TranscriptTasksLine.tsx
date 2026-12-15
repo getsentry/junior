@@ -25,10 +25,6 @@ function taskLabel(part: TranscriptViewSubagentPart): string {
 const chipClass =
   "inline-flex h-6 min-w-0 max-w-64 items-center gap-1.5 rounded-md border border-dashboard-border bg-transparent px-2 font-sans text-xs text-dashboard-text-muted transition-colors hover:bg-dashboard-surface-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus";
 
-/**
- * Show the Tasks of one Turn as small chips under its reply. A click opens
- * the Task transcript drawer.
- */
 export function TranscriptTasksLine(props: {
   entries: RenderedTaskEntry[];
   onOpenTranscript?: (part: TranscriptViewSubagentPart) => void;

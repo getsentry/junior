@@ -1,6 +1,3 @@
-// When a Turn's tool-free message reaches Slack or the web transcript: main
-// posts or stores it as soon as the model sends it, before the Turn's next
-// model request ends.
 import { describe, expect, it } from "vitest";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -22,8 +19,6 @@ describe.each(ENGINES)(
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await first.requested;
-        // The author's next message steers the running Turn, so the Turn
-        // asks the model again after its tool-free message.
         await fixture.mention({
           text: "and the canary?",
           ts: STEER_TS,

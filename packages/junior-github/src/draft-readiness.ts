@@ -1,19 +1,3 @@
-/**
- * What a draft needs before Junior marks it ready: the code owners that
- * GitHub asks to review, and the repository's AGENTS.md, which can ask that
- * pull requests stay drafts for a person to mark ready.
- *
- * GitHub reads the first CODEOWNERS file of the base branch, in `.github/`,
- * the repository root, or `docs/`. For each changed file the last matching
- * rule wins, and a matching rule with no owners leaves the file without
- * owners. GitHub asks the owners to review when the pull request is ready for
- * review, so a draft has not asked them yet.
- *
- * CODEOWNERS uses gitignore patterns, which the `ignore` package matches.
- * One difference: GitHub matches `docs/*` only to files directly in `docs/`,
- * and gitignore also matches the files below. That error finds too many
- * owners, never too few, so Junior does not ping owners it did not expect.
- */
 import ignore from "ignore";
 import * as z from "zod";
 import { PULL_REQUEST_DRAFT_READINESS } from "./graphql-documents.js";
@@ -24,7 +8,6 @@ interface CodeOwnersRule {
   owners: string[];
 }
 
-/** Parse the rules of one CODEOWNERS file, in file order. */
 function parseCodeOwners(text: string): CodeOwnersRule[] {
   const rules: CodeOwnersRule[] = [];
   for (const line of text.split(/\r?\n/)) {
@@ -40,7 +23,6 @@ function parseCodeOwners(text: string): CodeOwnersRule[] {
   return rules;
 }
 
-/** Return the sorted owners of the given paths. */
 function codeOwnersOf(rules: CodeOwnersRule[], paths: string[]): string[] {
   const owners = new Set<string>();
   for (const path of paths) {
@@ -51,7 +33,6 @@ function codeOwnersOf(rules: CodeOwnersRule[], paths: string[]): string[] {
   return [...owners].sort();
 }
 
-// GitHub uses the first of these files that exists.
 const CODE_OWNERS_PATHS = {
   githubExpression: ".github/CODEOWNERS",
   rootExpression: "CODEOWNERS",
@@ -82,10 +63,6 @@ const responseSchema = z.object({
   }),
 });
 
-/**
- * Read the code owners of the files that one draft changes and the root
- * AGENTS.md, both from its base branch, and the draft's node id.
- */
 export async function readDraftReadiness(
   read: GitHubRead,
   repo: { name: string; owner: string },
@@ -127,8 +104,6 @@ export async function readDraftReadiness(
     agentsMd ??= repository.agents?.text ?? undefined;
     const files = repository.pullRequest.files;
     if (!files) {
-      // Without the changed files, no owners would read as "safe to mark
-      // ready". Fail instead, so the draft stays a draft.
       if (codeOwners) {
         throw new Error(
           "GitHub did not list the changed files of the pull request",

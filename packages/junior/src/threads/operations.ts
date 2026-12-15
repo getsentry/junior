@@ -1,4 +1,3 @@
-/** List the Thread operations, as REST and MCP see them. */
 import type { SignedInOperation } from "@/api/operation";
 import { archiveThreadsOperation } from "./operations/archive-threads";
 import { cancelThreadWatchOperation } from "./operations/cancel-thread-watch";
@@ -26,7 +25,6 @@ import { steerQueuedMessagesOperation } from "./operations/steer-queued-messages
 import { stopThreadOperation } from "./operations/stop-thread";
 import { updateThreadOperation } from "./operations/update-thread";
 
-/** Every Thread operation. */
 export const threadOperations: readonly SignedInOperation[] = [
   cancelThreadWatchOperation,
   cancelQueuedMessagesOperation,

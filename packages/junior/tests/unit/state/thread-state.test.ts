@@ -44,8 +44,6 @@ describe("conversation state", () => {
       },
     });
 
-    // The visible transcript lives in SQL events now; a legacy transcript
-    // mirror in a persisted payload is dropped on read.
     expect(thread.messages).toEqual([]);
     expect(thread.vision.byFileId).toEqual({
       F123: {
@@ -118,8 +116,6 @@ describe("conversation state", () => {
       },
     });
 
-    // The visible transcript lives in SQL events now; a legacy transcript
-    // mirror in a persisted payload is dropped on read.
     expect(thread.messages).toEqual([]);
     expect(thread.vision.byFileId).toEqual({
       F123: {
@@ -184,9 +180,7 @@ describe("conversation state", () => {
     const patch = buildThreadStatePatch(thread);
     expect(patch.conversation).not.toHaveProperty("messages");
     expect(patch.conversation).not.toHaveProperty("historyFromSeq");
-    // Model history lives in the SQL ConversationEventStore; thread-state carries no mirror.
     expect(patch.conversation).not.toHaveProperty("piMessages");
-    // Rebuildable working data does not belong in Redis scratch.
     expect(patch.conversation).not.toHaveProperty("stats");
     expect(patch.conversation).not.toHaveProperty("backfill");
   });

@@ -7,7 +7,6 @@ import { mswServer } from "../../msw/server";
 const { privateKey, publicKey } = await generateKeyPair("RS256");
 const publicJwk = { ...(await exportJWK(publicKey)), kid: "sandbox-key" };
 
-/** Sign a sandbox token that `issuer` vouches for. */
 async function signSandboxToken(
   issuer: string,
   claims: JWTPayload = {},
@@ -20,10 +19,6 @@ async function signSandboxToken(
     .sign(privateKey);
 }
 
-/**
- * Serve the OIDC discovery document of `issuer`, which names `jwksUri`, and
- * the issuer's JWKS. Returns how often each one was read.
- */
 function serveIssuer(issuer: string, jwksUri = `${issuer}/jwks`) {
   const reads = { discovery: 0, jwks: 0 };
   mswServer.use(
@@ -52,7 +47,6 @@ describe("sandbox egress OIDC verification", () => {
 
   it("does not follow a redirect of the discovery document", async () => {
     const issuer = "https://oidc.vercel.com/redirect-test";
-    // A redirect target that would verify the token if fetch followed it.
     const target = "https://oidc.vercel.com/redirect-target";
     const targetReads = serveIssuer(target);
     mswServer.use(

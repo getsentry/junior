@@ -5,11 +5,8 @@ import { findMockThreadDetail, mockSpaceList } from "./mock-reports";
 import { expect, test } from "./test";
 
 const BILLING = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
-// A private Space that the viewer and Avery are in.
 const PRICING = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a24";
-// A child of the mock dashboard QA Thread.
 const CHILD_ID = "junior:internal:dashboard-qa:advisor-plan";
-// A top-level Thread with no visibility.
 const NON_PUBLIC_ID = "internal:history-2";
 
 test("the pane lists the viewer's Spaces, and a Space page shows its details", async ({
@@ -19,13 +16,11 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
   const spaces = page.getByRole("list", { name: "Spaces" });
-  // Only Spaces that the viewer is a member of list.
   await expect(spaces.getByRole("link")).toHaveText([
     /Billing migration$/,
     /Mobile app$/,
     /Pricing launch$/,
   ]);
-  // A private Space's tile has a lock.
   await expect(
     spaces
       .getByRole("link", { name: "Pricing launch" })
@@ -36,7 +31,6 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
       .getByRole("link", { name: "Billing migration" })
       .getByRole("img", { name: "Private Space" }),
   ).toHaveCount(0);
-  // A row in a Space links to it.
   const list = page.getByRole("region", { exact: true, name: "Threads" });
   await expect(
     list.getByRole("link", { name: "Space: Billing migration" }).first(),
@@ -65,7 +59,6 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
     .getByRole("button", { name: /^All \d+$/ })
     .click();
 
-  // A Thread row opens it, and Back returns to the Space.
   await details
     .getByRole("link", { name: /Plan the billing migration/ })
     .click();
@@ -83,7 +76,6 @@ test("the command palette finds a Space by its name and opens its page", async (
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Go to thread" });
   await palette.getByRole("combobox").fill("billing");
-  // The Space shows apart from the Thread in it that also matches.
   const space = palette
     .getByRole("group", { name: "Spaces" })
     .getByRole("option", { name: "Billing migration" });
@@ -110,8 +102,6 @@ test("the pane marks the Space of an open Conversation", async ({
   page,
 }) => {
   const BILLING_ID = BILLING.slice("/spaces/".length);
-  // No seeded child is in a Space, so this one reports its root's Space, as
-  // the API does for a child.
   await page.route(
     (url) => decodeURIComponent(url.pathname) === `/api/threads/${CHILD_ID}`,
     async (route) => {
@@ -127,7 +117,6 @@ test("the pane marks the Space of an open Conversation", async ({
     },
   );
   const spaces = page.getByRole("list", { name: "Spaces" });
-  // Only the open Thread's Space, if any, is the current row.
   const expectCurrentSpace = async (current?: string) => {
     for (const name of ["Billing migration", "Mobile app", "Pricing launch"]) {
       const row = spaces.getByRole("link", { name });
@@ -136,13 +125,10 @@ test("the pane marks the Space of an open Conversation", async ({
       else await expect(row).not.toHaveAttribute("aria-current");
     }
   };
-  // The page heading shows the detail, which names the Space.
   const open = async (threadId: string, title: string) => {
     await openThreadInApp(page, dashboard.baseURL, threadId);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   };
-  // A phone shows no pane beside a Thread, so only the desktop pane
-  // marks its Space.
   await page.setViewportSize(desktop);
   await open("internal:questions-qa", "Plan the billing migration");
   await expectCurrentSpace("Billing migration");
@@ -155,7 +141,6 @@ test("the pane marks the Space of an open Conversation", async ({
   await open(CHILD_ID, "Review the dashboard plan");
   await expectCurrentSpace("Billing migration");
 
-  // A one-off is in no Space.
   await open(NON_PUBLIC_ID, "Flaky test triage 2");
   await expectCurrentSpace();
 });
@@ -164,7 +149,6 @@ test("each pane row shows what its Space's Conversations need", async ({
   dashboard,
   page,
 }) => {
-  // One state for each Space, as the API rolls them up.
   const states: Record<string, object> = {
     "Billing migration": { treeState: "needs_input" },
     "Mobile app": { treeState: "failed" },
@@ -202,7 +186,6 @@ test("each pane row shows what its Space's Conversations need", async ({
     target: page.getByRole("navigation", { name: "Primary" }),
     view: "desktop",
   });
-  // A phone shows the pane as its own page.
   await page.setViewportSize(mobile);
   await expectStates();
   await screenshot(page, "spaces-pane-states", {
@@ -229,7 +212,6 @@ test("another Space's page does not show the last Space's Threads", async ({
     .click();
   await expect(billingRow).toBeVisible();
 
-  // Hold the next Lead's Threads, so the page shows them loading.
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -250,7 +232,6 @@ test("another Space's page does not show the last Space's Threads", async ({
   await expect(details.getByRole("img", { name: /^Riley Park/ })).toBeVisible();
   await expect(billingRow).toHaveCount(0);
   release();
-  // Each Space's details start on the overview.
   await details
     .getByRole("region", { exact: true, name: "Agents" })
     .getByRole("button", { name: /^All \d+$/ })
@@ -273,8 +254,6 @@ test("a member leaves a public Space from the Conversation menu", async ({
   await threadMenuRow(page, "Leave").click();
   await expect(pane).toHaveCount(0);
   await page.keyboard.press("Escape");
-  // A public Space stays open. Leave keeps them a Participant of its Lead,
-  // so they can still post.
   await expect(page.getByLabel("Continue this thread")).toBeVisible();
 });
 
@@ -296,7 +275,6 @@ test("archiving a Space asks first and takes it out of the pane until a restore"
     .getByTestId("conversation-transcript")
     .getByTitle("Archived", { exact: true });
   await expect(archivedTag).toBeVisible();
-  // The composer waits for a restore.
   await expect(page.getByText("This Space is archived.")).toBeVisible();
   await expect(page.getByLabel("Continue this thread")).toHaveCount(0);
 
@@ -311,7 +289,6 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   await page.getByRole("button", { name: "New Space" }).click();
   const dialog = page.getByRole("dialog", { name: "New Space" });
   const create = dialog.getByRole("button", { name: "Create Space" });
-  // A Space needs a name.
   await expect(create).toBeDisabled();
   await dialog
     .getByRole("textbox", { name: "Name" })
@@ -320,8 +297,6 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
     .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
   const lead = dialog.getByRole("checkbox", { name: /Coordinator/ });
-  // A new Space gets a Thread root unless the person picks a Coordinator,
-  // a Lead root.
   await expect(lead).not.toBeChecked();
   await lead.click();
   await expect(lead).toBeChecked();
@@ -344,7 +319,6 @@ test("a member edits a Space from its Lead and from the pane", async ({
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  // The Lead's details show the instructions that its Space follows.
   const instructions = page
     .getByRole("complementary", { name: "Thread details" })
     .getByRole("region", { name: "Instructions" });
@@ -385,14 +359,12 @@ test("a member edits a Space from its Lead and from the pane", async ({
   await expect(
     dialog.getByRole("textbox", { name: "Instructions" }),
   ).toHaveValue("Cut invoicing over without double charges.");
-  // A Space keeps the visibility it was created with.
   await expect(dialog.getByRole("radiogroup")).toHaveCount(0);
   await expect(save).toBeDisabled();
   await screenshot(page, "space-edit", { lightTheme: true });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
-  // A Space's row in the pane has the same menu, and the page stays.
   await spaces
     .getByRole("link", { name: "Mobile app" })
     .click({ button: "right" });
@@ -414,7 +386,6 @@ test("a member edits a Space from its Lead and from the pane", async ({
   ]);
   await expect(page).toHaveURL(`${dashboard.baseURL}${BILLING}`);
 
-  // Rows in a renamed Space name it.
   await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
   await expect(
     page
@@ -439,10 +410,8 @@ test("Move to Space moves a top-level Conversation", async ({
   await page.getByRole("button", { name: "Thread menu" }).click();
   await threadMenuRow(page, "Move to Space").click();
   const picker = page.getByRole("dialog", { name: "Move to Space" });
-  // The current Space is checked, so Move waits for another choice.
   await expect(picker.getByRole("button", { name: "Move" })).toBeDisabled();
   await screenshot(page, "space-move", { view: "desktop" });
-  // A search picks its first match, and Enter moves.
   await picker.getByRole("combobox", { name: "Space" }).fill("mobile");
   await expect(
     picker.getByRole("option", { name: "Mobile app" }),
@@ -453,11 +422,8 @@ test("Move to Space moves a top-level Conversation", async ({
     page.getByRole("link", { name: "Space: Mobile app" }),
   ).toBeVisible();
 
-  // No Space takes it out of every Space.
   await page.getByRole("button", { name: "Thread menu" }).click();
   await threadMenuRow(page, "Move to Space").click();
-  // The click returns before the dialog moves focus to its search. A key
-  // sent sooner misses the picker.
   await expect(picker.getByRole("combobox", { name: "Space" })).toBeFocused();
   await page.keyboard.press("Home");
   await expect(
@@ -469,7 +435,6 @@ test("Move to Space moves a top-level Conversation", async ({
 
 for (const [kind, threadId] of [
   ["child", CHILD_ID],
-  // The API lets only a public Thread join a Space.
   ["non-public", NON_PUBLIC_ID],
 ] as const) {
   test(`a ${kind} Conversation has no Move to Space`, async ({
@@ -497,7 +462,6 @@ test("creating a private Space shows its lock", async ({ dashboard, page }) => {
   await screenshot(page, "space-create-private", { view: "desktop" });
   await dialog.getByRole("button", { name: "Create Space" }).click();
   await expect(page).toHaveURL(/\/spaces\/[0-9a-f-]{36}$/);
-  // The lock shows on both private pane rows.
   await expect(
     page.getByRole("img", { name: "Private Space" }).filter({ visible: true }),
   ).toHaveCount(2);
@@ -518,20 +482,17 @@ test("a member invites people to a private Space's Lead", async ({
   const search = members.getByRole("combobox", { name: "Invite people" });
   const settled = members.getByRole("listbox", { includeHidden: true });
   await expect(search).toBeFocused();
-  // Part of an email finds a person.
   await search.fill("casey@ex");
   await expect(settled).toHaveAttribute("aria-busy", "false");
   await expect(
     members.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
-  // Choosing a person Invites them, and the list shows them.
   await search.press("Enter");
   await expect(
     members
       .getByRole("list", { name: "Participants" })
       .getByText("Casey Nguyen"),
   ).toBeVisible();
-  // A Participant shows, but cannot be chosen.
   await search.fill("casey");
   await expect(settled).toHaveAttribute("aria-busy", "false");
   const casey = members.getByRole("option", { name: /Casey Nguyen/ });
@@ -557,7 +518,6 @@ test("leaving a private Space leaves the page, and a non-member cannot find it",
 }) => {
   await page.goto(`${dashboard.baseURL}${PRICING}`);
   await expect(page.getByLabel("Continue this thread")).toBeVisible();
-  // Leaving a private Lead asks first, like any private root.
   await page.getByRole("button", { name: "Thread menu" }).click();
   await threadMenuRow(page, "Leave").click();
   await page
@@ -570,7 +530,6 @@ test("leaving a private Space leaves the page, and a non-member cannot find it",
       .getByRole("list", { name: "Spaces" })
       .getByRole("link", { name: "Pricing launch" }),
   ).toHaveCount(0);
-  // Back does not return to the Space or show its cached Lead.
   await page.goBack();
   await expect(page.getByLabel("Continue this thread")).toHaveCount(0);
   await page.goto(`${dashboard.baseURL}${PRICING}`);

@@ -12,20 +12,11 @@ import { useInboxReturnHere } from "../../inbox/inboxListState";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";
 import { cn } from "../../styles";
 
-/**
- * The frame of a page outside the Inbox, such as Code or a Space, as an
- * Inbox list has it. On a desktop a header bar holds the way back, the
- * title, and the page's actions. On a phone the actions go in the phone
- * header, which has the way back and the title. The body scrolls under it.
- * With `returnPath`, Back from a Thread opened here returns here.
- */
 export function PageFrame(props: {
   back?: { label: string; to: string };
   children: ReactNode;
   documentTitle?: string;
-  /** Shows before the title on a desktop. */
   icon?: ReactNode;
-  /** The phone header names the page itself when this is unset. */
   phoneTitle?: string;
   returnPath?: string;
   actions?: ReactNode;

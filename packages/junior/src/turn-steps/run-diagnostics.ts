@@ -7,11 +7,6 @@ import {
 } from "@/chat/pi/transcript";
 import { sanitizeAssistantText } from "@/chat/services/assistant-reply";
 
-/**
- * Gives main's diagnostics of a Turn's messages
- * (chat/services/turn-result.ts buildTurnResult): its message counts,
- * whether its final text has words, and its last stop reason.
- */
 export function runMessageAttributes(
   messages: readonly PiMessage[],
 ): LogAttributes {

@@ -16,16 +16,12 @@ function iso(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString();
 }
 
-/** Process-local status changes, so mock QA can close and reopen To-dos. */
 const mockTodoStatuses = new Map<string, ThreadTodo["status"]>();
 
-/** Clear mock To-do changes so tests sharing a worker do not leak state. */
 export function resetMockTodos(): void {
   mockTodoStatuses.clear();
 }
 
-// The dashboard QA Thread has one To-do of each shape: its own agent, a
-// child agent, a person, a private To-do, and each status.
 const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
   [ACTIVE_THREAD_ID]: () => [
     {
@@ -52,7 +48,6 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       title: "Confirm the rollback window",
       notes: "Check the deploy calendar before the next release.",
       status: "open",
-      // Morgan Lee is the mock viewer.
       assignee: { kind: "user", name: "Morgan Lee", viewer: true },
       updatedAt: iso(-6 * MINUTE_MS),
     },
@@ -88,7 +83,6 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       id: 43,
       title: "Approve the preview deploy",
       status: "open",
-      // Morgan Lee is the mock viewer.
       assignee: { kind: "user", name: "Morgan Lee", viewer: true },
       updatedAt: iso(-25 * MINUTE_MS),
     },
@@ -117,7 +111,6 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
   ],
 };
 
-/** Return the To-dos of one mock Thread. */
 export function readMockThreadTodos(
   threadId: string,
 ): ThreadTodosReport | undefined {
@@ -132,10 +125,6 @@ export function readMockThreadTodos(
   };
 }
 
-/**
- * The mock To-dos that `/api/search` can find: every one whose title the
- * viewer sees, so never a redacted one.
- */
 export function readMockSearchTodos(): SearchTodo[] {
   return Object.keys(MOCK_TODOS).flatMap((threadId) =>
     (readMockThreadTodos(threadId)?.todos ?? []).flatMap(
@@ -145,7 +134,6 @@ export function readMockSearchTodos(): SearchTodo[] {
   );
 }
 
-/** Set the status of one mock To-do, as an Inbox action does. */
 export function setMockTodoStatus(
   threadId: string,
   todoId: number,

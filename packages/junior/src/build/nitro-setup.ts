@@ -1,5 +1,3 @@
-// The build half of `juniorNitro()`. `juniorNitro()` reads `process.env` once
-// and passes it in as the build's env.
 import path from "node:path";
 import { sentryOrchestrionPlugin } from "@sentry/server-utils/orchestrion/rollup";
 import type { Nitro } from "nitro/types";
@@ -41,9 +39,6 @@ import {
 
 const DEFAULT_FUNCTION_MAX_DURATION_SECONDS = 300;
 const VERCEL_QUEUE_TRIGGER_TYPE = "queue/v2beta";
-// Code Mode loads `quickjs.wasm` and its worker file from the installed
-// packages at run time. A trailing `*` tells Nitro to keep these packages
-// external and copy each whole package into the server output.
 const CODEMODE_TRACE_DEPS = ["@earendil-works/pi-codemode*", "quickjs-wasi*"];
 
 function isPluginModuleReference(
@@ -140,8 +135,6 @@ function configureVercelDeployment(
 
   nitro.options.vercel.functionRules ??= {};
   const functionRules = nitro.options.vercel.functionRules;
-  // Each consumer group pushes to its own callback route. Keep the other
-  // triggers of that route.
   for (const { route, topic } of queueCallbackRoutes(env)) {
     const existingRule = functionRules[route] ?? {};
     const existingTriggers = Array.isArray(existingRule.experimentalTriggers)
@@ -162,9 +155,6 @@ function configureVercelDeployment(
   return defaultMaxDuration;
 }
 
-// Apps route `/**` to `./server.ts`, and Nitro also detects `server.ts` as
-// its server entry. With both, a 404 from the app runs the app again with the
-// same Request, whose body the first run may already have read.
 function dropRoutedServerEntry(nitro: Nitro): void {
   const serverEntry = nitro.options.serverEntry;
   if (!serverEntry) {
@@ -180,10 +170,6 @@ function dropRoutedServerEntry(nitro: Nitro): void {
   }
 }
 
-/**
- * Configure the Vercel deployment and inject the build's virtual modules.
- * `env` is the build's env. Returns the bot names that the build uses.
- */
 export function setupJuniorNitro(
   nitro: Nitro,
   options: JuniorNitroOptions,
@@ -202,15 +188,9 @@ export function setupJuniorNitro(
   );
 
   dropRoutedServerEntry(nitro);
-  // Artifact dev previews relay hot reload sockets. Nitro presets without
-  // WebSocket support ignore it.
   nitro.options.features = { ...nitro.options.features, websocket: true };
   applyRolldownTreeshakeWorkaround(nitro);
   if (dashboardEnabled(options.dashboard)) {
-    // Nitro resolves configured public assets before modules run, so
-    // this entry must already have its final shape. The dashboard
-    // package serves the same files from `/_junior/dashboard/assets/*`
-    // when no static file matches.
     nitro.options.publicAssets.push({
       baseURL: "/_junior/dashboard/assets",
       dir: resolveDashboardPublicAssetsDir(cwd),

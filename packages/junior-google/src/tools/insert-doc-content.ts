@@ -40,7 +40,6 @@ const outputSchema = pluginToolOutputSchema.extend({
   ...docOutputFields,
 });
 
-/** Add Markdown content to the start or end of a Google Doc. */
 export const insertGoogleDocContentTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -75,7 +74,6 @@ export const insertGoogleDocContentTool = definePluginTool({
             suffix: isEmptyParagraph(body.first) ? "" : "\n",
           })
         : insertMarkdownRequests(converted, {
-            // Insert before the newline that ends the body.
             index: body.endIndex - 1,
             prefix: isEmptyParagraph(body.last) ? "" : "\n",
             suffix: "",

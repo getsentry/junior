@@ -1,8 +1,3 @@
-/**
- * Facts that credential audit events name about the run and the credential.
- *
- * These values are telemetry only. They grant nothing.
- */
 import * as z from "zod";
 import type { Source } from "@sentry/junior-plugin-api";
 import {
@@ -20,12 +15,10 @@ export const credentialAuditSourceSchema = z
   })
   .strict();
 
-/** The run Source and its Automation run, as credential audit events name them. */
 export type CredentialAuditSource = z.output<
   typeof credentialAuditSourceSchema
 >;
 
-/** Project a run Source to the facts that credential audit events name. */
 export function credentialAuditSource(source: Source): CredentialAuditSource {
   if (
     source.kind !== "scheduled_automation" &&
@@ -39,7 +32,6 @@ export function credentialAuditSource(source: Source): CredentialAuditSource {
   return result;
 }
 
-/** Telemetry attributes for the run Source of a credential audit event. */
 export function credentialAuditAttributes(
   source: CredentialAuditSource | undefined,
 ): Record<string, string> {
@@ -54,13 +46,6 @@ export function credentialAuditAttributes(
   return attributes;
 }
 
-/**
- * Name whose credential a lease holds. An OAuth lease issued for a person
- * holds that person's token: the Actor's own, or a delegated credential
- * subject. Any other lease holds a credential that Junior owns, such as a
- * GitHub App installation token or a deployment API key. An OAuth provider
- * with no person falls back to its deployment token.
- */
 export function credentialAccount(
   lease: { authorization?: unknown },
   credentials: CredentialContext,

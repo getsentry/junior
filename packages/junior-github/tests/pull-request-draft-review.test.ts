@@ -25,12 +25,10 @@ describe("requester review of a draft", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const github: GitHubState = {
-      // The repo leaves drafts for a person to mark ready.
       agentsMd: "A person marks drafts ready.",
       draft: true,
       mergeableStates: ["draft"],
       merged: false,
-      // Junior kept the draft for the requester and asked only them.
       requestedReviewers: ["requester"],
       reviews: [],
       state: "open",
@@ -56,8 +54,6 @@ describe("requester review of a draft", () => {
         upsert("#946 is a draft. Review it, then mark it ready for review."),
       ]);
 
-      // The requester approves it, but AGENTS.md keeps it a draft. The same
-      // item now gives the one step left.
       github.requestedReviewers = [];
       github.reviews = [{ state: "APPROVED", user: { login: "requester" } }];
       await webhook.handler(
@@ -67,7 +63,6 @@ describe("requester review of a draft", () => {
         upsert("You approved #946. Mark it ready for review."),
       );
 
-      // A comment after the approval does not undo it: the item stays.
       const count = calls.length;
       github.reviews.push({ state: "COMMENTED", user: { login: "requester" } });
       await webhook.handler(
@@ -75,8 +70,6 @@ describe("requester review of a draft", () => {
       );
       expect(calls).toHaveLength(count);
 
-      // GitHub asks them again before they mark it ready. Once it is
-      // ready, the review ask says it all, so the item has only the link.
       github.requestedReviewers = ["requester"];
       github.reviews = [];
       github.draft = false;
@@ -110,7 +103,6 @@ describe("requester review of a draft", () => {
         { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
 
-      // GitHub still asks for their review until Junior removes it.
       github.draft = false;
       github.mergeableStates = ["blocked"];
       github.readiedForReview = [

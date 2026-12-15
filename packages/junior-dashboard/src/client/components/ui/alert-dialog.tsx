@@ -3,12 +3,10 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { cn } from "@dashboard/lib/utils";
 import { Button } from "./button";
 
-/** Require an explicit response before a destructive action. */
 export function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
   return <AlertDialogPrimitive.Root {...props} />;
 }
 
-/** Show a named confirmation above the page with modal focus handling. */
 export function AlertDialogContent({
   className,
   ...props
@@ -29,7 +27,6 @@ export function AlertDialogContent({
   );
 }
 
-/** Name the action that needs confirmation. */
 export function AlertDialogTitle({
   className,
   ...props
@@ -42,7 +39,6 @@ export function AlertDialogTitle({
   );
 }
 
-/** Describe what the action changes before the user confirms it. */
 export function AlertDialogDescription({
   className,
   ...props
@@ -58,7 +54,6 @@ export function AlertDialogDescription({
   );
 }
 
-/** Keep confirmation controls together and reachable on small screens. */
 export function AlertDialogFooter({
   className,
   ...props
@@ -71,7 +66,6 @@ export function AlertDialogFooter({
   );
 }
 
-/** Run the confirmed action; its owner decides when the dialog can close. */
 export function AlertDialogAction(props: ComponentProps<typeof Button>) {
   return (
     <Button
@@ -83,7 +77,6 @@ export function AlertDialogAction(props: ComponentProps<typeof Button>) {
   );
 }
 
-/** Cancel through Base UI so focus returns to the source control. */
 export function AlertDialogCancel(props: AlertDialogPrimitive.Close.Props) {
   return (
     <AlertDialogPrimitive.Close

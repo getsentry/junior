@@ -4,11 +4,9 @@ import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
 
-/** Pending web authorization saved for one Actor and Thread. */
 export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   actorId: string;
   conversationId: string;
-  /** The core Turn whose link this is. Main's prompts have none. */
   turnId?: string;
 }
 
@@ -16,7 +14,6 @@ function authorizationKey(threadId: string, actorId: string): string {
   return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}`;
 }
 
-/** Build authorization delivery for one web turn. */
 export function createWebAuthorization(
   app: { state: StateAdapter },
   args: { actorId: string; conversationId: string; turnId?: string },
@@ -33,7 +30,6 @@ export function createWebAuthorization(
   };
 }
 
-/** Read the pending authorization request for one web actor. */
 export async function getWebAuthorization(
   app: { state: StateAdapter },
   args: {
@@ -62,7 +58,6 @@ export async function getWebAuthorization(
   }
 }
 
-/** Remove a web authorization request after the parked turn continues. */
 export async function deleteWebAuthorization(
   app: { state: StateAdapter },
   args: {

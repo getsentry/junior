@@ -1,10 +1,8 @@
 import type { ThreadDetailReport } from "@sentry/junior/api/schema";
 
-/** The API's `THREAD_FEED_LINK_LIMIT`, which its barrel doesn't export. */
 const THREAD_FEED_LINK_LIMIT = 3;
 
 const URL_PATTERN = /https?:\/\/[^\s<>|"'`]+/g;
-// The trailing punctuation that core's message links drop.
 const TRAILING_PUNCTUATION = new Set(".,;:!?)]}*_~");
 
 function cleanUrl(match: string): string | undefined {
@@ -14,11 +12,6 @@ function cleanUrl(match: string): string | undefined {
   return URL.canParse(trimmed) ? new URL(trimmed).href : undefined;
 }
 
-/**
- * Match the API feed: up to three distinct web links from a Thread's
- * messages, newest first, leaving out its own Annotations and links back to
- * itself.
- */
 export function mockFeedLinks(
   conversation: ThreadDetailReport,
 ): string[] | undefined {

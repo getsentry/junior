@@ -7,7 +7,6 @@ import { createTestApp } from "../fixtures/test-app";
 describe("test app teardown", () => {
   it("closes the app, then the app context, when the test ends", async () => {
     const closed: string[] = [];
-    // Registered before the fixtures, so it runs after their teardown.
     onTestFinished(() => {
       expect(closed).toEqual(["app", "context"]);
     });

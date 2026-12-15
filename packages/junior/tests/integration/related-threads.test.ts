@@ -10,13 +10,11 @@ import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { useAppContext } from "../fixtures/app-context";
 
-// GitHub builds the links of code changes.
 const testApp = useAppContext({ plugins: [githubPlugin()] });
 
 const INBOX_THREAD_ID = "slack:CINBOX:1700000000.300000";
 const LINKS_THREAD_ID = "agent:links-thread";
 
-// Public Threads that another person started, with a completed Turn.
 async function recordOpenThread(
   app: AppContext,
   input: {
@@ -58,7 +56,6 @@ describe("related conversations", () => {
       summary: "BYK is reviewing bundle baselines and snapshot flakes.",
       title: "New Inbox",
     });
-    // A Thread has its spawn title before its first Turn completes.
     await testApp().stores.conversations.createChild({
       childConversationId: LINKS_THREAD_ID,
       kind: "thread",
@@ -66,8 +63,6 @@ describe("related conversations", () => {
       nowMs: Date.now(),
       title: "Open external links in new tabs",
     });
-    // The person who asks and one other person take part in the root. The
-    // other person's name is only on their Slack Identity.
     const requester = await resolveViewerUser(testApp(), webTestActor.email);
     const other = await resolveViewerUser(testApp(), "bob@example.com");
     await testApp().sql.db().insert(juniorIdentities).values({
@@ -90,7 +85,6 @@ describe("related conversations", () => {
           userId: user.id,
         })),
       );
-    // The root opened a pull request for the Thread's work.
     await recordCodeChange(testApp().sql.db(), "github", {
       threadIds: [INBOX_THREAD_ID],
       number: 5401,

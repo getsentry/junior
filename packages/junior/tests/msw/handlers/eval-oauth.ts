@@ -8,18 +8,15 @@ const EVAL_OAUTH_ACCESS_TOKEN = "eval-oauth-access-token";
 const EVAL_OAUTH_REFRESH_TOKEN = "eval-oauth-refresh-token";
 const refreshTokens: string[] = [];
 
-/** Clear captured eval OAuth refresh requests between scenarios. */
 export function resetEvalOAuthMockState(): void {
   refreshTokens.length = 0;
 }
 
-/** Return refresh tokens submitted to the eval OAuth token endpoint. */
 export function readEvalOAuthRefreshTokens(): string[] {
   return [...refreshTokens];
 }
 
 export const evalOAuthHandlers = [
-  // The person approves at once, and the provider redirects with the code.
   http.get(EVAL_OAUTH_AUTHORIZE_ENDPOINT, ({ request }) => {
     const params = new URL(request.url).searchParams;
     const callback = new URL(params.get("redirect_uri") ?? "");

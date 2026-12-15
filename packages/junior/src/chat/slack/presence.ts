@@ -6,14 +6,8 @@ import {
 } from "@/chat/slack/client";
 import type { AppContext } from "@/app/context-types";
 
-// https://docs.slack.dev/reference/methods/users.getPresence. For another
-// user, Slack returns only `presence`.
 const presenceSchema = z.object({ presence: z.enum(["active", "away"]) });
 
-/**
- * Return whether a Slack user is active in Slack now, from
- * `users.getPresence`. Return undefined when Slack cannot answer.
- */
 export async function isSlackUserActive(
   app: Pick<AppContext, "config">,
   userId: string,
@@ -26,7 +20,6 @@ export async function isSlackUserActive(
       { action: "users.getPresence", idempotent: true },
     );
   } catch (error) {
-    // `withSlackRetries` already logged the Slack error.
     if (error instanceof SlackActionError) return undefined;
     throw error;
   }

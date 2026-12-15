@@ -5,7 +5,6 @@ import { insertMemory } from "@junior-evals/fixture/insert";
 import { readMemories } from "@junior-evals/fixture/memory";
 import { test } from "@junior-evals/fixture/test";
 
-/** Store shared knowledge, as an earlier Thread taught it. */
 async function insertKnowledge(app: AppContext, content: string) {
   return await insertMemory(app, {
     content,

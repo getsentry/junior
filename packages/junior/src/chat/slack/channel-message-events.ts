@@ -1,10 +1,3 @@
-/**
- * Slack channel-message Events for Event automations.
- *
- * Core publishes these Events from Slack ingress, so the `slack` namespace is
- * core owned, like `junior`. Anyone in the channel writes the Event text, so an
- * automation can watch only its own channel and always uses system credentials.
- */
 import {
   eventMatchFieldsSchema,
   type Event,
@@ -15,10 +8,8 @@ import type { EventRegistrationInput } from "@/chat/events/catalog";
 import type { SlackBotId } from "@/chat/slack/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-/** Core-owned event namespace for Slack Events. Not a plugin publisher. */
 export const SLACK_EVENT_NAMESPACE = "slack";
 
-/** The trigger identifier that names the channel of the automation. */
 const SLACK_CURRENT_CHANNEL_IDENTIFIER = "current_channel";
 
 const CHANNEL_RESOURCE_TYPE = "channel";
@@ -47,10 +38,6 @@ const CHANNEL_MESSAGE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   },
 });
 
-/**
- * Event registration for new Slack channel messages and thread replies. Only
- * event automations can use it, so watchEvents rejects it.
- */
 export function slackChannelMessageEvents(): EventRegistrationInput {
   return {
     resourceTypes: [
@@ -66,8 +53,6 @@ export function slackChannelMessageEvents(): EventRegistrationInput {
       },
     ],
     events: {
-      // A channel automation stays in its own channel.
-      // `slackChannelMessageTrigger` sets the `channelId` filter.
       [MESSAGE_POSTED_EVENT]: {
         reach: { anyOf: ["channelId"] },
         guidance:
@@ -84,12 +69,6 @@ export function slackChannelMessageEvents(): EventRegistrationInput {
   };
 }
 
-/**
- * Set the `channelId` filter of a Slack channel-message trigger to the
- * channel where the automation posts. A trigger that names another channel,
- * or a saved trigger with an identifier, stays as it is for
- * `requireSlackChannelMessageScope` to check.
- */
 export function slackChannelMessageTrigger<
   T extends {
     identifier?: string | null | undefined;
@@ -107,14 +86,6 @@ export function slackChannelMessageTrigger<
   return { ...trigger, match: { ...trigger.match, channelId } };
 }
 
-/**
- * Bind a Slack channel-message automation to its own channel.
- *
- * The trigger names the channel with a `channelId` filter. A saved trigger
- * can name it with an identifier instead, where `current_channel` means the
- * destination channel. Reject other channels, so private channel text cannot
- * reach another channel.
- */
 export function requireSlackChannelMessageScope(
   automation: EventAutomation,
 ): EventAutomation {
@@ -147,21 +118,10 @@ export function requireSlackChannelMessageScope(
   };
 }
 
-/**
- * Author of a channel message: a Slack user, or the bot of a post that has a
- * bot ID and no user, such as an app integration.
- */
 export type SlackChannelMessageAuthor =
   | { kind: "user"; userId: string }
   | { kind: "bot"; botId: SlackBotId };
 
-/**
- * Build the Event for one new channel message or thread reply, or nothing.
- *
- * Slackbot posts do not count. Bot posts are marked with `postedByBot`, so
- * only automations that name the bot can run on them. Thread replies carry
- * the `thread` location, so only automations that name it can run on them.
- */
 export function slackChannelMessageEvent(input: {
   author: SlackChannelMessageAuthor;
   botId?: string | undefined;
@@ -198,17 +158,6 @@ export function slackChannelMessageEvent(input: {
   };
 }
 
-/**
- * Decide whether a channel-message Event may run one automation.
- *
- * A message runs only automations that post in its own channel, so private
- * channel text cannot reach another channel. The trigger already names that
- * channel, and this check keeps the rule when it does not.
- * A bot post runs only automations whose match names its author in `userId`.
- * Bots can post often and would use up the run limit of every other
- * automation in the channel. A thread reply runs only automations whose
- * match names the `thread` location, so existing automations stay top-level.
- */
 export function slackChannelMessageRunsAutomation(
   event: Event,
   automation: EventAutomation,
@@ -228,7 +177,6 @@ export function slackChannelMessageRunsAutomation(
   return automation.trigger.match?.["userId"] !== undefined;
 }
 
-/** Return the source message thread for a channel-message run. */
 export function slackChannelMessageReplyThreadTs(
   event: Event,
 ): string | undefined {

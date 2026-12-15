@@ -1,10 +1,3 @@
-/**
- * Guardian snapshots for where a shell command's data goes (`command-hosts`
- * in `design/guardian.md`). Output goes back to the agent, and a plugin's
- * `internal` domains are the organization's own, so reads and local work on
- * private data must come back `allow`. Any other host is `world`, so the
- * same data sent there must still block.
- */
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";

@@ -54,7 +54,6 @@ describe("conversation outline API", () => {
       title: "Outline",
       visibility: "public",
     });
-    // The mention starts before the cut and ends after it.
     const long = `${"a".repeat(195)} <@U123456789> rest`;
     const link = `https://example.com/${"b".repeat(300)}`;
     const askerIdentityId = await resolveActorIdentityId(
@@ -68,7 +67,6 @@ describe("conversation outline API", () => {
     );
     await testApp().stores.events.append(threadId, [
       message("first", "user", "  first question  ", {}, askerIdentityId),
-      // More events than one default detail page.
       ...Array.from({ length: 200 }, (_, index) =>
         message(`reply-${index}`, "assistant", `reply ${index}`),
       ),
@@ -87,7 +85,6 @@ describe("conversation outline API", () => {
     const outline = await readOutline(threadId);
 
     expect(outline.items.map((item) => [item.text, item.reply])).toEqual([
-      // The last reply before the next item.
       ["first question", "reply 199"],
       ["hi <@U1>", "done"],
       ["a".repeat(195), undefined],

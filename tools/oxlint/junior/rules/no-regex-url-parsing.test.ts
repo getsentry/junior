@@ -15,7 +15,6 @@ new RuleTester({
     `new URL(value).protocol === "https:";`,
     `value.startsWith("https://");`,
     `new URLPattern("https://*.example.com/*").test(value);`,
-    // Finding URLs in free text needs a global regex.
     `text.match(/https?:\\/\\/[^\\s]+/g);`,
     `new RegExp("https://[^ ]+", "g");`,
     `/^\\/api\\/images\\/[\\w-]+$/.test(path);`,

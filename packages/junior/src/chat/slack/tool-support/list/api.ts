@@ -30,7 +30,6 @@ function normalizeKey(value: string | undefined): string {
   return (value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "_");
 }
 
-/** Infer well-known column roles (title, completed, assignee, due date) from a list schema. */
 export function inferListColumnMap(
   schema: SlackListsSchemaColumnResponse[] = [],
 ): ListColumnMap {
@@ -96,14 +95,10 @@ function richTextField(
   };
 }
 
-// Slack requires exactly one primary column, and it must be `text`, not
-// `rich_text`. Slack adds the `todo_completed`, `todo_assignee`, and
-// `todo_due_date` columns when a list is created with `todo_mode: true`.
 const DEFAULT_TODO_SCHEMA = [
   { key: "task", name: "Task", type: "text", is_primary_column: true },
 ];
 
-/** Create a new Slack todo list with the default schema. */
 export async function createTodoList(
   app: Pick<AppContext, "config">,
   name: string,
@@ -133,9 +128,7 @@ export async function createTodoList(
   let permalink: string | undefined;
   try {
     permalink = await getFilePermalink(app, result.list_id);
-  } catch {
-    // List creation succeeded; permalink lookup is best-effort.
-  }
+  } catch {}
 
   return {
     listId: result.list_id,
@@ -146,7 +139,6 @@ export async function createTodoList(
 
 type ListRead = { listColumnMap: ListColumnMap; permalink?: string };
 
-/** Read a Slack list's link and schema, and map its standard columns. */
 async function readList(
   app: Pick<AppContext, "config">,
   listId: string,
@@ -164,7 +156,6 @@ async function readList(
   };
 }
 
-/** Add one or more items to an existing Slack list. */
 export async function addListItems(
   app: Pick<AppContext, "config">,
   input: {
@@ -236,7 +227,6 @@ export async function addListItems(
   };
 }
 
-/** Fetch items from a Slack list, paginating up to `limit`. */
 export async function listItems(
   app: Pick<AppContext, "config">,
   listId: string,
@@ -275,7 +265,6 @@ export async function listItems(
   return items;
 }
 
-/** Update fields (title, completed) on an existing Slack list item. */
 export async function updateListItem(
   app: Pick<AppContext, "config">,
   input: {

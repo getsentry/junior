@@ -37,7 +37,6 @@ const testApp = useAppContext();
 const ALL_SCOPES =
   "conversations:read conversations:manage conversations:write inbox_items:read automations:read automations:manage automations:write";
 
-/** Send a raw `tools/list` request with one bearer token. */
 async function listTools(app: Hono, token: string): Promise<Response> {
   return await app.request(MCP_TEST_URL, {
     method: "POST",
@@ -50,7 +49,6 @@ async function listTools(app: Hono, token: string): Promise<Response> {
   });
 }
 
-/** A JSON schema node of a listed tool input. */
 type SchemaNode = {
   anyOf?: SchemaNode[];
   const?: unknown;
@@ -60,14 +58,11 @@ type SchemaNode = {
   properties?: Record<string, SchemaNode>;
 };
 
-/** Find the input fields that a client sees with no description. */
 function undescribedFields(node: SchemaNode, path: string): string[] {
   const branches = [...(node.anyOf ?? []), ...(node.oneOf ?? [])];
   const fields = Object.entries(node.properties ?? {}).flatMap(
     ([key, field]) => {
       const fieldPath = `${path}.${key}`;
-      // A discriminator names itself, and a nullable field holds its
-      // description in the non-null branch.
       const described =
         field.const !== undefined ||
         field.description !== undefined ||
@@ -199,8 +194,6 @@ describe("remote MCP HTTP", () => {
     expect(page.status).toBe(200);
     expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME}`);
     expect(page.html).toContain("mcp-client.example.test");
-    // The form posts only to Junior. The redirect page navigates onward, so
-    // later hops from the client callback are not form redirects.
     expect(page.contentSecurityPolicy).toMatch(/form-action 'self'$/);
     expect(otherPage.status).toBe(403);
     expect(approved.status).toBe(200);
@@ -274,13 +267,10 @@ describe("remote MCP HTTP", () => {
       resource: MCP_TEST_URL,
     });
     const tokens = (await issued.json()) as McpTokenBody;
-    // The app sees a new release from the header on any call.
     const listed = await listTools(app, tokens.access_token);
 
     expect(page.html).toContain("Connect iOS app");
     expect(page.html).toContain("junior.sentry.dev");
-    // Safari can ignore a meta refresh to a custom scheme, so the app keeps
-    // the 303, and the browser checks it against `form-action`.
     expect(approved.status).toBe(303);
     expect(page.contentSecurityPolicy).toMatch(
       /form-action 'self' junior-ios:$/,
@@ -461,7 +451,6 @@ describe("remote MCP HTTP", () => {
     const rotatedOnce = (await (
       await refresh(app, second.refresh_token)
     ).json()) as McpTokenBody;
-    // A concurrent refresh by another client process loses without logout.
     const racedRefresh = await refresh(app, second.refresh_token);
     const rotated = (await (
       await refresh(app, rotatedOnce.refresh_token)
@@ -525,7 +514,6 @@ describe("remote MCP HTTP", () => {
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
-    // An empty scope asks for every scope.
     const everyScope = await approveMcpClient(app, MCP_TEST_VIEWER, "");
     const everyTokens = (await (
       await exchangeMcpCode(app, everyScope)
@@ -643,7 +631,6 @@ describe("remote MCP HTTP", () => {
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
-    // An empty scope asks for every scope, so every tool is listed.
     const tokens = (await (
       await exchangeMcpCode(
         app,

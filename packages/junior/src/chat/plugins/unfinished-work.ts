@@ -11,12 +11,7 @@ import { mapBounded } from "@/fan-out";
 
 export type ThreadWork = {
   assignedIds: string[];
-  /**
-   * A plugin hook failed, so missing work may be unreported. Feed Priority
-   * fails open; auto-archive must not read missing work as done.
-   */
   failed: boolean;
-  /** Latest finish time per conversation, used with activity for Priority. */
   finishedAtById: Record<string, string>;
   unfinishedIds: string[];
 };
@@ -28,13 +23,6 @@ export type ThreadDoneInput = {
   unfinishedWork?: boolean;
 };
 
-/**
- * Decide whether a conversation's work finished at or before the cutoff,
- * with no person's message after it finished. Auto-archive passes now minus
- * the grace period. A conversation without plugin-reported work has nothing
- * to wait for, so it counts as done here; cache warming needs reported work
- * and checks `assignedWork` itself.
- */
 export function isThreadWorkDone(
   thread: ThreadDoneInput,
   cutoffMs: number,
@@ -49,11 +37,6 @@ export function isThreadWorkDone(
   );
 }
 
-/**
- * Map each candidate and each child of a candidate root to the candidate it
- * counts for. A child agent runs under its own conversation id, so a plugin
- * links the work that the child does, such as a pull request, to the child.
- */
 function workOwners(
   threadIds: string[],
   tree: ReadonlyMap<string, ThreadTreeNode>,
@@ -67,12 +50,6 @@ function workOwners(
   return owners;
 }
 
-/**
- * Return assigned and unfinished plugin work for the candidate conversations.
- * Work in a child conversation counts for its root candidate. Feed Priority
- * combines these signals with conversation activity on the host. A caller
- * that already read the trees of the candidates passes them as `tree`.
- */
 export async function listThreadWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   threadIds: string[],
@@ -95,7 +72,6 @@ export async function listThreadWork(
   const finishedAtById = new Map<string, string>();
   const unfinished = new Set<string>();
   let failed = false;
-  // Merging is order-free: sets, and the latest finish time.
   await mapBounded(app.plugins, async (plugin) => {
     const hook = plugin.hooks?.unfinishedWork;
     if (!hook) return;
@@ -132,8 +108,6 @@ export async function listThreadWork(
       }
     } catch (error) {
       failed = true;
-      // Fail open: a broken plugin must not invent assigned or unfinished
-      // work and demote recent conversations out of Priority.
       logWarn("plugin.unfinished_work.hook.failed", {
         "app.plugin.name": plugin.manifest.name,
         "exception.message":
@@ -154,7 +128,6 @@ export async function listThreadWork(
   };
 }
 
-/** Return candidate conversations that have unfinished plugin work. */
 export async function listUnfinishedWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   threadIds: string[],

@@ -2,7 +2,6 @@ import { Navigate, useLocation, useParams } from "react-router";
 
 import { automationPath } from "../format";
 
-/** `/tasks` became `/automations`. */
 export function LegacyAutomationsRedirect() {
   const location = useLocation();
   const suffix = location.pathname.slice("/tasks".length);
@@ -14,7 +13,6 @@ export function LegacyAutomationsRedirect() {
   );
 }
 
-/** The list became the Automations landing page. */
 export function LegacyAutomationListRedirect() {
   const location = useLocation();
   return (
@@ -22,7 +20,6 @@ export function LegacyAutomationListRedirect() {
   );
 }
 
-/** Execution history became the Runs tab of the Automation page. */
 export function LegacyAutomationExecutionsRedirect() {
   const location = useLocation();
   const { automationId } = useParams();
@@ -34,7 +31,6 @@ export function LegacyAutomationExecutionsRedirect() {
   );
 }
 
-/** People and Locations moved under System. */
 export function LegacySystemRedirect(props: {
   section: "locations" | "people";
 }) {

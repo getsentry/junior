@@ -15,7 +15,6 @@ export type ProviderThreadReference = Omit<
   "conversationId"
 >;
 
-/** Resolve the durable conversation bound to provider-owned coordinates. */
 export async function getThreadIdByProviderThread(
   executor: JuniorSqlDatabase,
   args: ProviderThreadReference,
@@ -42,10 +41,6 @@ export async function getThreadIdByProviderThread(
   return rows[0]?.conversationId;
 }
 
-/**
- * Bind provider coordinates to a durable conversation unless another
- * conversation has them. Return the conversation that has them.
- */
 export async function claimProviderThreadOwner(
   executor: JuniorSqlDatabase,
   args: ProviderThreadBinding,
@@ -65,10 +60,6 @@ export async function claimProviderThreadOwner(
   return ownerId;
 }
 
-/**
- * Bind provider coordinates to a durable conversation unless another
- * conversation has them. Return whether they belong to this conversation.
- */
 export async function claimProviderThread(
   executor: JuniorSqlDatabase,
   args: ProviderThreadBinding,
@@ -78,7 +69,6 @@ export async function claimProviderThread(
   );
 }
 
-/** Bind provider coordinates to a durable conversation in the caller's SQL scope. */
 export async function bindProviderThread(
   executor: JuniorSqlDatabase,
   args: ProviderThreadBinding,

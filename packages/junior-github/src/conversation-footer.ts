@@ -54,11 +54,6 @@ export function sentryConversationUrl(
   return `${parsed.protocol}//${parsed.hostname}${port}/organizations/${orgSlug}/${path}`;
 }
 
-/**
- * Build the conversation session footer, preferring a host-provided dashboard
- * link. `earlierConversationIds` keeps the markers of Threads that wrote
- * the body before, so the footer names every one of them.
- */
 export function githubConversationFooter(
   conversationId: string,
   dashboardUrl?: string,
@@ -84,7 +79,6 @@ export function githubConversationFooter(
   return `${GITHUB_SESSION_FOOTER_START}\n${markers}\n\n--\n\n${sessionLinks}\n\n${GITHUB_SESSION_FOOTER_END}`;
 }
 
-/** Read opaque native conversation ids from runtime-owned GitHub footers. */
 export function githubConversationIds(
   body: string | null | undefined,
 ): string[] {
@@ -111,10 +105,6 @@ export function githubConversationIds(
   return [...ids];
 }
 
-/**
- * Append (or replace an existing) conversation session footer to a GitHub body string.
- * Without a dashboard or Sentry link, returns the body unchanged (existing footer stripped).
- */
 export function appendGitHubFooter(
   body: string,
   conversationId: string,
@@ -122,8 +112,6 @@ export function appendGitHubFooter(
   currentBody?: string,
 ): string {
   const normalizedBody = body.trimEnd();
-  // A replacement body keeps the Threads of the body on GitHub, so a
-  // close still reaches each one.
   const footer = githubConversationFooter(
     conversationId,
     dashboardUrl,

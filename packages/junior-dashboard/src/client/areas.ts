@@ -8,18 +8,10 @@ function under(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
 }
 
-/** The sections of an area's root page. */
 function sectionItems(root: string) {
   return navAreaPages(root).filter((page) => page.anchor);
 }
 
-/**
- * Name the area outside the tabs that a path is in, with the pages its pane
- * lists: Settings lists the sections of its one page; System and Memories
- * list their pages, and the Memories Overview its sections; plugin
- * pages list each other. Any other page lists every area, so the pane is
- * never empty. Tab paths have no area.
- */
 export function areaForPath(
   pathname: string,
   navItems: {
@@ -28,7 +20,6 @@ export function areaForPath(
   },
   isTabPath: boolean,
 ): Area | undefined {
-  // A Space page keeps the Threads pane, where its Space row lists.
   if (isTabPath || under(pathname, "/spaces")) return undefined;
   if (under(pathname, NAV_PAGES.settings.to))
     return {
@@ -54,13 +45,10 @@ export function areaForPath(
   ];
   if (under(pathname, "/plugins"))
     return {
-      // Primary plugin pages have a nav tab too, but they list here with
-      // the profile ones, so the page on screen is always in the list.
       items: [...navItems.primary, ...navItems.profile]
         .filter((item) => item.to.startsWith("/plugins/"))
         .map((item) => ({ label: item.label, to: item.to })),
       label: "Pages",
-      // No page lists the plugin pages, so phones open each one directly.
       root: "",
     };
   return { items: more, label: "More", root: "" };

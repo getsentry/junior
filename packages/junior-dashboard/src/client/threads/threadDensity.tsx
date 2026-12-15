@@ -11,7 +11,6 @@ import {
 import { participantName } from "../components/ParticipantAvatarStack";
 import type { Thread } from "../types";
 
-/** How roomy the dashboard is. Comfortable adds who takes part to rows. */
 type ThreadDensity = "comfortable" | "compact";
 
 const DENSITY_STORAGE_KEY = "junior:density";
@@ -40,17 +39,11 @@ function saveDensity(density: ThreadDensity): void {
   try {
     window.localStorage.setItem(DENSITY_STORAGE_KEY, density);
   } catch {
-    // Storage is blocked, so the dashboard stays compact.
     return;
   }
   window.dispatchEvent(new Event(DENSITY_CHANGE_EVENT));
 }
 
-/**
- * The viewer's density, kept in this browser. Rows and the
- * transcript follow it: components read it here, and CSS reads the root's
- * `data-density` through the `comfortable:` variant.
- */
 export function useThreadDensity(): [
   ThreadDensity,
   (density: ThreadDensity) => void,
@@ -63,10 +56,8 @@ export function useThreadDensity(): [
   return [density, saveDensity];
 }
 
-/** True when the reader chose comfortable density. `DashboardShell` provides it. */
 export const ComfortableDensityContext = createContext(false);
 
-/** Mirror the density on the root, for the `comfortable:` CSS variant. */
 export function useDensityRoot(): void {
   const [density] = useThreadDensity();
   useEffect(() => {
@@ -79,7 +70,6 @@ const densityChoices = [
   { Icon: Rows2, label: "Comfortable", value: "comfortable" },
 ] as const satisfies ReadonlyArray<PreferenceChoice<ThreadDensity>>;
 
-/** Choose the dashboard density, next to the theme choice. */
 export function DensitySwitcher(props: { className?: string; menu?: boolean }) {
   const [density, setDensity] = useThreadDensity();
   return (
@@ -103,11 +93,6 @@ function personKey(person: ActorIdentity): string {
   );
 }
 
-/**
- * Who takes part, for a Comfortable row, as Google Wave showed it. The row
- * shows people only when the Thread has another human or a child
- * agent, and never the viewer alone. The viewer is left out of the stack.
- */
 function threadCast(
   conversation: Thread,
   viewerEmail: string | undefined,
@@ -125,12 +110,7 @@ function threadCast(
   return { agents, others };
 }
 
-/** The second line of a Comfortable row: other people, then agents. */
-export function ThreadCast(props: {
-  /** Whether to count the Threads; off where the row lists them. */
-  agents?: boolean;
-  conversation: Thread;
-}) {
+export function ThreadCast(props: { agents?: boolean; conversation: Thread }) {
   const viewerEmail = useDashboardCoreData().data?.me.user.email;
   const found = threadCast(props.conversation, viewerEmail);
   const cast =

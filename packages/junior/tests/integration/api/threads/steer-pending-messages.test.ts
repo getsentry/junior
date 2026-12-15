@@ -45,7 +45,6 @@ describe("conversation steer pending messages API", () => {
       },
       { conversationStore, queue, state },
     );
-    // Input queued before web Actors used the User id stores the legacy id.
     const legacyQueued = await appendAndEnqueueWebMessage(
       testApp(),
       {

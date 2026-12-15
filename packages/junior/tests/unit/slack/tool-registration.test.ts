@@ -207,9 +207,6 @@ describe("Slack tool registration", () => {
     expect(tools["listWatches"]?.exposure).toBe("deferred");
   });
 
-  // The Slack tools that write only to a target that the call names, such
-  // as a canvas or a list by ID. They never post to the Turn's Location, so
-  // a child keeps them. A new Slack write tool fails here until it is one.
   const NAMED_TARGET_SLACK_WRITES = [
     "slackCanvasEdit",
     "slackCanvasWrite",
@@ -271,8 +268,6 @@ describe("Slack tool registration", () => {
           "slackCanvasCreate",
         ].sort(),
       );
-      // A fork child sends its root's tools, so it reads the root's prompt
-      // cache. Its sendFiles keeps the files in its own Thread.
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
         root["sendFiles"]?.description,
@@ -361,8 +356,6 @@ describe("Slack tool registration", () => {
       },
       { toolState: createToolState() },
     );
-    // The provider caches tools first. Every origin must send the same list,
-    // or the next Turn writes the whole Thread to the cache again.
     const modelView = (tools: ReturnType<typeof createTools>) =>
       JSON.stringify(
         Object.entries(tools).map(([name, tool]) => [
@@ -465,7 +458,6 @@ describe("Slack tool registration", () => {
     expect(tools["askUserQuestion"]?.exposure).not.toBe("deferred");
     expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
 
-    // A child agent reports the need to its parent.
     const childTools = createTools(
       [],
       {},
@@ -507,8 +499,6 @@ describe("Slack tool registration", () => {
     expect(
       Object.keys(tools).filter((name) => name.startsWith("slack")),
     ).toEqual([]);
-    // Automation tools are not Slack tools. This Turn has no person, so they
-    // are disabled.
     expect(tools["createAutomation"]?.disabledReason).toBeDefined();
     expect(tools["runAutomationNow"]?.disabledReason).toBeDefined();
     expect(tools).not.toHaveProperty("attachFile");
@@ -536,12 +526,9 @@ describe("Slack tool registration", () => {
 
 describe("agent tool binding", () => {
   afterEach(async () => {
-    // Restore the default maxAgentDepth, 2.
     await createTestApp();
   });
 
-  // Binding reads only the Run's environment, the Turn's agent tools and
-  // maxAgentDepth, so a child gets the same tools on every path.
   function agentRun() {
     const spawnAgent = vi.fn();
     const messageAgent = vi.fn();
@@ -564,9 +551,6 @@ describe("agent tool binding", () => {
     };
   }
 
-  // A root always spawns. A child spawns only when maxAgentDepth is above 0,
-  // and it can always message its parent. A root's messageAgent rejects
-  // `parent` when it is called, as the root has no parent agent.
   it.each([
     { agents: "children", maxAgentDepth: 0, spawns: true },
     { agents: "children_and_parent", maxAgentDepth: 0, spawns: false },

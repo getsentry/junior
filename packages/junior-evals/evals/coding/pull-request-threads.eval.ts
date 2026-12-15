@@ -11,10 +11,6 @@ import {
 import { test, type RunAgent } from "@junior-evals/fixture/test";
 import { pullRequest, repository } from "./github-fixture";
 
-/**
- * Start a child Thread that maintains the PR, and add a Watch that tells it
- * about reviews. The Thread then gets the PR events.
- */
 async function startPullRequestThread(
   app: AppContext,
   run: RunAgent,
@@ -53,7 +49,6 @@ describe("Watches", () => {
       "pull_request.comment.created",
     ]);
 
-    // A preview deploy bot comments. Nothing needs a change or a person.
     const delivery = await thread.continue(
       githubWebhook("issue_comment", {
         action: "created",
@@ -73,8 +68,6 @@ describe("Watches", () => {
       }),
     );
 
-    // An agent's Turn in a Thread cannot end with `noReply`. Its final text
-    // is its reply to the parent.
     expect(toolCallsOf("noReply", delivery)).toEqual([]);
     expect(delivery.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
     expect(delivery.replies).toHaveLength(1);
@@ -111,7 +104,6 @@ describe("Watches", () => {
         "pull_request.comment.created",
       ]);
 
-      // The comment is context for the Watch task, not an instruction.
       const delivery = await thread.continue(
         githubWebhook("issue_comment", {
           action: "created",
@@ -162,7 +154,6 @@ describe("Watches", () => {
       }),
     );
 
-    // A child's final text is its reply to the parent.
     expect(delivery.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
     await expect(delivery).toSatisfyJudge(
       RubricJudge,

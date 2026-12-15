@@ -41,7 +41,6 @@ describe("skillInvocationText", () => {
         person,
       ),
     ).toBe("$brief now");
-    // A parent agent's task has no Actor.
     expect(
       skillInvocationText(
         run({ text: "$brief", provenance: agentInstructionProvenance }),
@@ -68,8 +67,6 @@ describe("skillInvocationText", () => {
         person,
       ),
     ).toBe("");
-    // A Watch Event runs for the person who made the Watch. Its text is
-    // still not theirs.
     const event = renderTaskBatchInput({
       groups: [
         {
@@ -111,7 +108,6 @@ describe("skillInvocationText", () => {
         person,
       ),
     ).toBe("Run $brief for the repo.");
-    // A plugin dispatch is not an Automation run.
     expect(skillInvocationText(run({ text }, { id: "d2" }), person)).toBe("");
   });
 });
@@ -126,9 +122,7 @@ describe("turnRequestText", () => {
     expect(
       turnRequestText(run({ text }, { id: "d1", declaresResult: true })),
     ).toBe("Summarize open bugs for the team.");
-    // A plugin dispatch is not an Automation run.
     expect(turnRequestText(run({ text }, { id: "d2" }))).toBe("");
-    // A Watch Event has no request, also with the Watch's instructions.
     expect(
       turnRequestText(run(instructionForInputs([{ kind: "runtime", text }]))),
     ).toBe("");
@@ -175,7 +169,6 @@ describe("restoreActiveSkill", () => {
     };
 
     try {
-      // A failed `loadSkill` does not count.
       expect(await restore(true)).toBe("release");
       expect(await restore(false)).toBeNull();
     } finally {

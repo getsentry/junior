@@ -1,14 +1,3 @@
-/**
- * How the model sees its To-dos, Lore-style: the model's own
- * `todos_updateTodos` calls are already in history, so they get no
- * contribution. A Turn context gets a delta only for changes that others
- * made since the highest version that history shows. Compaction folds it
- * all into one snapshot of the open To-dos. A Turn context also gets a
- * review of the open To-dos when history has not shown them for a few
- * Turns, so stale To-dos get closed. Each starts with that version, and
- * later deltas build on it. Each one is a contribution of the To-do
- * registration, which the host escapes.
- */
 import type { PromptHistoryMessage } from "@sentry/junior-plugin-api";
 import { todoRef } from "./tool-output";
 import {
@@ -19,11 +8,8 @@ import {
   type TodoAssignee,
 } from "./types";
 
-// The version line starts each contribution. The host escapes the text, so
-// other text cannot fake a contribution.
 const VERSION_LINE = /^To-do version (\d+)\./;
 
-/** Render an assignee as the text that `todos_updateTodos` accepts. */
 export function renderTodoAssignee(assignee: TodoAssignee): string {
   switch (assignee.kind) {
     case "self":
@@ -61,8 +47,6 @@ function todosVersion(todos: readonly Todo[]): number {
   return Math.max(...todos.map((todo) => todo.version));
 }
 
-// Highest To-do version in the To-do contributions of one message: a delta
-// or a review in a Turn context, or a snapshot in a compaction summary.
 function contributionsVersion(message: PromptHistoryMessage): number {
   if (message.type !== "context" && message.type !== "summary") return 0;
   let seen = 0;
@@ -73,7 +57,6 @@ function contributionsVersion(message: PromptHistoryMessage): number {
   return seen;
 }
 
-/** Return the highest To-do version that the history shows. */
 export function latestSeenTodosVersion(
   messages: readonly PromptHistoryMessage[],
 ): number {
@@ -84,11 +67,6 @@ export function latestSeenTodosVersion(
   return seen;
 }
 
-/**
- * Render the changes that people and child agents made after the version
- * that history shows, or null when there are none. Changes of the list's own
- * agent are left out: its tool calls and results are already in history.
- */
 export function renderTodoDelta(
   todos: readonly Todo[],
   seenVersion: number,
@@ -104,11 +82,6 @@ export function renderTodoDelta(
   ].join("\n");
 }
 
-/**
- * Render every open To-do as one snapshot, or null when the Thread has
- * no To-dos. When every To-do is closed, the block still keeps the version
- * in history.
- */
 export function renderTodosSnapshot(todos: readonly Todo[]): string | null {
   if (todos.length === 0) return null;
   const open = todos.filter((todo) => isOpenTodoStatus(todo.status));
@@ -120,13 +93,8 @@ export function renderTodosSnapshot(todos: readonly Todo[]): string | null {
   ].join("\n");
 }
 
-// A review comes back after this many inputs, about one per Turn, with no
-// To-do change and no To-do contribution. Each review is one, so it cannot
-// repeat every Turn.
 const TODOS_REVIEW_INTERVAL = 3;
 
-// An input is a prompt or a steering message. A compaction summary without
-// To-dos counts as one too.
 function isInput(message: PromptHistoryMessage): boolean {
   return message.type === "input" || message.type === "summary";
 }
@@ -138,12 +106,6 @@ function showsTodos(message: PromptHistoryMessage): boolean {
   return contributionsVersion(message) > 0;
 }
 
-/**
- * Render every open To-do as a review, or null when there are no
- * open To-dos or history showed the To-dos recently. The model forgets to
- * close To-dos whose work ended, so stale To-dos come back on a fixed
- * interval.
- */
 export function renderTodosReview(
   todos: readonly Todo[],
   messages: readonly PromptHistoryMessage[],

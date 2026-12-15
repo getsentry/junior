@@ -1,7 +1,3 @@
-// Main's answer reminder on a gated core Turn: when its model stops with text
-// and the Turn has no answer yet, one reminder asks it to call an answer tool.
-// The rule reads only the Turn's history, so a retried or resumed step and
-// the next step's prompt decide the same.
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
@@ -18,10 +14,6 @@ import type { TurnContextDeps } from "./turn-context";
 
 const LOAD_TIMEOUT_MS = 5_000;
 
-/**
- * Whether a gated Turn whose messages are `turnMessages` gets the reminder:
- * its last message is a text stop, it has no answer, and it had no reminder.
- */
 export function answerReminderDue(turnMessages: readonly PiMessage[]): boolean {
   return (
     endsWithTextStop(turnMessages) &&
@@ -35,7 +27,6 @@ function endsWithTextStop(messages: readonly PiMessage[]): boolean {
   return last?.role === "assistant" && last.stopReason === "stop";
 }
 
-/** A gated Turn's `onTextStop`: it continues when it gets the reminder. */
 export function answerTextStop(
   deps: Pick<TurnContextDeps, "executor">,
   turnId: string,
@@ -43,8 +34,6 @@ export function answerTextStop(
   return async (reply) => {
     const committed = await loadTurnAgentHistory(deps, turnId);
     const messages = [...committed, reply];
-    // A step after the Turn's own text stop carries the reminder in its
-    // prompt, which commits only with `reply`.
     if (!endsWithTextStop(committed) && answerReminderDue(messages)) {
       logWarn("agent.turn.answer.reminded", {});
       return "continue";
@@ -53,10 +42,6 @@ export function answerTextStop(
   };
 }
 
-/**
- * The reminder after a gated Turn's text stop. Only a later step of a Turn
- * can start after its own text reply, so the loader runs only then.
- */
 export function answerReminderFragment(deps: TurnContextDeps) {
   return fragment("answer-reminder", {
     enabled: ({ turn, history }) =>

@@ -1,7 +1,3 @@
-// Write Modules/JuniorComponents/Theme/IconPaths.swift from the dashboard's own icon sources:
-// the Lucide icons it imports, the Octicons in junior-plugin-api, and the
-// Slack and GitHub marks. Run after those sources change or when the app
-// needs another icon: `node apps/ios/scripts/generate-icons.mjs`.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +30,6 @@ for (const [name, file] of [
   if (Number(h) !== Number(w)) throw new Error(`${name} mark is not square`);
 }
 
-// Lucide icons the app draws, by Lucide file name.
 const LUCIDE = [
   "archive",
   "archive-restore",

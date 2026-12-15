@@ -118,8 +118,6 @@ describe("event automations", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    // The creator starts the Thread, so its cards read the
-    // Automation with the creator's access.
     await seedLinkedPerson(configured, {
       email: "creator@example.com",
       slackTeamId: teamId,
@@ -287,7 +285,6 @@ describe("event automations", () => {
       },
       { nowMs: Date.now(), queue, teamId },
     );
-    // The run's row names its Thread before the run's agent acts.
     const [record] = queue.sentRecords();
     const runThreadId = record!.conversationId;
     expect(await db.select().from(juniorAutomationRuns)).toEqual([
@@ -296,8 +293,6 @@ describe("event automations", () => {
         status: "running",
       }),
     ]);
-    // The run asks a person something, then its Automation is deleted
-    // while the run still goes.
     const item = await insertInboxItem(testApp(), db, {
       owner: { id: runThreadId, kind: "conversation" },
       assignedToEveryone: false,
@@ -443,7 +438,6 @@ describe("event automations", () => {
         }),
       ]),
     );
-    // Each dispatch Source names its Automation and run.
     for (const dispatch of dispatches) {
       expect(dispatch!.source).toEqual({
         kind: "event_automation",
@@ -451,7 +445,6 @@ describe("event automations", () => {
         automationRunId: dispatch!.id,
       });
     }
-    // Each dispatch starts one run that links its Thread.
     const readRuns = () =>
       db
         .select()
@@ -468,15 +461,11 @@ describe("event automations", () => {
         }),
       ),
     );
-    // A finished dispatch settles its run. The heartbeat fails a run whose
-    // dispatch record is gone, but not while its ingest may still be about
-    // to store it.
     const [completedId, lostId, runningId] = runIds;
     await markDispatchCompleted(appContext, completedId!);
     const state = appContext.state;
     await state.connect();
     await state.delete(getDispatchStorageKey(lostId!));
-    // Settling also fills a link that the start write could not set.
     await db
       .update(juniorAutomationRuns)
       .set({ conversationId: null })

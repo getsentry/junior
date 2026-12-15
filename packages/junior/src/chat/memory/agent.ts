@@ -66,8 +66,6 @@ const extractSessionRequestSchema = z
       )
       .max(10)
       .default([]),
-    // Memories that recall put into this Turn's prompt. Extraction reports
-    // the ones that this Turn's evidence shows are no longer true.
     recalledMemories: z
       .array(
         z
@@ -130,9 +128,6 @@ const memoryReviewDecisionSchema = z.discriminatedUnion("decision", [
     })
     .strict(),
 ]);
-// Model-facing schemas are one flat object with required nullable fields.
-// Strict structured-output providers reject a union at the root and any
-// optional property.
 const memoryReviewResponseSchema = z
   .object({
     decision: z.enum(["store", "reject"]),
@@ -194,7 +189,6 @@ const extractedMemoryResultSchema = z
     expiresAtMs: expiresAtMsSchema,
     kind: memoryKindSchema,
     evidenceMessageIndices: evidenceMessageIndicesSchema,
-    // Extraction output cached before change signals has no value.
     statesChange: z.boolean().default(false),
   })
   .strict();
@@ -257,15 +251,12 @@ export type ContradictedMemory = z.output<
   typeof contradictedMemoryResultSchema
 >;
 
-/** Memories proposed by passive extraction. */
 export type MemoryExtractionResult = {
-  /** Recalled memories that the run's evidence shows are no longer true. */
   contradicted: ContradictedMemory[];
   memories: ExtractedMemory[];
 };
 
 export interface MemoryAgent {
-  /** Classify a new memory against related active memories of the same kind. */
   adjudicateSupersession(
     request: MemorySupersessionInput,
   ): Promise<MemorySupersessionDecision> | MemorySupersessionDecision;
@@ -384,10 +375,6 @@ function recalledMemoryRef(index: number): string {
   return `m${index + 1}`;
 }
 
-/**
- * Passive extraction offers personal preferences only on single-actor runs.
- * Multi-actor runs restrict extraction to conversation-subject kinds.
- */
 function allowedExtractionKinds(actorCount: number): Set<MemoryKind> {
   return actorCount === 1
     ? new Set<MemoryKind>(MEMORY_KINDS)
@@ -582,7 +569,6 @@ function adjudicationPrompt(request: MemorySupersessionInput): string {
   ]);
 }
 
-/** Create the memory-owned agent that reviews, extracts, and deduplicates memories. */
 export function createMemoryAgent(model: PluginModel): MemoryAgent {
   return {
     async adjudicateSupersession(rawRequest) {
@@ -679,7 +665,6 @@ function extractedMemoriesFromResponse(
   return response.memories.map(toMemory);
 }
 
-/** Resolve model refs to recalled memory ids, and drop unknown refs. */
 function contradictedMemoriesFromResponse(
   request: ExtractSessionRequest,
   response: ExtractMemoriesResponse,
@@ -708,22 +693,18 @@ function contradictedMemoriesFromResponse(
   });
 }
 
-/** Parse one contradiction stored across task retries. */
 export function parseContradictedMemory(memory: unknown): ContradictedMemory {
   return contradictedMemoryResultSchema.parse(memory);
 }
 
-/** Parse the canonical extracted-memory shape stored across task retries. */
 export function parseExtractedMemory(memory: unknown): ExtractedMemory {
   return extractedMemoryResultSchema.parse(memory);
 }
 
-/** Parse the structured decision returned by the memory agent. */
 export function parseMemoryReview(result: unknown): MemoryReview {
   return memoryReviewDecisionSchema.parse(result);
 }
 
-/** Parse the structured input sent to the memory agent. */
 export function parseCreateMemoryRequest(
   request: unknown,
 ): CreateMemoryRequest {

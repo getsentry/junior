@@ -11,10 +11,6 @@ import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
 
-// How a script's nested calls run on both engines: in parallel, reviewed
-// as one batch, cut off at the script deadline or a stop, and with full
-// results.
-
 const THREAD_TS = "1712345.000100";
 const STOP_TS = "1712345.000200";
 const NEXT_TS = "1712345.000300";
@@ -35,11 +31,6 @@ function deferred() {
   return { promise, resolve };
 }
 
-/**
- * Plugin tools that a script calls. `lookup` writes, so Guardian reviews
- * it, and each call waits until `parallel` calls run. `wait` runs until its
- * call aborts, and `stuck` ignores the abort.
- */
 function scriptPlugin({
   parallel = 0,
   reviews = [],
@@ -68,7 +59,6 @@ function scriptPlugin({
             const reviewedBefore = reviews.length;
             started += 1;
             if (started === parallel) allStarted.resolve();
-            // Calls that run one at a time never all start.
             const overlapped = await Promise.race([
               allStarted.promise.then(() => true),
               new Promise<boolean>((resolve) => {
@@ -110,7 +100,6 @@ function scriptPlugin({
           inputSchema: z.object({}),
           execute: async () => {
             waiting.entered += 1;
-            // It never settles, and it ignores the abort.
             return await new Promise<never>(() => undefined);
           },
         }),
@@ -125,7 +114,6 @@ const codemode = (code: string) => ({
   toolCalls: [{ name: "codemode", arguments: { code } }],
 });
 
-/** The text of the last tool result that the model got. */
 function lastToolResult(prompt: AgentPrompt | undefined): string {
   const last = prompt?.messages.at(-1);
   if (!last || typeof last.content === "string") return "";
@@ -160,7 +148,6 @@ describe.each(ENGINES)(
 
         const result = lastToolResult(fixture.model.agentPrompts()[1]);
         expect(result).toContain("Script completed.");
-        // Each call ran after all three reviews and while the others ran.
         expect(result).toContain(
           JSON.stringify(
             ["a", "b", "c"].map((id) => ({
@@ -182,7 +169,6 @@ describe.each(ENGINES)(
     describe("tools-guardian:codemode-deadline-and-abort", () => {
       it("ends a script at its deadline and reports the call it cut off", async () => {
         const { plugin, waiting } = scriptPlugin();
-        // The deadline timer runs on a test clock that also moves in real time.
         vi.useFakeTimers({
           toFake: ["setTimeout", "clearTimeout"],
           shouldAdvanceTime: true,
@@ -239,7 +225,6 @@ describe.each(ENGINES)(
         expect(waiting.aborted).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Stopped."]);
 
-        // The stuck call holds nothing: the next Turn runs and replies.
         fixture.model.reply("Next.");
         await fixture.mention({
           text: "Anything else?",

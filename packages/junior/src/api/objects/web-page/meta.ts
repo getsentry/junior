@@ -1,18 +1,11 @@
-/**
- * Read Open Graph and Twitter card meta tags from the `<head>` of an HTML
- * page. Junior reads only these tags and the `<title>`, never scripts or
- * other markup.
- */
 import { type DefaultTreeAdapterMap, parse } from "parse5";
 
 type Node = DefaultTreeAdapterMap["node"];
 type Element = DefaultTreeAdapterMap["element"];
 
-/** What the meta tags of one page say about it. */
 export interface PageMeta {
   author?: string | undefined;
   description?: string | undefined;
-  /** Image candidates, best first. A page can list one Junior cannot use. */
   images: string[];
   media?: "video" | undefined;
   siteName?: string | undefined;
@@ -40,10 +33,7 @@ function clean(value: string | undefined): string | undefined {
   return value?.replace(/\s+/g, " ").trim() || undefined;
 }
 
-/** Read the Open Graph and Twitter card tags, then the `<title>`. */
 export function parsePageMeta(html: string): PageMeta {
-  // parse5 decodes entities and puts each tag where a browser would, so
-  // meta tags in the page body are not read.
   const root = children(parse(html)).find((node) => isElement(node, "html"));
   const head = root && children(root).find((node) => isElement(node, "head"));
   const tags = new Map<string, string>();
@@ -55,7 +45,6 @@ export function parsePageMeta(html: string): PageMeta {
       attribute(node, "property") ?? attribute(node, "name")
     )?.toLowerCase();
     const content = clean(attribute(node, "content"));
-    // The first tag of a name wins, as in Open Graph readers.
     if (name && content && !tags.has(name)) tags.set(name, content);
   }
   const first = (...names: string[]) =>
@@ -70,7 +59,6 @@ export function parsePageMeta(html: string): PageMeta {
       "twitter:image",
       "twitter:image:src",
     ].flatMap((name) => tags.get(name) ?? []),
-    // Open Graph marks a video page with `og:type` `video.*` or `og:video`.
     media:
       tags.get("og:type")?.startsWith("video") ||
       first("og:video", "og:video:url")

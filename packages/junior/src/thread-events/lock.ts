@@ -1,6 +1,5 @@
 import type { JuniorSqlDatabase } from "@/db/db";
 
-/** Serialize event sequence allocation with other conversation writes. */
 export async function withThreadEventLock<T>(
   executor: JuniorSqlDatabase,
   threadId: string,

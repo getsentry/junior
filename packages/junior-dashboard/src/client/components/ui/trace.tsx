@@ -22,7 +22,6 @@ function TraceIcon({ className, ...props }: React.ComponentProps<"span">) {
   );
 }
 
-/** Keep one trace row and its details in one open state. */
 function TraceCollapsible({
   className,
   ...props
@@ -45,7 +44,6 @@ function TraceCollapsible({
   );
 }
 
-/** Render the row button with a chevron that turns while open. */
 function TraceCollapsibleTrigger({
   className,
   children,
@@ -68,7 +66,6 @@ function TraceCollapsibleTrigger({
   );
 }
 
-/** Reveal row details in a card under the row title. */
 function TraceCollapsibleContent({
   className,
   children,

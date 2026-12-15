@@ -1,15 +1,7 @@
-/**
- * The join conditions from an Inbox item to the row of its subject, for
- * the queries that read an item's subject.
- */
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
-/**
- * The code change of an item subject: the kind's plugin is its provider,
- * and the subject id is its provider id.
- */
 export function subjectCodeChange(
   item: { subjectId: AnyPgColumn; subjectKind: AnyPgColumn },
   change: { provider: AnyPgColumn; providerId: AnyPgColumn },
@@ -20,7 +12,6 @@ export function subjectCodeChange(
   )!;
 }
 
-/** The question of a question item. */
 export function subjectQuestion(
   item: { subjectId: AnyPgColumn; subjectKind: AnyPgColumn },
   question: { id: AnyPgColumn },
@@ -31,10 +22,6 @@ export function subjectQuestion(
   )!;
 }
 
-/**
- * The To-do of a To-do item. The item's owner is the To-do's
- * Thread.
- */
 export function subjectTodo(
   item: {
     ownerId: AnyPgColumn;
@@ -50,7 +37,6 @@ export function subjectTodo(
   )!;
 }
 
-/** The Automation of an Automation alert. */
 export function subjectAutomation(
   item: { subjectId: AnyPgColumn; subjectKind: AnyPgColumn },
   automation: { id: AnyPgColumn },

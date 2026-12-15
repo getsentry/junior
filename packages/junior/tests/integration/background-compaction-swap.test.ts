@@ -24,9 +24,7 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 const MODEL_ID = "openai/gpt-5.4";
-// Above the compaction threshold of the default 400k token window.
 const OVERSIZED_TEXT = "x".repeat(1_600_000);
-// Above the 360k threshold, below the 380k input limit.
 const NEAR_LIMIT_TEXT = "x".repeat(1_480_000);
 const LONG_LOG = Array.from(
   { length: 400 },
@@ -90,7 +88,6 @@ function textOf(message: PiMessage): string {
   );
 }
 
-/** Commit an earlier Turn and a prepared summary that covers it. */
 async function prepareSummary(
   threadId: string,
   messages: PiMessage[],
@@ -116,7 +113,6 @@ async function prepareSummary(
   return committed;
 }
 
-/** Commit history and a background summary request that is still running. */
 async function requestSummary(
   threadId: string,
   messages: PiMessage[],
@@ -157,8 +153,6 @@ describe("background compaction swap", () => {
   it("swaps a ready summary at Turn start and trims old tool results", async () => {
     const threadId = "local:web:swap-turn-start";
     await prepareSummary(threadId, firstTurn);
-    // Two Turns after the mark: the first one's results get trimmed, the
-    // latest one's stay whole.
     const afterMark = [
       user(
         "<current-instruction>Read the deploy log.</current-instruction>",
@@ -174,7 +168,6 @@ describe("background compaction swap", () => {
       ),
       toolCall("call-4", 10),
       toolResult("call-4", LONG_LOG, 11),
-      // A checkpoint can add context after the latest Turn's results.
       user("<runtime-turn-context>\nNew context.\n</runtime-turn-context>", 11),
       assistant("Read that too.", 12),
     ];
@@ -214,7 +207,6 @@ describe("background compaction swap", () => {
     );
     expect(texts[1]).toContain("deploy checksum of build 7421");
     expect(texts.join("\n")).not.toContain(OVERSIZED_TEXT.slice(0, 100));
-    // Everything after the mark follows the summary, then the new prompt.
     expect(messages.slice(2, -1).map((message) => message.role)).toEqual(
       afterMark.map((message) => message.role),
     );
@@ -226,10 +218,8 @@ describe("background compaction swap", () => {
     );
     expect(texts[4]).toContain(LONG_LOG.slice(0, 500));
     expect(texts[4]).toContain(LONG_LOG.slice(-500));
-    // Error results up to the cap and the latest Turn's results stay whole.
     expect(texts[5]).toBe(`failed: ${"e".repeat(3_000)}`);
     expect(texts[9]).toBe(LONG_LOG);
-    // Every tool call keeps its paired result.
     expect(
       messages
         .filter((message) => message.role === "toolResult")
@@ -242,7 +232,6 @@ describe("background compaction swap", () => {
     expect(projection.messages).toEqual(messages);
     expect(projection.seqs[4]).toBe(oldResultSeq);
 
-    // A later commit, such as a resumed Turn, appends to the swapped history.
     const reply = assistant("The checksum is in the deploy log.", 14);
     await commitMessages(testApp(), {
       conversationId: threadId,
@@ -256,8 +245,6 @@ describe("background compaction swap", () => {
 
   it("drops capability section copies from the summarized Turn context", async () => {
     const threadId = "local:web:swap-script-tools";
-    // A Turn from before capability sections moved to system messages put a
-    // copy in its Turn context.
     const sessionContext = buildTurnContextPrompt({
       runtime: { conversationId: threadId },
     })!.replace(
@@ -305,8 +292,6 @@ describe("background compaction swap", () => {
       "<current-instruction>Check the deploy.</current-instruction>",
       5,
     );
-    // The model call that made this tool call saw the whole history. Its
-    // usage does not count toward the replacement, which drops that history.
     const turn = [
       instruction,
       system({ plan: "<plan>b</plan>" }, 5),
@@ -344,15 +329,11 @@ describe("background compaction swap", () => {
     );
     expect(summarize).not.toHaveBeenCalled();
     expect(result.compacted).toBe(true);
-    // The summarized system state follows the summary. Kept system messages
-    // stay in place.
     expect(result.piMessages!.slice(-5)).toEqual([
       system({ plan: "<plan>a</plan>", repo: "<repo>x</repo>" }, 4),
       ...turn,
     ]);
 
-    // The next execution slice starts from the swapped history. The kept
-    // tool call still holds usage of the old history, so it must not count.
     const next = await compactWithPreparedSummary(
       { ...args, mode: "blocking", piMessages: result.piMessages! },
       summarize,
@@ -402,7 +383,6 @@ describe("background compaction swap", () => {
       writeCompactionPlan,
     );
 
-    // A swap here would only rewrite the provider's prompt cache.
     expect(result.compacted).toBe(false);
     expect(summarize).not.toHaveBeenCalled();
     const events = testApp().stores.events;
@@ -448,8 +428,6 @@ describe("background compaction swap", () => {
       writeCompactionPlan,
     );
 
-    // The next model call still fits, so the Turn goes on with the full
-    // history until the summary is ready.
     expect(turnStart).toEqual({ compacted: false, reason: "deferred" });
     expect(between).toEqual({ compacted: false, reason: "deferred" });
     expect(summarize).not.toHaveBeenCalled();
@@ -539,7 +517,6 @@ describe("background compaction swap", () => {
 
   it("runs the blocking summary when the wait for a running summary ends", async () => {
     const threadId = "local:web:swap-wait-timeout";
-    // The wait counts from the request, so less than a second is left.
     await requestSummary(threadId, firstTurn, Date.now() - 44_500);
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
 
@@ -631,7 +608,6 @@ describe("background compaction swap", () => {
       writeCompactionPlan,
     );
 
-    // The oversized result is after the mark, and it is in the latest Turn.
     expect(summarize).toHaveBeenCalledOnce();
     expect(result.piMessages!.map(textOf).join("\n")).toContain(
       "Fresh summary.",
@@ -651,7 +627,6 @@ describe("background compaction swap", () => {
         mode: "blocking",
         modelId: MODEL_ID,
         piMessages: firstTurn,
-        // Above the 288k target of the default 400k token window.
         requestOverheadTokens: 300_000,
       },
       summarize,
@@ -664,7 +639,6 @@ describe("background compaction swap", () => {
 
   it("skips a summary when the kept context alone stays above the target", async () => {
     const threadId = "local:web:compaction-kept-over-target";
-    // Turn context that every replacement keeps, above the 288k target.
     const turn = [
       user(`<thread-context>${"t".repeat(1_200_000)}</thread-context>`, 1),
       user("<current-instruction>Check the deploy.</current-instruction>", 1),
@@ -729,14 +703,12 @@ describe("background compaction swap", () => {
           },
         ],
         piMessages: context,
-        // Above the 380k input limit of the default 400k token window.
         requestOverheadTokens: 381_000,
       },
       summarize,
       writeCompactionPlan,
     );
 
-    // The model request still runs. The provider decides if it fits.
     expect(result).toEqual({ compacted: false, reason: "over_input_limit" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
@@ -751,7 +723,6 @@ describe("background compaction swap", () => {
     const history = (inputTokens: number) => [
       user("<current-instruction>Check the deploy.</current-instruction>", 1),
       user(renderCompactionSummary("Earlier work."), summaryAt),
-      // The first model call after the summary measured the replacement.
       {
         ...toolCall("call-1", summaryAt + 1),
         usage: { input: inputTokens, output: 20, totalTokens: inputTokens },
@@ -790,8 +761,6 @@ describe("background compaction swap", () => {
   it("compacts above the threshold after a swap that kept agent history", async () => {
     const threadId = "local:web:compaction-after-swap";
     const summaryAt = Date.now();
-    // A swap keeps agent history from before its summary. A full compaction
-    // can still drop it, so the first model call after the swap is no floor.
     const history = [
       user("<current-instruction>Check the deploy.</current-instruction>", 1),
       user(renderCompactionSummary("Earlier work."), summaryAt),
@@ -831,7 +800,6 @@ describe("background compaction swap", () => {
     const committed = await prepareSummary(threadId, firstTurn);
     const events = testApp().stores.events;
     const replaceHistory = events.replaceHistory.bind(events);
-    // Another Turn replaces the history between the check and the write.
     const spy = vi
       .spyOn(events, "replaceHistory")
       .mockImplementationOnce(async (id, replacement, options) => {
@@ -847,7 +815,6 @@ describe("background compaction swap", () => {
         return await replaceHistory(id, replacement, options);
       });
 
-    // Oversized history, so a blocking fallback would summarize and write.
     const summarize = vi.fn(async () => ({ summary: "Stale fallback." }));
 
     const result = await compactWithPreparedSummary(
@@ -890,8 +857,6 @@ describe("compaction on idle", () => {
         costs: { compact: 0, stop: 0, warm: 0 },
       }),
     };
-    // The person returns: their work waits, then a Run takes the lease
-    // before it reads history.
     await requestThreadWork(testApp(), {
       state: testApp().state,
       conversationId: threadId,

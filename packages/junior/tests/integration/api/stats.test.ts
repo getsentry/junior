@@ -71,7 +71,6 @@ describe("stats API", () => {
         ],
       });
 
-      // The agent tool returns one entry per counter, as the requester.
       await linkSlackUser(testApp(), "viewer@example.com", "UVIEWER");
       const statsTool = (slackUserId: string) =>
         createAgentOperationTool(
@@ -98,7 +97,6 @@ describe("stats API", () => {
           },
         ],
       });
-      // REST needs a signed-in User, so a person with none reads nothing.
       await expect(execute(statsTool("UNOBODY"), {})).rejects.toBeInstanceOf(
         ToolInputError,
       );

@@ -22,7 +22,6 @@ import {
 export const EXECUTE_TOOL_NAME = "executeTool";
 const MISSING_TOOL_NAME_ERROR = "executeTool requires a catalog tool_name";
 
-/** Input envelope of `executeTool`, which the dispatcher parses before it runs the catalog tool. */
 export const executeToolInputSchema = z
   .object(
     {
@@ -40,8 +39,6 @@ export const executeToolInputSchema = z
           'Arguments matching the selected catalog tool schema, for example { "query": "..." }.',
         )
         .optional(),
-      // `intent` keeps one envelope with callMcpTool. Catalog tool auth
-      // prompts use the user's message as the reason, so it is dropped.
       intent: z
         .string()
         .min(1)
@@ -59,7 +56,6 @@ const catalogCallSchema = z.object({
   arguments: z.record(z.string(), z.unknown()).default({}),
 });
 
-/** The tool that a call runs: an `executeTool` call runs its catalog tool. */
 export function toolInvocation(
   name: string,
   args: Record<string, unknown>,
@@ -85,8 +81,6 @@ function schemaErrorText(schema: TSchema, value: unknown): string {
   return `${firstError.path || "/"} ${firstError.message}`;
 }
 
-// A dispatched call's model may not have seen the tool's schema, so a
-// mismatch names every param: the summary that searchTools shows.
 function schemaMismatchError(
   message: string,
   definition: AnyToolDefinition,
@@ -98,9 +92,6 @@ function schemaMismatchError(
   );
 }
 
-// Whether a throw from `prepareArguments` is the schema parse failure that
-// `zodTool` and `definePluginTool` throw. Zod's `instanceof` also matches an
-// error from another copy of Zod, such as the plugin API's.
 function isSchemaParseError(error: unknown): error is Error {
   return (
     isToolInputError(error) &&
@@ -109,7 +100,6 @@ function isSchemaParseError(error: unknown): error is Error {
   );
 }
 
-/** Parse an executeTool envelope and resolve the catalog tool that it names. */
 export function resolveCatalogToolCall(
   input: unknown,
   catalogTools: Record<string, AnyToolDefinition>,
@@ -120,8 +110,6 @@ export function resolveCatalogToolCall(
   );
   const definition = catalogTools[toolName];
   if (!definition) {
-    // Say the next call, not only the rule: a model that gets only "Did you
-    // mean" can give up instead of calling again with the suggested name.
     const hint = findToolNameHint(toolName, catalogTools);
     const hintText = renderToolNameHint(hint);
     const next = hintText
@@ -135,15 +123,10 @@ export function resolveCatalogToolCall(
   return { arguments: args, definition, toolName };
 }
 
-/**
- * Apply a tool's own argument preparation and schema boundary to a call that
- * a dispatcher (`executeTool` or a Code Mode script) makes for the model.
- */
 export function prepareCatalogToolCall(
   call: CatalogToolCall,
   dispatcherName = "executeTool",
 ): CatalogToolCall {
-  // A disabled tool's call fails before its arguments are checked.
   if (call.definition.disabledReason) {
     throw new ToolInputError(
       disabledToolMessage(call.toolName, call.definition.disabledReason),

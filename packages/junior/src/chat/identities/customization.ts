@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { userCustomizationTextSchema } from "@/api/schema/user-customization";
 import { juniorUsers } from "@/db/schema";
 
-/** Read the saved customization for one user. */
 export async function readUserCustomization(
   app: Pick<AppContext, "sql">,
   userId: string,
@@ -17,10 +16,6 @@ export async function readUserCustomization(
   return rows[0]?.customization ?? undefined;
 }
 
-/**
- * Save or clear the customization for one user. Returns false when the user
- * does not exist.
- */
 export async function saveUserCustomization(
   app: Pick<AppContext, "sql">,
   userId: string,

@@ -3,7 +3,6 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { getDashboardSpaceLink } from "@/chat/dashboard-link";
 import type { SpaceReport } from "./schema/space";
 
-/** The Space that an agent's Space tool returns, with its dashboard link. */
 export const agentSpaceOutput = {
   schema: z
     .object({

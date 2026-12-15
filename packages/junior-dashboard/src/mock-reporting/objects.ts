@@ -18,15 +18,11 @@ import {
 import { mockCodeChangeCard } from "./code-change-search";
 import { PIN_PULL_REQUEST_DESCRIPTION } from "./fixtures";
 
-// Return the decoded segment after `/{page}/`, on any host: mocks have no
-// configured dashboard origin.
 function pageSegment(url: URL, page: string): string | undefined {
   const match = new RegExp(`^/${page}/([^/]+)/?$`).exec(url.pathname);
   return match ? decodeURIComponent(match[1]!) : undefined;
 }
 
-// The live cards of mock pull requests. Those that conflict with main make
-// their asks in the Inbox say "Merge conflict".
 const GITHUB_PULLS: Record<string, Omit<OwnedObjectAnnotation, "url">> = {
   "https://github.com/getsentry/junior/pull/3052": {
     kind: "object",
@@ -108,8 +104,6 @@ const GITHUB_PULLS: Record<string, Omit<OwnedObjectAnnotation, "url">> = {
   },
 };
 
-// The mock release thread links to one Google Doc, one Calendar event, and
-// one Drive file and folder.
 const GOOGLE_OBJECTS: Record<string, Omit<OwnedObjectAnnotation, "url">> = {
   "/document/d/1MockReleaseChecklist_0123456789/edit": {
     kind: "object",
@@ -172,7 +166,6 @@ const GOOGLE_OBJECTS: Record<string, Omit<OwnedObjectAnnotation, "url">> = {
     plugin: "google",
   },
 };
-// The mock release thread links to one Sentry issue.
 const SENTRY_ISSUE: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
   objectType: "task",
@@ -201,8 +194,6 @@ const SENTRY_ISSUE: Omit<OwnedObjectAnnotation, "url"> = {
 };
 const SENTRY_ISSUE_PATH = "/issues/JUNIOR-3ZK/";
 
-// The mock release thread links to one Sentry Explore chart: p95 span
-// duration of the top span operations, in five-minute buckets.
 function wave(base: number, spike: number): number[] {
   return Array.from({ length: 48 }, (_, index) => {
     const ramp = index > 30 ? spike * Math.min(1, (index - 30) / 4) : 0;
@@ -231,8 +222,6 @@ const SENTRY_CHART: Omit<OwnedObjectAnnotation, "url"> = {
 };
 const SENTRY_CHART_PATH = "/explore/traces/";
 
-// The mock release thread links to the checkout team's Sentry dashboard,
-// with small charts of its first three span, log, and metric widgets.
 const SENTRY_DASHBOARD: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
   objectType: "dashboard",
@@ -281,7 +270,6 @@ const SENTRY_DASHBOARD: Omit<OwnedObjectAnnotation, "url"> = {
 };
 const SENTRY_DASHBOARD_PATH = "/dashboard/42/";
 
-// The mock release thread links to one Sentry event of the checkout issue.
 const SENTRY_EVENT_ID = "7d3e9b1a5c2f4e8d9a0b6c1d2e3f4a5b";
 const SENTRY_EVENT: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
@@ -302,7 +290,6 @@ const SENTRY_EVENT: Omit<OwnedObjectAnnotation, "url"> = {
   plugin: "sentry",
 };
 const SENTRY_EVENT_PATH = `/projects/junior/events/${SENTRY_EVENT_ID}/`;
-// The mock release thread links to the Sentry release it shipped.
 const SENTRY_RELEASE: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
   objectType: "release",
@@ -326,8 +313,6 @@ const SENTRY_RELEASE: Omit<OwnedObjectAnnotation, "url"> = {
   plugin: "sentry",
 };
 const SENTRY_RELEASE_PATH = "/releases/junior%404.2.0/";
-// The mock release thread links to the metric alert that paged on the
-// checkout slowdown.
 const SENTRY_MONITOR: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
   objectType: "monitor",
@@ -357,8 +342,6 @@ const SENTRY_MONITOR: Omit<OwnedObjectAnnotation, "url"> = {
   plugin: "sentry",
 };
 const SENTRY_MONITOR_PATH = "/monitors/4021/";
-// The mock release thread links to the alert that told the team about
-// feedback on the new checkout.
 const SENTRY_ALERT: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
   objectType: "alert",
@@ -378,8 +361,6 @@ const SENTRY_ALERT: Omit<OwnedObjectAnnotation, "url"> = {
   plugin: "sentry",
 };
 const SENTRY_ALERT_PATH = "/monitors/alerts/6363564/";
-// The mock release thread links to one Sentry trace: a checkout request
-// whose payment call failed.
 const SENTRY_TRACE_ID = "a8c0e1b2d3f4a5b6c7d8e9f0a1b2c3d4";
 const SENTRY_TRACE: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
@@ -444,8 +425,6 @@ const SENTRY_TRACE: Omit<OwnedObjectAnnotation, "url"> = {
 };
 const SENTRY_TRACE_PATH = `/explore/traces/trace/${SENTRY_TRACE_ID}/`;
 
-// The mock release thread links to one Notion page, inline and alone on
-// its line.
 const NOTION_PAGE_ID = "4f2a9c1e7b3d4e5fa6b7c8d9e0f1a2b3";
 const NOTION_PAGE: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
@@ -465,17 +444,12 @@ const NOTION_PAGE: Omit<OwnedObjectAnnotation, "url"> = {
   plugin: "notion",
 };
 
-/** The mock photo path for the one mock person who has a photo. */
 const MOCK_AVATAR_PATH = "/api/people/avatars/mock-morgan";
 
-/** A round initials photo, so person links show a photo in mock mode. */
 export const MOCK_AVATAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#7c3aed"/><text x="32" y="41" fill="#fff" font-family="sans-serif" font-size="26" font-weight="600" text-anchor="middle">ML</text></svg>`;
 
-// The mock release thread links to one Slack message.
 const SLACK_MESSAGE_PATH = "/archives/CQA456/p1770021700000100";
 
-// The mock release thread links to one oEmbed video and one blog post. The
-// mock image route serves every thumbnail.
 const MOCK_THUMBNAIL_URL = "/api/images/mock-thumbnail.signature?w=640";
 const WEB_PAGES: Record<string, Parameters<typeof webPageObjectCard>[0]> = {
   "https://www.youtube.com/watch?v=MockLaunchDemo": {
@@ -495,8 +469,6 @@ const WEB_PAGES: Record<string, Parameters<typeof webPageObjectCard>[0]> = {
     title: "What's new in Release 4.2",
     url: "https://blog.example.com/posts/release-4-2",
   },
-  // A page title as long as a GitHub pull request page's, so its Inbox
-  // line must truncate inside its column.
   "https://code.example.com/acme/checkout/pull/5378": {
     siteName: "Example Code",
     title:
@@ -510,8 +482,6 @@ const WEB_PAGES: Record<string, Parameters<typeof webPageObjectCard>[0]> = {
   },
 };
 
-// The Sentaur review ask's pull request, with a long body, so the Inbox
-// shows how a description sits under the ask's own text.
 const SENTAUR_PULL_REQUEST: OwnedObjectAnnotation = {
   kind: "object",
   objectType: "code_change",
@@ -546,8 +516,6 @@ const SENTAUR_PULL_REQUEST: OwnedObjectAnnotation = {
   ].join("\n"),
 };
 
-// The mock release thread links to one Linear issue. Its card is what the
-// Linear link type reads from `get_issue`, with or without the title slug.
 const LINEAR_ISSUE: Omit<OwnedObjectAnnotation, "url"> = {
   kind: "object",
   objectType: "task",
@@ -646,7 +614,6 @@ function mockObject(href: string): ObjectLinksReport["objects"][number][] {
   }
   const threadId = pageSegment(url, "conversations");
   const detail = threadId ? readMockThreadDetail(threadId) : undefined;
-  // Match the API: a private Thread resolves only for a participant.
   if (detail && (detail.visibility !== "private" || detail.isParticipant)) {
     const object = threadObjectCard({
       description: detail.summary,
@@ -660,7 +627,6 @@ function mockObject(href: string): ObjectLinksReport["objects"][number][] {
     url.protocol === "mailto:"
       ? decodeURIComponent(url.pathname)
       : pageSegment(url, "people");
-  // The directory read is slow, so read it only for a person link.
   if (!email) return [];
   const person = readMockPeopleDirectory().people.find(
     (candidate) => candidate.actor.email === email.toLowerCase(),
@@ -668,7 +634,6 @@ function mockObject(href: string): ObjectLinksReport["objects"][number][] {
   if (!person) return [];
   const morgan = person.actor.email === "dev@example.com";
   const object = personObjectCard({
-    // One mock person has a linked GitHub account and a photo.
     ...(morgan ? { githubHandle: "dev-example" } : undefined),
     person: morgan
       ? { ...person.actor, avatarUrl: MOCK_AVATAR_PATH }
@@ -678,10 +643,6 @@ function mockObject(href: string): ObjectLinksReport["objects"][number][] {
   return [{ object: { ...object, plugin: "junior" }, url: href }];
 }
 
-/**
- * Build a person card like the person card API: the person link card, the
- * merged code changes of their People profile, and their recent activity.
- */
 export function readMockPersonCard(
   origin: string,
   email: string,
@@ -697,8 +658,6 @@ export function readMockPersonCard(
       (a, b) => Date.parse(b.mergedAt ?? "") - Date.parse(a.mergedAt ?? ""),
     );
   return {
-    // Last active covers every Thread, like the API. Mocks have one
-    // viewer, who may read a private Thread only as a participant.
     activity: {
       ...(recent[0] ? { lastActiveAt: recent[0].lastSeenAt } : undefined),
       recentThreads: recent
@@ -715,7 +674,6 @@ export function readMockPersonCard(
   };
 }
 
-/** Resolve mock links to the cards that the API would show. */
 export function readMockObjectLinks(
   urls: readonly string[],
 ): ObjectLinksReport {

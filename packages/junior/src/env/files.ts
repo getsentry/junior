@@ -1,11 +1,6 @@
 import fs from "node:fs";
 import { parseEnv } from "node:util";
 
-/**
- * Create an env-file loader that preserves caller-supplied environment values
- * while letting later env files override earlier env files in the same load
- * sequence.
- */
 export function createEnvFileLoader(
   targetEnv: NodeJS.ProcessEnv = process.env,
 ): (absolutePath: string) => void {
@@ -24,7 +19,6 @@ export function createEnvFileLoader(
   };
 }
 
-/** Create an env-file loader for checked-in defaults that never override. */
 export function createDefaultEnvFileLoader(
   targetEnv: NodeJS.ProcessEnv = process.env,
 ): (absolutePath: string) => void {

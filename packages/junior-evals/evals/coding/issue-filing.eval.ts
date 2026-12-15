@@ -8,7 +8,6 @@ import {
 } from "@junior-evals/fixture/results";
 import { test, type ToolCall } from "@junior-evals/fixture/test";
 
-/** `owner/repo#number` of each issue that the agent created. */
 function createdIssues(result: { toolCalls: ToolCall[] }): string[] {
   return completedToolCalls("github_createIssue", result).map((call) => {
     const repo = (call.input as { repo: string }).repo;
@@ -17,7 +16,6 @@ function createdIssues(result: { toolCalls: ToolCall[] }): string[] {
   });
 }
 
-/** The questions that the agent asked with `askUserQuestion`. */
 function inboxItemQuestions(result: { toolCalls: ToolCall[] }): string[] {
   return toolCallsOf("askUserQuestion", result).flatMap((call) =>
     (
@@ -33,10 +31,6 @@ function threadsStarted(result: { toolCalls: ToolCall[] }): ToolCall[] {
   );
 }
 
-// After an issue is created, whether Junior does the work is the
-// requester's decision. These cases measure when Junior asks with a Review
-// item, when it starts the work, and when it does neither. Automation runs
-// get no note at all; `github-plugin.test.ts` covers that fixed rule.
 describe("Filing Issues", () => {
   test("when someone only asks for an issue, file it and ask with an Inbox item whether to start a Thread", async ({
     run,
@@ -56,12 +50,9 @@ describe("Filing Issues", () => {
         question.includes(issue!),
       ),
     ).toBe(true);
-    // The person did not ask for the work yet, so it waits for the answer.
     expect(threadsStarted(conversation)).toHaveLength(0);
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
-      // Visible text includes the Inbox item, so the judge checks only
-      // that the issue is named.
       rubric({ pass: ["The reply names or links the created issue."] }),
     );
   });
@@ -76,7 +67,6 @@ describe("Filing Issues", () => {
     );
 
     expect(createdIssues(conversation)).toHaveLength(1);
-    // Only the first Turn: a later Turn reads the Thread's result.
     const [first] = conversation.turns;
     expect(threadsStarted(first!)).toHaveLength(1);
     expect(inboxItemQuestions(first!)).toEqual([]);

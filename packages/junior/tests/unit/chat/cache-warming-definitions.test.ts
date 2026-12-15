@@ -29,10 +29,8 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-// The deployments share one Redis, as they do in production.
 const REDIS_STATE = { adapter: "redis" } as const;
 const testApp = useAppContext({ options: { state: REDIS_STATE } });
-// The deployments send their cache warming messages to this queue.
 const queue = useInProcessQueue();
 
 const MINUTE = 60_000;
@@ -64,7 +62,6 @@ const finalReply: AssistantMessage = {
 
 const definitionsKey = { platform: "local" } as const;
 
-// A test plugin with one static tool, whose description a deploy can change.
 function lookupPlugin(description: string) {
   return defineJuniorPlugin({
     manifest: {
@@ -91,7 +88,6 @@ function lookupPlugin(description: string) {
   });
 }
 
-// A test plugin that only configures an MCP provider.
 const trackerMcpPlugin = defineJuniorPlugin({
   manifest: {
     name: "tracker",
@@ -101,7 +97,6 @@ const trackerMcpPlugin = defineJuniorPlugin({
   },
 });
 
-// Start one deployment with these plugins.
 function deploy(
   deploymentId: string,
   plugins: ReturnType<typeof defineJuniorPlugin>[],
@@ -115,7 +110,6 @@ function deploy(
   return { ...context, queue: queue() };
 }
 
-// Run one Turn that ends with a final response, like one agent run does.
 async function endTurn(
   app: AppContext,
   userActor: boolean,
@@ -148,9 +142,6 @@ describe("cache warming definitions", () => {
     }
   });
 
-  // A deploy: `dpl_old` ends a Turn, then `dpl_new`, with `newPlugins`, ends
-  // one in another Thread. Then a late Turn of `dpl_old` starts an idle
-  // period, and its warmup runs on `dpl_old`. Nobody comes back.
   async function warmOldIdlePeriod(
     newPlugins: ReturnType<typeof defineJuniorPlugin>[],
   ) {
@@ -233,8 +224,6 @@ describe("cache warming definitions", () => {
       mockTitleModel("", {
         onRequest: (request) => warmupRequests.push(request),
       });
-      // Both deployments start an idle period every day for a week: the
-      // TTL of the records that each one wrote on its first day.
       for (let day = 0; day < 7; day++) {
         app = deploy("dpl_old", oldPlugins);
         await endTurn(app, true, oldThreadId);
@@ -246,7 +235,6 @@ describe("cache warming definitions", () => {
       app = deploy("dpl_new", newPlugins);
       await endTurn(app, true, threadId);
       const warmup = scheduledWarmup(app);
-      // A late Turn of `dpl_old` starts an idle period.
       vi.advanceTimersByTime(MINUTE);
       app = deploy("dpl_old", oldPlugins);
       await endTurn(app, true, oldThreadId);

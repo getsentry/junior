@@ -9,7 +9,6 @@ import { Card } from "../../components/layout/Card";
 import { SectionIntro } from "../../components/layout/SectionIntro";
 import { formatTime } from "../../time";
 
-/** Render plugin operational reports without plugin-specific UI code. */
 export function PluginReports(props: {
   emptyText?: string;
   fallbackTitle?: string;

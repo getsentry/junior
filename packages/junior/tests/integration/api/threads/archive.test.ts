@@ -45,7 +45,6 @@ async function addParticipant(args: {
   return viewer;
 }
 
-/** The archive time of the one Thread that an archive request changed. */
 async function archivedAtOf(response: Response): Promise<string | null> {
   const [row] = archiveThreadsResponseSchema.parse(
     await response.json(),
@@ -89,7 +88,6 @@ describe("conversation archive API", () => {
     expect(archiveThreadsResponseSchema.parse(await archive.json())).toEqual({
       threads: [{ archivedAt: expect.any(String), threadId }],
     });
-    // Archive applies to everyone, so another participant sees it archived.
     for (const feedViewer of [viewer, otherViewer]) {
       await expect(
         readThreadFeed(testApp(), { viewer: feedViewer }),
@@ -141,7 +139,6 @@ describe("conversation archive API", () => {
     const taskId = "agent:thread-archive-task";
     const taskThreadId = "agent:thread-archive-task-thread";
     const taskThreadTaskId = "agent:thread-archive-task-thread-task";
-    // A Thread below a deep Task chain still nests under the root.
     const taskChain = Array.from(
       { length: 12 },
       (_, index) => `agent:thread-archive-task-${index}`,
@@ -155,7 +152,6 @@ describe("conversation archive API", () => {
       source: "internal",
       title: "Thread archive",
     });
-    // Only startAgent creates children today.
     for (const [childConversationId, parentConversationId, kind, nowMs] of [
       [threadId, rootId, "thread", 2_000],
       [taskId, rootId, "task", 3_000],
@@ -212,7 +208,6 @@ describe("conversation archive API", () => {
         }),
       );
 
-    // A Thread under a Task nests under the root. Tasks never show.
     const visibleThreads = [
       {
         conversationId: taskThreadId,
@@ -231,9 +226,6 @@ describe("conversation archive API", () => {
       { conversationId: rootId, threads: visibleThreads },
     ]);
 
-    // A Thread uses the access of its root. A non-member gets neither the
-    // private root nor its Threads, and a feed read for another person
-    // redacts Thread titles.
     await testApp()
       .sql.db()
       .update(juniorThreads)
@@ -309,8 +301,6 @@ describe("conversation archive API", () => {
     ].sort();
 
     expect((await archive(threadId, true, lastSeenAt)).status).toBe(409);
-    // A child archive refuses while a descendant is unarchived, unless the
-    // caller also archives them.
     const refusedTask = await archive(taskId, true, await lastSeen(taskId));
     expect(refusedTask.status).toBe(409);
     await expect(refusedTask.json()).resolves.toEqual({
@@ -319,7 +309,6 @@ describe("conversation archive API", () => {
     });
     await expect(archivedChildIds()).resolves.toEqual([]);
 
-    // A Thread with no children archives for everyone without the flag.
     const archivedThread = await archive(
       threadId,
       true,
@@ -345,7 +334,6 @@ describe("conversation archive API", () => {
       parentThreadId: rootId,
     });
 
-    // A leaf under the Task archived on its own keeps its own archive.
     const archivedLeaf = await archive(
       taskThreadTaskId,
       true,
@@ -357,8 +345,6 @@ describe("conversation archive API", () => {
       (await readChildRows())
         .find((row) => row.conversationId === taskThreadTaskId)
         ?.archivedAt?.toISOString();
-    // applyToChildren archives the Task and every descendant for everyone,
-    // with one time for everything that this archive wrote.
     const archivedTask = await archive(
       taskId,
       true,
@@ -387,13 +373,11 @@ describe("conversation archive API", () => {
       ]);
     }
 
-    // A restore under an archived ancestor names the one to restore first.
     const refusedRestore = await archive(deepTaskId, false, lastSeenAt);
     expect(refusedRestore.status).toBe(409);
     await expect(refusedRestore.json()).resolves.toEqual({
       error: `Thread ${taskId} above this one is archived. Restore it first.`,
     });
-    // Without the flag, a restore changes only the given child.
     expect((await archive(taskId, false, lastSeenAt)).status).toBe(200);
     await expect(archivedChildIds()).resolves.toEqual(
       [threadId, ...taskSubtree.filter((id) => id !== taskId)].sort(),
@@ -401,8 +385,6 @@ describe("conversation archive API", () => {
     await expect(feedThreads(viewer)).resolves.toEqual([
       { conversationId: rootId, threads: undefined },
     ]);
-    // With the flag, a restore also restores the descendants archived with
-    // the child. The leaf archived before them keeps its archive and time.
     expect((await archive(taskChain[0]!, false, lastSeenAt, true)).status).toBe(
       200,
     );
@@ -414,8 +396,6 @@ describe("conversation archive API", () => {
       { conversationId: rootId, threads: [visibleThreads[0]] },
     ]);
 
-    // A root follows the same rules: it refuses while a descendant is
-    // unarchived, and the flag archives the tree for everyone.
     const refusedRoot = await archive(rootId, true, lastSeenAt);
     expect(refusedRoot.status).toBe(409);
     await expect(refusedRoot.json()).resolves.toEqual({
@@ -426,8 +406,6 @@ describe("conversation archive API", () => {
     for (const feedViewer of [viewer, otherViewer]) {
       await expect(feedThreads(feedViewer)).resolves.toEqual([]);
     }
-    // A cascade restore of the root leaves the Thread and the leaf, which
-    // were archived before, archived.
     expect((await archive(rootId, false, lastSeenAt, true)).status).toBe(200);
     await expect(archivedChildIds()).resolves.toEqual(
       [threadId, taskThreadTaskId].sort(),
@@ -465,14 +443,10 @@ describe("conversation archive API", () => {
           idempotencyKey: `turn:${messageId}:started`,
         },
       ]);
-    // Archive the whole tree, so the Thread has archived ancestors up to the
-    // root and an archived child.
     expect((await archive(rootId, true, lastSeenAt, true)).status).toBe(200);
     const archivedTree = [threadId, ...taskSubtree].sort();
     await expect(archivedChildIds()).resolves.toEqual(archivedTree);
 
-    // The parent agent's input, as recordSubagentStarted stores it, is not a
-    // person's message.
     await startTurn(
       taskThreadId,
       "thread-archive-invocation",
@@ -482,8 +456,6 @@ describe("conversation archive API", () => {
     await expect(archivedChildIds()).resolves.toEqual(archivedTree);
     await expect(feedThreads(viewer)).resolves.toEqual([]);
 
-    // A person's message restores the Thread and its archived ancestors,
-    // the root too, for everyone. Its archived child stays archived.
     await startTurn(
       taskThreadId,
       "thread-archive-message",
@@ -506,8 +478,6 @@ describe("conversation archive API", () => {
       ]);
     }
 
-    // A Thread created under an archived Task has no archive of its own, but
-    // its archived ancestor still hides it.
     const lateTaskId = "agent:thread-archive-late-task";
     await testApp().stores.conversations.createChild({
       childConversationId: lateTaskId,
@@ -538,7 +508,6 @@ describe("conversation archive API", () => {
       slackUserId: "UROOT",
       teamId: "T1",
     };
-    // Slack sent no email, so the Identity that starts the root has no User.
     await testApp().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId: threadId },
       actor: slackActor,
@@ -547,7 +516,6 @@ describe("conversation archive API", () => {
       source: "slack",
       title: "Root actor archive",
     });
-    // A later Turn from the same Slack account links it to a User.
     await testApp().stores.conversations.recordActivity({
       destination: {
         platform: "local" as const,

@@ -3,7 +3,6 @@ import { threadPendingMessagesReportSchema } from "../schema/pending-messages";
 import { requireThreadPendingMessages } from "../pending-messages";
 import { threadIdOnly } from "./inputs";
 
-/** List the Messages that wait for the running Turn of one Thread. */
 export const listQueuedMessagesOperation = defineOperation({
   name: "listQueuedMessages",
   description:

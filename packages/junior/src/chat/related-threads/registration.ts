@@ -2,14 +2,8 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { findRelatedThreads } from "./find";
 
-/** The registration name of this core feature. */
 export const RELATED_THREADS_REGISTRATION_NAME = "related-conversations";
 
-/**
- * Core feature that adds open Threads about the same work to a
- * person's first request in a root Thread. When it fails, the Turn
- * runs without this context.
- */
 export function relatedThreadsRegistration(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
 ): PluginRegistration {

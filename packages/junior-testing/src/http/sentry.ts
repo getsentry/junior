@@ -1,6 +1,5 @@
 const SENTRY_HOSTS = new Set(["sentry.io", "us.sentry.io", "de.sentry.io"]);
 
-// Spreading HeadersInit drops entries from a Headers instance or an array.
 function headersWithContentType(
   init: ResponseInit | undefined,
   contentType: string,
@@ -108,7 +107,6 @@ function issuePayload(): Record<string, unknown> {
   };
 }
 
-/** Intercept Sentry API traffic for test scenarios without sandbox credentials. */
 export async function interceptTestSentryHttp(input: {
   provider: string;
   request: Request;

@@ -168,10 +168,7 @@ const createPullRequestStateSchema = Type.Union([
       createdAtMs: Type.Number(),
       input: Type.Optional(createPullRequestInputSchema),
       number: Type.Number(),
-      /** GitHub's id of the pull request, for its opener's row. */
       pullRequestId: Type.Optional(Type.String()),
-      // A state saved before Annotations stopped saving facts has these.
-      // Nothing reads them.
       facts: Type.Optional(Type.Unknown()),
       sourceUpdatedAt: Type.Optional(Type.String()),
       description: Type.Optional(Type.String({ maxLength: 4000 })),
@@ -190,14 +187,9 @@ const createPullRequestStateSchema = Type.Union([
   ),
 ]);
 
-/**
- * Durable createPullRequest idempotency record; pending blocks retries and
- * completed replays the provider result.
- */
 type CreatePullRequestState = Static<typeof createPullRequestStateSchema>;
 
 interface GitHubPullRequestResult {
-  /** GitHub's id of the pull request. Unset in a state saved before it. */
   id?: string | undefined;
   number: number;
   url: string;
@@ -254,11 +246,6 @@ function parseCreatePullRequestInput(
   return parsed;
 }
 
-/**
- * Use the repository's default branch when the call names no base. The push
- * policy reads the same cached value before each push, so this rarely calls
- * GitHub.
- */
 async function resolveBase(
   ctx: ToolRegistrationHookContext,
   env: GitHubInstallationEnv,
@@ -332,7 +319,6 @@ function isDefinitiveGitHubPullRequestCreateRejection(error: unknown): boolean {
   return [400, 401, 410].includes(error.status);
 }
 
-/** Build the GitHub REST create-PR request after the runtime owns body/footer shaping. */
 function createGitHubPullRequestRequest(
   conversationId: string,
   input: CreateGitHubPullRequestInput,
@@ -354,7 +340,6 @@ function createGitHubPullRequestRequest(
   return { path: `${repoPath(repo)}/pulls`, body: payload };
 }
 
-/** The fields of a new pull request that Junior's code records keep. */
 const createdCodeChangeSchema = z.object({
   base: z.object({
     repo: z.object({ full_name: z.string().min(1), id: z.number() }),
@@ -364,8 +349,6 @@ const createdCodeChangeSchema = z.object({
   number: z.number(),
   title: z.string().min(1),
   updated_at: z.iso.datetime({ offset: true }),
-  // The installation writes as the bot. Only a pull request that the bot
-  // authored becomes a code change.
   user: z.object({ type: z.literal("Bot") }),
 });
 
@@ -386,20 +369,12 @@ function codeChangeInput(
   };
 }
 
-/**
- * Record a new pull request in Junior's code records, linked to this
- * Thread. A later call of the same Run can come before the `opened`
- * webhook, and Guardian reads this record for upkeep (`upkeep`). The webhook
- * records the same change again, and the newer update wins.
- */
 async function recordCreatedCodeChange(
   ctx: ToolRegistrationHookContext,
   codeChange: CodeChangeInput,
   conversationId: string,
 ): Promise<void> {
   await ctx.codeChanges.record(codeChange);
-  // `record` skips a change that a newer webhook already wrote, so the link
-  // is its own write.
   await ctx.codeChanges.associateThreads({
     threadIds: [conversationId],
     providerId: codeChange.providerId,
@@ -425,8 +400,6 @@ async function createGitHubPullRequest(
     const message = `GitHub pull request creation failed with HTTP ${response.status}: ${githubErrorMessage(
       parsed,
     )}`;
-    // 404 and 422 mean the model named a missing repo or branch, or GitHub
-    // rejected the requested change. The model can fix the input and retry.
     if (response.status === 404 || response.status === 422) {
       throw new PluginToolInputError(
         `${message}. Check repo, head, and base, and fix any field that GitHub names.`,
@@ -467,10 +440,6 @@ async function createGitHubPullRequest(
   };
 }
 
-/**
- * Save the opener of a pull request GitHub opened, and credit them on its
- * code change. A create with no Junior identity has no opener.
- */
 async function recordOpener(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
@@ -489,7 +458,6 @@ async function recordOpener(
     pullRequestId: state.pullRequestId,
     repositoryFullName: repo.ref,
   });
-  // The `opened` webhook can record the code change before the row above.
   await syncGitHubPullRequestRequesters({
     codeChanges: ctx.codeChanges,
     db,
@@ -498,10 +466,6 @@ async function recordOpener(
   });
 }
 
-/**
- * Assign the named assignees, or else the requester. Assignment is optional:
- * provider failures must not fail PR creation.
- */
 async function assignPullRequest(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
@@ -528,7 +492,6 @@ async function assignPullRequest(
         status: response.status,
       });
     }
-    // GitHub may ignore an ineligible assignee. An unassigned PR is acceptable.
   } catch (error) {
     ctx.log.warn("github.pull_request.assign_after_create.failed", {
       error: error instanceof Error ? error.message : String(error),
@@ -538,12 +501,6 @@ async function assignPullRequest(
   }
 }
 
-/**
- * Replace each named assignee or reviewer that is not a GitHub login, such as
- * an email, a Slack mention, or a name, with the linked GitHub login of the
- * person it names. Reject a value that no linked account verifies, before
- * GitHub opens the pull request.
- */
 async function resolveNamedPeople(
   ctx: ToolRegistrationHookContext,
   people: {
@@ -561,7 +518,6 @@ async function resolveNamedPeople(
   };
 }
 
-// Each lookup can search Slack, so a long list does not fan out at once.
 const PERSON_LOOKUP_CONCURRENCY = 4;
 
 async function resolveLogins(
@@ -587,7 +543,6 @@ async function resolveLogins(
   });
 }
 
-/** Return the logins of named reviewers or assignees. */
 function namedLogins(
   values: string[] | undefined,
   role: "assignee" | "reviewer",
@@ -603,11 +558,6 @@ function namedLogins(
   });
 }
 
-/**
- * Save what the person asked for a draft: the reviewers that the
- * ready_for_review webhook asks, and what happens once its checks pass. With no
- * saved reviewers, that webhook asks the requester.
- */
 async function saveDraftRequests(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
@@ -622,11 +572,6 @@ async function saveDraftRequests(
   if (named) await saveGitHubDraftReviewers(ctx.state, target, named);
 }
 
-/**
- * Ask the named reviewers, or else the requester, to review a new pull
- * request. A draft waits until it is ready for review. The request is
- * optional: provider failures must not fail PR creation.
- */
 async function requestPullRequestReviewers(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
@@ -695,8 +640,6 @@ async function gitHubPullRequestStructuredResult(
   subscriptionConfig?: GitHubPullRequestSubscriptionConfig,
   stack?: GitHubPullRequestStack,
 ): Promise<GitHubPullRequestStructuredResult> {
-  // Subscribe first. Only prune suggested events after a successful forced
-  // subscription so a failed side effect still leaves the created PR usable.
   const relatedWork = await readRelatedWork(ctx, input);
   const related = relatedWork ? { related_work: relatedWork } : undefined;
   const base = {
@@ -731,8 +674,6 @@ async function gitHubPullRequestStructuredResult(
       }),
       resource: base.subscribable,
     });
-    // Quiet Events stay suggested, so the agent can still watch a close
-    // when a person asks to hear about it.
     const data = {
       ...gitHubPullRequestToolResult(
         input,
@@ -764,12 +705,9 @@ async function gitHubPullRequestStructuredResult(
   }
 }
 
-/** Own PR creation so provider writes use host egress and the footer stays deterministic. */
 export function createGitHubPullRequestTool(
-  /** Reads the default branch when the call names no base. */
   installationEnv: GitHubInstallationEnv,
   subscriptionConfig?: GitHubPullRequestSubscriptionConfig,
-  /** Set when the description check experiment is on. */
   descriptionChecks = false,
 ) {
   return definePluginTool({
@@ -790,21 +728,15 @@ export function createGitHubPullRequestTool(
       options: PluginToolExecuteOptions,
       ctx: ToolRegistrationHookContext,
     ) {
-      // People fields skip the Slack mention rewrite that other text gets:
-      // an unlinked person's mention would become a name and lose the Slack
-      // user ID that the lookup needs.
       const { assignees, reviewers, ...text } = input;
       const [githubText, people] = await Promise.all([
         ctx.users.replaceSlackMentions(text, "github"),
         resolveNamedPeople(ctx, { assignees, reviewers }),
       ]);
-      // After the people lookup, so an unknown person publishes no image.
       const parsedInput = parseCreatePullRequestInput(
         await publishSandboxImages(ctx, {
           ...githubText,
           ...people,
-          // A ready PR asks its reviewers at once. A draft asks them only
-          // once its required checks pass.
           draft: githubText.draft ?? true,
         }),
       );
@@ -818,14 +750,11 @@ export function createGitHubPullRequestTool(
           const state = createPullRequestState(await ctx.state.get(key));
           if (state?.status === "completed") {
             const completedInput = state.input ?? parsedInput;
-            // The call can stop after it saves this state but before it saves
-            // the opener, so a retry saves the opener again.
             const requester = await resolveGitHubRequester(ctx);
             await recordOpener(ctx, completedInput, state, {
               conversationId,
               identityId: requesterPerson(requester)?.identity?.id,
             });
-            // The same stop can drop what the person asked for a draft.
             await saveDraftRequests(ctx, completedInput, state.number);
             const completedResult = {
               id: state.pullRequestId,
@@ -913,7 +842,6 @@ export function createGitHubPullRequestTool(
               { cause: error },
             );
           }
-          // Before the opener, so its requester credit finds the change.
           if (createdPullRequest) {
             await recordCreatedCodeChange(
               ctx,

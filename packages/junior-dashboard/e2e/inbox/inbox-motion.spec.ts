@@ -11,10 +11,6 @@ import {
 } from "./inbox-fixture";
 
 test.describe("new UI", () => {
-  // Three asks in To do, each in its own Thread, oldest first. The
-  // test closes them on the server, as an agent or a Watch does, and the
-  // viewer comes back to the tab after the reads went stale, so the Inbox
-  // reads its asks again.
   async function closableAsks(page: Page, options: { pageSize?: number } = {}) {
     const asks = [
       { ...prReview, createdAt: "2026-08-07T08:00:00.000Z" },
@@ -74,7 +70,6 @@ test.describe("new UI", () => {
     await asks.closeAndRefocus(0);
     await expect(asks.row(1)).toHaveAttribute("data-expanded", "true");
     await expect(asks.row(0)).toHaveCount(0);
-    // The item is already closed, so the Inbox sends nothing.
     expect(asks.actions).toEqual([]);
   });
 
@@ -91,8 +86,6 @@ test.describe("new UI", () => {
     await expect(asks.row(1)).toHaveCount(0);
     await expect(asks.row(0)).toHaveAttribute("data-expanded", "true");
 
-    // The row that left is out of the order too: the open row's next is
-    // the one after it.
     await asks.closeAndRefocus(0);
     await expect(asks.row(2)).toHaveAttribute("data-expanded", "true");
     expect(asks.actions).toEqual([]);
@@ -102,8 +95,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Reduced motion leaves a row with no animation, so a wrong leave has
-    // already opened the next row by the next frames.
     const asks = await closableAsks(page, { pageSize: 3 });
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expandRow(asks.row(0).locator("a[data-inbox-head]").first());
@@ -114,8 +105,6 @@ test.describe("new UI", () => {
       await expect(openRows).toHaveCount(1);
     };
 
-    // A newer ask fills the first page, so the open row's ask is on the
-    // next one. Its own read says that it is still open.
     const reread = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === `/api/inbox-items/${prReview.id}`,

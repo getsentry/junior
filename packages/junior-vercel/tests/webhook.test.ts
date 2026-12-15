@@ -77,7 +77,6 @@ function routeFixture() {
 
 describe("Vercel webhook events", () => {
   it("declares filter events that match the data the webhooks set", () => {
-    // The fixture deployment has a Git commit, so every optional value is set.
     const events = (
       [
         "deployment.succeeded",
@@ -95,7 +94,6 @@ describe("Vercel webhook events", () => {
   });
 
   it("turns each identifier and each subscribable match into filters that select only its events", () => {
-    // Another target, another commit, and another project.
     const deployments = [
       ["prj_junior", "production", COMMIT_SHA],
       ["prj_junior", "preview", COMMIT_SHA],
@@ -138,9 +136,6 @@ describe("Vercel webhook events", () => {
       }),
     ).toEqual([]);
 
-    // An event automation copies `match` from the tool result, and a Watch
-    // copies `identifier`. Both must select the same events. Core reads the
-    // snake_case match keys as declared keys.
     const subscribables = new Map(
       deployments
         .flatMap(([projectId, target, commitSha]) => [

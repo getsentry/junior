@@ -3,7 +3,6 @@ import { readSpace, type Space } from "@/spaces/store";
 import { throwApiError } from "@/api/http";
 import type { SpaceReport } from "./schema/space";
 
-/** Write one Space as the API reports it. */
 export function spaceReport(space: Space): SpaceReport {
   const { rootConversationId, ...rest } = space;
   return {
@@ -15,10 +14,6 @@ export function spaceReport(space: Space): SpaceReport {
   };
 }
 
-/**
- * Return the Space that the viewer reads, or a 404. A private Space is a 404
- * to a person who is not a member, so the error does not show it exists.
- */
 export async function requireSpace(
   app: Pick<AppContext, "sql">,
   viewerUserId: string,
@@ -29,10 +24,6 @@ export async function requireSpace(
   return space;
 }
 
-/**
- * Return the Space that the viewer changes. Anyone can read a public Space,
- * but only members change a Space.
- */
 export async function requireMemberSpace(
   app: Pick<AppContext, "sql">,
   viewerUserId: string,

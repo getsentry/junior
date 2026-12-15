@@ -44,10 +44,6 @@ interface Result extends PluginToolOutput {
   url: string;
 }
 
-/**
- * Replace the body of an issue or pull request conversation comment that the
- * App bot posted. Comments by other users are refused before the write.
- */
 export function createGitHubUpdateIssueCommentTool(
   botEmail: string | undefined,
 ) {
@@ -104,7 +100,6 @@ export function createGitHubUpdateIssueCommentTool(
         operation: "github.issue.comment.update",
         method: "PATCH",
         path,
-        // The new text keeps the requesters that the comment names now.
         body: {
           body: appendGitHubRequesterAttribution(
             input.body,

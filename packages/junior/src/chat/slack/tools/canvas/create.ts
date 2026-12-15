@@ -11,11 +11,7 @@ import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
 import type { AppContext } from "@/app/context-types";
 
-/**
- * Create a tool that provisions a new Slack canvas in the active channel.
- *
- * @runBuilt slackCanvasCreate
- */
+/** @runBuilt slackCanvasCreate */
 export function createSlackCanvasCreateTool(
   app: Pick<AppContext, "config">,
   context: SlackPostTarget,

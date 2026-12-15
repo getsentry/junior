@@ -52,11 +52,6 @@ export async function runMcpOauthCallbackRoute(
   return response;
 }
 
-/**
- * The person opens an MCP authorization link and approves. The fake provider
- * redirects to the MCP OAuth callback route, which queues the resumed Turn on
- * `threadWorkQueue`.
- */
 export async function approveMcpAuthorizationLink(
   app: AppContext,
   args: {

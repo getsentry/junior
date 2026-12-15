@@ -1,5 +1,3 @@
-// listSpaces, updateThread, updateSpace, createSpace, and removeSpace,
-// called by a web Turn on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
@@ -9,7 +7,6 @@ import {
   OTHER_WEB_VIEWER_EMAIL,
 } from "../../fixtures/engine";
 
-/** A catalog tool's call, through executeTool. */
 const call = (name: string, args: Record<string, unknown>): AgentStep => ({
   text: "",
   toolCalls: [
@@ -122,7 +119,6 @@ describe.each(ENGINES)("Space tools on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply(
         call("updateSpace", { name: "Alpha 2" }),
         call("updateThread", { space: alpha }),
-        // The Space comes from the move earlier in this Turn.
         call("updateSpace", { name: "Alpha 2", instructions: "Be brief." }),
         "Done.",
       );

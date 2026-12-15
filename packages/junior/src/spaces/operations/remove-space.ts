@@ -6,10 +6,6 @@ import { readThreadSpace } from "../configuration";
 import { spaceIdFields } from "../schema/space";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
 
-/**
- * Turn a Space back into its root Thread. The root and its children
- * stay, and the Space's instructions and configuration are deleted.
- */
 export const removeSpaceOperation = defineOperation({
   name: "removeSpace",
   description:
@@ -45,8 +41,6 @@ export const removeSpaceOperation = defineOperation({
       }
       return user;
     },
-    // The tool changes only this Thread's Space, so no Space's data
-    // reaches a Thread outside it (`policies/conversation-access.md`).
     input: {
       schema: z.object({}).strict(),
       toInput: async (_input, context) => {
@@ -66,7 +60,6 @@ export const removeSpaceOperation = defineOperation({
       schema: z.object({ thread_id: z.string() }).strict(),
       toOutput: ({ threadId }) => ({ thread_id: threadId }),
     },
-    // A Space is in this organization, so the change shows only to its people.
     guardian: () => ({
       target: { ref: "Space of this Thread", audience: "internal" },
     }),

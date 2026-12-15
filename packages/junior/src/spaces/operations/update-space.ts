@@ -16,7 +16,6 @@ import { updateSpace } from "../store";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
 import { agentSpaceOutput } from "../tool-support";
 
-/** Change the name or instructions of a Space that the viewer joined. */
 export const updateSpaceOperation = defineOperation({
   name: "updateSpace",
   description:
@@ -25,8 +24,6 @@ export const updateSpaceOperation = defineOperation({
   output: spaceSchema,
   annotations: writeAnnotations,
   run: async (viewer, { spaceId, visibility, ...changes }, { app }) => {
-    // A Space keeps the visibility it was created with. A different
-    // audience needs a new Space.
     if (visibility !== undefined) {
       throwApiError(
         400,
@@ -54,8 +51,6 @@ export const updateSpaceOperation = defineOperation({
       }
       return user;
     },
-    // The tool changes only this Thread's Space, so no Space's data
-    // reaches a Thread outside it (`policies/thread-access.md`).
     input: {
       schema: z
         .object({
@@ -81,7 +76,6 @@ export const updateSpaceOperation = defineOperation({
           "Change the name or the instructions.",
         ),
       toInput: async (changes, context) => {
-        // A move earlier in the Turn can change the Space, so read it now.
         const space = await readThreadSpace(
           context.app,
           context.conversationId,
@@ -95,7 +89,6 @@ export const updateSpaceOperation = defineOperation({
       },
     },
     output: agentSpaceOutput,
-    // A Space is in this organization, so the change shows only to its people.
     guardian: () => ({
       target: { ref: "Space of this Thread", audience: "internal" },
     }),

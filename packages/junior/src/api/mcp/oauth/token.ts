@@ -1,8 +1,3 @@
-/**
- * Own the OAuth token endpoint. It accepts public clients only, so a request
- * names its `client_id` and carries no client secret. Every response uses
- * `Cache-Control: no-store`.
- */
 import { bodyLimit } from "hono/body-limit";
 import {
   exchangeAuthorizationCode,
@@ -24,7 +19,6 @@ function tokenError(
   );
 }
 
-/** Limit token request bodies. A token request is a few short form fields. */
 export const mcpTokenBodyLimit = bodyLimit({
   maxSize: 8 * 1024,
   onError: () =>
@@ -37,7 +31,6 @@ function tokenResponse(result: McpTokenResult): Response {
     : tokenError(result.error, result.description);
 }
 
-/** Handle `POST /api/mcp/oauth/token` for code exchange and refresh. */
 export async function handleMcpToken(args: {
   request: Request;
   state: McpState;

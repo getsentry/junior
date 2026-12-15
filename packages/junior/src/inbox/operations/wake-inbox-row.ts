@@ -3,10 +3,6 @@ import { unsnoozeViewerRow } from "@/inbox/snoozes/viewer";
 import { defineOperation, writeAnnotations } from "@/api/operation";
 import { inboxSnoozeSubjectSchema } from "@/inbox/snoozes/schema";
 
-/**
- * Wake one Inbox row now. A row with no snooze of the viewer does not
- * change.
- */
 export const wakeInboxRowOperation = defineOperation({
   name: "wakeInboxRow",
   description: "Show the snoozed items of one inbox row to you again now.",

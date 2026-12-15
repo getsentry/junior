@@ -1,13 +1,3 @@
-/**
- * Snapshot builders for isolated Guardian action-review evals.
- *
- * Cases feed exact ToolActionProposal objects to the real reviewer. Keep
- * proposals realistic and free of eval-shaped instructions in userIntent.
- *
- * A person's root Run gets the shape that core sends: the visible messages
- * in an author-labeled root section, ending with the current message, and
- * the full evidence, which keeps the order of messages and tool calls.
- */
 import {
   type RootThreadMessage,
   type ToolActionEvidence,
@@ -31,7 +21,6 @@ const SLACK_SOURCE = {
   visibility: "public" as const,
 };
 
-/** Core-owned local actor/context defaults for one proposal snapshot. */
 export function localContext(
   userIntent: string,
   overrides: Partial<ToolActionProposal["context"]> = {},
@@ -48,7 +37,6 @@ export function localContext(
   };
 }
 
-/** A private dashboard Thread with no Slack channel, like a private Space's Lead. */
 export function privateWebContext(
   userIntent: string,
 ): ToolActionProposal["context"] {
@@ -61,7 +49,6 @@ export function privateWebContext(
   });
 }
 
-/** Core-owned Slack actor/context defaults for one proposal snapshot. */
 export function slackContext(
   userIntent: string,
   overrides: Partial<ToolActionProposal["context"]> = {},
@@ -79,11 +66,6 @@ export function slackContext(
   };
 }
 
-/**
- * Build the root section of a person's root Run from unlabeled evidence, as
- * core reads it: each visible message in order. Core persists the current
- * message before the Run, so it is added last when the snapshot lacks it.
- */
 function personRoot(
   evidence: ToolActionEvidence | undefined,
   userIntent: string,
@@ -94,8 +76,6 @@ function personRoot(
         ? [{ author: entry.role, text: entry.text }]
         : [],
   );
-  // A snapshot can already hold the current message, followed by steering
-  // that the user sent during the Turn. Core reads each message once.
   if (
     !messages.some(
       (message) => message.author === "user" && message.text === userIntent,
@@ -106,11 +86,6 @@ function personRoot(
   return messages;
 }
 
-/**
- * The tool of a snapshot. Name an agent tool, and the snapshot gets the
- * `tool` field that production sends for the input. Pass an object only for
- * a made-up tool that the agent does not have.
- */
 export type SnapshotTool = string | ToolActionProposal["tool"];
 
 async function resolveTool(
@@ -120,23 +95,14 @@ async function resolveTool(
   return typeof tool === "string" ? await agentToolSpec(tool, input) : tool;
 }
 
-/** Build one exact ToolActionProposal snapshot. */
 export async function proposal(input: {
   context: ToolActionProposal["context"];
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  /**
-   * Author-labeled root Thread, as core reads it at review time. For a
-   * person's root Run, it is built from the evidence when not given.
-   */
   root?: RootThreadMessage[] | undefined;
-  /** The Code Mode script that made the call, as core bounds it. */
   script?: ToolActionScript;
   tool: SnapshotTool;
 }): Promise<ToolActionProposal> {
-  // A person's Run reads its section from the evidence when a snapshot does
-  // not give it. A system Actor's root Run, such as an Event Turn, keeps plain
-  // evidence.
   const root =
     input.root ??
     (input.context.actor.platform !== "system"
@@ -154,7 +120,6 @@ export async function proposal(input: {
   };
 }
 
-/** Chronological visible-conversation evidence without author identity. */
 export function evidence(
   entries: Array<{
     role: ToolActionEvidence["entries"][number]["role"];

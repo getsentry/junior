@@ -1,10 +1,3 @@
-/**
- * Shared check for the tools that write Google Docs and Slides.
- *
- * Junior's account can edit every file shared with it as an editor, but
- * anyone who can talk to Junior could ask it to. So each edit also requires
- * that the requester can edit the file themselves.
- */
 import { PluginToolInputError } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { emailDomain } from "../config";
@@ -18,10 +11,8 @@ import {
 import { requesterEmail, type GoogleToolContext } from "../google-api";
 
 const EDIT_ROLES = new Set(["owner", "organizer", "fileOrganizer", "writer"]);
-// Stop after this many permission pages; a file rarely has more.
 const MAX_PERMISSION_PAGES = 10;
 
-/** Short names that edit errors use for each writable file type. */
 const FILE_NOUNS = { document: "Doc", presentation: "presentation" } as const;
 
 type EditableFileType = keyof typeof FILE_NOUNS;
@@ -40,11 +31,6 @@ const permissionsSchema = z.object({
     .default([]),
 });
 
-/**
- * Require that the requester can edit the file through their own email,
- * their domain, or a link that anyone can edit. Group membership is not
- * visible to Junior's account, so a file shared only with a group is refused.
- */
 async function requireRequesterCanEdit(
   ctx: GoogleToolContext,
   ref: FileReference,
@@ -89,15 +75,8 @@ async function requireRequesterCanEdit(
   );
 }
 
-// Only this module sets it, so a hand-made object is not an EditableFile.
 const CHECKED = Symbol("google.editable-file");
 
-/**
- * A file that the requester may change through Junior's account. Write
- * operations on existing files need one; see `writeCheck` in
- * `credentials.ts`. Only `requireEditableFile` and `newEditableFile` make
- * one.
- */
 export interface EditableFile {
   ref: FileReference;
   title: string;
@@ -108,7 +87,6 @@ function checkedFile(file: EditableFile): EditableFile {
   return Object.freeze({ ...file, [CHECKED]: true });
 }
 
-/** Return whether a value came from `requireEditableFile` or `newEditableFile`. */
 export function isEditableFile(value: unknown): value is EditableFile {
   return (
     typeof value === "object" &&
@@ -118,7 +96,6 @@ export function isEditableFile(value: unknown): value is EditableFile {
   );
 }
 
-/** Check that Junior's account and the requester can both edit a file. */
 export async function requireEditableFile(
   ctx: GoogleToolContext,
   file: string,
@@ -126,8 +103,6 @@ export async function requireEditableFile(
 ): Promise<EditableFile> {
   const ref = parseFileReference(file);
   const metadata = await readGoogleFileMetadata(ctx, ref);
-  // Say nothing about the file, such as its title or type, until the
-  // requester check passes.
   if (metadata.capabilities?.canEdit !== true) {
     throw new PluginToolInputError(
       `Your Google account (${ctx.accountEmail}) cannot edit this file. Ask the owner to share it with that account as an editor.`,
@@ -142,12 +117,6 @@ export async function requireEditableFile(
   });
 }
 
-/**
- * Mark a file that the current tool call just created with Junior's account.
- * Only `createGoogleDoc` and `createGoogleSlides` use it: the requester
- * becomes the owner before the call ends, and the file is deleted if that
- * fails.
- */
 export function newEditableFile(
   ref: FileReference,
   title: string,

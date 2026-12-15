@@ -1,5 +1,3 @@
-// The conversation work kill switch on each engine: with it off, a wake is
-// acknowledged and no Turn runs.
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -32,8 +30,6 @@ describe.each(ENGINES)("Kill switch on %s", { timeout: 60_000 }, (engine) => {
       }).toEqual({ posts: [], prompts: 0 });
     });
 
-    // Main's heartbeat skips its recovery (chat/task-execution/heartbeat.ts),
-    // and only core's sweep sends wakes, so only core has a send to check.
     it.runIf(engine === "core")(
       "sends no wake from the heartbeat sweep while conversation work is off",
       async () => {
@@ -41,8 +37,6 @@ describe.each(ENGINES)("Kill switch on %s", { timeout: 60_000 }, (engine) => {
         const fixture = await createEngineFixture({ engine });
         await fixture.mention({ text: "hi", ts: THREAD_TS });
         await fixture.drain();
-        // The mention waits unplaced as if its wake was lost an hour ago, so
-        // the sweep would wake its Thread.
         await testApp()
           .sql.db()
           .update(juniorTurnInbox)

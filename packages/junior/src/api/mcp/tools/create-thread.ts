@@ -20,10 +20,6 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-/**
- * Register `createConversation`, which starts a dashboard Thread with
- * the user's first message. Junior starts a Turn for it.
- */
 export function registerCreateThreadTool(
   server: McpServer,
   { app, attachmentStorage, queue, user }: McpToolContext,
@@ -86,7 +82,6 @@ export function registerCreateThreadTool(
       return mcpToolResult({
         ...accepted,
         ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
-        // A new Thread has no events yet.
         cursor: encodeThreadCursor(app, {
           conversationId: threadId,
           seq: -1,

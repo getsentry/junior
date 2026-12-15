@@ -27,7 +27,6 @@ export const locationActorSummaryReportSchema = threadStatsItemSchema
   .extend({ actor: actorIdentitySchema })
   .strict();
 
-/** UTC day (`YYYY-MM-DD`) or hour (`YYYY-MM-DDTHH`) activity bucket key. */
 export const locationMetricBucketSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}(T\d{2})?$/);

@@ -13,11 +13,6 @@ import { Item, ItemContent, ItemMedia } from "../components/ui/item";
 import { cn, dashboardCountClass } from "../styles";
 import { OutboundIcon } from "../components/OutboundLink";
 
-/**
- * Group one kind of detail in a compact card, such as in event details. A
- * `label` names the card as a region. Cards are flat sections, so a details
- * panel has no nested frames.
- */
 export function DetailsCard(props: {
   children: ReactNode;
   count?: number | undefined;
@@ -46,10 +41,6 @@ export function DetailsCard(props: {
   );
 }
 
-/**
- * List every item of one kind under group titles, such as Running and
- * Finished. Empty groups do not show.
- */
 export function DetailsGroups(props: {
   groups: ReadonlyArray<{ label: string; rows: readonly ReactElement[] }>;
 }) {
@@ -60,21 +51,11 @@ export function DetailsGroups(props: {
     ));
 }
 
-// A section that links to its full list shows only this many rows, so one
-// long section does not push the others out of the panel.
 const SECTION_ROW_LIMIT = 3;
 
-/**
- * Title one section of Thread details with the rows that can need the
- * reader. When `hidden` rows exist, such as done work, or there are more
- * rows than a section shows, the title links to the full list with a count.
- * The section hides when it has no rows at all.
- */
 export function DetailsSection(props: {
-  /** How many rows only the full list shows. */
   hidden?: number;
   onShowAll?: () => void;
-  /** Keyed rows. */
   rows: readonly ReactElement[];
   title: string;
 }) {
@@ -88,8 +69,6 @@ export function DetailsSection(props: {
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         <SectionTitle>{props.title}</SectionTitle>
         {hidden > 0 && props.onShowAll ? (
-          // Browsers reset buttons to `text-rendering: auto`, which puts the
-          // baseline a pixel off the title's on high-density screens.
           <Button
             className="-mr-1.5 inline-flex items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs tabular-nums text-dashboard-text-muted [text-rendering:inherit] hover:text-dashboard-text"
             onClick={props.onShowAll}
@@ -102,8 +81,6 @@ export function DetailsSection(props: {
         ) : null}
       </div>
       {rows.length > 0 ? (
-        // Rows own their padding, so the hover fill keeps an even inset. The
-        // negative margin keeps row text on the panel padding.
         <ul className="-mx-1.5 my-0 grid list-none p-0">
           {rows.map((row) => (
             <li key={row.key}>{row}</li>
@@ -114,23 +91,14 @@ export function DetailsSection(props: {
   );
 }
 
-/**
- * Lay out one details row: a 16px icon, a title of up to two lines, and
- * optional muted lines under it. A row with `href` opens that link in a new
- * tab, a row with `to` opens a dashboard page, and an `onClick` row is a
- * button.
- * `menu` shows at the end of the row on hover or focus.
- */
 export function DetailsRow(props: {
   children?: ReactNode;
   href?: string | undefined;
   icon: ReactNode;
-  /** Row actions, such as a menu. They show on hover or focus. */
   menu?: ReactNode;
   onClick?(): void;
   title: ReactNode;
   to?: string | undefined;
-  /** Native hover text with detail that the row does not show. */
   tooltip?: string | undefined;
 }) {
   const interactive =
@@ -147,7 +115,6 @@ export function DetailsRow(props: {
   ) : undefined;
   const row = (
     <Item
-      // A touch screen always shows the menu, so the title stops before it.
       className={cn(
         interactive && "group",
         hasMenu && "[@media(hover:none)]:pe-8",
@@ -169,7 +136,6 @@ export function DetailsRow(props: {
   return (
     <div className="group/row relative min-w-0">
       {row}
-      {/* Over the row's end, so the row keeps its full width on hover. */}
       <div className="absolute top-1 right-1 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
         {props.menu}
       </div>
@@ -177,7 +143,6 @@ export function DetailsRow(props: {
   );
 }
 
-/** Place one muted line under the title of a `DetailsRow`, up to two lines. */
 export function DetailsRowLine(props: { children: ReactNode }) {
   return (
     <div className="line-clamp-2 min-w-0 break-words text-xs leading-4 text-dashboard-text-muted">
@@ -186,7 +151,6 @@ export function DetailsRowLine(props: { children: ReactNode }) {
   );
 }
 
-/** The menu of one `DetailsRow`: one trigger that shows on hover or focus. */
 export function DetailsRowMenu(props: {
   children: ReactNode;
   disabled?: boolean;

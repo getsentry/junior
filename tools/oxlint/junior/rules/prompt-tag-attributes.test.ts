@@ -24,11 +24,9 @@ const baseline = {
   },
 };
 const options = [{ baseline }];
-// Every listed attribute is written, so no entry is stale.
 const allWritten = [
   `renderTag("agent-result", { source: s, status: t }, lines);`,
   `renderTag(tag, { for: sender }, lines);`,
-  // A helper with fixed attributes counts as its attribute names.
   `renderTag("message", { ...authorAttrs(author) }, lines);`,
 ].join("\n");
 
@@ -45,14 +43,12 @@ new RuleTester({
         `renderTag("task", {}, lines);`,
         `renderEmptyTag(name, {});`,
         `openingTag("runtime-turn-context");`,
-        // The AGENTS.md wrapper keeps the Codex tag name.
         `renderTag("INSTRUCTIONS", {}, lines);`,
       ].join("\n"),
       filename,
       options,
     },
     {
-      // A writer passes its own attributes parameter on.
       code: [
         allWritten,
         "function renderDataTag(name, attrs, text) {",
@@ -62,7 +58,6 @@ new RuleTester({
       filename,
       options,
     },
-    // A provider ID and a time follow the attribute naming rules.
     {
       code: `renderTag("thread-context", { "slack.channel_id": c, sent_at: t }, lines);`,
       filename,
@@ -74,7 +69,6 @@ new RuleTester({
         },
       ],
     },
-    // A file with no entry may write tags without attributes.
     {
       code: `renderTag("task", {}, lines);`,
       filename: path.join(REPO_ROOT, "packages/junior/src/other.ts"),
@@ -124,7 +118,6 @@ new RuleTester({
       options,
       errors: [{ messageId: "literalAttributes" }],
     },
-    // Tag names are kebab-case, also through a module constant.
     {
       code: `${allWritten}\nrenderTag("agentResult", {}, lines);`,
       filename,
@@ -137,7 +130,6 @@ new RuleTester({
       options,
       errors: [{ messageId: "tagName" }],
     },
-    // Attribute names are snake_case, and times are not `ts` or epoch ms.
     ...["sentAt", "ts", "sent_ms"].map((attribute) => ({
       code: `${allWritten}\nrenderTag("agent-result", { ${attribute}: t }, lines);`,
       filename,

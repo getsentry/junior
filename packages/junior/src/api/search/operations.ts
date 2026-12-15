@@ -1,4 +1,3 @@
-/** Own the search operation that the command palette reads. */
 import { omniSearch } from "@/chat/omni-search/search";
 import {
   defineOperation,
@@ -7,10 +6,6 @@ import {
 } from "../operation";
 import { searchQuerySchema, searchReportSchema } from "../schema/search";
 
-/**
- * Search the named sources with one request, and return one group for each
- * source. The command palette reads it while a person types.
- */
 export const searchOperation = defineOperation({
   name: "omniSearch",
   description: "Search your inbox items, automations, memories, and to-dos.",
@@ -22,5 +17,4 @@ export const searchOperation = defineOperation({
   api: { method: "GET", path: "/api/search" },
 });
 
-/** Every search operation. */
 export const searchOperations: readonly SignedInOperation[] = [searchOperation];

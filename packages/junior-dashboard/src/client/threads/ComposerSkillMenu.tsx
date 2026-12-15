@@ -29,16 +29,6 @@ import {
   type MenuPlacement,
 } from "./ComposerMenu";
 
-/**
- * Suggest skills while the reader types `$`. Focus stays in the text box:
- * arrows move, Enter or Tab inserts `$skill-name`, Ctrl or Cmd I opens its
- * SKILL.md, Escape closes.
- *
- * A card describes the installed skill that the caret moves into, and the
- * skill that was just inserted. Typing shows the menu, and a caret move into
- * a complete installed `$name` shows the card, so the two never show
- * together.
- */
 export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
   const { typeahead } = props;
   const { textbox } = typeahead;
@@ -48,23 +38,16 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [placement, setPlacement] = useState<MenuPlacement>();
-  // A row becomes active after the pointer rests on it. Each move restarts
-  // the wait, so a diagonal move to the details pane keeps the row.
   const hoverTimer = useRef<number>(undefined);
   const cancelHover = () => window.clearTimeout(hoverTimer.current);
-  // The skill whose SKILL.md drawer is open. The menu stays open under it.
   const [viewing, setViewing] = useState<string>();
-  // The row that shows its description below it on narrow screens.
   const [expanded, setExpanded] = useState<string>();
   const inserted = typeahead.inserted?.startsWith("$")
     ? typeahead.inserted.slice(1)
     : undefined;
-  // Fetch the skill list on the first `$`, not on every composer mount.
   const [wanted, setWanted] = useState(false);
   if (!wanted && (typeahead.query !== undefined || inserted)) setWanted(true);
   const skills = useSkillsData({ enabled: wanted }).data;
-  // Before the skill list loads, a caret move can be into an installed
-  // skill. The card shows once its name resolves.
   const cardName = inserted ?? (typeahead.edited ? undefined : typeahead.name);
   const cardSkill = cardName
     ? skills?.find((skill) => skill.name === cardName)
@@ -75,8 +58,6 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
       : [];
   const open = rows.length > 0;
   const shown = open || Boolean(cardSkill);
-  // A query with a space and no rows ends the reference, so the words
-  // typed after it are text and search nothing.
   const ended = /\s/.test(typeahead.query ?? "") && Boolean(skills) && !shown;
   useEffect(() => {
     if (ended) typeahead.end();
@@ -84,17 +65,12 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
   const active = Math.min(activeIndex, rows.length - 1);
   const cellId = (index: number) => `${gridId}-${index}`;
 
-  // A new query starts at the first row.
   const [lastQuery, setLastQuery] = useState(typeahead.query);
   if (lastQuery !== typeahead.query) {
     setLastQuery(typeahead.query);
     setActiveIndex(0);
   }
 
-  // The menu sits beside the composer, which it needs the width of. The
-  // card sits on its reference, and follows it when the box or the page
-  // scrolls. Both follow the layout. Place before paint, so a card that
-  // replaces the menu never shows in the menu's spot first.
   const { referenceRect } = typeahead;
   useLayoutEffect(() => {
     if (!shown || !textbox) return;
@@ -122,8 +98,6 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
     }
   }, [activeCell, typeahead.query]);
 
-  // Show an expanded row down to its View full skill button. It runs after
-  // the active row scroll, so a long description does not hide the button.
   const expandedPanel = expanded
     ? `${cellId(rows.findIndex((row) => row.skill.name === expanded))}-panel`
     : undefined;
@@ -135,11 +109,6 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
       ?.scrollIntoView({ block: "nearest" });
   }, [expandedPanel]);
 
-  // A tap or a scrollbar drag in a popup blurs the text box, and the
-  // SKILL.md drawer takes focus. Keep the popup open through both. Mobile
-  // browsers fire the blur after `pointerup`, so the click ends the press.
-  // A drag or a scroll ends with no click, so the next press outside the
-  // popup also ends it.
   const pressing = useRef(false);
   const viewingRef = useRef(viewing);
   viewingRef.current = viewing;
@@ -159,14 +128,12 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
     return () => document.removeEventListener("pointerdown", endPress, true);
   });
 
-  /** Open a SKILL.md. The drawer takes focus, so hold the popup first. */
   const view = (name: string) => {
     viewingRef.current = name;
     hold(false);
     setViewing(name);
   };
 
-  /** Return to the text box, which kept its caret while the drawer was open. */
   const closeDrawer = () => {
     viewingRef.current = undefined;
     hold(false);
@@ -183,7 +150,6 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
     if (!shown) return;
     return typeahead.registerKeys((key) => {
       if (!open) {
-        // Escape closes the card, and Ctrl or Cmd I opens its SKILL.md.
         if (key === "close") typeahead.dismiss();
         else if (key === "view" && cardSkill) view(cardSkill.name);
         else return false;
@@ -208,7 +174,6 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
     });
   });
 
-  // A text box supports these. `aria-expanded` needs the combobox role.
   useEffect(() => {
     if (!textbox) return;
     const attributes = {
@@ -228,15 +193,12 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
     };
   });
 
-  // Shared by the menu and the card, which take the same place.
   const popupProps = {
     ref: menuRef,
     style: placement,
-    // Keep focus and the caret in the text box on desktop.
     onMouseDown: (event: MouseEvent) => event.preventDefault(),
     onPointerDown: () => hold(true),
     onPointerCancel: () => hold(false),
-    // A tap moved focus out of the text box. Put it back.
     onClick: () => {
       if (viewingRef.current) return;
       hold(false);
@@ -244,18 +206,14 @@ export function ComposerSkillMenu(props: { typeahead: ComposerTypeahead }) {
     },
   };
 
-  // A portal, because docks around the composer clip their overflow.
   return (
     <>
       {open && placement
         ? createPortal(
-            // At `@lg` (32rem) the menu puts a fixed-width list beside the
-            // details pane. Narrower, rows expand in place.
             <div
               className="@container fixed z-50 flex overflow-hidden rounded-lg border border-input bg-secondary shadow-lg"
               {...popupProps}
             >
-              {/* A grid, not a listbox: narrow rows hold real buttons. */}
               <div
                 aria-label="Skills"
                 className="thin-scrollbar min-w-0 flex-1 overflow-y-auto overscroll-contain p-1.5 @lg:w-56 @lg:flex-none"
@@ -342,7 +300,6 @@ function skillRows(
   skills: readonly SkillReport[],
   query: string,
 ): SkillSearchRow[] {
-  // People type names after `$`, so a description match is noise here.
   if (query) {
     return searchSkills(skills, query).filter((row) => row.nameMatches);
   }
@@ -388,7 +345,6 @@ function SkillRow(props: {
           </span>
           {skill.disableModelInvocation ? <ManualOnlyBadge /> : null}
         </div>
-        {/* The details pane takes this role on wide screens. */}
         <div className="@lg:hidden" role="gridcell">
           <button
             aria-controls={panelId}
@@ -422,10 +378,6 @@ function SkillRow(props: {
   );
 }
 
-/**
- * Describe one skill: name, source, the full description, and a way in. A
- * long description scrolls, so View full skill stays in sight.
- */
 function SkillDetails(props: {
   children?: ReactNode;
   id: string;
@@ -466,8 +418,6 @@ function ViewSkillButton(props: { className?: string; onView(): void }) {
     <Button
       className={props.className}
       onClick={(event) => {
-        // The popup's own click puts focus back in the text box. The drawer
-        // takes focus instead.
         event.stopPropagation();
         props.onView();
       }}

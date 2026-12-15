@@ -25,10 +25,6 @@ const LOCATION_SORT_OPTIONS = [
   { label: "Most runtime", value: "runtime" },
 ] as const satisfies readonly { label: string; value: LocationSort }[];
 
-/**
- * Render public locations with compact activity metrics. The command
- * palette finds a location.
- */
 export function LocationDirectory(props: {
   locations: LocationSummaryReport[];
   sort: LocationSort;

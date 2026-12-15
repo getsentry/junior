@@ -4,14 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * `no-await-in-loop` ratchet for package source. The rule is on for
- * `packages/*\/src`, and `tools/oxlint/await-in-loop.json` turns it off for the
- * files that had sites when the rule was added. The baseline holds the
- * per-file count of those sites. A count can only go down, so a listed file
- * cannot add a site that oxlint does not report.
- */
-
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -23,10 +15,6 @@ const RULE = "no-await-in-loop";
 const MESSAGE =
   "Start independent work together with Promise.all, through a p-limit limiter for a list. Keep an await in a loop only when each step needs the one before, and say why in an `oxlint-disable-next-line no-await-in-loop -- <reason>` comment. See policies/performance.md.";
 
-/**
- * Count `no-await-in-loop` sites per file. Disable comments still apply. Paths
- * in the result are relative to `root`.
- */
 export function countAwaitInLoop(root, targets) {
   if (targets.length === 0) return {};
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "await-in-loop-"));
@@ -68,16 +56,11 @@ function runOxlint(root, args) {
       maxBuffer: 64 * 1024 * 1024,
     });
   } catch (error) {
-    // oxlint exits 1 when it reports a site. The JSON is still on stdout.
     if (error.status === 1 && error.stdout) return error.stdout;
     throw error;
   }
 }
 
-/**
- * Report baseline counts that grew or shrank, and override files that do not
- * match the baseline, so the baseline only gets smaller.
- */
 export function checkAwaitInLoop({ baseline, counts, overrideFiles }) {
   const errors = [];
   for (const [filePath, allowed] of Object.entries(baseline)) {
@@ -112,7 +95,6 @@ export function checkAwaitInLoop({ baseline, counts, overrideFiles }) {
   return errors;
 }
 
-/** Read the files that the override config exempts from the rule. */
 export function readOverrideFiles(config) {
   return config.overrides
     .filter((override) => override.rules?.[RULE] === "off")
@@ -125,12 +107,10 @@ function readJson(relativePath) {
   );
 }
 
-/** Check the await-in-loop baseline against the code. */
 export function run() {
   const baseline = readJson(BASELINE_PATH);
   const errors = checkAwaitInLoop({
     baseline,
-    // A moved or deleted file counts 0, so its entry must go.
     counts: countAwaitInLoop(
       REPO_ROOT,
       Object.keys(baseline).filter((filePath) =>

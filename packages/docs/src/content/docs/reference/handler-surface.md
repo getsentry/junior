@@ -68,4 +68,4 @@ Only the iOS app can ask for this resource. Its access token reads and writes
 
 ## Next step
 
-Use [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) to validate these routes in your deployment. Inspect the exported TypeScript interfaces and their code comments when integrating with the runtime.
+Use [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) to validate these routes in your deployment. Inspect the exported TypeScript interfaces when integrating with the runtime.

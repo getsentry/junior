@@ -2,11 +2,8 @@ import { definePluginTool, type PluginMcp } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { callHex, readThread, threadLink } from "../hex-thread.js";
 
-// Hex's agent picks its output shape from the prompt.
 const STRUCTURED_OUTPUT = "Return results in a structured list or table.";
 
-// `get_thread` on a running thread waits about 20 seconds in Hex before it
-// returns, so polls run back to back: 10 polls wait about 3 minutes.
 const MAX_POLLS = 10;
 
 const runQueryOutputSchema = z.object({
@@ -29,10 +26,6 @@ const runQueryOutputSchema = z.object({
 
 type RunQueryOutput = z.output<typeof runQueryOutputSchema>;
 
-/**
- * Start a thread, or ask a follow-up in one. The id is absent when Hex's
- * reply to a new thread has no thread link; `text` is that reply.
- */
 async function startThread(
   mcp: PluginMcp,
   prompt: string,
@@ -49,10 +42,6 @@ async function startThread(
   return { id: threadLink(text)?.id, text };
 }
 
-/**
- * Poll a thread until Hex's agent stops, `MAX_POLLS` runs out, or the host
- * ends this tool call's time.
- */
 async function waitForThread(
   mcp: PluginMcp,
   threadId: string,
@@ -77,7 +66,6 @@ async function waitForThread(
   };
 }
 
-/** Run a Hex thread and wait for its answer. */
 export const hexRunQueryTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -87,7 +75,6 @@ export const hexRunQueryTool = definePluginTool({
   },
   description:
     "Ask Hex's Threads agent a data question, or a follow-up in an earlier thread, and wait up to about 3 minutes for its answer. Returns the thread status, ID, link, and messages.",
-  // Hex threads are readable only by members of the Hex workspace.
   guardian: async (input) => ({
     target: input.thread_id
       ? `Hex thread ${input.thread_id}`
@@ -113,7 +100,6 @@ export const hexRunQueryTool = definePluginTool({
     .strict(),
   outputSchema: runQueryOutputSchema,
   async execute(input, options, ctx) {
-    // Every Turn has an MCP manager, and the manifest declares wrapped tools.
     const mcp = ctx.mcp!;
     const started = await startThread(
       mcp,

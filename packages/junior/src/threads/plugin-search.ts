@@ -21,7 +21,6 @@ const MAX_LIMIT = 25;
 function toMatch(match: ThreadSearchResult): PluginThreadMatch {
   return {
     threadId: match.conversationId,
-    // Only a child agent has a different root.
     ...(match.rootConversationId !== match.conversationId
       ? { rootThreadId: match.rootConversationId }
       : undefined),
@@ -32,12 +31,6 @@ function toMatch(match: ThreadSearchResult): PluginThreadMatch {
   };
 }
 
-/**
- * Let a plugin tool find other Threads by the subject of an object of
- * the plugin, or by the meaning of a text. The current Thread is the
- * requester, so the access rules of `searchThreads` apply and its own
- * tree is never a result.
- */
 export function createPluginThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   threadId: string,
@@ -59,8 +52,6 @@ export function createPluginThreads(
         });
         return conversations;
       } catch (error) {
-        // A provider message can echo the query or other summaries, so log
-        // only its kind.
         if (!(error instanceof ProviderError)) throw error;
         logWarn("plugin.conversations.find_related.provider_failed", {
           "app.plugin.name": plugin,
@@ -71,12 +62,8 @@ export function createPluginThreads(
     },
     async search(input) {
       const limit = Math.min(input.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-      // A root is not listed for the Annotation of its child agent, so its
-      // status does not stand for the child's work.
       const search: ThreadSearch = {
         annotation: {
-          // A card from a pasted link can lack the provider id, so it has
-          // only its link.
           references: input.url ? [input.url.toLowerCase()] : [],
           subjects: [
             {
@@ -95,8 +82,6 @@ export function createPluginThreads(
           requesterConversationId: threadId,
           search: { ...search, ...filters },
         });
-      // Working Threads first, so newer idle ones cannot push them
-      // past the limit.
       const [working, newest] = await Promise.all([
         find({ statuses: ["working"] }),
         find({}),

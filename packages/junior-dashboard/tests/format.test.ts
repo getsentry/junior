@@ -200,7 +200,6 @@ describe("dashboard conversation formatting", () => {
         sourceSeq: 1,
       }),
     ).toBe(owner);
-    // An author who is not in the Thread yet keeps the saved identity.
     expect(
       transcriptMessageActor(conversation, {
         actorIdentity: { fullName: "New Person" },
@@ -220,7 +219,6 @@ describe("dashboard conversation formatting", () => {
           messageId: "user",
           role: "user",
           text: "run search",
-          // A web send carries an email, but the label is the name.
           actorIdentity: {
             email: "taylor@example.com",
             fullName: "Taylor Chen",
@@ -288,7 +286,6 @@ describe("dashboard conversation formatting", () => {
   });
 
   it("labels parent agent input without the conversation actor", () => {
-    // Alice started the child agent, but its parent agent wrote the input.
     const conversation = transcript(
       [
         event(0, {

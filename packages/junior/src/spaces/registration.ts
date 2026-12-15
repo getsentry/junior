@@ -12,9 +12,6 @@ const CHANGED_LEAD = `Space members changed the instructions for this Space. Fol
 const REMOVED =
   "This Thread no longer has Space instructions. Stop following the earlier ones.";
 
-// Return the instructions that the latest contribution in history gave: a
-// string, null after a removal, or undefined when history has none. The
-// host's note for a failed load matches neither, so the next Turn retries.
 function latestSentInstructions(
   history: PromptHistoryMessage[],
 ): string | null | undefined {
@@ -32,15 +29,8 @@ function latestSentInstructions(
   return latest;
 }
 
-/** The name of the Space instructions core feature. */
 export const SPACE_INSTRUCTIONS_REGISTRATION_NAME = "space-instructions";
 
-/**
- * Core feature that gives each Thread in a Space, its root and every
- * child agent, the instructions that its members saved. A Thread gets
- * them on its first Turn, after compaction drops them, and on the next Turn
- * after members change or remove them.
- */
 export function spaceInstructionsRegistration(
   app: Pick<AppContext, "sql">,
 ): PluginRegistration {

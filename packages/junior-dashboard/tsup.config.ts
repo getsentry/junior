@@ -44,7 +44,6 @@ const dashboardFaviconPath = path.join(
   "junior-favicon.png",
 );
 
-/** Read client build output that must be embedded in dashboard routes. */
 function readBuiltAsset(
   fileName: string,
   encoding: "base64" | "utf8" = "utf8",
@@ -58,11 +57,6 @@ function readBuiltAsset(
   return readFileSync(assetPath, encoding);
 }
 
-/**
- * Read every browser file in dist/public, keyed by its path under the
- * assets prefix, with binary files as base64. Fail the build when a name has
- * no content hash.
- */
 function readPublicAssets(): Record<string, string> {
   const publicDir = path.join(packageRoot, "dist", "public");
   const files = readdirSync(publicDir, { recursive: true, withFileTypes: true })
@@ -91,7 +85,6 @@ function readPublicAssets(): Record<string, string> {
   );
 }
 
-/** Inline dashboard browser assets so dashboard routes can serve static assets. */
 function dashboardAssetsPlugin(): EsbuildPlugin {
   return {
     name: "junior-dashboard-assets",
