@@ -22,6 +22,7 @@ struct RESTRoute: Sendable {
     "searchThreads": RESTRoute("GET", "/api/threads"),
     "markThreadRead": RESTRoute("PUT", "/api/threads/:threadId/read-position"),
     "stopThread": RESTRoute("POST", "/api/threads/:threadId/stop"),
+    "cancelQueuedMessages": RESTRoute("DELETE", "/api/threads/:threadId/queued-messages"),
   ]
 
   /// The request of one call. Path arguments fill the path. A GET sends the
