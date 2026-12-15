@@ -41,11 +41,11 @@ const EMPTY_INPUT = { type: "object", properties: {} } as const;
  * `note`, a read-only tool that main's `auto` mode skips, and `bash`, which
  * Guardian always reviews. Returns the calls that ran.
  */
-async function startHarness(appContext: AppContext, conversationId?: string) {
+async function startHarness(appContext: AppContext, threadId?: string) {
   const executed: string[] = [];
   const app = appContext;
   const harness = await createTurnHarness(appContext, {
-    conversationId,
+    conversationId: threadId,
     tools: async (turn, _inputs, wake) => ({
       definitions: [
         sendTool(executed),

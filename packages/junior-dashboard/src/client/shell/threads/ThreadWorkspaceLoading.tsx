@@ -67,7 +67,7 @@ function ThreadHomeLoading() {
   );
 }
 
-/** A Conversation page while its transcript loads. */
+/** A Thread page while its transcript loads. */
 export function ThreadDetailLoading() {
   return (
     <section

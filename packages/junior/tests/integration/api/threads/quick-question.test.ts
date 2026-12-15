@@ -70,7 +70,7 @@ function assistantMessage(
 
 /** Store one answered web turn and return its delivered reply id. */
 async function storeAnsweredTurn(
-  conversationId: string,
+  threadId: string,
   args: {
     answer: string;
     question: string;
@@ -83,10 +83,10 @@ async function storeAnsweredTurn(
   },
 ): Promise<string> {
   const store = testApp().stores.conversations;
-  if (!(await store.get({ conversationId }))) {
+  if (!(await store.get({ conversationId: threadId }))) {
     await store.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       actor: { email: OWNER_EMAIL },
       source: "web",
       visibility: args.visibility ?? "private",
@@ -96,7 +96,7 @@ async function storeAnsweredTurn(
   const lifecycle = createTurnLifecycle(testApp());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
-  await events.append(conversationId, [
+  await events.append(threadId, [
     {
       createdAtMs: Date.now(),
       data: {
@@ -108,14 +108,14 @@ async function storeAnsweredTurn(
     },
   ]);
   await lifecycle.start({
-    conversationId,
+    conversationId: threadId,
     createdAtMs: Date.now(),
     inputMessageIds: [`${args.turn}-question`],
     surface: "api",
     turnId,
   });
   if (args.recalledMemoryId) {
-    await events.append(conversationId, [
+    await events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -140,7 +140,7 @@ async function storeAnsweredTurn(
     ]);
   }
   if (args.signedInProvider) {
-    await events.append(conversationId, [
+    await events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -153,7 +153,7 @@ async function storeAnsweredTurn(
       },
     ]);
   }
-  await events.append(conversationId, [
+  await events.append(threadId, [
     {
       createdAtMs: Date.now(),
       idempotencyKey: `message:${replyId}:agent`,
@@ -173,7 +173,7 @@ async function storeAnsweredTurn(
     },
   ]);
   await lifecycle.complete({
-    conversationId,
+    conversationId: threadId,
     createdAtMs: Date.now(),
     outcome: "success",
     turnId,
@@ -182,9 +182,9 @@ async function storeAnsweredTurn(
 }
 
 /** The memories that recall finds already in the model history. */
-async function recalledMemoryIds(conversationId: string) {
+async function recalledMemoryIds(threadId: string) {
   const history = await loadPluginPromptHistory(testApp(), {
-    conversationId,
+    conversationId: threadId,
     pluginName: MEMORY_REGISTRATION_NAME,
   });
   return {
@@ -313,7 +313,7 @@ describe("Quick questions", () => {
         conversationId: forkId,
       } as ToolRuntimeContext).execute!({ seq: replyEvent!.seq }, {}),
     ).resolves.toMatchObject({
-      conversation_id: forkId,
+      thread_id: forkId,
       seq: replyEvent!.seq,
       type: "assistant_message",
       text: expect.stringContaining("First answer"),
@@ -565,7 +565,7 @@ describe("Quick questions", () => {
       turn: "first",
       visibility: "public",
     });
-    // A reader of a public Conversation asks in a fork of their own.
+    // A reader of a public Thread asks in a fork of their own.
     const reader = await authenticatedApi("reader@example.com");
     // The feed change token covers the same rows as the feed.
     const feedToken = async () =>

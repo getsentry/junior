@@ -25,7 +25,7 @@ export interface TodoSearchMatch {
 }
 
 /**
- * Find the To-dos whose Conversation shows its private content to the
+ * Find the To-dos whose Thread shows its private content to the
  * viewer: its root is public, or the viewer is a Participant of the root,
  * as `threadAccessFromRows` decides. Other viewers see only redacted
  * To-dos, so a title match must not show that the To-do exists. A word of
@@ -42,21 +42,18 @@ export async function searchTodosForViewer(
 ): Promise<TodoSearchMatch[]> {
   const db = app.sql.db();
   const todos = juniorTodos;
-  const conversation = alias(juniorThreads, "todo_conversation");
+  const thread = alias(juniorThreads, "todo_conversation");
   // `threadVisibleTo` reads the root as `juniorThreads`. The joins
   // keep only a valid tree:
-  // the root is its own root, and the Conversation is the root or a child.
+  // the root is its own root, and the Thread is the root or a child.
   const candidates = db
     .select({ conversationId: todos.conversationId, id: todos.id })
     .from(todos)
-    .innerJoin(
-      conversation,
-      eq(conversation.conversationId, todos.conversationId),
-    )
+    .innerJoin(thread, eq(thread.conversationId, todos.conversationId))
     .innerJoin(
       juniorThreads,
       and(
-        eq(juniorThreads.conversationId, conversation.rootConversationId),
+        eq(juniorThreads.conversationId, thread.rootConversationId),
         eq(juniorThreads.rootConversationId, juniorThreads.conversationId),
         isNull(juniorThreads.parentConversationId),
       ),
@@ -68,8 +65,8 @@ export async function searchTodosForViewer(
           fuzzyMatch(todoFuzzyTitle(todos), query),
         ),
         or(
-          isNotNull(conversation.parentConversationId),
-          eq(conversation.rootConversationId, conversation.conversationId),
+          isNotNull(thread.parentConversationId),
+          eq(thread.rootConversationId, thread.conversationId),
         ),
         threadVisibleTo(juniorThreads, viewer.id),
       ),

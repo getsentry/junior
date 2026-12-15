@@ -4,10 +4,11 @@ import { openThreadInApp } from "./harness";
 import { desktop } from "./screenshot";
 import { expect, test } from "./test";
 
-// The mock Conversation's last reply holds this dev preview card.
+// The mock Thread's last reply holds this dev preview card.
 const THREAD_ID = "internal:object-cards-qa";
 const PREVIEW_TITLE = "Ingest latency";
-const PREVIEW_ORIGIN = "https://dev--ingest-latency-a1b2.junior-artifacts.dev";
+const ARTIFACT_DOMAIN = ".junior-artifacts.dev";
+const DRAFT_BUILD_HOST = `abcdef1--ingest-latency-a1b2${ARTIFACT_DOMAIN}`;
 
 const heading = {
   id: "c1",
@@ -48,20 +49,22 @@ parent.postMessage({ type: "junior-preview:ready" }, "*");
 
 /**
  * Open the preview beside the transcript. The open route sends the frame to
- * the preview host, which serves `html`.
+ * the artifact host that it names, which serves `html`.
  */
 async function openPreview(page: Page, baseURL: string, html: string) {
   await page.route(
     (url) => url.pathname === "/_junior/artifacts/open",
-    (route) =>
+    (route) => {
+      const host = new URL(route.request().url()).searchParams.get("host");
       // A routed redirect skips the routes, so the page moves itself.
-      route.fulfill({
-        body: `<script>location.replace("${PREVIEW_ORIGIN}/")</script>`,
+      return route.fulfill({
+        body: `<script>location.replace("https://${host}/")</script>`,
         contentType: "text/html",
-      }),
+      });
+    },
   );
   await page.route(
-    (url) => url.origin === PREVIEW_ORIGIN,
+    (url) => url.hostname.endsWith(ARTIFACT_DOMAIN),
     (route) => route.fulfill({ body: html, contentType: "text/html" }),
   );
   await page.setViewportSize(desktop);
@@ -208,4 +211,64 @@ test("a dev preview or dashboard that loads again gets its comments back", async
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   await expect(restore).toBeVisible();
   await expect(rows.getByRole("listitem")).toHaveCount(2);
+});
+
+test("comments on a draft build carry their source line", async ({
+  page,
+  dashboard,
+}) => {
+  const previewReads: string[] = [];
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    previewReads.push(route.request().url());
+    await route.fulfill({ json: { status: "running" } });
+  });
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({
+      json: {
+        canPublish: false,
+        canUnpublish: false,
+        draftBuildUrl: `https://${DRAFT_BUILD_HOST}/`,
+        draftSavedAt: null,
+        publish: null,
+        versions: [],
+      },
+    });
+  });
+  const { frame, panel } = await openPreview(
+    page,
+    dashboard.baseURL,
+    PREVIEW_PAGE,
+  );
+  // The draft build serves with no dev preview.
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toHaveAttribute(
+    "src",
+    new RegExp(`host=${DRAFT_BUILD_HOST}`),
+  );
+  expect(previewReads).toEqual([]);
+
+  // The draft build's page talks to the dashboard from its own host.
+  await panel.getByRole("button", { name: "Select" }).click();
+  await frame.getByRole("button", { name: "Keep the edited comment" }).click();
+  const rows = page.getByRole("list", { name: "Comments on the preview" });
+  await expect(rows.getByRole("listitem")).toHaveCount(1);
+  const send = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/messages") &&
+      request.url().includes(encodeURIComponent(THREAD_ID)),
+  );
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const body: { artifactComments?: unknown } = (await send).postDataJSON();
+  expect(body.artifactComments).toEqual({
+    artifact: "ingest-latency-a1b2",
+    comments: [
+      {
+        element: "h1",
+        text: "Ingest latency",
+        source: "artifacts/ingest-latency-a1b2/main.tsx:12",
+        comment: edited.comment,
+      },
+    ],
+  });
+  await expect(page.getByText("Mock reply. No agent ran.")).toBeVisible();
 });

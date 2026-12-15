@@ -56,7 +56,7 @@ export function sentryConversationUrl(
 
 /**
  * Build the conversation session footer, preferring a host-provided dashboard
- * link. `earlierConversationIds` keeps the markers of Conversations that wrote
+ * link. `earlierConversationIds` keeps the markers of Threads that wrote
  * the body before, so the footer names every one of them.
  */
 export function githubConversationFooter(
@@ -122,7 +122,7 @@ export function appendGitHubFooter(
   currentBody?: string,
 ): string {
   const normalizedBody = body.trimEnd();
-  // A replacement body keeps the Conversations of the body on GitHub, so a
+  // A replacement body keeps the Threads of the body on GitHub, so a
   // close still reaches each one.
   const footer = githubConversationFooter(
     conversationId,

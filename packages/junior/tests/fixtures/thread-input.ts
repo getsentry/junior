@@ -31,17 +31,17 @@ import { createThreadWorkHarness } from "./thread-work";
 import { createWebAuthorization } from "@/threads/web-authorization";
 import type { ThreadPendingAuthState } from "@/chat/state/thread";
 
-/** Compose production Conversation work with a Slack root. */
+/** Compose production Thread work with a Slack root. */
 export async function createHarness(app: AppContext) {
   const { conversationStore, fixture } = await prepareSlackParentThread(app);
-  // The name keys the Thread's Conversation id. Work that an earlier test
-  // left running can still write that Conversation, so each test has its own.
+  // The name keys the Thread id. Work that an earlier test
+  // left running can still write that Thread, so each test has its own.
   const agentName = `researcher-${randomUUID().slice(0, 8)}`;
   // Integration tests do not run the agent. The runner checks each run as
   // the agent does first, reads it, and stops it, unless the test ends its
   // runs with `onRun`.
   const runs: AgentRun[] = [];
-  // A Conversation has one open Turn. Any other open Turn seen when a run
+  // A Thread has one open Turn. Any other open Turn seen when a run
   // starts lands here.
   const otherOpenTurns: string[] = [];
   let onRun: ((run: AgentRun) => Promise<AgentRunOutcome>) | undefined;
@@ -73,36 +73,36 @@ export async function createHarness(app: AppContext) {
       throw new Error("stop after reading the run");
     },
   });
-  /** Run the next queued wake of one Conversation. */
-  const process = async (conversationId: string) =>
-    await work.process(work.queue.takeMessageFor(conversationId));
+  /** Run the next queued wake of one Thread. */
+  const process = async (threadId: string) =>
+    await work.process(work.queue.takeMessageFor(threadId));
   return {
     agentName,
     close: async () => await fixture.close(),
     conversationStore,
-    /** Run every queued wake of one Conversation, as the queue does. */
-    drain: async (conversationId: string) => {
+    /** Run every queued wake of one Thread, as the queue does. */
+    drain: async (threadId: string) => {
       while (
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === conversationId)
+          .some((message) => message.conversationId === threadId)
       ) {
-        await process(conversationId);
+        await process(threadId);
       }
     },
     /**
-     * Run the queued wakes of one Conversation until the agent runs. A run
+     * Run the queued wakes of one Thread until the agent runs. A run
      * that the runner stops retries, so this stops at the first run.
      */
-    processUntilRun: async (conversationId: string) => {
+    processUntilRun: async (threadId: string) => {
       const runCount = runs.length;
       while (
         runs.length === runCount &&
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === conversationId)
+          .some((message) => message.conversationId === threadId)
       ) {
-        await process(conversationId);
+        await process(threadId);
       }
     },
     /**
@@ -254,7 +254,7 @@ export async function startThread(
       kind: "thread",
       ...input,
       agentName: harness.agentName,
-      // The key names the child's Conversation, so each harness has its own.
+      // The key names the child's Thread, so each harness has its own.
       idempotencyKey: `${idempotencyKey}:${harness.agentName}`,
       parentToolCallId: idempotencyKey,
       parentTurnId: idempotencyKey,
@@ -319,14 +319,14 @@ export async function spawnThread(
 export async function sendPersonMessage(
   app: AppContext,
   harness: Harness,
-  conversationId: string,
+  threadId: string,
   idempotencyKey: string,
 ) {
   return await appendAndEnqueueWebMessage(
     app,
     {
       actor: webTestActor,
-      conversationId,
+      conversationId: threadId,
       idempotencyKey,
       message: "What did you find?",
     },
@@ -346,11 +346,11 @@ async function savePersonMessage(
   createdAtMs: number,
   pendingAuth?: ThreadPendingAuthState,
 ) {
-  const conversation = coerceThreadState({});
+  const thread = coerceThreadState({});
   await persistThreadStateById(app, slackThreadId, {
     conversation: {
-      ...conversation,
-      processing: { ...conversation.processing, pendingAuth },
+      ...thread,
+      processing: { ...thread.processing, pendingAuth },
       messages: messageId
         ? [
             {

@@ -36,14 +36,14 @@ describe("active context compaction instruction recovery", () => {
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadThreadProjection } =
       await import("@/threads/projection");
-    const conversationId = "active-compaction-instruction-recovery";
+    const threadId = "active-compaction-instruction-recovery";
     const instruction = user(
       '<current-instruction author_id="U123" author_name="Alice Example" slack_ts="1712345.000100">\nMake the requested edit.\n</current-instruction>',
       1,
     );
     const repeatedContext = user("Make the requested edit.", 2);
     await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: [instruction, repeatedContext],
       provenance: [
         {
@@ -64,7 +64,7 @@ describe("active context compaction instruction recovery", () => {
       {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId,
+        conversationId: threadId,
         mode: "active",
         modelId: "openai/gpt-5.4",
         piMessages: [
@@ -93,7 +93,7 @@ describe("active context compaction instruction recovery", () => {
     );
 
     const projection = await loadThreadProjection(testApp(), {
-      conversationId,
+      conversationId: threadId,
     });
     expect(projection.messages[0]).toEqual(instruction);
     expect(projection.provenance[0]).toMatchObject({

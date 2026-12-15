@@ -66,7 +66,7 @@ afterEach(() => {
 
 async function readInputs(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ) {
   return executor
     .db()
@@ -76,21 +76,21 @@ async function readInputs(
       idempotencyKey: juniorTurnInbox.idempotencyKey,
     })
     .from(juniorTurnInbox)
-    .where(eq(juniorTurnInbox.conversationId, conversationId))
+    .where(eq(juniorTurnInbox.conversationId, threadId))
     .orderBy(juniorTurnInbox.createdAt);
 }
 
-/** The Turn of the Conversation that took the inputs of a Turn. */
+/** The Turn of the Thread that took the inputs of a Turn. */
 async function readOtherTurn(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   ofTurnId: string,
 ) {
   const turns = await executor
     .db()
     .select({ id: juniorTurns.id, state: juniorTurns.state })
     .from(juniorTurns)
-    .where(eq(juniorTurns.conversationId, conversationId));
+    .where(eq(juniorTurns.conversationId, threadId));
   return turns.find((turn) => turn.id !== ofTurnId);
 }
 

@@ -386,7 +386,7 @@ export function ensureBlockSpacing(text: string): string {
  * Normalize model-authored Slack markdown for delivery via `markdown_text`
  * or `{ type: "markdown" }` blocks.
  *
- * Plugins may first rewrite ordinary Markdown with the Conversation facts in
+ * Plugins may first rewrite ordinary Markdown with the Thread facts in
  * `format`. Core then applies Slack-only
  * delivery shaping: bare URL wrapping, block spacing, and list follow-up
  * paragraph bullets. Slack reply delivery owns chunking and continuation

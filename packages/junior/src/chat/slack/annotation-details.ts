@@ -29,7 +29,7 @@ const eventSchema = z.object({
 
 /**
  * Show an annotation's object, as the viewer can read it now, only to a
- * viewer who can read its Conversation.
+ * viewer who can read its Thread.
  */
 export async function presentSlackAnnotationDetails(
   app: Pick<

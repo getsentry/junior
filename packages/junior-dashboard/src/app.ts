@@ -22,7 +22,7 @@ import {
 import {
   apiErrorSchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import {
   getBrowserSentryConfig,
@@ -30,7 +30,10 @@ import {
   routeNameMiddleware,
 } from "@sentry/junior/instrumentation";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
-import { DASHBOARD_VERSION_HEADER } from "./dashboard-version";
+import {
+  DASHBOARD_BUILD_HEADER,
+  DASHBOARD_VERSION_HEADER,
+} from "./dashboard-version";
 import { revalidateThread } from "./thread-cache";
 import { threadOpenReadPath, type ThreadOpenDetail } from "./thread-open";
 import type {
@@ -92,6 +95,7 @@ import {
 } from "./shell";
 import {
   DASHBOARD_ASSETS_PATH,
+  dashboardClientBuild,
   dashboardPublicAssetResponse,
 } from "./public-assets";
 import {
@@ -110,8 +114,8 @@ const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
 // The headers of a detail response that the client reads.
 const THREAD_OPEN_DETAIL_HEADERS = [
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
-  DASHBOARD_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
+  DASHBOARD_BUILD_HEADER,
 ];
 /** Process-local profile settings for mock reporting only. */
 const mockDisplayNamesByEmail = new Map<string, string>();
@@ -473,7 +477,11 @@ export function createDashboardApp(
   app.use("*", routeNameMiddleware());
   app.use("*", async function dashboardVersionHeader(c, next) {
     await next();
+    // Tabs that loaded a client from before the build header still compare
+    // this version.
     c.header(DASHBOARD_VERSION_HEADER, JUNIOR_VERSION);
+    const build = dashboardClientBuild();
+    if (build) c.header(DASHBOARD_BUILD_HEADER, build);
   });
 
   app.get(dashboardLoginPath(basePath), async (c) => {
@@ -670,7 +678,7 @@ export function createDashboardApp(
       return undefined;
     }
   };
-  // The first detail read of a Conversation page starts with the page, and
+  // The first detail read of a Thread page starts with the page, and
   // its response ends the streamed document (`threadOpenScript`). It
   // goes through this app with the page's cookie, so it gets the auth, access
   // check, and headers of the client's own read. Any other answer than 200 is

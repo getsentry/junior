@@ -62,7 +62,7 @@ function ReplyFooter(props: {
   threadId: string;
   /** A request to focus the message box. */
   focusRequest?: ReplyFocusRequest | undefined;
-  /** The Conversation that the composer writes to. */
+  /** The Thread that the composer writes to. */
   conversation?: ComposerThread | undefined;
   onFocusRequestDone(key: string): void;
   onPinRequest: () => void;
@@ -225,7 +225,7 @@ function ReplyFooter(props: {
   useEffect(() => {
     if (!focusKey) return;
     onFocusRequestDone(focusKey);
-    // A new Conversation opens here after its first send. The reader was
+    // A new Thread opens here after its first send. The reader was
     // typing in its pending reply box, so the text and the cursor move here,
     // even on a touch screen where the keyboard is already open.
     const text = draftFrom ? takeStoredDraftText(draftFrom) : "";

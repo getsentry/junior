@@ -6,7 +6,7 @@ import {
 import { startQuickQuestion } from "../quick-question";
 import { threadIdInput } from "./inputs";
 
-/** Start a Quick question about one reply of a Conversation. */
+/** Start a Quick question about one reply of a Thread. */
 export const startQuickQuestionOperation = defineOperation({
   name: "startQuickQuestion",
   description:

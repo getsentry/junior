@@ -31,11 +31,10 @@ const SLACK_SEARCH =
   "Slack gives a search token only for a new message or mention.";
 const PERSON_TURN = "It needs a Turn that a person started.";
 const POSTS_NOTHING =
-  "This Turn answers in its Conversation and posts nothing to Slack.";
+  "This Turn answers in its Thread and posts nothing to Slack.";
 const NO_INBOX =
   "A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.";
-const MEMORY =
-  "Only a person's message in a public Conversation can write memory.";
+const MEMORY = "Only a person's message in a public Thread can write memory.";
 
 // Each tool that a child cannot use, with the reason that its call returns.
 // The calls have no arguments, so each refusal comes before the argument
@@ -93,7 +92,7 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
-      // The tools that the requests of one Conversation refused.
+      // The tools that the requests of one Thread refused.
       const refused = (text: string, not?: string) =>
         Object.assign(
           {},

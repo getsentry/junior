@@ -1,6 +1,6 @@
 /**
- * Find the open Conversations that may cover the same work as a person's
- * first request in a root Conversation, so the agent can point the person to
+ * Find the open Threads that may cover the same work as a person's
+ * first request in a root Thread, so the agent can point the person to
  * work that someone already does. See `findRelatedWork`.
  */
 import type { AppContext } from "@/app/context-types";
@@ -18,25 +18,27 @@ import { ProviderError } from "@/chat/services/provider-error";
 import { relatedThreadsContext } from "./prompt-context";
 import { findRelatedWork } from "./work";
 
-// Only the first request of a Conversation gets related work. Later Turns
+// Only the first request of a Thread gets related work. Later Turns
 // already know what they work on.
 async function isFirstRequest(
   app: Pick<AppContext, "config" | "stores">,
   ctx: UserPromptContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const conversation = await app.stores.conversations.get({ conversationId });
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
   if (
-    !conversation ||
+    !thread ||
     !turnBehavior({
-      kind: conversation.kind,
-      hasParent: !isTopLevel(conversation),
+      kind: thread.kind,
+      hasParent: !isTopLevel(thread),
       personInput: isPersonInput(ctx.source.kind),
     }).relatedConversations
   ) {
     return false;
   }
-  const { events } = await app.stores.events.query(conversationId, {
+  const { events } = await app.stores.events.query(threadId, {
     limit: 1,
     types: ["assistant_message"],
   });
@@ -46,13 +48,13 @@ async function isFirstRequest(
 async function rankRelatedThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
-  conversationId: string,
+  threadId: string,
   query: string,
 ): Promise<RelatedWorkThread[]> {
   const { conversations, ranking } = await findRelatedWork(app, {
     embedder: ctx.embedder,
     query,
-    requesterConversationId: conversationId,
+    requesterConversationId: threadId,
     requesterUserId: async () => (await ctx.users.resolveActor())?.user?.id,
     reranker: ctx.reranker,
   });
@@ -68,8 +70,8 @@ async function rankRelatedThreads(
 }
 
 /**
- * Return the related Conversations context for a person's first request in
- * a root Conversation, or nothing. The reranker decides relevance, so most
+ * Return the related Threads context for a person's first request in
+ * a root Thread, or nothing. The reranker decides relevance, so most
  * requests get none.
  */
 export async function findRelatedThreads(

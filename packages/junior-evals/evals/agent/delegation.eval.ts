@@ -107,7 +107,7 @@ describe("Implicit Delegation", () => {
   });
 
   // A person's first web message asks for one work item. The case measures
-  // only whether the Conversation hands it to a child agent, which it does in
+  // only whether the Thread hands it to a child agent, which it does in
   // its first calls, so a budget of 3 keeps the build short.
   test("when a Conversation is asked for one long code change, do it here and do not hand it to a child agent", async ({
     agent,

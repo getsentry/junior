@@ -1,5 +1,5 @@
-// The queue message that wakes a Conversation's Turn work. It holds only the
-// Conversation id: the database owns the Turns, their order and their
+// The queue message that wakes a Thread's Turn work. It holds only the
+// Thread id: the database owns the Turns, their order and their
 // attempts, so a wake sent twice or late runs no step twice. Each wake runs
 // in its own trace, which links to the span that published it.
 import * as z from "zod";
@@ -38,15 +38,15 @@ const wakeTopic = signedTopic<WakeMessage>({
 });
 
 /**
- * Sends a message that runs the Conversation's next steps. `idempotencyKey`
+ * Sends a message that runs the Thread's next steps. `idempotencyKey`
  * drops a second send with the same key.
  */
 export async function publishWake(
   ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
-  conversationId: string,
+  threadId: string,
   options: { delayMs?: number; idempotencyKey?: string } = {},
 ): Promise<void> {
-  await wakeTopic.publish(ctx, { conversationId }, options);
+  await wakeTopic.publish(ctx, { conversationId: threadId }, options);
 }
 
 /** Runs one wake inside the `queue.process` span. */

@@ -65,7 +65,7 @@ describe.each(ENGINES)(
             "",
             "<runtime>",
             "- sandbox.workspace_root: /vercel/sandbox",
-            "- slack.conversation.type: public_channel",
+            "- slack.channel.type: public_channel",
             "- slack.bot_user_id: U0BOT",
             "</runtime>",
             "",

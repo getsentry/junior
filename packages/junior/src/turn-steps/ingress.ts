@@ -157,7 +157,7 @@ type IngressContext = CoreIngressDeps & {
 
 // As main's Slack Turn, look up the channel and the author's profile, and
 // strip the leading bot mention. The Turn's step saves the channel facts on
-// the Conversation, so intake takes no Conversation lock.
+// the Thread, so intake takes no Thread lock.
 async function slackFacts(
   app: Pick<
     AppContext,
@@ -332,18 +332,18 @@ async function slackActor(
   return actor;
 }
 
-// Main's rule: a web Source takes its Conversation's privacy, and a child
+// Main's rule: a web Source takes its Thread's privacy, and a child
 // with no stored privacy is private, because its parent's task can carry the
 // root's private content.
 async function webVisibility(
-  conversationStore: ThreadStore,
-  conversationId: string,
+  threadStore: ThreadStore,
+  threadId: string,
 ): Promise<"private" | "public"> {
-  const conversation = await conversationStore.get({ conversationId });
+  const thread = await threadStore.get({ conversationId: threadId });
   const visibility =
-    !conversation || isTopLevel(conversation)
-      ? conversation?.visibility
-      : (conversation.visibility ?? "private");
+    !thread || isTopLevel(thread)
+      ? thread?.visibility
+      : (thread.visibility ?? "private");
   return visibility === "private" ? "private" : "public";
 }
 
@@ -370,7 +370,7 @@ async function webFacts(
     compat__messageId: visible.id,
     compat__message: visible.message,
     actorIdentityId: message.input.authorIdentityId,
-    // The dashboard reads the answer from the Conversation history.
+    // The dashboard reads the answer from the Thread history.
     destination: null,
     destinationKey: null,
     source: createWebSource(
@@ -750,7 +750,7 @@ async function appendAcceptedInput(
 }
 
 /**
- * Appends a mailbox message as a core input only when its Conversation has
+ * Appends a mailbox message as a core input only when its Thread has
  * no open work, as main's exclusive send refuses one while work is runnable
  * (chat/task-execution/state.ts:1352). An ACP prompt sends this way.
  */
@@ -785,7 +785,7 @@ export async function appendExclusiveCoreInboundMessage(
 }
 
 /**
- * Appends mailbox messages of one Conversation as core inputs in one commit,
+ * Appends mailbox messages of one Thread as core inputs in one commit,
  * then wakes it once, so its placement sees them all, as main takes one
  * batch for one Turn. Call it outside a transaction.
  */
@@ -848,7 +848,7 @@ export async function writeCoreParentMessage(
   );
 }
 
-/** The sending Turn's facts of an agent's input to another Conversation. */
+/** The sending Turn's facts of an agent's input to another Thread. */
 export type AgentInputSender = {
   /**
    * The Actor of the child Turn that sent it, which the parent's Turn runs
@@ -920,7 +920,7 @@ async function agentInputFacts(
 }
 
 /**
- * Writes an agent's input to another Conversation, such as a child agent's
+ * Writes an agent's input to another Thread, such as a child agent's
  * update to its parent, as a core input with no wake, in the transaction of
  * the caller. Call `wakeCoreInput` after the commit.
  */
@@ -936,7 +936,7 @@ export async function writeCoreAgentInput(
 }
 
 /**
- * Appends an agent's message to another Conversation as a core input and
+ * Appends an agent's message to another Thread as a core input and
  * wakes it, as main delivers the message at once. Placement holds it while
  * the target is stopped or at its automated-turn limit. Call it outside a
  * transaction, as `appendInput` requires.
@@ -955,7 +955,7 @@ export async function appendCoreAgentInput(
   );
 }
 
-/** Wakes the Conversation of an input that this file wrote with no wake. */
+/** Wakes the Thread of an input that this file wrote with no wake. */
 export async function wakeCoreInput(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   message: Pick<InboundMessage, "conversationId" | "inboundMessageId">,

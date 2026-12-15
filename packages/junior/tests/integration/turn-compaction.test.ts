@@ -108,9 +108,7 @@ function windowAt(
 }
 
 /** Two earlier Turns: each ask, a short reply and then a long one. */
-async function commitEarlierTurns(
-  conversationId = THREAD_ID,
-): Promise<PiMessage[]> {
+async function commitEarlierTurns(threadId = THREAD_ID): Promise<PiMessage[]> {
   const now = Date.now();
   const messages: PiMessage[] = [
     user(FIRST_ASK, now - 4_000),
@@ -119,7 +117,7 @@ async function commitEarlierTurns(
     { ...text(LONG_TEXT), timestamp: now - 1_000 } as PiMessage,
   ];
   await testApp().stores.events.append(
-    conversationId,
+    threadId,
     messages.map((message, index) => ({
       data: historyItemFromPiMessage(
         message,

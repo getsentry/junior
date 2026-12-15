@@ -56,7 +56,7 @@ export const juniorMemoryMemories = pgTable(
     sourceKey: text("source_key").notNull(),
     /** Location where Junior learned the memory, when known. */
     locationId: text("location_id"),
-    /** Conversation where Junior learned the memory, when known. */
+    /** Thread where Junior learned the memory, when known. */
     conversationId: text("conversation_id"),
     idempotencyKey: text("idempotency_key"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
@@ -193,7 +193,7 @@ export const juniorMemorySignals = pgTable(
       .references(() => juniorMemoryMemories.id, { onDelete: "cascade" }),
     signal: text("signal", { enum: MEMORY_SIGNALS }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
-    /** Conversation where Junior saw the signal, when known. */
+    /** Thread where Junior saw the signal, when known. */
     conversationId: text("conversation_id"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
   },

@@ -24,9 +24,11 @@ import {
   proposalGuardian,
   type ProposalReviewer,
 } from "../../fixtures/guardian-gate";
+import { useLogRecords } from "../../fixtures/logging";
 
 describe("tool action review", () => {
   const testApp = useAppContext();
+  const records = useLogRecords();
 
   it("returns ask and deny decisions as expected tool rejections", async () => {
     for (const decision of ["ask", "deny"] as const) {
@@ -53,6 +55,37 @@ describe("tool action review", () => {
           : "If the reason is missing or withheld authorization",
       );
     }
+  });
+
+  it("logs each recorded decision without Guardian's reason", async () => {
+    const action = reviewToolAction(
+      "tool-call",
+      "generateReport",
+      definition({ approvalMode: "review" }),
+      { reportId: "weekly" },
+      reviewContext(testApp(), {
+        review: async () => ({
+          decision: "deny",
+          rule: "data_exposure",
+          reason: "The report names a customer.",
+        }),
+      }),
+    );
+
+    await expect(action).rejects.toMatchObject({ decision: "deny" });
+    const event = records.find(
+      (record) => record.eventName === "guardian.action_review.completed",
+    );
+    expect(event).toMatchObject({
+      level: "info",
+      attributes: {
+        "app.guardian.decision": "deny",
+        "app.guardian.rule": "data_exposure",
+        "gen_ai.tool.name": "generateReport",
+        "gen_ai.tool.call.id": "tool-call",
+      },
+    });
+    expect(JSON.stringify(event)).not.toContain("names a customer");
   });
 
   it("fails closed before Guardian when authoritative context is missing", async () => {
@@ -406,7 +439,7 @@ describe("tool action review", () => {
     expect(requests[0]!.actions[0]!).toMatchObject({
       tool: "bash",
     });
-    expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
+    expect(requests[0]!.sandbox).toEqual({ placeholders: [], hosts: [] });
   });
 
   it("reviews the tools that have no approval mode but hand work on", async () => {

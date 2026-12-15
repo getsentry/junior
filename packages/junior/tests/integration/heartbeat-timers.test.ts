@@ -43,23 +43,23 @@ afterEach(async () => {
 
 async function timerThread() {
   const fixture = await createThreadWebHarness(testApp());
-  const conversationId = createThreadId({
+  const threadId = createThreadId({
     actorEmail: fixture.actor.email,
     idempotencyKey: crypto.randomUUID(),
   });
   await recordWebThreadActivity(testApp(), {
     actor: fixture.actor,
-    conversationId,
+    conversationId: threadId,
     conversationStore: fixture.conversationStore,
     nowMs: Date.now(),
   });
-  const toolContext = { ...context(testApp()), conversationId };
+  const toolContext = { ...context(testApp()), conversationId: threadId };
   const tools = {
     listWatches: createListWatchesTool(toolContext),
     stopWatchingResources: createStopWatchingResourcesTool(toolContext),
     watchTimer: createWatchTimerTool(toolContext),
   };
-  return { ...fixture, conversationId, tools };
+  return { ...fixture, conversationId: threadId, tools };
 }
 
 // A Watch Turn serves the instruction that set it (`follows-instruction`).
@@ -67,19 +67,19 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
   const { actor, conversationStore, queue } =
     await createThreadFixture(testApp());
-  const conversationId = createThreadId({
+  const threadId = createThreadId({
     actorEmail: actor.email,
     idempotencyKey: "timer-creator",
   });
   await recordWebThreadActivity(testApp(), {
     actor,
-    conversationId,
+    conversationId: threadId,
     conversationStore,
     nowMs: clock(),
   });
   const request = "watch the export deploy and tell me when it lands";
   // The person's request, saved by the Turn that set the timer.
-  await testApp().stores.events.append(conversationId, [
+  await testApp().stores.events.append(threadId, [
     {
       createdAtMs: clock(),
       data: {
@@ -93,7 +93,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   ]);
   const watchTimer = createWatchTimerTool({
     ...context(testApp()),
-    conversationId,
+    conversationId: threadId,
     watchCreator: { actor },
   });
   const intent = "Check the export deploy.";
@@ -107,7 +107,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   clock.mockReturnValue(clock() + 60_000);
   await runTestHeartbeat(testApp(), queue, clock());
   const pending = (await getThreadWorkState({
-    conversationId,
+    conversationId: threadId,
     state: testApp().state,
   }))!.execution.pendingMessages;
   const watch = readTurnWatch(
@@ -118,7 +118,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   const messages = guardianMessages({
     context: {
       actor: { platform: "system", name: "event" },
-      conversationId,
+      conversationId: threadId,
       source: { kind: "event" } as never,
       userIntent: "",
       watch: watch!,
@@ -126,7 +126,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
     input: {},
     rootConversation: await readRootThread(testApp(), {
       actor: watch!.creator.actor,
-      conversationId,
+      conversationId: threadId,
     }),
     tool: { description: "Run a command.", name: "bash" },
   });

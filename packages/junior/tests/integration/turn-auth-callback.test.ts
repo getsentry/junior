@@ -27,6 +27,7 @@ import {
 } from "../fixtures/turn-sign-in";
 import type { AppContext } from "@/app/context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
+import { patchConfig } from "../fixtures/config";
 
 // The app with the eval OAuth provider, which resetSignInTest builds.
 let app: AppContext;
@@ -94,6 +95,9 @@ describe("the sign-in callback of a core Turn", () => {
   });
 
   it("continues a web Turn and closes its sign-in prompt", async () => {
+    app = patchConfig(app, {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     await startHarness(({ credentialContext }) =>
       egressBash(testApp(), credentialContext),
     );
@@ -119,7 +123,13 @@ describe("the sign-in callback of a core Turn", () => {
     const page = await completeSignIn(await linkState(actor.userId));
     await harness.runUntilIdle();
 
-    await expect(page.text()).resolves.toContain("Your request is continuing");
+    const body = await page.text();
+    expect(body).toContain(
+      `Your request is continuing in ${testApp().config.bot.name}.`,
+    );
+    expect(body).toContain(
+      `href="https://junior.example.com/conversations/${encodeURIComponent(harness.conversationId)}"`,
+    );
     await expect(
       getWebAuthorization(testApp(), {
         actorId: actor.userId,

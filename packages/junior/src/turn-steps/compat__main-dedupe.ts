@@ -7,7 +7,7 @@ import { withSavedInboundMessageIds } from "@/chat/task-execution/state";
 import type { createEngineContext } from "./engine-context";
 
 /**
- * Run core's save of a Conversation's inputs under main's mailbox lock, with
+ * Run core's save of a Thread's inputs under main's mailbox lock, with
  * the keys that main's mailbox saved: main's inbound message id is core's
  * input key. The save records the keys it wrote, which main's save checks
  * under the same lock, so main saves none of them again. Call it outside a
@@ -15,14 +15,14 @@ import type { createEngineContext } from "./engine-context";
  */
 export async function compat__withMainSavedKeys<R>(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   save: (
     mainSaved: ReadonlySet<string>,
     recordSaved: (keys: readonly string[]) => Promise<void>,
   ) => Promise<R>,
 ): Promise<R> {
   return await withSavedInboundMessageIds(
-    { conversationId, state: app.state },
+    { conversationId: threadId, state: app.state },
     save,
   );
 }

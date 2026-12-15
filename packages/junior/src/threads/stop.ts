@@ -27,7 +27,7 @@ export type StopRequest = InboundMessageClaim & { createdAtMs: number };
 export type StopThreadResult = StopThreadWorkResult | { status: "duplicate" };
 
 /**
- * Stop a Conversation for a person on every path; a Turn waiting for sign-in
+ * Stop a Thread for a person on every path; a Turn waiting for sign-in
  * ends too. A message or button stop claims its id first, so a redelivery gets
  * `duplicate`. Only a failure before the stop request is saved frees the claim.
  * Only person input sent by the stop's send time drops. Children and sessions
@@ -36,6 +36,7 @@ export type StopThreadResult = StopThreadWorkResult | { status: "duplicate" };
 export async function stopThread(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -80,7 +81,7 @@ export async function stopThread(
   let stopSaved = false;
   try {
     // One stop time for the whole tree, so a late cascade of a child agent
-    // knows which Conversations this stop already reached.
+    // knows which Threads this stop already reached.
     const nowMs = Date.now();
     const sentAtMs = args.message?.createdAtMs ?? args.sentAtMs;
     const stoppedAtMs = sentAtMs ?? nowMs;
@@ -127,14 +128,15 @@ export async function stopThread(
 }
 
 /**
- * Stop a Conversation and every child agent below it, for a person's stop.
- * Children stop first, so a failure leaves the Conversation running for a
+ * Stop a Thread and every child agent below it, for a person's stop.
+ * Children stop first, so a failure leaves the Thread running for a
  * retry. Its waiting parent messages drop before the stop request is saved,
  * so no stop request outlives the stop.
  */
 export async function stopThreadAndChildAgents(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

@@ -35,7 +35,7 @@ type Subject = InboxItemPayload["subject"];
  * such as a branch, then the first lines of its description. The card is the
  * one that the API resolves for the URL, so it shows the object as it is
  * now. Until it resolves, the object annotation that a plugin saved on the
- * item's Conversation for the same URL shows. The item's text leaves out a
+ * item's Thread for the same URL shows. The item's text leaves out a
  * bare URL to the subject, so the card shows once (`withoutStandaloneUrl`).
  * Where the row already names the subject, `titled={false}` leaves its
  * title and size out, and the reference links to it.

@@ -358,7 +358,7 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
     <TranscriptEntryList
       dayLabels={isSpaceRoot(props.conversation)}
       entries={entries}
-      // Open rows and row sizes belong to one Conversation.
+      // Open rows and row sizes belong to one Thread.
       key={props.conversation.threadId}
       keyPrefix={props.conversation.threadId}
       responding={props.responding}

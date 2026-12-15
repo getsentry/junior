@@ -1,7 +1,4 @@
-import {
-  CONVERSATION_VERSION_HEADER,
-  webMessageId,
-} from "@sentry/junior/api/schema";
+import { THREAD_VERSION_HEADER, webMessageId } from "@sentry/junior/api/schema";
 import type {
   ThreadPendingMessage,
   CreateAttachmentUploadBody,
@@ -227,7 +224,7 @@ test.describe("new UI", () => {
     await startComposer.fill("Check the deploy");
     await page.getByRole("button", { name: "Send" }).click();
     await expect.poll(() => createRequests.length).toBe(1);
-    // The new Conversation shows at once with the message and Junior at work.
+    // The new Thread shows at once with the message and Junior at work.
     // The draft stays in the hidden composer while the first accept is
     // open, so a later submit cannot send it twice.
     const transcriptView = page.getByLabel("Thread transcript");
@@ -275,13 +272,13 @@ test.describe("new UI", () => {
     const createdDetailHeld = new Promise<void>((resolve) => {
       releaseCreatedDetail = resolve;
     });
-    // Serve the new Conversation before its history has the first message.
+    // Serve the new Thread before its history has the first message.
     await page.route(
       `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
         createdDetailReads += 1;
         await createdDetailHeld;
-        // Any mock Conversation with available history.
+        // Any mock Thread with available history.
         const detail = await mockThreadDetail(
           route,
           "slack:CQA123:1770003600.000200",
@@ -300,7 +297,7 @@ test.describe("new UI", () => {
       },
     );
     await page.getByRole("button", { name: "Send" }).click();
-    // The pending Conversation shows until the new one can open with its
+    // The pending Thread shows until the new one can open with its
     // transcript.
     await expect.poll(() => createdDetailReads).toBe(1);
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
@@ -315,7 +312,7 @@ test.describe("new UI", () => {
     await expect(
       page.getByLabel("Thread transcript").getByText("Check the deploy"),
     ).toBeVisible();
-    // The cursor stays in the reply box from send to the opened Conversation.
+    // The cursor stays in the reply box from send to the opened Thread.
     const replyBox = page.getByLabel("Continue this thread");
     await expect(replyBox).toBeFocused();
     // Coming back from the event log does not ask for the reply box again.
@@ -369,7 +366,7 @@ test.describe("new UI", () => {
     await expect(composer).toHaveText("Continue in Junior", {
       useInnerText: true,
     });
-    // Files dragged anywhere over the Conversation go to its composer. Each
+    // Files dragged anywhere over the Thread go to its composer. Each
     // event gets a new DataTransfer, as each event of a real drag does.
     const dragFiles = (
       target: Locator,
@@ -407,7 +404,7 @@ test.describe("new UI", () => {
     await dragFiles(transcript, "dragleave");
     await expect(dropHint).toBeVisible();
     await screenshot(page, "conversation-file-drag");
-    // Outside the Conversation, such as on its details, a drop is refused,
+    // Outside the Thread, such as on its details, a drop is refused,
     // so the browser does not open the file in place of the dashboard.
     expect(await dragFiles(details, "drop")).toBe(true);
     await dragFiles(transcript, "drop");
@@ -550,7 +547,7 @@ test.describe("new UI", () => {
       await historyHeld;
       const detail = await mockThreadDetail(route);
       await route.fulfill({
-        headers: { [CONVERSATION_VERSION_HEADER]: conversationVersion() },
+        headers: { [THREAD_VERSION_HEADER]: conversationVersion() },
         json: {
           ...detail,
           mailbox,
@@ -875,7 +872,7 @@ test.describe("new UI", () => {
     await page.route(
       `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
-        // Any mock Conversation with available history.
+        // Any mock Thread with available history.
         const detail = await mockThreadDetail(
           route,
           "slack:CQA123:1770003600.000200",
@@ -912,7 +909,7 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     // The pending view follows the saved choice, as the page does.
     await expect(details).toBeHidden();
-    // The new Conversation's page reads its outline.
+    // The new Thread's page reads its outline.
     const outlineRead = waitForOutlineRead(page, createdConversationId);
     releaseCreate?.();
     await expect(page).toHaveURL(

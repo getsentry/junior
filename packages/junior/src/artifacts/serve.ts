@@ -2,7 +2,10 @@ import { and, eq, like } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorArtifactVersions } from "@/db/schema/artifacts";
+import {
+  juniorArtifactPreviews,
+  juniorArtifactVersions,
+} from "@/db/schema/artifacts";
 import { readVisibleArtifactPreview } from "./preview";
 import { readArtifactSession } from "./sign-in";
 import type { ArtifactManifest } from "./types";
@@ -43,8 +46,9 @@ async function readPublishedManifest(
 
 /**
  * Read the manifest of the saved version whose commit starts with
- * `commitPrefix`, for a viewer who can read the Thread of the artifact's dev
- * preview. An unpublished artifact stays hidden from everyone else.
+ * `commitPrefix`, else of the draft build whose tree does, for a viewer who
+ * can read the Thread of the artifact's dev preview. An unpublished artifact
+ * stays hidden from everyone else.
  */
 async function readVersionManifest(
   app: Pick<AppContext, "config" | "sql">,
@@ -56,9 +60,12 @@ async function readVersionManifest(
   if (!session) {
     throw new Error("Artifact sign-in let a request through without a session");
   }
-  if (!(await readVisibleArtifactPreview(app.sql, slug, session.userId))) {
-    return undefined;
-  }
+  const preview = await readVisibleArtifactPreview(
+    app.sql,
+    slug,
+    session.userId,
+  );
+  if (!preview) return undefined;
   const rows = await app.sql
     .db()
     .select({ manifest: juniorArtifactVersions.manifest })
@@ -71,7 +78,20 @@ async function readVersionManifest(
     )
     .limit(2);
   // Two commits with the same prefix name no one version.
-  return rows.length === 1 ? rows[0]!.manifest : undefined;
+  if (rows.length > 0) return rows.length === 1 ? rows[0]!.manifest : undefined;
+  const tree = preview.draftBuildTree;
+  if (!tree?.startsWith(args.commitPrefix)) return undefined;
+  const [draft] = await app.sql
+    .db()
+    .select({ manifest: juniorArtifactPreviews.draftBuildManifest })
+    .from(juniorArtifactPreviews)
+    .where(
+      and(
+        eq(juniorArtifactPreviews.slug, slug),
+        eq(juniorArtifactPreviews.draftBuildTree, tree),
+      ),
+    );
+  return draft?.manifest ?? undefined;
 }
 
 /**

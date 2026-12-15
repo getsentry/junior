@@ -109,23 +109,20 @@ function bucketActivity(
 
 /**
  * Read conversation-tree costs for the given linked conversation ids. The
- * returned function sums each tree once, child Conversations included, so a
- * change linked to two Conversations of one tree pays for that tree once.
+ * returned function sums each tree once, child Threads included, so a
+ * change linked to two Threads of one tree pays for that tree once.
  */
-async function readTreeCosts(
-  db: JuniorDatabase,
-  conversationIds: readonly string[],
-) {
-  const conversations = juniorThreads;
-  const ids = [...new Set(conversationIds)];
+async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
+  const threads = juniorThreads;
+  const ids = [...new Set(threadIds)];
   const links = ids.length
     ? await db
         .select({
-          conversationId: conversations.conversationId,
-          rootId: sql<string>`coalesce(${conversations.rootConversationId}, ${conversations.conversationId})`,
+          conversationId: threads.conversationId,
+          rootId: sql<string>`coalesce(${threads.rootConversationId}, ${threads.conversationId})`,
         })
-        .from(conversations)
-        .where(inArray(conversations.conversationId, ids))
+        .from(threads)
+        .where(inArray(threads.conversationId, ids))
     : [];
   const rootOf = new Map(
     links.map((link) => [link.conversationId, link.rootId]),
@@ -135,14 +132,14 @@ async function readTreeCosts(
     ? await db
         .select({
           costUsd:
-            sql<number>`coalesce(sum(${threadUsageCostExpr(conversations.usage)}), 0)`.mapWith(
+            sql<number>`coalesce(sum(${threadUsageCostExpr(threads.usage)}), 0)`.mapWith(
               Number,
             ),
-          rootId: conversations.rootConversationId,
+          rootId: threads.rootConversationId,
         })
-        .from(conversations)
-        .where(inArray(conversations.rootConversationId, rootIds))
-        .groupBy(conversations.rootConversationId)
+        .from(threads)
+        .where(inArray(threads.rootConversationId, rootIds))
+        .groupBy(threads.rootConversationId)
     : [];
   const costOf = new Map(trees.map((tree) => [tree.rootId, tree.costUsd]));
   return (linked: readonly string[]) => {
@@ -158,7 +155,7 @@ async function readTreeCosts(
  * the code change credits one of the user's Identities as requester. A
  * Thread or an Automation run that someone else started can open a change
  * for the user, so the requester half finds the changes the actor half
- * misses. The first subquery starts from the user's Conversations, so
+ * misses. The first subquery starts from the user's Threads, so
  * Postgres hash-joins them with the linked ids instead of one lookup per
  * code change. The second uses the requester GIN index.
  */
@@ -245,8 +242,8 @@ export async function readCodeWindows(
   const closed = rows.filter(
     (row) => row.state === "closed" && inWindow(row.closedAt),
   );
-  const createdConversationIds = created.flatMap((row) => row.conversationIds);
-  const treeCost = await readTreeCosts(db, createdConversationIds);
+  const createdThreadIds = created.flatMap((row) => row.conversationIds);
+  const treeCost = await readTreeCosts(db, createdThreadIds);
   const changeCosts = created.map((row) => treeCost(row.conversationIds));
   const activityHours = bucketActivity(rows, {
     end: activityHourEnd,
@@ -256,7 +253,7 @@ export async function readCodeWindows(
   });
   const summary = {
     closed: closed.length,
-    costUsd: treeCost(createdConversationIds),
+    costUsd: treeCost(createdThreadIds),
     created: created.length,
     // Same rule as the dashboard's idle marker: whole days since the last
     // activity, or since opening when no activity is recorded.
@@ -483,7 +480,7 @@ function afterPersonCodeCursor(
 
 /**
  * Read person-scoped code activity and recent code changes: the ones linked
- * to the person's Conversations, and the ones that credit them as requester.
+ * to the person's Threads, and the ones that credit them as requester.
  */
 export async function readPersonCodeOverview(
   app: Pick<AppContext, "plugins">,

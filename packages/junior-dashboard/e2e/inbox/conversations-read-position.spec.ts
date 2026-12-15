@@ -1,4 +1,6 @@
 import { withRequestedMailbox } from "../harness";
+import { NOW_MS } from "../../src/mock-reporting/fixtures";
+import { holdTouch } from "./browserMenu";
 import { openRow } from "./inbox-fixture";
 import { scrollTranscriptUntil } from "./scroll-until";
 import { expect, test } from "../test";
@@ -19,7 +21,7 @@ test.describe("new UI", () => {
       lastReadSeq: 20,
     });
     const { reported } = mock;
-    // The server cannot read this mocked Conversation, so the end of the
+    // The server cannot read this mocked Thread, so the end of the
     // page has no detail and the shell reads it before the client loads.
     let releaseClient!: () => void;
     const clientHeld = new Promise<void>((resolve) => {
@@ -114,7 +116,7 @@ test.describe("new UI", () => {
     await expect(
       transcript.getByRole("group", { name: "Catch-up" }),
     ).not.toContainText("Needs you");
-    // The range is the one from when the Conversation opened.
+    // The range is the one from when the Thread opened.
     expect(requested).toEqual([{ afterSeq: 20, throughSeq: 59 }]);
     await screenshot(page, "conversation-catch-up", { view: "mobile" });
 
@@ -154,7 +156,7 @@ test.describe("new UI", () => {
       // cached copy first. The fetch then brings the read position's cursor,
       // although the cached copy has none. The cached copy stays until the page
       // after the read position loads, and the transcript opens there.
-      // A direct link has no origin, so Back returns to Conversations, which
+      // A direct link has no origin, so Back returns to Threads, which
       // lists the row.
       await page.getByRole("link", { name: "Back to Threads" }).click();
       mock.eventCount = 120;
@@ -237,8 +239,8 @@ test.describe("new UI", () => {
     });
   });
 
-  test.describe("opens from a hover prefetch", () => {
-    // Fast-forward past the hover delay.
+  test.describe("opens from a prefetch", () => {
+    // Fast-forward past the hover and touch delays.
     test.use({ controlTimers: true });
     test("opens at new messages from a hover prefetch", async ({
       page,
@@ -290,6 +292,74 @@ test.describe("new UI", () => {
       expect(pageRequests.filter((query) => query.includes("around"))).toEqual(
         [],
       );
+    });
+
+    test.describe("on a touch phone", () => {
+      test.use({ hasTouch: true });
+      test("prefetches while a finger is on a row", async ({
+        page,
+        dashboard,
+      }) => {
+        await page.setViewportSize(mobile);
+        const mock = await mockReadPositionThread(page, {
+          eventCount: 120,
+          lastReadSeq: 20,
+        });
+        mock.pagedDetail = true;
+        mock.servesUnreadPage = true;
+        await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+        const row = page.getByRole("link", { name: /Read position/ }).first();
+        await expect(row).toBeVisible();
+        // Only the touch's own wait may run, not the long press delay.
+        await page.clock.pauseAt(NOW_MS + test.info().timeout);
+        // Which touch each detail read came from. A read that the cancelled
+        // touch started can arrive late, so it is told apart by when the
+        // browser sent it, not by when the mock saw it.
+        let touch: "cancelled" | "held" = "cancelled";
+        const readsByTouch: string[] = [];
+        page.on("request", (request) => {
+          if (
+            new URL(request.url()).pathname === `/api/threads/${mock.threadId}`
+          ) {
+            readsByTouch.push(touch);
+          }
+        });
+
+        // A scroll that starts on the row cancels the touch and fetches
+        // nothing.
+        const cancel = await holdTouch(page, row, { x: 8, y: 8 });
+        await cancel("touchCancel");
+        await page.clock.runFor(1_000);
+        // A round trip to the page, so a read that the timer sent is seen.
+        await expect(row).toBeVisible();
+        expect(readsByTouch).toEqual([]);
+        touch = "held";
+
+        // A finger that stays down fetches what the open would, before the
+        // tap ends.
+        const prefetched = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname ===
+            `/api/threads/${mock.threadId}`,
+        );
+        const lift = await holdTouch(page, row, { x: 16, y: 16 });
+        await page.clock.runFor(100);
+        await prefetched;
+        expect(readsByTouch).toEqual(["held"]);
+        expect(mock.detailRequests).toEqual(["?unreadPage=true&mailbox=true"]);
+
+        // The tap opens the Thread from that read. It only checks for
+        // newer events.
+        await page.clock.resume();
+        await lift();
+        await expect(
+          page
+            .getByLabel("Thread transcript")
+            .getByRole("separator", { name: "New messages" }),
+        ).toBeInViewport();
+        await expect.poll(() => mock.detailRequests.length).toBe(2);
+        expect(mock.detailRequests[1]).toBe("?mailbox=true");
+      });
     });
   });
 
@@ -432,7 +502,7 @@ test.describe("new UI", () => {
       lastProgressAt: generatedAt,
       lastSeenAt: generatedAt,
       startedAt: generatedAt,
-      // Active Conversations poll every 2s, so new events reach the page.
+      // Active Threads poll every 2s, so new events reach the page.
       status: "working",
       turnActive: true,
       surface: "internal",

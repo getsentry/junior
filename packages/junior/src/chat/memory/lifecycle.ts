@@ -96,7 +96,7 @@ export async function findArchivedWriteKeyMemory(
 
 /**
  * Soft-archive active public memories with an automatic reason, drop their
- * vectors, and record one signal per memory with the evidence Conversation.
+ * vectors, and record one signal per memory with the evidence Thread.
  * A memory that is no longer active is left as it is.
  */
 export async function retireMemoryRows(

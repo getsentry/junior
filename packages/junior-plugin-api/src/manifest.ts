@@ -224,6 +224,12 @@ export interface PluginManifest {
   description: string;
   displayName: string;
   domains?: string[];
+  /**
+   * Who can read what a Sandbox request sends to this plugin's domains, for
+   * Guardian. Set `internal` only when every account behind them is the
+   * organization's own. Without it, the domains count as `world`.
+   */
+  domainsAudience?: Audience;
   envVars?: Record<string, PluginEnvVarDeclaration>;
   mcp?: PluginMcpConfig;
   name: string;

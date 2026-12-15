@@ -5,9 +5,9 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 export const watchTimerToolDefinition = zodToolDefinition({
-  // The intent is stored for this Conversation's later Turns only.
+  // The intent is stored for this Thread's later Turns only.
   guardian: () => ({
-    target: { ref: "timer in this Conversation", audience: "internal" },
+    target: { ref: "timer in this Thread", audience: "internal" },
   }),
   annotations: {
     destructiveHint: false,
@@ -38,7 +38,7 @@ export const watchTimerToolDefinition = zodToolDefinition({
     .strict(),
 });
 
-/** Create one heartbeat-backed Watch in the current Conversation. */
+/** Create one heartbeat-backed Watch in the current Thread. */
 export function createWatchTimerTool(context: ToolRuntimeContext) {
   return zodTool({
     ...watchTimerToolDefinition,

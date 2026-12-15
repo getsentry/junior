@@ -16,7 +16,7 @@ type DetailCache = ThreadDetailReport & { detailEtag?: string };
 
 const PIN_MUTATION_KEY = ["dashboard", "conversation-pin"];
 
-/** The viewer's marks on one Conversation that a pin changes. */
+/** The viewer's marks on one Thread that a pin changes. */
 type ViewerMarks = {
   archivedAt?: string | null;
   pinnedAt?: string | null;

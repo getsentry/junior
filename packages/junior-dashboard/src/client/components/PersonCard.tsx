@@ -153,7 +153,7 @@ function PersonActivity(props: { activity: PersonCardReport["activity"] }) {
 /**
  * The card of one person: their person object card, the same one a link to
  * their People page shows, the pull requests they merged most recently, and
- * their recent activity in the Conversations the viewer may read. It loads
+ * their recent activity in the Threads the viewer may read. It loads
  * when it opens. `actions` holds buttons for this person, such as an invite.
  */
 export function PersonCard(props: { actions?: ReactNode; person: Person }) {

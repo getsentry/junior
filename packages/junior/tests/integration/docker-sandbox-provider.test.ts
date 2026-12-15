@@ -27,7 +27,7 @@ const TRACE_HEADERS = {
   traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
 };
 const SANDBOX_TIMEOUT_MS = 10 * 60 * 1000;
-/** The first run builds the runtime image with `dnf`. */
+/** The first run builds the runtime image with `apt-get`. */
 const LIVE_TEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 const echoSchema = z.object({ headers: z.record(z.string(), z.string()) });
@@ -199,6 +199,17 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           });
           sessions.push(session);
           await session.writeFiles([{ path: "notes/a.txt", content: "kept" }]);
+          const streamed = Buffer.alloc(3 * 1024 * 1024, 7);
+          await session.writeFileStream({
+            bytes: streamed.byteLength,
+            content: new Response(streamed).body!,
+            path: "notes/streamed/b.bin",
+          });
+          expect(
+            (
+              await session.readFileToBuffer({ path: "notes/streamed/b.bin" })
+            )?.equals(streamed),
+          ).toBe(true);
           const resumed = await createDockerSandboxProvider(
             appContext,
           ).getSession({

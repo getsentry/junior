@@ -130,7 +130,7 @@ type PullRequestEntry =
 const stackKey = (stack: CodeChangeStack) => `${stack.kind}:${stack.id}`;
 
 /**
- * Fold the changes of one Conversation or Automation into one stack, at the
+ * Fold the changes of one Thread or Automation into one stack, at the
  * place of its first change, so the group keeps its order. A source with one
  * change stays a plain row.
  */
@@ -289,7 +289,7 @@ export function PullRequestChange(props: {
 }
 
 /**
- * The changes of one Conversation or Automation in a Mine group, under a
+ * The changes of one Thread or Automation in a Mine group, under a
  * head row that opens their source, as an Inbox stack does.
  */
 export function PullRequestStack(props: {

@@ -41,7 +41,7 @@ export type StepRequest<T> = {
 };
 
 export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
-  /** The Conversation history, without the new messages. */
+  /** The Thread history, without the new messages. */
   history: Message[];
   /**
    * Builds the model request. The step calls it only for a model request: a
@@ -56,7 +56,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   /** The facts that the Turn's committed steps stored. */
   facts: StepFact[];
   client: ModelClient;
-  /** The Conversation id, which keeps its model requests in one session. */
+  /** The Thread id, which keeps its model requests in one session. */
   session: string;
   /**
    * True when an earlier attempt at this step did not commit, so its tool

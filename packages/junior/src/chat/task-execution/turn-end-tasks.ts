@@ -1,6 +1,6 @@
 /**
  * The background work after a Turn ends: plugin session tasks and
- * Conversation metadata. A failure is logged, so this work never changes
+ * Thread metadata. A failure is logged, so this work never changes
  * the Turn's outcome.
  */
 import type { AppContext } from "@/app/context-types";
@@ -17,14 +17,14 @@ import {
 async function runTask(
   app: AppContext,
   message: PluginTaskQueueMessage,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<void> {
   try {
     await processPluginTask(message, { app });
   } catch (error) {
     logException(error, "conversation.plugin.session_completion_task.failed", {
-      conversationId,
+      conversationId: threadId,
       pluginName: message.plugin,
       taskName: message.name,
       turnId,

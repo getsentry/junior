@@ -37,6 +37,7 @@ import type {
   GuardianResult,
   AfterToolExecuteHookContext,
   BeforeToolExecuteHookContext,
+  CommandEnvHookContext,
   PluginEgress,
   PluginToolDefinition,
   SandboxPrepareHookContext,
@@ -205,6 +206,12 @@ export interface PluginHooks {
     | Promise<UserPromptContribution[] | undefined>
     | UserPromptContribution[]
     | undefined;
+  /**
+   * Set env for each command that Junior runs in the Sandbox for the Actor,
+   * such as a git identity. `bash` and core tool steps, such as an
+   * artifact's commit, get it. Setup commands do not.
+   */
+  commandEnv?(ctx: CommandEnvHookContext): Promise<void> | void;
   beforeToolExecute?(ctx: BeforeToolExecuteHookContext): Promise<void> | void;
   /**
    * Check a tool call after it runs, such as a judge for the files that it

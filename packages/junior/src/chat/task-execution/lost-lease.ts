@@ -12,7 +12,7 @@ import {
 import type { ProcessThreadWorkOptions } from "./worker";
 
 /**
- * Count a slice that lost its Conversation Lease as a failed attempt, then
+ * Count a slice that lost its Thread Lease as a failed attempt, then
  * hand the work to a new slice, or stop it when retries are exhausted.
  */
 export async function requestLostLeaseRecovery(
@@ -42,7 +42,7 @@ export async function requestLostLeaseRecovery(
   }
   if (retry === "stopped") {
     logException(
-      new Error("Conversation work stopped after repeated failed attempts"),
+      new Error("Thread work stopped after repeated failed attempts"),
       "conversation.work.retry.exhausted",
       {
         "app.run.id": before?.execution.runId ?? "unknown",

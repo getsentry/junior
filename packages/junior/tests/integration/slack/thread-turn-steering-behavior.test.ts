@@ -39,7 +39,7 @@ const CHANNEL_ID = "CSTEER";
 const THREAD_TS = "1712345.000100";
 const THREAD_ID = `slack:${CHANNEL_ID}:${THREAD_TS}`;
 
-/** Fail the first write of a Conversation's stop request. */
+/** Fail the first write of a Thread's stop request. */
 function failFirstStopRequest(state: StateAdapter): StateAdapter {
   let failed = false;
   return new Proxy(state, {
@@ -60,7 +60,7 @@ function failFirstStopRequest(state: StateAdapter): StateAdapter {
 }
 
 /**
- * Fail the next read of a Conversation's work state, or let its next write
+ * Fail the next read of a Thread's work state, or let its next write
  * land and then fail, once armed.
  */
 function failNextThreadRecord(state: StateAdapter) {
@@ -129,13 +129,13 @@ function failNextExecutionWrite(store: ThreadStore) {
 
 function ingress(
   state: StateAdapter = testApp().state,
-  conversationStore?: ThreadStore,
+  threadStore?: ThreadStore,
 ) {
   const adapter = createSlackAdapterFixture();
   const queue = createThreadWorkQueueTestAdapter();
   const services = {
     app: testApp(),
-    conversationStore,
+    conversationStore: threadStore,
     getSlackAdapter: () => adapter,
     queue,
     runtime: createSlackRuntime({

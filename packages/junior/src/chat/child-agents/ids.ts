@@ -3,11 +3,11 @@ import { createHash } from "node:crypto";
 const LOCK_PREFIX = "junior:child_agents";
 
 /**
- * Return the SQL lock that one parent Conversation takes to start, message,
+ * Return the SQL lock that one parent Thread takes to start, message,
  * or stop its child agents.
  */
-export function getChildAgentLockName(parentConversationId: string): string {
-  return `${LOCK_PREFIX}:${parentConversationId}`;
+export function getChildAgentLockName(parentThreadId: string): string {
+  return `${LOCK_PREFIX}:${parentThreadId}`;
 }
 
 function stableId(prefix: string, ...parts: string[]): string {
@@ -23,8 +23,8 @@ function stableId(prefix: string, ...parts: string[]): string {
 // from before a deploy finds its child and its message.
 const ID_PREFIX = "agent-invocation";
 
-function taskKey(parentConversationId: string, idempotencyKey: string) {
-  return stableId(ID_PREFIX, parentConversationId, idempotencyKey);
+function taskKey(parentThreadId: string, idempotencyKey: string) {
+  return stableId(ID_PREFIX, parentThreadId, idempotencyKey);
 }
 
 /**
@@ -32,36 +32,36 @@ function taskKey(parentConversationId: string, idempotencyKey: string) {
  * The spawn's idempotency key names it, so a replay finds the same child.
  */
 export function getSpawnedChildThreadId(
-  parentConversationId: string,
+  parentThreadId: string,
   idempotencyKey: string,
 ): string {
-  return stableId("agent", taskKey(parentConversationId, idempotencyKey));
+  return stableId("agent", taskKey(parentThreadId, idempotencyKey));
 }
 
 /** Return the mailbox identity of one parent message. */
 export function getParentMessageId(
-  parentConversationId: string,
+  parentThreadId: string,
   idempotencyKey: string,
 ): string {
-  return `${ID_PREFIX}:${taskKey(parentConversationId, idempotencyKey)}:input`;
+  return `${ID_PREFIX}:${taskKey(parentThreadId, idempotencyKey)}:input`;
 }
 
 /** Return the parent mailbox identity of one message from a child agent. */
 export function getAgentMessageId(
-  childConversationId: string,
+  childThreadId: string,
   messageKey: string,
 ): string {
-  return `${ID_PREFIX}:${childConversationId}:message:${messageKey}`;
+  return `${ID_PREFIX}:${childThreadId}:message:${messageKey}`;
 }
 
 const REPLY_MESSAGE_PREFIX = "agent-reply:";
 
 /** Return the parent mailbox identity of one child agent Turn's result. */
 export function getAgentReplyMessageId(
-  childConversationId: string,
+  childThreadId: string,
   messageKey: string,
 ): string {
-  return `${REPLY_MESSAGE_PREFIX}${childConversationId}:${messageKey}`;
+  return `${REPLY_MESSAGE_PREFIX}${childThreadId}:${messageKey}`;
 }
 
 // The key of the `stopped` result that a person's stop of a child agent

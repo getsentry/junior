@@ -9,7 +9,7 @@ import {
 // GitHub objects that one title read loads at once.
 const REFERENCE_LOAD_CONCURRENCY = 5;
 
-// Name a Conversation from its main objects, not from every reference it has.
+// Name a Thread from its main objects, not from every reference it has.
 const MAX_REFERENCES = 3;
 const TITLE_MAX_LENGTH = 160;
 

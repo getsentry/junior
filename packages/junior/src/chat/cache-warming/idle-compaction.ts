@@ -73,7 +73,7 @@ export function mayCompactOnIdle(
 }
 
 /**
- * Swap a ready background summary into an idle Conversation in place of a
+ * Swap a ready background summary into an idle Thread in place of a
  * warmup, when `choose` picks compact. Return none when the idle period may
  * not try. A failure only loses the swap, so it is logged and the warmup
  * goes on.

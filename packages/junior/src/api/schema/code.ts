@@ -50,12 +50,12 @@ export const codeRepositorySummarySchema = z
 
 /**
  * Where a code change came from: the Automation that ran its first
- * Conversation, or else that Conversation's root. Code · Mine stacks the
+ * Thread, or else that Thread's root. Code · Mine stacks the
  * changes of one source.
  */
 export const codeChangeStackSchema = z
   .object({
-    /** The Automation id, or the root Conversation id. */
+    /** The Automation id, or the root Thread id. */
     id: z.string().min(1),
     kind: z.enum(["automation", "conversation"]),
     title: z.string().optional(),

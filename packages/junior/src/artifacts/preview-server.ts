@@ -59,16 +59,22 @@ export async function startPreviewServer(
   const secret = artifactPreviewSecret(app, args);
   const host = new URL(artifactPreviewUrl(args.domain, args.slug)).host;
   await sh(workspace, args.cwd, STOP_SCRIPT, {});
-  // The page's comment script talks only to the dashboard that frames it,
-  // and dev:preview takes only an https origin.
-  const dashboard = URL.parse(app.config.deployment.baseUrl ?? "");
+  const dashboard = commentsDashboardOrigin(app);
   await sh(workspace, args.cwd, START_SCRIPT, {
     JUNIOR_PREVIEW_HOST: host,
     JUNIOR_PREVIEW_SECRET: secret,
-    ...(dashboard?.protocol === "https:"
-      ? { JUNIOR_DASHBOARD_ORIGIN: dashboard.origin }
-      : undefined),
+    ...(dashboard ? { JUNIOR_DASHBOARD_ORIGIN: dashboard } : undefined),
   });
+}
+
+/**
+ * The dashboard origin that an artifact page's comment script talks to, or
+ * undefined when it is not https: `dev:preview` and `build:draft` take only
+ * an https origin.
+ */
+export function commentsDashboardOrigin(app: ServerApp): string | undefined {
+  const dashboard = URL.parse(app.config.deployment.baseUrl ?? "");
+  return dashboard?.protocol === "https:" ? dashboard.origin : undefined;
 }
 
 /** Report whether the checkout is still in the Sandbox. */

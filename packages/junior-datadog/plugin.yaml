@@ -26,6 +26,10 @@ domains:
   - api.datadoghq.eu
   - api.ddog-gov.com
 
+# Requests carry the deployment's own Datadog keys, so only the organization
+# reads what they send.
+domains-audience: internal
+
 api-headers:
   DD-API-KEY: ${DATADOG_API_KEY}
   DD-APPLICATION-KEY: ${DATADOG_APP_KEY}

@@ -52,7 +52,7 @@ export function slackStopButtonRequest(args: {
 }
 
 /**
- * Stop a Slack thread's Conversation for the `stop` keyword or Slack's native
+ * Stop a Slack thread's Thread for the `stop` keyword or Slack's native
  * agent stop button. The thread stays subscribed, and the next person input
  * that reaches the worker ends the stop. A keyword stop message is saved as
  * a skipped Message and never enters the mailbox. Slack does not leave the
@@ -68,6 +68,7 @@ export function slackStopButtonRequest(args: {
 export async function handleSlackStop(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

@@ -21,8 +21,8 @@ function buildAutomatedTurnLimitResponse(
 }
 
 /**
- * Post the notice to the Conversation's Slack thread. A Conversation with
- * no Slack Location, a child agent, and a thread that its Conversation
+ * Post the notice to the Thread's Slack thread. A Thread with
+ * no Slack Location, a child agent, and a thread that its Thread
  * detached from get no post. The dashboard still shows the notice.
  */
 export async function postAutomatedTurnLimitNotice(
@@ -35,16 +35,16 @@ export async function postAutomatedTurnLimitNotice(
   },
 ): Promise<void> {
   try {
-    const conversation = await app.stores.conversations.get({
+    const thread = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
     // A child's Location is only a copy of its root's.
-    const location = conversation?.parentConversationId
+    const location = thread?.parentConversationId
       ? undefined
-      : conversation?.location;
+      : thread?.location;
     if (
       location?.provider !== "slack" ||
-      conversation?.deliveryPausedAtMs !== undefined
+      thread?.deliveryPausedAtMs !== undefined
     ) {
       return;
     }

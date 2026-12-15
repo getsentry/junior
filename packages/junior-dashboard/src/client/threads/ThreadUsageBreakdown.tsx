@@ -220,7 +220,7 @@ function BreakdownTable(props: {
   );
 }
 
-/** True when the Conversation has model or auxiliary usage to break down. */
+/** True when the Thread has model or auxiliary usage to break down. */
 export function hasThreadUsageBreakdown(props: {
   conversation: Thread | undefined;
   detail?: ThreadDetailReport | undefined;

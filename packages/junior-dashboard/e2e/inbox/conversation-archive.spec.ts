@@ -8,7 +8,7 @@ import { mockFeedPage } from "../mock-reports";
 
 const ARCHIVE_PATH = "/api/threads/archive";
 
-/** The archive reply for each Conversation that a mocked request names. */
+/** The archive reply for each Thread that a mocked request names. */
 function archiveReply(route: Route, archivedAt: string | null) {
   const { threads } = route.request().postDataJSON() as {
     threads: { threadId: string }[];
@@ -113,7 +113,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
-    // A Conversation outside the feed comes back while it has open asks, so
+    // A Thread outside the feed comes back while it has open asks, so
     // this one has none.
     await mockInboxItems(page, { open: [] });
     let archived = false;
@@ -300,7 +300,7 @@ test.describe("new UI", () => {
       applyToChildren: true,
       archived: true,
     });
-    // A direct link has no origin, so the archive returns to Conversations.
+    // A direct link has no origin, so the archive returns to Threads.
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );

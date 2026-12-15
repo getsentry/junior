@@ -490,6 +490,12 @@ export const pluginEventDeclarationSchema = z
      * such as "When getsentry/junior#12 is merged".
      */
     phrase: z.string().trim().min(1).max(80).optional(),
+    /**
+     * Event types that make this one redundant, such as a summary event that
+     * already fires for every case this one reports. A Watch that also asks
+     * for one of them does not watch this one, so it starts no extra Turns.
+     */
+    coveredBy: z.array(eventTypeSchema).min(1).optional(),
   })
   .strict();
 
@@ -581,6 +587,15 @@ export const pluginEventsSchema = z
           message: `Declared event type "${eventType}" is not supported.`,
           path: ["events", eventType],
         });
+      }
+      for (const cover of declaration.coveredBy ?? []) {
+        if (!registration.events[cover]) {
+          context.addIssue({
+            code: "custom",
+            message: `Covering event type "${cover}" has no declaration in events.`,
+            path: ["events", eventType, "coveredBy"],
+          });
+        }
       }
       if (typeof declaration.reach === "string") continue;
       for (const filter of declaration.reach.anyOf) {

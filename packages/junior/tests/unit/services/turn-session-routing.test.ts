@@ -106,7 +106,7 @@ describe("resolveTurnSessionRouting", () => {
         conversationStore: store,
       }),
     ).rejects.toThrow(
-      "Conversation slack:C123:1712345.0001 is missing durable routing metadata",
+      "Thread slack:C123:1712345.0001 is missing durable routing metadata",
     );
   });
 });

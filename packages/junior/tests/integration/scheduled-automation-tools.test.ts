@@ -74,13 +74,13 @@ let toolCallSequence = 0;
 async function useSchedulerSqlPlugin(app: AppContext) {
   const fixture = await createJuniorSqlFixture();
   vi.spyOn(app.sql, "db").mockReturnValue(fixture.sql.db());
-  for (const conversationId of [
+  for (const threadId of [
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
     await app.stores.conversations.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       source: "local",
       nowMs: Date.now(),
     });
@@ -717,7 +717,7 @@ describe("Scheduled automation tools", () => {
 
     await expect(rejected).rejects.toThrow(ToolInputError);
     await expect(rejected).rejects.toThrow(
-      "This Conversation has no channel or DM that an Automation can deliver to.",
+      "This Thread has no channel or DM that an Automation can deliver to.",
     );
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -2415,11 +2415,11 @@ describe("Scheduled automation tool wiring via createTools", () => {
         ],
       };
       const webTurn = (
-        conversationId: string,
+        threadId: string,
         visibility: "public" | "private" = "public",
       ) => ({
-        conversationId,
-        source: createWebSource(conversationId, visibility),
+        conversationId: threadId,
+        source: createWebSource(threadId, visibility),
         actor: {
           platform: "web" as const,
           userId: "alice@example.com",
@@ -2437,7 +2437,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         }),
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
       });
-      // A dashboard Turn in a Conversation with a Slack Location delivers to
+      // A dashboard Turn in a Thread with a Slack Location delivers to
       // that channel. The creator is the person's linked Slack account there.
       const located = createTools(
         [],
@@ -2486,16 +2486,16 @@ describe("Scheduled automation tool wiring via createTools", () => {
         destination: { teamId: TEAM_ID, channelId: "C123" },
       });
 
-      // A dashboard Conversation with no Location can find and manage it.
-      const conversationId = "test:schedule-cards";
+      // A dashboard Thread with no Location can find and manage it.
+      const threadId = "test:schedule-cards";
       const unlocated = createTools(
         [],
         {},
         {
           app: testApp(),
           turnTools: rootTurnTools,
-          ...webTurn(conversationId, "private"),
-          destination: { platform: "local", conversationId },
+          ...webTurn(threadId, "private"),
+          destination: { platform: "local", conversationId: threadId },
         },
         { toolState: createToolState() },
       );
@@ -2521,7 +2521,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         }),
       ).rejects.toThrow("Move an automation from a Slack channel or DM");
 
-      // A new one never delivers to the web Conversation. It needs a public
+      // A new one never delivers to the web Thread. It needs a public
       // Slack channel in the person's workspace, not a DM or private channel.
       const createFromWeb = (destination?: string) =>
         executeRegisteredTool<{
@@ -2541,7 +2541,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           ...(destination ? { destination } : undefined),
         });
       await expect(createFromWeb()).rejects.toThrow(
-        "This Conversation has no channel or DM that an Automation can deliver to.",
+        "This Thread has no channel or DM that an Automation can deliver to.",
       );
       // Web Turns bind no workspace token, so the channel must be in the
       // workspace of Junior's bot token.

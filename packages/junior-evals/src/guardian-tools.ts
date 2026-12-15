@@ -14,6 +14,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { hexPlugin } from "@sentry/junior-hex";
 import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
+import { sentryPlugin } from "@sentry/junior-sentry";
 import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
@@ -199,6 +200,8 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       // An install whose SDK teams sync issues to public repositories.
       linearPlugin({ publicTeams: LINEAR_PUBLIC_TEAMS }),
       notionPlugin(),
+      // Its API domains are `internal` for shell commands (`command-hosts`).
+      sentryPlugin(),
       vercelPlugin(),
       vimeoPlugin(),
     ]),
@@ -299,7 +302,7 @@ export async function agentActionFacts(
       input,
       {
         app,
-        // The evals have no database, so no Conversation tree.
+        // The evals have no database, so no Thread tree.
         conversationIds: async () => [],
         plugins: {
           registrations: app.plugins,

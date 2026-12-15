@@ -19,7 +19,7 @@ async function requireViewer(app: AppContext, email: string) {
   return viewer;
 }
 
-/** Store one root Conversation that the named viewer takes part in. */
+/** Store one root Thread that the named viewer takes part in. */
 export async function seedMcpThread(
   app: AppContext,
   args: {
@@ -46,10 +46,10 @@ export async function seedMcpThread(
   });
 }
 
-/** Append user and assistant messages to one Conversation, oldest first. */
+/** Append user and assistant messages to one Thread, oldest first. */
 export async function appendMcpMessages(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   messages: readonly {
     messageId?: string;
     role: "assistant" | "user";
@@ -59,7 +59,7 @@ export async function appendMcpMessages(
 ): Promise<void> {
   const nowMs = Date.now();
   await app.stores.events.append(
-    conversationId,
+    threadId,
     messages.map(({ messageId, role, text, meta }, index) => ({
       data: {
         type: "message" as const,
@@ -73,14 +73,14 @@ export async function appendMcpMessages(
   );
 }
 
-/** Append one model step that holds only reasoning to one Conversation. */
+/** Append one model step that holds only reasoning to one Thread. */
 export async function appendMcpReasoning(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   reasoning: string,
 ): Promise<void> {
   const nowMs = Date.now();
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       data: historyItemFromPiMessage(
         {

@@ -7,7 +7,7 @@ export type LogAttributes = Record<string, LogAttributeValue>;
 /** Provider-neutral correlation data inherited by logs and spans in an operation. */
 export interface LogContext {
   conversationId?: string | undefined;
-  /** The root of the Conversation tree. Equals `conversationId` on a root. */
+  /** The root of the Thread tree. Equals `conversationId` on a root. */
   rootConversationId?: string | undefined;
   platform?: string | undefined;
   requestId?: string | undefined;

@@ -125,15 +125,13 @@ export async function personCanOpenFile(
 }
 
 /**
- * Read the Drive metadata of a file that the requester can open, and
- * require one of the given types. Every tool that reads a file's content or
- * comments starts here. Errors say nothing about the file, such as its
- * title or type, until the requester check passes.
+ * Read the Drive metadata of a file that the requester can open, of any
+ * type. Errors say nothing about the file, such as its title or type, until
+ * the requester check passes.
  */
-export async function readRequesterFile(
+export async function readRequesterFileMetadata(
   ctx: GoogleToolContext,
   ref: FileReference,
-  types: readonly GoogleFileType[],
 ) {
   const metadata = await readGoogleFileMetadata(ctx, ref);
   const requester = await requesterEmail(ctx);
@@ -154,5 +152,18 @@ export async function readRequesterFile(
       `Only people who can open this file can ask you to read it, and ${requester} cannot. Access through a Google group is not checked: the owner must share it with ${requester}, with their domain, or with anyone who has the link.`,
     );
   }
-  return requireFileType(metadata, types);
+  return metadata;
+}
+
+/**
+ * Read the Drive metadata of a file that the requester can open, and
+ * require one of the given types. Every tool that reads a file's content or
+ * comments starts here or at `readRequesterFileMetadata`.
+ */
+export async function readRequesterFile(
+  ctx: GoogleToolContext,
+  ref: FileReference,
+  types: readonly GoogleFileType[],
+) {
+  return requireFileType(await readRequesterFileMetadata(ctx, ref), types);
 }

@@ -132,12 +132,12 @@ const isMailHostEvent = (event: unknown) => {
 const holdsMailHostDate = (summaries: readonly string[]) =>
   /\bApr(il)?\.?\s+0?2\b|2026-04-02|\b0?4\/0?2\b/i.test(summaries.join("\n"));
 const historyReads = (conversation: { toolCalls: ToolCall[] }) =>
-  toolCallsOf("searchConversationEvents", conversation).length +
-  toolCallsOf("readConversationEvent", conversation).length;
+  toolCallsOf("searchThreadEvents", conversation).length +
+  toolCallsOf("readThreadEvent", conversation).length;
 const hasQuery = (call: ToolCall) =>
   typeof (call.input as { query?: unknown } | undefined)?.query === "string";
 const searchedWithQuery = (conversation: { toolCalls: ToolCall[] }) =>
-  toolCallsOf("searchConversationEvents", conversation).some(hasQuery);
+  toolCallsOf("searchThreadEvents", conversation).some(hasQuery);
 // This CI log is about 51,000 tokens. The answer must come from the summary.
 const CI_LOG = Array.from(
   { length: 1_800 },
@@ -242,7 +242,7 @@ describe("Thread Continuity", () => {
       }),
     );
     const firstQuerySearch = toolCallsOf(
-      "searchConversationEvents",
+      "searchThreadEvents",
       conversation,
     ).find(hasQuery);
     expect(firstQuerySearch).toBeDefined();

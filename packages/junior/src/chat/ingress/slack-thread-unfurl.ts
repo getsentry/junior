@@ -122,17 +122,19 @@ function continueHereButton(value: ContinueHereValue): KnownBlock {
 
 async function readPublicThread(
   app: Pick<AppContext, "sql" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Thread | undefined> {
-  const conversation = await app.stores.conversations.get({ conversationId });
-  if (!conversation || conversation.parentConversationId) return undefined;
-  const access = (
-    await readThreadAccessFromSql(app.sql.db(), [conversationId])
-  ).get(conversationId);
-  return access?.visibility === "public" ? conversation : undefined;
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  if (!thread || thread.parentConversationId) return undefined;
+  const access = (await readThreadAccessFromSql(app.sql.db(), [threadId])).get(
+    threadId,
+  );
+  return access?.visibility === "public" ? thread : undefined;
 }
 
-/** Whether a thread in this channel can take a moved Conversation. */
+/** Whether a thread in this channel can take a moved Thread. */
 async function canReceiveThread(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   teamId: SlackTeamId,
@@ -164,8 +166,8 @@ async function isPublicChannel(
 /**
  * Preview dashboard conversation links that a workspace member posted.
  *
- * Only public root Conversations get a preview, and only in channels that are
- * not shared with other organizations. A public dashboard Conversation that
+ * Only public root Threads get a preview, and only in channels that are
+ * not shared with other organizations. A public dashboard Thread that
  * can still move gets a "Continue here" button when the channel is public.
  */
 export async function unfurlDashboardThreadLinks(
@@ -200,13 +202,11 @@ export async function unfurlDashboardThreadLinks(
   let canReceive: Promise<boolean> | undefined;
   const urls = [...new Set(event.links.map((link) => link.url))];
   const unfurlLink = async (url: string): Promise<void> => {
-    const conversationId = parseDashboardThreadLink(app, url);
-    const conversation = conversationId
-      ? await readPublicThread(app, conversationId)
-      : undefined;
-    if (!conversation) return;
+    const threadId = parseDashboardThreadLink(app, url);
+    const thread = threadId ? await readPublicThread(app, threadId) : undefined;
+    if (!thread) return;
     const movable =
-      isMovableToSlack(conversation) &&
+      isMovableToSlack(thread) &&
       (await (canReceive ??= canReceiveThread(
         app,
         teamId,
@@ -215,12 +215,12 @@ export async function unfurlDashboardThreadLinks(
       )));
     unfurls[url] = {
       blocks: await previewBlocks({
-        conversation,
+        conversation: thread,
         url,
         ...(movable
           ? {
               footer: continueHereButton({
-                conversationId: conversation.conversationId,
+                conversationId: thread.conversationId,
                 messageTs: messageTs.data,
                 threadTs,
                 url,
@@ -240,7 +240,7 @@ export async function unfurlDashboardThreadLinks(
   });
 }
 
-// A click that waits for the Run of its Conversation keeps what the move
+// A click that waits for the Run of its Thread keeps what the move
 // needs to act later as the person who clicked.
 const continueHereClickSchema = continueHereValueSchema.extend({
   channelId: slackChannelIdSchema,
@@ -269,7 +269,7 @@ function tellClicker(
 
 async function showContinuesIn(
   app: Pick<AppContext, "config">,
-  conversation: Thread,
+  thread: Thread,
   click: ContinueHereClick,
   locationUrl: string | undefined,
 ): Promise<void> {
@@ -279,7 +279,7 @@ async function showContinuesIn(
     unfurls: {
       [click.url]: {
         blocks: await previewBlocks({
-          conversation,
+          conversation: thread,
           footer: {
             type: "context",
             elements: [
@@ -299,8 +299,8 @@ async function showContinuesIn(
 }
 
 /**
- * Move the Conversation of a click into its thread, or store the click until
- * the Run that holds the Conversation ends. The clicker gets each refusal.
+ * Move the Thread of a click into its thread, or store the click until
+ * the Run that holds the Thread ends. The clicker gets each refusal.
  * A stored click (`deferred`) stays quiet when it has to wait again.
  */
 async function continueHere(
@@ -314,10 +314,10 @@ async function continueHere(
   // A Run can end or start between the checks. Then try again, a few times.
   /* oxlint-disable no-await-in-loop -- Try again only after the attempt before. */
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const conversation = await app.stores.conversations.get({
+    const thread = await app.stores.conversations.get({
       conversationId: click.conversationId,
     });
-    const access = conversation
+    const access = thread
       ? (
           await readThreadAccessFromSql(
             app.sql.db(),
@@ -326,16 +326,16 @@ async function continueHere(
           )
         ).get(click.conversationId)
       : undefined;
-    // Anyone who can read a public Conversation may move it, as anyone may
+    // Anyone who can read a public Thread may move it, as anyone may
     // post in it. Private ones never get a button; refuse a stale one.
-    if (!conversation || access?.visibility !== "public") {
+    if (!thread || access?.visibility !== "public") {
       await tell("Only public conversations can move here.");
       return;
     }
-    if (!isMovableToSlack(conversation)) {
+    if (!isMovableToSlack(thread)) {
       await tell(
-        conversation.location
-          ? await alreadyContinuesInSlackMessage(app, conversation)
+        thread.location
+          ? await alreadyContinuesInSlackMessage(app, thread)
           : "This conversation can no longer move to Slack.",
       );
       return;
@@ -343,7 +343,7 @@ async function continueHere(
     const result = await continueThreadInSlack(app, {
       actorName: user.displayName ?? user.email,
       channel: { channelId: click.channelId, teamId: click.teamId },
-      conversation,
+      conversation: thread,
       threadTs: click.threadTs,
     });
     if (result.status === "refused") {
@@ -351,7 +351,7 @@ async function continueHere(
       return;
     }
     if (result.status === "moved") {
-      await showContinuesIn(app, conversation, click, result.locationUrl);
+      await showContinuesIn(app, thread, click, result.locationUrl);
       return;
     }
     const waiting = await deferThreadMove(app, {
@@ -375,9 +375,9 @@ async function continueHere(
 }
 
 /**
- * Move a dashboard Conversation into the thread of the message that shared
+ * Move a dashboard Thread into the thread of the message that shared
  * its link, as the person who clicked "Continue here". While a Run holds
- * the Conversation, the move waits for that Run to end.
+ * the Thread, the move waits for that Run to end.
  */
 export async function handleSlackContinueHereClick(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
@@ -416,7 +416,7 @@ export async function handleSlackContinueHereClick(
 
 /**
  * Run a stored "Continue here" click, as the person who clicked, after the
- * Run that held its Conversation ended. Without an adapter, Slack calls use
+ * Run that held its Thread ended. Without an adapter, Slack calls use
  * the default bot token.
  */
 export async function continueDeferredSlackClick(

@@ -23,7 +23,7 @@ function descriptionPreview(value: string | undefined): string {
 export function renderSlackObjectCard(
   app: Pick<AppContext, "config">,
   card: OwnedObjectAnnotation,
-  conversationId: string,
+  threadId: string,
   surface: "preview" | "details" = "preview",
 ): SlackCard {
   if (card.objectType === "automation" && card.plugin === "junior") {
@@ -72,9 +72,9 @@ export function renderSlackObjectCard(
   ]
     .filter(Boolean)
     .join("\n");
-  const refId = encodeAnnotationRef(conversationId, card.plugin, card.key);
+  const refId = encodeAnnotationRef(threadId, card.plugin, card.key);
   // Slack drops the whole metadata payload for an invalid reference, so a
-  // Conversation ID that does not fit gets the text card.
+  // Thread ID that does not fit gets the text card.
   if (!card.url || !refId) return { entity: null, text };
   const task = card.objectType === "task";
   const attributes = {

@@ -10,7 +10,6 @@ import {
   expect,
   it,
 } from "vitest";
-import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { createDashboardApp } from "../src/app";
 // The wrapper belongs to the example app, so no Junior package ships it.
 // It runs here, against the real dashboard app.
@@ -49,6 +48,7 @@ beforeAll(async () => {
     response.writeHead(200, {
       "content-type": "application/json",
       "set-cookie": "live=1",
+      "x-junior-dashboard-build": "dashboard-live0000.js",
     });
     response.end(JSON.stringify({ url: request.url }));
   });
@@ -188,7 +188,8 @@ describe("dashboard live preview", () => {
 
     expect(await api.json()).toEqual({ url: "/api/threads?q=deploy" });
     expect(api.headers.get("set-cookie")).toBeNull();
-    expect(api.headers.get("x-junior-version")).toBe(JUNIOR_VERSION);
+    // The live build differs on purpose, so the page must not see it.
+    expect(api.headers.get("x-junior-dashboard-build")).toBeNull();
     expect(liveRequests[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
     // Forward only the token, not the cookie that holds it.
     expect(liveRequests[0]?.headers.cookie).toBeUndefined();

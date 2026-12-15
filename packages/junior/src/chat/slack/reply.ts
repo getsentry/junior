@@ -31,9 +31,9 @@ export interface SlackReplyTarget {
  * Resolve where a Turn posts in Slack.
  *
  * The channel is always the Destination channel. The thread comes from the
- * Turn Source, then the Conversation Location, then the Destination, and each
+ * Turn Source, then the Thread Location, then the Destination, and each
  * one counts only when it names that channel. Do not derive the target from
- * the Conversation id: an Automation or Watch Conversation can own a Slack
+ * the Thread id: an Automation or Watch Thread can own a Slack
  * thread, and its id is not a Slack thread id.
  */
 export function resolveSlackReplyTarget(args: {

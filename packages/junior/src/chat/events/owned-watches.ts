@@ -1,8 +1,8 @@
 /**
- * Watch ownership for the watch tools. A Conversation owns its own watches and
+ * Watch ownership for the watch tools. A Thread owns its own watches and
  * the watches of every child agent below it, at any depth. A child agent still
  * manages its own watches. It never owns the watches of its parent or of a
- * sibling. Delivery does not change: each watch still wakes the Conversation
+ * sibling. Delivery does not change: each watch still wakes the Thread
  * that created it.
  */
 import type { AppContext } from "@/app/context-types";
@@ -21,19 +21,19 @@ import {
 
 /** An active watch and the child agent that created it, if not the owner. */
 export type OwnedWatch = {
-  /** Absent when the current Conversation created the watch. */
+  /** Absent when the current Thread created the watch. */
   childAgent?: DescendantAgent;
   watch: Watch;
 };
 
-/** List the active watches that one Conversation owns, oldest first. */
+/** List the active watches that one Thread owns, oldest first. */
 export async function listOwnedWatches(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<OwnedWatch[]> {
   const [own, childAgents] = await Promise.all([
-    listWatches(app, { conversationId }),
-    listDescendantAgents(app, conversationId),
+    listWatches(app, { conversationId: threadId }),
+    listDescendantAgents(app, threadId),
   ]);
   const childWatches = await mapBounded(childAgents, async (childAgent) =>
     (await listWatches(app, { conversationId: childAgent.conversationId })).map(
@@ -46,7 +46,7 @@ export async function listOwnedWatches(
 }
 
 /**
- * Find one watch by id in any status. Returns undefined when the Conversation
+ * Find one watch by id in any status. Returns undefined when the Thread
  * does not own it.
  */
 export async function findOwnedWatch(
@@ -69,8 +69,8 @@ export async function findOwnedWatch(
 }
 
 /**
- * Stop one watch that the Conversation owns. When the watch belongs to a child
- * agent below it, the child gets a Conversation note, so its next Turn knows
+ * Stop one watch that the Thread owns. When the watch belongs to a child
+ * agent below it, the child gets a Thread note, so its next Turn knows
  * that the watch stopped. The note never starts a Turn. Returns the watch
  * after the stop, or undefined when it does not exist.
  */

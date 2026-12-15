@@ -115,7 +115,7 @@ export function sandboxEgressRoutingAttributes(
 }
 
 /**
- * Name the Conversation and the accountable person from the verified token.
+ * Name the Thread and the accountable person from the verified token.
  * Each proxy request is a new HTTP request with no run log context, so the
  * proxy binds the same fields that the run binds.
  */

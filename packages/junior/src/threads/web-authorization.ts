@@ -4,7 +4,7 @@ import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
 
-/** Pending web authorization saved for one Actor and Conversation. */
+/** Pending web authorization saved for one Actor and Thread. */
 export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   actorId: string;
   conversationId: string;
@@ -12,8 +12,8 @@ export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   turnId?: string;
 }
 
-function authorizationKey(conversationId: string, actorId: string): string {
-  return `${WEB_AUTHORIZATION_PREFIX}:${conversationId}:${actorId}`;
+function authorizationKey(threadId: string, actorId: string): string {
+  return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}`;
 }
 
 /** Build authorization delivery for one web turn. */

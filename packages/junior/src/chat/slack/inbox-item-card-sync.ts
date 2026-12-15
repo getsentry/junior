@@ -30,7 +30,7 @@ import { juniorInboxItemSlackCards } from "@/db/schema";
 
 type CardRow = typeof juniorInboxItemSlackCards.$inferSelect;
 
-/** The Slack thread where one Conversation shows its cards. */
+/** The Slack thread where one Thread shows its cards. */
 interface CardSlackThread {
   channelId: string;
   conversationId: string;
@@ -76,23 +76,23 @@ async function updateCard(
 
 async function resolveCardSlackThread(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<CardSlackThread | undefined> {
   // An Automation run can own a Slack thread with an id that is not a Slack
   // thread id, and a child agent shares the thread of its parent. So the
-  // thread comes from the Conversation routing.
-  const routing = await resolveThreadRouting(app, { conversationId });
+  // thread comes from the Thread routing.
+  const routing = await resolveThreadRouting(app, { conversationId: threadId });
   const destination = routing?.destination;
   if (destination?.platform !== "slack") return undefined;
   const thread = resolveSlackReplyTarget({
     destination,
     ...(routing?.location ? { location: routing.location } : undefined),
   });
-  // A card belongs in the thread of its Conversation, never at channel top.
+  // A card belongs in the thread of its Thread, never at channel top.
   if (!thread.threadTs) return undefined;
   return {
     channelId: thread.channelId,
-    conversationId,
+    conversationId: threadId,
     teamId: destination.teamId,
     threadTs: thread.threadTs,
   };
@@ -132,7 +132,7 @@ async function postCard(
 }
 
 /**
- * Return the Conversation that a card click acts for: the Conversation that
+ * Return the Thread that a card click acts for: the Thread that
  * gets Slack input in the card thread, the same as for a typed reply.
  */
 export async function resolveSlackInboxItemCardThreadId(
@@ -190,21 +190,21 @@ export async function syncInboxItemSlackCards(
               .where(eq(juniorInboxItemSlackCards.itemId, itemId)),
           ]);
           if (!item) return;
-          // A card is per Slack thread, not per Conversation: a child agent
+          // A card is per Slack thread, not per Thread: a child agent
           // shares the thread of its parent, so an item linked to both shows
-          // one card. The row names the Conversation whose routing found the
+          // one card. The row names the Thread whose routing found the
           // thread.
-          const conversationIds = [
+          const threadIds = [
             ...new Set([
               ...item.conversationIds,
               ...rows.map((row) => row.conversationId),
             ]),
           ];
-          const resolved = await mapBounded(conversationIds, (conversationId) =>
-            resolveCardSlackThread(app, conversationId),
+          const resolved = await mapBounded(threadIds, (threadId) =>
+            resolveCardSlackThread(app, threadId),
           );
-          const slackThreadOf = (conversationId: string) =>
-            resolved[conversationIds.indexOf(conversationId)];
+          const slackThreadOf = (threadId: string) =>
+            resolved[threadIds.indexOf(threadId)];
           const linked = item.conversationIds.map(slackThreadOf);
           const carded = rows.map((row) => slackThreadOf(row.conversationId));
           const linkedSlackThreads = new Map<string, CardSlackThread>();

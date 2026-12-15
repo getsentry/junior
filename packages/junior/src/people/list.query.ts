@@ -180,10 +180,10 @@ type RangeSpend = {
 
 function rangeWindow(
   spend: RangeSpend | undefined,
-  conversations: number,
+  threads: number,
 ): ActorWindowMetrics {
   return {
-    threads: conversations,
+    threads,
     costUsd: microUsdToUsd(spend?.costMicroUsd ?? 0),
     durationMs: spend?.durationMs ?? 0,
     priorCostUsd: microUsdToUsd(spend?.priorCostMicroUsd ?? 0),
@@ -191,10 +191,10 @@ function rangeWindow(
 }
 
 /**
- * Count active people and root Conversations in each bucket of each series,
+ * Count active people and root Threads in each bucket of each series,
  * from one read of the Turns since `since`. The Turns are grouped by bucket,
- * Identity, and Conversation before any join, so the joins and the counts
- * read a few rows for each Conversation, not one for each Turn. Six-hour
+ * Identity, and Thread before any join, so the joins and the counts
+ * read a few rows for each Thread, not one for each Turn. Six-hour
  * buckets roll up hour buckets.
  *
  * Each count is a hashed `DISTINCT` of (bucket, person) or (bucket, root)
@@ -340,7 +340,7 @@ function personTurnRange(db: JuniorDatabase) {
 }
 
 /**
- * Count each person's root Conversations with a Turn in each range. Only
+ * Count each person's root Threads with a Turn in each range. Only
  * Turns since the start of the longest range are read, and they are grouped
  * before any join.
  */
@@ -404,7 +404,7 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
 /**
  * Load the complete People directory with grouping and metrics owned by SQL.
  *
- * Every count and total comes from Turns. A person counts a Conversation when
+ * Every count and total comes from Turns. A person counts a Thread when
  * they ran a Turn in it, whoever started it. Only the Turn range is
  * all-time; every other statement reads at most the last 180 days.
  */

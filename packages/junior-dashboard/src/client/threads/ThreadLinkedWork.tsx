@@ -103,7 +103,7 @@ export function threadLinks(
 }
 
 /**
- * Show the outside work that a Conversation links to, one row each. Only
+ * Show the outside work that a Thread links to, one row each. Only
  * work that can need the reader leads; the rest, such as Tickets and merged
  * code changes, hides behind "Show more". A ref in the conversation's own
  * repository drops the repository, so `#91` stands for
@@ -115,7 +115,7 @@ export function ThreadLinkedWork(props: {
   /** Open the full list. Overview links to it with a count. */
   onShowAll?: () => void;
   links: ThreadLink[];
-  /** The one GitHub repository that the Conversation works in. */
+  /** The one GitHub repository that the Thread works in. */
   repository?: string | undefined;
 }) {
   const row = (link: ThreadLink) =>
@@ -168,14 +168,14 @@ function linkGroups(
 }
 
 /**
- * An open code change, a Conversation that needs input, or work that failed
+ * An open code change, a Thread that needs input, or work that failed
  * or needs attention.
  */
 function linkPending(link: ThreadLink): boolean {
   if (link.objectType === "code_change") {
     return link.status !== "merged" && link.status !== "closed";
   }
-  // Conversation cards say "needs input" for a failed Turn or an open ask.
+  // Thread cards say "needs input" for a failed Turn or an open ask.
   if (link.objectType === "conversation") return link.status === "needs input";
   const { tone } = objectPresentation(link);
   return tone === "danger" || tone === "warning";
@@ -226,7 +226,7 @@ function LinkRow(props: { link: ThreadLink; repository?: string | undefined }) {
     />
   );
   // An object link names its ref in the label and its title in the
-  // description. A Conversation's label is its title and its description a
+  // description. A Thread's label is its title and its description a
   // summary, so it shows the label alone, as other links do.
   const ref =
     link.description && link.objectType !== "conversation"

@@ -11,14 +11,14 @@ import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { readIdentityById } from "@/chat/plugins/viewer";
 
 /**
- * Read the root Actor of a Conversation tree when it is a person. A root
+ * Read the root Actor of a Thread tree when it is a person. A root
  * that the system started has the system Identity, so it gives nothing.
  */
 async function readRootActorIdentity(
   app: Pick<AppContext, "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
-  const root = await readThreadRoot(app, conversationId);
+  const root = await readThreadRoot(app, threadId);
   // The read by id returns only user Identities.
   return root?.actorIdentityId
     ? await readIdentityById(app, root.actorIdentityId)

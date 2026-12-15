@@ -11,7 +11,7 @@ type EventLogShownValue = { setShown(shown: boolean): void; shown: boolean };
 
 const EventLogShownContext = createContext<EventLogShownValue | null>(null);
 
-/** Hold whether a Conversation shows its event log, for the palette. */
+/** Hold whether a Thread shows its event log, for the palette. */
 export function EventLogShownProvider(props: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
   const value = useMemo(() => ({ setShown, shown }), [shown]);
@@ -31,7 +31,7 @@ export function useReportEventLogShown(shown: boolean) {
   }, [setShown, shown]);
 }
 
-/** True while a Conversation shows its event log. */
+/** True while a Thread shows its event log. */
 export function useEventLogShown(): boolean {
   return useContext(EventLogShownContext)?.shown ?? false;
 }

@@ -217,12 +217,12 @@ export function createToolPipeline(
     workspace,
   } = options;
   const shouldTrace = shouldEmitDevAgentTrace(app);
-  const effectiveConversationPrivacy = conversationPrivacy ?? "private";
+  const effectiveThreadPrivacy = conversationPrivacy ?? "private";
   const serializeToolPayload = (
     payload: unknown,
     options: { exposePrivate?: boolean; privateMetadata?: boolean } = {},
   ) =>
-    effectiveConversationPrivacy === "private" && !options.exposePrivate
+    effectiveThreadPrivacy === "private" && !options.exposePrivate
       ? options.privateMetadata
         ? serializeGenAiAttribute(toGenAiPayloadMetadata(payload))
         : undefined
@@ -324,7 +324,7 @@ export function createToolPipeline(
             toolDef.execute!(executionInput, {
               experimental_context: sandbox,
               ...(signal ? { signal } : undefined),
-              conversationPrivacy: effectiveConversationPrivacy,
+              conversationPrivacy: effectiveThreadPrivacy,
               toolCallId,
             }),
           ),
@@ -352,10 +352,7 @@ export function createToolPipeline(
     );
     let projectedPrivateResult: unknown;
     let hasProjectedPrivateResult = false;
-    if (
-      effectiveConversationPrivacy === "private" &&
-      toolDef.privateTraceResult
-    ) {
+    if (effectiveThreadPrivacy === "private" && toolDef.privateTraceResult) {
       try {
         projectedPrivateResult =
           toolDef.privateTraceResult(resultAttributeValue);
@@ -368,7 +365,7 @@ export function createToolPipeline(
       }
     }
     const toolResultAttribute =
-      effectiveConversationPrivacy === "private" &&
+      effectiveThreadPrivacy === "private" &&
       toolDef.privateTraceResult &&
       !hasProjectedPrivateResult
         ? undefined
@@ -544,7 +541,7 @@ export function createToolPipeline(
             target.toolName,
             toolCallId,
             shouldTrace,
-            effectiveConversationPrivacy,
+            effectiveThreadPrivacy,
             setSpanAttributes,
           );
         }
@@ -729,7 +726,7 @@ export type ToolPipeline = ReturnType<typeof createToolPipeline>;
 export interface PiAgentToolsOptions {
   spanContext: LogContext;
   /**
-   * The tool search rerank call. Callers without a Conversation pass
+   * The tool search rerank call. Callers without a Thread pass
    * `cost: { owner: "none" }`.
    */
   searchToolsRerank: SearchToolsRerank;

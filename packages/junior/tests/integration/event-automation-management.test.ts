@@ -478,9 +478,9 @@ describe("event automation management", () => {
     );
     expect(deleted).not.toHaveProperty("cards");
     expect(deleted).not.toHaveProperty("objectCards");
-    // The tools ran in this Conversation, so it holds the Annotation.
-    const conversationId = "test:event-annotations";
-    await appContext.stores.events.append(conversationId, [
+    // The tools ran in this Thread, so it holds the Annotation.
+    const threadId = "test:event-annotations";
+    await appContext.stores.events.append(threadId, [
       {
         createdAtMs: 1,
         data: {
@@ -505,10 +505,10 @@ describe("event automation management", () => {
 
     // create's card, but Linked work keeps it.
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([]);
     await expect(
-      listThreadAnnotations(appContext.sql.db(), conversationId),
+      listThreadAnnotations(appContext.sql.db(), threadId),
     ).resolves.toMatchObject([
       { key: created.automation.id, objectType: "automation" },
     ]);

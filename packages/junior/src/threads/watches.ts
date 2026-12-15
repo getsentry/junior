@@ -8,24 +8,26 @@ import { type ThreadWatchesReport } from "@/api/schema/watch";
 import { readThreadAccessFromSql } from "./access";
 
 /**
- * Load the active Watches that one Conversation owns, or throw a standard API
+ * Load the active Watches that one Thread owns, or throw a standard API
  * not-found error. Viewers who cannot see private content get only the
  * resource type, event types, and times of each Watch.
  */
 export async function requireThreadWatches(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadWatchesReport> {
-  const conversation = await app.stores.conversations.get({ conversationId });
-  if (!conversation) throwApiError(404, "Conversation not found.");
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  if (!thread) throwApiError(404, "Thread not found.");
 
   const [accessByConversation, owned] = await Promise.all([
-    readThreadAccessFromSql(app.sql.db(), [conversationId], options.viewer),
-    listOwnedWatches(app, conversationId),
+    readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),
+    listOwnedWatches(app, threadId),
   ]);
   const canExposePayload =
-    accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
+    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
 
   const catalog = buildEventCatalog(app);
   const watches = owned.map(({ childAgent, watch }) => {
@@ -66,12 +68,12 @@ export async function requireThreadWatches(
     };
   });
 
-  return { threadId: conversationId, watches };
+  return { threadId, watches };
 }
 
 /**
- * Cancel one active Watch of one Conversation for a Participant, the same
- * people who can stop its Turn. Only the Conversation that created the Watch
+ * Cancel one active Watch of one Thread for a Participant, the same
+ * people who can stop its Turn. Only the Thread that created the Watch
  * cancels it, so a child agent's Watch is cancelled through the child.
  *
  * The agent gets no notice. Its next `listWatches` no longer shows the Watch.
@@ -79,19 +81,22 @@ export async function requireThreadWatches(
 export async function cancelThreadWatchForViewer(
   app: Pick<AppContext, "config" | "sql" | "state">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   watchId: string,
 ): Promise<void> {
   const access = (
-    await readThreadAccessFromSql(app.sql.db(), [conversationId], viewer)
-  ).get(conversationId);
+    await readThreadAccessFromSql(app.sql.db(), [threadId], viewer)
+  ).get(threadId);
   if (!access?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   if (!access.isParticipant) {
     throwApiError(403, "Only conversation participants can cancel a Watch.");
   }
-  const watch = await cancelWatch(app, { conversationId, id: watchId });
+  const watch = await cancelWatch(app, {
+    conversationId: threadId,
+    id: watchId,
+  });
   if (!watch) throwApiError(404, "Watch not found.");
   if (watch.status === "completed") {
     throwApiError(409, "Watch already completed.");

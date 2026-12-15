@@ -43,17 +43,17 @@ export const turnMetricColumns = {
   costMicroUsd: microUsdSql(metricSum("cost_micro_usd")),
 };
 
-/** Root Conversation of a person's Turn, for status, location, and surface. */
+/** Root Thread of a person's Turn, for status, location, and surface. */
 export const turnRoot = alias(juniorThreads, "person_turn_root");
 
-/** Root of a Conversation row: itself when it has no root. */
+/** Root of a Thread row: itself when it has no root. */
 export const threadRootId = sql<string>`coalesce(
   ${juniorThreads.rootConversationId},
   ${juniorThreads.conversationId}
 )`;
 
 /**
- * Read one row per verified person and root Conversation where they ran a
+ * Read one row per verified person and root Thread where they ran a
  * Turn, over all time: the Turn range and the duration and token totals.
  *
  * The person and metric filters apply to the metric rows, and the rows are
@@ -67,8 +67,8 @@ export function personRoots(db: JuniorDatabase, email?: string) {
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(verifiedActorWhere(email));
   // Group the metric rows before any join, so the joins read one row per
-  // identity and Conversation.
-  const conversations = db
+  // identity and Thread.
+  const threads = db
     .select({
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "turn_identity_id",
@@ -94,10 +94,10 @@ export function personRoots(db: JuniorDatabase, email?: string) {
     .select({
       userId: sql<string>`${juniorIdentities.userId}`.as("root_user_id"),
       rootConversationId: threadRootId.as("person_root_id"),
-      firstAt: sql<Date>`min(${conversations.firstAt})`.as("root_first_at"),
-      lastAt: sql<Date>`max(${conversations.lastAt})`.as("root_last_at"),
-      durationMs: sql`sum(${conversations.durationMs})`.as("root_duration_ms"),
-      tokens: sql`sum(${conversations.tokens})`.as("root_tokens"),
+      firstAt: sql<Date>`min(${threads.firstAt})`.as("root_first_at"),
+      lastAt: sql<Date>`max(${threads.lastAt})`.as("root_last_at"),
+      durationMs: sql`sum(${threads.durationMs})`.as("root_duration_ms"),
+      tokens: sql`sum(${threads.tokens})`.as("root_tokens"),
       // Web identities use the email as the subject. Only Slack fills these.
       slackUserId: sql<
         string | null
@@ -110,14 +110,11 @@ export function personRoots(db: JuniorDatabase, email?: string) {
         "root_slack_user_name",
       ),
     })
-    .from(conversations)
-    .innerJoin(
-      juniorIdentities,
-      eq(juniorIdentities.id, conversations.identityId),
-    )
+    .from(threads)
+    .innerJoin(juniorIdentities, eq(juniorIdentities.id, threads.identityId))
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.conversationId, conversations.conversationId),
+      eq(juniorThreads.conversationId, threads.conversationId),
     )
     .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_roots");
@@ -126,15 +123,15 @@ export function personRoots(db: JuniorDatabase, email?: string) {
 /** Rows from {@link personRoots}. */
 export type PersonRoots = ReturnType<typeof personRoots>;
 
-/** Join a person's roots to the root Conversation rows. */
+/** Join a person's roots to the root Thread rows. */
 export function personRootJoin(roots: PersonRoots) {
   return eq(turnRoot.conversationId, roots.rootConversationId);
 }
 
 /**
  * Aggregate rows from {@link personRoots} joined to {@link turnRoot}. A
- * Conversation counts once for each person who ran a Turn in it, and child
- * Conversation Turns count for the root. Each row is one root of one person,
+ * Thread counts once for each person who ran a Turn in it, and child
+ * Thread Turns count for the root. Each row is one root of one person,
  * so plain counts need no DISTINCT. Active and failed read the root's current
  * status.
  */
@@ -284,7 +281,7 @@ export function statsItems(map: Map<string, ThreadStatsItem>) {
  * Build the verified person actor predicate shared by People aggregate and
  * recent-row queries.
  *
- * Any provider counts, so Slack and dashboard (web) Conversations roll up to
+ * Any provider counts, so Slack and dashboard (web) Threads roll up to
  * the same person. System identities never count.
  */
 export function verifiedActorWhere(email?: string) {
@@ -299,7 +296,7 @@ export function verifiedActorWhere(email?: string) {
   );
 }
 
-/** Read the Conversations where a person ran a Turn, by their last Turn. */
+/** Read the Threads where a person ran a Turn, by their last Turn. */
 export async function recentActorRows(db: JuniorDatabase, email: string) {
   // Every Run writes one `duration_ms` row.
   const lastTurns = db

@@ -51,7 +51,7 @@ export function runAnswerReplyText(row: AnswerRow): string | undefined {
 }
 
 /**
- * The completed Turn of a gated Conversation, whose answer is an Automation
+ * The completed Turn of a gated Thread, whose answer is an Automation
  * run's, or undefined for any other Turn.
  */
 export async function findRunAnswerTurn(
@@ -72,7 +72,7 @@ export async function findRunAnswerTurn(
 
 /**
  * Adds the outbox rows of a run's `reply`, one for each answer Destination
- * that ingress recorded, so a detached Conversation skips an Event's reply
+ * that ingress recorded, so a detached Thread skips an Event's reply
  * as it skips any Event reply. Call it in the commit that ends the Turn,
  * after its history.
  */
@@ -163,16 +163,16 @@ export async function answerDestinations(
 }
 
 // An Event input from before ingress recorded answer Destinations posts to
-// the Location that the Conversation has now, as the release before did.
+// the Location that the Thread has now, as the release before did.
 async function locationDestinations(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<AnswerDestination[]> {
   const [conversation] = await executor
     .db()
     .select({ location: juniorThreads.location })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   const location = conversation?.location;
   if (location?.provider !== "slack") {
     return [];

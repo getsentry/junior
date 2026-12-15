@@ -142,7 +142,7 @@ export async function listGitHubPullRequestOpeners(
 }
 
 /**
- * Find the Conversation that opened a pull request, by GitHub's id of the
+ * Find the Thread that opened a pull request, by GitHub's id of the
  * pull request. Unlike the name, the id holds after a repository rename.
  */
 export async function findGitHubPullRequestConversation(
@@ -165,7 +165,7 @@ export async function findGitHubPullRequestConversation(
 /**
  * Save GitHub's id of the pull request on its opener's row, when the row
  * has none yet, such as a row from before the create saved the id. The row
- * maps the id to the Conversation that owns the pull request's Inbox items,
+ * maps the id to the Thread that owns the pull request's Inbox items,
  * so an item needs it before it is added.
  */
 export async function recordGitHubPullRequestOpenerId(
@@ -191,7 +191,7 @@ export async function recordGitHubPullRequestOpenerId(
 }
 
 /**
- * Whether a person asked Junior to open a pull request in one Conversation,
+ * Whether a person asked Junior to open a pull request in one Thread,
  * by GitHub's id of the pull request.
  */
 export async function wasGitHubPullRequestOpenedIn(

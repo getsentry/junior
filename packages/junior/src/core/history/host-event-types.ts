@@ -1,4 +1,4 @@
-// The types of the host events that core itself writes into a Conversation's
+// The types of the host events that core itself writes into a Thread's
 // history. They are bookkeeping about Turns, never model context, and only
 // core reads them.
 

@@ -1,4 +1,4 @@
-// A Slack thread's input must keep the Conversation's Destination: input
+// A Slack thread's input must keep the Thread's Destination: input
 // for the same channel and thread from another workspace is rejected.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";

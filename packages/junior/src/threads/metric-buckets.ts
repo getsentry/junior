@@ -9,7 +9,7 @@ export interface ThreadMetricBucket {
   value: number;
 }
 
-/** Sum all Conversation metrics into UTC hour buckets. */
+/** Sum all Thread metrics into UTC hour buckets. */
 export async function readThreadMetricBuckets(
   db: JuniorDatabase,
   options: { start: Date; end: Date },

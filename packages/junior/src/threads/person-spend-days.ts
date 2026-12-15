@@ -114,16 +114,16 @@ const root = alias(juniorThreads, "overhead_root");
 
 /**
  * Read the model spend of Turns with no verified person per UTC day, split by
- * what started them: an Automation run, an Event in a Conversation that a
+ * what started them: an Automation run, an Event in a Thread that a
  * verified person started, such as a Watch or a timer, or anything else.
- * The root Conversation decides, so a Task counts with its root.
+ * The root Thread decides, so a Task counts with its root.
  */
 export async function readOverheadSpendDays(
   db: JuniorDatabase,
   options: { start: Date; end: Date },
 ): Promise<OverheadSpendDayRow[]> {
   const day = sql<Date>`date_trunc('day', ${metrics.occurredAt} at time zone 'UTC')`;
-  const conversationDays = db
+  const threadDays = db
     .select({
       date: day.as("overhead_day_date"),
       conversationId: sql<string>`${metrics.conversationId}`.as(
@@ -157,18 +157,18 @@ export async function readOverheadSpendDays(
     ELSE 'other'
   END`;
   const sum = (name: string) =>
-    sql<number>`coalesce(sum(${conversationDays.costMicroUsd}) FILTER (WHERE ${category} = ${name}), 0)::double precision`;
+    sql<number>`coalesce(sum(${threadDays.costMicroUsd}) FILTER (WHERE ${category} = ${name}), 0)::double precision`;
   return await db
     .select({
       automationCostMicroUsd: sum("automation"),
-      date: sql<string>`to_char(${conversationDays.date}, 'YYYY-MM-DD')`,
+      date: sql<string>`to_char(${threadDays.date}, 'YYYY-MM-DD')`,
       eventCostMicroUsd: sum("event"),
       otherCostMicroUsd: sum("other"),
     })
-    .from(conversationDays)
+    .from(threadDays)
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.conversationId, conversationDays.conversationId),
+      eq(juniorThreads.conversationId, threadDays.conversationId),
     )
     .leftJoin(
       root,
@@ -179,5 +179,5 @@ export async function readOverheadSpendDays(
     )
     .leftJoin(juniorIdentities, eq(juniorIdentities.id, root.actorIdentityId))
     .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-    .groupBy(conversationDays.date);
+    .groupBy(threadDays.date);
 }

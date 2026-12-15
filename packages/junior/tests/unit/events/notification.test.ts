@@ -52,7 +52,7 @@ describe("event notification framing", () => {
 });
 
 describe("timer Watch credential subject", () => {
-  const conversationId = "conversation-1";
+  const threadId = "conversation-1";
   const timerMessage = (watchId: string, userId: string, boundTo = watchId) =>
     createEventInboundMessage({
       event: {
@@ -64,9 +64,9 @@ describe("timer Watch credential subject", () => {
         trustedSummary: "Timer fired.",
       },
       subscription: {
-        conversationId,
+        conversationId: threadId,
         credentialSubject: bindTimerWatchCredentialSubject(testApp(), {
-          conversationId,
+          conversationId: threadId,
           userId,
           watchId: boundTo,
         }),
@@ -77,19 +77,19 @@ describe("timer Watch credential subject", () => {
 
   it("uses the subject only when every event binds the same user to its own Watch", () => {
     expect(
-      timerWatchCredentialSubject(testApp(), conversationId, [
+      timerWatchCredentialSubject(testApp(), threadId, [
         timerMessage("timer-1", "U123"),
         timerMessage("timer-2", "U123"),
       ]),
     ).toMatchObject({ userId: "U123", allowedWhen: "timer-watch" });
     // A subject signed for another Watch does not transfer.
     expect(
-      timerWatchCredentialSubject(testApp(), conversationId, [
+      timerWatchCredentialSubject(testApp(), threadId, [
         timerMessage("timer-2", "U123", "timer-1"),
       ]),
     ).toBeUndefined();
     expect(
-      timerWatchCredentialSubject(testApp(), conversationId, [
+      timerWatchCredentialSubject(testApp(), threadId, [
         timerMessage("timer-1", "U123"),
         timerMessage("timer-2", "U456"),
       ]),

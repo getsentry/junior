@@ -3,7 +3,7 @@
  *
  * Code only labels and orders facts here (`facts-from-junior`). It decides
  * who wrote each message from the Run's Source and the author labels of the
- * root Conversation, never from what the text says.
+ * root Thread, never from what the text says.
  */
 import { instructionAuthor } from "@/threads/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
@@ -25,7 +25,7 @@ function currentAuthor(
     : author;
 }
 
-// Any person in the Conversation can authorize (`instruction-authority`).
+// Any person in the Thread can authorize (`instruction-authority`).
 function isPerson(message: { author: string }): boolean {
   return message.author === "user" || message.author === "other person";
 }
@@ -82,7 +82,7 @@ function watchMessages(watch: TurnWatch): Message[] {
 
 /**
  * The ordered messages of the work for one batch. Every proposal of a batch
- * has the same context and root Conversation, so the first one is enough.
+ * has the same context and root Thread, so the first one is enough.
  * People's root messages, labeled `user` or `other person`, and the current
  * instruction are `instruction`. A gap note stays as context, so a later
  * reply does not read as an answer to a message that is not shown.
@@ -143,7 +143,7 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
       messages.push(
         {
           from: "context",
-          text: `[The agent of Conversation ${brief.conversationId ?? "unknown"} sent this brief:]`,
+          text: `[The agent of Thread ${brief.conversationId ?? "unknown"} sent this brief:]`,
         },
         { from: "instruction", text: brief.text, brief: true },
       );

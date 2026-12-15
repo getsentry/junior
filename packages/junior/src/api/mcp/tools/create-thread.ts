@@ -21,7 +21,7 @@ import {
 } from "../tool-context";
 
 /**
- * Register `createConversation`, which starts a dashboard Conversation with
+ * Register `createConversation`, which starts a dashboard Thread with
  * the user's first message. Junior starts a Turn for it.
  */
 export function registerCreateThreadTool(

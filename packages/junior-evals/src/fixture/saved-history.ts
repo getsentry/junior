@@ -1,6 +1,6 @@
 /**
  * Saved agent history: the model context that Junior committed for a
- * Conversation, as the runtime's history reader returns it. Read-only.
+ * Thread, as the runtime's history reader returns it. Read-only.
  */
 import type { AppContext } from "@/app/context";
 import {
@@ -29,7 +29,7 @@ function textOf(content: unknown): string {
     .join("\n");
 }
 
-/** Return the saved agent history of a Conversation, in commit order. */
+/** Return the saved agent history of a Thread, in commit order. */
 export async function savedAgentHistory(
   app: AppContext,
   conversationId: string,

@@ -29,7 +29,7 @@ describe("Schedule Creation", () => {
     );
 
     // This case checks that a clear one-off reminder is set at once, not
-    // which tool sets it. A timer that wakes this Conversation also works.
+    // which tool sets it. A timer that wakes this Thread also works.
     const creates = completedToolCalls("createAutomation", conversation);
     const timers = completedToolCalls("watchTimer", conversation);
     expect(creates.length + timers.length).toBe(1);
@@ -72,7 +72,7 @@ describe("Schedule Creation", () => {
     );
 
     // This case checks that a clear one-off reminder is set at once, not
-    // which tool sets it. A timer that wakes this Conversation also works.
+    // which tool sets it. A timer that wakes this Thread also works.
     const creates = completedToolCalls("createAutomation", conversation);
     const timers = completedToolCalls("watchTimer", conversation);
     expect(creates.length + timers.length).toBe(1);

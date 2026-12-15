@@ -5,7 +5,7 @@ import { DisplayText } from "../display-text/DisplayText";
 import { useSpaceData } from "./queries";
 
 /**
- * Show a Space's instructions, which every Conversation in it follows, in
+ * Show a Space's instructions, which every Thread in it follows, in
  * its root's details. Only a member can edit them: a reader who left a
  * public Space is still a Participant of its root.
  */

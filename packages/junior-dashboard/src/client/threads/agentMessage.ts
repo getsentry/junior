@@ -16,7 +16,7 @@ import type {
  * What happened to a sent message. `delivered`: the target started work on
  * it. `queued`: the target reads it at its next step or after its current
  * work. `noted`: the target is stopped, so it got the message as a
- * Conversation note and started no work. `refused`: the tool call failed,
+ * Thread note and started no work. `refused`: the tool call failed,
  * such as for a target that this agent cannot message.
  */
 export type AgentMessageDelivery =
@@ -30,7 +30,7 @@ export type AgentMessageDelivery =
 export type AgentMessage = {
   /** The person whose Turn sent a received message from another tree. */
   actor?: ActorIdentity | undefined;
-  /** The other Conversation: the target of a sent message, or the sender. */
+  /** The other Thread: the target of a sent message, or the sender. */
   threadId?: string | undefined;
   delivery?: AgentMessageDelivery | undefined;
   direction: "received" | "sent";
@@ -49,8 +49,10 @@ const messageAgentInputSchema = z.object({
   text: z.string(),
   to: z.string().min(1),
 });
+// Calls stored before the Thread rename return `conversation_id`.
 const messageAgentOutputSchema = z.object({
-  conversation_id: z.string().min(1),
+  thread_id: z.string().min(1).optional(),
+  conversation_id: z.string().min(1).optional(),
   delivery: z.enum(["started", "queued", "noted"]),
 });
 
@@ -87,7 +89,7 @@ export function sentAgentMessage(
   const output =
     part.status === "completed" ? messageAgentOutput(part.output) : undefined;
   return {
-    threadId: output?.conversation_id,
+    threadId: output?.thread_id ?? output?.conversation_id,
     delivery:
       part.status === "running"
         ? "sending"
@@ -113,7 +115,7 @@ type ReceivedMessage = Pick<
   | "role"
 >;
 
-/** True for a message that another agent sent to this Conversation. */
+/** True for a message that another agent sent to this Thread. */
 export function isReceivedAgentMessage(
   message: TranscriptViewMessage,
 ): boolean {
@@ -121,7 +123,7 @@ export function isReceivedAgentMessage(
 }
 
 /**
- * Read a message that another agent sent to this Conversation: a Parent
+ * Read a message that another agent sent to this Thread: a Parent
  * message, including a child's first task, a child agent's message to its
  * parent, or a message from another top-level agent. Returns undefined for
  * other messages.
@@ -153,7 +155,7 @@ export function receivedAgentMessage(
   };
 }
 
-// The API's record of a Conversation outside this tree that a loaded agent
+// The API's record of a Thread outside this tree that a loaded agent
 // message names, with its current title.
 function agentMessagePeer(
   conversation: Pick<ThreadTranscript, "events">,
@@ -181,10 +183,10 @@ function agentMessageInputText(text: string): string {
 }
 
 /**
- * Name the other Conversation of a message: the agent tree above it, the
+ * Name the other Thread of a message: the agent tree above it, the
  * API's peer, or a child agent by id or by the name that `to` can use. The
  * viewer can read each, so no title leaks. A refused message names its `to`
- * unless it is a Conversation id. Otherwise a neutral label does.
+ * unless it is a Thread id. Otherwise a neutral label does.
  */
 export function agentMessageThreadTitle(
   conversation: Pick<ThreadTranscript, "agentTree" | "events">,
@@ -195,7 +197,7 @@ export function agentMessageThreadTitle(
     ids.includes(node.threadId),
   );
   if (ancestor) return ancestor.label;
-  // The tree ends with this Conversation, so its parent is the node before.
+  // The tree ends with this Thread, so its parent is the node before.
   // A message to `parent` has no target id until its result arrives.
   const parent =
     message.to === PARENT_AGENT_TARGET
@@ -222,7 +224,7 @@ export function agentMessageThreadTitle(
   return "Thread";
 }
 
-// A `to` that names a top-level agent is its Conversation id, such as
+// A `to` that names a top-level agent is its Thread id, such as
 // `slack:C123:1700000000.000100`, which is no title to show.
 const THREAD_ID = /^[a-z][a-z_-]*:\S/;
 

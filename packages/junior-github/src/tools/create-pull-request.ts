@@ -388,7 +388,7 @@ function codeChangeInput(
 
 /**
  * Record a new pull request in Junior's code records, linked to this
- * Conversation. A later call of the same Run can come before the `opened`
+ * Thread. A later call of the same Run can come before the `opened`
  * webhook, and Guardian reads this record for upkeep (`upkeep`). The webhook
  * records the same change again, and the newer update wins.
  */

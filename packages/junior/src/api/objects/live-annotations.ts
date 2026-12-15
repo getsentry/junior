@@ -140,16 +140,16 @@ export async function readLiveAnnotations(
 }
 
 /**
- * Return the Annotations of each Conversation for a page load, as
+ * Return the Annotations of each Thread for a page load, as
  * `readLiveAnnotations` does with `cacheOnly`, with one read for every
- * Conversation.
+ * Thread.
  */
 export async function readLiveAnnotationsById(
   app: ObjectLinkApp,
   viewer: User | undefined,
-  byConversation: ReadonlyMap<string, readonly ThreadAnnotation[]>,
+  byThread: ReadonlyMap<string, readonly ThreadAnnotation[]>,
 ): Promise<Map<string, LiveAnnotation[]>> {
-  const entries = [...byConversation];
+  const entries = [...byThread];
   const live = await readLiveAnnotations(
     app,
     viewer,

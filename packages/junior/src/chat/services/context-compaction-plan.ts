@@ -1,6 +1,6 @@
 /**
  * The History replacement that a compaction chose, before it is written.
- * Main writes it to the Conversation's events. A caller that commits it
+ * Main writes it to the Thread's events. A caller that commits it
  * itself passes its own `CompactionWrite`.
  */
 import * as z from "zod";
@@ -75,7 +75,7 @@ export type CompactionSource = "summary" | "swap";
  */
 export type CompactionWrite = (
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
   plan: CompactionPlan,
   source: CompactionSource,
 ) => Promise<CompactContextResult>;

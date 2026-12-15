@@ -101,7 +101,7 @@ async function runDatabaseMigrations(
 }
 
 // Postgres JIT-compiles a plan whose cost is above `jit_above_cost`
-// (default 100000). On 114k seeded Conversations, 13 app reads planned
+// (default 100000). On 114k seeded Threads, 13 app reads planned
 // between 100k and 863k, mostly from misestimated subtree and status
 // subqueries. Each ran in milliseconds, and JIT took 80-96% of its time
 // (up to 3.4 s). No read planned above 1M. 10M keeps JIT for plans about

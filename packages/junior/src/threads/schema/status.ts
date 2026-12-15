@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 /**
- * The status of one Conversation's own work, or the roll-up of a tree. See
+ * The status of one Thread's own work, or the roll-up of a tree. See
  * `design/thread-status.md`.
  */
 export const threadReportStatusSchema = z.enum([

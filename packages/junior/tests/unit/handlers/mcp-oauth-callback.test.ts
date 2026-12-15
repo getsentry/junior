@@ -20,7 +20,9 @@ import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
+import type { AppContext } from "@/app/context";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 import {
@@ -46,9 +48,12 @@ const TOKEN_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/token`;
 
 let waitUntil: WaitUntilCollector;
 
-async function callback(query: string): Promise<Response> {
+async function callback(
+  query: string,
+  app: AppContext = testApp(),
+): Promise<Response> {
   return await GET(
-    testApp(),
+    app,
     new Request(
       `https://junior.example.com/api/oauth/callback/mcp/${PROVIDER}?${query}`,
       { method: "GET" },
@@ -66,8 +71,8 @@ async function waitForSignIn(args: {
   actorId?: string;
   sessionId?: string;
 }): Promise<void> {
-  const conversation = coerceThreadState({});
-  conversation.processing.pendingAuth = {
+  const thread = coerceThreadState({});
+  thread.processing.pendingAuth = {
     authSessionId: args.authSessionId,
     kind: "mcp",
     provider: PROVIDER,
@@ -76,7 +81,7 @@ async function waitForSignIn(args: {
     linkSentAtMs: 1,
   };
   await persistThreadRuntimeState(testApp(), args.conversationId, {
-    conversation,
+    conversation: thread,
   });
 }
 
@@ -320,12 +325,15 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("returns local close guidance after successful local MCP authorization", async () => {
-    const conversationId = "local:cli:thread";
+    const threadId = "local:cli:thread";
     const signIn = await approveSignIn({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
     });
-    await waitForSignIn({ conversationId, authSessionId: signIn.state });
+    await waitForSignIn({
+      conversationId: threadId,
+      authSessionId: signIn.state,
+    });
 
     const response = await callback(signIn.query);
 
@@ -341,20 +349,25 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("keeps web success copy when destination is local", async () => {
-    const conversationId = "local:web:alice";
+    const threadId = "local:web:alice";
     const signIn = await approveSignIn({
-      conversationId,
+      conversationId: threadId,
       userId: "dashboard:alice",
-      destination: { platform: "local", conversationId },
-      source: { kind: "web", conversationId, visibility: "private" },
+      destination: { platform: "local", conversationId: threadId },
+      source: { kind: "web", conversationId: threadId, visibility: "private" },
     });
     await waitForSignIn({
-      conversationId,
+      conversationId: threadId,
       authSessionId: signIn.state,
       actorId: "dashboard:alice",
     });
 
-    const response = await callback(signIn.query);
+    const response = await callback(
+      signIn.query,
+      patchConfig(testApp(), {
+        dashboard: { baseURL: "https://junior.example.com" },
+      }),
+    );
     await waitUntil.flush();
 
     expect(response.status).toBe(200);
@@ -362,7 +375,8 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).not.toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${testApp().config.bot.name}.`,
+      'href="https://junior.example.com/conversations/local%3Aweb%3Aalice"',
     );
+    expect(body).not.toContain("You can close this tab");
   });
 });

@@ -10,7 +10,7 @@ import { touchThreadDetail } from "./detail-version";
 /** Resolve the root conversation id that owns personal-feed membership. */
 export async function resolveRootThreadId(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   const [row] = await executor
     .db()
@@ -18,25 +18,22 @@ export async function resolveRootThreadId(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
-  return row?.rootConversationId ?? conversationId;
+  return row?.rootConversationId ?? threadId;
 }
 
 /** True when the root of this conversation is archived. */
 export async function rootThreadIsArchived(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const rootConversationId = await resolveRootThreadId(
-    executor,
-    conversationId,
-  );
+  const rootThreadId = await resolveRootThreadId(executor, threadId);
   const [row] = await executor
     .db()
     .select({ archivedAt: juniorThreads.archivedAt })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, rootConversationId))
+    .where(eq(juniorThreads.conversationId, rootThreadId))
     .limit(1);
   return Boolean(row?.archivedAt);
 }
@@ -73,16 +70,13 @@ export async function recordThreadParticipant(
     return false;
   }
 
-  const rootConversationId = await resolveRootThreadId(
-    executor,
-    args.conversationId,
-  );
+  const rootThreadId = await resolveRootThreadId(executor, args.conversationId);
   const at = new Date(args.atMs);
   const set = {
     lastMessageAt: sql`greatest(${juniorThreadParticipants.lastMessageAt}, ${at})`,
     ...(args.rejoin ? { leftAt: null } : undefined),
   };
-  // Each caller bumps the Conversation in the same transaction: event appends
+  // Each caller bumps the Thread in the same transaction: event appends
   // carry the touch, and the root upsert sets `detailVersion`. The root needs
   // no bump, because its detail version sums its subtree.
   if (args.message && identity.provider !== "slack") {
@@ -94,7 +88,7 @@ export async function recordThreadParticipant(
       .where(
         and(
           eq(juniorThreadParticipants.userId, identity.userId),
-          eq(juniorThreadParticipants.rootConversationId, rootConversationId),
+          eq(juniorThreadParticipants.rootConversationId, rootThreadId),
         ),
       )
       .returning({ userId: juniorThreadParticipants.userId });
@@ -106,7 +100,7 @@ export async function recordThreadParticipant(
     .insert(juniorThreadParticipants)
     .values({
       userId: identity.userId,
-      rootConversationId,
+      rootConversationId: rootThreadId,
       lastMessageAt: at,
     })
     .onConflictDoUpdate({

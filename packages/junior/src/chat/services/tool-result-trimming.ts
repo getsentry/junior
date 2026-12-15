@@ -4,7 +4,7 @@
  * A history replacement breaks the prompt cache anyway, so it is the cheap
  * time to shrink old tool results. The full result stays in the conversation
  * event log. A trimmed result names the event `seq` that
- * `readConversationEvent` reads back.
+ * `readThreadEvent` reads back.
  */
 import type { PiMessage } from "@/core/model/pi-messages";
 import { hasTurnInput } from "@/chat/pi/transcript";
@@ -50,7 +50,7 @@ function resultText(parts: ToolResultPart[]): string {
 }
 
 function pointer(seq: number): string {
-  return `readConversationEvent({ seq: ${seq} })`;
+  return `readThreadEvent({ seq: ${seq} })`;
 }
 
 /** Replace a long result text with a header, its edges, and a read-back pointer. */

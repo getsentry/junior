@@ -38,7 +38,7 @@ import {
  * open. Every other row closes it.
  */
 export function ThreadHeaderActions(props: {
-  /** Turn every row off, such as before the Conversation exists. */
+  /** Turn every row off, such as before the Thread exists. */
   disabled?: boolean | undefined;
   menu: ThreadMenu;
   onDetailsClick(): void;

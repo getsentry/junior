@@ -45,7 +45,7 @@ function InboxItemBody(props: {
 
 /**
  * One Inbox item in a phone sheet. On a phone, a transcript record and
- * Conversation details open an item here instead of showing its form in
+ * Thread details open an item here instead of showing its form in
  * place.
  */
 export function InboxItemSheet(props: {

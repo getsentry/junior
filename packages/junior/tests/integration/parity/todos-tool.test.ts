@@ -73,13 +73,13 @@ async function scenario(engine: Engine) {
   );
   // The other person signs in once, so they have a User.
   await todoItems(fixture, OTHER_WEB_VIEWER_EMAIL);
-  const conversationId = await fixture.webMessage({ text: "track this" });
+  const threadId = await fixture.webMessage({ text: "track this" });
   await fixture.drain();
   const afterAdd = {
     mine: await todoItems(fixture),
     theirs: await todoItems(fixture, OTHER_WEB_VIEWER_EMAIL),
   };
-  await fixture.webMessage({ text: "update them", conversationId });
+  await fixture.webMessage({ text: "update them", conversationId: threadId });
   await fixture.drain();
   return {
     afterAdd,
@@ -153,7 +153,7 @@ describe.each(ENGINES)("To-dos tool on %s", { timeout: 60_000 }, (engine) => {
         "Again.",
       );
       await todoItems(fixture, OTHER_WEB_VIEWER_EMAIL);
-      const conversationId = await fixture.webMessage({ text: "track this" });
+      const threadId = await fixture.webMessage({ text: "track this" });
       await fixture.drain();
       const listed = await fixture.webRequest(
         "/api/inbox-items",
@@ -171,7 +171,7 @@ describe.each(ENGINES)("To-dos tool on %s", { timeout: 60_000 }, (engine) => {
         OTHER_WEB_VIEWER_EMAIL,
       );
       for (const text of ["what changed", "anything else"]) {
-        await fixture.webMessage({ text, conversationId });
+        await fixture.webMessage({ text, conversationId: threadId });
         await fixture.drain();
       }
 
@@ -202,10 +202,10 @@ describe.each(ENGINES)("To-dos tool on %s", { timeout: 60_000 }, (engine) => {
         "Three.",
         "Four.",
       );
-      const conversationId = await fixture.webMessage({ text: "track this" });
+      const threadId = await fixture.webMessage({ text: "track this" });
       await fixture.drain();
       for (const text of ["one", "two", "three", "four"]) {
-        await fixture.webMessage({ text, conversationId });
+        await fixture.webMessage({ text, conversationId: threadId });
         await fixture.drain();
       }
 

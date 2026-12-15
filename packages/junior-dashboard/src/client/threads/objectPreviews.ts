@@ -13,7 +13,7 @@ function objectKey(object: { key: string; plugin: string }): string {
 }
 
 /**
- * Index the preview images of the objects of a Conversation. The server
+ * Index the preview images of the objects of a Thread. The server
  * reads them from each object's live card. Annotations come newest first,
  * so the newest one of an object wins.
  */
@@ -30,7 +30,7 @@ export function objectPreviewsFromAnnotations(
   return previews;
 }
 
-/** Preview images of the objects of the Conversation on screen. */
+/** Preview images of the objects of the Thread on screen. */
 export const ObjectPreviewsContext = createContext<
   ReadonlyMap<string, ObjectPreviews>
 >(new Map());

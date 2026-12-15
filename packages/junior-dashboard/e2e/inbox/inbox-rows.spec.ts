@@ -16,7 +16,7 @@ import {
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 
-// The mock Conversation whose asks include a release review and notes.
+// The mock Thread whose asks include a release review and notes.
 const RELEASE_THREAD_ID = "slack:CQA456:1770021600.000600";
 
 test.describe("new UI", () => {
@@ -42,8 +42,8 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // The Inbox stacks this Conversation's asks. Its Conversation row, with
-    // every ask, shows in Conversations.
+    // The Inbox stacks this Thread's asks. Its Thread row, with
+    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })
@@ -72,8 +72,8 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The Inbox stacks this Conversation's asks. Its Conversation row, with
-    // every ask, shows in Conversations.
+    // The Inbox stacks this Thread's asks. Its Thread row, with
+    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })
@@ -113,7 +113,7 @@ test.describe("new UI", () => {
       "Return 429 before parsing oversized envelopes",
     );
 
-    // An FYI says so in words too. To do leaves it out, so Conversations
+    // An FYI says so in words too. To do leaves it out, so Threads
     // shows it.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const fyi = page
@@ -139,7 +139,7 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // Inbox rows name one item each, so a Conversations row shows the
+    // Inbox rows name one item each, so a Threads row shows the
     // summary.
     await mockInboxItems(page, {
       open: [
@@ -188,8 +188,8 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // In the Inbox, its two asks stack as rows; Conversations keeps the
-    // Conversation row and its summary.
+    // In the Inbox, its two asks stack as rows; Threads keeps the
+    // Thread row and its summary.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .locator("li[data-inbox-row]")
@@ -403,8 +403,8 @@ test.describe("new UI", () => {
     page,
   }) => {
     await comfortable(page);
-    // The Inbox stacks this Conversation's asks. Its Conversation row, with
-    // every ask, shows in Conversations.
+    // The Inbox stacks this Thread's asks. Its Thread row, with
+    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })
@@ -505,8 +505,8 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The Inbox stacks this Conversation's asks. Its Conversation row, with
-    // every ask, shows in Conversations.
+    // The Inbox stacks this Thread's asks. Its Thread row, with
+    // every ask, shows in Threads.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
       .getByRole("region", { name: "Threads" })

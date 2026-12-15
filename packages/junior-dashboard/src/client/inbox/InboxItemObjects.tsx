@@ -6,9 +6,9 @@ import { threadDetailQueryOptions } from "../threads/queries";
 import { KnownObjectsProvider } from "../display-text/DisplayText";
 
 /**
- * Let Inbox item text show the objects saved on the Conversation that owns
- * the item. It reads that Conversation's detail from the cache only, so a
- * Conversation that the page did not load, or an item that no Conversation
+ * Let Inbox item text show the objects saved on the Thread that owns
+ * the item. It reads that Thread's detail from the cache only, so a
+ * Thread that the page did not load, or an item that no Thread
  * owns, shows plain links, or the `cards` that the caller already has.
  */
 export function InboxItemObjects(props: {

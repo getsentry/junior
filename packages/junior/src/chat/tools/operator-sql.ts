@@ -75,8 +75,8 @@ export const runOperatorSqlToolDefinition = zodToolDefinition({
  * Build the operator SQL tool. The registry offers it when the app enables
  * `operator-tools`.
  *
- * It bypasses every Conversation privacy gate, so `createTools` leaves it out
- * of public Conversations. Its results never reach a public transcript or a
+ * It bypasses every Thread privacy gate, so `createTools` leaves it out
+ * of public Threads. Its results never reach a public transcript or a
  * public summary.
  */
 export function createRunOperatorSqlTool(app: Pick<AppContext, "sql">) {

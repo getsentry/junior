@@ -104,6 +104,17 @@ export interface PluginSandbox {
     mode?: number;
     path: string;
   }): Promise<void>;
+  /**
+   * Stream one file into the sandbox, so the host holds no whole file, such
+   * as a download. `bytes` is the exact length of `content`; any other
+   * length fails the write. The file at `path` changes only when the whole
+   * stream lands.
+   */
+  writeFileStream(input: {
+    bytes: number;
+    content: ReadableStream<Uint8Array>;
+    path: string;
+  }): Promise<void>;
 }
 
 export interface PluginEgress {
@@ -249,6 +260,24 @@ export interface WorkspacePrepareHookContext extends PluginContext {
 export interface SandboxPrepareHookContext extends PluginContext {
   actor?: Actor | undefined;
   sandbox: PluginSandbox;
+}
+
+/**
+ * Context for the env of each command that Junior runs in the Sandbox for
+ * the Actor: `bash`, and core tool steps such as an artifact's commit.
+ * Setup commands, such as Workspace scripts, never get it.
+ */
+export interface CommandEnvHookContext extends PluginContext {
+  env: PluginEnv;
+  /** Same directory as `PluginSandbox.juniorRoot` from `sandboxPrepare`. */
+  juniorRoot: string;
+  actor?: Actor | undefined;
+  /** Everyone who gave the run instructions so far. */
+  actors?: Actor[];
+  /** Resolve the current actor's stored identity and linked user. */
+  users: {
+    resolveActor(): Promise<{ identity: Identity; user?: User } | undefined>;
+  };
 }
 
 export interface BeforeToolExecuteHookContext extends PluginContext {

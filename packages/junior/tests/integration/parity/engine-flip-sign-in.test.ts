@@ -65,17 +65,17 @@ async function startedTurns() {
   }));
 }
 
-/** Each Turn end of the Conversation, as `[turnId, outcome]`. */
-async function turnEnds(fixture: EngineFixture, conversationId: string) {
-  return (await fixture.events(conversationId))
+/** Each Turn end of the Thread, as `[turnId, outcome]`. */
+async function turnEnds(fixture: EngineFixture, threadId: string) {
+  return (await fixture.events(threadId))
     .filter((event) => event.type === "turn_completed")
     .map((event) => [event.payload["turnId"], event.payload["outcome"]]);
 }
 
-/** The dashboard's connect prompt of the Conversation. */
-async function authorization(fixture: EngineFixture, conversationId: string) {
+/** The dashboard's connect prompt of the Thread. */
+async function authorization(fixture: EngineFixture, threadId: string) {
   const response = await fixture.webRequest(
-    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
     { method: "GET" },
   );
   return threadPendingMessagesReportSchema.parse(await response.json())
@@ -90,7 +90,7 @@ async function failedWakes(fixture: EngineFixture) {
   return fixture.wakesRetriedByQueue();
 }
 
-/** A dashboard Conversation whose first Turn waits for a sign-in. */
+/** A dashboard Thread whose first Turn waits for a sign-in. */
 async function waitForSignIn(fixture: EngineFixture) {
   fixture.model.reply(searchBudget, "IT-IS-42");
   const id = await fixture.webMessage({

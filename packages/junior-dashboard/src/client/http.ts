@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import { recordDashboardServerVersion } from "./dashboard-version";
+import { recordDashboardServerBuild } from "./dashboard-version";
 import { readResponseJson } from "./sentry";
 
 declare global {
@@ -11,7 +11,7 @@ declare global {
   }
 }
 
-// The page shell starts the first read of a Conversation or Inbox page before
+// The page shell starts the first read of a Thread or Inbox page before
 // this module loads (see `threadOpenScript` and `inboxOpenScript`).
 // The first request for the same path takes it, once, so later reads see
 // fresh data.
@@ -21,7 +21,7 @@ function takeEarlyResponse(path: string): Promise<Response> | undefined {
   if (early?.path !== path) return undefined;
   delete window.__JUNIOR_DASHBOARD_EARLY_RESPONSE__;
   return early.response.then((response) => {
-    recordDashboardServerVersion(response);
+    recordDashboardServerBuild(response);
     return response;
   });
 }
@@ -197,7 +197,7 @@ async function fetchDashboard(
   init?: RequestInit,
 ): Promise<Response> {
   const response = await fetch(input, init);
-  recordDashboardServerVersion(response);
+  recordDashboardServerBuild(response);
   return response;
 }
 

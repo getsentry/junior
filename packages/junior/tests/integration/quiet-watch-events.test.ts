@@ -50,7 +50,7 @@ let app: Awaited<ReturnType<typeof createApp>>["app"];
 let appContext: AppContext;
 let queue: ThreadWorkQueueTestAdapter;
 
-/** Create a Watch on the pull request in the test Conversation. */
+/** Create a Watch on the pull request in the test Thread. */
 async function watchPullRequest(
   app: AppContext,
   input: {
@@ -83,15 +83,8 @@ const JUNIOR_PULL_REQUEST_EVENTS = [
  * Create the Watch that the GitHub plugin creates after Junior opens a ready
  * pull request. The plugin tests prove that `createPullRequest` passes these.
  */
-async function watchJuniorPullRequest(
-  app: AppContext,
-  conversationId = THREAD_ID,
-) {
-  return await createPluginWatches(
-    app,
-    githubPlugin(),
-    conversationId,
-  ).subscribe({
+async function watchJuniorPullRequest(app: AppContext, threadId = THREAD_ID) {
+  return await createPluginWatches(app, githubPlugin(), threadId).subscribe({
     events: JUNIOR_PULL_REQUEST_EVENTS,
     intent: "Maintain the pull request.",
     quietEvents: [
@@ -109,11 +102,11 @@ async function watchJuniorPullRequest(
   });
 }
 
-/** The Watches that listWatches reports to one Conversation. */
-async function listedWatches(context: AppContext, conversationId: string) {
+/** The Watches that listWatches reports to one Thread. */
+async function listedWatches(context: AppContext, threadId: string) {
   const tool = createListWatchesTool({
     app: context,
-    conversationId,
+    conversationId: threadId,
   } as ToolRuntimeContext);
   const { subscriptions } = (await tool.execute!({}, {} as never)) as {
     subscriptions: Record<string, unknown>[];
@@ -278,7 +271,7 @@ describe("Quiet Events from GitHub", () => {
     ).resolves.toEqual([]);
 
     const context = await nextTurnContext(appContext, "turn-after-merge");
-    expect(context).toContain("<conversation-notes>");
+    expect(context).toContain("<thread-notes>");
     expect(context).toContain(
       `${QUIET_NOTE_RULE} ${LABEL}, pull_request.review.approved: ${LABEL} was approved by octo-reviewer.`,
     );
@@ -440,7 +433,7 @@ describe("Quiet Events from GitHub", () => {
       events: ["pull_request.merged"],
       intent: "Tell the person when the pull request merges.",
     });
-    // A stopped Conversation holds the Event of the Watch that would start a
+    // A stopped Thread holds the Event of the Watch that would start a
     // Turn.
     await appContext.stores.conversations.recordActivity({
       conversationId: THREAD_ID,
@@ -494,16 +487,16 @@ async function ingestPullRequestEvent(
   );
 }
 
-/** The input texts in the mailbox of one Conversation. */
+/** The input texts in the mailbox of one Thread. */
 async function mailboxTexts(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   return (
     (
       await getThreadWorkState({
         state: app.state,
-        conversationId,
+        conversationId: threadId,
       })
     )?.messages ?? []
   ).map((message) => message.input.text);

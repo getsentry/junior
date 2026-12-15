@@ -9,7 +9,7 @@ import {
   threadAttachmentQuerySchema,
   threadDetailQuerySchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   threadDetailReportSchema,
   threadEventPageSchema,
   threadEventsQuerySchema,
@@ -115,7 +115,7 @@ export function createThreadRoutes(
           ...(viewer ? { viewer } : undefined),
         },
       );
-      if (!report) throwApiError(404, "Conversation not found.");
+      if (!report) throwApiError(404, "Thread not found.");
       return jsonResponse(threadEventPageSchema, report);
     },
   );
@@ -194,7 +194,7 @@ export function createThreadRoutes(
         ? {
             "cache-control": "private, no-store",
             [THREAD_DETAIL_VERSION_HEADER]: version.etag,
-            [CONVERSATION_VERSION_HEADER]: version.version,
+            [THREAD_VERSION_HEADER]: version.version,
           }
         : undefined;
       if (version && sentVersion === version.etag) {
@@ -219,7 +219,7 @@ export function createThreadRoutes(
           : undefined),
         ...viewerOptions,
       });
-      if (!report) throwApiError(404, "Conversation not found.");
+      if (!report) throwApiError(404, "Thread not found.");
       const init = headers ? { headers } : undefined;
       return mailbox
         ? jsonResponse(
@@ -236,7 +236,7 @@ export function createThreadRoutes(
 
 /**
  * Create the route that takes the bytes of an upload when storage cannot sign
- * a browser write. An upload belongs to no Conversation until a Message
+ * a browser write. An upload belongs to no Thread until a Message
  * attaches it, so it has its own path.
  */
 export function createAttachmentUploadRoutes(

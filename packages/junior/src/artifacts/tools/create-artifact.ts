@@ -52,7 +52,7 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
     approvalMode: "review",
     description:
       "Reserve a new artifact owned by the person who asked, make its branch from the latest default branch in a checkout of the artifacts repository, scaffold it there, install dependencies, and serve its dev preview to the people who can read this conversation. Returns the slug, branch, source directory, dev preview URL, and the URL where it serves once published. Only the owner can unpublish it.",
-    // Everyone who can read this Conversation can open the preview.
+    // Everyone who can read this Thread can open the preview.
     guardian: ({ name }) => ({
       target: { ref: `new artifact ${name} dev preview`, audience: "internal" },
     }),
@@ -99,7 +99,7 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
       }
       const cwd = normalizeSandboxPath(checkoutPath);
       await requireArtifactCheckout(args, cwd);
-      if (await hasUncommittedChanges(workspace, cwd)) {
+      if (await hasUncommittedChanges(args, cwd)) {
         throw new ToolInputError(
           `${cwd} has uncommitted changes. Commit or stash them, or use a fresh clone, then create the artifact.`,
           { reason: "artifact_checkout_dirty" },
@@ -116,23 +116,27 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
         );
       }
 
-      await createArtifactBranch(workspace, cwd, slug);
-      await installDependencies(workspace, cwd);
-      const scaffolded = await runArtifactStep(workspace, "scaffold", {
-        args: [
-          "new",
-          slug,
-          "--title",
-          title,
-          "--description",
-          description,
-          "--owner",
-          owner.name,
-        ],
-        cmd: "pnpm",
-        cwd,
-        timeoutMs: LONG_COMMAND_TIMEOUT_MS,
-      });
+      await createArtifactBranch(args, cwd, slug);
+      await installDependencies(args, cwd);
+      const scaffolded = await runArtifactStep(
+        (input) => workspace.runCommand(input),
+        "scaffold",
+        {
+          args: [
+            "new",
+            slug,
+            "--title",
+            title,
+            "--description",
+            description,
+            "--owner",
+            owner.name,
+          ],
+          cmd: "pnpm",
+          cwd,
+          timeoutMs: LONG_COMMAND_TIMEOUT_MS,
+        },
+      );
       if (scaffolded.exitCode !== 0) {
         throw new ToolInputError(
           `pnpm new failed for ${slug}. Fix what it reports, then run it in ${cwd} as \`pnpm new ${slug} --title ... --description ... --owner ...\`, and call openArtifactPreview.\n${logTail(scaffolded)}`,

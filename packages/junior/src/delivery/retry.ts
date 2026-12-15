@@ -1,7 +1,7 @@
 // The queue message that tries one stream of replies again: the pending
-// replies of one Conversation to one Destination. Delivery sends it after a
+// replies of one Thread to one Destination. Delivery sends it after a
 // retryable failure or a held lock, and the sweep sends it for a stream that
-// no message will send. Its handler sends the whole Conversation, at least
+// no message will send. Its handler sends the whole Thread, at least
 // once.
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
@@ -21,7 +21,7 @@ const deliveryRetryMessageSchema = z
   })
   .strict();
 
-/** One stream of replies: a Conversation's replies to one Destination. */
+/** One stream of replies: a Thread's replies to one Destination. */
 export type DeliveryStream = { conversationId: string; destinationKey: string };
 
 /** The advisory lock that one sender of a stream holds while it sends. */

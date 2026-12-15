@@ -157,7 +157,7 @@ import { installationResponses } from "./installation-http-cache.js";
 // A failed check suite reports incidents that are open or ended in the last
 // hour. Older incidents rarely explain a suite that just finished.
 const CHECK_SUITE_INCIDENT_WINDOW_MS = 60 * 60 * 1000;
-// A Conversation opens pull requests in few repositories.
+// A Thread opens pull requests in few repositories.
 
 /** Configure the built-in GitHub plugin manifest and hooks. */
 export interface GitHubPluginOptions {
@@ -464,7 +464,7 @@ export function githubPlugin(
         }
         const db = gitHubDbSchema.parse(ctx.db);
         const pullRequestId = ctx.subject.id;
-        // The item belongs to the Conversation that opened the pull request,
+        // The item belongs to the Thread that opened the pull request,
         // and the opener's row holds the pull request's id. The code index
         // holds its current name, also after a rename.
         const opened = await wasGitHubPullRequestOpenedIn(db, {
@@ -662,22 +662,27 @@ export function githubPlugin(
           return;
         }
         const command = ctx.tool.input["command"];
-        if (typeof command === "string") {
-          const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
-          if (cloneRedirect) {
-            ctx.decision.redirect(cloneRedirect, {
-              reason: "github_clone_in_bash",
-            });
-            return;
-          }
-          const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
-          if (hooksPathRedirect) {
-            ctx.decision.redirect(hooksPathRedirect, {
-              reason: "git_hooks_path_override",
-            });
-            return;
-          }
+        if (typeof command !== "string") {
+          return;
         }
+        const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
+        if (cloneRedirect) {
+          ctx.decision.redirect(cloneRedirect, {
+            reason: "github_clone_in_bash",
+          });
+          return;
+        }
+        const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
+        if (hooksPathRedirect) {
+          ctx.decision.redirect(hooksPathRedirect, {
+            reason: "git_hooks_path_override",
+          });
+        }
+      },
+      // Every command run for the Actor commits as the bot, with the people
+      // who asked as co-authors: bash, and core tool steps such as an
+      // artifact's commit.
+      async commandEnv(ctx) {
         const botName = requireEnv(botNameEnv);
         const botEmail = requireEnv(botEmailEnv);
         ctx.env.set("GIT_AUTHOR_NAME", botName);

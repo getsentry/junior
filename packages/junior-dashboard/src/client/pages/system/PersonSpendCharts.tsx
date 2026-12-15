@@ -75,7 +75,7 @@ function formatAxisCost(value: number): string {
 /**
  * Plot daily spend per active person next to the daily split of spend
  * between people and overhead, which is Turns with no verified person,
- * split by Automation runs, Events in a person's Conversation, and other.
+ * split by Automation runs, Events in a person's Thread, and other.
  * People spend is active people times the mean, so the two charts show
  * whether spend grows with people, with use per person, or with overhead.
  */

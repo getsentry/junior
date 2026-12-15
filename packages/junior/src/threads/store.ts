@@ -16,10 +16,10 @@ export type ThreadSource =
   | "web";
 
 /**
- * What a Conversation is. An Automation run, a Lead, and a Quick question
+ * What a Thread is. An Automation run, a Lead, and a Quick question
  * have no parent. A Task is a child that only its parent messages. A
  * `thread` is one that people can message, with or without a parent. A
- * Conversation never changes kind.
+ * Thread never changes kind.
  */
 export type ThreadKind =
   | "thread"
@@ -28,13 +28,13 @@ export type ThreadKind =
   | "task"
   | "quick_question";
 
-/** The kind of a Conversation that has no parent. */
+/** The kind of a Thread that has no parent. */
 export type TopLevelThreadKind = Exclude<ThreadKind, "task">;
 
-/** The kind of a Conversation that has a parent. */
+/** The kind of a Thread that has a parent. */
 export type ChildThreadKind = Extract<ThreadKind, "thread" | "task">;
 
-/** Conversation execution status, internal to the worker. */
+/** Thread execution status, internal to the worker. */
 export type ThreadExecutionStatus =
   | "pending"
   | "running"
@@ -57,11 +57,11 @@ export interface ThreadExecution {
 }
 
 /**
- * Durable Conversation owned by Junior.
+ * Durable Thread owned by Junior.
  *
  * The final interface stores zero or one complete Location here. No Location
- * means the Conversation stays in Junior's API and UI. A Location names the
- * outside place where a provider can deliver the Conversation. A Run carries
+ * means the Thread stays in Junior's API and UI. A Location names the
+ * outside place where a provider can deliver the Thread. A Run carries
  * this Location when the agent or tools need it. Source stays about the input.
  * Delivery is created for the Location and allows output to be sent there.
  *
@@ -70,47 +70,47 @@ export interface ThreadExecution {
  */
 export interface Thread {
   // TODO(dcramer): Move this provider label into Location after stored
-  // Conversation reads no longer need the legacy destination projection.
+  // Thread reads no longer need the legacy destination projection.
   channelName?: string | undefined;
   conversationId: string;
   createdAtMs: number;
-  // TODO(dcramer): Remove this legacy Conversation routing field after core
+  // TODO(dcramer): Remove this legacy Thread routing field after core
   // reads use Location and provider output uses Delivery.
   destination?: Destination | undefined;
   execution: ThreadExecution;
   /** Metrics of the latest Run that wrote metrics. */
   executionMetrics?: ThreadRunMetrics & { runId?: string };
-  /** Immutable kind. Set when the Conversation is created. */
+  /** Immutable kind. Set when the Thread is created. */
   kind: ThreadKind;
   lastActivityAtMs: number;
   /**
-   * Parent Conversation. Only `setThreadSpace` changes it: a
-   * Conversation in a Space is a child of the Space's root.
+   * Parent Thread. Only `setThreadSpace` changes it: a
+   * Thread in a Space is a child of the Space's root.
    */
   parentConversationId?: string;
   /**
-   * Top-level Conversation of this work, read from storage: itself when it
+   * Top-level Thread of this work, read from storage: itself when it
    * has no parent or its parent is a Space's root. Its child agents keep it
    * when it moves.
    */
   rootConversationId?: string;
   /**
-   * Space of the tree, read from its root. A Conversation outside a Space
+   * Space of the tree, read from its root. A Thread outside a Space
    * has none. Only the Space's root stores it.
    */
   spaceId?: string;
   /**
-   * When the Conversation was archived for everyone. Only archive, auto-archive,
+   * When the Thread was archived for everyone. Only archive, auto-archive,
    * pin, and a person's message write it; `upsertConversation` does not.
    */
   archivedAtMs?: number;
-  /** Optional provider coordinates associated with this Conversation. */
+  /** Optional provider coordinates associated with this Thread. */
   location?: Location;
   // TODO(dcramer): Replace this creation-time Actor projection with the
   // stored creator Identity after creator identity writes are complete.
   actor?: StoredSlackActor | undefined;
   // TODO(dcramer): Keep schemaVersion inside the SQL decoder after callers
-  // stop constructing stored Conversation values directly.
+  // stop constructing stored Thread values directly.
   schemaVersion: 1;
   // TODO(dcramer): Rename this creation Source after SQL origin fields become
   // the only stored authority. It is not the Source for the current Turn.
@@ -121,10 +121,10 @@ export interface Thread {
    * it; never stores per-message ts). Set-once.
    */
   // TODO(dcramer): Remove sessionSource after resume reads the saved Turn Source
-  // and all Conversation place readers use Location.
+  // and all Thread place readers use Location.
   sessionSource?: SessionSource;
   title?: string | undefined;
-  /** Conversation metadata. Only the metadata task writes it. */
+  /** Thread metadata. Only the metadata task writes it. */
   summary?: string;
   updatedAtMs: number;
   /**
@@ -133,7 +133,7 @@ export interface Thread {
    * rather than privacy-redacted (`../../../../../policies/data-redaction.md`).
    */
   transcriptPurgedAtMs?: number | undefined;
-  /** When a person stopped this Conversation. Unset when it is not stopped. */
+  /** When a person stopped this Thread. Unset when it is not stopped. */
   stoppedAtMs?: number | undefined;
   /** Set while a root's Event Turn replies stay out of its Location. */
   deliveryPausedAtMs?: number | undefined;
@@ -147,7 +147,7 @@ export interface Thread {
 /** Persist and read durable conversation metadata for reporting surfaces. */
 export interface ThreadStore {
   /**
-   * Create one Conversation with an immutable parent and kind. `title` is
+   * Create one Thread with an immutable parent and kind. `title` is
    * saved only when the child is new.
    */
   createChild(args: {
@@ -180,8 +180,8 @@ export interface ThreadStore {
     providerConversationId: string;
   }): Promise<void>;
   /**
-   * Claim one provider conversation for the Conversation that starts in it,
-   * unless another Conversation started there first. Return the owner.
+   * Claim one provider conversation for the Thread that starts in it,
+   * unless another Thread started there first. Return the owner.
    */
   claimProviderConversation(args: {
     atMs: number;
@@ -198,7 +198,7 @@ export interface ThreadStore {
     providerTenantId?: string;
   }): Promise<ThreadPrivacy | undefined>;
   /**
-   * Store live visibility for a Destination that has no Conversation yet,
+   * Store live visibility for a Destination that has no Thread yet,
    * such as a channel that an Automation moves to.
    */
   recordDestinationVisibility(args: {
@@ -230,11 +230,11 @@ export interface ThreadStore {
     sessionSource?: Source;
     title?: string;
     /**
-     * Kind of a new Conversation. Default `thread`. An existing Conversation
+     * Kind of a new Thread. Default `thread`. An existing Thread
      * keeps its kind.
      */
     kind?: TopLevelThreadKind;
-    /** Space of a new root. An existing Conversation keeps its Space. */
+    /** Space of a new root. An existing Thread keeps its Space. */
     spaceId?: string | undefined;
     /**
      * Current visibility from its owner, such as a Slack event channel type. It
@@ -246,7 +246,7 @@ export interface ThreadStore {
   }): Promise<void>;
   /**
    * Store execution state and one Run's metrics.
-   * Conversation metric fields cache totals for existing readers.
+   * Thread metric fields cache totals for existing readers.
    */
   recordExecution(args: {
     /** Identity of the Turn Actor. Its metric rows record it. */

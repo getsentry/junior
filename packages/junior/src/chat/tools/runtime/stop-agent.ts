@@ -7,7 +7,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
 
 const stopAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z.string().min(1).describe("Stopped child conversation ID"),
+  thread_id: z.string().min(1).describe("Stopped child conversation ID"),
   stopped: z
     .boolean()
     .describe(
@@ -28,7 +28,7 @@ export const stopAgentToolDefinition = zodToolDefinition({
   },
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -44,6 +44,7 @@ export const stopAgentToolDefinition = zodToolDefinition({
 export function createStopAgentTool(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -56,22 +57,22 @@ export function createStopAgentTool(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
 ) {
   return zodTool({
     ...stopAgentToolDefinition,
     execute: async (input) => {
       const stopped = await stopChildAgent(app, {
-        childConversationId: input.conversation_id,
-        parentConversationId: conversationId,
+        childConversationId: input.thread_id,
+        parentConversationId: threadId,
       });
       if (!stopped) {
         throw new ToolInputError(
-          `${input.conversation_id} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
+          `${input.thread_id} is not a child agent of this conversation. Use listAgents to find its thread_id.`,
         );
       }
       return {
-        conversation_id: input.conversation_id,
+        thread_id: input.thread_id,
         stopped: stopped.stopped,
       };
     },

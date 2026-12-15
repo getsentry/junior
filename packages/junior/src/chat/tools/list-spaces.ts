@@ -63,7 +63,7 @@ function spaceMatch(
 /**
  * Build the tool that lists the Spaces that the Turn's person can see. A
  * private Space's data stays with its members, so its name and ID reach
- * only a Conversation in it (`policies/conversation-access.md`).
+ * only a Thread in it (`policies/thread-access.md`).
  */
 export function createListSpacesTool(
   context: Pick<ToolRuntimeContext, "app" | "resolveActorIdentity" | "spaceId">,

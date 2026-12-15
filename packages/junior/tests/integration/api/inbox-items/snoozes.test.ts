@@ -219,11 +219,11 @@ describe("snoozes", () => {
       "Review acme entry": untilClosed,
       "Review globex entry": untilClosed,
     });
-    // The Conversation's own list still shows both, marked for Ana only.
-    const conversationList = `/inbox-items?threadId=${encodeURIComponent(ROOT)}`;
+    // The Thread's own list still shows both, marked for Ana only.
+    const threadList = `/inbox-items?threadId=${encodeURIComponent(ROOT)}`;
     const marks = async (as: typeof asAna) =>
       (
-        (await as.json(conversationList)) as {
+        (await as.json(threadList)) as {
           items: { snoozedByViewer?: unknown; title: string }[];
         }
       ).items.map((item) => [item.title, item.snoozedByViewer ?? null]);
@@ -288,7 +288,7 @@ describe("snoozes", () => {
     const other = "slack:CSNOOZE:1.000002";
     await thread(testApp(), other, "public");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
-    // Another Conversation adds an item linked to the root: its own row.
+    // Another Thread adds an item linked to the root: its own row.
     await addItem(testApp(), ROOT, [ana], "Review beta entry", other);
     const asAna = api(testApp(), fixture, ana);
     await asAna.snooze({ conversationId: ROOT }, NOW_MS + 3 * HOUR_MS);
@@ -777,8 +777,8 @@ describe("snoozes", () => {
     await addItem(testApp(), other, [ana], "Review shared entry", other, [
       ROOT,
     ]);
-    const snoozeIn = (conversationId: string, wakeAtMs: number) =>
-      asAna.snooze({ conversationId }, wakeAtMs);
+    const snoozeIn = (threadId: string, wakeAtMs: number) =>
+      asAna.snooze({ conversationId: threadId }, wakeAtMs);
     const fromBothRows = await Promise.all([
       snoozeIn(ROOT, NOW_MS + 360_000),
       snoozeIn(other, NOW_MS + 420_000),

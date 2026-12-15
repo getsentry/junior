@@ -1,5 +1,5 @@
 // GitHub activity on each engine: a signed webhook delivery becomes an
-// Event that runs a Turn only in the Conversation whose Watch matches it.
+// Event that runs a Turn only in the Thread whose Watch matches it.
 import { createHmac } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { beforeEach, describe, expect, it, vi } from "vitest";

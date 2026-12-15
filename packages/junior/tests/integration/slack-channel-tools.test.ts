@@ -129,6 +129,7 @@ function createSandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
       stderr: "",
     }),
     writeFiles: async () => undefined,
+    writeFileStream: async () => undefined,
   };
 }
 

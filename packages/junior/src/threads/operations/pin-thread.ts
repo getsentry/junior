@@ -3,7 +3,7 @@ import { pinThreadBodySchema, pinThreadResponseSchema } from "../schema/pin";
 import { pinThread } from "../pin";
 import { threadIdInput } from "./inputs";
 
-/** Pin or unpin one top-level Conversation for the viewer. */
+/** Pin or unpin one top-level Thread for the viewer. */
 export const pinThreadOperation = defineOperation({
   name: "pinThread",
   description:

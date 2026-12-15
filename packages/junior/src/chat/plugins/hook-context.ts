@@ -77,6 +77,7 @@ export async function withPluginHookSpan<T>(
     | "afterToolExecute"
     | "beforeMcpTool"
     | "beforeToolExecute"
+    | "commandEnv"
     | "sandboxPrepare"
     | "userPrompt",
   callback: (setSpanAttributes: SetSpanAttributes) => Promise<T>,
@@ -133,6 +134,9 @@ export function createSandboxCapability(
           ...(input.mode !== undefined ? { mode: input.mode } : undefined),
         },
       ]);
+    },
+    async writeFileStream(input) {
+      await workspace.writeFileStream(input);
     },
   };
 }

@@ -1,6 +1,6 @@
 // Delivery of a Turn's messages to their Destinations. Core writes an outbox
 // row for each message and Destination and says when the Turn ended. Each
-// Destination of a Conversation is a stream whose rows go out in event order
+// Destination of a Thread is a stream whose rows go out in event order
 // under the stream's lock, so a retry on one does not hold the others. Each
 // send commits its own row, so a failure sends no other post again.
 import type { AppContext } from "@/app/context-types";
@@ -45,7 +45,7 @@ import { juniorThreadEvents, juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
-// What delivery reads, and what it writes to another Conversation's inbox
+// What delivery reads, and what it writes to another Thread's inbox
 // or Watch.
 type DeliveryApp = Pick<
   AppContext,
@@ -128,7 +128,7 @@ const tryLockResultSchema = z.object({
 });
 
 /**
- * Sends the Conversation's pending outbox rows, one stream per Destination,
+ * Sends the Thread's pending outbox rows, one stream per Destination,
  * each in event order. `botName` authors the replies in main's events.
  */
 export async function deliverThread(
@@ -143,7 +143,7 @@ export async function deliverThread(
     HostEngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "state"
   >,
-  conversationId: string,
+  threadId: string,
   delivery: Delivery,
   botName: string,
   compat__mainWorkQueue: ThreadWorkQueue,
@@ -158,17 +158,17 @@ export async function deliverThread(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.conversationId, threadId),
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )
     .orderBy(asc(juniorTurnOutbox.eventSeq));
   for (const destinationKey of await streamOrder({ executor }, pending)) {
-    // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
+    // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Thread's posts in a stable order.
     const held = await deliverStream(
       app,
       { executor, queue, queueSecret, tracer, state },
-      { conversationId, destinationKey },
+      { conversationId: threadId, destinationKey },
       delivery,
       botName,
       compat__mainWorkQueue,
@@ -222,7 +222,7 @@ async function streamOrder(
 
 /**
  * The queue consumer of the messages that try a stream again. It sends the
- * stream's whole Conversation, so its other streams keep their order. The
+ * stream's whole Thread, so its other streams keep their order. The
  * host mounts it on `engineCtx.queue`.
  */
 export function deliveryRetryConsumer(
@@ -361,7 +361,7 @@ function retryKey(rowId: string, attempts: number): string {
 /**
  * Sends the stream's first pending row, if this transaction gets the
  * stream's lock and its retry wait is over. A row bound for a Watch or a
- * Conversation also waits for its Turn's end. A retryable failure leaves
+ * Thread also waits for its Turn's end. A retryable failure leaves
  * the row pending, so the stream's rows after it wait.
  */
 async function sendNextRow(
@@ -410,13 +410,13 @@ async function sendNextRow(
     return { kind: "idle" };
   }
   const toWatch = watchDestinationSchema.safeParse(row.destination);
-  const toConversation = threadDestinationSchema.safeParse(row.destination);
+  const toThread = threadDestinationSchema.safeParse(row.destination);
   // A reply goes out while its Turn runs, as main posts each tool-free
   // message (src/chat/agent/index.ts:1011-1028). A Watch or another
-  // Conversation gets its rows after the Turn ends, whose message sends them.
+  // Thread gets its rows after the Turn ends, whose message sends them.
   if (
     (row.turnState === "queued" || row.turnState === "running") &&
-    (toWatch.success || toConversation.success)
+    (toWatch.success || toThread.success)
   ) {
     return { kind: "idle" };
   }
@@ -438,7 +438,7 @@ async function sendNextRow(
       watchId: toWatch.data.watchId,
     };
   }
-  if (toConversation.success) {
+  if (toThread.success) {
     return await sendToThread(
       app,
       { executor },
@@ -446,7 +446,7 @@ async function sendNextRow(
       compat__mainWorkQueue,
     );
   }
-  // As main, a detached Conversation gets no Event Turn reply, now or after
+  // As main, a detached Thread gets no Event Turn reply, now or after
   // the person attaches it again. A person's own Turn still replies.
   if (
     (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
@@ -619,7 +619,7 @@ async function sendNextRow(
   return { kind: "settled", turnId: row.turnId };
 }
 
-// A row bound for another Conversation's inbox is written in this
+// A row bound for another Thread's inbox is written in this
 // transaction, so it cannot fail halfway: it has no retry.
 async function sendToThread(
   app: DeliveryApp,

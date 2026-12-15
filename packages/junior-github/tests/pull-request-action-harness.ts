@@ -54,7 +54,7 @@ export interface GitHubState {
   baseRefName?: string;
   /** The head branches of the other open pull requests in the repo. */
   openPullRequestHeads?: string[];
-  /** Conversation comments on the pull request, oldest first. */
+  /** Thread comments on the pull request, oldest first. */
   comments?: Array<{ at: string; login: string }>;
   draft: boolean;
   /** The commit at the head of the pull request. */
@@ -79,6 +79,8 @@ export interface GitHubState {
   reviewRequests?: Array<{ at: string; login: string }>;
   /** The review requests that a person removed, on the timeline. */
   reviewRequestRemovals?: Array<{ actor: string; at: string; login: string }>;
+  /** Who marked the draft ready for review, on the timeline. */
+  readiedForReview?: Array<{ actor: string; at: string }>;
   reviews: Array<{
     body?: string;
     commit_id?: string;
@@ -469,6 +471,11 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                       author: graphqlActor(comment.login),
                       createdAt: comment.at,
                     })),
+                    ...(github.readiedForReview ?? []).map((event) => ({
+                      __typename: "ReadyForReviewEvent",
+                      actor: graphqlActor(event.actor),
+                      createdAt: event.at,
+                    })),
                     ...(github.reviewRequests ?? []).map((event) => ({
                       __typename: "ReviewRequestedEvent",
                       createdAt: event.at,
@@ -702,7 +709,7 @@ export function route(
       };
     },
   };
-  // These webhooks use no Conversation dispatch.
+  // These webhooks use no Thread dispatch.
   const unused = () => {
     throw new Error("The next-action webhooks do not use this");
   };

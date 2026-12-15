@@ -12,7 +12,7 @@ const BILLING = `/spaces/${BILLING_ID}`;
 /**
  * Answer the Billing migration Lead's Threads with one or more in each
  * group. Row `index` moved last `index` hours before now. The mock Lead is
- * the only `local:web:` Conversation that the page reads Threads for.
+ * the only `local:web:` Thread that the page reads child Threads for.
  */
 async function seedThreads(page: Page) {
   await page.route(

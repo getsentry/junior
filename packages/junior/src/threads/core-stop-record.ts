@@ -8,7 +8,7 @@ const CORE_STOP_PREFIX = "junior:core_stop:v1";
 const CORE_STOP_TTL_MS = 60 * 60 * 1000;
 
 const coreStopRecordSchema = z.object({
-  /** The Conversation's stop time after the stop committed. */
+  /** The Thread's stop time after the stop committed. */
   stoppedAtMs: z.number(),
   runId: z.string(),
   /** The dropped person inputs that no attempt claimed. */
@@ -18,30 +18,29 @@ const coreStopRecordSchema = z.object({
 /** The result of a committed core stop, by the inputs that it dropped. */
 export type CoreStopRecord = z.infer<typeof coreStopRecordSchema>;
 
-const recordKey = (conversationId: string) =>
-  `${CORE_STOP_PREFIX}:${conversationId}`;
+const recordKey = (threadId: string) => `${CORE_STOP_PREFIX}:${threadId}`;
 
 /** Keep a committed stop's result until the stop returns it. */
 export async function saveCoreStopRecord(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
   record: CoreStopRecord,
 ): Promise<void> {
-  await state.set(recordKey(conversationId), record, CORE_STOP_TTL_MS);
+  await state.set(recordKey(threadId), record, CORE_STOP_TTL_MS);
 }
 
 /**
- * The result of the stop that left the Conversation stopped at
+ * The result of the stop that left the Thread stopped at
  * `stoppedAtMs`, if that stop failed before it returned.
  */
 export async function readCoreStopRecord(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
   stoppedAtMs: number | undefined,
 ): Promise<CoreStopRecord | undefined> {
   if (stoppedAtMs === undefined) return undefined;
   const parsed = coreStopRecordSchema.safeParse(
-    await state.get(recordKey(conversationId)),
+    await state.get(recordKey(threadId)),
   );
   return parsed.success && parsed.data.stoppedAtMs === stoppedAtMs
     ? parsed.data
@@ -51,7 +50,7 @@ export async function readCoreStopRecord(
 /** Forget a stop's result once the stop returned it. */
 export async function deleteCoreStopRecord(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  await state.delete(recordKey(conversationId));
+  await state.delete(recordKey(threadId));
 }

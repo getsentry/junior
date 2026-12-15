@@ -98,7 +98,7 @@ const { app, context } = await createApp({
 });
 let drainActive = false;
 
-/** Drain queued Conversation work while the smoke client waits. */
+/** Drain queued Thread work while the smoke client waits. */
 async function drainQueuedWork(): Promise<void> {
   if (drainActive || !harness.queue.hasQueuedMessages()) return;
   drainActive = true;

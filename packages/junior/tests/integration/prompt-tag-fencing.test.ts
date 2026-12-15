@@ -79,7 +79,7 @@ describe("prompt tag fencing", () => {
         "agent-result",
         renderDataTag(
           "agent-result",
-          { source: "child_agent", conversation_id: "child-1" },
+          { source: "child_agent", thread_id: "child-1" },
           "A child agent",
           payload("agent-result"),
         ),
@@ -147,7 +147,7 @@ describe("prompt tag fencing", () => {
   it("reads only the person's text back from a Turn", () => {
     const agentResult = renderDataTag(
       "agent-result",
-      { source: "child_agent", conversation_id: "child-1" },
+      { source: "child_agent", thread_id: "child-1" },
       "A child agent",
       payload("agent-result"),
     );

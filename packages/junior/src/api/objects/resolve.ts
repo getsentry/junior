@@ -132,12 +132,12 @@ function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
     resolve: (app, viewer, url) => resolveSlackMessageLink(app, viewer, url),
   };
   const automations = getDashboardLinkFilter(app, "/automations/*");
-  const conversations = getDashboardLinkFilter(app, "/conversations/*");
+  const threads = getDashboardLinkFilter(app, "/conversations/*");
   const people = getDashboardLinkFilter(app, "/people/*");
   // Any other public page. Its filters are the least specific.
   const webPages = webPageLinkType();
   // These links need the dashboard: each card links to a dashboard page.
-  if (!automations || !conversations || !people) return [slack, webPages];
+  if (!automations || !threads || !people) return [slack, webPages];
   return [
     slack,
     webPages,
@@ -157,7 +157,7 @@ function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
       cacheOnlyReads: true,
       canView: (app, viewer, url) =>
         canViewThreadLink(app, app.sql.db(), viewer, url),
-      filters: [conversations],
+      filters: [threads],
       objectTypes: ["conversation"],
       owner: "junior",
       prefetch: (app, viewer, urls) =>
@@ -475,7 +475,7 @@ async function prefetchLinks(
 /**
  * Resolve links to object cards for one viewer. A link without a link type,
  * without access, or with a failed read gets no card. Nothing is saved on a
- * Conversation. `cacheOnly` reads, for a page load or a poll, make
+ * Thread. `cacheOnly` reads, for a page load or a poll, make
  * no provider call: they show only what the caches hold.
  */
 export async function resolveObjectLinks(

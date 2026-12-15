@@ -307,7 +307,7 @@ export async function processMemorySession(
     return;
   }
   const sourceKey = getSourceKey(run.source);
-  // All memory is public, so a private Conversation never creates memory.
+  // All memory is public, so a private Thread never creates memory.
   if (!sourceKey || run.source.visibility !== "public") {
     return;
   }

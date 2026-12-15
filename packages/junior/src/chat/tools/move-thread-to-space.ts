@@ -17,9 +17,9 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   // A Space is in this organization, so the move shows only to its people.
-  guardian: ({ conversation_id }) => ({
+  guardian: ({ thread_id }) => ({
     target: {
-      ref: `Space of ${conversation_id ?? "this Conversation"}`,
+      ref: `Space of ${thread_id ?? "this Thread"}`,
       audience: "internal",
     },
   }),
@@ -28,7 +28,7 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
     "Move a top-level conversation into a Space, to another Space, or out of its Space, when the person asks for it. Its child conversations move with it. The person must be a member of the Space it leaves and of the Space it joins. Returns the conversation's Space after the move.",
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -48,7 +48,7 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
     })
     .strict(),
   outputSchema: juniorToolOutputSchema.extend({
-    conversation_id: z.string(),
+    thread_id: z.string(),
     space: z
       .object({ id: z.string(), name: z.string() })
       .nullable()
@@ -69,8 +69,8 @@ function parseSpaceId(space: string): string {
   return parsed.data;
 }
 
-// null takes the Conversation out of its Space. With no Space named, a
-// Conversation in a Space moves it into its own Space, so that ID comes from
+// null takes the Thread out of its Space. With no Space named, a
+// Thread in a Space moves it into its own Space, so that ID comes from
 // the runtime, not from one that the model copies.
 function targetSpaceId(
   space: string | null | undefined,
@@ -87,7 +87,7 @@ function targetSpaceId(
 }
 
 /**
- * Build the tool that moves a top-level Conversation into, out of, or
+ * Build the tool that moves a top-level Thread into, out of, or
  * between Spaces for the person who started the Turn. The registry offers
  * it only to a person's Turn, so a move always comes from a person's
  * request. The actor comes from the runtime, and the move uses the same
@@ -108,16 +108,16 @@ export function createMoveThreadToSpaceTool(
           "This person has no linked User, so they cannot move a conversation. No change to the call can fix this.",
         );
       }
-      const conversationId = input.conversation_id ?? context.conversationId;
+      const threadId = input.thread_id ?? context.conversationId;
       try {
         const spaceId = targetSpaceId(input.space, context.spaceId);
         const result = await setThreadSpaceForViewer(
           context.app,
           user,
-          conversationId,
+          threadId,
           { spaceId },
         );
-        return { conversation_id: conversationId, space: result.space };
+        return { thread_id: threadId, space: result.space };
       } catch (error) {
         // The move's checks speak to the person: a 404, a missing
         // membership, or a conversation that cannot move.

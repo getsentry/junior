@@ -9,6 +9,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { extractFileStream } from "./extract-file-stream";
 import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
 import type { SandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
@@ -283,6 +284,8 @@ export function createLocalSandboxProvider({
           if (file.mode !== undefined) await fs.chmod(target, file.mode);
         }
       },
+      writeFileStream: async (file) =>
+        await extractFileStream(hostPath(root, file.path), file),
     };
   };
 

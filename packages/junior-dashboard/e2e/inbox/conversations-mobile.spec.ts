@@ -7,7 +7,7 @@ import { expect, test } from "../test";
 import { mobile, screenshot } from "../screenshot";
 
 test.describe("new UI", () => {
-  /** Hold new Conversation creates until the returned function runs. */
+  /** Hold new Thread creates until the returned function runs. */
   async function holdCreate(page: Page): Promise<() => void> {
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
@@ -179,7 +179,7 @@ test.describe("new UI", () => {
     const releaseCreate = await holdCreate(page);
     await composer.fill("Check the deploy");
     await composer.press("Enter");
-    // The new Conversation shows its chrome before its route exists, so the
+    // The new Thread shows its chrome before its route exists, so the
     // header does not flash the composer's first.
     await expect(
       page.getByRole("button", { name: "Back to Inbox" }),
@@ -252,7 +252,7 @@ test.describe("new UI", () => {
       await expect(composer).toBeFocused();
 
       // A browser back and forward is not a request to type. A direct link
-      // has no origin, so Back goes to Conversations.
+      // has no origin, so Back goes to Threads.
       const conversationsUrl = `${dashboard.baseURL}/inbox?view=conversations`;
       await page.getByRole("link", { name: "Back to Threads" }).click();
       await expect(page).toHaveURL(conversationsUrl);
@@ -334,7 +334,7 @@ test.describe("new UI", () => {
     await expect(page.getByRole("link", { name: "My profile" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
     const accountMenu = page.getByLabel("Account menu for Dashboard User");
-    // Code is an Inbox entry, under Conversations, not an account page.
+    // Code is an Inbox entry, under Threads, not an account page.
     await expect(
       accountMenu.getByRole("link", { name: "Code", exact: true }),
     ).toHaveCount(0);
@@ -349,7 +349,7 @@ test.describe("new UI", () => {
     await expect(closeNavigation).toBeVisible();
     await closeNavigation.click();
     // Compact mobile composer needs a participant fixture. In flight lists
-    // the running Conversation one tap away.
+    // the running Thread one tap away.
     await entries
       .getByRole("link", { name: /Investigate checkout latency/ })
       .click();
@@ -743,7 +743,7 @@ test.describe("new UI", () => {
     await expect(eventLog).toBeVisible();
     await expect(page.getByPlaceholder("Search transcript…")).toBeHidden();
 
-    // Back leaves the event log for its Conversation, then the list.
+    // Back leaves the event log for its Thread, then the list.
     await page
       .getByRole("button", { name: "Back to thread", exact: true })
       .click();

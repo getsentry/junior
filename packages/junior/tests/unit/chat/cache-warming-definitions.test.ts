@@ -149,7 +149,7 @@ describe("cache warming definitions", () => {
   });
 
   // A deploy: `dpl_old` ends a Turn, then `dpl_new`, with `newPlugins`, ends
-  // one in another Conversation. Then a late Turn of `dpl_old` starts an idle
+  // one in another Thread. Then a late Turn of `dpl_old` starts an idle
   // period, and its warmup runs on `dpl_old`. Nobody comes back.
   async function warmOldIdlePeriod(
     newPlugins: ReturnType<typeof defineJuniorPlugin>[],

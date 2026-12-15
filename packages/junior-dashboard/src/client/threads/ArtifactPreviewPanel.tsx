@@ -18,7 +18,17 @@ import {
   type ReactNode,
 } from "react";
 
+import { getDashboardAgentName } from "../agentName";
 import { DetailsPanel } from "../components/DetailsPanel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { formatRelativeTime } from "../time";
@@ -31,7 +41,7 @@ import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
 
 /**
- * Open a dev preview beside the Conversation. Null where no Conversation
+ * Open a dev preview beside the Thread. Null where no Thread
  * page shows the card, so the card links out instead. A published artifact
  * always links out.
  */
@@ -51,9 +61,11 @@ export function isArtifactPreviewCard(
 }
 
 /**
- * Show an artifact beside its Conversation: its live version, or its dev
- * preview to edit. Editing starts the dev preview, so only a person's Edit,
- * a reply that posts the card, or an artifact with no live version starts it.
+ * Show an artifact beside its Thread: its live version, or its draft to
+ * edit. The draft shows its newest draft build, which Junior builds after
+ * each edit and serves with no sandbox. Only an artifact with no draft build
+ * starts the dev preview, so only a person's Edit, a reply that posts the
+ * card, or an artifact with no live version starts it.
  */
 export function ArtifactPreviewPanel(props: {
   card: ArtifactPreviewCard;
@@ -61,31 +73,48 @@ export function ArtifactPreviewPanel(props: {
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
+  /**
+   * The seq of the Thread's newest event. A Turn's next event comes after
+   * the draft builds of its step, so a new one rereads the draft build.
+   */
+  lastEventSeq: number | undefined;
+  /** Junior is working in the Thread, so it may still be editing. */
+  working: boolean;
 }) {
   const slug = props.card.subject?.id ?? "";
   const comments = useArtifactComments();
-  const versions = useArtifactVersions(props.conversationId, slug);
+  const versions = useArtifactVersions(slug);
+  const [confirming, setConfirming] = useState(false);
   const live = versions.versions.find((version) => version.published);
   const editing = props.editing || (versions.loaded && !live);
+  const { draftBuildUrl, refresh } = versions;
+  useEffect(() => {
+    if (editing && props.working) refresh();
+  }, [editing, props.working, props.lastEventSeq, refresh]);
   const opening = useArtifactPreviewOpening(
     props.conversationId,
     slug,
-    editing,
+    editing && versions.loaded && !draftBuildUrl,
   );
   const [selectedSha, setSelectedSha] = useState<string>();
   const shown = editing
     ? undefined
     : (versions.versions.find((version) => version.commitSha === selectedSha) ??
       live);
-  const href = editing ? props.card.url : shown?.url;
+  const href = editing ? (draftBuildUrl ?? props.card.url) : shown?.url;
   const url = href ? new URL(href) : undefined;
-  // A saved version serves whether or not the dev preview runs.
-  const running = editing ? opening.state === "running" : url !== undefined;
+  // A saved version or draft build serves whether or not the dev preview
+  // runs.
+  const running =
+    editing && !draftBuildUrl ? opening.state === "running" : url !== undefined;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [blockedHref, setBlockedHref] = useState<string>();
   const blocked = url !== undefined && blockedHref === url.href;
   const frameHref = url?.href;
   const frameOrigin = url?.origin;
+  // The live version keeps one URL across publishes, so its commit also
+  // names the frame: a new publish loads a new frame.
+  const frameKey = shown ? `${shown.commitSha} ${frameHref}` : frameHref;
   useEffect(() => {
     const frame = frameRef.current;
     if (!running || !frame || !frameHref) return undefined;
@@ -107,12 +136,14 @@ export function ArtifactPreviewPanel(props: {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [running, frameHref, frameOrigin]);
+  }, [running, frameKey, frameHref, frameOrigin]);
   const connect = comments?.connect;
   useEffect(() => {
-    if (!running || !frameRef.current || !connect) return undefined;
-    return connect(frameRef.current);
-  }, [connect, running, frameHref]);
+    if (!running || !frameRef.current || !connect || !frameOrigin) {
+      return undefined;
+    }
+    return connect(frameRef.current, frameOrigin);
+  }, [connect, running, frameKey, frameOrigin]);
   const edit = () => {
     setSelectedSha(undefined);
     props.onEditingChange(true);
@@ -155,10 +186,17 @@ export function ArtifactPreviewPanel(props: {
             {openInTab}
             <Button
               className="h-8 px-3"
-              disabled={versions.busy || !running}
-              onClick={() => void versions.publishChanges()}
+              disabled={
+                !versions.canPublish ||
+                !versions.draftSavedAt ||
+                versions.publishing
+              }
+              onClick={() =>
+                props.working ? setConfirming(true) : versions.publishChanges()
+              }
+              title={publishBlocker(versions, props.working)}
             >
-              {versions.busy ? "Publishing…" : "Publish"}
+              {versions.publishing ? "Publishing…" : "Publish"}
             </Button>
           </>
         ) : (
@@ -219,7 +257,8 @@ export function ArtifactPreviewPanel(props: {
               <span className="font-semibold text-dashboard-needs-you">
                 Draft
               </span>
-              {live ? " · not live yet" : " · not published yet"}
+              {" · "}
+              {draftStatus(versions, props.working, Boolean(live))}
             </span>
             {live ? (
               <Button
@@ -231,7 +270,20 @@ export function ArtifactPreviewPanel(props: {
               </Button>
             ) : null}
           </div>
-        ) : shown && !shown.published ? (
+        ) : null}
+        {editing && versions.failed ? (
+          <div
+            className="flex flex-none items-start gap-2 border-b border-rose-400/25 bg-rose-400/10 px-4 py-2 text-sm text-dashboard-text"
+            role="alert"
+          >
+            <CircleAlert
+              aria-hidden="true"
+              className="mt-0.5 size-4 flex-none text-rose-400"
+            />
+            <span className="min-w-0 flex-1">{versions.failed}</span>
+          </div>
+        ) : null}
+        {!editing && shown && !shown.published ? (
           <div className="flex flex-none items-center gap-3 border-b border-dashboard-border bg-dashboard-surface-raised px-4 py-2 text-sm text-dashboard-text-muted">
             <span className="min-w-0 flex-1 truncate">
               You're looking at the version from{" "}
@@ -308,7 +360,7 @@ export function ArtifactPreviewPanel(props: {
             resize drag runs. */
             <iframe
               className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
-              key={url.href}
+              key={frameKey}
               ref={frameRef}
               src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
               title={props.card.title}
@@ -316,8 +368,68 @@ export function ArtifactPreviewPanel(props: {
           )}
         </div>
       </div>
+      {confirming && versions.draftSavedAt ? (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setConfirming(false);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogTitle>
+              Publish while {getDashboardAgentName()} is working?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {getDashboardAgentName()} may still be changing this artifact.
+              Publishing now includes only the changes saved{" "}
+              {formatRelativeTime(versions.draftSavedAt)}. Later changes stay
+              unpublished until you publish again.
+            </AlertDialogDescription>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirming(false);
+                  versions.publishChanges();
+                }}
+              >
+                Publish now
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </DetailsPanel>
   );
+}
+
+type ArtifactVersionsState = ReturnType<typeof useArtifactVersions>;
+
+// Why the Publish button is off, or undefined when it is on.
+function publishBlocker(
+  versions: ArtifactVersionsState,
+  working: boolean,
+): string | undefined {
+  if (!versions.canPublish) return "Join the conversation to publish";
+  if (versions.publishing) return undefined;
+  if (versions.draftSavedAt) return undefined;
+  return working
+    ? `${getDashboardAgentName()} is still making changes. You can publish them when it's done.`
+    : "There are no unpublished changes";
+}
+
+// The draft bar's words after "Draft".
+function draftStatus(
+  versions: ArtifactVersionsState,
+  working: boolean,
+  live: boolean,
+): string {
+  if (versions.publishing) return "publishing";
+  if (versions.draftSavedAt) {
+    return `unpublished changes saved ${formatRelativeTime(versions.draftSavedAt)}`;
+  }
+  if (working) return `${getDashboardAgentName()} is making changes`;
+  return live ? "no unpublished changes" : "not published yet";
 }
 
 function PreviewStatus(props: {

@@ -16,15 +16,15 @@ import {
   buildDeterministicTurnId,
 } from "@/chat/state/turn-id";
 
-/** Whether the Conversation's Messages hold the message as handled. */
+/** Whether the Thread's Messages hold the message as handled. */
 export async function compat__isMessageHandled(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
   messageId: string,
 ): Promise<boolean> {
   return (
     (await app.stores.events.loadByIdempotencyKey(
-      conversationId,
+      threadId,
       `message:${messageId}:handled`,
     )) !== undefined
   );
@@ -44,17 +44,17 @@ export async function compat__saveProviderDefaultAnswer(
     answerText: string;
   },
 ): Promise<void> {
-  const conversation = coerceThreadState(undefined);
+  const thread = coerceThreadState(undefined);
   const request = toThreadMessage({
     entry: args.request,
     explicitMention: args.explicitMention,
     text: args.requestText,
   });
-  upsertThreadMessage(conversation, {
+  upsertThreadMessage(thread, {
     ...request,
     meta: { ...request.meta, replied: true },
   });
-  upsertThreadMessage(conversation, {
+  upsertThreadMessage(thread, {
     id: buildDeterministicAssistantMessageId(
       buildDeterministicTurnId(args.request.id),
     ),
@@ -65,7 +65,7 @@ export async function compat__saveProviderDefaultAnswer(
     meta: { replied: true, source: "slack" },
   });
   await appendThreadMessages(app.stores.events, {
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
   });
 }

@@ -258,7 +258,7 @@ export function createSignInHelpers(
     }
     return response;
   }
-  async function conversationStatus() {
+  async function threadStatus() {
     const [row] = await app()
       .sql.db()
       .select({ status: juniorThreads.status })
@@ -311,7 +311,7 @@ export function createSignInHelpers(
   return {
     linkState,
     completeSignIn,
-    conversationStatus,
+    conversationStatus: threadStatus,
     authorizationEvents,
     authorizationRequests,
     toolResults,

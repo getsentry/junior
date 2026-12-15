@@ -20,7 +20,8 @@ function dashboardScope(): string {
   return window.__JUNIOR_DASHBOARD_BASE_PATH__ ?? "/";
 }
 
-function isStandalone(): boolean {
+/** Report whether the dashboard runs as an installed app, not in a tab. */
+export function isStandalone(): boolean {
   return (
     window.matchMedia?.("(display-mode: standalone)").matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true

@@ -8,7 +8,7 @@ import { actorIdentitySchema } from "./thread";
 export const THREAD_OUTLINE_TEXT_LENGTH = 200;
 
 /**
- * The person messages of a whole Conversation, in seq order. The dashboard
+ * The person messages of a whole Thread, in seq order. The dashboard
  * outline uses it to show messages that the transcript did not load. It has
  * no items when the viewer cannot see the transcript.
  */

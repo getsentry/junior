@@ -70,7 +70,7 @@ function questionAnswerLines(
 }
 
 // The `askUserQuestion` call that asked a question. A question's owner is
-// the Conversation that asked it.
+// the Thread that asked it.
 function askToolUseId(item: InboxItem): string | undefined {
   return item.owner.kind === "conversation"
     ? askToolCallId(item.subject.id, item.owner.id)
@@ -152,8 +152,8 @@ export async function savedInputInstruction(
 
 /**
  * Render the Inbox item input of each Event in a batch that records an
- * answer, keyed by inbound message id. A Conversation with no web identity,
- * such as a local CLI Conversation, gets the answer as a system Event, but
+ * answer, keyed by inbound message id. A Thread with no web identity,
+ * such as a local CLI Thread, gets the answer as a system Event, but
  * the input is the same as on web.
  */
 export async function eventInboxItemInputs(

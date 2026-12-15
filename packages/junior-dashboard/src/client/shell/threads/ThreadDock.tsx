@@ -21,7 +21,7 @@ export function ThreadDock(
     /** Focus or a click in the composer counts as reading. */
     onEngage(): void;
     onJoin(): void;
-    /** Set while the Conversation, or a Lead's Space, is archived. */
+    /** Set while the Thread, or a Lead's Space, is archived. */
     onRestore?: (() => void) | undefined;
     restoring: boolean;
     view: TranscriptViewMode;
@@ -71,7 +71,7 @@ export function ThreadDock(
     if (data.joined === false) {
       return <ThreadJoinDock joining={joining} onJoin={onJoin} />;
     }
-    // The person who started a Conversation is a Participant until they
+    // The person who started a Thread is a Participant until they
     // Leave. In a private one, only an Invite brings them back.
     const left =
       viewerEmail !== undefined &&

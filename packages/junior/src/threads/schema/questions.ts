@@ -24,7 +24,7 @@ export const threadQuestionsQuerySchema = z
   .strict();
 
 /**
- * One question or notice that an agent gave a person in the Conversation,
+ * One question or notice that an agent gave a person in the Thread,
  * with its answer and when it closed.
  */
 export const threadQuestionSchema = z
@@ -62,8 +62,8 @@ export const threadQuestionSchema = z
   .strict();
 
 /**
- * The asked questions of one Conversation, newest first. A requested id
- * that the Conversation did not ask is left out.
+ * The asked questions of one Thread, newest first. A requested id
+ * that the Thread did not ask is left out.
  */
 export const threadQuestionsReportSchema = z
   .object({

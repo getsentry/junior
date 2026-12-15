@@ -1,5 +1,5 @@
 /**
- * Name who takes part in a related Conversation, so the agent can tell work
+ * Name who takes part in a related Thread, so the agent can tell work
  * that the requester already takes part in from work of other people.
  */
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
@@ -10,7 +10,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 
-// Names per Conversation. The rest only count, to keep the prompt short.
+// Names per Thread. The rest only count, to keep the prompt short.
 const MAX_NAMES = 10;
 
 /** Who takes part in one root, newest message first. */

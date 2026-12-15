@@ -25,15 +25,15 @@ type SpawnOptions = {
 );
 
 /**
- * Count the parents of the Conversation that starts a child agent. A chain
+ * Count the parents of the Thread that starts a child agent. A chain
  * that does not end at a root, such as a cycle, cannot start one.
  */
 async function assertCanStartChildAgent(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   maxAgentDepth: number,
 ): Promise<void> {
-  const lineage = await readThreadLineage(app, conversationId);
+  const lineage = await readThreadLineage(app, threadId);
   const root = lineage[0];
   if (
     !root ||

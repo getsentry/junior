@@ -64,6 +64,25 @@ function normalizeMcpToolName(provider: string, toolName: string): string {
   return `mcp__${provider}__${toolName}`;
 }
 
+// One warning per activation, not per tool: a provider with dozens of
+// unannotated tools otherwise floods the logs on every turn.
+function logMissingToolAnnotations(
+  provider: string,
+  tools: PluginMcpListedTool[],
+): void {
+  const unannotated = tools.filter(
+    (tool) => missingToolAnnotationKeys(tool.annotations).length > 0,
+  );
+  if (unannotated.length === 0) {
+    return;
+  }
+  logWarn("mcp.tool_annotations.missing", {
+    "app.plugin.name": provider,
+    "app.tool.count": unannotated.length,
+    "app.tool.names": unannotated.map((tool) => tool.name),
+  });
+}
+
 function describeMcpTool(provider: string, tool: PluginMcpListedTool): string {
   const prefix = `[${provider}]`;
   const details = tool.description?.trim() || tool.title?.trim() || tool.name;
@@ -284,6 +303,7 @@ export class McpToolManager {
       const listedTools = this.filterListedTools(plugin, serverTools);
       this.assertWrappedToolsAvailable(plugin, listedTools);
       const tools = this.filterServiceAccountOnlyTools(plugin, listedTools);
+      logMissingToolAnnotations(provider, tools);
       this.toolsByProvider.set(
         provider,
         tools.map((tool) => this.toManagedTool(plugin, client, tool)),
@@ -516,14 +536,6 @@ export class McpToolManager {
     // result schema: Junior's wrappers, such as `callMcpTool`, own theirs.
     const outputSchema = toOptionalRecord(tool.outputSchema);
     const annotations = tool.annotations;
-    const missingAnnotationKeys = missingToolAnnotationKeys(annotations);
-    if (missingAnnotationKeys.length > 0) {
-      logWarn("mcp.tool_annotations.missing", {
-        "app.plugin.name": plugin.manifest.name,
-        "gen_ai.tool.name": tool.name,
-        "app.tool.missing_annotations": missingAnnotationKeys.join(","),
-      });
-    }
     return {
       name: normalizeMcpToolName(plugin.manifest.name, tool.name),
       description: describeMcpTool(plugin.manifest.name, tool),
@@ -545,7 +557,7 @@ export class McpToolManager {
               toolName: tool.name,
             })
           : callArgs;
-        const conversationPrivacy = options?.conversationPrivacy ?? "private";
+        const threadPrivacy = options?.conversationPrivacy ?? "private";
         const managedToolName = normalizeMcpToolName(
           plugin.manifest.name,
           tool.name,
@@ -568,7 +580,7 @@ export class McpToolManager {
         // projection here because it is more useful than omitting the attribute.
         const argumentAttribute = serializeMcpPayload(
           resolvedArgs,
-          conversationPrivacy,
+          threadPrivacy,
           { privateMetadata: true },
         );
 
@@ -600,7 +612,7 @@ export class McpToolManager {
 
               const resultAttribute = serializeMcpPayload(
                 result,
-                conversationPrivacy,
+                threadPrivacy,
                 { privateMetadata: true },
               );
               if (resultAttribute) {
@@ -668,7 +680,7 @@ export class McpToolManager {
                 "app.tool_error.reason": toolErrorReason(error),
                 "exception.message": getMcpAwareTelemetryMessage(
                   error,
-                  conversationPrivacy,
+                  threadPrivacy,
                 ),
               };
               setSpanAttributes(errorAttributes);

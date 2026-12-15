@@ -1,6 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { hasThreadMetadata } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
+import { readLiveAttachment } from "@/chat/attachments/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
 import { logException, logWarn } from "@/chat/logging";
@@ -14,6 +15,9 @@ import {
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 
+// The title model reads at most 500 chars of the source, at most 4 bytes each.
+const TITLE_ATTACHMENT_MAX_BYTES = 2_000;
+
 /**
  * Set-once conversation title from the earliest human message.
  *
@@ -26,6 +30,7 @@ import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 async function ensureThreadTitle(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -59,11 +64,9 @@ async function ensureThreadTitle(
 }
 
 /** Return the earliest user message, which is the input of a dispatched run. */
-function getRunInputMessage(
-  conversation: ThreadState,
-): ThreadMessage | undefined {
+function getRunInputMessage(thread: ThreadState): ThreadMessage | undefined {
   let earliest: ThreadMessage | undefined;
-  for (const message of conversation.messages) {
+  for (const message of thread.messages) {
     if (
       message.role === "user" &&
       (!earliest || message.createdAtMs < earliest.createdAtMs)
@@ -72,6 +75,39 @@ function getRunInputMessage(
     }
   }
   return earliest;
+}
+
+/**
+ * Return the start of a Message's first stored text file. The web composer
+ * turns a long paste into a file, which leaves the Message with no text.
+ */
+async function readAttachmentTitleText(
+  app: Pick<AppContext, "attachmentStorage" | "sql">,
+  args: { conversationId: string; message: ThreadMessage },
+): Promise<string> {
+  const attachment = args.message.meta?.attachments?.find(
+    (file) => file.contentType.startsWith("text/") && file.bytes > 0,
+  );
+  if (!attachment) return "";
+  const record = await readLiveAttachment({
+    attachmentId: attachment.id,
+    conversationId: args.conversationId,
+    db: app.sql,
+  });
+  if (
+    !record?.storageKey ||
+    record.storageProvider !== app.attachmentStorage.provider
+  ) {
+    return "";
+  }
+  const body = await app.attachmentStorage.get(record.storageKey, {
+    start: 0,
+    end: Math.min(record.bytes, TITLE_ATTACHMENT_MAX_BYTES) - 1,
+  });
+  if (!body) return "";
+  return new TextDecoder()
+    .decode(await new Response(body).arrayBuffer())
+    .trim();
 }
 
 /**
@@ -104,6 +140,7 @@ async function resolveTitleConfiguration(
 async function ensureThreadTitleOnce(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "plugins"
@@ -143,8 +180,16 @@ async function ensureThreadTitleOnce(
     const titleSourceMessage =
       humanMessage ??
       (stored?.source === "plugin" ? runInputMessage : undefined);
-    const sourceText = titleSourceMessage?.text.trim() ?? "";
-    if (!titleSourceMessage || !sourceText) {
+    if (!titleSourceMessage) {
+      return undefined;
+    }
+    const sourceText =
+      titleSourceMessage.text.trim() ||
+      (await readAttachmentTitleText(app, {
+        conversationId: args.conversationId,
+        message: titleSourceMessage,
+      }));
+    if (!sourceText) {
       return undefined;
     }
 
@@ -216,6 +261,7 @@ async function ensureThreadTitleOnce(
 export function scheduleThreadTitle(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -242,14 +288,14 @@ export function scheduleThreadTitle(
 }
 
 /**
- * Wait for title generation started for one Conversation. The queue worker
+ * Wait for title generation started for one Thread. The queue worker
  * gives this to `waitUntil` so title work has an owner.
  */
 export async function settleThreadTitleWork(
   app: Pick<AppContext, "conversationTitles">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  await app.conversationTitles.get(conversationId);
+  await app.conversationTitles.get(threadId);
 }
 
 /**

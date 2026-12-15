@@ -151,7 +151,7 @@ describe("child agent worker crash", () => {
             options,
           );
         } else {
-          // The helper's `reply` wakes the child on the Conversation loop.
+          // The helper's `reply` wakes the child on the Thread loop.
           await enqueueStarterUpdate(testApp(), {
             actor: spawnInput.actor,
             messageKey: "helper-reply",

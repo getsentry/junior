@@ -9,7 +9,7 @@ import { useSpaceData } from "../../../spaces/queries";
 import { ThreadPage } from "../../threads/ThreadPage";
 import { ThreadDetailLoading } from "../../threads/ThreadWorkspaceLoading";
 
-/** One Space, which shows its Lead as a Conversation page. */
+/** One Space, which shows its Lead as a Thread page. */
 export function SpacePage(props: {
   /** The Lead's data, from the shell. */
   detail: ThreadData;

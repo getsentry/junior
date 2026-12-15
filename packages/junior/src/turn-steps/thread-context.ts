@@ -20,7 +20,7 @@ import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
 import { compat__isPersonMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
 
-// Bounds a stuck read of the Conversation's Messages.
+// Bounds a stuck read of the Thread's Messages.
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
@@ -31,29 +31,26 @@ async function loadThreadContext(
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
-  const conversation = coerceThreadState(undefined);
+  const thread = coerceThreadState(undefined);
 
   // The step's vision hook saved the thread's image summaries.
-  conversation.vision = await loadThreadVisionCache(
-    deps.app,
-    turn.conversationId,
-  );
+  thread.vision = await loadThreadVisionCache(deps.app, turn.conversationId);
   await hydrateThreadMessages(deps.app, {
-    conversation,
+    conversation: thread,
     conversationId: turn.conversationId,
   });
   const failed = await compat__markFailedTurnMessages(
     deps,
     turn.conversationId,
-    conversation,
+    thread,
   );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
-    conversation,
+    conversation: thread,
     conversationId: turn.conversationId,
     // A core input is in the agent history, from this Turn or an earlier
     // one, unless its Turn failed before it saved a model request.
-    excludeMessageIds: conversation.messages
+    excludeMessageIds: thread.messages
       .map((message) => message.id)
       .filter(
         (id) =>

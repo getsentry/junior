@@ -20,7 +20,7 @@ const parent = alias(juniorThreads, "parent");
 
 /**
  * One reply or message that a child agent sent to its parent. `senderId` is
- * the child Conversation.
+ * the child Thread.
  */
 type ChildAgentInput = {
   kind: "message" | "reply";
@@ -38,7 +38,7 @@ function childAgentInputKind(
   if (eventType === AGENT_MESSAGE_EVENT_TYPE) {
     return "message";
   }
-  // A Watch delivers the same agent update from a Conversation that is not
+  // A Watch delivers the same agent update from a Thread that is not
   // a child agent. It names its Watch, and a child's update does not.
   return isAgentUpdateEventType(eventType) && watchId === undefined
     ? "reply"
@@ -97,7 +97,7 @@ export function isChildAgentEvent(
 }
 
 /**
- * The stored stops that decide which input a Conversation drops. Read them
+ * The stored stops that decide which input a Thread drops. Read them
  * with `readChildInputDropFacts`.
  */
 export type ChildInputDropFacts = {
@@ -123,11 +123,8 @@ function claimedParentEdge(
     : undefined;
 }
 
-function parentEdgeKey(
-  childConversationId: string,
-  parentConversationId: string,
-): string {
-  return JSON.stringify([childConversationId, parentConversationId]);
+function parentEdgeKey(childThreadId: string, parentThreadId: string): string {
+  return JSON.stringify([childThreadId, parentThreadId]);
 }
 
 /**
@@ -214,13 +211,13 @@ export async function readChildInputDropFacts(
 }
 
 /**
- * Return whether a Conversation drops one input, so it starts no work. Routing
+ * Return whether a Thread drops one input, so it starts no work. Routing
  * and child status both read it, so they agree. `facts` are from
  * `readChildInputDropFacts`. A parent message is dropped when it is not from
  * the stored parent, or was sent before the child's stop. A stop drops unread
  * replies from the parent's mailbox. One sent before the stop can reach the
  * mailbox after that drop, so while the sending child is stopped, a reply that
- * it sent after the stop is dropped too. A stopped Conversation never reads
+ * it sent after the stop is dropped too. A stopped Thread never reads
  * other automated input: `enqueueAutomatedInput` and the stop hold it first.
  */
 export function isDroppedChildInput(
@@ -249,12 +246,12 @@ export function isDroppedChildInput(
 }
 
 /**
- * Read the sender of one child Conversation from its parent edge and its
- * binding. A Conversation without a parent has none.
+ * Read the sender of one child Thread from its parent edge and its
+ * binding. A Thread without a parent has none.
  */
 export async function readChildThreadSender(
   app: Pick<AppContext, "sql">,
-  childConversationId: string,
+  childThreadId: string,
 ): Promise<ChildAgentSender | undefined> {
   const [row] = await app.sql
     .db()
@@ -273,11 +270,11 @@ export async function readChildThreadSender(
       juniorAgentBindings,
       eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
     )
-    .where(eq(juniorThreads.conversationId, childConversationId));
+    .where(eq(juniorThreads.conversationId, childThreadId));
   return row
     ? {
         ...(row.agentName ? { agentName: row.agentName } : undefined),
-        childConversationId,
+        childConversationId: childThreadId,
         parentConversationId: row.parentConversationId,
         ...(row.grandparentConversationId ? undefined : { parentIsRoot: true }),
         ...(row.title ? { title: row.title } : undefined),
@@ -287,8 +284,8 @@ export async function readChildThreadSender(
 
 /**
  * Read the sender of one reply or message, when it is a child of the
- * Conversation that received it. Input that names no child of this
- * Conversation has no sender, so `withSenderActors` runs it as the Event
+ * Thread that received it. Input that names no child of this
+ * Thread has no sender, so `withSenderActors` runs it as the Event
  * system Actor and it gets no child's authority.
  */
 export async function getChildAgentInputSender(

@@ -44,7 +44,7 @@ import {
   type AttemptState,
   type ToolActionRejectionCounts,
 } from "@/chat/guardian/rejection-counts";
-import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
+import { sandboxFacts } from "@/chat/guardian/sandbox-facts";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
@@ -53,7 +53,7 @@ import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";
-import { logException, withSpan } from "@/chat/logging";
+import { logException, logInfo, withSpan } from "@/chat/logging";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 /** Core-owned context used to prepare one exact action for Guardian. */
@@ -62,7 +62,7 @@ export interface ToolActionReviewContext {
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   actor?: Actor | undefined;
   conversationId: string;
-  /** The ids of the Conversation's tree, for the plugins' Guardian hooks. */
+  /** The ids of the Thread's tree, for the plugins' Guardian hooks. */
   conversationIds: () => Promise<string[]>;
   plugins: GuardianPlugins;
   credentialContext?: CredentialContext | undefined;
@@ -71,7 +71,7 @@ export interface ToolActionReviewContext {
   source: Source;
   userIntent?: () => string;
   evidence?: () => ToolActionEvidence;
-  /** Read the Run's own Conversation when an action needs review. */
+  /** Read the Run's own Thread when an action needs review. */
   rootConversation?: () => Promise<RootThread>;
   /** The Watch that started the Turn. */
   watch?: TurnWatch | undefined;
@@ -175,6 +175,7 @@ export class ToolActionRejectedError extends Error {
   readonly decision: Exclude<ToolActionDecision, "allow">;
   readonly reason: string;
   readonly rule?: string | undefined;
+  readonly effect?: Review["effect"];
 
   constructor(
     decision: Exclude<ToolActionDecision, "allow">,
@@ -182,6 +183,7 @@ export class ToolActionRejectedError extends Error {
     assessment: {
       instructions?: string;
       rule?: string;
+      effect?: Review["effect"];
     } = {},
   ) {
     const instructions =
@@ -194,6 +196,7 @@ export class ToolActionRejectedError extends Error {
     this.decision = decision;
     this.reason = reason;
     this.rule = assessment.rule;
+    this.effect = assessment.effect;
   }
 }
 
@@ -296,7 +299,7 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  rootConversation: RootThread | undefined,
+  rootThread: RootThread | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
 ): ToolActionProposal {
@@ -311,7 +314,7 @@ function buildProposal(
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(rootConversation ? { rootConversation } : undefined),
+    ...(rootThread ? { rootConversation: rootThread } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
       toolName,
@@ -592,6 +595,24 @@ function unavailableStep(error: unknown): ReviewStep {
   };
 }
 
+// One event per recorded decision, so a log search sees what Guardian
+// allowed, asked about, or denied, and for whom from the bound context. The
+// reason is model text that can quote the conversation, so it stays out.
+function logActionReviewed(
+  proposal: ToolActionProposal,
+  toolCallId: string,
+  decision: Review,
+): void {
+  logInfo("guardian.action_review.completed", {
+    "app.guardian.decision": decision.decision,
+    "app.guardian.rule": decision.rule,
+    "app.guardian.effect": decision.effect,
+    "gen_ai.tool.name": proposal.tool.name,
+    "gen_ai.tool.call.id": toolCallId,
+    "app.plugin.name": proposal.tool.identity?.plugin,
+  });
+}
+
 /** Create the review path that prepares actions and enforces decisions. */
 export function createToolActionReview(options: {
   context: ToolActionReviewContext;
@@ -667,15 +688,13 @@ export function createToolActionReview(options: {
         messages: guardianMessages(batch[0]!.proposal),
       };
       // A shell command is judged from its text (`sandbox-boundary`), with
-      // the credential placeholders of the Sandbox (`placeholders`).
+      // the facts of the Sandbox (`placeholders`, `command-hosts`).
       if (request.actions.some((action) => action.tool === "bash")) {
-        request.sandbox = {
-          placeholders: credentialPlaceholders(
-            options.context.plugins.registrations.map(
-              (plugin) => plugin.manifest,
-            ),
+        request.sandbox = sandboxFacts(
+          options.context.plugins.registrations.map(
+            (plugin) => plugin.manifest,
           ),
-        };
+        );
       }
       const decisions = await options
         .guardian({ proposals: batch.map((review) => review.proposal) })
@@ -742,6 +761,7 @@ export function createToolActionReview(options: {
         } catch (error) {
           return unavailableStep(error);
         }
+        logActionReviewed(entry.proposal, actions[index]!.toolCallId, decision);
         return { kind: "reviewed", decision, proposal: entry.proposal };
       },
       MAX_CONCURRENT_PREPARATIONS,
@@ -833,6 +853,7 @@ export function createToolActionReview(options: {
           exhausted,
         }),
         rule: decision.rule,
+        effect: decision.effect,
       }),
     };
   };

@@ -159,7 +159,7 @@ describe("dashboard shell routes", () => {
         [
           "x-junior-detail-version",
           "x-junior-conversation-version",
-          "x-junior-version",
+          "x-junior-dashboard-build",
         ].flatMap((name): Array<[string, string]> => {
           const value = read.headers.get(name);
           return value === null ? [] : [[name, value]];
@@ -183,7 +183,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("leaves out a detail read that does not succeed", async () => {
-    // Mock reports answer 404 for a Conversation they do not have, as the
+    // Mock reports answer 404 for a Thread they do not have, as the
     // API does for one that the viewer cannot read.
     const app = createDashboardApp({
       app: appContext,

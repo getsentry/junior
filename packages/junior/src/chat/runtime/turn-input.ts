@@ -6,8 +6,8 @@ export interface TurnContext {
   channelId?: string | undefined;
   actorId?: string | undefined;
   /**
-   * Durable Conversation that owns the Turn. It differs from `threadId` when
-   * a Slack thread belongs to another Conversation, such as a task post.
+   * Durable Thread that owns the Turn. It differs from `threadId` when
+   * a Slack thread belongs to another Thread, such as a task post.
    */
   conversationId: string;
   slackThreadId?: string | undefined;

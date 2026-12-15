@@ -1,6 +1,6 @@
 /**
- * Return whether a Conversation is a Space's root: a root with a Space. A
- * Space's other Conversations are its children.
+ * Return whether a Thread is a Space's root: a root with a Space. A
+ * Space's other Threads are its children.
  */
 export function isSpaceRoot(
   conversation:

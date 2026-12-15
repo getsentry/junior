@@ -1,6 +1,6 @@
 import type { StateAdapter } from "chat";
 /**
- * Conversation projection orchestration.
+ * Thread projection orchestration.
  *
  * Materializes Pi agent history and derived run facts such as connected
  * providers. Storage and commit lifecycle stay in the conversations domain;
@@ -65,9 +65,9 @@ function isUserMessage(message: PiMessage): boolean {
 
 /** A checkpoint tried to replace already committed agent history. */
 export class AgentHistoryBranchError extends Error {
-  constructor(conversationId: string) {
+  constructor(threadId: string) {
     super(
-      `Agent history for ${conversationId} changed before its committed boundary`,
+      `Agent history for ${threadId} changed before its committed boundary`,
     );
     this.name = "AgentHistoryBranchError";
   }
@@ -305,7 +305,7 @@ export async function loadConnectedMcpProviders(
   },
 ): Promise<string[]> {
   // Every turn start calls this. Load only connection events: a long
-  // Conversation's full log holds every compaction's replacement history.
+  // Thread's full log holds every compaction's replacement history.
   const events = await app.stores.events.loadEventsOfType(
     args.conversationId,
     "mcp_provider_connected",
@@ -418,8 +418,8 @@ export async function commitAcceptedReply(
       /* oxlint-disable no-await-in-loop -- Claims share one transaction and run in binding order. */
       for (const reference of args.providerConversationBindings ?? []) {
         const binding = { conversationId: args.conversationId, ...reference };
-        // A Conversation claims its thread when it starts. A reply into a
-        // thread that another Conversation started in leaves it with that one.
+        // A Thread claims its thread when it starts. A reply into a
+        // thread that another Thread started in leaves it with that one.
         if (await claimProviderThread(executor, binding)) {
           await startLocationSlackThread(executor, binding);
         }
@@ -439,14 +439,11 @@ export async function commitAcceptedReply(
  */
 async function loadCurrentProjection(
   eventStore: ThreadEventStore,
-  conversationId: string,
+  threadId: string,
   base: StoredProjection | undefined,
 ): Promise<StoredProjection> {
   if (base) {
-    const later = await eventStore.loadEventsAfter(
-      conversationId,
-      base.throughSeq,
-    );
+    const later = await eventStore.loadEventsAfter(threadId, base.throughSeq);
     // Only a full read puts in the source rows of a History base.
     if (
       later.every(
@@ -466,7 +463,7 @@ async function loadCurrentProjection(
       };
     }
   }
-  return storedProjection(await eventStore.loadCurrentHistory(conversationId));
+  return storedProjection(await eventStore.loadCurrentHistory(threadId));
 }
 
 async function commitMessagesLocked(
@@ -611,7 +608,7 @@ export async function recordMcpProviderConnected(
   });
 }
 
-/** Record once that `loadSkill` loaded a manual-only skill in this Conversation. */
+/** Record once that `loadSkill` loaded a manual-only skill in this Thread. */
 export async function recordSkillLoaded(
   app: Pick<AppContext, "stores">,
   args: {
@@ -628,13 +625,13 @@ export async function recordSkillLoaded(
   });
 }
 
-/** Load the manual-only skills that `loadSkill` loaded in this Conversation. */
+/** Load the manual-only skills that `loadSkill` loaded in this Thread. */
 export async function loadThreadSkillNames(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const events = await app.stores.events.loadEventsOfType(
-    conversationId,
+    threadId,
     "skill_loaded",
   );
   return [

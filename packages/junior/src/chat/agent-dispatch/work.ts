@@ -174,13 +174,12 @@ export async function enqueueAgentDispatch(
   if (!claimedDispatch) {
     return;
   }
-  const conversationStore =
-    options.conversationStore ?? app.stores.conversations;
-  const conversationId = getDispatchThreadId(claimedDispatch);
+  const threadStore = options.conversationStore ?? app.stores.conversations;
+  const threadId = getDispatchThreadId(claimedDispatch);
   const destination = claimedDispatch.destination;
-  await conversationStore.recordActivity({
+  await threadStore.recordActivity({
     activityAtMs: claimedDispatch.createdAtMs,
-    conversationId,
+    conversationId: threadId,
     destination,
     kind: isAutomationRun(claimedDispatch) ? "automation" : "thread",
     nowMs,
@@ -197,17 +196,17 @@ export async function enqueueAgentDispatch(
     source.automationRunId
   ) {
     await linkAutomationRunThread(app, {
-      conversationId,
+      conversationId: threadId,
       runId: source.automationRunId,
     });
   }
   // A run that starts in a thread owns it, so a person's reply there joins
-  // the run before its first reply. A thread that another Conversation
-  // started in stays with that Conversation.
+  // the run before its first reply. A thread that another Thread
+  // started in stays with that Thread.
   if (destination.platform === "slack" && destination.threadTs) {
-    await conversationStore.claimProviderConversation({
+    await threadStore.claimProviderConversation({
       atMs: nowMs,
-      conversationId,
+      conversationId: threadId,
       provider: "slack",
       providerDestinationId: destination.channelId,
       providerTenantId: destination.teamId,
@@ -242,7 +241,7 @@ function dispatchIdFromMessages(
     return undefined;
   }
   if (parsed.some((result) => !result.success)) {
-    throw new Error("Conversation mailbox mixes dispatch and provider input");
+    throw new Error("Thread mailbox mixes dispatch and provider input");
   }
   const ids = new Set(
     parsed.map((result) => {
@@ -253,7 +252,7 @@ function dispatchIdFromMessages(
     }),
   );
   if (ids.size !== 1) {
-    throw new Error("Conversation mailbox contains multiple dispatches");
+    throw new Error("Thread mailbox contains multiple dispatches");
   }
   return ids.values().next().value;
 }
@@ -289,7 +288,7 @@ export async function resolveAgentDispatchId(
   );
   if (activeDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple active dispatches`,
+      `Thread ${context.conversationId} has multiple active dispatches`,
     );
   }
   const activeDispatchId = activeDispatchIds.values().next().value;
@@ -303,7 +302,7 @@ export async function resolveAgentDispatchId(
   );
   if (durableDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple dispatch sessions`,
+      `Thread ${context.conversationId} has multiple dispatch sessions`,
     );
   }
   const durableDispatchId = durableDispatchIds.values().next().value;
@@ -320,10 +319,10 @@ async function readDispatchTurnResult(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
 ): Promise<DispatchTurnResult> {
-  const conversationId = getDispatchThreadId(dispatch);
+  const threadId = getDispatchThreadId(dispatch);
   const turnId = getDispatchTurnId(dispatch.id);
-  const storedSession = await getTurnRecord(app, conversationId, turnId);
-  const summary = (await listTurnSummaries(app, conversationId)).find(
+  const storedSession = await getTurnRecord(app, threadId, turnId);
+  const summary = (await listTurnSummaries(app, threadId)).find(
     (candidate) => candidate.turnId === turnId,
   );
   const session = storedSession ?? summary;
@@ -429,12 +428,12 @@ async function persistBlockedDispatchTurn(
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
-  const conversationId = getDispatchThreadId(dispatch);
+  const threadId = getDispatchThreadId(dispatch);
   const sessionId = getDispatchTurnId(dispatch.id);
-  const session = await getTurnRecord(app, conversationId, sessionId);
+  const session = await getTurnRecord(app, threadId, sessionId);
   await recordTurnSummary(app, {
     actor: dispatch.actor,
-    conversationId,
+    conversationId: threadId,
     destination: dispatch.destination,
     dispatchId: dispatch.id,
     dispatchOutcome: "blocked",
@@ -468,10 +467,10 @@ export function createAgentDispatchThreadWorker(
     if (!dispatch) {
       throw new Error(`Dispatch record is missing for ${dispatchId}`);
     }
-    const expectedConversationId = getDispatchThreadId(dispatch);
-    if (context.conversationId !== expectedConversationId) {
+    const expectedThreadId = getDispatchThreadId(dispatch);
+    if (context.conversationId !== expectedThreadId) {
       throw new Error(
-        `Dispatch ${dispatch.id} belongs to ${expectedConversationId}, not ${context.conversationId}`,
+        `Dispatch ${dispatch.id} belongs to ${expectedThreadId}, not ${context.conversationId}`,
       );
     }
     if (
@@ -494,7 +493,7 @@ export function createAgentDispatchThreadWorker(
         await context.attempt.ack();
       } catch {
         throw new TurnInputCommitLostError(
-          `Conversation work lease lost before dispatch inbox ack for ${context.conversationId}`,
+          `Thread work lease lost before dispatch inbox ack for ${context.conversationId}`,
         );
       }
       acknowledged = true;
@@ -612,14 +611,14 @@ export function createAgentDispatchThreadWorker(
 }
 
 /**
- * Fail the dispatch of stopped Conversation work, so the Automation run that
+ * Fail the dispatch of stopped Thread work, so the Automation run that
  * waits on it settles instead of blocking later runs.
  */
 export async function failStoppedDispatch(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  const dispatchId = getDispatchIdForThread(conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
   if (dispatchId) {
     await markDispatchFailed(
       app,

@@ -39,7 +39,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
 
 // An outcome's `current_conversation` is the Automation's destination. When
-// the Automation delivers somewhere other than this Conversation, say so in
+// the Automation delivers somewhere other than this Thread, say so in
 // code, so action review reads the real target of its messages.
 function describeDelivery(input: {
   destination?: string | null;
@@ -135,7 +135,7 @@ export function createAutomationTool(
         destination: automationDestinationParam
           .nullable()
           .describe(
-            // A web Conversation has no Slack channel or DM to default to.
+            // A web Thread has no Slack channel or DM to default to.
             `${automationDestinationParam.description} ${
               context.destination
                 ? "Omit or use null for current_conversation."

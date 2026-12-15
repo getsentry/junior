@@ -134,6 +134,14 @@ export const GOOGLE_OPERATIONS = {
     method: "GET",
     path: /^\/drive\/v3\/files\/[A-Za-z0-9_-]+\/export$/,
   },
+  // `alt=media` on the file path: the bytes of a file that is not a Google
+  // Doc, Sheet, or Slides file.
+  "google.drive.file.download": {
+    access: "read",
+    host: GOOGLE_API_DOMAIN,
+    method: "GET",
+    path: /^\/drive\/v3\/files\/[A-Za-z0-9_-]+$/,
+  },
   "google.drive.file.get": {
     access: "read",
     host: GOOGLE_API_DOMAIN,

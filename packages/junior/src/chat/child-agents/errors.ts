@@ -1,4 +1,4 @@
-/** A child agent already uses this name in the parent Conversation. */
+/** A child agent already uses this name in the parent Thread. */
 export class AgentNameInUseError extends Error {
   constructor(name: string) {
     super(`A child agent named "${name}" already exists`);
@@ -15,7 +15,7 @@ export class ChildAgentLimitError extends Error {
 }
 
 /**
- * The Conversation that calls startAgent is too deep to start child agents,
+ * The Thread that calls startAgent is too deep to start child agents,
  * or its parent chain does not end at a root.
  */
 export class AgentDepthLimitError extends Error {
@@ -27,7 +27,7 @@ export class AgentDepthLimitError extends Error {
   }
 }
 
-/** A stopped Conversation cannot give work to child agents. */
+/** A stopped Thread cannot give work to child agents. */
 export class AgentStoppedError extends Error {
   constructor() {
     super(

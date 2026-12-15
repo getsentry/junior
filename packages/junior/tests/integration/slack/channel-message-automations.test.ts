@@ -125,7 +125,7 @@ describe("Slack channel-message automations", () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
-    // The automation tools save cards to the creation Conversation.
+    // The automation tools save cards to the creation Thread.
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
@@ -222,7 +222,7 @@ describe("Slack channel-message automations", () => {
     expect(dispatch?.input).toContain("How do I connect the Jira integration?");
 
     // A person's mention in the thread before the run replies joins the run.
-    const runConversationId = sent[0]!.conversationId;
+    const runThreadId = sent[0]!.conversationId;
     await postChannelMessage({
       text: `<@${SLACK_BOT_USER_ID}> any update?`,
       threadTs: "1712345.0004",
@@ -232,7 +232,7 @@ describe("Slack channel-message automations", () => {
       queue.sentRecords().map((record) => record.conversationId),
     ).not.toContain("slack:C123:1712345.0004");
     const work = await getThreadWorkState({
-      conversationId: runConversationId,
+      conversationId: runThreadId,
       state: testApp().state,
     });
     expect(work?.execution.pendingMessages).toContainEqual(

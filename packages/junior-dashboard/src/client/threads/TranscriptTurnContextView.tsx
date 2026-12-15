@@ -289,7 +289,7 @@ function TurnContextCard(props: { context: TranscriptViewTurnContext }) {
   );
 }
 
-// Each row links to the Conversation and shows the summary the model read.
+// Each row links to the Thread and shows the summary the model read.
 function RelatedThreads(props: {
   conversations: RelatedThreadsContent["conversations"];
 }) {

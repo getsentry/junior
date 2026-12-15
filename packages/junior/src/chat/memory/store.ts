@@ -77,7 +77,7 @@ const DEFAULT_EXPIRED_ARCHIVE_LIMIT = 100;
 const ADJUDICATION_CANDIDATE_LIMIT = 10;
 const ADJUDICATION_VECTOR_LIMIT = 5;
 /**
- * Cosine distance cutoff for memories in other Conversations that a fact the
+ * Cosine distance cutoff for memories in other Threads that a fact the
  * Turn says changed may replace. Cosine 0.6 matches Lore's contradiction pairs.
  */
 const CHANGED_FACT_MAX_DISTANCE = 0.4;
@@ -141,7 +141,7 @@ const createMemoryInputSchema = z
     /**
      * Set by passive extraction when the Turn's evidence says the fact
      * changed. Only then may a knowledge or procedure memory replace an
-     * older one, including one learned in another Conversation.
+     * older one, including one learned in another Thread.
      */
     statesChange: z.boolean().optional(),
   })
@@ -377,7 +377,7 @@ export interface MemoryStore {
   archiveMemory(input: ArchiveMemoryInput): Promise<MemoryRecord>;
   /** Store a memory about the current User. The Source sets access. */
   createMemory(input: CreateMemoryInput): Promise<CreateMemoryResult>;
-  /** Store a memory about the current Conversation. The Source sets access. */
+  /** Store a memory about the current Thread. The Source sets access. */
   createConversationMemory(
     input: CreateMemoryInput,
   ): Promise<CreateMemoryResult>;
@@ -871,7 +871,7 @@ async function recordMemorySignal(args: {
 
 /**
  * Select semantic neighbors, then fill the window by recency for unembedded
- * records. `acrossScope` adds close neighbors from other Conversations.
+ * records. `acrossScope` adds close neighbors from other Threads.
  */
 async function listAdjudicationCandidates(args: {
   acrossScope: boolean;
@@ -1557,7 +1557,7 @@ export function createMemoryStore(
     let supersededIds: string[] = [];
     // A preference replaces the same User's older value. A knowledge or
     // procedure memory replaces an older fact only when the Turn says the fact
-    // changed, and then it may replace one from another Conversation.
+    // changed, and then it may replace one from another Thread.
     const replacesPreference =
       subjectType === "user" && input.kind === "preference";
     const replacesChangedFact =

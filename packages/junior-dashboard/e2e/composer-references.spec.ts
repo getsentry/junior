@@ -65,7 +65,7 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
     "Investigate checkout latency",
   );
 
-  // Only this Conversation's Threads and Tasks.
+  // Only this Thread's child Threads and Tasks.
   await composer.pressSequentially("with @rech");
   const tasks = mentions.getByRole("group", { name: "Tasks" });
   await expect(tasks.getByRole("option")).toHaveText([
@@ -82,7 +82,7 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
     "Recheck pin order in Safari",
   );
 
-  // Files already in this Conversation.
+  // Files already in this Thread.
   await composer.pressSequentially("and @rows");
   const files = mentions.getByRole("group", { name: "Files" });
   await expect(files.getByRole("option")).toHaveText([/pinned-rows\.txt/]);
@@ -92,7 +92,7 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
     "pinned-rows.txt",
   );
 
-  // The same Conversation can be referenced twice.
+  // The same Thread can be referenced twice.
   await composer.pressSequentially("again @inves");
   await expect(conversations.getByRole("option").first()).toHaveText(
     /Investigate checkout latency/,
@@ -176,7 +176,7 @@ test("the active row stays put when a source above it loads", async ({
   dashboard,
 }) => {
   const composer = await openThread(page, dashboard.baseURL);
-  // Hold the Conversation reads of the menu, with and without a query, so
+  // Hold the Thread reads of the menu, with and without a query, so
   // their rows come in above the Task. The page has read its feed already.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));

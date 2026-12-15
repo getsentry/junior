@@ -19,7 +19,7 @@ export const sandboxEgressCredentialContextSchema = z
   .object({
     credentials: credentialContextSchema,
     /**
-     * Conversation that the credentials act for. Telemetry and per-Conversation
+     * Thread that the credentials act for. Telemetry and per-Thread
      * limits only; it grants nothing.
      */
     conversationId: z.string().min(1).optional(),

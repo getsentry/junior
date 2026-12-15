@@ -10,16 +10,16 @@ import { readChildThreadSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
 
 /**
- * Read the name, agent type, fork flag, and title of one child Conversation,
+ * Read the name, agent type, fork flag, and title of one child Thread,
  * for labels, from its binding, title, and agent config.
  */
 export async function getChildAgentLabel(
   app: Pick<AppContext, "sql" | "stores">,
-  childConversationId: string,
+  childThreadId: string,
 ) {
   const [sender, options] = await Promise.all([
-    readChildThreadSender(app, childConversationId),
-    readAgentConfig(app, childConversationId),
+    readChildThreadSender(app, childThreadId),
+    readAgentConfig(app, childThreadId),
   ]);
   return sender && options
     ? {
@@ -39,19 +39,19 @@ export async function getChildAgentLabel(
  */
 export async function childAgentStillWorks(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  if ((await listOpenChildAgents(app, conversationId)).length > 0) {
+  if ((await listOpenChildAgents(app, threadId)).length > 0) {
     return true;
   }
   // On core, a child's Turn ends in the commit that writes its update's
   // outbox row, so a child that ended has a pending row until delivery.
-  if (await hasPendingThreadDelivery(app, conversationId)) {
+  if (await hasPendingThreadDelivery(app, threadId)) {
     return true;
   }
   const work = await getThreadWorkState({
     state: app.state,
-    conversationId,
+    conversationId: threadId,
   });
   if (
     (work?.messages ?? []).some(
@@ -64,7 +64,7 @@ export async function childAgentStillWorks(
   // the sender's `agentUpdate`, read by no Turn yet.
   return await hasUnreadInput(
     { executor: app.sql },
-    conversationId,
+    threadId,
     sql`(${juniorTurnInbox.payload} -> 'agentUpdate') is not null`,
   );
 }

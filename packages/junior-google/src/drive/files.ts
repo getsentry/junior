@@ -126,6 +126,7 @@ export async function googleFileRequest(
     operation: GoogleOperation;
     path: string;
     query?: Record<string, string | string[]>;
+    responseBody?: "stream";
   },
 ): Promise<{ body: unknown; status: number }> {
   const response = await googleApiRequest(ctx, {
@@ -152,6 +153,8 @@ const driveFileSchema = z.object({
   modifiedTime: z.string().optional(),
   name: z.string(),
   owners: z.array(z.object({ emailAddress: z.string().optional() })).optional(),
+  /** Bytes, as a decimal string. Google Docs, Sheets, and Slides have none. */
+  size: z.string().optional(),
   webViewLink: z.string().optional(),
 });
 
@@ -168,7 +171,7 @@ export async function readGoogleFileMetadata(
     path: `/drive/v3/files/${file.fileId}`,
     query: {
       fields:
-        "capabilities(canEdit),driveId,id,mimeType,modifiedTime,name,owners(emailAddress),webViewLink",
+        "capabilities(canEdit),driveId,id,mimeType,modifiedTime,name,owners(emailAddress),size,webViewLink",
       supportsAllDrives: "true",
     },
   });

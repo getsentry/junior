@@ -13,7 +13,7 @@ export interface ThreadMessageSearchResult {
 export interface ThreadMessageSearchFilters {
   /** Only conversations active at or after this time. */
   afterMs?: number;
-  /** An object that the Conversation links, by its reference or its link (`resolveAnnotationFilter`). */
+  /** An object that the Thread links, by its reference or its link (`resolveAnnotationFilter`). */
   annotation?: string;
   /** Only conversations active before this time. */
   beforeMs?: number;

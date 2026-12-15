@@ -42,10 +42,10 @@ const settle = async (fixture: Fixture) => {
   await fixture.drain();
 };
 
-/** The Conversation id of the child that a root step's first result names. */
+/** The Thread id of the child that a root step's first result names. */
 const childOf = (fixture: Fixture, step: number) =>
   JSON.parse(rootResults(fixture.model.agentPrompts(), step)[0]!)
-    .conversation_id as string;
+    .thread_id as string;
 
 describe.each(ENGINES)(
   "agent teams in a %s install with a place on the other engine",
@@ -260,7 +260,7 @@ describe.each(ENGINES)(
           messageTexts(prompt).some((text) => text.includes(PERSON_TEXT)),
         );
         const firstChild = JSON.parse(rootResults(rootPrompts, 1)[0]!)
-          .conversation_id as string;
+          .thread_id as string;
         const secondChild = JSON.parse(
           rootResults(
             rootPrompts,
@@ -268,7 +268,7 @@ describe.each(ENGINES)(
               messageTexts(prompt).some((text) => text.includes("MORE-WORK")),
             ) + 1,
           )[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         expect(await turnEngines(testApp(), firstChild)).toEqual([engine]);
         expect(await turnEngines(testApp(), secondChild)).toEqual([other]);
         for (const child of [firstChild, secondChild]) {

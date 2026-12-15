@@ -17,13 +17,13 @@ const THREAD_TS = "1712345.000100";
 // The Turn's agent, Turn and model spans, which name what started it.
 const TRIGGER_OPS = ["gen_ai.invoke_agent", "chat.turn", "gen_ai.chat"];
 
-/** Each trigger span op of a Conversation, with its trigger attributes. */
-const triggerSpans = (conversationId: string) =>
+/** Each trigger span op of a Thread, with its trigger attributes. */
+const triggerSpans = (threadId: string) =>
   new Set(
     spans
       .filter(
         (span) =>
-          span.attributes?.["gen_ai.conversation.id"] === conversationId &&
+          span.attributes?.["gen_ai.conversation.id"] === threadId &&
           TRIGGER_OPS.includes(String(span.attributes?.["sentry.op"])) &&
           // Side calls, such as the title, run after the Turn.
           span.attributes?.["gen_ai.prompt.name"] === undefined,
@@ -51,10 +51,10 @@ describe.each(ENGINES)(
       await fixture.mention({ text: "Say done.", ts: THREAD_TS });
       await fixture.drain();
 
-      const conversationId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.conversationId(THREAD_TS);
       const context = {
-        "gen_ai.conversation.id": conversationId,
-        "app.conversation.root_id": conversationId,
+        "gen_ai.conversation.id": threadId,
+        "app.conversation.root_id": threadId,
         "app.turn.engine": engine,
         "app.platform": "slack",
         "user.id": expect.any(String),
@@ -96,17 +96,20 @@ describe.each(ENGINES)(
       fixture.model.reply("Done.");
       await fixture.mention({ text: "Say done.", ts: THREAD_TS });
       await fixture.drain();
-      const conversationId = fixture.conversationId(THREAD_TS);
-      expect(triggerSpans(conversationId)).toEqual(expectedTrigger("slack"));
+      const threadId = fixture.conversationId(THREAD_TS);
+      expect(triggerSpans(threadId)).toEqual(expectedTrigger("slack"));
 
       spans.length = 0;
       fixture.model.reply("Checked.");
-      await fixture.timerFires({ conversationId, intent: "Check again." });
+      await fixture.timerFires({
+        conversationId: threadId,
+        intent: "Check again.",
+      });
       // Events wait for more Events before their Turn starts.
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
-      expect(triggerSpans(conversationId)).toEqual(
+      expect(triggerSpans(threadId)).toEqual(
         expectedTrigger("event", "timer.fired"),
       );
     });
@@ -121,7 +124,7 @@ describe.each(ENGINES)(
       await fixture.scheduledRunDue("Post the standup reminder.");
       await fixture.drain();
 
-      // A run's Conversation id is `agent-dispatch:<dispatch_id>`.
+      // A run's Thread id is `agent-dispatch:<dispatch_id>`.
       const runSpans = spans.filter(
         (span) =>
           String(span.attributes?.["gen_ai.conversation.id"]).startsWith(

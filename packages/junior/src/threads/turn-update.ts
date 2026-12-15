@@ -1,6 +1,6 @@
 /**
  * The agent update of one ended Turn, read from the events that the Turn
- * stored. A Watch on the Conversation gets the same update that a parent
+ * stored. A Watch on the Thread gets the same update that a parent
  * gets from a child agent: the reply, the `noReply` note, or what blocks
  * it. Every Turn stores these events, whatever surface ran it.
  */
@@ -128,7 +128,7 @@ export function failedTurnUpdate(
   };
 }
 
-/** Return the agent update of a Conversation whose worker died on every try. */
+/** Return the agent update of a Thread whose worker died on every try. */
 export function workerLostTurnUpdate(kind: ThreadKind): AgentUpdate {
   return {
     status: "failed",

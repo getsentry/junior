@@ -14,7 +14,7 @@ describe("Memory Management", () => {
   }) => {
     await insertMemory(app, { content: RISKS_FIRST });
 
-    // A private Conversation recalls public memory.
+    // A private Thread recalls public memory.
     const conversation = await run(
       slackMention("How should I structure my next PR summary?", {
         channelType: "im",

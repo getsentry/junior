@@ -1,5 +1,5 @@
 /**
- * The transcripts of the mock question Conversations, whose items come from
+ * The transcripts of the mock question Threads, whose items come from
  * `inbox-item-seeds.ts`.
  */
 import type { ThreadReportEvent } from "@sentry/junior/api/schema";
@@ -12,7 +12,7 @@ import {
   viewer,
 } from "./inbox-item-seeds";
 
-// Each Turn of a mock Conversation, as events without their seqs.
+// Each Turn of a mock Thread, as events without their seqs.
 type MockEvent = Omit<ThreadReportEvent, "seq">;
 
 function addItemCall(createdAt: string, item: MockItemSeed): MockEvent {
@@ -69,7 +69,7 @@ function numbered(events: MockEvent[]): ThreadReportEvent[] {
 }
 
 /**
- * Build the two question Conversations. Junior adds each item with a tool
+ * Build the two question Threads. Junior adds each item with a tool
  * call before its final message, as a live Turn does.
  */
 export function mockQuestionThreads(nowMs: number) {

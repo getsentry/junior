@@ -11,9 +11,9 @@ import { juniorThreads, type juniorIdentities } from "@/db/schema";
 type IdentityRow = typeof juniorIdentities.$inferSelect;
 
 /**
- * Convert an Actor in the stored Conversation shape to a runtime Actor.
+ * Convert an Actor in the stored Thread shape to a runtime Actor.
  *
- * TODO(dcramer): Remove after Conversations store the Identity id instead of
+ * TODO(dcramer): Remove after Threads store the Identity id instead of
  * StoredSlackActor.
  */
 function actorFromStoredActor(
@@ -45,7 +45,7 @@ function actorFromStoredActor(
 }
 
 /**
- * Build the legacy system Identity for a Conversation that has no Actor.
+ * Build the legacy system Identity for a Thread that has no Actor.
  *
  * TODO(dcramer): Remove after every ingress supplies its Actor. These rows use
  * one subject per Source (`scheduler`, `local-cli`, `event`). An Actor
@@ -83,13 +83,13 @@ function systemIdentityFromSource(
 
 /**
  * Return the root Actor's Identity id. Save the Identity only when the
- * Conversation has none yet. Use the legacy source system Identity when the
- * Conversation has no actor.
+ * Thread has none yet. Use the legacy source system Identity when the
+ * Thread has no actor.
  */
 export async function resolveThreadActorIdentityId(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
-  conversation: Thread,
+  thread: Thread,
   /** The row as the caller read it under its write lock. */
   storedRow?: { actorIdentityId: string | null },
 ): Promise<string | undefined> {
@@ -102,24 +102,23 @@ export async function resolveThreadActorIdentityId(
         .db()
         .select({ actorIdentityId: juniorThreads.actorIdentityId })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, conversation.conversationId))
+        .where(eq(juniorThreads.conversationId, thread.conversationId))
         .limit(1);
   if (stored?.actorIdentityId) {
     return stored.actorIdentityId;
   }
-  const actor = actorFromStoredActor(conversation.actor);
+  const actor = actorFromStoredActor(thread.actor);
   if (actor) {
     return await resolveActorIdentityId(
       app,
       executor,
       actor,
-      conversation.updatedAtMs,
+      thread.updatedAtMs,
     );
   }
-  const fallback = systemIdentityFromSource(conversation.source);
+  const fallback = systemIdentityFromSource(thread.source);
   return fallback
-    ? (await upsertIdentity(app, executor, fallback, conversation.updatedAtMs))
-        .id
+    ? (await upsertIdentity(app, executor, fallback, thread.updatedAtMs)).id
     : undefined;
 }
 

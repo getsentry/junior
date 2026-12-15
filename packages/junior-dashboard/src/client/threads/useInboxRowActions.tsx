@@ -19,7 +19,7 @@ import { usePinThread } from "./usePinThread";
 import { useRenameThread } from "./useRenameThread";
 
 /**
- * The row actions of one Conversation in a list: pin, archive, rename,
+ * The row actions of one Thread in a list: pin, archive, rename,
  * Join and Leave, Slack updates, and the event log. `menu` is the context
  * menu content and `rows` its rows, for a `⋯` menu. The row renders them
  * inside each menu it has, calls `onMenuOpenChange` from each, and renders

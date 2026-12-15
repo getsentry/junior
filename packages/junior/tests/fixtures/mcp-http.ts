@@ -270,7 +270,7 @@ export async function callMcpTool(
 /**
  * Connect one viewer to a new app and return a function that calls one
  * tool as that viewer. An empty scope asks for every scope. `appOptions`
- * can swap in test services, such as in-process Conversation work.
+ * can swap in test services, such as in-process Thread work.
  */
 export async function connectMcpTools(
   email = MCP_TEST_VIEWER,

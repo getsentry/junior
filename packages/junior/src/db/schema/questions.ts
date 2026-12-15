@@ -29,8 +29,8 @@ export function questionFuzzyTitle(table: { title: AnyPgColumn }): SQL {
 }
 
 /**
- * One question or notice that an agent gave a person in a Conversation. It
- * belongs to that Conversation and holds its title, body, request (the form
+ * One question or notice that an agent gave a person in a Thread. It
+ * belongs to that Thread and holds its title, body, request (the form
  * and the related links), its answer, who gave it, and when, and when it
  * closed. Its Inbox item has the subject `{ kind: "question", id }` and
  * keeps only its own open, done, or dismissed state.

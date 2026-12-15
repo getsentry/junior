@@ -35,9 +35,9 @@ async function unavailable(): Promise<never> {
   throw new Error("not used by this test");
 }
 
-// A public Conversation with every run capability, so `createTools` builds
+// A public Thread with every run capability, so `createTools` builds
 // each tool that a Turn can get. Operator tools, which need a
-// private Conversation, are off in tests.
+// private Thread, are off in tests.
 function fullContext(
   app: AppContext,
   platform: (typeof PLATFORMS)[number],
@@ -46,12 +46,14 @@ function fullContext(
     conversationPrivacy: "public" as const,
     egress: { fetch: unavailable },
     turnTools: LISTED_TURN_TOOLS,
+    runActorCommand: unavailable,
     workspace: {
       activeSandboxId: unavailable,
       createPreview: unavailable,
       readFileToBuffer: unavailable,
       runCommand: unavailable,
       writeFiles: unavailable,
+      writeFileStream: unavailable,
     },
     // Memory storage cannot sign download URLs. Production storage can.
     attachmentStorage: {
@@ -113,20 +115,20 @@ function modelFacing(tools: ToolRegistry): Record<string, unknown> {
 const plugins = () => defineJuniorPlugins([githubPlugin()]);
 
 // A Turn's run as the agent gets it: a person's Turn runs on the
-// Conversation loop with a Delivery, and any other Turn has none. All have
+// Thread loop with a Delivery, and any other Turn has none. All have
 // the same Slack Location.
 function turnRun(
-  conversationId: string,
+  threadId: string,
   personInput: boolean,
   otherSource: AgentRun["source"],
 ) {
   const spawnAgent = vi.fn(unavailable);
   const messageAgent = vi.fn(unavailable);
   const run: AgentRun = {
-    conversationId,
+    conversationId: threadId,
     turnId: `turn-${personInput}`,
     instruction: { text: "hello" },
-    source: personInput ? createWebSource(conversationId) : otherSource,
+    source: personInput ? createWebSource(threadId) : otherSource,
     destination: { platform: "slack", teamId: "T0", channelId: "C0" },
     location: {
       id: "location:T0:C0:1.0",
@@ -278,7 +280,7 @@ describe("static tool registry", () => {
     // A person's Turn starts and messages child agents, as an agent's does.
     expect(person.disabled).not.toContain("startAgent");
     expect(person.disabled).not.toContain("messageAgent");
-    // Finding agents and Conversations reports nothing to the parent.
+    // Finding agents and Threads reports nothing to the parent.
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
@@ -328,19 +330,19 @@ describe("static tool registry", () => {
   // Every switch must keep the cached tools and system prompt, but a
   // person's Turn still cannot answer for the run.
   it("sends one system prompt and one tool list on every Turn of an Automation Conversation", async () => {
-    const conversationId = "slack:T0:C0:2.0";
+    const threadId = "slack:T0:C0:2.0";
     const runSource = { kind: "scheduled_automation" } as const;
     const [person, automation] = await Promise.all(
       [true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "automation", hasParent: false, personInput }),
-          turnRun(conversationId, personInput, runSource),
+          turnRun(threadId, personInput, runSource),
         ),
       ),
     ).then((turns) => turns as [SentTurn, SentTurn]);
     // An Automation with no outcomes posts nothing.
-    const silentRun = turnRun(conversationId, false, runSource);
+    const silentRun = turnRun(threadId, false, runSource);
     const silent = await sentTurn(
       app,
       turnBehavior({
@@ -385,14 +387,14 @@ describe("static tool registry", () => {
   // A Lead reads and checks for itself, and hands the work to child agents.
   // A person's Turn and a Watch Turn send the same tools and system prompt.
   it("sends a Lead the tools of a root", async () => {
-    const conversationId = "local:web:lead";
+    const threadId = "local:web:lead";
     const [person, watch, root] = await Promise.all([
       ...[true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "lead", hasParent: false, personInput }),
           turnRun(
-            conversationId,
+            threadId,
             personInput,
             createEventSource({
               eventKey: "event-1",
@@ -426,13 +428,13 @@ describe("static tool registry", () => {
     // This Lead has no Slack channel and no Space, so it has no
     // configuration to change.
     expect(person.disabled).toContain("setConfiguration");
-    // Only a person's request moves a Conversation or changes configuration.
+    // Only a person's request moves a Thread or changes configuration.
     expect(watch.disabled).toEqual(
       expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
     );
     await expect(
       callTool(watch, "moveConversationToSpace", {
-        conversation_id: "local:web:other",
+        thread_id: "local:web:other",
       }),
     ).rejects.toThrow("moveConversationToSpace is disabled in this Turn.");
   });

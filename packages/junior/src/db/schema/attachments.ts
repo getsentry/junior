@@ -12,8 +12,8 @@ import { timestamptz } from "./timestamps";
 
 /**
  * What a Message carries: a stored file (`file`) or a web link that its text
- * names (`url`). Rows are owned by one Conversation, and a repeat of the same
- * thing in that Conversation reuses its row.
+ * names (`url`). Rows are owned by one Thread, and a repeat of the same
+ * thing in that Thread reuses its row.
  */
 export const juniorAttachments = pgTable(
   "junior_attachments",
@@ -65,7 +65,7 @@ export const juniorAttachments = pgTable(
       table.deleteRequestedAt,
       table.createdAt,
     ),
-    // One `url` row per link in a Conversation. Writers already derive the
+    // One `url` row per link in a Thread. Writers already derive the
     // id from the pair; this keeps a writer that does not from adding a
     // second row.
     uniqueIndex("junior_attachments_conversation_url_idx")
@@ -100,7 +100,7 @@ export const juniorMessageAttachments = pgTable(
 /**
  * Browser uploads that wait for a web Message.
  *
- * A row binds one object key to the viewer, Conversation, and Message
+ * A row binds one object key to the viewer, Thread, and Message
  * idempotency key that asked for it. A Message turns the upload into a
  * `junior_attachments` row with the same id. Cleanup deletes the object of an
  * upload that no Message used.
@@ -109,7 +109,7 @@ export const juniorAttachmentUploads = pgTable(
   "junior_attachment_uploads",
   {
     id: text("id").primaryKey(),
-    /** No foreign key: a new Conversation has no row until its first send. */
+    /** No foreign key: a new Thread has no row until its first send. */
     conversationId: text("conversation_id").notNull(),
     userId: text("user_id").notNull(),
     idempotencyKey: text("idempotency_key").notNull(),

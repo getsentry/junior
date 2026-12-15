@@ -13,13 +13,13 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 
 /**
- * The most Conversations of one tree whose Watches a read checks, newest
+ * The most Threads of one tree whose Watches a read checks, newest
  * activity first. A tree with more children than this can miss a Watch on
  * an old child.
  */
 const WATCH_LOOKUP_LIMIT = 50;
 
-/** The roll-up of one Conversation's tree, and whether its tree watches. */
+/** The roll-up of one Thread's tree, and whether its tree watches. */
 export type ThreadTreeRead = {
   treeState: ThreadReportStatus;
   watching: boolean;
@@ -39,7 +39,7 @@ const rollUp = sql<ThreadReportStatus>`case
   when bool_or(${juniorThreads.conversationId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
   else 'done'
 end`;
-// A stopped Conversation saves its Watch Events and starts no Turn.
+// A stopped Thread saves its Watch Events and starts no Turn.
 const watchable = sql<string[] | null>`(array_agg(${
   juniorThreads.conversationId
 } order by ${desc(juniorThreads.lastActivityAt)}) filter (where ${isNull(
@@ -47,7 +47,7 @@ const watchable = sql<string[] | null>`(array_agg(${
 )}))[1:${WATCH_LOOKUP_LIMIT}]`;
 
 /**
- * One row for each Conversation's tree, with `columns` grouped over it. An
+ * One row for each Thread's tree, with `columns` grouped over it. An
  * archived child counts for nothing. A root reads its tree from
  * `junior_conversations_root_idx`; only a child walks down by parent.
  */
@@ -73,15 +73,15 @@ function treeRows<T extends Record<string, SQL>>(
 }
 
 /**
- * Read the roll-up of each Conversation's tree
+ * Read the roll-up of each Thread's tree
  * (`design/thread-status.md`).
  */
 export async function readThreadRollUps(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ThreadReportStatus>> {
-  if (conversationIds.length === 0) return new Map();
-  const rows = await treeRows(db, conversationIds, { treeState: rollUp });
+  if (threadIds.length === 0) return new Map();
+  const rows = await treeRows(db, threadIds, { treeState: rollUp });
   return new Map(rows.map((row) => [row.conversationId, row.treeState]));
 }
 
@@ -93,11 +93,11 @@ export async function readThreadRollUps(
  */
 export function rollUpNeedsPerson(
   db: JuniorDatabase,
-  rootConversationId: AnyPgColumn,
+  rootThreadId: AnyPgColumn,
 ): SQL {
   const member = alias(juniorThreads, "needs_person_member");
   return inArray(
-    rootConversationId,
+    rootThreadId,
     db
       .select({
         rootConversationId: sql<string>`coalesce(${member.rootConversationId}, ${member.conversationId})`,
@@ -113,7 +113,7 @@ export function rollUpNeedsPerson(
   );
 }
 
-/** Read the roll-up of each Conversation's tree, and whether it watches. */
+/** Read the roll-up of each Thread's tree, and whether it watches. */
 export async function readThreadTreeStates(
   app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,

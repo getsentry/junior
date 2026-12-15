@@ -152,7 +152,7 @@ export async function logMissingAnswer(
  * Logs main's `conversation.work.dead_lettered` for each input of a Turn
  * that failed on each try. Main's attempt count is the input's deliveries,
  * and core's is the claims of the Turn's last step. Main's pending count is
- * the Conversation's inputs still waiting, and so is core's.
+ * the Thread's inputs still waiting, and so is core's.
  */
 export async function logDeadLetteredInputs(
   { executor }: Pick<EngineContext, "executor">,

@@ -64,11 +64,11 @@ async function readLeadId(
 
 async function postMessage(
   app: Hono<JuniorApiEnv>,
-  conversationId: string,
+  threadId: string,
   idempotencyKey: string,
 ): Promise<Response> {
   return await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
     {
       body: JSON.stringify({ idempotencyKey, message: "Check the deploy." }),
       headers: { "content-type": "application/json" },
@@ -120,7 +120,7 @@ describe("Lead API", () => {
       403,
     );
 
-    // ACP acts only in the person's own Conversations.
+    // ACP acts only in the person's own Threads.
     const state = testApp().state;
     await state.connect();
     await expect(
@@ -146,7 +146,7 @@ describe("Lead API", () => {
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
     // What a finished Run of the Lead writes, so the person's profile would
-    // count it as a Conversation of theirs.
+    // count it as a Thread of theirs.
     const nowMs = Date.now();
     await testApp().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
@@ -178,7 +178,7 @@ describe("Lead API", () => {
             await api.request(`http://localhost/api/threads${query}`)
           ).json(),
         )
-        .threads.map((conversation) => conversation.threadId);
+        .threads.map((thread) => thread.threadId);
     expect(await feedIds("")).toEqual([work.threadId]);
     expect(await feedIds(`?spaceId=${spaceId}`)).toEqual([]);
     // A search finds the Space by its Lead, whose title is the Space's name.

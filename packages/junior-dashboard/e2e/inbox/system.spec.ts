@@ -497,8 +497,8 @@ test.describe("new UI", () => {
           directoryReads += 1;
         }
       });
-      // Answer the Conversation feed last, as a slow feed does. The Inbox
-      // must not read the title of each Conversation that it lacks yet.
+      // Answer the Thread feed last, as a slow feed does. The Inbox
+      // must not read the title of each Thread that it lacks yet.
       await page.route("**/api/threads?include=*", async (route) => {
         const feed = await mockFeedPage(route);
         await new Promise((resolve) => setTimeout(resolve, 1_000));

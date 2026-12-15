@@ -239,7 +239,7 @@ export async function clearTurnStatus(
   if (target) await clearEndedTurnStatus(app, engineCtx, turn, target);
 }
 
-// The next Turn of the Conversation can already show the thread's status,
+// The next Turn of the Thread can already show the thread's status,
 // and it clears the status itself when it ends, so the ended Turn leaves it.
 async function clearEndedTurnStatus(
   app: StatusApp,

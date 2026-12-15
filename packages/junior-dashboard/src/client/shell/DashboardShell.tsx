@@ -9,8 +9,8 @@ import {
 } from "../api";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { LoadingView } from "../components/LoadingView";
-import { VersionDriftBanner } from "../components/VersionDriftBanner";
 import { PageContentSkeleton } from "../components/PageContentSkeleton";
+import { UpdateAvailableToast } from "../components/UpdateAvailableToast";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { ProfileMenu, SpendSummary } from "./components/ProfileMenu";
 import {
@@ -60,7 +60,7 @@ import { VisualViewportShell } from "../components/layout/VisualViewportShell";
 import { buildThreads, threadDetailTitle, threadDisplayTitle } from "../format";
 import { useSpaceData } from "../spaces/queries";
 import { isSpacePath, spaceIdFromPath } from "../spaces/spaceRoutes";
-import { useDashboardServerVersion } from "../dashboard-version";
+import { useDashboardServerBuild } from "../dashboard-version";
 import { ThreadWorkspace } from "./threads/ThreadWorkspace";
 import { ThreadWorkspaceLoading } from "./threads/ThreadWorkspaceLoading";
 import { useThreadData } from "../threads/queries";
@@ -205,7 +205,7 @@ const legacySettingsPaths = [
 
 /** Render the dashboard SPA shell and route-level loading states. */
 function InboxRoutes() {
-  // The Inbox list keeps its place while a Conversation replaces it, and
+  // The Inbox list keeps its place while a Thread replaces it, and
   // the phone header's Back returns to it.
   return (
     <InboxListProvider>
@@ -236,7 +236,7 @@ function Shell() {
   const query = useDashboardCoreData();
   const userPagesQuery = usePluginUserPagesData();
   const data = query.data;
-  const serverVersion = useDashboardServerVersion(data?.config.version);
+  const serverBuild = useDashboardServerBuild();
   const userPages = userPagesQuery.data ?? [];
   const loading = !data && !query.error;
   // With auth off, the server still resolves the local viewer for every API
@@ -261,7 +261,7 @@ function Shell() {
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
   const openConversationId = threadId ?? pageSpace.data?.rootThreadId;
-  // The shell owns the open Conversation's data, and the page reads it. On a
+  // The shell owns the open Thread's data, and the page reads it. On a
   // direct load, this fetch runs beside the dashboard core reads, before the
   // page mounts. One fetch for each visit also brings the unread page.
   const conversationDetail = useThreadData(openConversationId, {
@@ -343,6 +343,7 @@ function Shell() {
 
   return (
     <DashboardChromeProvider>
+      <UpdateAvailableToast serverBuild={serverBuild} />
       <PaneNavProvider
         navItems={primaryNavItems}
         onOpenChange={setPaneOpen}
@@ -410,7 +411,7 @@ function Shell() {
           }
         >
           <InboxDashboardChrome
-            // Conversation pages, the Automations list, and Code put these
+            // Thread pages, the Automations list, and Code put these
             // in their own header.
             desktopControls={
               workspace ||
@@ -420,12 +421,7 @@ function Shell() {
                 <PaneCollapsedControls />
               )
             }
-            banner={
-              <>
-                <VersionDriftBanner serverVersion={serverVersion} />
-                <ConnectionBanner />
-              </>
-            }
+            banner={<ConnectionBanner />}
             header={
               <DashboardHeader
                 mobileBackTo={areaBack ? area?.root : inboxHeader.backTo}

@@ -6,6 +6,7 @@ import {
   fetchTracingIntegration,
   getActiveSpan,
   getClient,
+  getGlobalScope,
   getRootSpan,
   linkedTracesIntegration,
   longTasksIntegration,
@@ -18,10 +19,11 @@ import {
   type Span,
 } from "@sentry/browser";
 import type { BrowserSentryConfig } from "@sentry/junior/instrumentation";
+import { isStandalone } from "./notifications/push";
 import {
-  DASHBOARD_VERSION_DRIFT_MESSAGE,
-  dashboardServerVersion,
-  dashboardVersionDrift,
+  DASHBOARD_BUILD_DRIFT_MESSAGE,
+  dashboardServerBuild,
+  dashboardBuildDrift,
 } from "./dashboard-version";
 
 declare global {
@@ -149,9 +151,22 @@ export function recordCatchUpOffered(threadId: string): void {
   }).end();
 }
 
+/**
+ * Record that a page showed its load error, so failed page loads can be
+ * counted. Browser error events stay off, so nothing else reports them. The
+ * route is the name of the parent span.
+ */
+export function recordPageLoadFailed(): void {
+  startInactiveSpan({
+    name: "Page failed to load",
+    op: "ui.render",
+    parentSpan: activeRouteSpan(),
+  }).end();
+}
+
 // Response schemas are strict, so a tab that still runs an older bundle can
 // reject a field that a newer server added. Name that cause, not the schema
-// issues. The version drift banner offers the refresh.
+// issues. The update toast offers the refresh.
 function parseResponseValue<T>(
   response: Response,
   schema: { parse: (value: unknown) => T },
@@ -160,8 +175,8 @@ function parseResponseValue<T>(
   try {
     return schema.parse(value);
   } catch (error) {
-    if (!dashboardVersionDrift(dashboardServerVersion(response))) throw error;
-    throw new Error(DASHBOARD_VERSION_DRIFT_MESSAGE, { cause: error });
+    if (!dashboardBuildDrift(dashboardServerBuild(response))) throw error;
+    throw new Error(DASHBOARD_BUILD_DRIFT_MESSAGE, { cause: error });
   }
 }
 
@@ -351,6 +366,53 @@ function trackResponseBodySize(): {
 }
 
 /**
+ * Mark a fetch span `cancelled` when the page aborted its request, such as a
+ * read that a navigation or a newer read replaced. The SDK reports each
+ * failed fetch as `internal_error`, so aborts hid the real failures.
+ */
+function markAbortedRequests(client: BrowserClient): void {
+  // When each request's signal aborted, in seconds, like span timestamps.
+  const abortedAt = new WeakMap<Span, number>();
+  client.on("beforeOutgoingRequestSpan", (span, hint) => {
+    if (!("input" in hint) || !Array.isArray(hint.input)) return;
+    const args: readonly unknown[] = hint.input;
+    const [input, init] = args;
+    const signal =
+      typeof init === "object" &&
+      init !== null &&
+      "signal" in init &&
+      init.signal instanceof AbortSignal
+        ? init.signal
+        : input instanceof Request
+          ? input.signal
+          : undefined;
+    if (!signal) return;
+    const record = () =>
+      abortedAt.set(span, (performance.timeOrigin + performance.now()) / 1000);
+    if (signal.aborted) record();
+    else signal.addEventListener("abort", record, { once: true });
+  });
+  // Runs before the span is sent. The span can end up to 300ms after its
+  // request settled, so an abort after the settle leaves a failure failed. A
+  // response that arrived keeps its status.
+  client.on("spanEnd", (span) => {
+    const at = abortedAt.get(span);
+    if (at === undefined) return;
+    const { attributes, end_timestamp, status } = spanToJSON(span);
+    if (
+      status !== "error" ||
+      "http.response.status_code" in attributes ||
+      end_timestamp === undefined ||
+      at > end_timestamp
+    ) {
+      return;
+    }
+    // Code 2 is the SDK's error code. The SDK sends a `cancelled` span as ok.
+    span.setStatus({ code: 2, message: "cancelled" });
+  });
+}
+
+/**
  * Send dashboard performance spans and reader feedback to the server's Sentry
  * project when the server provides a DSN. Error events and breadcrumbs stay
  * off: they could carry conversation content shown on the page.
@@ -391,6 +453,12 @@ export function initDashboardSentry(): void {
     ],
   });
   client.on("spanEnd", bodySize.onSpanEnd);
+  markAbortedRequests(client);
+  // Tells spans from the installed app apart from spans from a browser tab.
+  getGlobalScope().setAttribute(
+    "app.dashboard.display_mode",
+    isStandalone() ? "standalone" : "browser",
+  );
   setCurrentClient(client);
   client.init();
 }

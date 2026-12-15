@@ -29,18 +29,18 @@ function itemCount(count: number): string {
 export const STACK_FOLD = 4;
 
 /**
- * The asks of one root Conversation in an Inbox section: a light border
+ * The asks of one root Thread in an Inbox section: a light border
  * around their rows, one row each, under the root's title. Past
  * `STACK_FOLD` rows, the rest fold under "+N more in this Thread".
  * Folded rows stay in the list, hidden, so Next walks into them, and the
  * stack unfolds when one of them opens. A click on the header's empty space
  * opens the root, as its title does, and a right-click anywhere on the
- * stack opens the root's Conversation menu.
+ * stack opens the root's Thread menu.
  */
 export function InboxStack(props: {
   /** Its rows, one per key. */
   children: ReactNode;
-  /** The root, once loaded. It gives the stack its Conversation menu. */
+  /** The root, once loaded. It gives the stack its Thread menu. */
   conversation?: Thread;
   expandedKey: string;
   keys: readonly string[];
@@ -56,9 +56,9 @@ export function InboxStack(props: {
   /** Runs when its header opens what it names. */
   onOpen?(): void;
   snoozeMenuOpen: boolean;
-  /** Where its header opens: its root Conversation, or its owner. */
+  /** Where its header opens: its root Thread, or its owner. */
   path: string;
-  /** The stack's key in its section, as `todo:` and its Conversation. */
+  /** The stack's key in its section, as `todo:` and its Thread. */
   stackKey: string;
   title: string;
 }) {
@@ -156,7 +156,7 @@ export function InboxStack(props: {
   );
 }
 
-/** The stack, with its root's Conversation menu on a right-click. */
+/** The stack, with its root's Thread menu on a right-click. */
 function StackMenu(props: {
   children: ReactNode;
   conversation: Thread;
@@ -202,7 +202,7 @@ export function stackRows(
   }));
 }
 
-/** The row key of an item or a Conversation in each section with stacks. */
+/** The row key of an item or a Thread in each section with stacks. */
 export const STACK_ROW_KEYS = {
   fyi: (id: string) => `fyi:${id}`,
   grabs: (id: string) => `grabs:${id}`,

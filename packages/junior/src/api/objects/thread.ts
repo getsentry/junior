@@ -16,8 +16,8 @@ import type { PrefetchedObjectCard } from "./link-types";
 
 /**
  * Return whether the viewer sees the private content of the linked
- * Conversation: a public Conversation, or a private one that they take part
- * in. A link to no Conversation returns false.
+ * Thread: a public Thread, or a private one that they take part
+ * in. A link to no Thread returns false.
  */
 export async function canViewThreadLink(
   app: Pick<AppContext, "config">,
@@ -25,18 +25,17 @@ export async function canViewThreadLink(
   viewer: User,
   url: URL,
 ): Promise<boolean> {
-  const conversationId = parseDashboardThreadLink(app, url.href);
-  if (!conversationId) return false;
+  const threadId = parseDashboardThreadLink(app, url.href);
+  if (!threadId) return false;
   return (
-    (await readThreadAccessFromSql(db, [conversationId], viewer)).get(
-      conversationId,
-    )?.canViewPrivateContent ?? false
+    (await readThreadAccessFromSql(db, [threadId], viewer)).get(threadId)
+      ?.canViewPrivateContent ?? false
   );
 }
 
 /**
- * Resolve a dashboard Conversation link for a viewer that
- * `canViewThreadLink` allows. A link to no Conversation returns
+ * Resolve a dashboard Thread link for a viewer that
+ * `canViewThreadLink` allows. A link to no Thread returns
  * nothing.
  */
 export async function resolveThreadLink(
@@ -52,7 +51,7 @@ export async function resolveThreadLink(
 }
 
 /**
- * Read the cards of many Conversation links, with the viewer's access to
+ * Read the cards of many Thread links, with the viewer's access to
  * each, in one batch of statements. Returns each link by `href`.
  */
 export async function prefetchThreadLinks(
@@ -62,12 +61,12 @@ export async function prefetchThreadLinks(
   urls: readonly URL[],
 ): Promise<Map<string, PrefetchedObjectCard>> {
   const links = urls.flatMap((url) => {
-    const conversationId = parseDashboardThreadLink(app, url.href);
-    const canonicalUrl = conversationId
-      ? getDashboardThreadLink(app, conversationId)
+    const threadId = parseDashboardThreadLink(app, url.href);
+    const canonicalUrl = threadId
+      ? getDashboardThreadLink(app, threadId)
       : undefined;
-    return conversationId && canonicalUrl
-      ? [{ canonicalUrl, conversationId, href: url.href }]
+    return threadId && canonicalUrl
+      ? [{ canonicalUrl, conversationId: threadId, href: url.href }]
       : [];
   });
   const ids = [...new Set(links.map((link) => link.conversationId))];
@@ -80,13 +79,13 @@ export async function prefetchThreadLinks(
     const record = records.get(id);
     return record && accesses.get(id)?.canViewPrivateContent ? [record] : [];
   });
-  const conversations = visible.map((record) => record.conversation);
+  const threads = visible.map((record) => record.conversation);
   const [firstTexts, automationTitles, participants] = await Promise.all([
-    readFirstHumanMessageTexts(db, conversations),
-    readAutomationTitlesByThreadId(app, conversations),
+    readFirstHumanMessageTexts(db, threads),
+    readAutomationTitlesByThreadId(app, threads),
     readThreadParticipants(
       db,
-      conversations.map((conversation) => conversation.conversationId),
+      threads.map((thread) => thread.conversationId),
     ),
   ]);
   return new Map(

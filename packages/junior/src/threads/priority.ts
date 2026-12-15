@@ -1,4 +1,4 @@
-/** Conversations with no known work leave Priority after this idle window. */
+/** Threads with no known work leave Priority after this idle window. */
 export const UNASSIGNED_PRIORITY_WINDOW_MS = 3 * 60 * 60 * 1000;
 /** Unfinished work leaves Priority after this idle window. */
 export const UNFINISHED_PRIORITY_WINDOW_MS = 48 * 60 * 60 * 1000;
@@ -22,19 +22,19 @@ export type ThreadPriorityInput = {
  * Finished assigned work with no later activity stays out of Priority.
  */
 export function isThreadPriority(
-  conversation: ThreadPriorityInput,
+  thread: ThreadPriorityInput,
   nowMs: number,
 ): boolean {
-  const lastSeenAt = Date.parse(conversation.lastSeenAt);
+  const lastSeenAt = Date.parse(thread.lastSeenAt);
   if (!Number.isFinite(lastSeenAt)) return false;
 
-  if (conversation.unfinishedWork) {
+  if (thread.unfinishedWork) {
     return nowMs - lastSeenAt <= UNFINISHED_PRIORITY_WINDOW_MS;
   }
 
-  if (conversation.assignedWork) {
-    const finishedAt = Date.parse(conversation.finishedWorkAt ?? "");
-    const lastUserMessageAt = Date.parse(conversation.lastUserMessageAt ?? "");
+  if (thread.assignedWork) {
+    const finishedAt = Date.parse(thread.finishedWorkAt ?? "");
+    const lastUserMessageAt = Date.parse(thread.lastUserMessageAt ?? "");
     return (
       Number.isFinite(finishedAt) &&
       Number.isFinite(lastUserMessageAt) &&

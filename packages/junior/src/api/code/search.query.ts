@@ -39,7 +39,7 @@ const linked = alias(juniorThreads, "linked_conversation");
  * Find code changes for the composer `#` menu, newest activity first. A
  * query of digits, with an optional leading `#`, matches the start of the
  * number. Other text matches word prefixes of the title and the repository
- * name. The viewer finds only changes linked to a Conversation that they can
+ * name. The viewer finds only changes linked to a Thread that they can
  * find in the feed. It reads the indexes `junior_code_changes_search_idx` and
  * `junior_code_repositories_search_idx` in one statement.
  */
@@ -105,10 +105,10 @@ export async function readCodeChangeSearchFromSql(
           ),
         ),
       );
-  // The same rule as the feed of one repository: a root Conversation linked
+  // The same rule as the feed of one repository: a root Thread linked
   // to the change that is public or that the viewer takes part in. It starts
   // from the IDs on the change and reads each root by primary key, so its
-  // cost does not grow with the number of Conversations.
+  // cost does not grow with the number of Threads.
   const visible = exists(
     db
       .select({ conversationId: juniorThreads.conversationId })

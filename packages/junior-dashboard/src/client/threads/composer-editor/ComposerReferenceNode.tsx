@@ -16,7 +16,7 @@ type SerializedComposerReference = Spread<
 >;
 
 /**
- * One referenced Conversation, Task, file, pull request, or channel in the
+ * One referenced Thread, Task, file, pull request, or channel in the
  * composer. It shows a chip, and its text is the token of `referenceText`,
  * so the Message has the link or channel that the transcript renders.
  */

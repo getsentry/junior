@@ -27,7 +27,10 @@ export function matchesSandboxEgressDomain(
   return host.toLowerCase() === domain.toLowerCase();
 }
 
-function manifestDomains(manifest: PluginManifest): string[] {
+/** Domains where Sandbox egress adds a plugin's credential. */
+export function manifestDomains(
+  manifest: Pick<PluginManifest, "credentials" | "domains">,
+): string[] {
   const domains = new Set([
     ...(manifest.credentials?.domains ?? []),
     ...(manifest.domains ?? []),
@@ -76,16 +79,25 @@ export function resolveSandboxEgressProviderForHost(
 export function buildSandboxEgressNetworkPolicy(
   app: Pick<AppContext, "catalog">,
   input?: {
+    /** Only these hosts get credentials. Without it, every provider's do. */
+    credentialHosts?: readonly string[] | undefined;
     credentialToken?: string;
     traceConfig?: SandboxEgressTracePropagationConfig | undefined;
     traceHeaders?: TracePropagationHeaders | undefined;
   },
 ): Exclude<SandboxNetworkPolicy, "allow-all"> {
   const credentialToken = input?.credentialToken;
+  const credentialHosts = input?.credentialHosts;
   const credentialDomains = credentialToken
-    ? [...new Set(providerEntries(app).flatMap((entry) => entry.domains))].sort(
-        (left, right) => left.localeCompare(right),
-      )
+    ? [...new Set(providerEntries(app).flatMap((entry) => entry.domains))]
+        .filter(
+          (domain) =>
+            !credentialHosts ||
+            credentialHosts.some((host) =>
+              matchesSandboxEgressDomain(host, domain),
+            ),
+        )
+        .sort((left, right) => left.localeCompare(right))
     : [];
   const traceHeaders = Object.fromEntries(
     Object.entries(input?.traceHeaders ?? {}).filter(

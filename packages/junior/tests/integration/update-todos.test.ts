@@ -39,7 +39,7 @@ async function createHarness() {
         { conversationStore, queue: work.queue, state: work.state },
       )
     ).childConversationId;
-  const childConversationId = await spawn("Echo");
+  const childThreadId = await spawn("Echo");
   const { findMentionedUserId } = createSlackInboxItemToolServices(
     testApp(),
     () => work.queue,
@@ -50,7 +50,7 @@ async function createHarness() {
     findMentionedUserId,
   );
   const childContext = {
-    conversationId: childConversationId,
+    conversationId: childThreadId,
     parentConversationId: parentThreadId,
   };
   const childListAgents = createListAgentsTool(testApp(), childContext);
@@ -64,14 +64,14 @@ async function createHarness() {
     state: work.state,
   });
   return {
-    childConversationId,
+    childConversationId: childThreadId,
     spawn,
     work,
     /** Sends one child Turn's result to the parent, as its loop does. */
-    send: async (conversationId: string, update: AgentUpdate) =>
+    send: async (threadId: string, update: AgentUpdate) =>
       await publishChildTurn({
         actor: spawnInput.actor,
-        conversationId,
+        conversationId: threadId,
         turnId: "turn_child",
         update,
       }),
@@ -133,7 +133,7 @@ describe("updateTodos", () => {
         { title: "Port the old theme", status: "dropped", assignee: "self" },
       ]);
 
-      // The child is the assignee by name or by conversation_id.
+      // The child is the assignee by name or by thread_id.
       await expect(
         harness.updateTodos({
           update: [
@@ -178,7 +178,7 @@ describe("updateTodos", () => {
       const { agents } = await harness.childListAgents();
       expect(agents.find((agent) => agent.relation === "parent")).toMatchObject(
         {
-          conversation_id: parentThreadId,
+          thread_id: parentThreadId,
           todos: [
             { id: review!.id, status: "in_progress", assignee: "self" },
             { ...approval },

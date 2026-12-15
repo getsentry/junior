@@ -6,7 +6,7 @@ import type { JuniorSqlDatabase } from "@/db/db";
 /** Resolve saved Slack file references without exposing private storage details. */
 export async function hydrateMessageAttachments(
   db: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   events: ThreadEvent[],
 ): Promise<void> {
   const messages = events.flatMap((event) =>
@@ -18,7 +18,7 @@ export async function hydrateMessageAttachments(
   if (!ids.length) return;
   const attachments = await matchSlackAttachments({
     db,
-    conversationId,
+    conversationId: threadId,
     providerIds: ids,
   });
   const byFileId = new Map(

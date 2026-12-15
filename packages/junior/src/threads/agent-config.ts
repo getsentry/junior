@@ -6,7 +6,7 @@ import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { juniorThreads } from "@/db/schema";
 
 /**
- * The agent settings that every Turn of one Conversation keeps, for any
+ * The agent settings that every Turn of one Thread keeps, for any
  * kind: its Agent type, its reasoning level, and whether it started with its
  * parent's history. A kind sets only the fields that apply to it.
  */
@@ -21,18 +21,18 @@ export const agentConfigSchema = z
 export type AgentConfig = z.output<typeof agentConfigSchema>;
 
 /**
- * Read the agent config that one Conversation stores, or undefined when it
+ * Read the agent config that one Thread stores, or undefined when it
  * stores none. Today only a child agent stores one.
  */
 export async function readAgentConfig(
   app: { sql: Pick<AppContext["sql"], "db"> },
-  conversationId: string,
+  threadId: string,
 ): Promise<AgentConfig | undefined> {
   const [row] = await app.sql
     .db()
     .select({ agentConfig: juniorThreads.agentConfig })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row?.agentConfig
     ? agentConfigSchema.parse(row.agentConfig)
     : undefined;

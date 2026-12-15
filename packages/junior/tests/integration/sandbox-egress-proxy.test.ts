@@ -432,6 +432,28 @@ describe("sandbox egress proxy integration", () => {
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("gives credentials only to the hosts that a sandbox names", async () => {
+    const credentialToken = modules.session.createSandboxEgressCredentialToken(
+      modules.app,
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
+      },
+    );
+    const policy = buildVercelNetworkPolicy(modules.app, {
+      credentialHosts: [PROVIDER_HOST],
+      credentialToken,
+    });
+    expect(forwardUrlFor(policy, PROVIDER_HOST)).toBe(
+      `${BASE_URL}/api/internal/sandbox-egress/${credentialToken}`,
+    );
+    // The provider's other domain gets no credentials.
+    expect(() => forwardUrlFor(policy, `git.${PROVIDER_HOST}`)).toThrow(
+      `Missing forwardURL for git.${PROVIDER_HOST}`,
+    );
+  });
+
   it("fails a stalled upstream at its deadline instead of waiting on it", async () => {
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       modules.app,
@@ -1028,17 +1050,17 @@ describe("sandbox egress proxy integration", () => {
       import("@/chat/tool-support/pi-tool-adapter"),
       import("@/chat/tool-support/create-tools"),
     ]);
-    const conversationId = "local:test:plugin-egress-tool";
+    const threadId = "local:test:plugin-egress-tool";
     const tools = toolsModule.createTools(
       [],
       {},
       {
         app: configured,
         turnTools: rootTurnTools,
-        conversationId,
+        conversationId: threadId,
         destination: {
           platform: "local",
-          conversationId,
+          conversationId: threadId,
         },
         egress: createPluginEgress(configured, {
           credentialContext: { actor: { type: "user", userId: ACTOR_ID } },
@@ -1050,7 +1072,7 @@ describe("sandbox egress proxy integration", () => {
         workspace: {} as Parameters<
           typeof toolsModule.createTools
         >[2]["workspace"],
-        source: createLocalSource(conversationId),
+        source: createLocalSource(threadId),
       },
       { toolState: toolsModule.createToolState() },
     );
@@ -1313,7 +1335,7 @@ describe("sandbox egress proxy integration", () => {
     expect(denied.status).toBe(403);
     await expect(denied.json()).resolves.toEqual({
       error: expect.stringContaining(
-        "this Conversation has used 2001 of its 2000 Sandbox GraphQL points for this hour",
+        "this Thread has used 2001 of its 2000 Sandbox GraphQL points for this hour",
       ),
     });
     expect(upstreamFetch).toHaveBeenCalledTimes(2);

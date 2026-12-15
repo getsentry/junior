@@ -172,9 +172,9 @@ describe("Slack tool registration", () => {
     expect(tools).toHaveProperty("addReaction");
     expect(tools).toHaveProperty("slackCanvasCreate");
     expect(tools).not.toHaveProperty("searchConversationMessages");
-    expect(tools).toHaveProperty("searchConversationEvents");
-    expect(tools["searchConversationEvents"]?.exposure).toBe("deferred");
-    expect(tools["searchConversationEvents"]?.source?.id).toBe("conversations");
+    expect(tools).toHaveProperty("searchThreadEvents");
+    expect(tools["searchThreadEvents"]?.exposure).toBe("deferred");
+    expect(tools["searchThreadEvents"]?.source?.id).toBe("conversations");
   });
 
   it("registers channel-scope tools in shared channel context", () => {
@@ -189,7 +189,7 @@ describe("Slack tool registration", () => {
     expect(tools).toHaveProperty("addReaction");
     expect(tools).toHaveProperty("slackCanvasCreate");
     expect(tools).toHaveProperty("searchConversationMessages");
-    expect(tools).toHaveProperty("searchConversationEvents");
+    expect(tools).toHaveProperty("searchThreadEvents");
     expect(tools).toHaveProperty("stopWatchingResources");
     expect(tools).toHaveProperty("listWatches");
     expect(tools["searchConversationMessages"]?.exposure).toBe("deferred");
@@ -201,8 +201,8 @@ describe("Slack tool registration", () => {
     expect(tools["listAgents"]?.inputSchema["properties"]).toHaveProperty(
       "query",
     );
-    expect(tools["searchConversationEvents"]?.exposure).toBe("deferred");
-    expect(tools["searchConversationEvents"]?.source?.id).toBe("conversations");
+    expect(tools["searchThreadEvents"]?.exposure).toBe("deferred");
+    expect(tools["searchThreadEvents"]?.source?.id).toBe("conversations");
     expect(tools["stopWatchingResources"]?.exposure).toBe("deferred");
     expect(tools["listWatches"]?.exposure).toBe("deferred");
   });
@@ -272,7 +272,7 @@ describe("Slack tool registration", () => {
         ].sort(),
       );
       // A fork child sends its root's tools, so it reads the root's prompt
-      // cache. Its sendFiles keeps the files in its own Conversation.
+      // cache. Its sendFiles keeps the files in its own Thread.
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
         root["sendFiles"]?.description,
@@ -280,7 +280,7 @@ describe("Slack tool registration", () => {
       expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
       for (const post of ["addReaction", "slackCanvasCreate"]) {
         expect(child[post]?.disabledReason).toBe(
-          "This Turn answers in its Conversation and posts nothing to Slack.",
+          "This Turn answers in its Thread and posts nothing to Slack.",
         );
       }
     },
@@ -362,7 +362,7 @@ describe("Slack tool registration", () => {
       { toolState: createToolState() },
     );
     // The provider caches tools first. Every origin must send the same list,
-    // or the next Turn writes the whole Conversation to the cache again.
+    // or the next Turn writes the whole Thread to the cache again.
     const modelView = (tools: ReturnType<typeof createTools>) =>
       JSON.stringify(
         Object.entries(tools).map(([name, tool]) => [
@@ -513,7 +513,7 @@ describe("Slack tool registration", () => {
     expect(tools["runAutomationNow"]?.disabledReason).toBeDefined();
     expect(tools).not.toHaveProperty("attachFile");
     expect(tools).toHaveProperty("stopWatchingResources");
-    expect(tools).toHaveProperty("searchConversationEvents");
+    expect(tools).toHaveProperty("searchThreadEvents");
   });
 
   it("registers image generation only when file storage is available", () => {

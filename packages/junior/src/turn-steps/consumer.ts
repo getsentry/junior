@@ -69,7 +69,7 @@ import { engineTracer } from "./tracer";
 import { createWakeSandboxes, type WakeSandboxes } from "./wake-sandboxes";
 
 // A step that fails this many times fails its Turn, as main gives a
-// Conversation's work five deliveries (chat/task-execution/state.ts
+// Thread's work five deliveries (chat/task-execution/state.ts
 // CONVERSATION_WORK_MAX_DELIVERY_ATTEMPTS). A try that throws can take a
 // full lease.
 const MAX_ATTEMPTS = 5;

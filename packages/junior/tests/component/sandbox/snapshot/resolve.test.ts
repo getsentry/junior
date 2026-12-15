@@ -488,7 +488,7 @@ describe("snapshot resolution", () => {
     expect(snapshot.resolveOutcome).toBe("rebuilt");
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
     expect(sandboxCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ runtime: "node22" }),
+      expect.objectContaining({ image: "node22" }),
     );
     expect(prepareWorkspace).toHaveBeenCalledTimes(1);
     expect(workspaceSandbox.runCommand).toHaveBeenCalled();

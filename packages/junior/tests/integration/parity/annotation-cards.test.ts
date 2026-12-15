@@ -1,7 +1,7 @@
 // The Annotations that plugin tools save, and the object card that a
 // delivered Slack reply posts, on each engine: a write saves one pointer per
 // object, a read saves none, and Junior reads the card once with the access
-// of the person who started the Conversation, and posts only its saved
+// of the person who started the Thread, and posts only its saved
 // title, label, and link when it cannot read it.
 import {
   defineJuniorPlugin,
@@ -200,7 +200,7 @@ describe.each(ENGINES)(
         await later("1712345.000300");
         await fixture.drain();
 
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         expect(firstResultText(fixture.model.agentPrompts()[2])).toContain(
           "Read-only tickets tool returned objectAnnotations",
         );
@@ -208,8 +208,8 @@ describe.each(ENGINES)(
           .sql.db()
           .select()
           .from(juniorThreadAnnotations)
-          .where(eq(juniorThreadAnnotations.conversationId, conversationId));
-        // A later change keeps `created`: the Conversation created it.
+          .where(eq(juniorThreadAnnotations.conversationId, threadId));
+        // A later change keeps `created`: the Thread created it.
         expect(rows).toMatchObject([
           {
             plugin: "tickets",
@@ -221,14 +221,10 @@ describe.each(ENGINES)(
         ]);
         // The pointer keeps no provider state; the card reads it live.
         expect(JSON.stringify(rows)).not.toMatch(/"open"|"status"|"label"/);
-        const replies = (await fixture.events(conversationId)).flatMap(
-          (event) =>
-            event.type === "message" && event.payload["role"] === "assistant"
-              ? [
-                  withObjectCards.safeParse(event.payload).data?.meta
-                    .objectCards,
-                ]
-              : [],
+        const replies = (await fixture.events(threadId)).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "assistant"
+            ? [withObjectCards.safeParse(event.payload).data?.meta.objectCards]
+            : [],
         );
         expect(replies).toEqual([[ticketRef], undefined]);
       });

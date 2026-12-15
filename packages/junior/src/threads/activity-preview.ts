@@ -16,7 +16,7 @@ import {
 import type { ThreadActivityPreview } from "./schema/thread";
 
 /**
- * The latest non-empty message with one role in the outer Conversation. It
+ * The latest non-empty message with one role in the outer Thread. It
  * walks `junior_conversation_events_message_role_idx` from the newest
  * message and stops at the first match.
  */
@@ -49,21 +49,21 @@ function latestMessage(
 
 /**
  * Return a query for the seq of the newest Message with one role in one
- * outer Conversation. The feed row's preview and participants come from
+ * outer Thread. The feed row's preview and participants come from
  * Messages, so it moves when they can change. It walks the same index as
  * the preview read, with no text check.
  */
 export function latestMessageSeqQuery(
   db: JuniorDatabase,
   role: ThreadActivityPreview["role"],
-  conversationId: SQLWrapper,
+  threadId: SQLWrapper,
 ) {
   return db
     .select({ seq: juniorThreadEvents.seq })
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'role' = ${role}`,
       ),
@@ -75,9 +75,9 @@ export function latestMessageSeqQuery(
 /** Read one recent assistant message, or the latest user message, for each conversation. */
 export async function readThreadActivityPreviews(
   db: JuniorDatabase,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<Map<string, ThreadActivityPreview>> {
-  if (conversationIds.length === 0) return new Map();
+  if (threadIds.length === 0) return new Map();
 
   const assistant = latestMessage(db, "assistant");
   const user = latestMessage(db, "user");
@@ -92,7 +92,7 @@ export async function readThreadActivityPreviews(
     .from(juniorThreads)
     .leftJoinLateral(assistant, sql`true`)
     .leftJoinLateral(user, sql`true`)
-    .where(inArray(juniorThreads.conversationId, conversationIds));
+    .where(inArray(juniorThreads.conversationId, threadIds));
 
   const previews = new Map<string, ThreadActivityPreview>();
   for (const row of rows) {

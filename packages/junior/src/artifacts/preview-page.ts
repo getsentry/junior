@@ -13,11 +13,11 @@ export function notRunningPage(args: {
   conversationUrl: string | undefined;
   dashboardOrigin: string;
 }): Response {
-  const conversation = args.conversationUrl
-    ? `<a href="${escapeHtml(args.conversationUrl)}" target="_top">its Conversation</a>`
-    : "its Conversation";
+  const thread = args.conversationUrl
+    ? `<a href="${escapeHtml(args.conversationUrl)}" target="_top">its Thread</a>`
+    : "its Thread";
   const response = renderHtmlPage({
-    bodyHtml: `    <p>Its dev server stopped. Ask ${escapeHtml(args.botName)} in ${conversation} to open it again.</p>`,
+    bodyHtml: `    <p>Its dev server stopped. Ask ${escapeHtml(args.botName)} in ${thread} to open it again.</p>`,
     headers: {
       "content-security-policy": `frame-ancestors 'self' ${args.dashboardOrigin}`,
     },

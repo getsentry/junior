@@ -24,7 +24,7 @@ import { compat__wakeTopic } from "./compat__wake-topic";
 
 /**
  * The engine context with the host's own state: main's state adapter, whose
- * identity cache the host's Conversation event writes clear, and main's
+ * identity cache the host's Thread event writes clear, and main's
  * background compaction queue.
  */
 export type HostEngineContext = EngineContext & {

@@ -10,12 +10,12 @@ import {
 } from "../../threads/threadSidebarLayout";
 
 /**
- * Whether a Conversation page shows its details, and the reader's choice to
- * open or close them. The choice is saved for the next Conversation.
+ * Whether a Thread page shows its details, and the reader's choice to
+ * open or close them. The choice is saved for the next Thread.
  */
 export function useThreadDetailsOpen(eventOpen: boolean) {
   const [searchParams, setSearchParams] = useSearchParams();
-  // Event details and turn context show over Conversation details. Closing
+  // Event details and turn context show over Thread details. Closing
   // them shows details again when details are open. A linked event starts
   // with details closed, so closing it does not open a panel nobody chose.
   const [detailsChoice, setDetailsChoice] = useState<boolean | undefined>(() =>

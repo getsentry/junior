@@ -35,8 +35,8 @@ export function createOpenArtifactPreviewTool(args: PreviewToolArgs) {
     },
     approvalMode: "review",
     description:
-      "Check out an artifact's branch, merge in the latest default branch and commits pushed by others, install dependencies, and serve its dev server at the dev preview URL for the people who can read this conversation. A checkout with uncommitted changes on the branch is served as it is. The page updates as files change, with no commit. Calling it again restarts the server. The preview stops when the sandbox stops.",
-    // Everyone who can read this Conversation can open the preview.
+      "Check out an artifact's branch, merge in the latest default branch and commits pushed by others, install dependencies, and serve its dev server at the dev preview URL for the people who can read this conversation. A checkout with uncommitted changes on the branch is served as it is; a clean one first gets the artifact's unpublished changes, which each Turn saves when it ends. The page updates as files change, with no commit. Calling it again restarts the server. The preview stops when the sandbox stops.",
+    // Everyone who can read this Thread can open the preview.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug} dev preview`, audience: "internal" },
     }),
@@ -57,8 +57,8 @@ export function createOpenArtifactPreviewTool(args: PreviewToolArgs) {
       await requireArtifact(args.app.sql, slug);
       const cwd = normalizeSandboxPath(checkoutPath);
       await requireArtifactCheckout(args, cwd);
-      await updateArtifactBranch(args.workspace, cwd, slug);
-      await installDependencies(args.workspace, cwd);
+      await updateArtifactBranch(args, cwd, slug, { applyDraft: true });
+      await installDependencies(args, cwd);
       return { ...(await openPreview(args, { cwd, slug })), slug };
     },
   });

@@ -62,11 +62,11 @@ async function startIdleChild(harness: Harness, kind: "task" | "thread") {
   return childId;
 }
 
-async function createDeployWatch(harness: Harness, conversationId: string) {
+async function createDeployWatch(harness: Harness, threadId: string) {
   await createWatch(
     testApp(),
     {
-      conversationId,
+      conversationId: threadId,
       events: ["deployment.failed"],
       expiresAtMs: Date.now() + 600_000,
       identifier: "getsentry/junior",
@@ -139,7 +139,7 @@ async function parentMessageTexts() {
   return (await parentMessages()).map((message) => message.input.text);
 }
 
-/** The Conversation notes of the parent. */
+/** The Thread notes of the parent. */
 async function parentNoteTexts() {
   const page = await testApp().stores.events.query(slackParentThreadId, {
     limit: 100,
@@ -157,7 +157,7 @@ describe("child Turns on the Conversation loop", () => {
     vi.useRealTimers();
   });
 
-  // A grandchild's result runs on the child's Conversation loop as the Actor
+  // A grandchild's result runs on the child's Thread loop as the Actor
   // of the grandchild's Turn only. The grants of the timer Turn that spawned
   // the grandchild do not come with it.
   it("runs a grandchild result as its Turn's Actor without the spawn's grants", async () => {
@@ -261,11 +261,11 @@ describe("child Turns on the Conversation loop", () => {
         archive.execute!(
           archive.prepareArguments({
             apply_to_children: true,
-            conversation_id: threadId,
+            thread_id: threadId,
           }),
           {},
         ),
-      ).resolves.toMatchObject({ conversation_id: threadId });
+      ).resolves.toMatchObject({ thread_id: threadId });
     } finally {
       await harness.close();
     }
@@ -351,11 +351,11 @@ describe("child Turns on the Conversation loop", () => {
       const { agents } = (await createListAgentsTool(testApp(), {
         conversationId: slackParentThreadId,
       }).execute!({}, {})) as {
-        agents: Array<{ conversation_id: string; status: string }>;
+        agents: Array<{ thread_id: string; status: string }>;
       };
       expect(
         Object.fromEntries(
-          agents.map((agent) => [agent.conversation_id, agent.status]),
+          agents.map((agent) => [agent.thread_id, agent.status]),
         ),
       ).toEqual({ [childId]: "working", [threadId]: "working" });
       await expect(
@@ -794,7 +794,7 @@ describe("child Turns on the Conversation loop", () => {
       await sendHelperReply(harness, helper);
       await expect(
         createStopAgentTool(testApp(), childId).execute!(
-          { conversation_id: helper.childConversationId },
+          { thread_id: helper.childConversationId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -837,7 +837,7 @@ describe("child Turns on the Conversation loop", () => {
       const helper = await createHelper(harness, childId);
       await expect(
         createStopAgentTool(testApp(), childId).execute!(
-          { conversation_id: helper.childConversationId },
+          { thread_id: helper.childConversationId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });

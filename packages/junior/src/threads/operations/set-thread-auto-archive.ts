@@ -3,7 +3,7 @@ import { threadAutoArchiveSchema } from "../schema/archive";
 import { setThreadAutoArchive } from "../auto-archive";
 import { threadIdInput } from "./inputs";
 
-/** Override the viewer's auto-archive default for one Conversation. */
+/** Override the viewer's auto-archive default for one Thread. */
 export const setThreadAutoArchiveOperation = defineOperation({
   name: "setThreadAutoArchive",
   description:

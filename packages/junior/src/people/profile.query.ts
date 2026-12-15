@@ -320,15 +320,15 @@ export async function readPeopleProfileFromSql(
       row,
     );
   }
-  const recentConversationIds = recentRows.map((row) => row.conversationId);
+  const recentThreadIds = recentRows.map((row) => row.conversationId);
   const [
     accessByConversation,
     metricsByRoot,
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
-    readThreadAccessFromSql(db, recentConversationIds, options.viewer),
-    readThreadTreeMetricsFromSql(db, recentConversationIds),
+    readThreadAccessFromSql(db, recentThreadIds, options.viewer),
+    readThreadTreeMetricsFromSql(db, recentThreadIds),
     readAutomationTitlesByThreadId(app, recentRows),
     readFirstHumanMessageTexts(db, recentRows),
   ]);

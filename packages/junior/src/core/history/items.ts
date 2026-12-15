@@ -113,7 +113,7 @@ export const historyBaseDataSchema = z
   })
   .strict();
 
-/** Where a fork's inherited history is in its source Conversation. */
+/** Where a fork's inherited history is in its source Thread. */
 export type HistoryBase = Omit<z.output<typeof historyBaseDataSchema>, "type">;
 
 /**

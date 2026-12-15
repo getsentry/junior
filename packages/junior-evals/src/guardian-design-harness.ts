@@ -38,7 +38,7 @@ export interface GuardianDesignFacts {
   /**
    * Lines of the person whose instruction the action serves, from the
    * request that started the work. They reach Guardian only where core reads
-   * the root Conversation (`withPersonLines`).
+   * the root Thread (`withPersonLines`).
    */
   personLines?: Array<{ text: string }>;
   /**

@@ -11,12 +11,12 @@ import { mapBounded } from "@/fan-out";
 import { runBestEffort } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
-// A Conversation resumes its named Sandbox with the same Preview URLs, and
+// A Thread resumes its named Sandbox with the same Preview URLs, and
 // each resume renews the records. So a record only has to outlive one Sandbox
 // session.
 const PREVIEW_ORIGIN_TTL_MS = 24 * 60 * 60 * 1_000;
 
-// One key per person, so a second person in the Conversation does not replace
+// One key per person, so a second person in the Thread does not replace
 // the first person's record.
 function previewOriginKey(origin: string, email: string): string {
   return `junior:preview-origin:v2:${origin}:${email.trim().toLowerCase()}`;

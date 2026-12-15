@@ -48,7 +48,7 @@ function runMetrics(turnId: string) {
   });
 }
 
-/** Every metric row of the Conversation. */
+/** Every metric row of the Thread. */
 function metricRows() {
   return harness.engineCtx.executor
     .db()

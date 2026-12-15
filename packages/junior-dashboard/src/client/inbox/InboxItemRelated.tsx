@@ -63,7 +63,7 @@ function EntryList(props: { entries: Entry[] }) {
   );
 }
 
-// The objects API names a Conversation by its full dashboard URL, as a link
+// The objects API names a Thread by its full dashboard URL, as a link
 // in message text does. Server rendering has no origin, so the path stays.
 function ThreadLink(props: { threadId: string; label: string }) {
   const path = useHref(threadPath(props.threadId));
@@ -84,7 +84,7 @@ function Note(props: { text: string | undefined }) {
 
 /**
  * Show what is related to an Inbox item in one list: the links that the
- * agent added, then the other open items and Conversations on the same
+ * agent added, then the other open items and Threads on the same
  * subject or linked work. Each target shows once, with its first entry.
  * The reader can check them before acting.
  */

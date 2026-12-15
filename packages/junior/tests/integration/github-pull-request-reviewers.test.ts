@@ -68,7 +68,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       slackUserId: person.userId,
     });
     const { fixture } = await prepareSlackParentThread(appContext);
-    // Pat requested the review from the Conversation.
+    // Pat requested the review from the Thread.
     const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
@@ -160,13 +160,42 @@ describe("the requested reviewers of a Junior pull request", () => {
         .from(juniorInboxItems)
         .where(eq(juniorInboxItems.subjectId, PULL_ID));
 
-      const viewer = await signedInViewer(configured, "pat@example.com");
-      const api = new Hono<JuniorApiEnv>();
-      api.use("*", async (context, next) => {
-        context.set("viewer", viewer);
-        await next();
+      const apiFor = (viewer: Awaited<ReturnType<typeof signedInViewer>>) => {
+        const api = new Hono<JuniorApiEnv>();
+        api.use("*", async (context, next) => {
+          context.set("viewer", viewer);
+          await next();
+        });
+        api.route("/", createJuniorApi({ app: configured }));
+        return api;
+      };
+      const api = apiFor(await signedInViewer(configured, "pat@example.com"));
+
+      // Sam can see the public item, but a dismiss takes only the person who
+      // dismisses off it, so Sam has nothing to dismiss.
+      await seedLinkedPerson(appContext, {
+        email: "sam@example.com",
+        slackUserId: "USAM",
       });
-      api.route("/", createJuniorApi({ app: configured }));
+      const samApi = apiFor(
+        await signedInViewer(configured, "sam@example.com"),
+      );
+      const samItems = (await (
+        await samApi.request("http://localhost/api/inbox-items")
+      ).json()) as { items: Array<{ canAnswer: boolean; id: string }> };
+      expect(samItems.items).toEqual([
+        expect.objectContaining({ canAnswer: false, id: review!.id }),
+      ]);
+      const samDismiss = await samApi.request(
+        `http://localhost/api/inbox-items/${review!.id}/actions`,
+        {
+          body: JSON.stringify({ action: "dismiss" }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        },
+      );
+      expect(samDismiss.status).toBe(403);
+
       const dismiss = async () =>
         await api.request(
           `http://localhost/api/inbox-items/${review!.id}/actions`,
@@ -217,7 +246,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    // Out is not in the pull request's Conversation.
+    // Out is not in the pull request's Thread.
     await seedLinkedPerson(appContext, {
       email: "out@example.com",
       linked: { handle: "out", provider: "github", subjectId: "2004" },
@@ -377,7 +406,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       });
 
       // Out sees the item and the pull request, but not the private
-      // Conversation. A live read, such as the Inbox tools make, keeps the
+      // Thread. A live read, such as the Inbox tools make, keeps the
       // card, and the page reads only the caches.
       const viewer = await signedInViewer(configured, "out@example.com");
       await readLiveCards(configured, viewer, [PULL_URL]);

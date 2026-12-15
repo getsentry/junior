@@ -74,7 +74,7 @@ export function useArtifactPreview(
  */
 function useAutoOpenArtifactPreview(props: {
   threadId: string;
-  /** The latest events, which grow as the Conversation goes on. */
+  /** The latest events, which grow as the Thread goes on. */
   detail: ThreadSnapshot | undefined;
   open(card: ArtifactPreviewCard, edit: boolean): void;
 }) {

@@ -201,7 +201,7 @@ const startPositionOptions: {
   },
 ];
 
-/** Let the user choose where a Conversation opens on this browser. */
+/** Let the user choose where a Thread opens on this browser. */
 function ThreadStartSetting() {
   const [startPosition, setStartPosition] = useThreadStartPosition();
   return (

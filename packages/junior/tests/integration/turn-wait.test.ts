@@ -183,15 +183,9 @@ describe("a waiting Turn", () => {
       state: "waiting",
     });
     const db = testApp().sql.db();
-    const conversation = eq(
-      juniorThreads.conversationId,
-      harness.conversationId,
-    );
-    // As main, a wait that is not a sign-in leaves the Conversation working.
-    await db
-      .update(juniorThreads)
-      .set({ status: "working" })
-      .where(conversation);
+    const thread = eq(juniorThreads.conversationId, harness.conversationId);
+    // As main, a wait that is not a sign-in leaves the Thread working.
+    await db.update(juniorThreads).set({ status: "working" }).where(thread);
     await harness.send({
       text: "Hello?",
       actorIdentityId: await harness.addActor(),
@@ -206,7 +200,7 @@ describe("a waiting Turn", () => {
     const [row] = await db
       .select({ status: juniorThreads.status })
       .from(juniorThreads)
-      .where(conversation);
+      .where(thread);
     expect(row).toEqual({ status: "working" });
   });
 

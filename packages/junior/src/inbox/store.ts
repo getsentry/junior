@@ -94,7 +94,7 @@ export interface InboxItemAssignee {
 }
 
 /**
- * What an Inbox item belongs to, like a parent: the Conversation of the
+ * What an Inbox item belongs to, like a parent: the Thread of the
  * agent or plugin that added it, or the Automation of an Automation alert.
  * The item stores it, and its subject names the same owner (`owner.ts`).
  */
@@ -103,14 +103,14 @@ export interface InboxItemOwner {
   kind: InboxItemOwnerKind;
 }
 
-/** Return the Conversation that owns an item, or undefined for another owner. */
+/** Return the Thread that owns an item, or undefined for another owner. */
 export function ownerThreadId(
   item: Pick<InboxItem, "owner">,
 ): string | undefined {
   return item.owner.kind === "conversation" ? item.owner.id : undefined;
 }
 
-/** The owner Conversations, whose detail versions an item change moves. */
+/** The owner Threads, whose detail versions an item change moves. */
 function ownerThreadIds(
   owners: readonly { ownerConversationId: string | null }[],
 ): string[] {
@@ -128,7 +128,7 @@ function ownerColumns() {
   return { ownerConversationId: inboxItemOwnerThreadId() };
 }
 
-/** An Inbox item with its assignees and linked Conversations. */
+/** An Inbox item with its assignees and linked Threads. */
 export interface InboxItem {
   /** Turn that added the item. Unset for a plugin item. */
   addedByTurnId?: string;
@@ -137,7 +137,7 @@ export interface InboxItem {
   assignees: InboxItemAssignee[];
   /**
    * The Automation whose run added the item, read from the run of the
-   * owner Conversation. Its later runs can read and change the item.
+   * owner Thread. Its later runs can read and change the item.
    */
   addedByAutomationId?: string;
   /**
@@ -153,7 +153,7 @@ export interface InboxItem {
   conversationIds: string[];
   createdAt: Date;
   /**
-   * The stored root of the Conversation that owns the item. Only a search
+   * The stored root of the Thread that owns the item. Only a search
    * sets it; unset means unknown, and null means none, such as for an
    * Automation owner.
    */
@@ -196,7 +196,7 @@ export interface InboxItemContent {
 
 /**
  * One stored item, with the Automation whose run owns it, and the question
- * of a question item. The run of the owner Conversation names that
+ * of a question item. The run of the owner Thread names that
  * Automation, so the item stores no copy.
  */
 interface ItemRow {
@@ -392,12 +392,12 @@ async function replaceLinks(
       .insert(juniorInboxItemAssignees)
       .values(userIds.map((userId) => ({ itemId, userId })));
   }
-  const conversationIds = [...new Set(content.conversationIds)];
-  if (conversationIds.length > 0) {
+  const threadIds = [...new Set(content.conversationIds)];
+  if (threadIds.length > 0) {
     await db
       .insert(juniorInboxItemThreads)
       .values(
-        conversationIds.map((conversationId) => ({ itemId, conversationId })),
+        threadIds.map((threadId) => ({ itemId, conversationId: threadId })),
       );
   }
 }
@@ -458,7 +458,7 @@ export async function isInboxItemOpen(
 }
 
 /**
- * Read the action items that the agent added in one Conversation and that a
+ * Read the action items that the agent added in one Thread and that a
  * reply can answer: the open items, and the items that a reply closed. A
  * plugin's items are left out: the plugin closes them when its provider
  * state changes, such as when a pull request merges. A To-do's items are
@@ -466,11 +466,11 @@ export async function isInboxItemOpen(
  */
 export async function listReplyActionItems(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboxItem[]> {
   const rows = await selectItemRows(db).where(
     and(
-      inboxItemOwnedByThread(conversationId),
+      inboxItemOwnedByThread(threadId),
       eq(juniorInboxItems.kind, "action"),
       eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
       or(
@@ -532,7 +532,7 @@ function subjectIs(subject: InboxItemSubject): SQL | undefined {
 /**
  * Add one open Inbox item. Return undefined when another open item already
  * has its subject. `owner` is the owner that the subject names: a question
- * stores it as the Conversation that asked.
+ * stores it as the Thread that asked.
  */
 export async function insertInboxItem(
   app: Pick<AppContext, "plugins">,
@@ -547,7 +547,7 @@ export async function insertInboxItem(
   const id = await db.transaction(async (tx) => {
     if (isQuestion(input.subject)) {
       if (input.owner.kind !== "conversation") {
-        throw new Error("Only a Conversation asks a question");
+        throw new Error("Only a Thread asks a question");
       }
       // A concurrent add of the same question adds it first.
       const asked = await tx
@@ -669,9 +669,9 @@ export async function updateInboxItemContent(
 }
 
 /**
- * Dismiss open Inbox items by id, or the ones an Automation or Conversations
+ * Dismiss open Inbox items by id, or the ones an Automation or Threads
  * added, when no agent can act on them. It sends nothing. A close by
- * Conversations skips Automation items, which a later run can still change.
+ * Threads skips Automation items, which a later run can still change.
  * Run it in the caller's transaction, so its questions close with it. It
  * opens none: one nested in a purge's executor transaction commits early.
  */

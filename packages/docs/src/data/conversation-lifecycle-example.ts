@@ -7,7 +7,7 @@ interface Moment {
   audit: ConversationStatus;
 }
 
-/** The example Space tree on the Conversation Lifecycle page, at one moment. */
+/** The example Space tree on the Thread Lifecycle page, at one moment. */
 export function space(moment: Moment): TreeNode {
   return {
     title: "Space: Ship the billing migration",

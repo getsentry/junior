@@ -27,7 +27,7 @@ export interface InboxItemSubject {
  *   is the question (`junior_questions`), so it names only that item. What
  *   a question is about comes from its related links.
  * - `automation`: an Automation alert. The id is the Automation.
- * - `reply`: a reply notice. The id is the Conversation.
+ * - `reply`: a reply notice. The id is the Thread.
  * - `todo`: a To-do for a person. The id is `<conversationId>:<todoId>`.
  */
 export const INBOX_SUBJECT_KINDS = {
@@ -134,7 +134,7 @@ export function subjectKindActionLabel(
 
 /**
  * Return the To-do of an item's subject, or undefined for another kind. A
- * Conversation id can hold colons, so the To-do id is after the last one.
+ * Thread id can hold colons, so the To-do id is after the last one.
  */
 export function subjectTodo(
   subject: InboxItemSubject,

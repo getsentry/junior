@@ -25,13 +25,13 @@ const messageUrlPattern = new RegExp(MESSAGE_URL_PATTERN, "g");
 const trailingPunctuation = new RegExp(TRAILING_PUNCTUATION_PATTERN);
 
 /**
- * Id of a Conversation's `url` Attachment. A repeat of the link in the
- * Conversation gets the same id. A link never holds a space, so the space
+ * Id of a Thread's `url` Attachment. A repeat of the link in the
+ * Thread gets the same id. A link never holds a space, so the space
  * keeps the two parts apart. Migration `0112_attachment_url_fill` computes
  * the same id in SQL.
  */
-export function urlAttachmentId(conversationId: string, url: string): string {
-  return createHash("sha256").update(`${conversationId} ${url}`).digest("hex");
+export function urlAttachmentId(threadId: string, url: string): string {
+  return createHash("sha256").update(`${threadId} ${url}`).digest("hex");
 }
 
 /** One link of a stored message. `position` starts at 1. */

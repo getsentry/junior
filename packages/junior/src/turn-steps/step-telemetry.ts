@@ -1,5 +1,5 @@
 // The telemetry context, spans and failure reports of a core Turn's steps,
-// as main binds them for an agent run: the Conversation and its privacy, the
+// as main binds them for an agent run: the Thread and its privacy, the
 // platform, the people, the bot and the Turn. Each step runs in main's agent
 // span, so core's spans and the step's logs and captures nest under it.
 import type { Source } from "@sentry/junior-plugin-api";
@@ -92,7 +92,7 @@ export async function recordWakeOutcome(
 
 /**
  * Wraps a queue handler so that core's logs outside a step carry the
- * Conversation and the engine, as main's do.
+ * Thread and the engine, as main's do.
  */
 export function inThreadLogContext<
   M extends { conversationId: string },
@@ -141,12 +141,12 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
 }
 
 /**
- * Main's `app.conversation.root_id`: the Conversation's tree root, itself
- * for a top-level Conversation with no row (chat/app/thread-work.ts).
+ * Main's `app.conversation.root_id`: the Thread's tree root, itself
+ * for a top-level Thread with no row (chat/app/thread-work.ts).
  */
 export async function findRootThreadId(
   executor: EngineContext["executor"],
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
@@ -155,12 +155,12 @@ export async function findRootThreadId(
       parentConversationId: juniorThreads.parentConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return (
     row?.rootConversationId ??
     (!row ||
     isTopLevel({ parentConversationId: row.parentConversationId ?? undefined })
-      ? conversationId
+      ? threadId
       : undefined)
   );
 }
@@ -208,7 +208,7 @@ export function stepTelemetry(
         ),
         findTurnEventTypes(deps.executor, turn.turnId).catch(() => []),
       ]);
-      // The step saves a Slack Conversation's visibility once it reads its
+      // The step saves a Slack Thread's visibility once it reads its
       // inputs, so its first step reads the channel's from the requester,
       // as main has it before its run.
       const privacy = resolveThreadPrivacy({
@@ -417,7 +417,7 @@ export function withToolPayloadAttributes(
 }
 
 /**
- * A payload in a public Conversation, only its metadata in a private one, and
+ * A payload in a public Thread, only its metadata in a private one, and
  * the flattened `type`, `size` and `keys` in both. `withStepContext` binds the
  * privacy, and unbound means private.
  */

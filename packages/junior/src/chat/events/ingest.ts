@@ -91,12 +91,12 @@ export async function ingestEvent(
     author.status === "trusted" && author.actor
       ? { mention: slackMention(author.actor.userId), handle: author.handle }
       : undefined;
-  // A Conversation whose Turn got this Event from another Watch needs no
+  // A Thread whose Turn got this Event from another Watch needs no
   // note that says nobody was told. Watches that start a Turn go first, so
   // the set is complete before any Quiet Event. A duplicate means an earlier
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
-  const turnConversations = new Set<string>();
+  const turnThreads = new Set<string>();
   const quietIn = await quietThreads(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
     quietIn.has(subscription.conversationId) &&
@@ -126,7 +126,7 @@ export async function ingestEvent(
           if (options.admit && !(await options.admit(current))) return false;
           if (isQuiet(current)) {
             quiet = true;
-            if (!turnConversations.has(current.conversationId)) {
+            if (!turnThreads.has(current.conversationId)) {
               await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
@@ -141,7 +141,7 @@ export async function ingestEvent(
             subscription: current,
           });
           if (result.status === "held") return false;
-          turnConversations.add(current.conversationId);
+          turnThreads.add(current.conversationId);
           return result.status === "appended";
         },
       });
@@ -161,13 +161,13 @@ export async function ingestEvent(
   return { enqueued };
 }
 
-/** Return the Conversations whose Watches may get this Event quietly. */
+/** Return the Threads whose Watches may get this Event quietly. */
 async function quietThreads(
   app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,
 ): Promise<Set<string>> {
-  const conversationIds = [
+  const threadIds = [
     ...new Set(
       subscriptions
         .filter((subscription) => isQuietEvent(subscription, eventType))
@@ -175,12 +175,10 @@ async function quietThreads(
     ),
   ];
   const quiet = await Promise.all(
-    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
-    conversationIds.map((conversationId) =>
-      receivesQuietEvents(app, conversationId),
-    ),
+    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Thread with a Quiet Event, usually one.
+    threadIds.map((threadId) => receivesQuietEvents(app, threadId)),
   );
-  return new Set(conversationIds.filter((_, index) => quiet[index]));
+  return new Set(threadIds.filter((_, index) => quiet[index]));
 }
 
 /**

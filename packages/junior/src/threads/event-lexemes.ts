@@ -50,13 +50,13 @@ export function searchedEventTextSql(): SQL<string | null> {
 }
 
 /**
- * Store the lexemes of the oldest searchable events of one Conversation after
+ * Store the lexemes of the oldest searchable events of one Thread after
  * `afterSeq` that have none, at most `maxEvents`. Return how many it stored.
  * Retries are safe: a stored row is kept.
  */
 export async function storeThreadEventLexemes(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   {
     afterSeq = -1,
     maxEvents = DEFAULT_MAX_LEXEME_EVENTS,
@@ -79,7 +79,7 @@ export async function storeThreadEventLexemes(
     )
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.conversationId, threadId),
         gt(events.seq, afterSeq),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         isNull(stored.seq),
@@ -101,7 +101,7 @@ export async function storeThreadEventLexemes(
         .from(events)
         .where(
           and(
-            eq(events.conversationId, conversationId),
+            eq(events.conversationId, threadId),
             seqIn(unstored.map((row) => row.seq)),
           ),
         ),

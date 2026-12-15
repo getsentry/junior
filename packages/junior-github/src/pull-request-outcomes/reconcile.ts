@@ -113,7 +113,7 @@ interface ReconcileArgs {
   log: Pick<PluginLogger, "error" | "warn">;
   nowMs: number;
   inboxItems: PluginThreadInboxItems;
-  /** Marks the Conversations that annotate a changed object as changed. */
+  /** Marks the Threads that annotate a changed object as changed. */
   objectChanged(subject: ObjectSubject): Promise<void>;
   state: PluginState;
 }

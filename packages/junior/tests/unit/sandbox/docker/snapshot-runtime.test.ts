@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { GLOBAL_RUNTIME_DEPENDENCIES } from "@/chat/sandbox/runtime-dependencies";
 import { create } from "@/chat/sandbox/snapshot/profile";
 import { useAppContext } from "../../../fixtures/app-context";
 import { pluginRuntime } from "../../../fixtures/plugin-runtime";
@@ -20,10 +19,7 @@ describe("Docker snapshot runtime dependencies", () => {
     const profile = create(testApp(), "node22");
     // Docker sandboxes keep only their small base, which leaves out Docker.
     expect(profile?.dependencies).toEqual([
-      ...GLOBAL_RUNTIME_DEPENDENCIES.filter(
-        (dependency) =>
-          !("package" in dependency) || dependency.package !== "docker",
-      ),
+      { type: "system", package: "ripgrep" },
       { type: "system", package: "gh" },
     ]);
     expect(profile?.postinstall).toEqual([]);

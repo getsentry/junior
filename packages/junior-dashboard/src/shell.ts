@@ -15,6 +15,7 @@ import { dashboardRainbowProgressClass } from "./dashboardLoader";
 import { inboxOpenScript } from "./inbox-open";
 import {
   DASHBOARD_ASSETS_PATH,
+  dashboardClientBuildName,
   readDashboardClientManifest,
 } from "./public-assets";
 import { DASHBOARD_THEME_COLORS, DASHBOARD_THEME_SCRIPT } from "./theme";
@@ -282,6 +283,7 @@ export function renderDashboard(
   <script>
     window.__JUNIOR_DASHBOARD_BASE_PATH__ = ${JSON.stringify(basePath)};
     window.__JUNIOR_DASHBOARD_AGENT_NAME__ = ${encodedAgentName};
+    window.__JUNIOR_DASHBOARD_BUILD__ = ${JSON.stringify(dashboardClientBuildName(client))};
     ${bootstrapScript}
     (function () {
       function escapeHtml(value) {

@@ -19,7 +19,7 @@ import {
 } from "@/chat/mcp/auth-store";
 import { finalizeMcpAuthorization } from "@/chat/mcp/oauth";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
-import { logException } from "@/chat/logging";
+import { logAudit, logException } from "@/chat/logging";
 
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
@@ -38,6 +38,7 @@ import {
   wakePausedTurn,
 } from "@/chat/task-execution/turn-wake";
 
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import type { WaitUntilFn } from "@/handlers/types";
 
@@ -108,7 +109,7 @@ class McpOAuthAttemptExpiredError extends Error {
 function htmlResponse(
   botName: string,
   kind: keyof ReturnType<typeof callbackPages>,
-  options?: { local?: boolean },
+  options?: { local?: boolean; returnUrl?: string | undefined },
 ): Response {
   const pages = callbackPages(botName);
   const page =
@@ -125,6 +126,7 @@ function htmlResponse(
   return htmlCallbackResponse(page.title, page.message, page.status, {
     botName,
     footerMessage,
+    returnUrl: options?.returnUrl,
   });
 }
 
@@ -163,11 +165,11 @@ async function wakeAuthorizedMcpTurn(
 }
 
 /**
- * How one sign-in attempt relates to its Conversation. `waiting`: the request
+ * How one sign-in attempt relates to its Thread. `waiting`: the request
  * that sent the link still waits for it. `ended`: that request no longer
  * waits, for example because a person stopped it. The sign-in still saves
  * the credential for later requests. `expired`: a newer attempt replaced this
- * one, or it has no Conversation.
+ * one, or it has no Thread.
  */
 type McpAuthorizationAttempt = "waiting" | "ended" | "expired";
 
@@ -189,15 +191,15 @@ async function readMcpAuthorizationAttempt(
       },
     );
   }
-  const conversationId = mcpThreadId(authSession);
-  if (!conversationId) {
+  const threadId = mcpThreadId(authSession);
+  if (!threadId) {
     return "expired";
   }
 
-  const currentState = await getPersistedThreadState(app, conversationId);
-  const conversation = coerceThreadState(currentState);
+  const currentState = await getPersistedThreadState(app, threadId);
+  const thread = coerceThreadState(currentState);
   const pendingAuth = getThreadPendingAuth({
-    conversation,
+    conversation: thread,
     kind: "mcp",
     provider,
     actorId: authSession.userId,
@@ -246,17 +248,17 @@ async function runCurrentMcpCredentialMutation<T>(
   mutation: () => Promise<T>,
   engineCtx: HostEngineContext | undefined,
 ): Promise<T> {
-  const conversationId = mcpThreadId(authSession);
-  if (!conversationId) {
+  const threadId = mcpThreadId(authSession);
+  if (!threadId) {
     throw new McpOAuthAttemptExpiredError();
   }
 
   const stateAdapter = app.state;
   await stateAdapter.connect();
-  const lock = await acquireActiveLock(stateAdapter, conversationId);
+  const lock = await acquireActiveLock(stateAdapter, threadId);
   if (!lock) {
     throw new Error(
-      `Could not acquire MCP OAuth callback lock for ${conversationId}`,
+      `Could not acquire MCP OAuth callback lock for ${threadId}`,
     );
   }
   try {
@@ -392,6 +394,14 @@ export async function GET(
           options.engineCtx,
         ),
     );
+    // Junior now holds this person's MCP token for the provider.
+    logAudit("mcp.oauth_callback.completed", {
+      "user.id": authSession.userId,
+      "app.actor.type": "user",
+      "app.actor.id": authSession.userId,
+      "app.credential.provider": provider,
+      "gen_ai.conversation.id": authSession.conversationId,
+    });
     let providerLabel: string | undefined;
     try {
       providerLabel = formatProviderLabel(app, provider);
@@ -491,10 +501,18 @@ export async function GET(
       });
     }
 
+    const returnUrl =
+      authSession.source?.kind === "web"
+        ? getDashboardThreadLink(
+            app,
+            coreTurn?.conversationId ?? authSession.conversationId,
+          )
+        : undefined;
     if (attempt === "ended") {
-      return htmlResponse(options.botName, "connected");
+      return htmlResponse(options.botName, "connected", { returnUrl });
     }
     return htmlResponse(options.botName, "success", {
+      returnUrl,
       // Web roots keep a local destination for conversation-only delivery.
       // Only the CLI path should get the local-client success copy.
       local:

@@ -175,12 +175,10 @@ import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
  */
 async function persistThreadRuntimeStateWithRetry(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   patch: Parameters<typeof persistThreadRuntimeState>[2],
 ): Promise<void> {
-  await persistWithRetry(() =>
-    persistThreadRuntimeState(app, conversationId, patch),
-  );
+  await persistWithRetry(() => persistThreadRuntimeState(app, threadId, patch));
 }
 
 interface LoadedPiMessagesForTurn {
@@ -319,7 +317,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       channelType: slackChannelType,
     });
     // Persist only the live Slack signal. It refreshes the Destination row that
-    // every Conversation in the channel shares. Dispatch messages carry no
+    // every Thread in the channel shares. Dispatch messages carry no
     // channel type, so their stale saved visibility never reaches that row.
     const destinationVisibility =
       threadVisibilityFromSlackChannelType(slackChannelType);
@@ -361,7 +359,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         ...sourceTriggerLogContext(source),
       },
       async () => {
-        // Save Location and visibility before the agent reads the Conversation.
+        // Save Location and visibility before the agent reads the Thread.
         await deps.app.stores.conversations.recordActivity({
           activityAtMs: message.metadata.dateSent.getTime(),
           channelName,
@@ -615,7 +613,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             if (sessionRecord.resumeReason === "auth") {
               // A user follow-up gets its own Turn. The Turn that waits for
               // authorization stays paused, so a later authorization can
-              // still resume it. Only one Run has the Conversation lease, so
+              // still resume it. Only one Run has the Thread lease, so
               // the two Turns do not run at the same time.
               markTurnClosed({
                 conversation: preparedState.conversation,
@@ -865,9 +863,9 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 });
                 slackMessageTs.push(...messageIds);
                 // A thread reply binds the thread, so replies there reach
-                // this Conversation. Its work runs at one Destination, so a
+                // this Thread. Its work runs at one Destination, so a
                 // thread elsewhere, such as the creator's DM, stays unbound
-                // and a reply there starts its own Conversation.
+                // and a reply there starts its own Thread.
                 if (!sameDestination(outcome.destination, destination)) {
                   continue;
                 }
@@ -1058,26 +1056,23 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             actor?.userId ?? parseActorUserId(message.author.userId);
           const activeInstructionAuthorName =
             actor?.fullName ?? actor?.userName;
-          const promptConversationContext = await buildTurnThreadContext(
-            deps.app,
-            {
-              assistantName: bot.name,
-              conversation: preparedState.conversation,
-              conversationId,
-              // Queued mentions steer in as history. Queued untagged Messages
-              // reach the agent only through thread context.
-              excludeMessageIds: [
-                ...(options.queuedMessages ?? [])
-                  .filter((queued) => queued.explicitMention)
-                  .map((queued) => queued.message.id),
-                ...(preparedState.userMessageId
-                  ? [preparedState.userMessageId]
-                  : []),
-              ],
-              hasHistory,
-              turnId,
-            },
-          );
+          const promptThreadContext = await buildTurnThreadContext(deps.app, {
+            assistantName: bot.name,
+            conversation: preparedState.conversation,
+            conversationId,
+            // Queued mentions steer in as history. Queued untagged Messages
+            // reach the agent only through thread context.
+            excludeMessageIds: [
+              ...(options.queuedMessages ?? [])
+                .filter((queued) => queued.explicitMention)
+                .map((queued) => queued.message.id),
+              ...(preparedState.userMessageId
+                ? [preparedState.userMessageId]
+                : []),
+            ],
+            hasHistory,
+            turnId,
+          });
           const drainSteeringMessages = options.drainSteeringMessages
             ? async (
                 accept: (messages: AgentSteeringMessage[]) => Promise<void>,
@@ -1143,7 +1138,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 },
                 savedInput,
               )),
-              context: promptConversationContext,
+              context: promptThreadContext,
               inboundAttachmentCount: turnAttachments.length,
               omittedImageAttachmentCount,
               attachments: userAttachments,
@@ -1255,7 +1250,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             let saveFailureEventId: string | undefined;
             try {
               // Save the accepted delivery first so recovery cannot send the
-              // reply again. Save Conversation messages next and Redis state
+              // reply again. Save Thread messages next and Redis state
               // last.
               if (conversationId && finalResult.piMessages?.length) {
                 await saveTurnCheckpoint(deps.app, {
@@ -1589,8 +1584,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               nowMs: Date.now(),
               sessionId: turnId,
               userMessageId: preparedState.userMessageId,
-              markConversationMessage: (conversation, messageId, patch) => {
-                markThreadMessage(conversation, messageId, patch);
+              markConversationMessage: (thread, messageId, patch) => {
+                markThreadMessage(thread, messageId, patch);
               },
             });
             if (conversationId) {

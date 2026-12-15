@@ -42,10 +42,10 @@ const budgetPlugin = defineJuniorPlugin({
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// The sign-in that a Conversation waits for, if any.
-async function pendingAuthorization(fixture: Fixture, conversationId: string) {
+// The sign-in that a Thread waits for, if any.
+async function pendingAuthorization(fixture: Fixture, threadId: string) {
   const response = await fixture.webRequest(
-    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
     {},
   );
   return threadPendingMessagesReportSchema.parse(await response.json())
@@ -93,7 +93,7 @@ describe.each(ENGINES)(
           "PROGRESS: one of three checks done.\n</agent-result>",
         );
         expect(messageTexts(result!).at(-1)).toMatch(
-          /^<agent-result conversation_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
+          /^<agent-result thread_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
         );
         // The parent's result Turn ends with its reply.
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", "Noted."]);
@@ -126,7 +126,7 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         const childId = JSON.parse(rootResults(prompts, 1)[0]!)
-          .conversation_id as string;
+          .thread_id as string;
         // The call fails at once, and the child goes on in the same Turn.
         expect(resultsIn(prompts, "TASK-SIGN-IN")).toEqual([
           "Authorization is required for eval-auth, but this turn cannot start an authorization flow.",

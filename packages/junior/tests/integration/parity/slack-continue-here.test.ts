@@ -1,4 +1,4 @@
-// "Continue here" on a link preview moves a public dashboard Conversation
+// "Continue here" on a link preview moves a public dashboard Thread
 // into the link's thread. While a Turn runs, the move waits for it to end.
 import { describe, expect, it } from "vitest";
 import { acceptedThreadMessageSchema } from "@/api/schema";

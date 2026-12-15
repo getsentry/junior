@@ -1,5 +1,5 @@
 // Messages between agents on the core Turn engine. Placement drops a parent
-// message that does not come from the Conversation's stored parent, as
+// message that does not come from the Thread's stored parent, as
 // main's sender check does, and a child's message to its parent runs as the
 // child Turn's Actor. tests/integration/parity/agent-teams.test.ts covers
 // what both engines do.
@@ -19,7 +19,7 @@ describe("a parent message on core", () => {
   it.each([
     ["names a Conversation that is not its parent", "agent:someone-else"],
     ["names no parent", undefined],
-  ])("is dropped when it %s", async (_case, parentConversationId) => {
+  ])("is dropped when it %s", async (_case, parentThreadId) => {
     const harness = await createTurnHarness(testApp());
     onTestFinished(() => harness.close());
 
@@ -27,7 +27,9 @@ describe("a parent message on core", () => {
       text: "Do this instead.",
       source: {
         kind: "parent_message",
-        ...(parentConversationId ? { parentConversationId } : undefined),
+        ...(parentThreadId
+          ? { parentConversationId: parentThreadId }
+          : undefined),
       },
       destination: null,
     });

@@ -12,7 +12,7 @@ const QUESTION_THREAD_ID = "internal:question-qa";
 
 async function expectRelated(question: Locator, items: boolean) {
   // One list: the question's links first, then the related items and
-  // Conversations.
+  // Threads.
   const related = question.getByRole("region", { name: "Related" });
   await expect(question.getByRole("region", { name: "Links" })).toHaveCount(0);
   await expect(
@@ -22,7 +22,7 @@ async function expectRelated(question: Locator, items: boolean) {
   await expect(
     related.getByRole("link", { name: "Hold the payments-v42 deploy" }),
   ).toHaveCount(items ? 1 : 0);
-  // The question links a Conversation that is also related, so it shows
+  // The question links a Thread that is also related, so it shows
   // once, with the question's note.
   await expect(
     related.getByRole("link", { name: "Checkout latency triage" }),

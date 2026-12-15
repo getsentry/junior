@@ -135,14 +135,14 @@ async function secondTurnAt(
     Awaited<ReturnType<typeof createEngineFixture>>["model"]["reply"]
   >
 ) {
-  const conversation = await startRootThread(engine, LIMITS.contextWindow);
-  const { fixture, mention } = conversation;
+  const thread = await startRootThread(engine, LIMITS.contextWindow);
+  const { fixture, mention } = thread;
   fixture.model.reply({ text: historyAt(tokens) }, ...secondTurn);
   await mention(FIRST_ASK, THREAD_TS);
   await fixture.drain();
   await mention(NEXT_ASK, "1712345.000200");
   await fixture.drain();
-  return { ...conversation, prompts: fixture.model.agentPrompts() };
+  return { ...thread, prompts: fixture.model.agentPrompts() };
 }
 
 describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
@@ -546,7 +546,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:background-summary-request", () => {
-    /** The background compaction events of the Conversation, in order. */
+    /** The background compaction events of the Thread, in order. */
     const backgroundFacts = async (
       fixture: Awaited<ReturnType<typeof startRootThread>>["fixture"],
     ) =>
@@ -594,8 +594,8 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
       // Between the Turns, a History replacement keeps the agent history as
       // it is, and nothing comes after it.
-      const conversationId = fixture.conversationId(THREAD_TS);
-      const replacementHistory = (await fixture.events(conversationId))
+      const threadId = fixture.conversationId(THREAD_TS);
+      const replacementHistory = (await fixture.events(threadId))
         .filter((event) => isAgentHistoryType(event.type))
         .map((event) => ({
           item: agentHistoryItemSchema.parse({
@@ -606,7 +606,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
             type: event.type,
           }),
         }));
-      await fixture.replaceHistory(conversationId, {
+      await fixture.replaceHistory(threadId, {
         createdAtMs: Date.now(),
         data: { type: "compaction", modelId: AGENT_MODEL, replacementHistory },
       });

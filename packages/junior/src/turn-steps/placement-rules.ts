@@ -1,7 +1,7 @@
 // The host's placement rules for core Turns: a person's input runs before
 // automated input, and Events wait out a batching window. A stop or the
 // automated-Turn limit holds Events, as main's `enqueueAutomatedInput`
-// does, and keeps them as Conversation notes for the next Turn. A stop also
+// does, and keeps them as Thread notes for the next Turn. A stop also
 // drops a person's input or a parent message sent by it.
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -52,7 +52,7 @@ type Decided = {
 };
 
 /**
- * Decides the waiting inputs of one Conversation, given its holds and the
+ * Decides the waiting inputs of one Thread, given its holds and the
  * time now. Events wait after the oldest waiting Event arrived as long as
  * main's delayed wake does for that many Events, so Events that arrive close
  * together share a Turn. An Event's sent time is when it occurred, which a
@@ -164,31 +164,31 @@ export function createTurnPlacementRules(
   app: MainTurnsApp & Pick<AppContext, "slackAdapter">,
 ): PlacementRules {
   return {
-    async decide(conversationId, inputs, context) {
+    async decide(threadId, inputs, context) {
       const { resumeAtMs, kept, decisions } = decidePlacement({
         inputs,
         storedParent: inputs.some(isParentMessage)
-          ? await readStoredParent(context, conversationId)
+          ? await readStoredParent(context, threadId)
           : undefined,
-        ...(await getThreadHolds(app, conversationId)),
+        ...(await getThreadHolds(app, threadId)),
         eventWaitMs: app.config.bot.eventWaitMs,
         nowMs: context.nowMs,
       });
       if (kept) {
         const host = { executor: context.executor, state: app.state };
-        await writeHeldInputNotes(host, conversationId, kept);
+        await writeHeldInputNotes(host, threadId, kept);
         // Compat: main's readers show each held Event as skipped.
-        await compat__writeHeldInputs(host, conversationId, kept.inputIds);
+        await compat__writeHeldInputs(host, threadId, kept.inputIds);
       }
       if (resumeAtMs !== undefined) {
-        // Core holds the Conversation lock, and the resume takes it first, so
+        // Core holds the Thread lock, and the resume takes it first, so
         // the lock order matches every other writer's.
-        await resumeThreadTree(app, conversationId, resumeAtMs);
+        await resumeThreadTree(app, threadId, resumeAtMs);
       }
       return {
         decisions: await compat__holdWhileMainRuns(
           app,
-          conversationId,
+          threadId,
           decisions,
           context.nowMs,
         ),
@@ -196,9 +196,9 @@ export function createTurnPlacementRules(
     },
     // A dropped input lost its Turn, so its receipt clears as a stop clears
     // it. A parent message from another parent has no receipt.
-    async committed(conversationId, { dropped, placed }) {
+    async committed(threadId, { dropped, placed }) {
       if (dropped.length > 0) await clearSlackReceipts(app, dropped);
-      await compat__endMainWaitsForPlaced(app, conversationId, placed);
+      await compat__endMainWaitsForPlaced(app, threadId, placed);
     },
     endsWait: (input, waiting) =>
       MAILBOX_SOURCES.has(input.source.kind) &&
@@ -206,16 +206,16 @@ export function createTurnPlacementRules(
   };
 }
 
-// Its parent can change when a person moves the Conversation, so it is read
+// Its parent can change when a person moves the Thread, so it is read
 // when a parent message takes a Turn.
 async function readStoredParent(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
     .select({ parentConversationId: juniorThreads.parentConversationId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row?.parentConversationId ?? undefined;
 }

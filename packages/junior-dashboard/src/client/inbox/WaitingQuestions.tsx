@@ -20,7 +20,7 @@ export type WaitingQuestion = {
 };
 
 /**
- * Return the open questions of a Conversation's loaded transcript, oldest
+ * Return the open questions of a Thread's loaded transcript, oldest
  * first. Each has a card there.
  */
 export function useWaitingQuestions(

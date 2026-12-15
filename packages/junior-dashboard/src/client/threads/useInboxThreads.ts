@@ -10,7 +10,7 @@ import {
 } from "./threadArchive";
 
 /**
- * Read the Conversation feed as the Inbox shows it, with archives that are
+ * Read the Thread feed as the Inbox shows it, with archives that are
  * still pending already applied. Older feed pages load only when a list
  * scrolls to its end. The feed query keeps every loaded page, so Back
  * restores every row.

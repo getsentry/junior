@@ -1,5 +1,5 @@
-// Main's work after a Turn, for a core Turn: its Conversation title, its
-// session tasks, such as memory capture, and its Conversation metadata. Its
+// Main's work after a Turn, for a core Turn: its Thread title, its
+// session tasks, such as memory capture, and its Thread metadata. Its
 // own consumer group of the Turn-settled messages runs it, after main's end
 // event of the Turn, so its model calls do not hold up the next Turn.
 import type { AppContext } from "@/app/context-types";
@@ -104,15 +104,18 @@ async function runEndedTurnTasks(
 }
 
 /**
- * Starts the Conversation's title from its stored Messages, as main does
+ * Starts the Thread's title from its stored Messages, as main does
  * once it stores them, and waits for it. Main writes a title only once.
  */
 export async function writeThreadTitle(
   app: Parameters<typeof scheduleThreadTitle>[0],
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  const conversation = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, { conversation, conversationId });
-  scheduleThreadTitle(app, { conversation, conversationId });
-  await settleThreadTitleWork(app, conversationId);
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, {
+    conversation: thread,
+    conversationId: threadId,
+  });
+  scheduleThreadTitle(app, { conversation: thread, conversationId: threadId });
+  await settleThreadTitleWork(app, threadId);
 }

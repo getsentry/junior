@@ -178,12 +178,12 @@ function mayRequest(
  */
 export async function loadLatestBackgroundCompaction(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ) {
   const store = app.stores.events;
   const [historyVersion, page] = await Promise.all([
-    store.loadCurrentHistoryVersion(conversationId),
-    store.query(conversationId, {
+    store.loadCurrentHistoryVersion(threadId),
+    store.query(threadId, {
       limit: 1,
       types: ["compaction_requested", "compaction_prepared"],
     }),

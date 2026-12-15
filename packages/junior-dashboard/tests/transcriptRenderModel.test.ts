@@ -737,7 +737,7 @@ describe("canonical event transcript reduction", () => {
       { key: "tool:message-1" },
     ]);
     // A message to a child whose start this page does not hold starts no
-    // card: the start is on an earlier page, or the child is a Conversation
+    // card: the start is on an earlier page, or the child is a Thread
     // that moved into the Lead's Space.
     expect(rows(events.slice(3, 6))).toEqual([{ key: "tool:message-1" }]);
     // The child's update shows the outcome when no card in view does.

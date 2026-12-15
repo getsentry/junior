@@ -103,9 +103,21 @@ export function renderAction(
       : undefined),
     input: action.input,
     ...(serverHints ? { untrustedServerHints: serverHints } : undefined),
-    // The credential placeholders of the Sandbox (`placeholders`).
-    ...(sandbox && sandbox.placeholders.length > 0 && action.tool === "bash"
-      ? { sandbox }
+    // Where a command's data can go (`command-hosts`), and the credential
+    // placeholders of the Sandbox (`placeholders`).
+    ...(sandbox && action.tool === "bash"
+      ? {
+          sandbox: {
+            output: "goes back to the agent; it is not a send",
+            ...(sandbox.hosts.length > 0
+              ? { hosts: sandbox.hosts }
+              : undefined),
+            otherHosts: "world",
+            ...(sandbox.placeholders.length > 0
+              ? { placeholders: sandbox.placeholders }
+              : undefined),
+          },
+        }
       : undefined),
     ...(madeByScript ? { madeBy: "a Code Mode script" } : undefined),
   });

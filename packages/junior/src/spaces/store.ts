@@ -1,6 +1,6 @@
 /**
  * Spaces (`design/spaces.md`). A Space's members are the Participants of its
- * root Conversation, which join and leave it as any root. Any signed-in person
+ * root Thread, which join and leave it as any root. Any signed-in person
  * can read a public Space. Only members read a private Space, and only members
  * change a Space.
  */
@@ -44,7 +44,7 @@ export interface Space {
   archivedAt: Date | null;
   memberCount: number;
   viewerIsMember: boolean;
-  /** The Space's root Conversation, which Junior creates with the Space. */
+  /** The Space's root Thread, which Junior creates with the Space. */
   rootConversationId: string;
 }
 
@@ -159,7 +159,7 @@ export async function readSpace(
 }
 
 /**
- * Create a Space and its root Conversation, a `thread` or a Lead. The root
+ * Create a Space and its root Thread, a `thread` or a Lead. The root
  * holds the Space's name and visibility. The creator is the root's first
  * Actor, so they are its first Participant and the Space's first member.
  */
@@ -173,19 +173,19 @@ export async function createSpace(
     kind?: SpaceKind;
   },
 ): Promise<Space> {
-  const conversationId = `local:web:${randomUUID()}`;
+  const threadId = `local:web:${randomUUID()}`;
   // One transaction, so a failed request leaves neither a root with no Space
   // nor a Space with no root.
   const id = await app.sql.transaction(async () => {
     await recordWebThreadActivity(app, {
       actor: webActorFromUser(args.creator),
-      conversationId,
+      conversationId: threadId,
       nowMs: Date.now(),
       rootTitle: args.name,
       rootVisibility: args.visibility,
     });
     return await makeSpaceRoot(app, {
-      conversationId,
+      conversationId: threadId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
       kind: args.kind,

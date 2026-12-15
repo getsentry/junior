@@ -2,7 +2,7 @@ import { onTestFinished } from "vitest";
 import type { JuniorSqlExecutor } from "@/db/db";
 
 /**
- * Make the database refuse to save the first Conversation event that matches
+ * Make the database refuse to save the first Thread event that matches
  * `condition`, an SQL test on the new row, until the test ends.
  */
 export async function failFirstEventInsert(

@@ -1,6 +1,6 @@
 // The agent update of an ended core Turn: its final text, its answer, or its
 // failure. The commit that ends the Turn writes it, with an outbox row bound
-// for a child agent's parent and one for each Watch on the Conversation, and
+// for a child agent's parent and one for each Watch on the Thread, and
 // delivery sends each one. Like main's `publishTerminal`, a cancelled Turn
 // reports nothing: new input or a stop replaced it.
 import * as z from "zod";
@@ -157,7 +157,7 @@ export async function recordAgentUpdate(
 // The Watches that get the Turn's update, as main's `publishAgentUpdate`
 // matches them. As on main, a completed Turn that only Watch Events started
 // reaches no Watch, so a watcher is not woken for each Event that the
-// Conversation itself watches. Main reads that from `turn_started`, whose ids
+// Thread itself watches. Main reads that from `turn_started`, whose ids
 // on core are not the inputs' own.
 async function findTurnWatchIds(
   app: Pick<AppContext, "config" | "state">,
@@ -197,15 +197,15 @@ async function turnUpdate(
   turn: TurnRecord,
 ): Promise<Omit<AgentUpdateContent, "actor" | "stillWorks">> {
   if (turn.failureReason === WORKER_LOST_FAILURE_REASON) {
-    const conversation = await app.stores.conversations.get({
+    const thread = await app.stores.conversations.get({
       conversationId: turn.conversationId,
     });
-    if (!conversation) {
-      throw new Error(`No Conversation for Turn ${turn.turnId}`);
+    if (!thread) {
+      throw new Error(`No Thread for Turn ${turn.turnId}`);
     }
     return {
       status: "failed",
-      text: workerLostTurnUpdate(conversation.kind).text,
+      text: workerLostTurnUpdate(thread.kind).text,
     };
   }
   if (turn.state === "failed") {

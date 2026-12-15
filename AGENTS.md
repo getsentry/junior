@@ -23,7 +23,7 @@ the check first. A rule that only review enforces is a judgment call.
 | Query tables with the Drizzle query builder. Use `sql` only for expressions inside a builder query, or for statements without a table. | oxlint `junior/no-raw-sql-queries` |
 | Serve each REST route from an operation (`defineOperation`) in the operations registry, so REST, MCP, and the agent share one definition. Hand-write a route only when an operation cannot express it. | ast-grep `no-hand-written-api-routes` |
 | Store money in Postgres as whole micro-USD: a `bigint` column or an integer metric named `*_micro_usd`. Convert with `packages/junior/src/db/micro-usd.ts`. | `money-units:check` |
-| Junior owns its uptime. Never call a third-party API, such as GitHub, even through a cache, to load or show a Conversation or its transcript, or for state that the agent needs to work, such as Annotations. Store that state from webhooks and tools. Another feature that needs provider state gets its own design. Call a third party rarely, almost always from a tool or a webhook. | Review |
+| Junior owns its uptime. Never call a third-party API, such as GitHub, even through a cache, to load or show a Thread or its transcript, or for state that the agent needs to work, such as Annotations. Store that state from webhooks and tools. Another feature that needs provider state gets its own design. Call a third party rarely, almost always from a tool or a webhook. | Review |
 | Use the Postgres planner defaults. Do not change planner settings, such as `jit_above_cost` or `enable_seqscan`, or shape a query or a test around the plan. When the defaults are too slow, the schema is wrong: fix it. | Review |
 | Isolate each feature, such as To-dos or the Inbox, in its own module. It reaches the core agent loop only through plugin hooks, like `packages/junior/src/chat/todos/registration.ts`, and core does not call it. Extend a hook before you add one. Feature code in core needs a comment that says why it cannot be split out. | Review |
 | A construct in reply content, such as a table or a card, must render on every surface that shows replies: natively, or with a fallback that keeps its content. | `reply-rendering:check` |
@@ -89,7 +89,7 @@ Split long files at a feature boundary. Do not compress formatting to pass.
 - `policies/provider-boundaries.md`: what belongs in core vs. a plugin.
 - `policies/context-bound-systems.md`: passing authority, destination, scope.
 - `policies/security.md`: credentials, sandbox, and model access.
-- `policies/conversation-access.md`: when one Conversation may read, find,
+- `policies/thread-access.md`: when one Thread may read, find,
   or act on another.
 - `policies/data-redaction.md`: conversation privacy and redaction.
 - `policies/serverless-background-work.md`: work that must outlive a request.

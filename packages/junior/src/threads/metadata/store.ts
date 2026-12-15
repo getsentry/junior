@@ -5,22 +5,22 @@ import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 
 /**
- * The word-search vector of a Conversation's title and summary. It matches
+ * The word-search vector of a Thread's title and summary. It matches
  * the expression of `junior_conversations_search_idx`, so searches use it.
  */
 export const threadSearchVector = sql`to_tsvector('english', coalesce(${juniorThreads.title}, '') || ' ' || coalesce(${juniorThreads.summary}, ''))`;
 
-/** The stored Conversation metadata that a Turn may update. */
+/** The stored Thread metadata that a Turn may update. */
 export type ThreadMetadata = {
   summary?: string;
   throughSeq?: number;
   title?: string;
 };
 
-/** Read the Conversation metadata of one Conversation. */
+/** Read the Thread metadata of one Thread. */
 export async function readThreadMetadata(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadMetadata | undefined> {
   const [row] = await db
     .select({
@@ -29,7 +29,7 @@ export async function readThreadMetadata(
       title: juniorThreads.title,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   if (!row) return undefined;
   return {
@@ -59,9 +59,9 @@ export async function writeThreadMetadata(
       .where(eq(juniorThreads.conversationId, input.conversationId))
       .for("update");
     if (!conversation) {
-      throw new Error(`Conversation ${input.conversationId} is unavailable`);
+      throw new Error(`Thread ${input.conversationId} is unavailable`);
     }
-    // Purge cleared the metadata of a private Conversation. A summary written
+    // Purge cleared the metadata of a private Thread. A summary written
     // now would bring purged content back.
     if (conversation.transcriptPurgedAt) {
       const root = await resolveRootVisibility(
@@ -70,7 +70,7 @@ export async function writeThreadMetadata(
       );
       if (root.visibility !== "public") {
         throw new Error(
-          `Cannot store metadata for purged non-public Conversation ${input.conversationId}`,
+          `Cannot store metadata for purged non-public Thread ${input.conversationId}`,
         );
       }
     }

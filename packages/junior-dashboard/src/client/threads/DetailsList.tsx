@@ -65,7 +65,7 @@ export function DetailsGroups(props: {
 const SECTION_ROW_LIMIT = 3;
 
 /**
- * Title one section of Conversation details with the rows that can need the
+ * Title one section of Thread details with the rows that can need the
  * reader. When `hidden` rows exist, such as done work, or there are more
  * rows than a section shows, the title links to the full list with a count.
  * The section hides when it has no rows at all.

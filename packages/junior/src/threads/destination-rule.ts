@@ -1,4 +1,4 @@
-// Which Destination a Conversation write may name. The SQL store applies
+// Which Destination a Thread write may name. The SQL store applies
 // it on each write, and core's Slack ingress before it stores an input.
 import type { Destination } from "@sentry/junior-plugin-api";
 import { sameDestination } from "@/chat/destination";
@@ -6,8 +6,8 @@ import { isTopLevel } from "./kind-behavior";
 import type { Thread } from "./store";
 
 /**
- * Return whether `destination` agrees with the stored Conversation's, or
- * the Conversation keeps its own, as a write would.
+ * Return whether `destination` agrees with the stored Thread's, or
+ * the Thread keeps its own, as a write would.
  */
 export function threadTakesDestination(
   existing: Thread | undefined,
@@ -34,8 +34,8 @@ export function keepsStoredDestination(existing: Thread | undefined): boolean {
 }
 
 /**
- * Throws when `destination` conflicts with the stored Conversation's, unless
- * the Conversation keeps its own, as a write would.
+ * Throws when `destination` conflicts with the stored Thread's, unless
+ * the Thread keeps its own, as a write would.
  */
 export function assertThreadTakesDestination(
   existing: Thread | undefined,
@@ -43,7 +43,7 @@ export function assertThreadTakesDestination(
 ): void {
   if (existing && !threadTakesDestination(existing, destination)) {
     throw new Error(
-      `Conversation destination changed for ${existing.conversationId}`,
+      `Thread destination changed for ${existing.conversationId}`,
     );
   }
 }

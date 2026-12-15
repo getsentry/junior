@@ -19,24 +19,24 @@ function childLabel(kind: ThreadKind): string {
 }
 
 /**
- * Read the agent tree of a child Conversation: its parent chain, root first,
- * with the child last. Returns undefined for a root Conversation. Each
- * Conversation has its own access check, so a viewer sees a label only where
+ * Read the agent tree of a child Thread: its parent chain, root first,
+ * with the child last. Returns undefined for a root Thread. Each
+ * Thread has its own access check, so a viewer sees a label only where
  * they can see private content.
  */
 export async function readThreadAgentTree(
   app: Pick<AppContext, "plugins" | "sql" | "stores">,
-  conversation: { conversationId: string; parentConversationId?: string },
+  thread: { conversationId: string; parentConversationId?: string },
   readAccess: ThreadAccessReader,
 ): Promise<ThreadAgentTreeNode[] | undefined> {
-  // Every full detail read calls this, and a root Conversation must not need
+  // Every full detail read calls this, and a root Thread must not need
   // any read.
-  if (!conversation.parentConversationId) {
+  if (!thread.parentConversationId) {
     return undefined;
   }
-  const lineage = (
-    await readThreadLineage(app, conversation.conversationId)
-  ).slice(-MAX_AGENT_TREE_DEPTH);
+  const lineage = (await readThreadLineage(app, thread.conversationId)).slice(
+    -MAX_AGENT_TREE_DEPTH,
+  );
   if (lineage.length < 2) {
     return undefined;
   }

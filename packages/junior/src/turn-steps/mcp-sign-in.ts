@@ -167,7 +167,7 @@ function coreMcpTurn(
 }
 
 /**
- * The MCP providers that another Turn of the Conversation waits to sign in
+ * The MCP providers that another Turn of the Thread waits to sign in
  * to. Restore skips them, as main skips its pending provider, so an
  * unrelated Turn does not wait on that sign-in too.
  */

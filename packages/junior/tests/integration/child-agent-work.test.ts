@@ -355,8 +355,8 @@ describe("child agent task work", () => {
       );
       expect(observedVisibility).toBe("public");
 
-      // A child Conversation has one prompt cache. A Watch Event and its own
-      // child agent's reply run on its Conversation loop, as its task does,
+      // A child Thread has one prompt cache. A Watch Event and its own
+      // child agent's reply run on its Thread loop, as its task does,
       // and they must send the same system prompt and tools.
       vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
       const processChild = async () => {
@@ -888,7 +888,7 @@ describe("child agent task work", () => {
           // The stop request outlives the paused run. The stopped child
           // takes the resume wake and does not run again.
           await createStopAgentTool(appContext, parentThreadId).execute!(
-            { conversation_id: childConversationId },
+            { thread_id: childConversationId },
             {},
           );
         }

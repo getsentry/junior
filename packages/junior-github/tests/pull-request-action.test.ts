@@ -76,7 +76,8 @@ describe("next action item", () => {
           // The approval gives the requester the merge ask, so it pushes.
           askedIdentityIds: ["identity-requester"],
           assigneeIdentityIds: ["identity-requester"],
-          body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
+          // "Ready to merge" says all of it, so the text is only the link.
+          body: PULL_URL,
           subject: SUBJECT,
           // The Inbox reads the title of the pull request from GitHub.
           ask: "Ready to merge",
@@ -254,7 +255,7 @@ describe("next action item", () => {
           kind: "upsert",
           notice: {
             askedIdentityIds: [],
-            body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
+            body: PULL_URL,
             ask: "Ready to merge",
           },
         },
@@ -371,7 +372,7 @@ describe("next action item", () => {
         notice: {
           askedIdentityIds: ["identity-requester"],
           assigneeIdentityIds: ["identity-requester"],
-          body: `GitHub asks you to review #946.\n\n${PULL_URL}`,
+          body: PULL_URL,
           subject: SUBJECT,
           ask: "Review requested",
           waitsOnAssignees: true,
@@ -549,74 +550,6 @@ describe("next action item", () => {
           assigneeIdentityIds: ["identity-alice", "identity-bob"],
         }),
       });
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("asks the requester to review a draft and mark it ready, then to review it", async () => {
-    const fixture = await createGitHubFixture();
-    const calls: InboxItemCall[] = [];
-    const github: GitHubState = {
-      // The repo leaves drafts for a person to mark ready.
-      agentsMd: "A person marks drafts ready.",
-      draft: true,
-      mergeableStates: ["draft"],
-      merged: false,
-      // Junior kept the draft for the requester and asked only them.
-      requestedReviewers: ["requester"],
-      reviews: [],
-      state: "open",
-    };
-    mockGitHub(github, []);
-    try {
-      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      const webhook = route(fixture, calls);
-      const upsert = (body: string) => ({
-        conversationId: "slack:C123:1712345.0001",
-        kind: "upsert",
-        notice: {
-          askedIdentityIds: ["identity-requester"],
-          assigneeIdentityIds: ["identity-requester"],
-          body: `${body}\n\n${PULL_URL}`,
-          subject: SUBJECT,
-          ask: "Review requested",
-          waitsOnAssignees: true,
-        },
-      });
-      await webhook.handler(pullRequestAction("review_requested"));
-      expect(calls).toEqual([
-        upsert("#946 is a draft. Review it, then mark it ready for review."),
-      ]);
-
-      // The requester approves it, but AGENTS.md keeps it a draft. The same
-      // item now gives the one step left.
-      github.requestedReviewers = [];
-      github.reviews = [{ state: "APPROVED", user: { login: "requester" } }];
-      await webhook.handler(
-        reviewSubmitted("approved", { login: "requester" }),
-      );
-      expect(calls.at(-1)).toEqual(
-        upsert("You approved #946. Mark it ready for review."),
-      );
-
-      // A comment after the approval does not undo it: the item stays.
-      const count = calls.length;
-      github.reviews.push({ state: "COMMENTED", user: { login: "requester" } });
-      await webhook.handler(
-        reviewSubmitted("commented", { login: "requester" }),
-      );
-      expect(calls).toHaveLength(count);
-
-      // GitHub asks them again before they mark it ready. Once it is
-      // ready, the same item says only that GitHub asks for the review.
-      github.requestedReviewers = ["requester"];
-      github.reviews = [];
-      github.draft = false;
-      github.mergeableStates = ["blocked"];
-      await webhook.handler(pullRequestAction("ready_for_review"));
-      expect(calls.at(-1)).toEqual(upsert("GitHub asks you to review #946."));
-      expect(calls).toHaveLength(3);
     } finally {
       await fixture.close();
     }

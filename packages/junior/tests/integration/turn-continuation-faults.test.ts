@@ -103,7 +103,7 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
     let turnSaved = false;
     let failed = false;
     // The acknowledgement drops the input from the pending messages that the
-    // Conversation's record keeps, after the Turn saved its prompt.
+    // Thread's record keeps, after the Turn saved its prompt.
     failStateWrites(fixture.state, (key, value) => {
       if (key.includes("turn_cursor")) turnSaved = true;
       const pending = (value as { execution?: { pendingMessages?: unknown[] } })

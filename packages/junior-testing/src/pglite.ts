@@ -96,7 +96,7 @@ class LocalPgliteExecutor<TDatabase> implements LocalPgliteFixture<TDatabase> {
 export async function createLocalPgliteFixture<TDatabase>(): Promise<
   LocalPgliteFixture<TDatabase>
 > {
-  // The Junior schema stores Conversation embeddings in a pgvector column.
+  // The Junior schema stores Thread embeddings in a pgvector column.
   const client = await PGlite.create(`memory://junior-sql-${randomUUID()}`, {
     extensions: { vector },
   });

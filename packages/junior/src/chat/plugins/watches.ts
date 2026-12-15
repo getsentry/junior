@@ -13,13 +13,13 @@ import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
 /**
- * Let a plugin create Watches for one Conversation on its own resources,
+ * Let a plugin create Watches for one Thread on its own resources,
  * from a tool or from the answer to one of its Inbox items.
  */
 export function createPluginWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
-  conversationId: string,
+  threadId: string,
   creator?: WatchCreator,
 ): PluginEventToolContext {
   const pluginName = plugin.manifest.name;
@@ -65,7 +65,7 @@ export function createPluginWatches(
         );
       }
       const subscription = await createWatch(app, {
-        conversationId,
+        conversationId: threadId,
         // Plugin code wrote the intent, so it clears only `unrequested`.
         creator: creator ? { ...creator, plugin: pluginName } : undefined,
         events: input.events,
@@ -82,10 +82,10 @@ export function createPluginWatches(
         quietEvents: input.quietEvents,
         resourceType: input.resource.type,
       });
-      // Quiet Events never wake the Conversation, so the agent does not
+      // Quiet Events never wake the Thread, so the agent does not
       // count on them. It can still watch them with watchEvents.
       return {
-        events: (await receivesQuietEvents(app, conversationId))
+        events: (await receivesQuietEvents(app, threadId))
           ? turnEvents(subscription)
           : subscription.events,
         id: subscription.id,
@@ -95,19 +95,19 @@ export function createPluginWatches(
 }
 
 /**
- * Let a plugin read and create the Watches of one Conversation outside a
+ * Let a plugin read and create the Watches of one Thread outside a
  * tool call, such as when a person answers one of its Inbox items.
  */
 export function createPluginThreadWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
-  conversationId: string,
+  threadId: string,
 ): PluginThreadWatches {
   return {
-    ...createPluginWatches(app, plugin, conversationId),
+    ...createPluginWatches(app, plugin, threadId),
     async watching({ eventType, identifier }) {
       const normalized = normalizeEventIdentifier(plugin.events, identifier);
-      const watches = await listWatches(app, { conversationId });
+      const watches = await listWatches(app, { conversationId: threadId });
       return watches.some(
         (watch) =>
           watch.namespace === plugin.manifest.name &&

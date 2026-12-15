@@ -46,15 +46,15 @@ export function apiToolError(error: unknown): CallToolResult {
 }
 
 /**
- * Return whether `user` started or takes part in a Conversation. MCP tools
- * read and change only these Conversations, the same set that
+ * Return whether `user` started or takes part in a Thread. MCP tools
+ * read and change only these Threads, the same set that
  * `searchThreads` shows.
  */
 export async function isThreadParticipant(
   db: JuniorDatabase,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const access = await readThreadAccessFromSql(db, [conversationId], user);
-  return access.get(conversationId)?.isParticipant ?? false;
+  const access = await readThreadAccessFromSql(db, [threadId], user);
+  return access.get(threadId)?.isParticipant ?? false;
 }

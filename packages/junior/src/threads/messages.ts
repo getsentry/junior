@@ -1,5 +1,5 @@
 /**
- * Conversation-message persistence and hydration.
+ * Thread-message persistence and hydration.
  */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
@@ -114,6 +114,7 @@ export async function persistThreadMessageWindow(
 export async function persistThreadMessages(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

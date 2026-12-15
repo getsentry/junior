@@ -267,7 +267,7 @@ describe("agentMessageConversationTitle", () => {
         { delivery: "refused", to: "designer" },
       ),
     ).toBe("designer");
-    // A Conversation id is not a name, so a neutral label stands in.
+    // A Thread id is not a name, so a neutral label stands in.
     expect(
       agentMessageThreadTitle(
         { events: [] },

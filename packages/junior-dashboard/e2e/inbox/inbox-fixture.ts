@@ -92,7 +92,7 @@ export function pullRequestSubject(input: {
 
 export const threadId = "slack:CQA123:1770003600.000200";
 
-// Added between messages of the mock Conversation, so the inbox shows the
+// Added between messages of the mock Thread, so the inbox shows the
 // messages before it and a new one after it.
 export const rollout = {
   ...base,
@@ -116,8 +116,8 @@ export const rollout = {
   subject: { id: "item-rollout", kind: "question" as const },
 };
 
-// A To-do that the checkout Conversation's agent gave the viewer. Its item
-// links no Conversation, as the server sends it.
+// A To-do that the checkout Thread's agent gave the viewer. Its item
+// links no Thread, as the server sends it.
 export const todoForYou = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
@@ -203,7 +203,7 @@ const dismissedNotice = {
   subject: { id: "item-digest", kind: "question" as const },
 };
 
-// The agent added this item in the Conversation, so a message there closes it.
+// The agent added this item in the Thread, so a message there closes it.
 export const migration = {
   ...license,
   owner: { id: threadId, kind: "conversation" },
@@ -220,7 +220,7 @@ export const migration = {
 export const pullRequestResource = PULL_REQUEST_RESOURCE;
 
 // The GitHub plugin's ask for a Junior pull request: an action item with no
-// question. The mock Conversation has the object annotation for the same URL.
+// question. The mock Thread has the object annotation for the same URL.
 export const prMerge = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
@@ -261,7 +261,7 @@ export const prReview = {
   title: "Review requested · #91",
 };
 
-// The release Conversation saved the card of this pull request, with its
+// The release Thread saved the card of this pull request, with its
 // description.
 const releaseThreadId = "slack:CQA456:1770021600.000600";
 const pinPullRequest = pullRequestSubject({
@@ -297,7 +297,7 @@ export const pinChecks = {
   title: "Checks failed · #91",
 };
 
-// A notice in the same Conversation about nothing that an ask names.
+// A notice in the same Thread about nothing that an ask names.
 export const releaseNotes = {
   ...base,
   owner: { id: releaseThreadId, kind: "conversation" },
@@ -311,7 +311,7 @@ export const releaseNotes = {
   subject: { id: "item-release-notes", kind: "question" as const },
 };
 
-// A notice for Everyone in another Conversation: FYI, so a sweep clears it.
+// A notice for Everyone in another Thread: FYI, so a sweep clears it.
 export const digest = {
   ...base,
   owner: { id: "scheduler:daily-ops-digest", kind: "conversation" },
@@ -326,7 +326,7 @@ export const digest = {
   subject: { id: "item-digest-open", kind: "question" as const },
 };
 
-// An ask for Everyone in its own Conversation: up for grabs until someone
+// An ask for Everyone in its own Thread: up for grabs until someone
 // takes it.
 export const grab = {
   ...base,
@@ -355,7 +355,7 @@ export const grab = {
 
 /**
  * The alert of an Automation that needs its creator: an Inbox item that the
- * Automation owns, with no Conversation.
+ * Automation owns, with no Thread.
  */
 export function automationAlert(automationId: string, title: string) {
   return {
@@ -364,7 +364,7 @@ export function automationAlert(automationId: string, title: string) {
     createdAt: "2026-08-07T11:00:00.000Z",
     id: `alert-${automationId}`,
     owner: { id: automationId, kind: "automation" },
-    // An Automation's item has no root Conversation. JSON drops the key.
+    // An Automation's item has no root Thread. JSON drops the key.
     rootThreadId: undefined,
     subject: { id: automationId, kind: "automation" },
     title,
@@ -412,7 +412,7 @@ type AskItem = {
 };
 
 /**
- * The questions that `items` ask in the Conversation of a
+ * The questions that `items` ask in the Thread of a
  * `/api/threads/:id/questions` request, as the API answers it: only
  * the requested ids, newest first.
  */
@@ -526,7 +526,7 @@ export async function mockInboxItems(
     prReady,
     migration,
   ]) as MockItem[];
-  // As on the server, a root Conversation's row also holds the items that
+  // As on the server, a root Thread's row also holds the items that
   // link it.
   const inRow = (
     threadId: string,
@@ -663,7 +663,7 @@ export async function mockInboxItems(
         title: i.title,
       })),
   });
-  // The transcript reads the questions of its Conversation, which hold the
+  // The transcript reads the questions of its Thread, which hold the
   // answers given in this test.
   await page.route("**/api/threads/*/questions?*", (route) =>
     route.fulfill({
@@ -694,7 +694,7 @@ export async function mockInboxItems(
               i.subject?.objectType === "code_change" &&
               i.subject.kind !== "question",
           ).length,
-          // One per Conversation row, as Snoozed lists them.
+          // One per Thread row, as Snoozed lists them.
           snoozed: new Set(
             open.filter((i) => asleep(sleeping, i)).map((i) => i.owner.id),
           ).size,
@@ -710,7 +710,7 @@ export async function mockInboxItems(
       // matches title or body, and also finds closed items after the open.
       const closed = (url.searchParams.get("status") ?? "open") !== "open";
       // The viewer's Inbox leaves out snoozed rows, and Snoozed lists only
-      // them. A search and a Conversation's own list still show them.
+      // them. A search and a Thread's own list still show them.
       const sleeping = await snoozedRows();
       const forViewer = url.searchParams.get("for") === "viewer";
       const snoozedOnly = url.searchParams.get("snoozed") === "true";
@@ -891,7 +891,7 @@ export async function mockViewerCodeChanges(
 
 /**
  * The head of the Inbox row titled `title`. A click or Enter opens the
- * row's Conversation. On a row for one item, it expands the row in place.
+ * row's Thread. On a row for one item, it expands the row in place.
  */
 export function rowHead(scope: Page | Locator, title: string) {
   return scope
@@ -902,8 +902,8 @@ export function rowHead(scope: Page | Locator, title: string) {
 }
 
 /**
- * Open the Conversation of the Inbox row whose head is `head`, with the
- * row's Open action: on hover on a Conversation row, or on the open card
+ * Open the Thread of the Inbox row whose head is `head`, with the
+ * row's Open action: on hover on a Thread row, or on the open card
  * of an item row. A phone hides a closed row's actions, so there a row
  * with nothing to expand opens from its head.
  */
@@ -934,7 +934,7 @@ export const openRowOf = (page: Page) =>
 
 /**
  * Expand the Inbox row whose head is `head` in place: an item row with its
- * head, a Conversation row with an ask pill.
+ * head, a Thread row with an ask pill.
  */
 export async function expandRow(head: Locator) {
   const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");

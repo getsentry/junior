@@ -65,7 +65,7 @@ function reply(
   };
 }
 
-// Run one Turn per entry through the real Conversation path. Each Turn makes
+// Run one Turn per entry through the real Thread path. Each Turn makes
 // one model request at its own time, with its own cached prefix size.
 async function runTurns(
   base: AppContext,
@@ -200,9 +200,9 @@ describe("cache warming gap backfill", () => {
 
   it("keeps the Actor that started a Turn when a person steers it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const conversationId = "local:test:backfill-steer";
+    const threadId = "local:test:backfill-steer";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: T0,
       nowMs: T0,
@@ -212,7 +212,7 @@ describe("cache warming gap backfill", () => {
       teamId: "T123",
       userId: "U123",
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: T0,
         data: historyItemFromPiMessage(
@@ -275,7 +275,7 @@ describe("cache warming gap backfill", () => {
         ),
       },
     ]);
-    // With the person Conversation, these fill the first batch and more.
+    // With the person Thread, these fill the first batch and more.
     for (let i = 0; i < 10; i++) {
       await configured.stores.conversations.recordActivity({
         conversationId: `local:test:backfill-budget:${i}`,
@@ -313,11 +313,11 @@ describe("cache warming history replay", () => {
   const DAY_1 = Date.parse("2031-07-01T09:00:00.000Z");
   const DAY_2 = Date.parse("2031-07-02T09:00:00.000Z");
 
-  // Store the model calls of one Conversation, each at its own time and with
+  // Store the model calls of one Thread, each at its own time and with
   // its own cache usage.
   async function storeCalls(
     app: AppContext,
-    conversationId: string,
+    threadId: string,
     calls: Array<{
       atMs: number;
       cacheRead: number;
@@ -331,14 +331,14 @@ describe("cache warming history replay", () => {
     kind?: "automation",
   ) {
     await app.stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: calls.at(-1)!.atMs,
       nowMs: calls[0]!.atMs,
       kind,
     });
     await app.stores.events.append(
-      conversationId,
+      threadId,
       calls.flatMap((call) => {
         const message = reply(call.cacheRead, call.atMs);
         const result = call.toolName
@@ -455,7 +455,7 @@ describe("cache warming history replay", () => {
       [{ atMs: RUN + 60 * MINUTE, cacheRead: 60_000 }],
       "automation",
     );
-    // A person's reply in an Automation Conversation needs no pending work.
+    // A person's reply in an Automation Thread needs no pending work.
     const REPLY = RUN + 120 * MINUTE;
     const replyId = "local:test:replay-automation-reply";
     await testApp().stores.conversations.recordActivity({

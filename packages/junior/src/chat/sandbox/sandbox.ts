@@ -1,3 +1,4 @@
+import { replaceFileFromStream } from "@/chat/sandbox/file-stream";
 import type { AppContext } from "@/app/context-types";
 import {
   missingFileResult,
@@ -57,6 +58,8 @@ import {
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
   bindSandboxFileSystem,
+  type SandboxCommandInput,
+  type SandboxCommandResult,
   type SandboxFileSystem,
   type SandboxSession,
   type SandboxWorkspace,
@@ -91,6 +94,13 @@ export interface SandboxAccess {
   captureRepositoryInstructions(
     signal?: AbortSignal,
   ): Promise<RepositoryInstructions | undefined>;
+  /**
+   * Run a command for the Actor, with the env that `bash` gets: the plugins'
+   * credential placeholders and the env their `commandEnv` hooks set, such
+   * as a git identity. Setup commands use `workspace.runCommand`, which adds
+   * none of it.
+   */
+  runActorCommand(input: SandboxCommandInput): Promise<SandboxCommandResult>;
   readonly tools: SandboxTools;
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
@@ -99,6 +109,8 @@ export interface SandboxAccess {
 }
 
 export interface SandboxOptions {
+  /** Env that the plugins' `commandEnv` hooks set for the Turn's Actor. */
+  actorCommandEnv?: (() => Promise<Record<string, string>>) | undefined;
   sandboxRef?: SandboxRef | undefined;
   /** Replace a session near the provider's cap. See `SandboxRuntimeOptions`. */
   rotateOldSession?: boolean | undefined;
@@ -108,9 +120,11 @@ export interface SandboxOptions {
   timeoutMs?: number | undefined;
   traceContext?: LogContext | undefined;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
-  /** Conversation that sandbox egress records for its credentialed requests. */
+  /** Thread that sandbox egress records for its credentialed requests. */
   conversationId?: string | undefined;
   credentialEgress?: CredentialContext | undefined;
+  /** Only these hosts get credentials. Without it, every provider's do. */
+  credentialHosts?: readonly string[] | undefined;
   /** Run Source that sandbox egress records for its credentialed writes. */
   credentialAuditSource?: CredentialAuditSource | undefined;
   egressSignals?: SandboxEgressSignalTransport | undefined;
@@ -254,6 +268,13 @@ export function createSandbox(
         )
       : await readSandboxEgressSignals(app, egressId, window);
   let activeWorkspace = options.workspace;
+  // The env of each command run for the Actor, `bash` or a tool's step.
+  const actorCommandEnv = async (): Promise<Record<string, string>> => {
+    const credentials = credentialEgress
+      ? await resolveSandboxCommandEnvironment(app)
+      : undefined;
+    return { ...credentials, ...(await options.actorCommandEnv?.()) };
+  };
   const runtime = createSandboxRuntime(app, {
     sandboxRef: options.sandboxRef,
     rotateOldSession: options.rotateOldSession,
@@ -262,15 +283,14 @@ export function createSandbox(
     referenceFiles: options.referenceFiles,
     timeoutMs: options.timeoutMs,
     traceContext,
-    commandEnv: credentialEgress
-      ? () => resolveSandboxCommandEnvironment(app)
-      : undefined,
+    commandEnv: actorCommandEnv,
     createNetworkPolicy:
       credentialEgress || hasTracePropagationDomains
         ? (sessionId, traceHeaders) =>
             buildSandboxEgressNetworkPolicy(app, {
               ...(credentialEgress
                 ? {
+                    credentialHosts: options.credentialHosts,
                     credentialToken: sandboxEgressCredentialTokenFor(sessionId),
                   }
                 : undefined),
@@ -748,6 +768,11 @@ export function createSandbox(
       await runWorkspaceOperation("workspace.writeFiles", async (sandbox) => {
         await sandbox.writeFiles(files);
       }),
+    writeFileStream: async (file) =>
+      await runWorkspaceOperation(
+        "workspace.writeFileStream",
+        async (sandbox) => await replaceFileFromStream(sandbox, file),
+      ),
   };
 
   return {
@@ -796,6 +821,14 @@ export function createSandbox(
           });
           return instructions;
         },
+      );
+    },
+    async runActorCommand(input) {
+      const env = await actorCommandEnv();
+      return await runWorkspaceOperation(
+        "workspace.runActorCommand",
+        async (sandbox) =>
+          await sandbox.runCommand({ ...input, env: { ...env, ...input.env } }),
       );
     },
     workspace,

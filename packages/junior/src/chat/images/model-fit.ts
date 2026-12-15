@@ -2,7 +2,7 @@
  * Fit images to the limits of model providers. Claude rejects a request with
  * more than 20 images when an image has a side over 3000 px, and Bedrock and
  * Google-managed Vertex reject an image over 5 MB of base64. A rejected image
- * stays in history, so each later request in the Conversation fails too. See
+ * stays in history, so each later request in the Thread fails too. See
  * "Request limits" in https://platform.claude.com/docs/en/build-with-claude/vision.
  */
 import type { AgentMessage } from "@earendil-works/pi-agent-core";

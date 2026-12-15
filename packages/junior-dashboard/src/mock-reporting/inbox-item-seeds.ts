@@ -1,5 +1,5 @@
 /**
- * The seed Inbox items for mock reporting. Three Conversations ask the
+ * The seed Inbox items for mock reporting. Three Threads ask the
  * viewer questions, so the question cards in their transcripts, the
  * questions pill, and the Inbox can be checked without a database. GitHub
  * plugin asks, FYI notices, and the alerts of the viewer's Automations that
@@ -36,7 +36,7 @@ export const teammate = {
   userId: "u-avery",
 };
 
-// Fixture Conversations that the plugin asks and notices link to.
+// Fixture Threads that the plugin asks and notices link to.
 const DEPLOY_THREAD_ID = "slack:CQA777:1770014400.000500";
 const RELEASE_THREAD_ID = "slack:CQA456:1770021600.000600";
 const DIGEST_THREAD_ID = "scheduler:daily-ops-digest";
@@ -47,11 +47,11 @@ const SANDBOX_THREAD_ID = "slack:CQA999:1770010800.000400";
 export const SENTAUR_THREAD_ID = "slack:CQA456:1770028800.000900";
 const SENTAUR_RUNS_THREAD_ID = "slack:CQA456:1770028800.000901";
 const SENTAUR_LOGS_THREAD_ID = "slack:CQA456:1770028800.000902";
-// The checkout latency Conversations: one found that p95 rose after
+// The checkout latency Threads: one found that p95 rose after
 // payments-v42, the other rolled it back.
 const LATENCY_THREAD_ID = "slack:CQA123:1770003600.000200";
 const ROLLBACK_THREAD_ID = "slack:CQA123:1770000000.000100";
-// The Dashboard QA Conversation (`todos.ts`). It is not one the Lead started,
+// The Dashboard QA Thread (`todos.ts`). It is not one the Lead started,
 // so its To-do for the viewer leaves the Lead's cards as they are.
 const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 const PAYMENTS_V42 = { id: "release:payments-v42", title: "payments-v42" };
@@ -96,14 +96,14 @@ export type MockItemSeed = Pick<
       "assignedToEveryone" | "closeReason" | "closedAt" | "kind" | "todoId"
     >
   > & {
-    /** The Automation that owns an alert. An alert has no Conversation. */
+    /** The Automation that owns an alert. An alert has no Thread. */
     automationId?: string;
     /** The Thread title, for an item that a child agent added. */
     childLabel?: string;
-    /** The Conversation that owns the item, unless an Automation does. */
+    /** The Thread that owns the item, unless an Automation does. */
     threadId?: string;
     createdAt: string;
-    /** Linked Conversations other than the one that added the item. */
+    /** Linked Threads other than the one that added the item. */
     linkedConversationIds?: string[];
     /** The plugin that added the item. Plugin items have no Turn. */
     plugin?: string;
@@ -167,7 +167,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
             note: "Did not move in us-east-1.",
             url: "https://sentry.example.com/organizations/acme/explore/traces/?release=payments-v42",
           },
-          // The question also links its own Conversation, so the card
+          // The question also links its own Thread, so the card
           // shows it once.
           {
             conversationId: "slack:CQA123:1770000000.000100",
@@ -499,7 +499,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: PAYMENTS_V42,
       title: "Checkout p95 rose after payments-v42",
     },
-    // To-do 43 of the Dashboard QA Conversation (`todos.ts`) is the viewer's.
+    // To-do 43 of the Dashboard QA Thread (`todos.ts`) is the viewer's.
     {
       body: "Check the preview before the deploy goes out.",
       threadId: DASHBOARD_QA_ROOT_THREAD_ID,

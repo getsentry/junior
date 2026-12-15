@@ -28,11 +28,6 @@ const THREAD_ID = "local:test:tool-search-ranking";
 
 // Each query has a tool that fits it in this catalog.
 const RANKING_CASES = [
-  [
-    "clone a GitHub repository into the sandbox",
-    "github",
-    "github_cloneRepository",
-  ],
   ["change the pull request title", "github", "github_updatePullRequest"],
   [
     "change the base branch of a pull request",
@@ -63,9 +58,9 @@ const RANKING_CASES = [
   [
     "find messages in conversation history",
     "conversations",
-    "searchConversationEvents",
+    "searchThreadEvents",
   ],
-  ["read one conversation event", "conversations", "readConversationEvent"],
+  ["read one conversation event", "conversations", "readThreadEvent"],
   ["list active watches", "resource-watches", "listWatches"],
   ["stop watching a resource", "resource-watches", "stopWatchingResources"],
   ["find open inbox items", "inbox", "searchInboxItems"],
@@ -73,9 +68,6 @@ const RANKING_CASES = [
   ["list automations", "automations", "searchAutomations"],
   // Synonyms and abbreviations.
   ["fetch issue details", "github", "github_getIssue"],
-  ["view a pull request", "github", "github_getPullRequest"],
-  // The tool name has both the action and the object.
-  ["get pull request diff", "github", "github_getPullRequest"],
   ["look up a repo", "github", "github_getRepository"],
   ["modify an issue", "github", "github_updateIssue"],
   ["add an issue", "github", "github_createIssue"],
@@ -128,6 +120,8 @@ const MODEL_DECIDES_CASES = [
   // Issue and issue comment tools share the update action.
   ["edit my issue comment", "github"],
   ["remember something", "memory"],
+  // No event tool name has "conversation" in it.
+  ["find messages in conversation history", "conversations"],
   // The automation run list tool also has "list" and "automation" in its name.
   ["list automations", "automations"],
   ["modify an issue", "github"],

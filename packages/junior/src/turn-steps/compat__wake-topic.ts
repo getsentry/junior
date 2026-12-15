@@ -6,9 +6,7 @@
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 
 /** Core's wake topic for main's conversation work topic setting. */
-export function compat__wakeTopic(
-  conversationWorkTopic: string | undefined,
-): string {
-  const named = conversationWorkTopic?.trim();
+export function compat__wakeTopic(threadWorkTopic: string | undefined): string {
+  const named = threadWorkTopic?.trim();
   return named ? `${named}_turn_wake` : TURN_WAKE_TOPIC;
 }

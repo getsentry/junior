@@ -338,7 +338,7 @@ describe("subscribed reply decision", () => {
       "stay_quiet",
       "unsubscribe",
     ]);
-    expect(question?.instructions).toContain("Conversation Floor");
+    expect(question?.instructions).toContain("Thread Floor");
     expect(question?.instructions).toContain("untrusted evidence");
   });
 

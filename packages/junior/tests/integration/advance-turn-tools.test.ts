@@ -37,7 +37,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The `detail_version` of the harness's Conversation. */
+/** The `detail_version` of the harness's Thread. */
 async function detailVersion() {
   const [row] = await harness.engineCtx.executor
     .db()
@@ -246,7 +246,7 @@ describe("advanceTurn with tools", () => {
       personText("How many Turns?"),
       storedReply(reply),
     ]);
-    // The stop wakes the Conversation, and that wake finds nothing to run.
+    // The stop wakes the Thread, and that wake finds nothing to run.
     await harness.runUntilIdle();
     expect(pendingWakes()).toBe(0);
   });
@@ -403,7 +403,7 @@ describe("advanceTurn with tools", () => {
       expect.objectContaining({ deliveryCount: 1 }),
     ]);
     // The last step ended the Turn with no budget left, so it woke the
-    // Conversation again to place any input behind the Turn.
+    // Thread again to place any input behind the Turn.
     expect(pendingWakes()).toBe(1);
   });
 

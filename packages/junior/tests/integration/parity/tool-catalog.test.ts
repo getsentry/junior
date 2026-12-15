@@ -76,7 +76,7 @@ describe.each(ENGINES)("tool catalog on %s", { timeout: 60_000 }, (engine) => {
       const badArguments = { item_id: "inbox_1", status: "done" };
       const mismatch = [
         'Invalid tool arguments: id: Invalid input: expected string, received undefined; root: Unrecognized key: "item_id".',
-        'Expected arguments: id: string, questions?: ({ question: string, header: string, options: { label: string, description: string }[], multiSelect?: boolean | null })[] | null, conversation_ids?: string[] | null, status?: "done" | "dismissed" | null, reason?: string | null',
+        'Expected arguments: id: string, questions?: ({ question: string, header: string, options: { label: string, description: string }[], multiSelect?: boolean | null })[] | null, thread_ids?: string[] | null, status?: "done" | "dismissed" | null, reason?: string | null',
       ].join(" ");
       const [executed, scripted, notObject] = await resultsOf(
         engine,

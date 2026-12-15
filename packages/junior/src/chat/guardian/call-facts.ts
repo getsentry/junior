@@ -20,7 +20,7 @@ export function guardianContext(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   args: {
     plugin: string;
-    /** The Conversations of the work that makes the call. */
+    /** The Threads of the work that makes the call. */
     conversationIds(): Promise<string[]>;
   },
 ): GuardianContext {
