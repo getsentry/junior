@@ -30,7 +30,7 @@ const testApp = useAppContext();
 
 async function stopAgent(threadId: string, parent = parentThreadId) {
   return await createStopAgentTool(testApp(), parent).execute!(
-    { conversation_id: threadId },
+    { thread_id: threadId },
     {},
   );
 }
@@ -137,7 +137,7 @@ describe("stopping child agents", () => {
       });
 
       await expect(stopAgent(childId)).resolves.toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: true,
       });
       const work = await getThreadWorkState({
@@ -170,14 +170,14 @@ describe("stopping child agents", () => {
       );
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
-          conversation_id: childId,
+          thread_id: childId,
           name: "researcher",
           status: "stopped",
         }),
       ]);
       // A repeated stop finds the child already stopped.
       await expect(stopAgent(childId)).resolves.toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: false,
       });
       // A message from the parent starts new work on the stopped child, in
@@ -190,7 +190,7 @@ describe("stopping child agents", () => {
       ).resolves.toBeUndefined();
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
-          conversation_id: childId,
+          thread_id: childId,
           status: "working",
         }),
       ]);
@@ -340,7 +340,7 @@ describe("stopping child agents", () => {
         stopAgent(pendingId, "local:test:other-parent"),
       ).rejects.toMatchObject({ name: "ToolInputError" });
       await expect(stopAgent(pendingId)).resolves.toEqual({
-        conversation_id: pendingId,
+        thread_id: pendingId,
         stopped: true,
       });
       // The stop dropped the child's waiting task, so its wake finds no
@@ -424,7 +424,7 @@ describe("stopping child agents", () => {
       );
 
       await expect(stopAgent(childId)).resolves.toEqual({
-        conversation_id: childId,
+        thread_id: childId,
         stopped: true,
       });
 
@@ -455,7 +455,7 @@ describe("stopping child agents", () => {
       expect(held).toContain("Open helper finding.");
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
-          conversation_id: childId,
+          thread_id: childId,
           status: "stopped",
         }),
       ]);

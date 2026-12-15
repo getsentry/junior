@@ -165,7 +165,7 @@ export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   /**
    * Embed the searchable events of a Conversation after each completed Turn,
-   * so `searchConversationEvents` also matches its history by meaning. This
+   * so `searchThreadEvents` also matches its history by meaning. This
    * costs one embedding call per 32 new events. Disabled by default. Word
    * search works without it.
    */

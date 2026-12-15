@@ -58,9 +58,9 @@ const RANKING_CASES = [
   [
     "find messages in conversation history",
     "conversations",
-    "searchConversationEvents",
+    "searchThreadEvents",
   ],
-  ["read one conversation event", "conversations", "readConversationEvent"],
+  ["read one conversation event", "conversations", "readThreadEvent"],
   ["list active watches", "resource-watches", "listWatches"],
   ["stop watching a resource", "resource-watches", "stopWatchingResources"],
   ["find open inbox items", "inbox", "searchInboxItems"],
@@ -120,6 +120,8 @@ const MODEL_DECIDES_CASES = [
   // Issue and issue comment tools share the update action.
   ["edit my issue comment", "github"],
   ["remember something", "memory"],
+  // No event tool name has "conversation" in it.
+  ["find messages in conversation history", "conversations"],
   // The automation run list tool also has "list" and "automation" in its name.
   ["list automations", "automations"],
   ["modify an issue", "github"],

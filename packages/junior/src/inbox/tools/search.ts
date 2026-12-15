@@ -42,7 +42,7 @@ export const searchInboxItemsToolDefinition = zodToolDefinition({
         .optional()
         .describe("`everyone`, an email, or a mention such as `<@U123>`."),
       automation_id: z.string().trim().min(1).nullable().optional(),
-      conversation_id: z.string().trim().min(1).nullable().optional(),
+      thread_id: z.string().trim().min(1).nullable().optional(),
       limit: z
         .number()
         .int()
@@ -86,9 +86,7 @@ export function createSearchInboxItemsTool(
         ...(input.automation_id
           ? { automationId: input.automation_id }
           : undefined),
-        ...(input.conversation_id
-          ? { conversationId: input.conversation_id }
-          : undefined),
+        ...(input.thread_id ? { conversationId: input.thread_id } : undefined),
         ...(input.subject_id ? { subjectId: input.subject_id } : undefined),
       });
       return {

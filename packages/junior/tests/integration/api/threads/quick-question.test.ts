@@ -313,7 +313,7 @@ describe("Quick questions", () => {
         conversationId: forkId,
       } as ToolRuntimeContext).execute!({ seq: replyEvent!.seq }, {}),
     ).resolves.toMatchObject({
-      conversation_id: forkId,
+      thread_id: forkId,
       seq: replyEvent!.seq,
       type: "assistant_message",
       text: expect.stringContaining("First answer"),

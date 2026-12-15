@@ -82,12 +82,12 @@ async function update(threadId: string, input: Record<string, unknown>) {
 }
 
 // Ask `askedBy` `question` as the agent of `conversationId`, then link
-// `conversation_ids`, as an agent does. Parse each input first, as the
+// `thread_ids`, as an agent does. Parse each input first, as the
 // agent runtime does.
 async function ask(
   threadId: string,
   question: string,
-  input: { askedBy: string; conversation_ids?: string[] },
+  input: { askedBy: string; thread_ids?: string[] },
 ) {
   const tool = createAskUserQuestionTool(
     {
@@ -100,10 +100,10 @@ async function ask(
     (tool as any).prepareArguments({ questions: questions(question) }),
     {},
   );
-  if (input.conversation_ids) {
+  if (input.thread_ids) {
     await update(threadId, {
       id: added.item.id,
-      conversation_ids: input.conversation_ids,
+      thread_ids: input.thread_ids,
     });
   }
   return added;
@@ -265,7 +265,7 @@ describe("inbox item related links", () => {
       links[0],
       links[1],
       {
-        conversation_id: LATENCY_ID,
+        thread_id: LATENCY_ID,
         label: "Checkout latency",
         note: "p95 rose after payments-v42.",
       },
@@ -402,11 +402,11 @@ describe("inbox item related links", () => {
     }
     const busy = await ask(ROLLOUT_ID, "Hold the busy release?", {
       askedBy: "ana@example.com",
-      conversation_ids: [BUSY_ID],
+      thread_ids: [BUSY_ID],
     });
     const added = await ask(ROLLOUT_ID, "Approve the payments-v42 rollout?", {
       askedBy: "ana@example.com",
-      conversation_ids: [LATENCY_ID],
+      thread_ids: [LATENCY_ID],
     });
 
     // The busy Conversation keeps only its own newest candidates, so the

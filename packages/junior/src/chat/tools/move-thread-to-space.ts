@@ -17,9 +17,9 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   // A Space is in this organization, so the move shows only to its people.
-  guardian: ({ conversation_id }) => ({
+  guardian: ({ thread_id }) => ({
     target: {
-      ref: `Space of ${conversation_id ?? "this Conversation"}`,
+      ref: `Space of ${thread_id ?? "this Conversation"}`,
       audience: "internal",
     },
   }),
@@ -28,7 +28,7 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
     "Move a top-level conversation into a Space, to another Space, or out of its Space, when the person asks for it. Its child conversations move with it. The person must be a member of the Space it leaves and of the Space it joins. Returns the conversation's Space after the move.",
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -48,7 +48,7 @@ export const moveThreadToSpaceToolDefinition = zodToolDefinition({
     })
     .strict(),
   outputSchema: juniorToolOutputSchema.extend({
-    conversation_id: z.string(),
+    thread_id: z.string(),
     space: z
       .object({ id: z.string(), name: z.string() })
       .nullable()
@@ -108,7 +108,7 @@ export function createMoveThreadToSpaceTool(
           "This person has no linked User, so they cannot move a conversation. No change to the call can fix this.",
         );
       }
-      const threadId = input.conversation_id ?? context.conversationId;
+      const threadId = input.thread_id ?? context.conversationId;
       try {
         const spaceId = targetSpaceId(input.space, context.spaceId);
         const result = await setThreadSpaceForViewer(
@@ -117,7 +117,7 @@ export function createMoveThreadToSpaceTool(
           threadId,
           { spaceId },
         );
-        return { conversation_id: threadId, space: result.space };
+        return { thread_id: threadId, space: result.space };
       } catch (error) {
         // The move's checks speak to the person: a 404, a missing
         // membership, or a conversation that cannot move.

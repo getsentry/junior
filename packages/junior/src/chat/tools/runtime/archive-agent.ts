@@ -8,7 +8,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const archiveAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z.string().min(1).describe("Archived child conversation ID"),
+  thread_id: z.string().min(1).describe("Archived child conversation ID"),
   archived_at: z.string().describe("When the child agent was archived"),
 });
 
@@ -25,7 +25,7 @@ export const archiveAgentToolDefinition = zodToolDefinition({
   },
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -66,13 +66,13 @@ export function createArchiveAgentTool(
   return zodTool({
     ...archiveAgentToolDefinition,
     execute: async (input) => {
-      const childThreadId = input.conversation_id;
+      const childThreadId = input.thread_id;
       const child = await app.stores.conversations.get({
         conversationId: childThreadId,
       });
       if (!child || child.parentConversationId !== threadId) {
         throw new ToolInputError(
-          `${childThreadId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
+          `${childThreadId} is not a child agent of this conversation. Use listAgents to find its thread_id.`,
         );
       }
       const result = await setThreadArchive(app, {
@@ -94,7 +94,7 @@ export function createArchiveAgentTool(
             sentAtMs: Date.parse(result.archivedAt),
           });
           return {
-            conversation_id: childThreadId,
+            thread_id: childThreadId,
             archived_at: result.archivedAt,
           };
         case "conflict":

@@ -14,7 +14,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 const readThreadEventOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z.string().min(1),
+  thread_id: z.string().min(1),
   seq: z.number().int().nonnegative(),
   history_version: z.number().int().nonnegative(),
   created_at: z.iso.datetime(),
@@ -55,7 +55,7 @@ export const readThreadEventToolDefinition = zodToolDefinition({
         .nonnegative()
         .max(MAX_THREAD_EVENT_SEQ)
         .describe("Event sequence number."),
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -91,7 +91,7 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
   return zodTool({
     ...readThreadEventToolDefinition,
     execute: async (input) => {
-      const threadId = input.conversation_id?.trim() || context.conversationId;
+      const threadId = input.thread_id?.trim() || context.conversationId;
       const offset = input.offset ?? 0;
       const limit = input.limit ?? undefined;
 
@@ -115,7 +115,7 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
       const event = inherited ? eventFromRow(inherited) : own;
       if (event?.seq !== input.seq) {
         throw new ToolInputError(
-          `Conversation event not found: seq ${input.seq} in ${threadId}. Use searchConversationEvents to find a seq.`,
+          `Conversation event not found: seq ${input.seq} in ${threadId}. Use searchThreadEvents to find a seq.`,
         );
       }
 
@@ -130,7 +130,7 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
         limit === undefined ? undefined : offset + limit,
       );
       return {
-        conversation_id: threadId,
+        thread_id: threadId,
         seq: event.seq,
         history_version: event.historyVersion,
         created_at: new Date(event.createdAtMs).toISOString(),

@@ -149,7 +149,7 @@ describe("a person's stop of a child agent", () => {
         ).toEqual([
           {
             authorId: resultAuthorId(parentMessage!.actor),
-            text: expect.stringContaining(`conversation_id="${taskId}"`),
+            text: expect.stringContaining(`thread_id="${taskId}"`),
           },
         ]);
         expect(
@@ -206,7 +206,7 @@ describe("a person's stop of a child agent", () => {
       ).toEqual([
         {
           authorId: resultAuthorId(EVENT_SYSTEM_ACTOR),
-          text: expect.stringContaining(`conversation_id="${threadId}"`),
+          text: expect.stringContaining(`thread_id="${threadId}"`),
         },
       ]);
     } finally {

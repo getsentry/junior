@@ -180,7 +180,7 @@ describe("Space roots API", () => {
     const root = await startRootThread(ana, "tool-root");
     const thread = await startThread(testApp(), root, "local:space-root-tool");
     const call = (
-      input: { conversation_id?: string; space_root: boolean },
+      input: { thread_id?: string; space_root: boolean },
       from = root,
     ) =>
       createSetThreadSpaceRootTool({
@@ -196,14 +196,15 @@ describe("Space roots API", () => {
       space: { id: string; name: string };
     };
     expect(made).toEqual({
-      conversation_id: root,
+      thread_id: root,
       space: { id: expect.any(String), name: "tool-root" },
     });
     await expect(call({ space_root: false }, thread)).rejects.toThrow(
       "Only a Space's root turns back into a plain conversation.",
     );
-    expect(
-      await call({ conversation_id: root, space_root: false }, thread),
-    ).toEqual({ conversation_id: root, space: null });
+    expect(await call({ thread_id: root, space_root: false }, thread)).toEqual({
+      thread_id: root,
+      space: null,
+    });
   });
 });

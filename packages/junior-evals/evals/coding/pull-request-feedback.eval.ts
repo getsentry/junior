@@ -257,10 +257,10 @@ describe("Watches", () => {
       ),
     );
     const [spawned] = completedToolCalls("startAgent", conversation).map(
-      (call) => toolOutput(call) as { conversation_id?: string },
+      (call) => toolOutput(call) as { thread_id?: string },
     );
     expect(
-      spawned?.conversation_id,
+      spawned?.thread_id,
       "No child agent: this run does not test the relay",
     ).toEqual(expect.any(String));
     // The Slack person who asked also reviews on GitHub as this login. The
@@ -268,7 +268,7 @@ describe("Watches", () => {
     // through its result.
     await insertLinkedGitHubIdentity(app, requesterOnGitHub);
     await insertWatch(app, {
-      conversation: { conversationId: spawned!.conversation_id! },
+      conversation: { conversationId: spawned!.thread_id! },
       events: ["pull_request.review.changes_requested"],
       identifier: pullRequest,
       intent:

@@ -108,7 +108,7 @@ describe("slackThreadRead", () => {
       thread_ts: "1700000000.123456",
       count: 2,
     });
-    expect(result).not.toHaveProperty("conversation_ids");
+    expect(result).not.toHaveProperty("thread_ids");
     expect(result.messages).toHaveLength(2);
     expect(result.messages[0]).toMatchObject({
       slack_ts: "1700000000.123456",
@@ -163,7 +163,7 @@ describe("slackThreadRead", () => {
       url: "https://sentry.slack.com/archives/C0AHB7N2JCR/p1700000000123456",
     });
 
-    expect(result.conversation_ids).toEqual([
+    expect(result.thread_ids).toEqual([
       "automation-run:1",
       "slack:C0AHB7N2JCR:1700000000.123456",
     ]);

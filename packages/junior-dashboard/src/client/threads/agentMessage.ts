@@ -49,8 +49,10 @@ const messageAgentInputSchema = z.object({
   text: z.string(),
   to: z.string().min(1),
 });
+// Calls stored before the Thread rename return `conversation_id`.
 const messageAgentOutputSchema = z.object({
-  conversation_id: z.string().min(1),
+  thread_id: z.string().min(1).optional(),
+  conversation_id: z.string().min(1).optional(),
   delivery: z.enum(["started", "queued", "noted"]),
 });
 
@@ -87,7 +89,7 @@ export function sentAgentMessage(
   const output =
     part.status === "completed" ? messageAgentOutput(part.output) : undefined;
   return {
-    threadId: output?.conversation_id,
+    threadId: output?.thread_id ?? output?.conversation_id,
     delivery:
       part.status === "running"
         ? "sending"

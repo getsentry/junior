@@ -127,7 +127,7 @@ async function rootWithThread(fixture: Fixture, scriptPerson: () => void) {
   const rootId = await fixture.webMessage({ text: PERSON_TEXT });
   await settle(fixture);
   const threadId = JSON.parse(rootResults(fixture.model.agentPrompts(), 1)[0]!)
-    .conversation_id as string;
+    .thread_id as string;
   return { rootId, threadId };
 }
 
@@ -176,10 +176,10 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         const childId = JSON.parse(rootResults(prompts, 1)[0]!)
-          .conversation_id as string;
+          .thread_id as string;
         const grandchildId = JSON.parse(
           resultsIn(prompts, "TASK-TREE-CHILD")[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         // Neither stopped Turn takes another step.
         expect(requestsWith(prompts, "TASK-TREE-CHILD")).toBe(2);
         expect(requestsWith(prompts, "TASK-TREE-GRANDCHILD")).toBe(1);
@@ -260,7 +260,7 @@ describe.each(ENGINES)(
         await settle(fixture);
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         const childRequests = requestsWith(
           fixture.model.agentPrompts(),
           "TASK-NOTED",

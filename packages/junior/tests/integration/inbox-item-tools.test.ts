@@ -287,7 +287,7 @@ describe("inbox item tools", () => {
     await expect(
       execute(first.update, {
         id: added.item.id,
-        conversation_ids: ["slack:CPUB:1.000001", "slack:CFAR:1.000004"],
+        thread_ids: ["slack:CPUB:1.000001", "slack:CFAR:1.000004"],
       }),
     ).rejects.toThrow("Conversation slack:CFAR:1.000004 is not found.");
   });
@@ -316,15 +316,15 @@ describe("inbox item tools", () => {
     await expect(
       execute(owner.update, {
         id: added.item.id,
-        conversation_ids: ["slack:CPUB:1.000002"],
+        thread_ids: ["slack:CPUB:1.000002"],
       }),
     ).rejects.toThrow("links only to the Conversation that added it");
     // Nor can it drop its own link and hide the item from itself.
     const relinked = await execute(owner.update, {
       id: added.item.id,
-      conversation_ids: [],
+      thread_ids: [],
     });
-    expect(relinked.item.conversation_ids).toEqual(["slack:CPRIV:1.000001"]);
+    expect(relinked.item.thread_ids).toEqual(["slack:CPRIV:1.000001"]);
     // Ana is assigned, but an agent in a public Conversation cannot read it
     // into that Conversation.
     const anaInPublic = tools({
@@ -365,7 +365,7 @@ describe("inbox item tools", () => {
     await expect(
       execute(other.update, {
         id: shared.item.id,
-        conversation_ids: ["slack:CPRIV:1.000001"],
+        thread_ids: ["slack:CPRIV:1.000001"],
       }),
     ).rejects.toThrow("Conversation slack:CPRIV:1.000001 is not found.");
   });
@@ -565,7 +565,7 @@ describe("inbox item tools", () => {
     });
     await execute(agent.update, {
       id: added.item.id,
-      conversation_ids: ["slack:CPUB:1.000002"],
+      thread_ids: ["slack:CPUB:1.000002"],
     });
 
     await expect(
@@ -638,7 +638,7 @@ describe("inbox item tools", () => {
     });
     await execute(agent.update, {
       id: added.item.id,
-      conversation_ids: ["slack:CPUB:1.000002"],
+      thread_ids: ["slack:CPUB:1.000002"],
     });
     // Only the shows after the person's answer count.
     shown.length = 0;

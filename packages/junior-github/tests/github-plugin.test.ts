@@ -1943,7 +1943,7 @@ Conversation: \`local:test:old-conversation\`
           url: "https://github.com/getsentry/related-work/pull/9001",
         },
       ],
-      conversation_id: "agent:related-thread",
+      thread_id: "agent:related-thread",
       participants: "Bob Example",
       status: "working",
       title: "Fix the redirectToProject spec",

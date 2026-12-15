@@ -129,7 +129,7 @@ async function recordSlackThread(args: {
   });
 }
 
-describe("readConversationEvent", () => {
+describe("readThreadEvent", () => {
   it("reads a large tool result from a replaced history version", async () => {
     await recordSlackThread({
       channelId: "C123",
@@ -171,7 +171,7 @@ describe("readConversationEvent", () => {
       const pages = [];
       let offset = 0;
       while (true) {
-        const page = await tools.readConversationEvent({
+        const page = await tools.readThreadEvent({
           seq: ${toolResult!.seq},
           offset,
           limit: 15000,
@@ -180,7 +180,7 @@ describe("readConversationEvent", () => {
         if (!page.has_more) break;
         offset += page.text.length;
       }
-      const whole = await tools.readConversationEvent({ seq: ${toolResult!.seq} });
+      const whole = await tools.readThreadEvent({ seq: ${toolResult!.seq} });
       return {
         first: { ...pages[0], text: undefined },
         pageCount: pages.length,
@@ -201,7 +201,7 @@ describe("readConversationEvent", () => {
     expect(value.whole).toEqual({ hasMore: false, text: log });
     expect(value.pageCount).toBe(Math.ceil(log.length / 15_000));
     expect(value.first).toMatchObject({
-      conversation_id: CURRENT_THREAD_ID,
+      thread_id: CURRENT_THREAD_ID,
       seq: toolResult!.seq,
       history_version: toolResult!.historyVersion,
       type: "tool_result",
@@ -214,7 +214,7 @@ describe("readConversationEvent", () => {
 
     const missing = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: 999 });
+        await tools.readThreadEvent({ seq: 999 });
       } catch (error) {
         return error.message;
       }
@@ -226,7 +226,7 @@ describe("readConversationEvent", () => {
     // Past the int4 seq column: a fixable input error, not a failed query.
     const pastColumn = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
+        await tools.readThreadEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
       } catch (error) {
         return error.message;
       }
@@ -234,7 +234,7 @@ describe("readConversationEvent", () => {
     expect(pastColumn.value).toContain("Invalid tool arguments: seq");
     const atColumnMax = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: ${MAX_THREAD_EVENT_SEQ} });
+        await tools.readThreadEvent({ seq: ${MAX_THREAD_EVENT_SEQ} });
       } catch (error) {
         return error.message;
       }
@@ -325,12 +325,12 @@ describe("readConversationEvent", () => {
     );
     expect(swap.compacted).toBe(true);
     const cleared = JSON.stringify(swap.piMessages);
-    const seq = /readConversationEvent\(\{ seq: (\d+) \}\)/.exec(cleared)?.[1];
+    const seq = /readThreadEvent\(\{ seq: (\d+) \}\)/.exec(cleared)?.[1];
     expect(cleared).not.toContain(log);
     expect(seq).toBeDefined();
 
     const result = await runScript(`
-      return await tools.readConversationEvent({ seq: ${seq} });
+      return await tools.readThreadEvent({ seq: ${seq} });
     `);
     expect(result.value).toMatchObject({ tool_name: "bash", text: log });
   });
@@ -361,8 +361,8 @@ describe("readConversationEvent", () => {
 
     const result = await runScript(`
       try {
-        return await tools.readConversationEvent({
-          conversation_id: ${JSON.stringify(privateThreadId)},
+        return await tools.readThreadEvent({
+          thread_id: ${JSON.stringify(privateThreadId)},
           seq: ${message!.seq},
         });
       } catch (error) {

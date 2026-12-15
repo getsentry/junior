@@ -1,5 +1,5 @@
 /**
- * Keyword search alone for a `searchConversationEvents` call of the agent.
+ * Keyword search alone for a `searchThreadEvents` call of the agent.
  *
  * Event search fuses keyword and meaning ranks. A case that proves meaning
  * search compares the agent's result with what keyword search alone returns

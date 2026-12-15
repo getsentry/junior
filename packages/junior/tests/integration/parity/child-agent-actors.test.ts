@@ -43,9 +43,9 @@ const findBacklog = {
 const found = (prompt: Parameters<typeof toolResults>[0]) =>
   (
     JSON.parse(toolResults(prompt)[0]!) as {
-      agents: Array<{ conversation_id: string }>;
+      agents: Array<{ thread_id: string }>;
     }
-  ).agents.map((agent) => agent.conversation_id);
+  ).agents.map((agent) => agent.thread_id);
 
 // Its `who` tool returns the email of the person whose Identity the Turn's
 // tools use, as a credential lookup resolves it, or null for a system Actor.
@@ -185,7 +185,7 @@ describe.each(ENGINES)(
           promptWith([prompt], "TASK-FIND"),
         );
         const childId = JSON.parse(toolResults(finder[1])[1]!)
-          .conversation_id as string;
+          .thread_id as string;
         // Other tests' public roots share the database, so count only the
         // Conversations that this test creates.
         const finderId = fixture.conversationId("finder");
@@ -232,7 +232,7 @@ describe.each(ENGINES)(
         await settle(fixture);
         const threadId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         await fixture.webMessage({
           text: "PERSON-IN-THREAD",
           conversationId: threadId,

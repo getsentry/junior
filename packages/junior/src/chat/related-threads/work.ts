@@ -107,13 +107,13 @@ async function toRelatedWorkThread(
   const rootUrl = root && getDashboardThreadLink(app, root.conversationId);
   const owners = [result.conversationId, result.rootConversationId];
   return {
-    conversation_id: result.conversationId,
+    thread_id: result.conversationId,
     ...(result.title ? { title: result.title } : undefined),
     status: result.status,
     ...(url ? { url } : undefined),
     ...(root
       ? {
-          root_conversation_id: root.conversationId,
+          root_thread_id: root.conversationId,
           ...(root.title ? { root_title: root.title } : undefined),
           ...(rootUrl ? { root_url: rootUrl } : undefined),
         }

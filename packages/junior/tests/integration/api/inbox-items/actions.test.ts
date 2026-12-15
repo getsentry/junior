@@ -196,7 +196,7 @@ describe("inbox item actions API", () => {
       title: "Review acme entry",
       body: "The acme entry changed its license.",
       assignees: ["ana@example.com", "ben@example.com"],
-      conversation_ids: ["slack:CPUB:1.000002"],
+      thread_ids: ["slack:CPUB:1.000002"],
       request: REQUEST,
     });
     // A notice does not need Ana, so it does not count.
@@ -205,7 +205,7 @@ describe("inbox item actions API", () => {
       title: "Weekly report is ready",
       body: "Read it when you have time.",
       assignees: ["ana@example.com"],
-      conversation_ids: ["slack:CPUB:1.000003"],
+      thread_ids: ["slack:CPUB:1.000003"],
     });
 
     await seedDashboardScale(testApp());

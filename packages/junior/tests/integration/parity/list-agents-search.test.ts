@@ -87,25 +87,23 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
-        const child: string = JSON.parse(
-          rootResults(prompts, 1)[0]!,
-        ).conversation_id;
+        const child: string = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
         const { agents } = JSON.parse(rootResults(prompts, 2)[0]!);
         expect(agents).toEqual([
           expect.objectContaining({
             relation: "child",
-            conversation_id: child,
+            thread_id: child,
             kind: "thread",
           }),
           expect.objectContaining({
             relation: "other",
-            conversation_id: PERSON_WORK_ID,
+            thread_id: PERSON_WORK_ID,
           }),
           expect.objectContaining({
             relation: "other",
-            conversation_id: OTHER_ID,
+            thread_id: OTHER_ID,
             excerpt: expect.stringContaining("**launch**"),
-            summary: `${SUMMARY.slice(0, 1_000)}… [${SUMMARY.length - 1_000} more characters cut. Read the conversation with searchConversationEvents.]`,
+            summary: `${SUMMARY.slice(0, 1_000)}… [${SUMMARY.length - 1_000} more characters cut. Read the conversation with searchThreadEvents.]`,
             title: "Launch decision",
             // Its updates do not reach the caller, so it offers a Watch.
             subscribable: expect.objectContaining({

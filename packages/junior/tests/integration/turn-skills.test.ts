@@ -128,7 +128,7 @@ describe("the skills of a core Turn", () => {
           "systemTime",
           "addReaction",
           "notATool",
-          "searchConversationEvents",
+          "searchThreadEvents",
         ],
       },
     ]);
@@ -158,7 +158,7 @@ describe("the skills of a core Turn", () => {
               }),
             },
           },
-          { tool_name: "searchConversationEvents" },
+          { tool_name: "searchThreadEvents" },
         ],
       },
     });

@@ -172,7 +172,7 @@ describe("buildConversationContext", () => {
     expect(context.length).toBeLessThan(62_000);
     expect(context).toContain("user: 39:x");
     expect(context).not.toContain("user: 0:x");
-    expect(context).toMatch(/searchConversationEvents/);
+    expect(context).toMatch(/searchThreadEvents/);
   });
 
   it("leaves out Inbox item takes and dismisses, which are not decisions", () => {

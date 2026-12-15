@@ -222,7 +222,7 @@ describe("background compaction swap", () => {
 
     const oldResultSeq = committed.messageSeqs[firstTurn.length + 2]!;
     expect(texts[4]).toContain(
-      `[Tool result cleared to save context: bash, ${LONG_LOG.length.toLocaleString("en-US")} chars. Full result: readConversationEvent({ seq: ${oldResultSeq} })`,
+      `[Tool result cleared to save context: bash, ${LONG_LOG.length.toLocaleString("en-US")} chars. Full result: readThreadEvent({ seq: ${oldResultSeq} })`,
     );
     expect(texts[4]).toContain(LONG_LOG.slice(0, 500));
     expect(texts[4]).toContain(LONG_LOG.slice(-500));

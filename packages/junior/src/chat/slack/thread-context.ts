@@ -22,7 +22,7 @@ const TRUNCATED_MESSAGE_NOTE =
 // Hard cap on the rendered thread context, newest Messages first.
 const THREAD_CONTEXT_MAX_CHARS = 60_000;
 const THREAD_CONTEXT_OMITTED_NOTE =
-  "Older Messages of this thread are not shown. Find them with a searchConversationEvents query, then read them with readConversationEvent.";
+  "Older Messages of this thread are not shown. Find them with a searchThreadEvents query, then read them with readThreadEvent.";
 
 // A take or a dismiss is not a decision, so it never reaches the model.
 function isTakeOrDismissOnly(message: ThreadMessage): boolean {

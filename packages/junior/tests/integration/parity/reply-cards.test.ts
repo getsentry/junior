@@ -231,7 +231,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
         (text) => JSON.parse(text),
       );
       expect(task).not.toHaveProperty("objectCards");
-      const threadUrl = `${DASHBOARD_URL}/conversations/${encodeURIComponent(thread.conversation_id)}`;
+      const threadUrl = `${DASHBOARD_URL}/conversations/${encodeURIComponent(thread.thread_id)}`;
       expect(thread).toMatchObject({
         url: threadUrl,
         objectCards: [{ objectType: "conversation", url: threadUrl }],
@@ -245,7 +245,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       expect(
         replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
       ).toEqual([
-        [{ kind: "object", plugin: "junior", key: thread.conversation_id }],
+        [{ kind: "object", plugin: "junior", key: thread.thread_id }],
       ]);
     });
   });

@@ -444,7 +444,7 @@ describe("Spaces API", () => {
       "local:spaces-tool-thread",
     );
     const move = (
-      input: { conversation_id?: string; space?: string | null },
+      input: { thread_id?: string; space?: string | null },
       from = thread,
       spaceId?: string,
     ) =>
@@ -461,17 +461,17 @@ describe("Spaces API", () => {
     // By a dashboard link, from a Thread of the root.
     expect(
       await move({
-        conversation_id: threadId,
+        thread_id: threadId,
         space: `https://junior.example.com/spaces/${first.id}`,
       }),
     ).toEqual({
-      conversation_id: threadId,
+      thread_id: threadId,
       space: { id: first.id, name: "Tool first" },
     });
     // From one Space to another, by ID.
-    expect(
-      await move({ conversation_id: threadId, space: second.id }),
-    ).toMatchObject({ space: { id: second.id } });
+    expect(await move({ thread_id: threadId, space: second.id })).toMatchObject(
+      { space: { id: second.id } },
+    );
     expect(await detailSpace(ana, thread)).toMatchObject({ id: second.id });
     // A child stays in the Space of its root.
     await expect(move({ space: first.id })).rejects.toThrow(
@@ -479,24 +479,24 @@ describe("Spaces API", () => {
     );
     // Names are not unique, so a name is not enough.
     await expect(
-      move({ conversation_id: threadId, space: "Tool first" }),
+      move({ thread_id: threadId, space: "Tool first" }),
     ).rejects.toThrow("not a Space ID or a link to a Space");
     // The person must be a member of the Space that it joins.
     const others = await createSpace(bo, "Tool others");
     await expect(
-      move({ conversation_id: threadId, space: others.id }),
+      move({ thread_id: threadId, space: others.id }),
     ).rejects.toThrow("Join the Space to add work to it.");
     // A Lead moves it into its own Space with no Space named.
     const lead = await getSpaceRoot(testApp(), first.id);
     expect(
-      await move({ conversation_id: threadId }, lead.conversationId, first.id),
+      await move({ thread_id: threadId }, lead.conversationId, first.id),
     ).toMatchObject({ space: { id: first.id } });
-    await expect(move({ conversation_id: threadId })).rejects.toThrow(
+    await expect(move({ thread_id: threadId })).rejects.toThrow(
       "This conversation is in no Space.",
     );
-    expect(
-      await move({ conversation_id: threadId, space: null }),
-    ).toMatchObject({ space: null });
+    expect(await move({ thread_id: threadId, space: null })).toMatchObject({
+      space: null,
+    });
     // Nothing moves into a private Space.
     const hidden = spaceSchema.parse(
       await (
@@ -507,7 +507,7 @@ describe("Spaces API", () => {
       ).json(),
     );
     await expect(
-      move({ conversation_id: threadId, space: hidden.id }),
+      move({ thread_id: threadId, space: hidden.id }),
     ).rejects.toThrow("A conversation can't move into a private Space.");
 
     // The person finds every public Space, and a private one only from a

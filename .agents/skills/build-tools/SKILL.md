@@ -135,7 +135,7 @@ tag text. Its header holds the escaping rules.
   show that it helps.
 - Name a provider ID `<provider>.<field>` (`slack.user_id`, `github.login`).
   Name a Junior record ID with its `TERMINOLOGY.md` word and `_id`
-  (`conversation_id`). On a tag that names the record, use a bare `id`.
+  (`thread_id`). On a tag that names the record, use a bare `id`.
 - Show an ID only when the model can use it: as a tool argument, a mention,
   or a link. Show it once, next to a readable title.
 - Attributes hold short facts: IDs, names, and states. The body holds

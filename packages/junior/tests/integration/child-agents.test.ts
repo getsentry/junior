@@ -266,7 +266,7 @@ describe("child agents", () => {
       });
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -275,7 +275,7 @@ describe("child agents", () => {
       // The stored stop shows that the child already stopped.
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: false });
@@ -312,7 +312,7 @@ describe("child agents", () => {
       });
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -338,7 +338,7 @@ describe("child agents", () => {
       await expect(listAgents.execute!({}, {})).resolves.toEqual({
         agents: [
           expect.objectContaining({
-            conversation_id: childId,
+            thread_id: childId,
             status: "working",
           }),
         ],
@@ -370,7 +370,7 @@ describe("child agents", () => {
 
       await expect(
         createStopAgentTool(testApp(), slackParentThreadId).execute!(
-          { conversation_id: childId },
+          { thread_id: childId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });

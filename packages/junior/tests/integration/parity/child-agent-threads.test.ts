@@ -58,7 +58,7 @@ async function webRootWithChild(
 
 const childOf = (fixture: Fixture) =>
   JSON.parse(rootResults(fixture.model.agentPrompts(), 1)[0]!)
-    .conversation_id as string;
+    .thread_id as string;
 
 const stop = async (fixture: Fixture, threadId: string) =>
   await fixture.webRequest(

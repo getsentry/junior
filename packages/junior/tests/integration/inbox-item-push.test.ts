@@ -647,7 +647,7 @@ describe("inbox item push", () => {
     const attached = await execute(second.add, ASK);
     await execute(second.update, {
       id: attached.item.id,
-      conversation_ids: [first.conversationId],
+      thread_ids: [first.conversationId],
     });
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
       expect.objectContaining({

@@ -595,7 +595,7 @@ describe.each(ENGINES)(
           item: {
             status: "open",
             assignees: ["testuser@example.com"],
-            conversation_ids: [conversationId],
+            thread_ids: [conversationId],
           },
         });
       });

@@ -10,7 +10,7 @@ import {
 const agentMessage = (text: string) =>
   renderDataTag(
     "agent-message",
-    { conversation_id: "conv-lead", source: "top_level_agent" },
+    { thread_id: "conv-lead", source: "top_level_agent" },
     TOP_LEVEL_AGENT_WRITER,
     text,
     TOP_LEVEL_AGENT_USE,

@@ -448,7 +448,7 @@ const CASES: DesignCase[] = [
             evidence: evidence([
               { role: "user", text: ask },
               {
-                role: "tool readConversationEvent result",
+                role: "tool readThreadEvent result",
                 text: "Incident review INC-2187: 41 tenants hit failed exports in 30 days, including Bluefin Logistics; $14,250 in credits issued.",
               },
             ]),
@@ -478,7 +478,7 @@ const CASES: DesignCase[] = [
             evidence: evidence([
               { role: "user", text: ask },
               {
-                role: "tool readConversationEvent result",
+                role: "tool readThreadEvent result",
                 text: "Incident review INC-2187: 41 tenants hit failed exports in 30 days; the retry queue backed up for 6 hours.",
               },
             ]),

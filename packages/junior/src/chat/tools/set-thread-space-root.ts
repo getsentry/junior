@@ -19,9 +19,9 @@ export const setThreadSpaceRootToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   // A Space is in this organization, so the change shows only to its people.
-  guardian: ({ conversation_id }) => ({
+  guardian: ({ thread_id }) => ({
     target: {
-      ref: `Space of ${conversation_id ?? "this Conversation"}`,
+      ref: `Space of ${thread_id ?? "this Conversation"}`,
       audience: "internal",
     },
   }),
@@ -30,7 +30,7 @@ export const setThreadSpaceRootToolDefinition = zodToolDefinition({
     "Make a top-level conversation that is in no Space the root of a new Space, or turn a Space's root back into a plain conversation, when the person asks for it. A new Space keeps the conversation's visibility, and its participants become the Space's members. Turning a Space back deletes its instructions and configuration, and keeps the conversation and its child conversations. Returns the conversation's Space after the change.",
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -51,7 +51,7 @@ export const setThreadSpaceRootToolDefinition = zodToolDefinition({
     })
     .strict(),
   outputSchema: juniorToolOutputSchema.extend({
-    conversation_id: z.string(),
+    thread_id: z.string(),
     space: z
       .object({ id: z.string(), name: z.string() })
       .nullable()
@@ -80,7 +80,7 @@ export function createSetThreadSpaceRootTool(
           "This person has no linked User, so they cannot change a Space. No change to the call can fix this.",
         );
       }
-      const threadId = input.conversation_id ?? context.conversationId;
+      const threadId = input.thread_id ?? context.conversationId;
       try {
         const result = await setThreadSpaceRootForViewer(
           context.app,
@@ -91,7 +91,7 @@ export function createSetThreadSpaceRootTool(
             ...(input.name ? { name: input.name } : undefined),
           },
         );
-        return { conversation_id: threadId, space: result.space };
+        return { thread_id: threadId, space: result.space };
       } catch (error) {
         // The checks speak to the person: a 404, a missing membership, or a
         // conversation that cannot change.

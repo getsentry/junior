@@ -112,7 +112,7 @@ async function archiveAgent(
   const tool = createArchiveAgentTool(testApp(), threadId);
   return await tool.execute!(
     tool.prepareArguments({
-      conversation_id: childThreadId,
+      thread_id: childThreadId,
       ...options,
     }),
     {},
@@ -183,7 +183,7 @@ describe("Thread spawn and archive", () => {
 
       await expect(
         harness.conversationStore.get({
-          conversationId: thread.conversation_id,
+          conversationId: thread.thread_id,
         }),
       ).resolves.toMatchObject({
         kind: "thread",
@@ -192,7 +192,7 @@ describe("Thread spawn and archive", () => {
       });
       await expect(
         harness.conversationStore.get({
-          conversationId: task.conversation_id,
+          conversationId: task.thread_id,
         }),
       ).resolves.toMatchObject({ kind: "task", title: "Failing test" });
       // A passed title skips title generation.
@@ -209,7 +209,7 @@ describe("Thread spawn and archive", () => {
       expect(titleRequests).toBe(1);
       await expect(
         harness.conversationStore.get({
-          conversationId: untitled.conversation_id,
+          conversationId: untitled.thread_id,
         }),
       ).resolves.toMatchObject({
         kind: "thread",
@@ -276,7 +276,7 @@ describe("Thread spawn and archive", () => {
       const task = await createIdleChild(harness, "task", "task");
       await expect(
         archiveAgent(slackParentThreadId, task),
-      ).resolves.toMatchObject({ conversation_id: task });
+      ).resolves.toMatchObject({ thread_id: task });
 
       // Once idle, the parent archives it, also after a person's message.
       const idleThread = await createIdleChild(harness, "idle", "thread");
@@ -286,7 +286,7 @@ describe("Thread spawn and archive", () => {
       await harness.drain(idleThread);
       await expect(
         archiveAgent(slackParentThreadId, idleThread),
-      ).resolves.toMatchObject({ conversation_id: idleThread });
+      ).resolves.toMatchObject({ thread_id: idleThread });
 
       const thread = await startThread(testApp(), harness, "thread-spawn");
       const nestedThread = await spawnChild(
@@ -308,8 +308,8 @@ describe("Thread spawn and archive", () => {
       }).execute!({}, {});
       expect(listed.agents).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ conversation_id: thread, kind: "thread" }),
-          expect.objectContaining({ conversation_id: task, kind: "task" }),
+          expect.objectContaining({ thread_id: thread, kind: "thread" }),
+          expect.objectContaining({ thread_id: task, kind: "task" }),
         ]),
       );
 

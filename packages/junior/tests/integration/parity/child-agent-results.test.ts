@@ -390,7 +390,7 @@ describe.each(ENGINES)(
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+        const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
         expect(JSON.stringify(fixture.slackMessages())).not.toContain(
           "CHILD-FINAL-TEXT",
         );
@@ -438,7 +438,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const [thread, task] = rootResults(prompts, 1).map(
-          (result) => JSON.parse(result).conversation_id,
+          (result) => JSON.parse(result).thread_id,
         );
         await expect(fixture.conversationMetadata(thread)).resolves.toEqual(
           expect.objectContaining({ summary: expect.any(String) }),

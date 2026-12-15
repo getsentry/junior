@@ -191,7 +191,7 @@ describe("child agent identity and concurrency", () => {
       await expect(listAgents()).resolves.toMatchObject({
         agents: [
           {
-            conversation_id: first.childConversationId,
+            thread_id: first.childConversationId,
             kind: "task",
             name: "researcher",
             relation: "child",
@@ -345,13 +345,13 @@ describe("child agent identity and concurrency", () => {
         ]),
       );
       const successfulChild = {
-        conversation_id: successful.childConversationId,
+        thread_id: successful.childConversationId,
         kind: "task",
         status: "done",
         task: "successful sibling",
       };
       const failingChild = {
-        conversation_id: failing.childConversationId,
+        thread_id: failing.childConversationId,
         kind: "task",
         status: "failed",
         task: "failing sibling",
@@ -378,7 +378,7 @@ describe("child agent identity and concurrency", () => {
         agents: [
           { relation: "self", ...successfulChild },
           {
-            conversation_id: parentThreadId,
+            thread_id: parentThreadId,
             relation: "parent",
             // Both child results wait in the parent mailbox.
             status: "working",
@@ -513,7 +513,7 @@ describe("child agent identity and concurrency", () => {
       });
       const stopAgent = createStopAgentTool(testApp(), parentThreadId);
       await expect(
-        stopAgent.execute!({ conversation_id: child.childConversationId }, {}),
+        stopAgent.execute!({ thread_id: child.childConversationId }, {}),
       ).resolves.toMatchObject({ stopped: true });
       await expect(execute(childTools["listWatches"]!, {})).resolves.toEqual({
         subscriptions: [
@@ -837,15 +837,15 @@ describe("child agent identity and concurrency", () => {
         "Check the logs.",
       );
       const watcherAgent = {
-        conversation_id: watcher.childConversationId,
+        thread_id: watcher.childConversationId,
         name: "watcher",
       };
       const siblingAgent = {
-        conversation_id: sibling.childConversationId,
+        thread_id: sibling.childConversationId,
         name: "sibling",
       };
       const helperAgent = {
-        conversation_id: helper.childConversationId,
+        thread_id: helper.childConversationId,
         name: "helper",
       };
 

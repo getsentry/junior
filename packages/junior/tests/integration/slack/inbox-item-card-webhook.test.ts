@@ -65,7 +65,7 @@ describe("Slack webhook: Inbox item cards", () => {
 
     const { item } = await addItem(testApp(), undefined, {
       questions: [SHIP_QUESTION],
-      conversation_ids: [OTHER_THREAD],
+      thread_ids: [OTHER_THREAD],
     });
 
     // Each linked thread gets a card with one button per choice. The
@@ -365,9 +365,9 @@ describe("Slack webhook: Inbox item cards", () => {
     const added = await addItem(testApp(), ana, input, child);
     const { item } = await updateItem(testApp(), ana, {
       id: added.item.id,
-      conversation_ids: [child, THREAD],
+      thread_ids: [child, THREAD],
     });
-    expect(item).toMatchObject({ conversation_ids: [child, THREAD] });
+    expect(item).toMatchObject({ thread_ids: [child, THREAD] });
     const cards = slackApiOutbox.messages();
     expect(cards).toHaveLength(1);
 
@@ -409,7 +409,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const { item } = await addItem(testApp(), ana, input, child);
     await updateItem(testApp(), ana, {
       id: item.id,
-      conversation_ids: [child, THREAD],
+      thread_ids: [child, THREAD],
     });
     expect(slackApiOutbox.messages()).toHaveLength(0);
 
@@ -735,7 +735,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const { item } = await addItem(testApp(), ana, {
       questions: [SHIP_QUESTION],
-      conversation_ids: [OTHER_THREAD],
+      thread_ids: [OTHER_THREAD],
     });
     // Ana's first reply closed the item, but its delivery did not finish.
     await closeInboxItem(testApp().sql.db(), {
