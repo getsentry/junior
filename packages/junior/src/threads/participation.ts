@@ -33,7 +33,7 @@ import {
  */
 
 /** Why a person cannot join or leave a Thread. */
-export type JoinLeaveRefusal = "not_participant" | "not_root";
+type JoinLeaveRefusal = "not_participant" | "not_root";
 
 const NOT_ROOT_MESSAGE =
   "Only a root conversation can be joined or left. Use the root.";
@@ -47,16 +47,7 @@ export async function joinThread(
   viewer: User,
   threadId: string,
 ): Promise<ThreadJoinResponse> {
-  return throwJoinLeaveRefusal(await joinThreadAs(app, viewer, threadId));
-}
-
-/** The person joins a root Thread, as `joinThread` does. */
-export async function joinThreadAs(
-  app: Pick<AppContext, "sql">,
-  person: User,
-  threadId: string,
-): Promise<ThreadJoinResponse | JoinLeaveRefusal> {
-  return await setJoined(app, person, threadId, true);
+  return throwJoinLeaveRefusal(await setJoined(app, viewer, threadId, true));
 }
 
 /** Throw the API error for a refusal, or return the result. */
@@ -146,8 +137,7 @@ export async function leaveThread(
   return throwJoinLeaveRefusal(await leaveThreadAs(app, viewer, threadId));
 }
 
-/** The person leaves a root Thread, as `leaveThread` does. */
-export async function leaveThreadAs(
+async function leaveThreadAs(
   app: Pick<AppContext, "sql">,
   person: User,
   threadId: string,

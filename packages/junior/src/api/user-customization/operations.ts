@@ -16,7 +16,17 @@ import {
   readAnnotations,
   writeAnnotations,
 } from "../operation";
-import { userCustomizationSchema } from "../schema/user-customization";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import {
+  USER_CUSTOMIZATION_MAX_CHARS,
+  userCustomizationSchema,
+  userCustomizationTextSchema,
+} from "../schema/user-customization";
+
+const USER_CUSTOMIZATION_TOOL_SOURCE = {
+  id: "user-customization",
+  description: "Save how replies change for the current user.",
+} as const;
 
 function requireExperiment(app: AppContext): void {
   if (!isExperimentalFeatureEnabled(app, "user-customization")) {
@@ -55,6 +65,35 @@ export const saveUserCustomizationOperation = defineOperation({
     return { customization };
   },
   api: { method: "PUT", path: "/api/user-customization" },
+  agent: {
+    exposure: "deferred",
+    source: USER_CUSTOMIZATION_TOOL_SOURCE,
+    approvalMode: "review",
+    description: `Replace the current user's saved customization: short text that changes how you reply to them in every conversation, such as "keep replies short". Use it only when the user's latest message asks to change it. Pass the complete new text, including any saved text from \`<user-customization>\` to keep. Pass an empty string to clear it. Maximum ${USER_CUSTOMIZATION_MAX_CHARS} characters.`,
+    viewer: async (context) => {
+      const user = (await context.resolveActorIdentity?.())?.user;
+      if (!user) {
+        throw new ToolInputError(
+          "This person has no linked User, so customization cannot be saved. No change to the call can fix this.",
+        );
+      }
+      return user;
+    },
+    input: {
+      schema: z
+        .object({
+          customization: userCustomizationTextSchema.describe(
+            "The complete new customization text.",
+          ),
+        })
+        .strict(),
+      toInput: (input) => input,
+    },
+    // Only the requester's own replies read their customization.
+    guardian: () => ({
+      target: { ref: "the requester's customization", audience: "internal" },
+    }),
+  },
 });
 
 /** Every user customization operation. */

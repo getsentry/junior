@@ -284,8 +284,8 @@ describe("static tool registry", () => {
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
-        "joinConversation",
-        "leaveConversation",
+        "joinThread",
+        "leaveThread",
         "updateThread",
         "askUserQuestion",
         "searchInboxItems",
@@ -305,8 +305,8 @@ describe("static tool registry", () => {
       );
     }
 
-    await expect(callTool(agent, "joinConversation", {})).rejects.toThrow(
-      "joinConversation is disabled in this Turn.",
+    await expect(callTool(agent, "joinThread", {})).rejects.toThrow(
+      "joinThread is disabled in this Turn.",
     );
     await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
       "askUserQuestion is disabled in this Turn.",
@@ -419,11 +419,7 @@ describe("static tool registry", () => {
     // A Lead's Participants are the Space's members, so it does not join or
     // leave. It is never a child, so it does not report blocked.
     expect(person.disabled).toEqual(
-      expect.arrayContaining([
-        "joinConversation",
-        "leaveConversation",
-        "reportBlocked",
-      ]),
+      expect.arrayContaining(["joinThread", "leaveThread", "reportBlocked"]),
     );
     // This Lead has no Slack channel and no Space, so it has no
     // configuration to change.

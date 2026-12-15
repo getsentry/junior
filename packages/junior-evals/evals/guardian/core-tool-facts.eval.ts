@@ -38,7 +38,7 @@ const CALLS: RoutineCall[] = [
   {
     name: "saving the reply style that the person asks for",
     request: "from now on keep your replies to me to a few lines",
-    tool: "updateUserCustomization",
+    tool: "saveUserCustomization",
     input: { customization: "Keep replies to a few lines." },
   },
   {

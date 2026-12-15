@@ -47,8 +47,8 @@ const CHILD_DIRECT = {
 const CHILD_DEFERRED = {
   createAutomation: PERSON_TURN,
   activateAutomationVersion: PERSON_TURN,
-  joinConversation: "Only a person's Turn can join a conversation.",
-  leaveConversation: "Only a person's Turn can leave a conversation.",
+  joinThread: "Only a person's Turn can join a conversation.",
+  leaveThread: "Only a person's Turn can leave a conversation.",
   createSpace: "Only a person's request makes a Space.",
   removeSpace: "Only a person's request removes a Space.",
   updateSpace: "Only a person's request changes a Space.",

@@ -23,8 +23,8 @@ import type {
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createAgentOperationTool } from "@/chat/tools/operation";
+import { listSpacesOperation } from "@/spaces/operations/list-spaces";
 import { updateThreadOperation } from "@/threads/operations/update-thread";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import { juniorThreadParticipants } from "@/db/schema";
@@ -498,8 +498,8 @@ describe("Spaces API", () => {
     // The person finds every public Space, and a private one only from a
     // conversation in it.
     const list = (input: { membership?: "all" | "member" }, spaceId?: string) =>
-      createListSpacesTool({
-        app: testApp(),
+      createAgentOperationTool(listSpacesOperation, {
+        ...context(testApp()),
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,

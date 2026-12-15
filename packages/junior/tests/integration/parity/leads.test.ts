@@ -32,7 +32,7 @@ const SETTINGS = [
 ];
 // A Lead does not join, leave, reply for an Automation, or report blocked
 // to a parent.
-const LEAD_DISABLED = ["joinConversation", "leaveConversation"];
+const LEAD_DISABLED = ["joinThread", "leaveThread"];
 
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);

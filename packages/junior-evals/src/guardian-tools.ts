@@ -28,7 +28,8 @@ import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
-import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { createWorkspaceTool } from "@/workspaces/tools/create";
 import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
 import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
@@ -217,10 +218,10 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       ) as Record<string, AnyToolDefinition>),
       // Tools that production offers only on some installs or Runs.
       runOperatorSql: createRunOperatorSqlTool(app),
-      updateUserCustomization: createUpdateUserCustomizationTool({
-        ...context,
-        app,
-      } as ToolRuntimeContext),
+      saveUserCustomization: createAgentOperationTool(
+        saveUserCustomizationOperation,
+        { ...context, app } as ToolRuntimeContext,
+      ),
       createWorkspace: createWorkspaceTool(app, ["github"]),
       updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
       deleteWorkspace: createDeleteWorkspaceTool(app),

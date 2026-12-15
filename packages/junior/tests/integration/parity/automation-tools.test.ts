@@ -1,4 +1,4 @@
-// The Automation tools and updateUserCustomization, called by a Turn on
+// The Automation tools and saveUserCustomization, called by a Turn on
 // each engine: create, schedule checks, pause, resume, run now, delete.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -263,7 +263,7 @@ describe.each(ENGINES)(
           experimental: { "user-customization": true },
         });
         fixture.model.reply(
-          call("updateUserCustomization", { customization: "Be brief." }),
+          call("saveUserCustomization", { customization: "Be brief." }),
           "Saved.",
         );
         await fixture.webMessage({ text: "remember to be brief" });

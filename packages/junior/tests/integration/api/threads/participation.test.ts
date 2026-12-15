@@ -11,10 +11,11 @@ import {
 } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createJoinThreadTool } from "@/chat/tools/join-thread";
-import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { joinThreadOperation } from "@/threads/operations/join-thread";
+import { leaveThreadOperation } from "@/threads/operations/leave-thread";
 import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { useAppContext } from "../../../fixtures/app-context";
 
@@ -162,9 +163,10 @@ async function agentJoinsOrLeaves(actor: Person, joined: boolean) {
     source: createLocalSource(THREAD_ID),
     workspace: {} as ToolRuntimeContext["workspace"],
   } as ToolRuntimeContext;
-  const tool = joined
-    ? createJoinThreadTool(context)
-    : createLeaveThreadTool(context);
+  const tool = createAgentOperationTool(
+    joined ? joinThreadOperation : leaveThreadOperation,
+    context,
+  );
   if (!tool.execute || !tool.prepareArguments) {
     throw new Error("the join or leave tool is missing");
   }
