@@ -30,7 +30,6 @@ const testApp = useAppContext(() => ({
   options: { dashboard: { baseURL: DASHBOARD } },
 }));
 const DASHBOARD = "https://junior.example.com";
-// The message that shares the link. Its thread takes the Thread.
 const SHARED_TS = "1712345.0001";
 
 function unfurlsOf(call: { params: Record<string, unknown> } | undefined) {
@@ -76,7 +75,6 @@ function harness() {
   return {
     queue,
     state,
-    /** A dashboard conversation started by Alice. */
     async startConversation(
       visibility: "private" | "public",
       idempotencyKey = `root-${visibility}`,
@@ -159,7 +157,6 @@ function harness() {
   };
 }
 
-/** The value of the "Continue here" button in the latest preview. */
 function continueHereValue(url: string): string | undefined {
   const preview = unfurlsOf(slackApiOutbox.calls("chat.unfurl").at(-1))?.[url];
   const button = preview?.blocks
@@ -189,7 +186,6 @@ describe("Slack webhook: dashboard conversation links", () => {
     await slack.shareLink(url);
     const preview = unfurlsOf(slackApiOutbox.calls("chat.unfurl")[0]);
     expect(Object.keys(preview ?? {})).toEqual([url]);
-    // The unfurl id works before Junior joins the channel.
     expect(slackApiOutbox.calls("chat.unfurl")[0]?.params).toMatchObject({
       source: "conversations_history",
       unfurl_id: "C123.1712345.0001.abc",
@@ -198,8 +194,6 @@ describe("Slack webhook: dashboard conversation links", () => {
     expect(value).toBeDefined();
 
     await slack.click("U123", value!);
-    // Junior replies under the shared message and the thread is the
-    // Thread Location.
     expect(slackApiOutbox.messages()).toHaveLength(1);
     expect(slackApiOutbox.messages()[0]?.params).toMatchObject({
       channel: "C123",
@@ -211,19 +205,16 @@ describe("Slack webhook: dashboard conversation links", () => {
     expect(
       (await testApp().stores.conversations.get({ conversationId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
-    // The preview drops the button and links the thread.
     expect(slackApiOutbox.calls("chat.unfurl")).toHaveLength(2);
     expect(continueHereValue(url)).toBeUndefined();
     expect(
       JSON.stringify(unfurlsOf(slackApiOutbox.calls("chat.unfurl")[1])),
     ).toContain("Continues in");
-    // The move joined the channel, so the update uses the message.
     expect(slackApiOutbox.calls("chat.unfurl")[1]?.params).toMatchObject({
       channel: "C123",
       ts: SHARED_TS,
     });
 
-    // A later mention in the thread reaches the same Thread.
     const before = slack.queue.queuedMessages().length;
     await slack.mention("1712345.0200");
     expect(
@@ -233,13 +224,11 @@ describe("Slack webhook: dashboard conversation links", () => {
         .map((message) => message.conversationId),
     ).toEqual([conversationId]);
 
-    // A click on the old button says where the conversation went.
     await slack.click("U123", value!);
     expect(
       slackApiOutbox.calls("chat.postEphemeral").at(-1)?.params["text"],
     ).toMatch(/^This conversation already continues in .+: https:\/\//);
 
-    // A new share of a moved conversation has no button.
     await slack.shareLink(url);
     expect(continueHereValue(url)).toBeUndefined();
   });
@@ -251,7 +240,6 @@ describe("Slack webhook: dashboard conversation links", () => {
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(url);
     const value = continueHereValue(url)!;
-    // A Run holds the Thread and still runs post-reply work.
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
       conversationId,
@@ -265,9 +253,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     });
 
     await slack.click("U123", value);
-    // A repeat click waits for the same move.
     await slack.click("U123", value);
-    // A click from another thread does not replace the first one.
     await slack.click(
       "U123",
       JSON.stringify({
@@ -373,8 +359,6 @@ describe("Slack webhook: dashboard conversation links", () => {
       continueHereValue(second.url),
     ];
 
-    // Hold the first reply until the second click posts too, so both
-    // clicks pass the early thread check.
     let secondPosted!: () => void;
     const bothPosted = new Promise<void>((resolve) => {
       secondPosted = resolve;
@@ -396,7 +380,6 @@ describe("Slack webhook: dashboard conversation links", () => {
       ),
     );
     expect(locations.filter(Boolean)).toHaveLength(1);
-    // The loser removes its extra reply and tells the clicker.
     expect(
       slackApiOutbox.messages().length -
         slackApiOutbox.calls("chat.delete").length,

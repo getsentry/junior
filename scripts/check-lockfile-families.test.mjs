@@ -5,7 +5,6 @@ import {
   parseLockfile,
 } from "./check-lockfile-families.mjs";
 
-// pnpm 12 writes a package-manager document before the workspace document.
 const PACKAGE_MANAGER_DOCUMENT = `---
 lockfileVersion: '9.0'
 importers:

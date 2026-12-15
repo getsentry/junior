@@ -20,7 +20,6 @@ import { formatRelativeTime } from "../time";
 
 type SourceTask = NonNullable<ThreadDetailReport["sourceTask"]>;
 
-/** True when a message is the trigger input of an Automation run. */
 export function isAutomationTriggerMessage(
   conversation: ThreadTranscript,
   message: TranscriptViewMessage,
@@ -41,11 +40,6 @@ function runsAsLabel(sourceTask: SourceTask): string | undefined {
   return undefined;
 }
 
-/**
- * Show which Automation started this run, what triggered it, and whose
- * credentials it used. The run input is not from a person, so it stays
- * collapsed behind "Show prompt".
- */
 export function TranscriptAutomationTriggerView(props: {
   message: TranscriptViewMessage;
   sourceTask: SourceTask;

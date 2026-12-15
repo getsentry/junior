@@ -4,7 +4,6 @@ import { type AppContext } from "@/app/context";
 import type { ThreadFixture } from "./thread";
 import { signedInViewer } from "./user";
 
-/** Sends the dashboard's stop request for a Thread as `email`. */
 export function stopRequest(
   appContext: AppContext,
   fixture: ThreadFixture,

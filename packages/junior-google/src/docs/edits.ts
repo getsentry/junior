@@ -1,7 +1,3 @@
-/**
- * Shared steps for the tools that write Google Docs. Each edit requires that
- * the requester can also edit the Doc; see `editable-file.ts`.
- */
 import { PluginToolInputError } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { convertMarkdown, type ConvertedMarkdown } from "./markdown";
@@ -13,7 +9,6 @@ import {
 } from "../drive/files";
 import type { GoogleToolContext } from "../google-api";
 
-/** Longest Markdown that one edit accepts. */
 const MAX_WRITE_CHARS = 100_000;
 
 export const docReferenceSchema = fileReferenceSchema("Google Docs");
@@ -26,7 +21,6 @@ export const markdownContentSchema = z
     "Markdown to write. Supports # headings, paragraphs, - and 1. lists (indent to nest), **bold**, *italic*, `code`, ``` code blocks, and [links](https://example.com). Tables and images are written as plain text.",
   );
 
-/** Output fields shared by the tools that write one Doc. */
 export const docOutputFields = {
   document_id: z.string(),
   revision_id: z
@@ -39,7 +33,6 @@ export const docOutputFields = {
   url: z.string(),
 };
 
-/** The revision of the Doc that the agent read, required by each edit. */
 export const revisionIdSchema = z
   .string()
   .trim()
@@ -49,12 +42,6 @@ export const revisionIdSchema = z
     "revision_id from readGoogleFile, or from your last edit of this Doc. The edit is refused if someone changed the Doc after that.",
   );
 
-/**
- * Refuse an edit when the Doc changed after the agent read it.
- *
- * The agent plans an edit from the text it read. If the Doc changed since,
- * the edit can delete or rewrite text that the agent never saw.
- */
 export function requireRevision(
   doc: { title: string },
   current: string,
@@ -67,13 +54,10 @@ export function requireRevision(
   }
 }
 
-/** Return the editor link of a Doc. */
 export function docUrl(documentId: string): string {
   return `https://docs.google.com/document/d/${documentId}/edit`;
 }
 
-// Elements also carry `startIndex`, so an image or a page break comes back as
-// an element without `textRun` instead of being dropped.
 const docParagraphSchema = z.object({
   elements: z
     .array(z.object({ textRun: z.object({ content: z.string() }).optional() }))
@@ -95,13 +79,8 @@ const docSchema = z.object({
 
 type DocParagraph = z.infer<typeof docParagraphSchema>;
 
-/** A Doc that the requester and Junior's account may both edit. */
 type EditableDoc = EditableFile & { url: string };
 
-/**
- * Check that Junior's account and the requester can both edit a Doc. Only the
- * first tab of a Doc with tabs is edited.
- */
 export async function requireEditableDoc(
   ctx: GoogleToolContext,
   document: string,
@@ -110,14 +89,11 @@ export async function requireEditableDoc(
   return { ...file, url: file.webViewLink ?? docUrl(file.ref.fileId) };
 }
 
-/** Read the body layout that index-based edits need. */
 export async function readDocBody(
   ctx: GoogleToolContext,
   ref: FileReference,
 ): Promise<{
-  /** Index after the last character of the body, as Docs counts it. */
   endIndex: number;
-  /** Undefined when the body starts with a table or another non-paragraph. */
   first: DocParagraph | undefined;
   last: DocParagraph | undefined;
   revisionId: string;
@@ -134,17 +110,12 @@ export async function readDocBody(
   const content = doc.body.content;
   return {
     endIndex: content.at(-1)?.endIndex ?? 1,
-    // The section break before index 1 has no start index.
     first: content.find((element) => element.startIndex === 1)?.paragraph,
     last: content.at(-1)?.paragraph,
     revisionId: doc.revisionId,
   };
 }
 
-/**
- * True when a paragraph holds only its final newline. A paragraph with an
- * image or another non-text element is not empty.
- */
 export function isEmptyParagraph(paragraph: DocParagraph | undefined): boolean {
   return (
     paragraph !== undefined &&
@@ -155,7 +126,6 @@ export function isEmptyParagraph(paragraph: DocParagraph | undefined): boolean {
   );
 }
 
-/** Convert tool Markdown, and refuse Markdown that writes no text. */
 export function convertDocMarkdown(markdown: string): ConvertedMarkdown {
   const converted = convertMarkdown(markdown);
   if (!converted.text.trim()) {
@@ -170,19 +140,9 @@ const LINK_COLOR = {
   color: { rgbColor: { blue: 0.8, green: 0.33, red: 0.07 } },
 };
 const CODE_FONT = { fontFamily: "Roboto Mono" };
-// Text styles that inserted text can inherit from the text next to it.
 const RESET_TEXT_FIELDS =
   "backgroundColor,bold,fontSize,foregroundColor,italic,link,strikethrough,underline,weightedFontFamily";
 
-/**
- * Build the Docs requests that insert converted Markdown at one index.
- *
- * Inserted text inherits the style and list of the paragraph it lands in, so
- * the requests reset those. `prefix` and `suffix` are newlines that
- * split the content from the paragraphs around it. List requests come last,
- * from the end back: they remove the leading tabs that set nesting, which
- * moves every later index.
- */
 export function insertMarkdownRequests(
   converted: ConvertedMarkdown,
   input: {
@@ -196,8 +156,6 @@ export function insertMarkdownRequests(
     endIndex: base + end,
     startIndex: base + start,
   });
-  // Each paragraph ends with a newline right after its text, so a paragraph
-  // range of end + 1 is never empty.
   const requests: unknown[] = [
     {
       insertText: {
@@ -265,17 +223,11 @@ const batchUpdateReplySchema = z.object({
     .optional(),
 });
 
-/** Return the revision after a Docs or Slides batch update, when Google sends it. */
 export function revisionAfterUpdate(body: unknown): string | undefined {
   return batchUpdateReplySchema.safeParse(body).data?.writeControl
     ?.requiredRevisionId;
 }
 
-/**
- * Apply Docs requests. A known revision makes Google refuse the edit when
- * someone changed the Doc after it was read, so the edit never lands on text
- * that the agent did not see.
- */
 export async function batchUpdateDoc(
   ctx: GoogleToolContext,
   doc: EditableFile,

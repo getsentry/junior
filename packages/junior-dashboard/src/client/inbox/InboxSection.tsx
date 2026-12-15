@@ -6,18 +6,11 @@ import { ThreadSectionHeading } from "../threads/ThreadSectionHeading";
 import { useThreadDensity } from "../threads/threadDensity";
 import { cn } from "../styles";
 
-/**
- * One labelled group in the inbox stream, under a heading.
- * It hides when empty, and its heading collapses it.
- */
 export function InboxSection(props: {
-  /** Shows at the end of the heading, such as the section's sweep. */
   action?: ReactNode;
-  /** Shows after the label while the section is open, such as a count. */
   badge?: ReactNode;
   children: ReactNode;
   collapsed: boolean;
-  /** Shows after the rows while the section is open, such as its paging. */
   footer?: ReactNode;
   count: number;
   label: string;
@@ -27,8 +20,6 @@ export function InboxSection(props: {
   if (props.count === 0) return null;
   return (
     <section aria-label={props.label} className="grid gap-2 pt-5 first:pt-1">
-      {/* A heading a step larger than the card titles splits the stream
-          of cards, with no rule. */}
       <div className="flex min-h-9 items-end gap-2 pr-1 pb-1">
         <ThreadSectionHeading
           className="px-1"
@@ -44,7 +35,6 @@ export function InboxSection(props: {
       </div>
       {props.collapsed ? null : (
         <>
-          {/* Comfortable cards get more room between them. */}
           <ul
             className={cn(
               "m-0 grid p-0",
@@ -61,7 +51,6 @@ export function InboxSection(props: {
   );
 }
 
-/** What an Inbox list, or a list in its style, says when it has no rows. */
 export function InboxEmptyState(props: { label: string }) {
   return (
     <p className="m-0 py-16 text-center font-display text-base font-medium text-dashboard-text">
@@ -70,14 +59,12 @@ export function InboxEmptyState(props: { label: string }) {
   );
 }
 
-/** Dismiss the FYIs in some rows. Asks stay. */
 export function SweepControl(props: {
   clear: number;
   onSweep(): void;
   scope: string;
 }) {
   if (props.clear === 0) return null;
-  // Bulk actions read `<verb> <number>`; the section names what it dismisses.
   const label = `Dismiss ${props.clear}`;
   return (
     <Button

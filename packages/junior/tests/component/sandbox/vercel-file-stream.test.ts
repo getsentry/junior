@@ -6,7 +6,6 @@ const STARTED_AT = new Date("2026-01-01T00:00:00Z");
 const MIB = 1024 * 1024;
 const TARGET = "/vercel/sandbox/.junior/attachments/a1/clip.mp4";
 
-/** A body that yields `count` one-MiB chunks, each filled with its index. */
 function chunked(count: number): ReadableStream<Uint8Array> {
   let index = 0;
   return new ReadableStream<Uint8Array>({
@@ -23,7 +22,6 @@ function expected(count: number): Buffer {
   );
 }
 
-/** Options of a `dd` command, such as `seek`, by name. */
 function ddOptions(args: string[]): Map<string, string> {
   return new Map(
     args.flatMap((arg) => {
@@ -33,10 +31,6 @@ function ddOptions(args: string[]): Map<string, string> {
   );
 }
 
-/**
- * A Vercel session whose files live in memory. Its commands do what the
- * stream write runs in the sandbox: mkdir, truncate, dd, and rm.
- */
 async function vercelSession(options: { failUpload?: number } = {}) {
   const files = new Map<string, Buffer>();
   const dirs = new Set<string>();

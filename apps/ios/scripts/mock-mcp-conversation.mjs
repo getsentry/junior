@@ -1,8 +1,5 @@
-// The MCP view of one Conversation, as `packages/junior/src/api/mcp/thread.ts`
-// maps it, for the mock MCP tools.
 import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
 
-/** Map the Annotations of a Conversation detail to its linked work. */
 export function mcpLinkedWork(detail) {
   return (detail.annotations ?? []).flatMap((annotation) => {
     if (!annotation.url) return [];
@@ -31,7 +28,6 @@ export function mcpLinkedWork(detail) {
   });
 }
 
-/** Keep the size, type, and name of each attachment. */
 export function mcpAttachments(attachments) {
   return attachments?.length
     ? attachments.map(({ bytes, contentType, filename }) => ({
@@ -43,14 +39,8 @@ export function mcpAttachments(attachments) {
 }
 
 const DASHBOARD_AVATAR_PREFIX = "/api/people/avatars/";
-/** The path prefix of the profile photos that tool results name. */
 export const MCP_AVATAR_PREFIX = "/api/mcp/avatars/";
 
-/**
- * Name the author of a Message and give their photo path: the participant
- * behind the Identity, then the stored author. The photo path moves to the
- * MCP edge, which takes the MCP bearer token.
- */
 export function mcpAuthor(message, authors) {
   const identity =
     (message.actorIdentityId && authors?.[message.actorIdentityId]) ||
@@ -64,7 +54,6 @@ export function mcpAuthor(message, authors) {
   };
 }
 
-/** Keep the user and assistant Messages of report events, in order. */
 export function mcpMessages(events, authors) {
   return events.flatMap((event) => {
     const data = event.data;
@@ -90,10 +79,6 @@ export function mcpMessages(events, authors) {
   });
 }
 
-/**
- * The latest reasoning of the running Turn: after the newest Message and the
- * newest Turn start.
- */
 export function latestTurnReasoning(events) {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const data = events[index].data;

@@ -13,24 +13,11 @@ import type {
   SandboxSession,
 } from "@/chat/sandbox/workspace";
 
-/**
- * Size limit on the stdout and stderr that one command keeps, each. It keeps
- * a runaway command from filling the result and the Thread history.
- * The tool pipeline cuts what the model sees to a much smaller size. The
- * providers still read all output before this limit applies.
- */
 const MAX_CAPTURED_OUTPUT_CHARS = 1_000_000;
-/** How long a bash command runs when its call gives no timeout. */
 export const DEFAULT_BASH_COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
-// The sandbox's own limit on a bash command is this much longer than its
-// timeout. The timeout's abort stops the command first. The sandbox limit
-// still holds when Junior's invocation dies before it sends the abort.
 const SANDBOX_TIMEOUT_GRACE_MS = 30 * 1000;
-// When a session stops, the provider ends its commands with SIGTERM (143) or
-// SIGKILL (137) and reports a normal exit, with no error.
 const SIGNAL_EXIT_CODES = new Set([137, 143]);
 
-/** Tools bound to one session of the active Sandbox. */
 export interface SandboxToolExecutors {
   sandboxId: string;
   sessionId: string;
@@ -49,7 +36,6 @@ export interface SandboxToolExecutors {
     stderrTruncated: boolean;
     aborted?: boolean;
     timedOut?: boolean;
-    /** `bash` span attributes for CPU and memory use, when measured. */
     resources?: Record<string, number>;
   }>;
   fs: SandboxFileSystem;
@@ -95,12 +81,10 @@ async function readCommandOutput(commandResult: SandboxCommandResult): Promise<{
   };
 }
 
-/** Bind bash, file, and command tools to one session of the active Sandbox. */
 export function createToolExecutors(
   sandboxInstance: SandboxSession,
   options: {
     commandEnv: () => Promise<Record<string, string>>;
-    /** Throw the provider error when the session has stopped. */
     throwIfSessionStopped: (session: SandboxSession) => Promise<void>;
   },
 ): SandboxToolExecutors {

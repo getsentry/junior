@@ -73,13 +73,6 @@ interface QueueSendHold {
   release: Promise<unknown>;
 }
 
-/**
- * In-memory queue adapter for tests that need queue delivery plus send introspection.
- *
- * `send` behaves like the production queue handoff: it records send attempts and
- * makes accepted payloads available for callback-style delivery through
- * `takeMessage`.
- */
 export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
   #idempotentMessageIds = new Map<string, string>();
   #queuedMessages: Array<{
@@ -120,7 +113,6 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
     return this.#sentRecords.map((record) => ({ ...record }));
   }
 
-  /** Hold the next send open after it records the queued payload. */
   holdNextSendUntil(release: Promise<unknown>): Promise<void> {
     return new Promise((entered) => {
       this.#sendHolds.push({ entered, release });
@@ -167,7 +159,6 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
     return { messageId };
   }
 
-  /** Deliver the next payload immediately when a test controls the clock. */
   takeMessage(): ThreadQueueMessage {
     const entry = this.#queuedMessages.shift();
     if (!entry) {
@@ -176,7 +167,6 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
     return entry.message;
   }
 
-  /** Deliver the next payload for one Thread and keep the others queued. */
   takeMessageFor(threadId: string): ThreadQueueMessage {
     const index = this.#queuedMessages.findIndex(
       (entry) => entry.message.conversationId === threadId,
@@ -187,7 +177,6 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
     return this.#queuedMessages.splice(index, 1)[0]!.message;
   }
 
-  /** Honor queue delays when running evals against the real clock. */
   async takeReadyMessage(signal?: AbortSignal): Promise<ThreadQueueMessage> {
     const entry = this.#queuedMessages.shift();
     if (!entry) {
@@ -199,12 +188,10 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
   }
 }
 
-/** Create a durable queue adapter for component and integration tests. */
 export function createThreadWorkQueueTestAdapter(): ThreadWorkQueueTestAdapter {
   return new ThreadWorkQueueTestAdapter();
 }
 
-/** Observe whether one conversation's mutation lock is currently held. */
 export function observeThreadMutationLock(args: {
   conversationId: string;
   state: StateAdapter;
@@ -244,7 +231,6 @@ export function observeThreadMutationLock(args: {
   };
 }
 
-/** Acquire the conversation mutation lock through the shared test fixture. */
 export async function acquireThreadMutationLock(args: {
   conversationId: string;
   state: StateAdapter;
@@ -256,7 +242,6 @@ export async function acquireThreadMutationLock(args: {
   );
 }
 
-/** Build a durable mailbox record for component-level conversation work tests. */
 export function inboundMessage(
   inboundMessageId: string,
   overrides: Partial<InboundMessage> = {},
@@ -277,7 +262,6 @@ export function inboundMessage(
   };
 }
 
-/** Build a durable queue payload for the default Slack conversation fixture. */
 export function threadQueueMessage(
   overrides: Partial<ThreadQueueMessage> = {},
 ): ThreadQueueMessage {
@@ -288,7 +272,6 @@ export function threadQueueMessage(
   };
 }
 
-/** Delay the global work index lock once so retry behavior is observable. */
 export function delayIndexLockOnce(state: StateAdapter): StateAdapter {
   let blocked = false;
   const indexLockKey = `${THREAD_BY_ACTIVITY_INDEX_KEY}:lock`;
@@ -309,7 +292,6 @@ export function delayIndexLockOnce(state: StateAdapter): StateAdapter {
   });
 }
 
-/** Delay one conversation's mutation lock until the fake clock reaches a point. */
 export function delayMutationLockUntil(args: {
   conversationId: string;
   readyAtMs: number;
@@ -332,14 +314,12 @@ export function delayMutationLockUntil(args: {
   });
 }
 
-/** Build a signed Slack JSON webhook request for Slack ingress tests. */
 export function slackWebhookRequest(body: unknown): Request {
   return createSlackWebhookTestClient({
     signingSecret: SLACK_SIGNING_SECRET,
   }).event(body);
 }
 
-/** Build the canonical Slack envelope with durable ingress test defaults. */
 export function slackEnvelope(input: {
   channel?: string;
   eventType?: "app_mention" | "message";
@@ -357,7 +337,6 @@ export function slackEnvelope(input: {
   });
 }
 
-/** Create a manually-resolved promise for coordinating async worker tests. */
 export function deferred<T = void>(): {
   promise: Promise<T>;
   resolve(value: T): void;
@@ -369,7 +348,6 @@ export function deferred<T = void>(): {
   return { promise, resolve };
 }
 
-/** Run Slack webhook ingress and flush every scheduled waitUntil task. */
 export async function handleSlackWebhookAndFlush(
   args: Omit<Parameters<typeof handleSlackWebhook>[0], "waitUntil">,
 ): Promise<Response> {
@@ -382,7 +360,6 @@ export async function handleSlackWebhookAndFlush(
   return response;
 }
 
-/** Create a Slack adapter that shares the signed-request fixture credentials. */
 export function createSlackAdapterFixture() {
   return createJuniorSlackAdapter({
     botToken: "slack-bot-fixture",
@@ -391,7 +368,6 @@ export function createSlackAdapterFixture() {
   });
 }
 
-/** Provide no-op Slack runtime handlers when tests only care about ingress. */
 export function createNoopSlackWebhookRuntime() {
   return {
     handleAssistantContextChanged: async () => {},
@@ -422,7 +398,6 @@ function buildStreamResponses(steps: ModelStreamStep[]) {
   });
 }
 
-/** Model stream that returns one completed assistant reply per call. */
 export function streamReplies(...texts: string[]): AgentRequestStreamFn {
   const faux = createFauxCore({ api: "test", provider: "test" });
   const built = buildStreamResponses(texts);
@@ -433,10 +408,6 @@ export function streamReplies(...texts: string[]): AgentRequestStreamFn {
   return fauxRequestStream(faux.stream);
 }
 
-/**
- * Queue model steps and repeat the last reply for resume / follow-up model
- * calls in the same agent run. Fake only generation; tools still run for real.
- */
 export function streamScript(
   ...steps: ModelStreamStep[]
 ): AgentRequestStreamFn {
@@ -466,7 +437,6 @@ export type ThreadWorkSlackHarness = {
     ts?: string;
     user?: string;
   }) => Promise<Response>;
-  /** Press Slack's native stop button in a thread. */
   sendSessionStop: (input: {
     eventTs: string;
     threadTs: string;
@@ -474,11 +444,6 @@ export type ThreadWorkSlackHarness = {
   }) => Promise<Response>;
 };
 
-/**
- * Compose production conversation work once for one test. `process` runs one
- * queue wake through the production worker, as the Vercel queue callback does.
- * Pass `services` only to fake a model boundary that the work does not own.
- */
 export async function createThreadWorkHarness(
   app: AppContext,
   agentRunner: AgentRunner,
@@ -498,7 +463,6 @@ export async function createThreadWorkHarness(
         if (!kill) return await agentRunner.run(run);
         killNextRun = undefined;
         await kill(run);
-        // A dead process never returns.
         return await new Promise<never>(() => {});
       },
     },
@@ -522,11 +486,6 @@ export async function createThreadWorkHarness(
   return {
     adapter,
     process,
-    /**
-     * Injected fault: run one wake in a host request that has only
-     * `remainingMs` left, as when the worker ran other work first. Returns
-     * the worker result and when the host stops that request.
-     */
     processNearRequestDeadline: async (
       message: ThreadQueueMessage,
       remainingMs: number,
@@ -544,14 +503,6 @@ export async function createThreadWorkHarness(
         Date.now() - budgetMs + remainingMs,
       );
     },
-    /**
-     * Injected fault: kill the worker process while the agent runs, as a
-     * function timeout, OOM, or deploy does. The worker keeps its lease, runs
-     * no failure path, and never checks in again. Fake `setInterval` first,
-     * so no timer of the dead worker fires. With `afterInputSaved`, the run
-     * first saves its input as its last boundary, as the agent does before
-     * its first model call.
-     */
     killWorker: async (
       message: ThreadQueueMessage,
       killOptions: { afterInputSaved?: boolean } = {},
@@ -598,10 +549,6 @@ export async function createThreadWorkHarness(
   };
 }
 
-/**
- * Let every held lease expire, then run the production heartbeat. Use it after
- * `killWorker` to recover the dead worker's work.
- */
 export async function runHeartbeatAfterLeasesExpire(
   app: AppContext,
   queue: ThreadWorkQueue,
@@ -610,7 +557,6 @@ export async function runHeartbeatAfterLeasesExpire(
   await runTestHeartbeat(app, queue, Date.now());
 }
 
-/** Run the production heartbeat with every allowed domain and one queue. */
 export async function runTestHeartbeat(
   app: AppContext,
   queue: ThreadWorkQueue,
@@ -631,10 +577,6 @@ export async function runTestHeartbeat(
   });
 }
 
-/**
- * Run the production heartbeat and return the event search runs that it
- * queued. Other plugin tasks that it queues are dropped.
- */
 export async function queueEventSearchRuns(
   app: AppContext,
   queue: ThreadWorkQueue = createThreadWorkQueueTestAdapter(),
@@ -646,7 +588,6 @@ export async function queueEventSearchRuns(
   return runs;
 }
 
-/** Deliver one plugin task, as the plugin task queue does. */
 export async function deliverPluginTask(
   app: AppContext,
   message: PluginTaskQueueMessage,
@@ -661,10 +602,6 @@ export async function deliverPluginTask(
   });
 }
 
-/**
- * Run the production heartbeat, then deliver each event search run that it
- * queued. A run that throws rejects.
- */
 export async function runEventSearchHeartbeat(
   app: AppContext,
   queue: ThreadWorkQueue = createThreadWorkQueueTestAdapter(),
@@ -674,11 +611,6 @@ export async function runEventSearchHeartbeat(
   }
 }
 
-/**
- * Compose the production Slack ingress → durable queue → worker → agent path.
- * Fake only model generation at the executeAgentRun stream boundary and Slack
- * HTTP at the adapter boundary.
- */
 export async function createThreadWorkSlackHarness(
   app: AppContext,
   options: {

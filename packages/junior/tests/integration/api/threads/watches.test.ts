@@ -226,8 +226,6 @@ describe("conversation watches API", () => {
         namespace: "slack",
         resourceType: "channel",
       },
-      // The timer reads the test clock, which restarts for each test, so
-      // NOW_MS can be before or after it. Create the event Watch after it.
       { nowMs: timer.createdAtMs + 1_000 },
     );
     const other = await createWatch(
@@ -260,9 +258,7 @@ describe("conversation watches API", () => {
       { id: event.id, intent: "Answer follow-up questions." },
     ]);
 
-    // A viewer who cannot read the private Thread learns nothing.
     expect((await cancel(outsider.app, threadId, timer.id)).status).toBe(404);
-    // A Watch of another Thread cannot be cancelled through this one.
     expect((await cancel(owner.app, threadId, other.id)).status).toBe(404);
     expect(await listWatchIds(owner.app, threadId)).toEqual([
       timer.id,
@@ -272,7 +268,6 @@ describe("conversation watches API", () => {
     expect((await cancel(owner.app, threadId, timer.id)).status).toBe(204);
     expect((await cancel(owner.app, threadId, event.id)).status).toBe(204);
     expect(await listWatchIds(owner.app, threadId)).toEqual([]);
-    // The cancelled timer never fires.
     expect(
       (await takeDueTimerWatches(testApp(), timer.firesAtMs! + 1_000)).map(
         (watch) => watch.id,

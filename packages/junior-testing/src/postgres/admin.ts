@@ -35,7 +35,6 @@ async function withAdminClient<T>(
   }
 }
 
-/** Terminate harness-owned connections to one test database. */
 export async function terminatePostgresTestConnections(
   options: PostgresAdminOptions,
   databaseName: string,
@@ -55,7 +54,6 @@ WHERE datname = $1
   });
 }
 
-/** Drop a harness-owned test database if it exists. */
 async function dropPostgresTestDatabase(
   options: PostgresAdminOptions,
   databaseName: string,
@@ -68,7 +66,6 @@ async function dropPostgresTestDatabase(
   });
 }
 
-/** Whether a harness-owned test database exists. */
 export async function postgresTestDatabaseExists(
   options: PostgresAdminOptions,
   databaseName: string,
@@ -83,7 +80,6 @@ export async function postgresTestDatabaseExists(
   });
 }
 
-/** Create an empty harness-owned test database. */
 export async function createEmptyPostgresTestDatabase(
   options: PostgresAdminOptions,
   databaseName: string,
@@ -95,7 +91,6 @@ export async function createEmptyPostgresTestDatabase(
   return createPostgresDatabaseUrl(options.adminConnectionString, databaseName);
 }
 
-/** Create a harness-owned test database from a migrated template database. */
 export async function createPostgresTestDatabaseFromTemplate(
   options: PostgresAdminOptions,
   databaseName: string,
@@ -111,7 +106,6 @@ export async function createPostgresTestDatabaseFromTemplate(
   return createPostgresDatabaseUrl(options.adminConnectionString, databaseName);
 }
 
-/** Drop all harness-owned databases matching the run prefix. */
 export async function cleanupPostgresTestDatabases(
   options: PostgresAdminOptions,
   databasePrefix: string,

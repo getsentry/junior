@@ -1,11 +1,3 @@
-/**
- * Own the OAuth authorization endpoint and its pending requests.
- *
- * The endpoint checks the client and redirect URI first. When either one is
- * invalid, it shows an error page and never redirects, so an attacker cannot
- * use Junior as an open redirect. Other errors go back to the client as OAuth
- * error redirects. A valid request waits for consent on a dashboard page.
- */
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
 import {
@@ -33,7 +25,6 @@ const mcpAuthorizationSchema = z
     clientId: z.string().min(1),
     clientName: z.string().min(1).optional(),
     codeChallenge: z.string().regex(CODE_CHALLENGE_PATTERN),
-    /** Fixed end of the request. Opening the consent page does not move it. */
     expiresAtMs: z.number().int().positive(),
     redirectUri: z.string().min(1),
     resource: z.string().min(1),
@@ -42,10 +33,8 @@ const mcpAuthorizationSchema = z
   })
   .strict();
 
-/** One authorization request that waits for consent. */
 export type McpAuthorization = z.output<typeof mcpAuthorizationSchema>;
 
-/** The user who owns one consent page, and the hash of its form token. */
 const mcpConsentSchema = z
   .object({
     csrfHash: z.string().length(64),
@@ -67,10 +56,6 @@ function claimedKey(authorizationId: string): string {
   return `${authorizationKey(authorizationId)}:claimed`;
 }
 
-/**
- * Read one pending authorization and its consent binding. Malformed ids,
- * ended requests, and claimed requests read as missing.
- */
 export async function readMcpAuthorization(
   state: McpState,
   authorizationId: string,
@@ -96,13 +81,6 @@ export async function readMcpAuthorization(
   return { authorization, consent };
 }
 
-/**
- * Bind a pending authorization to the first user who opens its consent page,
- * and return a new form token for that user. Return `undefined` when another
- * user owns it. Only the bound user can approve, so a page that an attacker
- * opened cannot be submitted for a victim. The binding never extends the
- * request, and a claimed request stays claimed.
- */
 export async function bindMcpConsent(args: {
   authorization: McpAuthorization;
   authorizationId: string;
@@ -119,17 +97,11 @@ export async function bindMcpConsent(args: {
   const key = consentKey(args.authorizationId);
   if (await args.state.setIfNotExists(key, consent, ttlMs)) return csrfToken;
   const owner = await readRecord(args.state, key, mcpConsentSchema);
-  // A missing owner means that a racing claim ended the request.
   if (owner?.userId !== args.userId) return undefined;
-  // The owner opened the page again. Only the newest form token works.
   await args.state.set(key, consent, ttlMs);
   return csrfToken;
 }
 
-/**
- * Claim a pending authorization for one consent decision. Only one caller
- * can claim it, so one consent cannot issue two codes.
- */
 export async function claimMcpAuthorization(
   state: McpState,
   authorizationId: string,
@@ -146,7 +118,6 @@ export async function claimMcpAuthorization(
   return claimed;
 }
 
-/** One OAuth authorization response for the client's redirect URI. */
 export type AuthorizationResponse = {
   issuer: string;
   params: Record<string, string>;
@@ -154,19 +125,16 @@ export type AuthorizationResponse = {
   state?: string | undefined;
 };
 
-/** Build the client callback URL for an OAuth authorization response. */
 export function authorizationResponseUrl(args: AuthorizationResponse): URL {
   const url = new URL(args.redirectUri);
   for (const [name, value] of Object.entries(args.params)) {
     url.searchParams.set(name, value);
   }
   if (args.state !== undefined) url.searchParams.set("state", args.state);
-  // RFC 9207 lets the client check which server sent the response.
   url.searchParams.set("iss", args.issuer);
   return url;
 }
 
-/** Build the client redirect for an OAuth authorization response. */
 export function authorizationRedirect(args: AuthorizationResponse): Response {
   return new Response(null, {
     status: 303,
@@ -185,7 +153,6 @@ function invalidClientPage(message: string): Response {
   });
 }
 
-/** Handle `GET /api/mcp/oauth/authorize` and hand off to the consent page. */
 export async function handleMcpAuthorize(args: {
   request: Request;
   state: McpState;
@@ -239,7 +206,6 @@ export async function handleMcpAuthorize(args: {
     }
     scope = API_SCOPE;
   } else if (resource === args.urls.resource) {
-    // A request without a scope asks for every scope. Consent lists them.
     const scopes = parseMcpScopes(requestedScope || MCP_ALL_SCOPES);
     if (!scopes) {
       return fail("invalid_scope", `Use only these scopes: ${MCP_ALL_SCOPES}.`);

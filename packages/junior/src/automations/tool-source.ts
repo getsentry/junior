@@ -1,4 +1,3 @@
-/** Deferred tool catalog source for the Automation tools. */
 export const AUTOMATIONS_TOOL_SOURCE = {
   id: "automations",
   description:

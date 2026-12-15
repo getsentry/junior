@@ -5,16 +5,12 @@ import { expect, test } from "../test";
 import { holdTouch, rightClickCancelled } from "./browserMenu";
 import { mockFeedPage } from "../mock-reports";
 
-// Only the inbox project runs `@new` tests.
 test.describe("new UI", { tag: "@new" }, () => {
   const TITLE = "Investigate checkout latency";
   const RUNBOOK = "https://runbooks.example.com/checkout";
   const THREAD = "slack:CQA456:1770021600.000600";
-  // A point on the summary's first word, which is not a link.
   const ON_TEXT = { x: 4, y: 8 };
 
-  // Give the row's summary a link to another site and one to this
-  // dashboard.
   async function summaryWithLinks(page: Page, baseURL: string) {
     const thread = `${baseURL}/conversations/${encodeURIComponent(THREAD)}`;
     await page.route(
@@ -67,12 +63,10 @@ test.describe("new UI", { tag: "@new" }, () => {
       target: row,
     });
 
-    // A right-click on a link leaves the menu to the browser.
     for (const link of [runbook, thread]) {
       expect(await rightClickCancelled(link)).toBe(false);
       await expect(menu).toHaveCount(0);
     }
-    // Elsewhere on the card, and on its title, it opens the row menu.
     await text.click({ button: "right", position: ON_TEXT });
     await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -83,8 +77,6 @@ test.describe("new UI", { tag: "@new" }, () => {
     await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // A link to another site opens in a new tab, with the outbound icon. A
-    // link to this dashboard stays in the tab.
     await expect(runbook).toHaveAttribute("target", "_blank");
     await expect(runbook.getByRole("img", { includeHidden: true })).toHaveCount(
       1,
@@ -106,13 +98,11 @@ test.describe("new UI", { tag: "@new" }, () => {
       const { runbook, text } = await openRow(page, dashboard.baseURL);
       const menu = page.getByRole("menu");
 
-      // Past the long press delay, the row menu has not opened.
       let lift = await holdTouch(page, runbook, { x: 4, y: 4 });
       await page.clock.runFor(1_000);
       await expect(menu).toHaveCount(0);
       await lift();
 
-      // A long press elsewhere on the card still opens it.
       lift = await holdTouch(page, text, ON_TEXT);
       await page.clock.runFor(1_000);
       await expect(

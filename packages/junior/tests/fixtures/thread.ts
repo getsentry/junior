@@ -45,7 +45,6 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { testViewer } from "./user";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 
-/** Default verified web Actor for Thread tests. */
 const WEB_TEST_EMAIL = "alice@example.com";
 export const webTestActor = {
   platform: "web" as const,
@@ -57,17 +56,12 @@ export const webTestActor = {
 
 export type ThreadFixture = {
   actor: typeof webTestActor;
-  /** The app that the store, queue, and state belong to. */
   app: AppContext;
   conversationStore: ThreadStore;
   queue: ThreadWorkQueueTestAdapter;
   state: StateAdapter;
 };
 
-/**
- * Wire the standard product store, queue, and state for Thread tests.
- *
- */
 export async function createThreadFixture(
   app: AppContext,
 ): Promise<ThreadFixture> {
@@ -75,7 +69,6 @@ export async function createThreadFixture(
   const queue = createThreadWorkQueueTestAdapter();
   const state = app.state;
   await state.connect();
-  // Sign in like the dashboard and ACP, so the web Actor id is the User id.
   const viewer = await resolveViewerUser(app, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   return {
@@ -87,7 +80,6 @@ export async function createThreadFixture(
   };
 }
 
-/** Empty-mailbox worker attempt used by resume-routing cases. */
 export function emptyThreadTurnAttempt(args: {
   conversationId: string;
   destination: Destination;
@@ -106,42 +98,28 @@ export type ThreadWebHarness = {
   actor: typeof webTestActor;
   agentRuns: AgentRun[];
   agentRunner: AgentRunner;
-  /** Move the harness to an app, and give that app its worker options. */
   conversationWork: (app: AppContext) => ThreadWorkCallbackOptions;
   conversationStore: ThreadStore;
   queue: ThreadWorkQueueTestAdapter;
-  /** The app context that the harness drives now. */
   readonly context: AppContext;
-  /** The state of the app that the harness drives now. */
   readonly state: StateAdapter;
-  /** Worker options for the app that the harness drives now. */
   workOptions: () => ThreadWorkCallbackOptions;
   setModelStream: (next: AgentRequestStreamFn) => void;
-  /** Create a new web root conversation and enqueue the first message. */
   start: (args: {
     idempotencyKey: string;
     message: string;
   }) => Promise<{ conversationId: string; messageId: string }>;
-  /** Append one web follow-up to an existing conversation. */
   continue: (args: {
     conversationId: string;
     idempotencyKey: string;
     message: string;
   }) => Promise<{ messageId: string }>;
-  /** Drain the durable queue through the production Thread route. */
   drain: () => Promise<void>;
-  /** Read participant queued messages, including authorization prompts. */
   pendingMessages: (threadId: string) => Promise<ThreadPendingMessagesReport>;
-  /** Load durable assistant/user history for one conversation. */
   historyTexts: (threadId: string) => Promise<string[]>;
-  /** Read the status that the dashboard API reports for one conversation. */
   status: (threadId: string) => Promise<ThreadReportStatus>;
 };
 
-/**
- * Build the production Thread route, queue, and agent path.
- * Fake only model generation at the agent Run boundary.
- */
 export async function createThreadWebHarness(
   appContext: AppContext,
   streamFn: AgentRequestStreamFn = streamReplies(
@@ -150,8 +128,6 @@ export async function createThreadWebHarness(
 ): Promise<ThreadWebHarness> {
   const threadStore = appContext.stores.conversations;
   const queue = createThreadWorkQueueTestAdapter();
-  // The app that the harness drives. `conversationWork` moves the harness
-  // to the app that createApp builds, so both use one state.
   let app: AppContext = appContext;
   await app.state.connect();
   let modelStream = streamFn;
@@ -167,18 +143,18 @@ export async function createThreadWebHarness(
       app,
       agentRunner,
       conversationStore: threadStore,
-      // TODO(dcramer): Remove this Slack adapter when Thread work no
-      // longer requires one for web input.
+      /*
+       * TODO(dcramer): Remove this Slack adapter when Thread work no longer
+       * requires one for web input.
+       */
       getSlackAdapter: () => createSlackAdapterFixture(),
       queue,
       sendPluginTask: createVercelPluginTaskSender(app),
     });
   let work = createWork();
-  // Sign in like the dashboard and ACP, so the web Actor id is the User id.
   const viewer = await resolveViewerUser(appContext, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
-  // The dashboard API of the app that the harness drives now.
   const api = () => {
     const routes = new Hono<{ Variables: JuniorApiVariables }>();
     routes.use("*", async (context, next) => {
@@ -290,10 +266,6 @@ export async function createThreadWebHarness(
   };
 }
 
-/**
- * Store only the stop time of a Thread, with no stop request and no
- * hold, as a stop looks to a run that reads it at its next step.
- */
 export async function storeThreadStop(
   app: AppContext,
   threadId: string,
@@ -306,7 +278,6 @@ export async function storeThreadStop(
     .where(eq(juniorThreads.conversationId, threadId));
 }
 
-/** Return the texts of Messages that saved Events for a stopped Thread. */
 export async function stoppedThreadMessageTexts(
   app: AppContext,
   threadId: string,
@@ -317,7 +288,6 @@ export async function stoppedThreadMessageTexts(
     .map((message) => message.text);
 }
 
-/** Run a mailbox Turn worker on the mailbox work of one queue message. */
 export function requireThreadTurn(
   app: AppContext,
   worker: (

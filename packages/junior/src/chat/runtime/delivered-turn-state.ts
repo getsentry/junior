@@ -5,7 +5,6 @@ import { markTurnCompleted } from "@/chat/runtime/turn";
 import { markThreadMessage } from "@/chat/services/thread-memory";
 import { clearPendingAuth } from "@/chat/services/pending-auth";
 
-/** Build state after destination delivery or intentional no-reply completion. */
 export function buildDeliveredTurnStatePatch(args: {
   conversation: ThreadState;
   reply: AgentRunResult;

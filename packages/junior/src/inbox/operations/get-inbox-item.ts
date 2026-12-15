@@ -8,7 +8,6 @@ import { inboxItemPayloads } from "../payload";
 import { INBOX_ITEM_ERROR_STATUS } from "@/inbox/actions";
 import { mcpInboxItem, mcpInboxItemSchema } from "./mcp-inbox-item";
 
-/** Get one Inbox item, open or closed. */
 export const getInboxItemOperation = defineOperation({
   name: "getInboxItem",
   description: "Get one inbox item, open or closed.",

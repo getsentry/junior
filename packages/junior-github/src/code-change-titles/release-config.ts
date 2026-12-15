@@ -1,9 +1,3 @@
-/**
- * A repository's changelog categories from `.github/release.yml`, the file
- * that GitHub release notes and Craft read. Craft adds `commit_patterns` to
- * each category. When the file has categories with patterns, they replace
- * the default categories, as in Craft.
- */
 import { RE2JS } from "re2js";
 import { parse as parseYaml } from "yaml";
 import * as z from "zod";
@@ -13,11 +7,6 @@ import {
   type TitlePattern,
 } from "./parse.js";
 
-// Patterns come from any repository that Junior opens pull requests in, so
-// they are untrusted. RE2 matches in time linear in the title, so no
-// pattern can backtrack, such as `(a|aa)*b`. It rejects backreferences and
-// lookarounds as syntax errors. These limits, with the title length limit
-// in `parse.ts`, bound the work that one title can cause.
 const MAX_CONFIG_LENGTH = 64 * 1024;
 const MAX_CATEGORIES = 30;
 const MAX_PATTERNS = 10;
@@ -44,11 +33,8 @@ function compilePattern(source: string): TitlePattern | undefined {
   try {
     regex = RE2JS.compile(source, RE2JS.CASE_INSENSITIVE);
   } catch {
-    // Craft skips an invalid pattern.
     return undefined;
   }
-  // A pattern that matches an empty title, such as "" or "a*", matches
-  // every title, so its category would claim every pull request.
   if (regex.matcher("").find()) return undefined;
   const groups = regex.namedGroups();
   return (title) => {
@@ -62,11 +48,6 @@ function compilePattern(source: string): TitlePattern | undefined {
   };
 }
 
-/**
- * Return the changelog categories of a `.github/release.yml` text. A file
- * with no usable `commit_patterns`, or one that does not parse, gives the
- * default categories.
- */
 export function parseReleaseCategories(
   text: string,
 ): readonly CodeChangeCategory[] {

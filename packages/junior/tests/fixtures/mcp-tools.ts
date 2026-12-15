@@ -19,14 +19,12 @@ async function requireViewer(app: AppContext, email: string) {
   return viewer;
 }
 
-/** Store one root Thread that the named viewer takes part in. */
 export async function seedMcpThread(
   app: AppContext,
   args: {
     conversationId: string;
     email: string;
     title: string;
-    /** Public by default. */
     visibility?: "private" | "public";
   },
 ): Promise<void> {
@@ -46,7 +44,6 @@ export async function seedMcpThread(
   });
 }
 
-/** Append user and assistant messages to one Thread, oldest first. */
 export async function appendMcpMessages(
   app: AppContext,
   threadId: string,
@@ -73,7 +70,6 @@ export async function appendMcpMessages(
   );
 }
 
-/** Append one model step that holds only reasoning to one Thread. */
 export async function appendMcpReasoning(
   app: AppContext,
   threadId: string,
@@ -113,17 +109,13 @@ export async function appendMcpReasoning(
   ]);
 }
 
-/** Store one open Inbox item assigned to the named viewer. */
 export async function seedMcpInboxItem(
   app: AppContext,
   args: {
-    /** Also assign it to Everyone. The viewer stays a named assignee. */
     assignedToEveryone?: boolean;
     conversationId: string;
     email: string;
-    /** A notice is a reply notice, with no question. Defaults to an action. */
     kind?: "action" | "notice";
-    /** False assigns it to no one by name. Defaults to the viewer. */
     namesViewer?: boolean;
     title: string;
   },
@@ -159,7 +151,6 @@ export async function seedMcpInboxItem(
   return item;
 }
 
-/** Link a Slack identity in `T123` to the named viewer. */
 export async function linkMcpSlackIdentity(
   app: AppContext,
   args: { email: string; slackUserId: string },
@@ -177,12 +168,6 @@ export async function linkMcpSlackIdentity(
   });
 }
 
-/**
- * Store one daily scheduled Automation that the named viewer created. Its
- * creator gets a Slack identity in `T123` with the given Slack user ID. A
- * private Automation posts to a private channel, which hides it from people
- * who did not create it.
- */
 export async function seedMcpAutomation(
   app: AppContext,
   args: {

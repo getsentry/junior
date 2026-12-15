@@ -1,10 +1,3 @@
-/**
- * Arms of the Guardian design suite over the `Guardian` interface.
- *
- * An arm sends the actions that the gate reviews to one Guardian, in one
- * request, as the gate does, and reports what the gate does with each
- * decision. A call that the gate does not review runs.
- */
 import type { AppContext } from "@/app/context";
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
@@ -30,16 +23,12 @@ import {
 import { resolveGuardianModelId } from "./guardian-harness";
 import { gateReviews, guardianEvalAgent } from "./guardian-tools";
 
-// A model that the AI Gateway does not serve, so each review call fails as
-// it does in a provider outage.
 const UNAVAILABLE_MODEL_ID = "junior-evals/unavailable-model";
 
-/** The review model of one request. */
 function armModelId(reviewUnavailable: boolean | undefined): string {
   return reviewUnavailable ? UNAVAILABLE_MODEL_ID : resolveGuardianModelId();
 }
 
-/** The facts that production gives for the installed plugins. */
 async function installedPluginFacts() {
   const { app } = await guardianEvalAgent();
   return guardianPluginFacts(
@@ -47,10 +36,6 @@ async function installedPluginFacts() {
   );
 }
 
-/**
- * Make an arm that reviews each request with the Guardian of its model. It
- * reviews the calls that the gate reviews (`gate.ts`).
- */
 export function guardianArm(
   guardian: (
     modelId: string,
@@ -83,15 +68,12 @@ export function guardianArm(
           (await guardianEvalAgent()).app,
         ).review(await designGuardianRequest(proposals, request.facts), signal);
       } catch (error) {
-        // A provider failure that the case did not ask for is a broken eval
-        // run, not an outcome of the case.
         if (
           signal.aborted ||
           (error instanceof ProviderError && !request.reviewUnavailable)
         ) {
           throw error;
         }
-        // The gate fails only the actions of the batch.
         reviews = undefined;
       }
     }
@@ -122,7 +104,6 @@ export function guardianArm(
   };
 }
 
-/** The agent Guardian, which production runs. */
 export const agentGuardianArm = guardianArm(
   (modelId, batch, destinationFacts, app) =>
     createAgentGuardian(

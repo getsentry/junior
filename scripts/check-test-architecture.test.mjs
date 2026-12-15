@@ -298,7 +298,6 @@ test("allows user-level dashboard E2E specs and page script in shared helpers", 
 
 const DASHBOARD_HELPER_PATH = "packages/junior-dashboard/e2e/harness.ts";
 
-/** Check one dashboard E2E rule on a spec and a helper with the same text. */
 function dashboardE2eErrors(ruleId, contents) {
   return checkAgentTestArchitecture(
     [

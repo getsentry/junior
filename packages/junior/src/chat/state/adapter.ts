@@ -12,11 +12,6 @@ import {
 
 const ACTIVE_LOCK_HEARTBEAT_MS = 30_000;
 
-/**
- * Open the base adapter on first use and connect before each operation,
- * including queued-adapter lock heartbeats. After `close`, every use throws:
- * a closed app must not open a new adapter behind its owner's back.
- */
 function createConnectingStateAdapter(
   open: () => StateAdapter,
 ): StateAdapter & { close(): void } {
@@ -135,8 +130,6 @@ function createQueuedStateAdapter(
 
   const heartbeats = new Map<string, LockHeartbeat>();
 
-  // StateAdapter only carries a TTL through acquire/extend calls, so the
-  // active-lock TTL is the explicit opt-in for adapter-owned heartbeats.
   const shouldHeartbeatLock = (ttlMs: number): boolean =>
     ttlMs === ACTIVE_LOCK_TTL_MS;
 
@@ -188,8 +181,6 @@ function createQueuedStateAdapter(
       }
       heartbeat.lock.expiresAt = Date.now() + heartbeat.ttlMs;
     } catch {
-      // Keep the heartbeat alive; a later tick can recover after transient
-      // adapter failures while the existing lease is still valid.
     } finally {
       const current = heartbeats.get(key);
       if (current === heartbeat) {
@@ -281,20 +272,12 @@ function withOptionalPrefix(base: StateAdapter, prefix: string | undefined) {
   return prefix ? createPrefixedStateAdapter(base, prefix) : base;
 }
 
-/** The state adapter of an app context. */
 export interface AppState extends StateAdapter {
-  /** The Redis adapter under this state, when config selects Redis. */
   redis(): RedisStateAdapter | undefined;
-  /** The prefix that this state puts before each key, from its config. */
   readonly keyPrefix: string | undefined;
-  /** Disconnect the adapter. Every later use throws. */
   close(): Promise<void>;
 }
 
-/**
- * Build the state adapter that config selects. It connects on first use.
- * After `close`, every use throws "state adapter is closed".
- */
 export function createAppState(
   config: Pick<ChatConfig, "bot" | "state">,
 ): AppState {
@@ -331,17 +314,11 @@ function isAppState(state: StateAdapter): state is AppState {
   return "redis" in state && typeof state.redis === "function";
 }
 
-/** The connected Redis adapter under an app state, with that state's key prefix. */
 export interface ConnectedRedisState {
   adapter: RedisStateAdapter;
   keyPrefix: string | undefined;
 }
 
-/**
- * Return the Redis adapter under an app state, connected, when config selects
- * Redis. Callers build raw Redis keys with the prefix it returns, so the keys
- * always belong to the state that owns the client.
- */
 export async function connectedRedisState(
   state: StateAdapter,
 ): Promise<ConnectedRedisState | undefined> {
@@ -353,7 +330,6 @@ export async function connectedRedisState(
   return adapter ? { adapter, keyPrefix: state.keyPrefix } : undefined;
 }
 
-/** The Redis key that the default Redis adapter uses for one state value key. */
 export function redisStateKey(
   keyPrefix: string | undefined,
   key: string,
@@ -361,7 +337,6 @@ export function redisStateKey(
   return `${REDIS_STATE_VALUE_KEY_PREFIX}${keyPrefix ? `${keyPrefix}:` : ""}${key}`;
 }
 
-/** Read state values in one Redis round trip. Other adapters read each key. */
 export async function getStateValues(
   state: StateAdapter,
   keys: readonly string[],
@@ -376,7 +351,6 @@ export async function getStateValues(
     .mGet(keys.map((key) => redisStateKey(redis.keyPrefix, key)));
   return values.map((value) => {
     if (value === null) return null;
-    // Match `RedisStateAdapter.get`, which returns a value that is not JSON as is.
     try {
       return JSON.parse(value) as unknown;
     } catch {
@@ -385,7 +359,6 @@ export async function getStateValues(
   });
 }
 
-/** Write state values with one TTL in one Redis round trip. */
 export async function setStateValues(
   state: StateAdapter,
   entries: ReadonlyArray<{ key: string; value: unknown }>,

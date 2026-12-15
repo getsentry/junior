@@ -2,12 +2,10 @@ import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { cn } from "@dashboard/lib/utils";
 
-/** Own the selected value and arrow-key focus for a set of radios. */
 function RadioGroup<Value>(props: RadioGroupPrimitive.Props<Value>) {
   return <RadioGroupPrimitive data-slot="radio-group" {...props} />;
 }
 
-/** Render one Base UI radio with the dashboard control surface. */
 function RadioGroupItem({
   className,
   ...props

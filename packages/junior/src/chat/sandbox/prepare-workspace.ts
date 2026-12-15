@@ -9,9 +9,6 @@ import type { Workspace } from "@/workspaces/types";
 const WORKSPACE_SETUP_FAILURE_OUTPUT_MAX_CHARS = 7_000;
 const WORKSPACE_SETUP_FAILURE_TRUNCATION_MARKER =
   "[earlier setup output truncated]\n";
-// Sandboxes often report less memory to Node than they have. That default
-// heap limit is too small for real build tools, so give setup scripts more
-// room up front instead of failing with an out-of-memory error.
 const WORKSPACE_SETUP_NODE_OPTIONS = "--max-old-space-size=4096";
 
 interface PrepareWorkspaceParams {
@@ -27,7 +24,6 @@ interface PrepareWorkspaceParams {
   removeCredentialRoute: boolean;
 }
 
-/** Prepare repositories before a Workspace setup script starts. */
 export async function prepareWorkspaceRepositories(
   params: PrepareWorkspaceParams,
 ): Promise<void> {
@@ -39,15 +35,12 @@ export async function prepareWorkspaceRepositories(
     workspace,
     signal,
   );
-  // Provider preparation uses credential egress. Remove that route before the
-  // app-owned setup script runs and before the snapshot is captured.
   if (params.removeCredentialRoute) {
     await sandbox.update({ networkPolicy: "allow-all" });
   }
   await finalize?.();
 }
 
-/** Return bounded setup output for a Workspace failure. */
 export function workspaceSetupFailureDetail(input: {
   exitCode: number;
   stdout: string;
@@ -68,7 +61,6 @@ export function workspaceSetupFailureDetail(input: {
   return `${WORKSPACE_SETUP_FAILURE_TRUNCATION_MARKER}${output.slice(-keptChars)}`;
 }
 
-/** Build the env vars shared by every Workspace setup command. */
 function workspaceSetupEnv(): Record<string, string> {
   return {
     JUNIOR_REPOS_ROOT: SANDBOX_REPOS_ROOT,
@@ -77,7 +69,6 @@ function workspaceSetupEnv(): Record<string, string> {
   };
 }
 
-/** Build the command for one Workspace setup script. */
 export function workspaceSetupCommand(workspace: Workspace) {
   return {
     cmd: "bash",
@@ -87,7 +78,6 @@ export function workspaceSetupCommand(workspace: Workspace) {
   };
 }
 
-/** Build a restart-safe command for one Workspace snapshot setup script. */
 export function workspaceSnapshotSetupCommand(
   workspace: Workspace,
   buildId: string,
@@ -119,7 +109,6 @@ export function workspaceSnapshotSetupCommand(
   };
 }
 
-/** Prepare repositories and setup state before a Workspace snapshot is captured. */
 export async function prepareWorkspaceSnapshot(
   params: PrepareWorkspaceParams,
 ): Promise<void> {

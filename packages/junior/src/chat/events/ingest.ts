@@ -19,7 +19,6 @@ import {
 } from "@/chat/events/store";
 import { slackMention } from "@/chat/slack/mrkdwn";
 
-/** Match a normalized event and enqueue notifications into conversations. */
 export async function ingestEvent(
   app: Pick<
     AppContext,
@@ -34,14 +33,9 @@ export async function ingestEvent(
   >,
   input: unknown,
   options: {
-    /**
-     * Last check before each delivery. A Watch that it denies, or that it
-     * fails for, gets nothing.
-     */
     admit?: (subscription: Watch) => Promise<boolean>;
     nowMs?: number;
     queue: ThreadWorkQueue;
-    /** Slack workspace whose users Event people resolve to. */
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
   },
@@ -60,7 +54,6 @@ export async function ingestEvent(
     await endResourceWatches(app, event, nowMs, options.state);
     return { enqueued: 0 };
   }
-  // Only matched Watches pay for the lookups.
   const author = await resolveEventAuthor(app, event);
   if (author.status === "untrusted") {
     logInfo("event.author.untrusted", {
@@ -78,24 +71,16 @@ export async function ingestEvent(
         options.slackTeamId,
       );
     } catch (error) {
-      // People only add mentions. Deliver the Event without them.
       logException(error, "event.people.resolve.failed", {
         "app.event.event_type": event.eventType,
         "app.event.namespace": event.namespace,
       });
     }
   }
-  // Only the trust decision names the author: it matched the immutable
-  // account id. A handle match could point at whoever reused the login.
   const doneBy =
     author.status === "trusted" && author.actor
       ? { mention: slackMention(author.actor.userId), handle: author.handle }
       : undefined;
-  // A Thread whose Turn got this Event from another Watch needs no
-  // note that says nobody was told. Watches that start a Turn go first, so
-  // the set is complete before any Quiet Event. A duplicate means an earlier
-  // delivery already gave the Turn this Event. A Watch that the
-  // automated-turn limit pauses, or that fails, adds nothing.
   const turnThreads = new Set<string>();
   const quietIn = await quietThreads(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
@@ -109,7 +94,6 @@ export async function ingestEvent(
   const waitDeadlineMs = Date.now() + 10_000;
   /* oxlint-disable no-await-in-loop -- Deliver to Watches in order; dispatch takes an index lock that does not wait. */
   for (const subscription of ordered) {
-    // A Quiet Event is delivered, but it is not enqueued: it starts no Turn.
     let quiet = false;
     try {
       const delivered = await deliverWatch(app, {
@@ -156,12 +140,10 @@ export async function ingestEvent(
   if (errors.length > 0) {
     throw new AggregateError(errors, "Failed to deliver one or more watches");
   }
-  // After every delivery, so a retry still finds the Watches that failed.
   await endResourceWatches(app, event, nowMs, options.state);
   return { enqueued };
 }
 
-/** Return the Threads whose Watches may get this Event quietly. */
 async function quietThreads(
   app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
@@ -181,11 +163,6 @@ async function quietThreads(
   return new Set(threadIds.filter((_, index) => quiet[index]));
 }
 
-/**
- * A terminal Event ends its resource, so it ends every Watch on it, also
- * the Watches that do not get this Event, such as a draft-only Watch on a
- * merged pull request.
- */
 async function endResourceWatches(
   app: Parameters<typeof completeResourceWatches>[0],
   event: { identifier: string; namespace: string; terminal?: boolean },

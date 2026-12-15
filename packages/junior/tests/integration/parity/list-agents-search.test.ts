@@ -1,6 +1,3 @@
-// A listAgents query on each engine: the matches that the caller may read,
-// its team first, then its person's, with a bounded summary and a Watch
-// offer for a match outside the team.
 import { describe, expect, it } from "vitest";
 import {
   PERSON_TEXT,
@@ -22,8 +19,6 @@ const OTHER_ID = "slack:CARCHIVE:1700000000.100000";
 const PERSON_WORK_ID = "slack:CPERSON:1700000000.100000";
 const SUMMARY = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
 
-// Public work that another person started, a private match that the caller
-// may not read, and work that the caller's person takes part in.
 async function recordOtherWork() {
   const record = async (
     threadId: string,
@@ -53,7 +48,6 @@ async function recordOtherWork() {
     "Launch decision in private",
     "private",
   );
-  // It matches the query less closely than the other public match.
   await seedMcpThread(testApp(), {
     conversationId: PERSON_WORK_ID,
     email: "alice@example.com",
@@ -105,7 +99,6 @@ describe.each(ENGINES)(
             excerpt: expect.stringContaining("**launch**"),
             summary: `${SUMMARY.slice(0, 1_000)}… [${SUMMARY.length - 1_000} more characters cut. Read the conversation with searchThreadEvents.]`,
             title: "Launch decision",
-            // Its updates do not reach the caller, so it offers a Watch.
             subscribable: expect.objectContaining({
               identifier: OTHER_ID,
               suggested_events: ["agent.update"],

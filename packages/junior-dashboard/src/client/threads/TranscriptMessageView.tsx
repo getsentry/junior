@@ -35,7 +35,6 @@ import { formatMessageTimestamp } from "../time";
 import { threadPath } from "./threadRoutes";
 import { TranscriptArtifactComments } from "./artifactComments";
 
-/** Render one chat message with its saved cards and attached turn context. */
 export const TranscriptMessageView = memo(
   function TranscriptMessageView(props: {
     footer?: ReactNode;
@@ -51,7 +50,6 @@ export const TranscriptMessageView = memo(
     const text = (
       <div
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
-        // `QuickQuestion` reads it: selections here can start a question.
         data-quick-question-message-id={questionMessageId}
       >
         {props.message.parts.map((part, index) =>
@@ -132,8 +130,6 @@ export const TranscriptMessageView = memo(
         {chatText &&
         !props.message.pending &&
         (rawText || questionMessageId) ? (
-          // The margins line the first icon up with the text edge and let the
-          // icon padding use the space that is already around the message.
           <MessageActions className="-mt-1.5 -mb-2.5 -ml-2 [&>button]:size-8">
             {rawText ? (
               <CopyButton getText={() => rawText} label="Copy message" />
@@ -178,7 +174,6 @@ function CopyMessageLinkButton(props: { threadId: string; messageId: string }) {
   );
 }
 
-/** Render a redacted primary chat message without exposing body content. */
 export function RedactedMessageView(props: {
   footer?: ReactNode;
   message: TranscriptViewMessage;
@@ -224,7 +219,6 @@ function turnContextAction(
   );
 }
 
-/** A Quick question can ask about a delivered Junior reply. */
 function canAskAbout(
   message: TranscriptViewMessage,
   conversation: ThreadTranscript,
@@ -254,7 +248,6 @@ function TranscriptMessageHeader(props: {
     <TranscriptMessageHeading action={props.action}>
       <span className={transcriptRoleLabelClass(props.message.role)}>
         {person ? (
-          // The large photo beside the message already shows who wrote it.
           <PersonReference
             avatar={false}
             className="text-inherit no-underline hover:underline"

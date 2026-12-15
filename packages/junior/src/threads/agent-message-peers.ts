@@ -31,9 +31,6 @@ const messageAgentCallSchema = z.object({
 
 type PeerRef = { conversationId: string; senderIdentityId?: string };
 
-// The other Threads that one event's agent messages name: the sender
-// of a received message, or the `to` of each `messageAgent` call. A `to`
-// that is an agent name, such as `parent`, names no stored Thread.
 function eventPeerRefs(event: ThreadEvent): PeerRef[] {
   const { data } = event;
   if (data.type === "message") {
@@ -56,12 +53,6 @@ function eventPeerRefs(event: ThreadEvent): PeerRef[] {
   });
 }
 
-/**
- * Read, by event seq, the other root of each agent message on one page, and
- * the person whose Turn sent each received one. The agent tree names the
- * rest. Peers follow `policies/thread-access.md`. Read it only for a
- * viewer who can see this Thread's private content.
- */
 export async function readAgentMessagePeers(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -107,8 +98,6 @@ export async function readAgentMessagePeers(
   const peers = new Map(
     peerRecords.map((record) => {
       const id = record.conversation.conversationId;
-      // The access rule lets this peer's data into this Thread, and
-      // only its viewers get it, so the peer shows its own title.
       const summary = threadSummaryFromStoredThread({
         access: { ...access.get(id)!, canViewPrivateContent: true },
         automationTitle: automationTitles.get(id),

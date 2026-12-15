@@ -11,7 +11,6 @@ export type PageContentSkeletonVariant =
   | "library"
   | "panel";
 
-/** Reserve page-body space while route data loads so chrome stays put. */
 export function PageContentSkeleton(props: {
   className?: string;
   label: string;
@@ -46,7 +45,6 @@ function renderSkeletonVariant(variant: PageContentSkeletonVariant): ReactNode {
   }
 }
 
-/** Four stat cards above one wide chart panel. */
 function StatsSkeleton() {
   return (
     <>
@@ -63,7 +61,6 @@ function StatsSkeleton() {
   );
 }
 
-/** Two charts, a summary strip, and two detail panels. */
 function OverviewSkeleton() {
   return (
     <>
@@ -80,7 +77,6 @@ function OverviewSkeleton() {
   );
 }
 
-/** Filter bar, count row, and list table. */
 function ListSkeleton() {
   return (
     <>
@@ -91,7 +87,6 @@ function ListSkeleton() {
   );
 }
 
-/** Library heading, search, filter tabs, and list table. */
 function LibrarySkeleton() {
   return (
     <>

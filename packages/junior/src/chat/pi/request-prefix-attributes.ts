@@ -2,26 +2,13 @@ import { createHash, type Hash } from "node:crypto";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { estimateImageTokens } from "@/chat/services/token-estimate";
 
-// The provider caches a request prefix in the order tools, system prompt,
-// messages. These hashes show on a `gen_ai.chat` span whether that prefix
-// changed between two calls, without the prompt or tool text. They hash the
-// provider request body that Pi built for AI Gateway, not the request that
-// the gateway sends upstream.
-
 const HASH_HEX_CHARS = 16;
-// Ends each message in the messages hash, so a prefix of N messages hashes
-// the same as a request with only those N messages.
 const MESSAGE_SEPARATOR = "\n";
 
-// Pi moves the last cache breakpoint on every request. Leave `cache_control`
-// out so the hashes show only content changes.
 function withoutCacheControl(key: string, value: unknown): unknown {
   return key === "cache_control" ? undefined : value;
 }
 
-// Pi also turns string `content` of the last user message into one text
-// block, to add the breakpoint. Hash string content in that block form, so a
-// message hashes the same when it is no longer last.
 function canonicalMessageValue(key: string, value: unknown): unknown {
   if (key === "content" && typeof value === "string") {
     return [{ type: "text", text: value }];
@@ -54,8 +41,6 @@ function lastAssistantIndex(messages: readonly unknown[]): number {
   return -1;
 }
 
-// One pass over the messages. The hash before the last assistant message
-// equals the previous request's full hash when the history was only appended.
 function messagesHashes(messages: readonly unknown[]): {
   full: string;
   beforeLastReply?: string | undefined;
@@ -74,7 +59,6 @@ function messagesHashes(messages: readonly unknown[]): {
   return { full: digest(hash), beforeLastReply };
 }
 
-// Sorts object keys, so the settings hash does not depend on key order.
 function sortedKeys(_key: string, value: unknown): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return value;
@@ -84,8 +68,6 @@ function sortedKeys(_key: string, value: unknown): unknown {
   );
 }
 
-// Hashes the short part hashes in a fixed order. The prefix covers the model,
-// the settings that change the cache, and the cached parts of the request.
 function prefixHash(parts: ReadonlyArray<string | undefined>): string {
   return digest(
     createHash("sha256").update(parts.map((part) => part ?? "").join("\n")),
@@ -100,8 +82,6 @@ function readableString(value: unknown, key: string): string | undefined {
   return typeof field === "string" ? field : undefined;
 }
 
-// Anthropic image blocks are `{ type: "image", source: { media_type, data } }`
-// in message content and in `tool_result` content.
 function requestImages(messages: readonly unknown[]): ImageContent[] {
   const images: ImageContent[] = [];
   const visit = (content: unknown) => {
@@ -130,8 +110,6 @@ function requestImages(messages: readonly unknown[]): ImageContent[] {
   return images;
 }
 
-// Anthropic usage has no per-image split, so the context estimate of each
-// image is the only per-image number.
 function imageAttributes(
   messages: unknown,
   model: unknown,
@@ -162,7 +140,6 @@ function payloadAttributes(
   const messagesHash = Array.isArray(messages)
     ? messagesHashes(messages)
     : undefined;
-  // Anthropic drops the cached prefix when thinking or effort changes.
   const settingsHash = hashJson({ thinking, output_config }, sortedKeys);
   const prefixParts = [
     typeof model === "string" ? model : undefined,
@@ -210,13 +187,6 @@ function payloadAttributes(
   };
 }
 
-/**
- * Hashes of a request's cache prefix parts and thinking settings, to tell a
- * changed prefix from an expired cache, plus image counts. Pass Pi's
- * `onPayload` payload. Never throws. A prefix hash unlike the last call's means
- * Junior changed it; equal hashes 5+ minutes apart mean the cache expired.
- * Images are estimated, because Anthropic usage has no per-image split.
- */
 export function requestPrefixAttributes(
   payload: unknown,
 ): Record<string, string | number> {

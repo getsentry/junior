@@ -7,11 +7,6 @@ import {
 } from "lexical";
 import { parseMarkdown, type MarkdownNode } from "@sentry/junior-plugin-api";
 
-/**
- * What one line of the draft is. List, quote, and rule markers show only
- * when the caret is on their line. Code fences always show. Lines in a code
- * block are code.
- */
 export type MarkdownLineKind =
   | "bullet"
   | "code"
@@ -21,16 +16,8 @@ export type MarkdownLineKind =
   | "rule"
   | "text";
 
-/**
- * One run of a line. A marker is Markdown syntax, such as `**`. Markers of
- * one span share its `span` number, and line markers have `span` -1.
- * `format` is a Lexical text format: the link text of `[text](url)` is
- * underlined.
- */
 export type MarkdownSegment = {
   format: number;
-  // `line` names the syntax of a line marker on a line of another kind,
-  // such as the `> ` of a quoted list item or code line.
   marker?: {
     edge: "close" | "line" | "open";
     line?: MarkdownLineKind;
@@ -39,10 +26,6 @@ export type MarkdownSegment = {
   text: string;
 };
 
-/**
- * One line, split into the Markdown that styles it. `number` is the number
- * that an ordered list item renders with.
- */
 export type MarkdownLine = {
   kind: MarkdownLineKind;
   number?: number;
@@ -61,15 +44,9 @@ const SPAN_FORMATS: Partial<Record<MarkdownNode["type"], number>> = {
   strong: IS_BOLD,
 };
 
-/**
- * Split the lines of a draft into its Markdown: the CommonMark and GFM
- * syntax that the parser finds, at the source offsets that it reports. The
- * segments of each line join back to exactly that line.
- */
 export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
   const text = lines.join("\n");
   const starts = lineStarts(lines);
-  // The style of each character of the draft, by its offset.
   const formats = Array.from({ length: text.length }, () => 0);
   const markers: (Marker | undefined)[] = [];
   const kinds = lines.map((): MarkdownLineKind => "text");
@@ -82,7 +59,6 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
   const format = (start: number, end: number, flag: number) => {
     for (let at = start; at < end; at++) formats[at]! |= flag;
   };
-  // The source before the first child and after the last one is syntax.
   const spanMarkers = (
     node: Extract<MarkdownNode, { children: unknown }>,
     { start, end }: NodeAt,
@@ -95,7 +71,6 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
     format(start, end, SPAN_FORMATS[node.type] ?? 0);
   };
 
-  // What each node type marks. A node's children are visited after it.
   const visitors: Visitors = {
     blockquote: (_, { start, firstLine, lastLine }) => {
       for (let line = firstLine; line <= lastLine; line++) {
@@ -103,13 +78,10 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
         const to = quoteMarkerEnd(text, from);
         if (to === from) continue;
         mark(from, to, QUOTE_MARKER);
-        // A list item visits first when the quote is inside it.
         if (kinds[line] === "text") kinds[line] = "quote";
       }
     },
     code: (_, { start, end, firstLine, lastLine }) => {
-      // A fenced block starts at its fence. An indented one starts with
-      // its indent.
       const fence = text[start];
       const fenced = fence === "`" || fence === "~";
       let length = 0;
@@ -139,8 +111,6 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
       format(start + fence, end - fence, IS_CODE);
     },
     link: (node, at) => {
-      // A bare or `<url>` link is one piece of text, with no syntax to
-      // show or hide.
       if (text[at.start] === "[") spanMarkers(node, at);
     },
     listItem: (node, { start, firstLine, list }) => {
@@ -154,9 +124,6 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
       if (list?.ordered) numbers.set(firstLine, list.number);
     },
     strong: spanMarkers,
-    // `---`, `***`, or `___`. A `---` right under text is a heading
-    // underline, which the parser does not call a break. A rule in a list
-    // item stays a list item.
     thematicBreak: (_, { start, firstLine }) => {
       mark(start, lineEnd(starts, text, firstLine), RULE_MARKER);
       if (kinds[firstLine] === "text" || kinds[firstLine] === "quote") {
@@ -203,8 +170,6 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
   });
 }
 
-// Where a node is in the draft. `list` is the list of a list item, with
-// the number that the item renders with.
 type NodeAt = {
   start: number;
   end: number;
@@ -213,15 +178,12 @@ type NodeAt = {
   list: { ordered: boolean; number: number } | undefined;
 };
 
-// Each Markdown node by its type.
 type NodeOf = { [Node in MarkdownNode as Node["type"]]: Node };
 
 type Visitors = {
   [Type in keyof NodeOf]?: (node: NodeOf[Type], at: NodeAt) => void;
 };
 
-// Run the visitor of a node's type. Taking the type and the node apart
-// lets TypeScript match the visitor to the node.
 function runVisitor<Type extends keyof NodeOf>(
   visitors: Visitors,
   type: Type,
@@ -231,8 +193,6 @@ function runVisitor<Type extends keyof NodeOf>(
   visitors[type]?.(node, at);
 }
 
-// The end of the quote markers at `from`: `>` with one optional space
-// each, after the line's indent.
 function quoteMarkerEnd(text: string, from: number): number {
   let at = from;
   while (text[at] === " " || text[at] === "\t") at++;
@@ -244,8 +204,6 @@ function quoteMarkerEnd(text: string, from: number): number {
   return at;
 }
 
-// A closing fence: at least `length` of the opening fence character, alone
-// on its line after the indent and the `quotes` markers of its container.
 function closesFence(
   line: string,
   fence: string,
@@ -267,9 +225,6 @@ function quoteDepth(prefix: string): number {
   return prefix.split(">").length - 1;
 }
 
-// Runs of characters with one format and marker. Markers carry their
-// span's format, so `**` looks bold, but not code or link styles, whose
-// padding and underline would show on hidden markers.
 function lineSegments(
   line: string,
   start: number,

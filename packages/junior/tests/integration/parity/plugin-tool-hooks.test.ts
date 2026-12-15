@@ -1,5 +1,3 @@
-// A plugin's tools and tool hooks on each engine: main's plugin tool names
-// and exposure, its disabledTools hook, and its beforeToolExecute decisions.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
@@ -23,7 +21,6 @@ const READ_ONLY = {
 const CLOSED = "The vault is closed today.";
 const DISABLED = `hooked_locked is disabled in this Turn. ${CLOSED} Do not call it again in this Turn.`;
 
-/** A plugin whose tools record each run in `ran`. */
 function hookedPlugin(ran: string[]) {
   return defineJuniorPlugin({
     manifest: {
@@ -96,7 +93,6 @@ function firstResult(prompt: AgentPrompt): ToolRun | undefined {
   return block && { content: block["content"], isError: block["is_error"] };
 }
 
-/** Runs the calls in one Turn, and returns each result and the tool runs. */
 async function runCalls(
   engine: Engine,
   ...calls: Array<ReturnType<typeof call>>

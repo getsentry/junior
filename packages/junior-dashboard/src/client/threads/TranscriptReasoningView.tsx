@@ -15,9 +15,7 @@ import { useTranscriptRowOpen } from "./TranscriptRows";
 import { useTranscriptSearch } from "./transcriptSearch";
 import { formatMessageTimestamp } from "../time";
 
-/** Render reasoning collapsed with a short preview until expanded or searched. */
 export function TranscriptReasoningView(props: {
-  /** Keeps the entry open while it unmounts outside the viewport. */
   openKey?: string;
   part: TranscriptViewReasoningPart;
   timestamp?: number | undefined;
@@ -31,7 +29,6 @@ export function TranscriptReasoningView(props: {
   return (
     <TraceCollapsible
       className="text-xs leading-tight"
-      // Search holds rows open, so the row button is off until search ends.
       disabled={searchActive}
       open={expanded}
       onOpenChange={setOpen}
@@ -68,7 +65,6 @@ export function TranscriptReasoningView(props: {
           />
         </span>
       </TraceCollapsibleTrigger>
-      {/* Keep closed reasoning in the page, so browser find can reach it. */}
       <TraceCollapsibleContent className="px-3 py-2.5" hiddenUntilFound>
         <DisplayText text={rendered} />
       </TraceCollapsibleContent>

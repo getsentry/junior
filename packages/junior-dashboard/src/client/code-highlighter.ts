@@ -6,10 +6,6 @@ import {
 
 import { dashboardCodeLanguages } from "./code-languages";
 
-/**
- * Highlight code with the dashboard languages and themes. Themes, grammars,
- * and the engine load in on-demand chunks.
- */
 export const { codeToHtml } = createSingletonShorthands(
   createBundledHighlighter({
     langs: dashboardCodeLanguages,

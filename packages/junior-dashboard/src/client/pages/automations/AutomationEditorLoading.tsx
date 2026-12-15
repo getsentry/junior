@@ -1,7 +1,6 @@
 import { Skeleton } from "../../components/ui/skeleton";
 import { AutomationFormSection } from "./AutomationFormSection";
 
-/** Keep the editor's field columns stable while exact values load. */
 export function AutomationEditorLoading() {
   return (
     <div role="status" aria-label="Loading automation editor">

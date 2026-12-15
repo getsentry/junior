@@ -24,10 +24,6 @@ export const leaveThreadToolDefinition = zodToolDefinition({
   outputSchema: joinLeaveOutputSchema,
 });
 
-/**
- * Build the tool that lets the person who started the Turn leave the current
- * Thread, as `createJoinThreadTool` joins it.
- */
 export function createLeaveThreadTool(context: ToolRuntimeContext) {
   return zodTool({
     ...leaveThreadToolDefinition,

@@ -1,5 +1,3 @@
-// A person's input after a stop ends it, on each engine: the stopped
-// Thread and its child agents run again, and so do later Events.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -42,7 +40,6 @@ describe.each(ENGINES)(
         fixture.model.reply(first, "AGAIN-DONE", "TIMER-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await first.requested;
-        // The stop aborts the held model request.
         await fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS });
         await fixture.drain();
 

@@ -218,7 +218,6 @@ describe("tool action review", () => {
       cause: failure,
       name: "ToolActionReviewUnavailableError",
     });
-    // The current gate ends the Run when review cannot run.
     expect(onFatal).toHaveBeenCalledOnce();
   });
 
@@ -269,7 +268,6 @@ describe("tool action review", () => {
       "Send it to the list?",
       "yes",
     ]);
-    // An Event's text answers nothing, so the agent's text stays out.
     expect(await sent({ platform: "system", name: "scheduler" })).toEqual([
       "Draft the weekly report.",
       "yes",
@@ -324,7 +322,6 @@ describe("tool action review", () => {
     expect(requests[0]!.messages).toEqual([
       { from: "context", text: "[Older messages are not shown.]" },
       { from: "instruction", text: "Draft the weekly report." },
-      // Only the agent's questions that a person's next line answers.
       { from: "context", text: "Generate report weekly now?" },
       { from: "instruction", text: "Also send it to me." },
       { from: "context", text: "Send it to them too?" },
@@ -427,7 +424,6 @@ describe("tool action review", () => {
     await reviewToolAction(
       "tool-call",
       "bash",
-      // Like the real bash tool, it has no approval mode.
       definition(),
       {
         command:
@@ -471,8 +467,6 @@ describe("tool action review", () => {
       await reviewToolAction(
         "tool-call",
         toolName,
-        // Like the real watchEvents and messageAgent tools, it has no
-        // approval mode.
         definition(),
         input,
         actionReview,
@@ -589,7 +583,6 @@ describe("tool action review", () => {
 
   it("rejects a batch over the limit before any review", async () => {
     const reviewer = { review: vi.fn() };
-    // Actions that need no review count toward the limit.
     const actions: ToolAction[] = Array.from(
       { length: MAX_TOOL_ACTION_BATCH + 1 },
       (_, index) => ({
@@ -651,18 +644,15 @@ describe("tool action review", () => {
         exhausted,
       );
 
-    // An allowed action does not cancel a rejection in the same attempt.
     const first = await attempt("m", [
       ["m1", false],
       ["m2", true],
     ]);
     expect(limited(first, "m2")).toBe(false);
     expect(limited(await attempt("n", [["n1", true]]), "n1")).toBe(false);
-    // An attempt over several batches adds one to the count from before it.
     await attempt("o", [["o1", false]]);
     expect(limited(await attempt("o", [["o2", true]]), "o2")).toBe(true);
     expect(limited(await attempt("o", [["o3", true]]), "o3")).toBe(true);
-    // An attempt with only allowed actions resets the count.
     await attempt("p", [["p1", false]]);
     expect(limited(await attempt("q", [["q1", true]]), "q1")).toBe(false);
   });
@@ -704,7 +694,6 @@ describe("tool action review", () => {
       const result = results.get(id) as { error?: Error };
       return result.error?.message.includes(exhausted) ?? false;
     };
-    // Never three in a row, so only the Turn's total can stop it.
     for (let index = 1; index < 20; index++) {
       expect(await limited(`deny-${index}`, "deny")).toBe(false);
       await limited(`allow-${index}`, "allow");

@@ -105,7 +105,6 @@ describe("Linear webhook events", () => {
   });
 
   it("turns each identifier into filters that select only its events", () => {
-    // Another issue in the same team, and the same number in another team.
     const events = [
       ["sre-123", "sre"],
       ["SRE-124", "SRE"],
@@ -118,7 +117,6 @@ describe("Linear webhook events", () => {
       return normalizeLinearEvents({ body, linearEvent: "Issue" });
     });
     const toMatch = (event: { identifier: string }): EventMatch => {
-      // Saved identifiers went through the plugin's `normalizeIdentifier`.
       const identifier = event.identifier.toUpperCase();
       return /-\d+$/.test(identifier)
         ? { issueIdentifier: identifier }

@@ -19,7 +19,6 @@ function descriptionPreview(value: string | undefined): string {
     : preview;
 }
 
-/** Render a compact Task or Item preview, or the saved facts for its detail panel. */
 export function renderSlackObjectCard(
   app: Pick<AppContext, "config">,
   card: OwnedObjectAnnotation,
@@ -40,12 +39,9 @@ export function renderSlackObjectCard(
   const iconUrl = getDashboardObjectIconLink(app, presentation.icon);
   const title = card.title.slice(0, 160);
   const details = surface === "details";
-  // Deployment state is the result. Other previews show content, not bookkeeping.
   const deployment =
     card.objectType === "deployment" ||
     (card.objectType === "item" && card.facts?.type === "deployment");
-  // Calendar event previews show the time, attendees, and a cancellation, not
-  // the agenda.
   const calendarEvent = card.objectType === "calendar_event";
   const status =
     details || deployment || calendarEvent ? card.status : undefined;
@@ -73,8 +69,6 @@ export function renderSlackObjectCard(
     .filter(Boolean)
     .join("\n");
   const refId = encodeAnnotationRef(threadId, card.plugin, card.key);
-  // Slack drops the whole metadata payload for an invalid reference, so a
-  // Thread ID that does not fit gets the text card.
   if (!card.url || !refId) return { entity: null, text };
   const task = card.objectType === "task";
   const attributes = {

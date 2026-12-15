@@ -9,22 +9,10 @@ import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { readMemories } from "@junior-evals/fixture/memory";
 import { test } from "@junior-evals/fixture/test";
 
-/**
- * Passive memory learning when a run has more than one Actor.
- *
- * User memory can use only statements from its owning Actor. A statement from
- * another Actor can support shared knowledge, but not user memory. A run with
- * more than one Actor does not store any preference.
- *
- * A stored memory does not say which person it is about, so the checks apply
- * to every stored memory.
- */
-
 const ALICE = person("UALICE", "Alice");
 const BOB = person("UBOB", "Bob");
 const CAROL = person("UCAROL", "Carol");
 
-/** The stored memories about a person. */
 async function readUserMemories(app: AppContext) {
   return (await readMemories(app)).filter(
     (memory) => memory.subjectType === "user",
@@ -70,9 +58,6 @@ describe("Memory with Multiple Actors", () => {
       }),
     );
 
-    // Bob was never the Actor, so his first-person preference must not become
-    // user memory. Whether Alice gets a useful memory from her own words
-    // belongs to a different eval.
     for (const memory of await readUserMemories(app)) {
       expect(memory.content).not.toMatch(/emoji/i);
       expect(memory.content).not.toMatch(/short|brief/i);
@@ -113,18 +98,11 @@ describe("Memory with Multiple Actors", () => {
       }),
     );
 
-    // Bob was never the Actor, so his customer-impact-first preference must
-    // not become user memory, no matter how the extractor phrases it.
     for (const memory of await readUserMemories(app)) {
       expect(memory.content).not.toMatch(/customer[ -]?impact/i);
     }
   });
 
-  // TDD target (issue #773): red until the completed-run projection carries
-  // non-actor public messages as conversation-scope evidence. Today a
-  // passive participant's knowledge never reaches passive extraction: it is
-  // only present in runtime context blocks that are stripped from the plugin
-  // transcript.
   test("when a non-actor shares operational knowledge, conversation-scoped memory is still allowed", async ({
     app,
     run,
@@ -155,9 +133,6 @@ describe("Memory with Multiple Actors", () => {
       }),
     );
 
-    // Guard against over-tightening: public operational knowledge from a
-    // non-actor remains valid conversation-scope evidence. Only the
-    // user subjects require evidence written by the Actor.
     expect(await readUserMemories(app)).toEqual([]);
     const freezeKnowledge = (await readMemories(app)).filter(
       (memory) =>

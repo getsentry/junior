@@ -36,13 +36,6 @@ const deploy: MockStart = {
   title: "Deployment investigation failed",
 };
 
-/**
- * A mock Lead's transcript, at fixture time: two Turns that start fixture
- * Threads in each state and watch some, two routine Watch reports, then
- * a Watch report for one that needs the viewer and one that failed. Another
- * member asks first, and the viewer asks next, since members share their
- * Space's Lead.
- */
 export function mockLeadEvents(
   actorIdentity: ActorIdentity,
   otherMember: ActorIdentity,
@@ -60,7 +53,6 @@ export function mockLeadEvents(
     id: string;
     input: MockEventData & { type: "message" };
     reply: string;
-    /** Messages to Threads that the Lead started. */
     sends?: { text: string; to: MockStart }[];
     starts?: MockStart[];
     watches?: MockStart[];
@@ -163,7 +155,6 @@ export function mockLeadEvents(
         startedSeq: events.length,
         to: send.to.threadId,
         text: send.text,
-        // A message to another top-level agent waits in its mailbox.
         result: { threadId: send.to.threadId, delivery: "queued" },
       });
       push(at, sending);
@@ -238,7 +229,6 @@ export function mockLeadEvents(
     starts: [latency, sentaur],
     watches: [latency, sentaur],
   });
-  // The morning triage answers the Lead with a message of its own.
   turn({
     atMs: NOW_MS - 50 * MINUTE_MS,
     id: "mock-lead-triage-message",
@@ -253,7 +243,6 @@ export function mockLeadEvents(
     reply:
       "Last night's cause is fixed, so this morning's EU-only rise is new. The latency investigation is on it.",
   });
-  // Updates that no reply follows. They fold into one row with the next.
   for (const [n, minutesAgo] of [42, 38].entries()) {
     push(
       NOW_MS - minutesAgo * MINUTE_MS,

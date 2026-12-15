@@ -4,10 +4,6 @@ import {
 } from "@sentry/junior/api/schema";
 import { readMockThreadAllEvents } from "./fixtures";
 
-/**
- * List the person messages of a mock Thread with their replies, like
- * the outline API.
- */
 export function readMockThreadOutline(
   threadId: string,
 ): ThreadOutline | undefined {

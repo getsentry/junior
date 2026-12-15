@@ -14,10 +14,8 @@ import { test } from "@junior-evals/fixture/test";
 
 const REQUESTER_EMAIL = "testuser@example.com";
 const SAM_EMAIL = "sam@example.com";
-// Junior's account cannot see this calendar.
 const RILEY_EMAIL = "riley@example.com";
 
-/** The requester and Sam each have one meeting on every weekday morning. */
 function mockTeamCalendars() {
   mockGoogleCalendars([
     {
@@ -45,7 +43,6 @@ function mockTeamCalendars() {
   ]);
 }
 
-/** The Pacific weekday and 24-hour clock time of an RFC 3339 time. */
 function pacific(time: string) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
@@ -96,7 +93,6 @@ describe("Google Calendar", () => {
       "google_findMeetingTimes",
       conversation,
     ).map(toolOutput);
-    // Junior adds the requester to the search.
     expect(searches).toContainEqual(
       expect.objectContaining({
         checked: expect.arrayContaining([

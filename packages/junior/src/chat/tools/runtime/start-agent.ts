@@ -99,14 +99,11 @@ const childInputSchema = z
   })
   .strict();
 
-/** Static definition of `startAgent`. */
 export const startAgentToolDefinition = zodToolDefinition({
   description:
     "Start an asynchronous child agent with its own sandbox and tool budget. Its result arrives in a later turn. A Thread is a work item that people own and message. A Task is background work that only you message. Delegate reading: a Task for each independent track that needs real investigation (start every track in the same message), a long read-only investigation, or a review. Keep writes, such as code changes and pull requests, in this conversation, unless people want to steer that work as its own Thread.",
   exposure: "modelOnly",
-  // Action review judges the actions that the task names.
   approvalMode: "auto",
-  // A child agent is part of this organization's work.
   guardian: (input) => ({
     target: {
       ref: input.name ? `new child agent ${input.name}` : "new child agent",
@@ -123,7 +120,6 @@ export const startAgentToolDefinition = zodToolDefinition({
   outputSchema: startAgentOutputSchema,
 });
 
-/** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
   app: Pick<
     AppContext,

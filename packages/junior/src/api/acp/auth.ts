@@ -1,4 +1,3 @@
-/** Own ACP browser authorization records and connection binding. */
 import {
   createHash,
   randomBytes,
@@ -53,7 +52,6 @@ export type AcpAuthorizationCompletion =
 
 export const ACP_AUTH_METHOD_ID = "junior";
 
-/** Describe browser sign-in with the configured bot name. */
 export function acpAuthMethod(agentName: string): acp.AuthMethod {
   return {
     id: ACP_AUTH_METHOD_ID,
@@ -119,7 +117,6 @@ function cookieAttributes(request: Request): string {
   ].join("; ");
 }
 
-/** Create the secret cookie that proves control of one ACP connection. */
 export function createAcpConnectionCredential(request: Request): {
   cookie: string;
   credentialHash: string;
@@ -131,7 +128,6 @@ export function createAcpConnectionCredential(request: Request): {
   };
 }
 
-/** Verify that this request controls the supplied ACP connection hash. */
 export function hasAcpConnectionCredential(
   request: Request,
   expectedHash: string,
@@ -143,7 +139,6 @@ export function hasAcpConnectionCredential(
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-/** Resolve a trusted browser origin, with request fallback only on loopback. */
 function authorizationBaseURL(request: Request, configured?: string): URL {
   const url = resolvePublicOrigin(request, configured);
   if (!url) {
@@ -200,7 +195,6 @@ async function deleteAuthorizationPointer(
   }
 }
 
-/** Remove one completed transaction and its matching connection pointer. */
 async function deleteAuthorization(
   state: AcpState,
   authorization: AcpAuthorization,
@@ -252,7 +246,6 @@ function cancelledMessage(
   };
 }
 
-/** Start browser authorization for one ACP authenticate request. */
 export async function beginAcpAuthorization(args: {
   agentName: string;
   baseURL?: string | undefined;
@@ -360,7 +353,6 @@ async function finishAuthorization(args: {
   return result === "full" ? "busy" : result;
 }
 
-/** Bind a Google-authenticated user and resume the pending ACP request. */
 export async function completeAcpAuthorization(args: {
   state: AcpState;
   transactionId: string;
@@ -445,7 +437,6 @@ export async function completeAcpAuthorization(args: {
   return result.value;
 }
 
-/** Consume a client response to the browser URL elicitation. */
 export async function handleAcpAuthorizationResponse(args: {
   connectionId: string;
   response: acp.AnyResponse;
@@ -496,7 +487,6 @@ export async function handleAcpAuthorizationResponse(args: {
   return result.value ? "cancelled" : "ignored";
 }
 
-/** Finish an abandoned browser authorization while its connection stream is live. */
 export async function expireAcpAuthorization(args: {
   connectionId: string;
   state: AcpState;

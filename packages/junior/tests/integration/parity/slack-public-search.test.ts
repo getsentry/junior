@@ -1,6 +1,3 @@
-// Main's public Slack search runs with the action token of the mention that
-// started the Turn, on each engine, and is disabled without one. Junior
-// stores the token only as ciphertext.
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
@@ -20,7 +17,6 @@ const STOP_TS = "1712345.000300";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** The tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt) {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return [];
@@ -87,7 +83,6 @@ describe.each(ENGINES)(
         const [result] = toolResults(fixture.model.agentPrompts()[1]!);
         expect(result).toMatchObject({ is_error: false });
         expect(String(result?.["content"])).toContain("Project Gizmo shipped.");
-        // No tool result gives the model the token.
         expect(JSON.stringify(fixture.model.agentPrompts())).not.toContain(
           ACTION_TOKEN,
         );
@@ -127,7 +122,6 @@ describe.each(ENGINES)(
           actionToken: ACTION_TOKEN,
         });
         await step.requested;
-        // The person steers the running Turn with a new mention.
         await fixture.mention({
           text: "Only this week.",
           ts: NEXT_TS,
@@ -146,7 +140,6 @@ describe.each(ENGINES)(
   },
 );
 
-// Every value that the run writes to the state adapter, as JSON.
 function recordStateWrites(state: Fixture["state"]): string[] {
   const writes: string[] = [];
   for (const method of [
@@ -171,7 +164,6 @@ describe.each(ENGINES)(
   { timeout: 30_000 },
   (engine) => {
     it("stores the token of a mention and a thread message only as ciphertext", async () => {
-      // Core holds a thread message with no mention while it decides.
       const fixture = await createEngineFixture({
         engine,
         experimental: { "passive-routing": true },
@@ -238,8 +230,6 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
     await fixture.drain();
     const threadId = fixture.conversationId(THREAD_TS);
-    // The queue keeps the next input's wake, so the input waits with no
-    // Turn when the stop arrives.
     mswServer.use(
       http.post(/.*/, ({ request }) => {
         const key = request.headers.get("vqs-idempotency-key") ?? "";
@@ -281,8 +271,6 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     fixture.model.reply(reply, searchSlack, "Done.");
     await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
     await reply.requested;
-    // A mention sent after the stop joins the running Turn before the stop
-    // arrives, so the stop returns it to wait for the next Turn.
     await fixture.mention({
       text: "Find project gizmo.",
       ts: NEXT_TS,
@@ -318,8 +306,6 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     fixture.model.reply(failing, searchSlack, "Done.");
     await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
     await failing.requested;
-    // The mention joins the running Turn after its attempt began, so the
-    // failed Turn hands it back to wait for the next Turn.
     await fixture.mention({
       text: "Find project gizmo.",
       ts: NEXT_TS,
@@ -360,8 +346,6 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     });
     await fixture.drain();
 
-    // Core applies the stop in whole milliseconds, so placement drops a
-    // mention sent 1 µs after it.
     await fixture.mention({
       text: "Find project gizmo.",
       ts: NEXT_TS,

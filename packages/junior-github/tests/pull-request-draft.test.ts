@@ -26,7 +26,6 @@ const CODE_OWNED = {
   files: ["src/index.ts"],
 };
 
-// Code moves Junior's own draft, so no Turn starts only to mark it ready.
 describe("Junior draft step", () => {
   beforeEach(() => {
     stubGitHubAppEnv();
@@ -92,8 +91,6 @@ describe("Junior draft step", () => {
           (request) =>
             request === "mark ready" || request.startsWith("request"),
         ),
-        // Once it is ready, nobody else is asked, so Junior asks the
-        // requester, as for any ready pull request.
       ).toEqual(["mark ready", "request Requester"]);
       expect(github.draft).toBe(false);
     } finally {
@@ -111,7 +108,6 @@ describe("Junior draft step", () => {
       steps: ["request Requester"],
     },
     {
-      // The last matching rule wins, and a rule with no owners clears them.
       github: {
         codeOwners: ["* @getsentry/owners", "/docs/generated/"].join("\n"),
         files: ["docs/generated/api.txt"],
@@ -125,7 +121,6 @@ describe("Junior draft step", () => {
       steps: ["request Requester"],
     },
     {
-      // No files must not read as no code owners.
       github: { codeOwners: "* @getsentry/owners", files: null },
       name: "GitHub does not list the changed files",
       steps: [],
@@ -156,7 +151,6 @@ describe("Junior draft step", () => {
     github: Partial<GitHubState>;
     steps: string[];
   }>([
-    // The ready pull request then asks the requester to review it.
     {
       choice: "mark_ready",
       github: CODE_OWNED,

@@ -146,7 +146,6 @@ const checksResponseSchema = z.object({
   }),
 });
 
-/** Read the required checks and merge state of one pull request. */
 async function readPullRequestChecks(
   egress: PluginEgress,
   repo: { name: string; owner: string },
@@ -202,10 +201,6 @@ function truncate(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
 }
 
-/**
- * Other Threads that touched one pull request: working ones first,
- * then newest activity.
- */
 async function readRelatedConversations(
   conversations: PluginThreadToolContext | undefined,
   subject: ObjectSubject,
@@ -231,7 +226,6 @@ async function readRelatedConversations(
   }));
 }
 
-/** Read one PR and expose its stable subscription identity when webhooks are enabled. */
 export const gitHubGetPullRequestTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -260,7 +254,6 @@ export const gitHubGetPullRequestTool = definePluginTool({
     });
     if (!response.ok) {
       const message = `GitHub pull request lookup failed with HTTP ${response.status}`;
-      // Missing PR/repo is model-repairable. Auth, rate limit, and 5xx stay system errors.
       if (response.status === 404) {
         throw new PluginToolInputError(
           `${message}. Check repo and pull_request. If they are correct, the GitHub App cannot see the repository.`,
@@ -274,8 +267,6 @@ export const gitHubGetPullRequestTool = definePluginTool({
         draft: z.boolean(),
         head: z.object({ ref: z.string(), sha: commitShaSchema }),
         html_url: z.string(),
-        // GitHub's id of the pull request (`databaseId`), which a rename
-        // keeps.
         id: z.number().int(),
         merged: z.boolean().optional().default(false),
         number: z.number(),

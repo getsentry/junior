@@ -1,4 +1,3 @@
-/** End a mailbox Turn that failed on its final attempt. */
 import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { ThreadTurnFailureCode } from "@/threads/history";
@@ -33,11 +32,6 @@ function captureThreadTurnFailure(args: {
   return typeof eventId === "string" ? eventId : undefined;
 }
 
-/**
- * Record a final-attempt failure on the Turn record, the Thread, and
- * the Turn lifecycle, so the Turn ends failed and its update reaches the
- * starter and Watches. The caller still acknowledges the input.
- */
 export async function failThreadTurn(
   app: Pick<
     AppContext,
@@ -61,7 +55,6 @@ export async function failThreadTurn(
     modelFailureEventId: string | undefined;
     reportAs: Actor;
     runId: string | undefined;
-    /** The Sandbox that the Turn started with. */
     sandboxRef: SandboxRef | undefined;
     turnId: string;
     userMessageId: string;
@@ -86,9 +79,6 @@ export async function failThreadTurn(
           runId,
           turnId,
         });
-  // Fail the Turn record too, or a later wake with no new input
-  // resumes this Turn as the open mailbox Turn (JUNIOR-9M). Its own
-  // try so a lock timeout here still fails the Thread copy.
   try {
     const latest = await getTurnRecord(app, conversationId, turnId);
     if (latest) {

@@ -1,11 +1,6 @@
 import { onTestFinished } from "vitest";
 import type { JuniorSqlExecutor } from "@/db/db";
 
-/**
- * Make the database refuse each `write` of a core Turn row that matches
- * `condition`, an SQL test on the new row, until `release` or the end of the
- * test. A refused write rolls back the transaction that made it.
- */
 export async function failTurnWrites(
   sql: JuniorSqlExecutor,
   write: "insert" | "update",

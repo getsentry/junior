@@ -1,8 +1,3 @@
-/**
- * The core link type of dashboard Automation links. An Automation card
- * reads the Automation live with the access rule of the Automations view,
- * so an Annotation of an Automation stores only its title and its link.
- */
 import type { AppContext } from "@/app/context-types";
 import {
   eventTriggerText,
@@ -32,7 +27,6 @@ function automationObjectCard(
       automation.kind === "event" ? automation.trigger.problems : undefined,
   });
   const title = automation.title.slice(0, 512);
-  // Only the card notes completion. Slack details show it as the status.
   const note =
     warning ??
     (status === "completed" ? "This automation has completed." : undefined);
@@ -53,7 +47,6 @@ function automationObjectCard(
   };
 }
 
-/** Return whether the viewer may see the linked Automation. */
 export async function canViewAutomationLink(
   app: Pick<AppContext, "config" | "sql">,
   viewer: User,
@@ -63,7 +56,6 @@ export async function canViewAutomationLink(
   return Boolean(id && (await resolveViewerTaskCandidate(app, viewer, id)));
 }
 
-/** Read the card of a linked Automation that the viewer may see. */
 export async function resolveAutomationLink(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: User,

@@ -1,8 +1,3 @@
-// The queue message that says a Turn ended. Core sends it until it records a
-// send in `end_published_at`, so a handler gets it at least once and must be
-// safe to run twice. Core does not know who handles it: the host does what
-// follows the Turn, such as sending its replies from the outbox. A handler
-// reads only what the end committed.
 import { and, asc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
@@ -30,7 +25,6 @@ const turnEndedMessageSchema = z
   })
   .strict();
 
-/** The Turn that ended, and its Thread. */
 export type TurnEndedMessage = { conversationId: string; turnId: string };
 
 const turnEndedTopic = signedTopic<TurnEndedMessage>({
@@ -53,10 +47,6 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
   }),
 });
 
-/**
- * Sends the message that the Turn ended. Only `publishEndedTurns` sends it,
- * so each send is recorded.
- */
 export async function publishTurnEnded(
   ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   message: TurnEndedMessage,
@@ -64,12 +54,6 @@ export async function publishTurnEnded(
   await turnEndedTopic.publish(ctx, message);
 }
 
-/**
- * Sends the Turn-ended message of each ended Turn of the Thread that
- * has none sent yet, then records them sent and reports each Turn that this
- * call recorded. Sending before recording gives at-least-once delivery: a
- * failed send throws, records nothing, and a later call sends again.
- */
 export async function publishEndedTurns(
   ctx: Pick<
     EngineContext,
@@ -82,12 +66,9 @@ export async function publishEndedTurns(
     // oxlint-disable-next-line no-await-in-loop -- A Thread has few unsent ends.
     await publishTurnEnded(ctx, { conversationId: threadId, turnId });
   }
-  // Two callers can both send, but only one records each Turn, so each end
-  // is reported once.
   await reportTurnsEnded(ctx, await markEndsPublished(ctx, unsent));
 }
 
-/** The ended Turns of the Thread with no Turn-ended message sent. */
 async function findUnpublishedEnds(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -107,10 +88,6 @@ async function findUnpublishedEnds(
   return rows.map((row) => row.turnId);
 }
 
-/**
- * Finds Turns that ended more than `staleMs` ago with no Turn-ended message
- * sent, oldest first, for the sweep.
- */
 export async function findStaleUnpublishedEnds(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },
@@ -145,18 +122,11 @@ export async function findStaleUnpublishedEnds(
   }));
 }
 
-/** Handles one message that a Turn ended, inside the `queue.process` span. */
 export type HandleTurnEnded = (
   message: TurnEndedMessage,
   metadata: QueueMessageMetadata,
 ) => Promise<void>;
 
-/**
- * Reads the messages that a Turn ended: it checks that core sent each one,
- * then calls `handle`. It acknowledges a message with a bad or expired
- * signature and retries one that cannot be checked yet. The host mounts the
- * consumer on its queue provider.
- */
 export function readTurnEndedMessages(
   ctx: Pick<
     EngineContext,
@@ -172,23 +142,14 @@ export function readTurnEndedMessages(
   );
 }
 
-/** Says whether this try of the Turn-ended work is its last allowed one. */
 export type TurnEndedTry = { finalAttempt: boolean };
 
-/** Runs the Turn-ended work that the Thread's next Turn waits for. */
 export type HandleTurnEndedWork = (
   message: TurnEndedMessage,
   metadata: QueueMessageMetadata,
   attempt: TurnEndedTry,
 ) => Promise<void>;
 
-/**
- * Reads the Turn-ended messages for the one consumer that the next Turn
- * waits for (`endWorkPending`), counting tries in `end_handle_attempts`
- * across sweep resends. When `handle` returns, or its last try throws, it
- * runs `beforeDone`, records the work done and wakes the Thread. It
- * skips a Turn that has not ended, or whose work is done.
- */
 export function readTurnEndedWork(
   ctx: Pick<
     EngineContext,
@@ -200,7 +161,6 @@ export function readTurnEndedWork(
     beforeDone,
   }: {
     maxAttempts: number;
-    /** When it throws, the work stays pending and the message retries. */
     beforeDone?: (message: TurnEndedMessage) => Promise<void>;
   },
 ): QueueConsumer {
@@ -216,8 +176,6 @@ export function readTurnEndedWork(
       if (!finalAttempt) {
         throw error;
       }
-      // The last try failed. The next Turn still starts, and the error still
-      // reaches the queue, whose redelivery finds the work finished.
       await beforeDone?.(message);
       await finishEndWork(ctx, message);
       throw error;
@@ -227,8 +185,6 @@ export function readTurnEndedWork(
   });
 }
 
-// Records the Turn's end work finished, then wakes the Thread when its
-// next Turn waits for it.
 async function finishEndWork(
   ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
   message: TurnEndedMessage,
@@ -242,11 +198,6 @@ async function finishEndWork(
   }
 }
 
-/**
- * Finds Turns whose Turn-ended message went out more than `staleMs` ago and
- * whose end work has not finished, oldest first, for the sweep: the message
- * was lost, or the queue dropped it before the work's last try.
- */
 export async function findStaleUnhandledEnds(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },
@@ -283,11 +234,6 @@ export async function findStaleUnhandledEnds(
   }));
 }
 
-/**
- * Sends again the Turn-ended message of a Turn whose end work is not done,
- * and moves its send time, so the next sweep waits the full stale time and
- * resends do not use up the work's tries.
- */
 export async function resendUnhandledEnd(
   ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
   message: TurnEndedMessage,

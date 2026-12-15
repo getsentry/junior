@@ -1,13 +1,8 @@
-// Outbox rows bound for a Thread that delivery has not settled: a
-// child's update that its Turn's end commit wrote and that is not in the
-// parent's inbox yet. Delivery writes the inbox row and settles the outbox
-// row in one commit, so an update is always in one of the two places.
 import { and, eq, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { juniorTurnOutbox } from "@/db/schema";
 import { threadDestinationKey } from "./destination";
 
-/** Whether an outbox row bound for the Thread still waits to be sent. */
 export async function hasPendingThreadDelivery(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -26,10 +21,6 @@ export async function hasPendingThreadDelivery(
   return rows.length > 0;
 }
 
-/**
- * The Threads whose outbox rows bound for `conversationId` still wait
- * to be sent: child agents whose update is on its way to their parent.
- */
 export async function listPendingThreadSenders(
   app: Pick<AppContext, "sql">,
   threadId: string,

@@ -24,8 +24,6 @@ import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
 import { createTestApp } from "../../../fixtures/test-app";
 
-// Chat config reads the state adapter when it loads, so set it first. CI
-// runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
 const previousEnv = vi.hoisted(() => {
   const previous = {
     JUNIOR_STATE_ADAPTER: process.env["JUNIOR_STATE_ADAPTER"],
@@ -39,8 +37,6 @@ const previousEnv = vi.hoisted(() => {
   return previous;
 });
 
-// Later files in the same worker must not run on this file's Redis state.
-// Each test's app context closes its own Redis client.
 afterAll(() => {
   for (const [key, value] of Object.entries(previousEnv)) {
     if (value === undefined) delete process.env[key];
@@ -59,8 +55,6 @@ describe("conversation list card reads", () => {
           }),
         ),
       ),
-      // The repository has no release config, so cards use the default
-      // change types.
       http.get(
         `${GITHUB_API}/contents/.github/release.yml`,
         () => new HttpResponse(null, { status: 404 }),
@@ -108,7 +102,6 @@ describe("conversation list card reads", () => {
           });
         }
         rows += count;
-        // A live read keeps each object, as a webhook does.
         await readLiveCards(
           appContext,
           alice,
@@ -117,7 +110,6 @@ describe("conversation list card reads", () => {
       };
 
       const readPage = async () => {
-        // The first read of a page also fills the feed's own caches.
         await readThreadFeedFromSql(appContext, { viewer: alice });
         const outbound = recordOutboundRequests();
         const {
@@ -161,7 +153,6 @@ describe("conversation list card reads", () => {
       dashboard: { baseURL: "https://junior.example.com" },
     });
     const store = appContext.stores.conversations;
-    // Kept cards belong to one viewer, so a new viewer has none.
     const readPage = async (count: number, email: string) => {
       const viewer = await signedInViewer(appContext, email);
       const ids = Array.from(

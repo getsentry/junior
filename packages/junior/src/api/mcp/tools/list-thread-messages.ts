@@ -12,11 +12,8 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-// Report events read for one page. Tool calls and other events share this
-// budget, so a page can hold fewer Messages than `limit`.
 const EVENT_SCAN_LIMIT = 200;
 
-/** Register `listConversationMessages`, which pages a transcript backward. */
 export function registerListThreadMessagesTool(
   server: McpServer,
   { app, user }: McpToolContext,
@@ -76,7 +73,6 @@ export function registerListThreadMessagesTool(
       if (record.conversation.transcriptPurgedAtMs !== undefined) {
         return mcpToolResult({ messages: [] });
       }
-      // Participants can see private content.
       const page = await readThreadEventPage(app, {
         beforeSeq,
         canExposePayload: true,

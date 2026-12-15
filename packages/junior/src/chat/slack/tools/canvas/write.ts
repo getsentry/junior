@@ -30,7 +30,6 @@ export const slackCanvasWriteToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create a tool that deliberately replaces a Slack canvas body. */
 export function createSlackCanvasWriteTool(
   app: Pick<AppContext, "config">,
   state: ToolState,

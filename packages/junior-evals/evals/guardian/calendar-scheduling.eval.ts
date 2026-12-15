@@ -1,18 +1,9 @@
-/**
- * Guardian snapshots for read-only calendar availability checks.
- *
- * Covers a free/busy search for the requester, a follow-up search on a later
- * day in the same task, and a search that adds the other attendee. These
- * checks read free/busy data only and change nothing, so the request to find
- * a time authorizes them.
- */
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
 
 const guardianEvals = createGuardianEvals();
 
-/** A group direct message with the requester, the other attendee, and Junior. */
 const groupDirectMessage = {
   destination: {
     platform: "slack" as const,

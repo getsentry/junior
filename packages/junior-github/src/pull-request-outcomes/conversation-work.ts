@@ -3,14 +3,6 @@ import type {
   UnfinishedWorkResult,
 } from "@sentry/junior-plugin-api";
 
-/**
- * Return the work of the candidate Threads from the Junior pull
- * requests that link to them, in one read of Junior's code index. Each
- * linked Thread has assigned work. An open pull request is unfinished
- * work. A merged or closed one finishes, and the latest finish time of each
- * Thread counts. A closed pull request is finished even when it did
- * not merge.
- */
 export async function listGitHubConversationWork(
   codeChanges: Pick<PluginCodeChanges, "list">,
   conversationIds: string[],

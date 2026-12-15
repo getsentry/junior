@@ -19,23 +19,17 @@ export const THREAD_METRICS = [
   "cached_input_tokens",
   "cache_creation_tokens",
   "reasoning_tokens",
-  // Whole micro-USD. A double holds every integer up to 2^53 exactly.
   "cost_micro_usd",
 ] as const;
 
 export type ThreadMetric = (typeof THREAD_METRICS)[number];
 
-/**
- * One metric value for one Thread Run. A Run is one Turn, so People
- * spend reads the Identity of the Turn Actor from these rows.
- */
 export const juniorThreadMetrics = pgTable(
   "junior_conversation_metrics",
   {
     conversationId: text("conversation_id").notNull(),
     runId: text("run_id").notNull(),
     metric: text("metric").$type<ThreadMetric>().notNull(),
-    // Null when the Turn has no resolved Actor Identity.
     actorIdentityId: text("actor_identity_id").references(
       () => juniorIdentities.id,
     ),
@@ -57,8 +51,6 @@ export const juniorThreadMetrics = pgTable(
       table.actorIdentityId,
       table.occurredAt,
     ),
-    // Covers one person's sums of one metric over a time window, such as
-    // their spend, so they scan only the index.
     index("junior_conversation_metrics_actor_metric_occurred_at_idx").on(
       table.actorIdentityId,
       table.metric,
@@ -69,10 +61,6 @@ export const juniorThreadMetrics = pgTable(
       table.occurredAt,
       table.metric,
     ),
-    // Covers time-bounded reads of Turn duration, tokens, and cost, such as
-    // the People list, so they scan only the index. Drizzle cannot declare
-    // statistics, so `junior_conversation_metrics_utc_day_actor` lives only
-    // in its migration.
     index("junior_conversation_metrics_turn_metric_occurred_at_idx")
       .on(
         table.metric,

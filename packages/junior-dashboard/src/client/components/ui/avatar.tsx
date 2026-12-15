@@ -1,7 +1,6 @@
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
 import { cn } from "@dashboard/lib/utils";
 
-/** Render a round avatar frame. Use `size="sm"` in dense lists. */
 function Avatar({
   className,
   size = "default",
@@ -22,7 +21,6 @@ function Avatar({
   );
 }
 
-/** Show the avatar image after it loads. */
 function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
   return (
     <AvatarPrimitive.Image
@@ -33,7 +31,6 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
   );
 }
 
-/** Show initials or a count while the image is missing, loading, or broken. */
 function AvatarFallback({
   className,
   ...props

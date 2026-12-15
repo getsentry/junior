@@ -1,8 +1,3 @@
-/**
- * The `repository` webhook of a renamed or transferred repository. Its
- * Annotations get the new name in their keys and links, so search by the
- * new name or link finds them.
- */
 import type { PluginThreadAnnotations } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { githubRepositoryMove } from "../annotations.js";
@@ -14,8 +9,6 @@ const repositoryMoveSchema = z.object({
   changes: z.object({
     owner: z
       .object({
-        // GitHub sends the side that the repository did not belong to as
-        // null.
         from: z.object({
           organization: login.nullish(),
           user: login.nullish(),
@@ -33,7 +26,6 @@ const repositoryMoveSchema = z.object({
   }),
 });
 
-/** Return the old and the new full name of a moved repository, if any. */
 function movedRepository(
   body: unknown,
 ): { from: string; to: string } | undefined {
@@ -51,10 +43,6 @@ function movedRepository(
     : { from, to: repository.full_name };
 }
 
-/**
- * Move the Annotations of a renamed or transferred repository to its new
- * name. Return whether the webhook moved one.
- */
 export async function moveGitHubRepositoryAnnotations(
   annotations: PluginThreadAnnotations,
   body: unknown,

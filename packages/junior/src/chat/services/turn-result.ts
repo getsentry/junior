@@ -33,7 +33,6 @@ export interface AgentTurnDiagnostics {
   assistantMessageCount: number;
   durationMs?: number | undefined;
   errorMessage?: string | undefined;
-  /** Sentry event that reported this failed run. The agent run sets it. */
   eventId?: string | undefined;
   providerError?: unknown | undefined;
   modelId: string;
@@ -48,18 +47,10 @@ export interface AgentTurnDiagnostics {
 }
 
 export interface AgentRunResult {
-  /**
-   * Sanitized terminal text for diagnostics and failure fallback, not success
-   * delivery. A gated Turn that called `reply` carries that text.
-   */
   text: string;
-  /** Text of the `reply` call of a gated Turn. The runtime posts it. */
   reply?: Reply;
-  /** Blocked report of a child agent run. */
   blocked?: BlockedReport;
-  /** Set when the run ended with no reply. */
   noReply?: NoReply;
-  /** A tool asked a person, so the Turn ends waiting on their answer. */
   awaitingAnswer?: true;
   sandboxRef?: SandboxRef | undefined;
   piMessages?: PiMessage[] | undefined;
@@ -68,10 +59,6 @@ export interface AgentRunResult {
 
 export interface TurnResultInput {
   newMessages: unknown[];
-  /**
-   * A tool asked a person in any slice of the Turn, not only in
-   * `newMessages`. See `asksPerson`.
-   */
   awaitingAnswer?: true | undefined;
   userInput: string;
   toolCalls: string[];
@@ -84,30 +71,17 @@ export interface TurnResultInput {
   reasoningLevel: TurnReasoningLevel;
   assistantUserName?: string;
   modelId: string;
-  /**
-   * Answer of a gated Turn, or `missing` when it ended without one. Absent
-   * for a Turn that is not gated.
-   */
   answer?: TurnAnswer | "missing";
-  /**
-   * The error that fails a gated Turn without an answer. Without it, the Turn
-   * stays quiet.
-   */
   missingAnswerError?: string;
 }
 
 type CutOffStopReason = "length" | "aborted";
 
-/** The failure text of final text that a stop reason cut off. */
 export const CUT_OFF_ERRORS = {
   length: "The final text was cut off at the model's output length limit.",
   aborted: "The final text was cut off when the model request was aborted.",
 } as const satisfies Record<CutOffStopReason, string>;
 
-/**
- * Return whether a Pi stop reason means that the model did not finish its
- * message: `length` at the output token limit, or `aborted`.
- */
 export function isCutOffStopReason(
   stopReason: string | undefined,
 ): stopReason is CutOffStopReason {
@@ -116,7 +90,6 @@ export function isCutOffStopReason(
 
 const awaitsAnswerSchema = z.looseObject({ awaits_answer: z.literal(true) });
 
-/** Whether a tool result of the Turn says that it asked a person. */
 export function asksPerson(messages: readonly unknown[]): boolean {
   return messages.some(
     (message) =>
@@ -126,7 +99,6 @@ export function asksPerson(messages: readonly unknown[]): boolean {
   );
 }
 
-/** Process raw agent messages into a structured AgentRunResult. */
 export function buildTurnResult(input: TurnResultInput): AgentRunResult {
   if (input.answer) {
     return buildGatedTurnResult(input, input.answer);
@@ -136,7 +108,6 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
   const toolResults = newMessages.filter(isToolResultMessage);
   const assistantMessages = newMessages.filter(isAssistantMessage);
   const terminalAssistantMessages = getTerminalAssistantMessages(newMessages);
-  // A blocked report ends the run with no text, and it is the run's result.
   const blocked = readBlockedReport(newMessages);
 
   const rawPrimaryText = sanitizeAssistantText(
@@ -144,8 +115,6 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
       .map((message) => extractAssistantText(message))
       .join("\n\n"),
   ).trim();
-  // A `noReply` call ends the Turn with nothing posted, whatever text the run
-  // also wrote.
   const noReplyCall = readNoReply(newMessages);
   const primaryText = noReplyCall
     ? ""
@@ -157,8 +126,6 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
         )
         .map((output) => output.text)
         .join("\n\n");
-  // A tool-call tail is not a no-reply. Only the tool, or a final response that
-  // is only a legacy marker, is.
   const terminalTexts = terminalAssistantMessages.map((message) =>
     sanitizeAssistantText(extractAssistantText(message)),
   );
@@ -184,8 +151,6 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
       ? lastAssistant.stopReason
       : undefined;
   const isProviderError = stopReason === "error";
-  // Final text that the model stopped at its output limit, or that an abort
-  // stopped, is not a finished reply.
   const cutOffError =
     primaryText && isCutOffStopReason(stopReason)
       ? CUT_OFF_ERRORS[stopReason]
@@ -305,7 +270,6 @@ function buildDiagnostics(
   };
 }
 
-/** Name of a Turn answer in telemetry. */
 function answerName(answer: TurnAnswer | "missing"): string {
   if (answer === "missing") return "missing";
   if ("reply" in answer) return "reply";
@@ -313,10 +277,6 @@ function answerName(answer: TurnAnswer | "missing"): string {
   return "reportBlocked";
 }
 
-/**
- * Build the result of a gated Turn from its answer. Final assistant text is
- * not used. A Turn without an answer posts nothing.
- */
 function buildGatedTurnResult(
   input: TurnResultInput,
   answer: TurnAnswer | "missing",
@@ -324,7 +284,6 @@ function buildGatedTurnResult(
   const lastAssistant = input.newMessages.filter(isAssistantMessage).at(-1);
   const stopReason = lastAssistant?.stopReason;
   const answered = answer !== "missing";
-  // An answer decides the outcome, even when a later slice errs.
   const outcome: AgentTurnDiagnostics["outcome"] = answered
     ? "success"
     : stopReason === "error"

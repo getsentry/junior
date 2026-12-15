@@ -8,10 +8,6 @@ import {
   renderAttachmentText,
 } from "@/chat/slack/message/attachments";
 
-/**
- * Combine top-level `files` with files nested inside `attachments`
- * (forwarded/shared messages carry their files there), deduped by id.
- */
 export function collectMessageFiles(
   msg: SlackThreadReply | SlackChannelMessage,
 ): SlackFileRef[] {
@@ -28,11 +24,6 @@ export function collectMessageFiles(
   return files;
 }
 
-/**
- * Project a Slack message to the fields that Slack read tools return. Raw
- * messages also carry `blocks`, profiles, and private file URLs, which cost
- * context and repeat `text` or must not reach the model.
- */
 export function slackMessageFields(
   msg: SlackThreadReply | SlackChannelMessage,
   attachmentIdsBySlackFileId: ReadonlyMap<string, string> = new Map(),

@@ -12,13 +12,10 @@ import { definedValues } from "./event-targets.js";
 import { isBotLogin } from "./ownership.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
-// GitHub logins that one delivery loads at once, under GitHub rate limits.
 const LOGIN_LOAD_CONCURRENCY = 5;
 
-/** A pull request value that needs a database or GitHub call to load. */
 type Lookup = "authors" | "opener" | "openerRole";
 
-/** The lookups that each match key needs. */
 const LOOKUPS_BY_MATCH_KEY: Record<string, Lookup[]> = {
   authors: ["authors"],
   openerEmail: ["opener"],
@@ -27,10 +24,6 @@ const LOOKUPS_BY_MATCH_KEY: Record<string, Lookup[]> = {
 };
 const ALL_LOOKUPS: Lookup[] = ["authors", "opener", "openerRole"];
 
-/**
- * The values that lookups add to pull request event data. The event data
- * schemas check the rest when the webhook is normalized.
- */
 const lookupDataSchema = z
   .object({
     authors: z.array(z.string().min(1)).min(1).optional(),
@@ -39,7 +32,6 @@ const lookupDataSchema = z
   })
   .strict();
 
-/** Check the values that lookups found, and drop the missing ones. */
 function lookupData(
   input: z.input<typeof lookupDataSchema>,
 ): Record<string, unknown> {
@@ -50,7 +42,6 @@ const webhookSchema = z.object({
   repository: z.object({ full_name: z.string().min(1) }),
 });
 
-/** The login whose repository role a lookup reads. */
 export interface GitHubRoleTarget {
   login: string;
   repositoryFullName: string;
@@ -66,17 +57,10 @@ interface LookupContext {
     | undefined;
   loadRole?: ((target: GitHubRoleTarget) => Promise<string>) | undefined;
   log?: Pick<PluginLogger, "error">;
-  /** Pull request number of each Event key. */
   numbers: Map<string, number>;
   repositoryFullName: string;
 }
 
-/**
- * Map each Event key to its pull request number. A pull request Event sets
- * `pullRequest`, and the repository copy has the same key. A check suite
- * result that GitHub links to no pull request, such as on the main branch,
- * has none, so it gets no opener or author values.
- */
 function pullRequestNumbers(events: EventInput[]): Map<string, number> {
   const numbers = new Map<string, number>();
   for (const event of events) {
@@ -99,15 +83,6 @@ function logFailure(
   return undefined;
 }
 
-/**
- * On a pull request that Junior's bot opened, replace the bot opener with the
- * person who asked Junior to open it, from the saved requester rows. Their
- * GitHub login comes from their user's linked identities when the event
- * arrives, so a later link also applies to older pull requests. With no saved
- * row, no linked login, or a failed lookup, the opener is unknown and the
- * opener fields are left out, so filters on them do not match. The `opened`
- * webhook can arrive before the create tool saves the row.
- */
 async function withJuniorOpeners(
   context: LookupContext,
   events: EventInput[],
@@ -153,11 +128,6 @@ async function withJuniorOpeners(
   });
 }
 
-/**
- * Add `openerRole` and `authors` to pull request events. Each value loads
- * once per delivery. A failed load leaves the value out, so filters on it do
- * not match.
- */
 async function withRolesAndAuthors(
   context: LookupContext,
   events: EventInput[],
@@ -216,22 +186,12 @@ async function withLookups(
   events: EventInput[],
   lookups: Set<Lookup>,
 ): Promise<EventInput[]> {
-  // The role is the role of the resolved opener, so openers resolve first.
   const opened = lookups.has("opener")
     ? await withJuniorOpeners(context, events)
     : events;
   return await withRolesAndAuthors(context, opened, lookups);
 }
 
-/**
- * Add who opened and who wrote each pull request to its events.
- * `openerUsername` is the GitHub user who opened it, or on Junior's pull
- * requests the person who asked Junior to open it. `openerRole` is that
- * person's repository role. `authors` lists the commit authors and
- * `Co-authored-by` people. These values need database or GitHub calls. They
- * load first when a Watch or event automation filters on them, and the rest
- * load only when an event matches, so the agent sees them all.
- */
 export async function withGitHubPullRequestMatchData(args: {
   body: unknown;
   botEmail: string | undefined;
@@ -240,7 +200,6 @@ export async function withGitHubPullRequestMatchData(args: {
   events: EventInput[];
   hasMatch: EventPublisher["hasMatch"];
   loadAuthors?(target: GitHubPullRequestTarget): Promise<string[]>;
-  /** Linked GitHub login of the user of one Junior identity, if any. */
   loadGitHubLogin?:
     | ((identityId: string) => Promise<string | undefined>)
     | undefined;
@@ -268,11 +227,8 @@ export async function withGitHubPullRequestMatchData(args: {
     repositoryFullName: parsed.data.repository.full_name,
   };
 
-  // A match decision needs every value that a filter uses.
   const keys =
     (await args.neededMatchKeys?.({
-      // Every copy sets this repo, so a broad trigger for another repo adds
-      // no lazy keys.
       data: { repo: gitHubRepoDataSchema.parse(context.repositoryFullName) },
       eventTypes: [...new Set(pullRequestEvents.map((e) => e.eventType))],
       identifiers: [...new Set(pullRequestEvents.map((e) => e.identifier))],
@@ -285,7 +241,6 @@ export async function withGitHubPullRequestMatchData(args: {
       ? await withLookups(context, args.events, filtered)
       : args.events;
 
-  // Load the other values only for events that reach the agent.
   const rest = new Set(ALL_LOOKUPS.filter((lookup) => !filtered.has(lookup)));
   const { hasMatch } = args;
   if (rest.size === 0 || !hasMatch) return events;

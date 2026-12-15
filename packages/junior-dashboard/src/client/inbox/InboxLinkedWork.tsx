@@ -24,14 +24,9 @@ type CardAnnotation = Annotation & {
   url: string;
 };
 
-/**
- * Linked work of any kind that a comfortable row lists before "+N more".
- */
 export const LINKED_WORK_LIMIT = 3;
-/** Linked work that an open or hovered row lists before "+N more". */
 export const OPEN_LINKED_WORK_LIMIT = 6;
 
-// Work that needs nothing more ranks last.
 const DONE_STATUSES = new Set([
   "archived",
   "canceled",
@@ -43,16 +38,10 @@ const DONE_STATUSES = new Set([
   "resolved",
 ]);
 
-/** Whether an annotation has what a card needs: a type, a title and a URL. */
 export function isCard(annotation: Annotation): annotation is CardAnnotation {
   return Boolean(annotation.objectType && annotation.title && annotation.url);
 }
 
-/**
- * A row's linked work as saved objects, so the links in its summary show
- * their chips. The feed does not name the owning plugin, so the cards show
- * none.
- */
 export function linkedWorkObjects(
   annotations: readonly Annotation[],
 ): OwnedObjectAnnotation[] {
@@ -68,11 +57,6 @@ export function linkedWorkObjects(
   }));
 }
 
-/**
- * Rank a row's linked work: its asks' subjects first, then open work, then
- * work that needs nothing more. Each group keeps the saved order, newest
- * first.
- */
 export function rankLinkedWork<T extends Annotation>(
   annotations: readonly T[],
   subjects: ReadonlySet<string>,
@@ -86,12 +70,10 @@ export function rankLinkedWork<T extends Annotation>(
   return [...annotations].sort((a, b) => rank(a) - rank(b));
 }
 
-// The owner/repo of a key such as owner/repo#123.
 function repoOf(key: string): string | undefined {
   return /^([\w.-]+\/[\w.-]+)#\d+$/.exec(key)?.[1];
 }
 
-/** The repo that most of a row's linked work is in. */
 export function mainRepo(
   annotations: readonly Annotation[],
 ): string | undefined {
@@ -107,10 +89,6 @@ export function mainRepo(
   return main;
 }
 
-// Whether a label names nothing more than its title. A web page's label is
-// its title, maybe with a suffix such as the site name, or its title cut
-// short. A title that is only part of a label, such as "123" in ENG-123,
-// leaves the label to name the work.
 function repeatsTitle(label: string, title: string | undefined): boolean {
   return Boolean(
     title &&
@@ -118,9 +96,6 @@ function repeatsTitle(label: string, title: string | undefined): boolean {
   );
 }
 
-// The short name of a piece of work on its row: its repo when that is not
-// the row's main repo, then #123. Work with no repo, such as a Linear
-// issue, has its label, and none when the label repeats its title.
 function workRef(
   work: { key: string; label: string; title?: string | undefined },
   main: string | undefined,
@@ -135,7 +110,6 @@ function workRef(
     : { number, repo: repo.slice(repo.indexOf("/") + 1) };
 }
 
-/** What one line of linked work names. */
 export type WorkLineObject = {
   key: string;
   label: string;
@@ -144,13 +118,6 @@ export type WorkLineObject = {
   title?: string | undefined;
 };
 
-/**
- * One piece of linked work of any kind in one line: its kind and status
- * icon in its status color, its title, then its short name. Work saved
- * with no title shows its icon and short name. A repo name gives way
- * before the title does. The title truncates next, then the short name, so
- * the line stays in its column. The tooltip names both in full.
- */
 export function WorkLine(props: {
   href?: string | undefined;
   main: string | undefined;
@@ -176,8 +143,6 @@ export function WorkLine(props: {
           />
         ) : null}
       </span>
-      {/* The short name can take the whole line, so it gives way only
-          after the title is gone. Its padding is the gap after the title. */}
       <span className="flex min-w-0 items-center">
         {name ? (
           <span
@@ -190,7 +155,6 @@ export function WorkLine(props: {
             {name}
           </span>
         ) : null}
-        {/* The quiet tier: ids and repos are fainter, so the title leads. */}
         {ref.number ? (
           <span
             className={cn(
@@ -246,16 +210,9 @@ export function WorkLine(props: {
   );
 }
 
-// Items in a section sit close; sections keep more room between them.
 const WORK_GRID =
   "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-4 gap-y-0.5";
 
-/**
- * Linked work of every kind on a comfortable Inbox row, ranked, up to
- * `limit`: titled work one line each, then work with no title as ids on
- * one shared line. The rest folds into one "+N more" that lists them all
- * the same way.
- */
 export function InboxLinkedWork(props: {
   annotations: Annotation[];
   limit: number;
@@ -274,7 +231,6 @@ export function InboxLinkedWork(props: {
         <div
           className={cn(
             WORK_GRID,
-            // The full list scrolls inside the row, so the row stays short.
             all && "max-h-60 overflow-y-auto overscroll-contain",
           )}
         >
@@ -304,15 +260,11 @@ export function InboxLinkedWork(props: {
   );
 }
 
-// The short name of a piece of work, such as #2201 for a pull request.
 function shortRef(object: { key: string; label: string }): string {
   const hash = object.key.lastIndexOf("#");
   return hash >= 0 ? object.key.slice(hash) : object.label;
 }
 
-// A quiet chip: the short name in the status color, with the title on
-// hover and in the chip's name. Work whose label repeats its title, such
-// as a web page, has no short name, so it shows its title.
 function WorkChip(props: { work: Annotation }) {
   const { work } = props;
   const tone = work.objectType
@@ -336,8 +288,6 @@ function WorkChip(props: { work: Annotation }) {
     </>
   );
   const className =
-    // A chip alone on its line shrinks and truncates its title. It is as
-    // tall as an ask pill, so both center on one line.
     "inline-flex h-5 min-w-0 max-w-48 items-center rounded-sm font-sans text-xs no-underline";
   const chip = work.url ? (
     <a
@@ -366,11 +316,9 @@ function WorkChip(props: { work: Annotation }) {
   );
 }
 
-// One line of quiet links; those that do not fit become +N.
 function WorkChipLine(props: { annotations: Annotation[] }) {
   return (
     <FittingIcons
-      // The padding keeps focus rings inside the clipped line.
       className="-m-0.5 h-6 min-w-0 gap-x-2.5 p-0.5"
       icons={props.annotations.map((work) => (
         <WorkChip key={work.key} work={work} />
@@ -387,17 +335,11 @@ function WorkChipLine(props: { annotations: Annotation[] }) {
   );
 }
 
-/**
- * Linked work as one line of quiet links, newest first, each with its
- * short name in its status color and its title on hover. Those that do not fit
- * become +N, so a Thread with many pull requests keeps one line.
- */
 export function InboxLinkedWorkChips(props: { annotations: Annotation[] }) {
   if (props.annotations.length === 0) return null;
   return (
     <span
       aria-label="Linked work"
-      // It takes what the pills leave of their line.
       className="flex min-w-20 flex-1 basis-0 items-center gap-1"
       role="group"
     >
@@ -406,8 +348,6 @@ export function InboxLinkedWorkChips(props: { annotations: Annotation[] }) {
   );
 }
 
-// The objects API checks the viewer's access to each link. A link that
-// names no object the viewer can see shows nothing.
 function LinkCard(props: { main: string | undefined; url: string }) {
   const { card, request } = useResolvedObject(props.url);
   useEffect(request, [request]);
@@ -421,12 +361,10 @@ function LinkCard(props: { main: string | undefined; url: string }) {
   );
 }
 
-/** Lines for the web links in a Thread's recent messages. */
 export function InboxLinkCards(props: {
   links: string[];
   main: string | undefined;
 }) {
-  // One provider per row: the row's links resolve in one request.
   return (
     <MessageObjectsProvider>
       <div

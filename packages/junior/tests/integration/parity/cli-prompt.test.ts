@@ -1,12 +1,9 @@
-// One message from `junior chat -p`, on each engine: the CLI runs it as a
-// local Turn and prints the reply.
 import { describe, expect, it, vi } from "vitest";
 import { runChat, type ChatIo } from "@/cli/chat";
 import { installGateway, messageTexts } from "../../fixtures/ai-gateway";
 import { ENGINES, type Engine } from "../../fixtures/engine";
 import { freeLocalPort } from "../../fixtures/local-port";
 
-// `junior chat` takes the engine as its first argument.
 const ENGINE_ARGS: Record<Engine, string[]> = {
   main: [],
   core: ["--engine", "core"],
@@ -38,7 +35,6 @@ describe.each(ENGINES)(
         model.reply("hello local");
         const { errors, io, output } = captureIo();
         if (engine === "core") {
-          // `--engine core` runs its local queue server on this URL.
           vi.stubEnv(
             "JUNIOR_QUEUE_API_URL",
             `http://127.0.0.1:${await freeLocalPort()}`,

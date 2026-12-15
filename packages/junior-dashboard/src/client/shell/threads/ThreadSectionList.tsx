@@ -8,12 +8,6 @@ import {
 } from "../../threads/threadSections";
 import { useHeldListOrder } from "../../threads/heldListOrder";
 
-/**
- * Lay out a conversation list in its sections and hold the order while the
- * reader points at it or works in it. The sidebar and the home list render
- * their rows inside this, so both group, sort, and hold the same way. Row
- * actions call `releaseHold`, so their result shows at once.
- */
 export function ThreadSectionList(props: {
   children(view: { releaseHold(): void; sections: ThreadSection[] }): ReactNode;
   className?: string;
@@ -21,8 +15,6 @@ export function ThreadSectionList(props: {
   loading: boolean;
   timeZone: string;
 }) {
-  // Rebuild sections only when their inputs change. Avoid fresh Date.now()
-  // arrays on unrelated parent renders while the reader is scrolling.
   const latestSections = useMemo(
     () =>
       buildTimeSections(props.conversations, {
@@ -41,15 +33,10 @@ export function ThreadSectionList(props: {
   );
 }
 
-/**
- * Offer the order that the held list keeps back. The list holds its order
- * while the reader points at it or works in it; this applies the new order.
- */
 function ListUpdatesPill(props: { count: number; onApply(): void }) {
   return (
     <div
       aria-live="polite"
-      // Above the sticky section headings of the home list.
       className="pointer-events-none sticky top-0 z-20 flex h-0 items-start justify-center"
     >
       {props.count > 0 ? (

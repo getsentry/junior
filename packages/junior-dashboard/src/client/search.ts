@@ -6,10 +6,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { fetchDashboardJson } from "./http";
 
-/**
- * Search the named sources with one `/api/search` read, while there is
- * text. Each source returns one group that matches word prefixes.
- */
 export function useSearchData(
   search: string,
   sources: readonly SearchSource[],

@@ -4,11 +4,7 @@ import * as z from "zod";
 const GITHUB_STATUS_INCIDENTS_URL =
   "https://www.githubstatus.com/api/v2/incidents.json";
 
-// During an outage, many failures arrive at once. One shared read per minute
-// serves all of them, so Junior does not flood githubstatus.com.
 const GITHUB_STATUS_TTL_MS = 60 * 1000;
-// A failed check event waits for this read, so a slow status page must not
-// hold it.
 const GITHUB_STATUS_TIMEOUT_MS = 5000;
 
 const incidentsResponseSchema = z.object({
@@ -26,7 +22,6 @@ const incidentsResponseSchema = z.object({
   ),
 });
 
-/** One incident from githubstatus.com. */
 export type GitHubStatusIncident = {
   components: string[];
   impact: string;
@@ -37,8 +32,6 @@ export type GitHubStatusIncident = {
   url: string;
 };
 
-// githubstatus.com is public and takes no GitHub credential, so it does not
-// go through GitHub egress.
 async function fetchGitHubStatusIncidents(): Promise<GitHubStatusIncident[]> {
   const response = await fetch(GITHUB_STATUS_INCIDENTS_URL, {
     headers: { Accept: "application/json" },
@@ -62,10 +55,6 @@ async function fetchGitHubStatusIncidents(): Promise<GitHubStatusIncident[]> {
   });
 }
 
-/**
- * Read GitHub incidents that are open, or that were resolved within
- * `withinMs`. Callers share one cached read of githubstatus.com.
- */
 export async function loadGitHubStatusIncidents(
   cache: PluginCache,
   withinMs: number,

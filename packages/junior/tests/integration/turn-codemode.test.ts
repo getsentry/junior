@@ -35,10 +35,6 @@ import { createTestApp } from "../fixtures/test-app";
 
 useAppContext();
 
-// Main's Code Mode on a core Turn: the `codemode` tool and its script tools,
-// whose calls take the step's own path, through the host's tools. Only Slack
-// and the models are fakes.
-
 const READ_ONLY = {
   destructiveHint: false,
   idempotentHint: true,
@@ -75,8 +71,6 @@ async function toolResults() {
   );
 }
 
-// A plugin with a read-only tool that gives back its input, with a nudge
-// after each call, and a tool that posts, which Guardian reviews.
 const scriptPlugin = defineJuniorPlugin({
   manifest: {
     name: "scripted",
@@ -131,8 +125,6 @@ describe("Code Mode on a core Turn", () => {
     const history = JSON.stringify(await harness.history());
     expect(history).toContain("<script-tools>");
     expect(history).toContain("scripted_echo");
-    // The script reads the tool's own value. The nudge goes to the
-    // `codemode` result.
     await expect(toolResults()).resolves.toMatchObject([
       {
         toolName: "codemode",
@@ -172,8 +164,6 @@ describe("Code Mode on a core Turn", () => {
 
     await harness.runUntilIdle();
 
-    // Both codemode calls and the first script's call fit the limit of 4,
-    // so the second script's second call gets the wrap-up message.
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
@@ -314,8 +304,6 @@ describe("Code Mode on a core Turn", () => {
         details: expect.objectContaining({ turnToolCalls: 2 }),
       }),
     ]);
-    // The step after the sign-in counts from history: the codemode call and
-    // both script calls.
     await expect(
       turnToolCallCount({ executor: harness.engineCtx.executor }, turnId),
     ).resolves.toBe(3);

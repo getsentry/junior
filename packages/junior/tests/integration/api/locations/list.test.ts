@@ -59,8 +59,6 @@ describe("locations API", () => {
         .select()
         .from(juniorDestinations);
       expect(destination).toBeDefined();
-      // Each dashboard Thread has its own local destination. Public
-      // ones report as one Dashboard location; private ones stay private.
       for (const [conversationId, visibility] of [
         ["local:web:public-a", "public"],
         ["local:web:public-b", "public"],
@@ -109,8 +107,6 @@ describe("locations API", () => {
             updatedAt: now,
           }),
         );
-      // A root keeps the visibility it was created with, so a private root
-      // at a channel that later went public stays in private activity.
       await fixture.sql
         .db()
         .insert(juniorThreads)
@@ -141,9 +137,6 @@ describe("locations API", () => {
           }),
         );
 
-      // A root counts as failed once, however many tree rows it has. Only
-      // the root's own newest Turn counts: a failed child does not fail its
-      // root, and a stop or a later Turn ends the failure.
       const failureRoots: Partial<JuniorSqlThreadInsert>[] = [
         { conversationId: "slack:C1:failed" },
         {

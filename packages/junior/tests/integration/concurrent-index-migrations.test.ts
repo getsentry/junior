@@ -14,7 +14,6 @@ const INDEX_NAME = "concurrent_index_items_group_idx";
 const CREATE_ITEMS = `CREATE TABLE "concurrent_index_items" ("id" integer PRIMARY KEY, "group_id" integer NOT NULL);`;
 const CREATE_GROUP_INDEX = `CREATE INDEX CONCURRENTLY IF NOT EXISTS "${INDEX_NAME}" ON "concurrent_index_items" USING btree ("group_id");`;
 
-/** Write migration folders as drizzle-kit does, named by their `when` second. */
 async function writeMigrations(
   dir: string,
   migrations: readonly { sql: string; tag: string; when?: number }[],
@@ -31,7 +30,6 @@ async function writeMigrations(
   }
 }
 
-/** Apply the items table, then add migrations as a later release would. */
 async function createItemsWithPendingMigration(
   sql: Parameters<typeof migratePluginSchemas>[0],
   pending: Parameters<typeof writeMigrations>[1] = [
@@ -69,8 +67,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       });
 
       try {
-        // A write transaction that stays open makes a plain CREATE INDEX wait
-        // with its write-blocking lock, so later writes would wait behind it.
         const openWrite = writer.transaction(async () => {
           await writer.execute(
             `INSERT INTO "concurrent_index_items" VALUES (1, 1)`,
@@ -120,7 +116,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       const pending = await createItemsWithPendingMigration(fixture.sql, [
         { sql: CREATE_GROUP_INDEX, tag: "0001_items_group_index" },
         {
-          // Postgres rejects DROP INDEX CONCURRENTLY in a transaction.
           sql: `DROP INDEX CONCURRENTLY IF EXISTS "${INDEX_NAME}";`,
           tag: "0002_items_group_index_drop",
         },
@@ -193,7 +188,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
           { sql: CREATE_GROUP_INDEX, tag: "0001_items_group_index" },
         ]);
 
-        // A failed concurrent build leaves an invalid index with the name.
         await fixture.sql.execute(
           `INSERT INTO "concurrent_index_items" VALUES (1, 1), (2, 1)`,
         );
@@ -240,7 +234,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
         await expect(pending.migrate()).resolves.toMatchObject({
           migrated: 1,
         });
-        // Another branch made its migration before the one that ran.
         await writeMigrations(pending.dir, [
           { sql: CREATE_ITEMS, tag: "0000_items" },
           {
@@ -286,7 +279,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
           `SELECT tablename FROM pg_tables WHERE schemaname = 'drizzle' AND tablename LIKE '__drizzle_concurrent_index_test_%'`,
         );
         const table = `drizzle."${tablename}"`;
-        // Drizzle 0.x has no name column and times from the journal in ms.
         await fixture.sql.execute(
           `ALTER TABLE ${table} DROP COLUMN name, DROP COLUMN applied_at`,
         );
@@ -335,8 +327,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       });
 
       try {
-        // An open read transaction makes ALTER TABLE wait for its exclusive
-        // lock, and every later query on the table queues behind that wait.
         const openRead = reader.transaction(async () => {
           await reader.query(`SELECT 1 FROM "concurrent_index_items"`);
           readStarted();
@@ -357,8 +347,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
           { timeout: 5_000 },
         );
 
-        // The write runs once the migration gives up its lock wait, while
-        // the read transaction still holds the table.
         await expect(
           writer.execute(`INSERT INTO "concurrent_index_items" VALUES (1, 1)`),
         ).resolves.toBeUndefined();

@@ -2,23 +2,11 @@ import type { Locator, Page, Request } from "@playwright/test";
 
 import { withRequestedMailbox } from "./harness";
 
-/** A mock Thread and helpers for the long transcript specs. */
-
 export const EVENT_COUNT = 2_000;
 export const PAGE_SIZE = 40;
-// The transcript mounts the rows near the viewport, not the loaded rows.
 export const MAX_MOUNTED_ROWS = 60;
-// An event in the middle of the transcript captured two memories.
 export const MEMORY_CAPTURE_SEQ = 1_000;
 
-/**
- * Mock one completed Thread with 2,000 message events. With `paged`,
- * the detail holds only the latest page, like the server, and earlier pages
- * wait for `holdEarlier` before they load. Every page read takes
- * `readDelayMs` to load, like a server read, and waits for `holdReads`.
- * Pages honor `limit` like the server. Every other event is a person
- * message, or every `personEvery`th.
- */
 export async function mockLongThread(
   page: Page,
   input: { lastReadSeq: number; paged: boolean; personEvery?: number },
@@ -42,16 +30,12 @@ export async function mockLongThread(
   const pageReads: Request[] = [];
   const state = {
     threadId,
-    /** Holds `before` pages until it resolves. */
     holdEarlier: Promise.resolve(),
-    /** Holds every page read until it resolves. */
     holdReads: Promise.resolve(),
     pageRequests: [] as string[],
-    /** Wait for the response of each page read so far. */
     pageReadsLanded: () =>
       Promise.all(pageReads.map((request) => request.response())),
     readDelayMs: 0,
-    /** The seq range that each page read served, in order. */
     pageRanges: [] as [number, number][],
   };
   const lastSeq = EVENT_COUNT - 1;
@@ -88,8 +72,6 @@ export async function mockLongThread(
     ...(from > 0 ? { previousCursor: String(from) } : undefined),
     ...(to < lastSeq ? { nextCursor: String(to) } : undefined),
   });
-  // Like the server, a page around an event holds half of `limit` up to and
-  // with the event, and the rest after it.
   const aroundRange = (around: number, limit: number): [number, number] => [
     Math.max(0, Math.min(around, lastSeq) - Math.floor(limit / 2) + 1),
     Math.min(around + limit - Math.floor(limit / 2), lastSeq),
@@ -224,31 +206,20 @@ export async function mockLongThread(
   return state;
 }
 
-/** Count the transcript rows that are mounted. */
 export function mountedRows(transcript: Locator) {
   return transcript.locator("[data-transcript-seq]").count();
 }
 
-/** The transcript row of an event seq. */
 export function row(transcript: Locator, seq: number) {
   return transcript.locator(`[data-transcript-seq="${seq}"]`);
 }
 
-/**
- * True when the transcript hides its scrollbar. Headless Chrome hides every
- * scrollbar, so read the style that hides it.
- */
 export function scrollbarHidden(transcript: Locator): Promise<boolean> {
   return transcript.evaluate(
     (element) => getComputedStyle(element).scrollbarWidth === "none",
   );
 }
 
-/**
- * The distance from the viewport to the bottom of the transcript. Rows that
- * load above the reader leave the content below them unchanged, so a held
- * place keeps the same distance to the bottom.
- */
 export function distanceFromBottom(transcript: Locator): Promise<number> {
   return transcript.evaluate(
     (element) =>
@@ -256,10 +227,6 @@ export function distanceFromBottom(transcript: Locator): Promise<number> {
   );
 }
 
-/**
- * Record each row seq that gets the jump mark, which is brief. Returns a
- * reader of the seqs.
- */
 export async function recordRowMarks(page: Page) {
   await page.addInitScript(() => {
     const marks: number[] = [];

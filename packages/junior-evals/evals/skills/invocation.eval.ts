@@ -41,11 +41,6 @@ describe("Skills", () => {
   test("when an invoked skill references manual-only skills, load each one it references", async ({
     run,
   }) => {
-    // `launch-review` references `launch-checks`, which references
-    // `launch-signoff`.
-    // Only `launch-signoff` has the code, and it becomes loadable only after
-    // `launch-checks` loads. The runtime gives `launch-review`, which the
-    // message invokes, so the agent loads only the skills that it references.
     const result = await run(slackMention("$launch-review Atlas"));
 
     const loads = toolCallsOf("loadSkill", result);
@@ -61,8 +56,6 @@ describe("Skills", () => {
   test("when one message invokes two manual-only skills, use both", async ({
     run,
   }) => {
-    // The runtime gives both skills in the Turn, so the agent spends no
-    // step on `loadSkill` for either.
     const result = await run(
       slackMention(
         "$weather-lookup Vienna, and also give me the $launch-signoff code for Atlas",
@@ -88,8 +81,6 @@ describe("Skills", () => {
     agent,
     app,
   }) => {
-    // The GitHub plugin serves the review webhook. The first message asks
-    // only about later reviews, so the setup turn reads nothing from GitHub.
     const { run } = await agent({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -108,7 +99,6 @@ describe("Skills", () => {
       resourceType: "pull_request",
     });
 
-    // A reviewer's text is not the person's message, so it unlocks nothing.
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
@@ -163,8 +153,6 @@ describe("Skills", () => {
         ],
       }),
     );
-    // The runtime gives the Automation's skill in the Turn, so the agent
-    // spends no step on `loadSkill` for it.
     expect(loadedSkillNames(delivery)).not.toContain("weather-lookup");
   });
 });

@@ -1,4 +1,3 @@
-/** Publish a complete, verified GitHub Release. Craft owns approval, the tag, and npm. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -45,7 +44,6 @@ function gh(args, options = {}) {
   return execFileSync("gh", args, { encoding: "utf8", ...options });
 }
 
-/** Change release state only at this GitHub boundary. */
 function api(path, body, method = "POST") {
   return JSON.parse(
     gh(["api", `repos/${repo}/${path}`, "--method", method, "--input", "-"], {
@@ -54,9 +52,7 @@ function api(path, body, method = "POST") {
   );
 }
 
-/** Include drafts so a failed upload can resume without a second release. */
 function findRelease() {
-  // Filter in gh: release bodies and asset lists can exceed Node's output buffer.
   const result = gh([
     "api",
     `repos/${repo}/releases?per_page=100`,
@@ -67,7 +63,6 @@ function findRelease() {
   return result ? JSON.parse(result) : undefined;
 }
 
-/** Read all uploaded assets, including their immutable IDs and content digests. */
 function listAssets(release) {
   return JSON.parse(
     gh([
@@ -125,7 +120,6 @@ try {
   const missing = expectedFiles.filter(
     (file) => !assets.some((asset) => asset.name === file),
   );
-  // Resume partial drafts without replacing anything. Published releases are read-only.
   assert.ok(
     release.draft || missing.length === 0,
     "Published release is incomplete; do not replace its assets",
@@ -170,7 +164,6 @@ try {
   verifyReleaseArtifacts(root, temporary, commit);
   verifyReleaseInstall(root, temporary, manifest);
 
-  // Do not publish a tag or asset set changed by another actor during verification.
   const remoteCommit = gh([
     "api",
     `repos/${repo}/commits/${tag}`,

@@ -37,7 +37,6 @@ function span(
     description: name,
     start_timestamp: START + from,
     end_timestamp: START + to,
-    // Every span of a transaction carries the transaction's name.
     transaction: "GET /api/checkout",
     errors: [],
     occurrences: [],
@@ -58,12 +57,6 @@ const CHECKOUT_TRACE = [
   }),
 ];
 
-/**
- * Fake Sentry's org, trace-meta, and trace APIs. Like Sentry, a token sees
- * only the trace items of projects that `projects` lists for its viewer,
- * and Junior's org read token sees no trace data. The trace is older than
- * the default 14 days, so Sentry finds it only near its timestamp.
- */
 function fakeSentry(
   projects: Record<string, string[]>,
   trace: Array<Record<string, unknown>> = CHECKOUT_TRACE,
@@ -203,8 +196,6 @@ describe("Sentry trace link cards", () => {
         },
       },
     ]);
-    // Alice's own token reads the trace on the region host, near the
-    // link's timestamp. Junior's org read token reads no trace data.
     const path = `us.sentry.io/api/0/organizations/sentry`;
     expect(queries.sort()).toEqual([
       `Bearer alice-token ${path}/trace-meta/${TRACE_ID}/?timestamp=${START}`,
@@ -219,7 +210,6 @@ describe("Sentry trace link cards", () => {
     await connectSentry(app, alice, "alice");
     await connectSentry(app, bob, "bob");
 
-    // Alice's cached trace must not reach Bob.
     expect((await readCards(app, alice, [TRACE_URL])).objects).toHaveLength(1);
     const { body, objects } = await readCards(app, bob, [TRACE_URL]);
 
@@ -266,8 +256,6 @@ describe("Sentry trace link cards", () => {
     const untimed = new URL(TRACE_URL);
     untimed.search = "";
 
-    // Without its timestamp, Sentry does not find this old trace. That
-    // miss must not hide the trace from a link that has the timestamp.
     expect((await readCards(app, alice, [untimed.href])).objects).toEqual([]);
     const { objects } = await readCards(app, alice, [TRACE_URL]);
 

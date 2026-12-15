@@ -1,10 +1,8 @@
 import { normalizeSlackChannelId } from "@/chat/slack/client";
 import { parseSlackThreadId } from "@/chat/slack/context";
 
-/** Slack Events API channel_type values relevant to message surfaces. */
 export type SlackEventChannelType = "channel" | "group" | "mpim" | "im";
 
-/** Slack conversation categories Junior can share with agents. */
 export type SlackChannelType =
   | "public_channel"
   | "private_channel"
@@ -12,20 +10,14 @@ export type SlackChannelType =
   | "direct_message"
   | "private_channel_or_group_dm";
 
-/** Thread visibility classification derived from source-provided signals. */
 export type SlackChannelVisibility = "public" | "private";
 
-/** Slack conversation facts available to the bot for runtime context. */
 export interface SlackChannelContext {
   type: SlackChannelType;
   name?: string;
-  /** Channel topic. Channel members write it, so it is untrusted text. */
   topic?: string;
-  /** Channel description (Slack purpose). Channel members write it. */
   description?: string;
-  /** Visibility proven by source or persisted metadata. */
   visibility?: SlackChannelVisibility;
-  /** Junior's own Slack user ID, so the agent can recognize its mentions. */
   botUserId?: string;
 }
 
@@ -85,12 +77,6 @@ function toSlackEventChannelType(
   return undefined;
 }
 
-/**
- * Map Slack's Events API channel_type to a source-confirmed visibility.
- *
- * Slack's event metadata and live conversation metadata are the only
- * visibility authorities; channel IDs never classify visibility.
- */
 export function threadVisibilityFromSlackChannelType(
   channelType: SlackEventChannelType | undefined,
 ): SlackChannelVisibility | undefined {
@@ -98,10 +84,6 @@ export function threadVisibilityFromSlackChannelType(
   return channelType === "channel" ? "public" : "private";
 }
 
-/**
- * Map live `conversations.info` metadata to Slack's Events API channel type,
- * for events that carry no `channel_type`.
- */
 export function slackChannelTypeFromThreadInfo(info: {
   isChannel: boolean;
   isIm: boolean;
@@ -114,7 +96,6 @@ export function slackChannelTypeFromThreadInfo(info: {
   return info.isChannel ? "channel" : undefined;
 }
 
-/** Resolve Slack's raw event channel type from a Chat SDK message-like object. */
 export function resolveSlackChannelTypeFromMessage(
   message: unknown,
 ): SlackEventChannelType | undefined {
@@ -129,7 +110,6 @@ export function resolveSlackChannelTypeFromMessage(
     : undefined;
 }
 
-/** Build Slack conversation facts available to runtime consumers. */
 export function resolveSlackChannelContext(input: {
   botUserId?: string | undefined;
   channelId?: string | undefined;
@@ -158,7 +138,6 @@ export function resolveSlackChannelContext(input: {
   };
 }
 
-/** Build Slack conversation facts from Junior's persisted Slack thread id. */
 export function resolveSlackChannelContextFromThreadId(input: {
   slackThreadId?: string;
   channelName?: string | undefined;
@@ -183,7 +162,6 @@ export function resolveSlackChannelContextFromThreadId(input: {
   };
 }
 
-/** Render a human label for a privacy-preserving Slack conversation type. */
 export function formatSlackChannelTypeLabel(type: SlackChannelType): string {
   if (type === "public_channel") return "Public Channel";
   if (type === "private_channel") return "Private Channel";
@@ -192,7 +170,6 @@ export function formatSlackChannelTypeLabel(type: SlackChannelType): string {
   return "Private Channel or Group DM";
 }
 
-/** Render a Slack conversation label for surfaces allowed to expose names. */
 export function formatSlackChannelContextLabel(
   context: SlackChannelContext | undefined,
 ): string | undefined {
@@ -200,7 +177,6 @@ export function formatSlackChannelContextLabel(
   return context.name ?? formatSlackChannelTypeLabel(context.type);
 }
 
-/** Render a Slack conversation label without exposing conversation names. */
 export function formatSlackChannelRedactedLabel(
   context: SlackChannelContext | undefined,
 ): string | undefined {

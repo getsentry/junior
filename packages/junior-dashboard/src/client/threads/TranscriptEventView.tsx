@@ -12,11 +12,9 @@ import { SourceMark } from "./SourceMark";
 import { eventMessageSource } from "./transcriptSource";
 import { formatMessageTimestamp } from "../time";
 
-/** Heading for several Events that arrived in one message. */
 function batchSummary(
   events: readonly { label?: string | undefined }[],
 ): string {
-  // Name the resource only when every Event is about it.
   const label = events[0]?.label;
   const shared = label && events.every((event) => event.label === label);
   return `${events.length} events${shared ? ` · ${label}` : ""}`;
@@ -24,11 +22,6 @@ function batchSummary(
 
 type BatchLine = { count: number; eventType: string; text: string };
 
-/**
- * Merge Events with the same type and summary into one line with a count, in
- * first-seen order. A provider can send one Event per check suite, so a batch
- * can repeat one line dozens of times.
- */
 function batchLines(
   events: readonly { eventType: string; trustedSummary?: string | undefined }[],
 ): BatchLine[] {
@@ -43,11 +36,9 @@ function batchLines(
   return [...lines.values()];
 }
 
-/** Render an Event Message whose heading expands its full text. */
 export function TranscriptEventView(props: {
   threadId: string;
   message: TranscriptViewMessage;
-  /** Keeps the text open while the row unmounts outside the viewport. */
   openKey?: string;
 }) {
   const { active: searchActive } = useTranscriptSearch();
@@ -64,17 +55,11 @@ export function TranscriptEventView(props: {
   const summary = isBatch
     ? batchSummary(events)
     : (props.message.trustedSummary ?? props.message.eventType ?? "");
-  // With text, the heading sits in the disclosure button, which cannot hold
-  // links.
   const links = !text;
-  // Same row shape as a structured event, so the rows of an activity group
-  // line up.
   const heading = (
     <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 max-md:grid-cols-[minmax(0,1fr)]">
       <span className="flex min-w-0 flex-col gap-1">
         <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          {/* The summary names the Event. Its raw type stays on hover for
-            whoever needs to match it to a webhook. */}
           <span
             className="min-w-0 break-words text-sm font-medium leading-6 text-dashboard-text"
             title={isBatch ? undefined : props.message.eventType}
@@ -103,8 +88,6 @@ export function TranscriptEventView(props: {
                     mentions={mentions}
                     text={line.text}
                   />
-                  {/* Inside the text span, so a wrapped line keeps the count
-                    at its end. */}
                   {line.count > 1 ? (
                     <span className="ml-1.5 whitespace-nowrap font-medium tabular-nums text-dashboard-text">
                       ×{line.count}
@@ -129,8 +112,6 @@ export function TranscriptEventView(props: {
       {text ? (
         <Collapsible
           className="min-w-0"
-          // Search holds the text open, so the heading button is off until
-          // search ends.
           disabled={searchActive}
           onOpenChange={setOpen}
           open={searchActive || open}
@@ -157,9 +138,6 @@ export function TranscriptEventView(props: {
     </>
   );
 
-  // A relay of a person change shows as its change row, like the person's
-  // own message, not as an Event line. A message with changes lists its own
-  // Events in `events`, so with none it only records changes.
   const changes = props.message.reviewItemChanges ?? [];
   const onlyChanges = changes.length > 0 && events.length === 0;
   return (

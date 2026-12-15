@@ -4,11 +4,6 @@ import { setThreadTitle } from "@/threads/sql/title";
 import { throwApiError } from "@/api/http";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Rename one conversation. The title is shared, so only a participant can
- * change it, the same as pin and archive. Automatic titles are set once, so a
- * later Turn keeps this title.
- */
 export async function renameThread(
   app: Pick<AppContext, "sql">,
   viewer: User,

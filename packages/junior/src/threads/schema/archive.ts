@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** One Thread to archive or restore. */
 const archiveThreadTargetSchema = z
   .object({
     threadId: z
@@ -16,13 +15,6 @@ const archiveThreadTargetSchema = z
   })
   .strict();
 
-/**
- * Archive or restore the listed Threads, or archive every done
- * Thread of the viewer. `applyToChildren` applies to a child only:
- * archive refuses while a descendant is unarchived unless it is true, and
- * restore also restores the descendants archived with the child when it is
- * true.
- */
 export const archiveThreadsBodySchema = z
   .object({
     archived: z
@@ -80,7 +72,6 @@ export const archiveThreadsResponseSchema = z
   })
   .strict();
 
-/** Viewer's auto-archive choice for one conversation. */
 export const threadAutoArchiveSchema = z
   .object({
     autoArchive: z

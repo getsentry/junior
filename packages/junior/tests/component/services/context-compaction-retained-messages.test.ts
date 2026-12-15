@@ -26,7 +26,6 @@ function assistant(text: string, timestamp = 1): PiMessage {
   } as PiMessage;
 }
 
-// Synthetic images: only the header bytes that hold the pixel size.
 function png(width: number, height: number): Buffer {
   const header = Buffer.alloc(33);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header);
@@ -45,7 +44,6 @@ function gif(width: number, height: number): Buffer {
   return header;
 }
 
-// A large APP1 segment puts the frame header after the first decoded prefix.
 function jpeg(width: number, height: number, metadataBytes = 0): Buffer {
   const app1 = Buffer.alloc(4 + metadataBytes);
   app1.writeUInt16BE(0xffe1, 0);
@@ -147,7 +145,6 @@ describe("context compaction retained messages", () => {
         },
       ],
     } as PiMessage;
-    // 100 + 200 + "bash" + '{"command":"ls"}' = 320 characters.
     expect(estimateReplacementTokens([toolCall], "openai/gpt-5.4")).toBe(80);
     expect(
       estimateReplacementTokens([toolCall], "anthropic/claude-opus-4.6"),
@@ -159,7 +156,6 @@ describe("context compaction retained messages", () => {
         { type: "image", data: "", mimeType: "image/png" },
       ],
     } as PiMessage;
-    // 200 + 4,800 per image = 5,000 characters.
     expect(estimateReplacementTokens([image], "openai/gpt-5.4")).toBe(1_250);
     expect(
       estimateReplacementTokens([image], "anthropic/claude-opus-4.6"),
@@ -192,7 +188,6 @@ describe("context compaction retained messages", () => {
     const photo = imageMessage("image/webp", webp("VP8L", 2000, 1500));
     const portrait = imageMessage("image/webp", webp("VP8X", 1080, 1920));
 
-    // Examples from "Resolution and token cost" in Anthropic's vision docs.
     const highRes = "anthropic/claude-opus-5.5";
     expect(tokens(imageMessage("image/gif", gif(200, 200)), highRes)).toBe(64);
     expect(
@@ -210,7 +205,6 @@ describe("context compaction retained messages", () => {
     expect(tokens(portrait, standard)).toBe(1_560);
     expect(tokens(photo, standard)).toBe(1_564);
 
-    // Other models and unreadable images keep 4,800 characters per image.
     expect(tokens(fhd, "openai/gpt-5.4")).toBe(1_200);
     expect(
       tokens(imageMessage("image/jpeg", Buffer.from("not a jpeg")), highRes),

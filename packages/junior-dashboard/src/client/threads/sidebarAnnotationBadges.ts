@@ -9,19 +9,14 @@ export type SidebarAnnotationBadgeGroup = {
   annotations: SidebarAnnotation[];
 };
 
-/** Labeled groups shown before the row collapses into +N. */
 export const MAX_LABELED_SIDEBAR_ANNOTATION_GROUPS = 2;
 
 export type SidebarAnnotationBadgeProjection = {
-  /** Every label group in newest-first order. */
   groups: SidebarAnnotationBadgeGroup[];
-  /** Up to `MAX_LABELED_SIDEBAR_ANNOTATION_GROUPS` fully labeled groups. */
   labeledGroups: SidebarAnnotationBadgeGroup[];
-  /** Remaining label groups collapsed behind +N. */
   overflowGroupCount: number;
 };
 
-/** Group annotations by shared label and keep every status icon. */
 function groupSidebarAnnotationsByLabel(
   annotations: SidebarAnnotation[],
 ): SidebarAnnotationBadgeGroup[] {
@@ -42,7 +37,6 @@ function groupSidebarAnnotationsByLabel(
   }));
 }
 
-/** Project annotations into newest-first label groups with bounded labels. */
 export function projectSidebarAnnotationBadges(
   annotations: SidebarAnnotation[],
 ): SidebarAnnotationBadgeProjection {

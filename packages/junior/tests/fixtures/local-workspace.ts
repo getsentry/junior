@@ -8,10 +8,6 @@ import { extractFileStream } from "./extract-file-stream";
 
 const run = promisify(execFile);
 
-/**
- * A Sandbox workspace backed by a local directory, so sandbox commands really
- * run. Relative paths and commands resolve against `root`.
- */
 export function localWorkspace(root: string): SandboxWorkspace & {
   commands: string[];
   writes: Array<{ bytes: number; path: string }>;

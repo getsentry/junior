@@ -5,7 +5,6 @@ import {
   type GeneratedFileRef,
 } from "@/chat/sandbox/file-uploads";
 
-/** Workspace operations needed to make generated files visible to later tools. */
 export interface GeneratedFileWorkspace {
   writeFiles(
     files: Array<{
@@ -27,7 +26,6 @@ async function fileUploadDataToBuffer(
   return Buffer.from(await data.arrayBuffer());
 }
 
-/** Write generated files into the sandbox before returning model-visible handles. */
 export async function writeSandboxGeneratedFiles(
   workspace: GeneratedFileWorkspace,
   files: FileUpload[],
@@ -45,7 +43,6 @@ export async function writeSandboxGeneratedFiles(
     };
   });
 
-  // Sandbox writes create missing parent directories.
   await workspace.writeFiles(
     generated.map((file) => ({
       content: file.content,

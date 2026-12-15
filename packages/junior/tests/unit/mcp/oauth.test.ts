@@ -98,8 +98,6 @@ describe("createMcpOAuthClientProvider", () => {
       "client-secret-value",
       "<script>alert('provider')</script>",
     ];
-    // The token exchange fails with the secrets in its body. Bounding the
-    // body is tested with fetchWithBoundedOAuthErrorBodies.
     mswServer.use(
       http.get(
         "https://mcp.example.com/.well-known/oauth-protected-resource",

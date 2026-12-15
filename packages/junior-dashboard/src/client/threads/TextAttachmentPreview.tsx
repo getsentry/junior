@@ -23,11 +23,6 @@ import {
 
 const SKELETON_LINE_WIDTHS = ["w-3/4", "w-full", "w-5/6", "w-2/3", "w-full"];
 
-/**
- * Show one stored text file in a drawer. The dashboard reads the bytes and
- * renders them itself. The server keeps sending the file as a download, so a
- * stored HTML or SVG file never runs in the dashboard origin.
- */
 export function TextAttachmentPreview(props: {
   attachment: MessageAttachment;
   href: string;
@@ -42,7 +37,6 @@ export function TextAttachmentPreview(props: {
   const [view, setView] = useState<MarkdownView>("formatted");
   const text = useQuery({
     queryKey: ["attachment-text", props.href, bytes, truncated],
-    // An empty file has no byte range to read.
     queryFn: async ({ signal }) =>
       bytes === 0
         ? ""
@@ -70,7 +64,6 @@ export function TextAttachmentPreview(props: {
             download={filename}
             href={props.href}
             rel="noreferrer"
-            // An installed iOS home screen app has no back button.
             target="_blank"
           >
             <Download aria-hidden="true" size={15} />

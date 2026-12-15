@@ -78,12 +78,10 @@ import { formatCompactAge } from "../../time";
 import { fadeTextClass } from "../../textFade";
 import { isSpaceRoot } from "../../spaces/spaceRoot";
 
-/** A page row before it is matched: a nav item or another page. */
 type PageRow = {
   icon: LucideIcon;
   key: string;
   label: string;
-  /** The page's area, such as Settings for API Tokens. */
   meta?: string | undefined;
   state?: typeof FOCUS_REPLY_STATE;
   to: string;
@@ -91,17 +89,12 @@ type PageRow = {
 
 const RECENT_LIMIT = 8;
 const MORE_LIMIT = 8;
-// The groups that match on the server with one read for each query.
 const PALETTE_SEARCH_SOURCES: readonly SearchSource[] = [
   "inboxItems",
   "automations",
   "todos",
 ];
 
-/**
- * The command palette's dialog and rows. It loads with the first open, so
- * cmdk stays out of the first load.
- */
 export function CommandPaletteDialog(props: CommandPaletteProps) {
   const { onOpenChange } = props;
   return (
@@ -121,7 +114,6 @@ export function CommandPaletteDialog(props: CommandPaletteProps) {
   );
 }
 
-/** Mounted only while open, so the server search runs only then. */
 function CommandPaletteBody(props: {
   actions: PaletteAction[];
   activeGroup?: string;
@@ -131,16 +123,10 @@ function CommandPaletteBody(props: {
 }) {
   const [query, setQuery] = useState("");
   const search = useDebouncedValue(query.trim());
-  // The shell already holds the feed, so rows filter on each keystroke with
-  // no request. The server search only reaches conversations outside it.
   const feed = useThreadsData();
   const searched = useThreadsData(search);
-  // The pages' own lists, so the palette reads their cache for the recent
-  // rows before the viewer types.
   const inbox = useInboxItemsData({ forViewer: true, sort: "waiting" });
   const automations = useAutomationsData(true, AUTOMATION_LIST_SEARCH);
-  // Typed text finds Inbox items, Automations, To-dos, and Memories on the
-  // server.
   const searchSources = useMemo(
     () => [
       ...PALETTE_SEARCH_SOURCES,
@@ -161,16 +147,12 @@ function CommandPaletteBody(props: {
   );
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  // On a repository page, its matching Threads lead their group.
   const repositorySearched = useCodeRepositoryThreadsData(
     search ? repositoryIdForPath(pathname) : undefined,
     search,
   );
-  // A generic plugin page's rows lead on it, as a directory's do.
   const activeGroup =
     props.activeGroup ?? pluginPageGroupForPath(props.navItems, pathname);
-  // Hide server rows until they match the typed text, so stale or
-  // placeholder rows never show for the wrong query.
   const searchedCurrent =
     Boolean(search) && query.trim() === search && !searched.isPlaceholderData;
   const sourcesSearchedCurrent =
@@ -239,8 +221,6 @@ function CommandPaletteBody(props: {
       sourcesSearchedCurrent,
     ],
   );
-  // cmdk keeps the highlight on its row when rows load above it, but scrolls
-  // only on key moves. Keep the highlight in view when rows change.
   useEffect(() => {
     list.current
       ?.querySelector('[cmdk-item][data-selected="true"]')
@@ -250,8 +230,6 @@ function CommandPaletteBody(props: {
   const groups = [...new Set(items.map((item) => item.group))].map(
     (group) => [group, items.filter((item) => item.group === group)] as const,
   );
-  // Every server read counts, so "No matches." never shows while one of
-  // them can still match.
   const searching =
     query.trim() !== search ||
     [searched, sourcesSearched, repositorySearched].some(
@@ -260,7 +238,6 @@ function CommandPaletteBody(props: {
     directories.fetching;
 
   return (
-    // Rows are already filtered and ranked in `paletteItems`.
     <Command loop shouldFilter={false} vimBindings={false}>
       <CommandInput
         aria-label="Thread or page"
@@ -314,36 +291,21 @@ function CommandPaletteBody(props: {
   );
 }
 
-/**
- * Build palette rows. The active tab's results come first, under its name.
- * With no typed text: recent rows of that tab, then the most recently
- * active conversations, actions, and pages. With typed text: matches of
- * each kind, ranked; conversations and pages put the group with the best
- * match first, then Spaces, open Inbox items and To-dos, closed ones under
- * Done, automations, and server matches outside the feed. The open
- * conversation is never a row.
- */
 function paletteItems(input: {
   actions: PaletteAction[];
   activeGroup?: string;
   automations: AutomationListItem[];
-  /** Server matches on title, task, and trigger text, best first. */
   automationsSearched: SearchAutomation[];
   currentConversationId?: string;
-  /** Directory rows, already matched and ranked. */
   directories: PaletteItem[];
   feed: Thread[];
   inbox: InboxItemPayload[];
-  /** Server matches on title and body text, open ones first. */
   inboxSearched: SearchInboxItem[];
   navItems: DashboardHeaderNavItem[];
-  /** Pages outside the nav items, which list once the viewer types. */
   navPages: PalettePage[];
   query: string;
-  /** Server matches linked to the open repository page. */
   repositorySearched: Thread[];
   searched: Thread[];
-  /** Server matches on To-do titles, open ones first. */
   todosSearched: SearchTodo[];
 }): PaletteItem[] {
   const others = (conversations: Thread[]) =>
@@ -364,7 +326,6 @@ function paletteItems(input: {
       label: item.label,
       to: item.to,
     })),
-    // Every other page waits for typed text, so the empty palette stays short.
     ...(input.query
       ? input.navPages.map((page) => ({
           icon: navItemIcon(page.area?.key ?? page.key),
@@ -395,8 +356,6 @@ function paletteItems(input: {
     score: 0,
   });
   const query = input.query || undefined;
-  // The page's rows lead, under its group's name. A tab names its rows;
-  // a directory's are its group.
   const lead = (
     tabRows: Record<string, PaletteItem[]>,
     rest: PaletteItem[][],
@@ -414,8 +373,6 @@ function paletteItems(input: {
   };
 
   if (!query) {
-    // The feed puts pins first. Recency puts the last active conversation
-    // first, so ⌘K then Enter switches to it.
     const recent = others(input.feed)
       .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
       .slice(0, RECENT_LIMIT)
@@ -434,11 +391,8 @@ function paletteItems(input: {
     );
   }
 
-  // Sort is stable, so equal scores keep the feed's order.
   const ranked = (rows: PaletteItem[]) =>
     rows.filter((row) => row.score > 0).sort((a, b) => b.score - a.score);
-  // The open repository's matches lead; the server matched them on more
-  // than the title, so each one stays.
   const inRepository = new Set(
     input.repositorySearched.map((conversation) => conversation.id),
   );
@@ -463,7 +417,6 @@ function paletteItems(input: {
     ...input.feed.map((conversation) => conversation.id),
     ...inRepository,
   ]);
-  // A Space is its root, which only the server search finds.
   const matchedSpaces = others(input.searched).flatMap((conversation) =>
     isSpaceRoot(conversation) && conversation.space
       ? [spaceItem(conversation, conversation.space, query)]
@@ -476,8 +429,6 @@ function paletteItems(input: {
     )
     .slice(0, MORE_LIMIT)
     .map((conversation) => threadItem(conversation, "More threads", query));
-  // The server ranks its matches. Closed matches open in Done, after the
-  // open ones.
   const matchedInbox = input.inboxSearched
     .filter((item) => item.status === "open")
     .map((item) => inboxItem(item, query));
@@ -541,7 +492,6 @@ function doneItem(item: PaletteInboxItem, query?: string): PaletteItem {
     id: `done-item-${item.id}`,
     label: item.title,
     matches: match?.indices,
-    // The server matched the text, so the row stays without a title match.
     score: match?.score ?? 1,
     to: inboxViewPath("done", { itemId: item.id }),
   };
@@ -559,9 +509,7 @@ function todoItem(
     id: `todo-${todo.threadId}-${todo.id}`,
     label: todo.title,
     matches: match?.indices,
-    // Done also holds Inbox items, so a closed To-do says what it is.
     meta: group === "Done" ? "To-do" : undefined,
-    // The server matched the title, maybe through a typo, so the row stays.
     score: match?.score ?? 1,
     to: threadPath(todo.threadId),
   };
@@ -595,7 +543,6 @@ function spaceItem(
     label: space.name,
     matches: match?.indices,
     meta: root.archivedAt ? "Archived" : undefined,
-    // The server matched the root's text, so the row stays.
     score: match?.score ?? 1,
     space: { ...space, visibility: root.visibility },
     to: spacePath(space.id),
@@ -619,7 +566,6 @@ function threadItem(
       ? "Archived"
       : formatCompactAge(conversation.lastSeenAt),
     score: match?.score ?? 0,
-    // The reader switched there to talk, so the reply box takes focus.
     state: FOCUS_REPLY_STATE,
     to: threadPath(conversation.id),
   };

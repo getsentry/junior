@@ -5,10 +5,6 @@ import { PageHeader } from "../../../components/layout/PageHeader";
 import { PageLayout } from "../../../components/layout/PageLayout";
 import { SectionIntro } from "../../../components/layout/SectionIntro";
 
-/**
- * Put the Settings sections on one scrolling page under the Settings
- * heading, like Android settings. The pane lists the sections.
- */
 export function SettingsPageLayout(props: { children: ReactNode }) {
   return (
     <PageLayout>
@@ -20,7 +16,6 @@ export function SettingsPageLayout(props: { children: ReactNode }) {
   );
 }
 
-/** One Settings section. Links reach it with `#anchor`. */
 export function SettingsSection(props: {
   anchor: string;
   children: ReactNode;

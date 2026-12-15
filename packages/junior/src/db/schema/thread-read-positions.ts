@@ -3,13 +3,6 @@ import { juniorThreads } from "./threads";
 import { juniorUsers } from "./users";
 import { timestamptz } from "./timestamps";
 
-/**
- * How far one signed-in user has read one Thread transcript.
- *
- * `last_read_seq` is the event sequence of the last transcript row the user
- * saw. It only moves forward, so clients on several devices can write in any
- * order.
- */
 export const juniorThreadReadPositions = pgTable(
   "junior_conversation_read_positions",
   {

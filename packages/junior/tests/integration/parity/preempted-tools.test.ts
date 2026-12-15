@@ -1,6 +1,3 @@
-// A tool call that the Turn's time limit preempts: the model learns that it
-// timed out, with an unknown outcome, not that it failed, and a tool that
-// ignores the abort does not hold the Turn.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -33,7 +30,6 @@ const jobTool = (
     execute: (_input, { signal }) => execute(signal),
   });
 
-// `fails` fails once the abort comes. `stuck` never ends, abort or not.
 const jobsPlugin = defineJuniorPlugin({
   manifest: { name: "jobs", displayName: "Jobs", description: "Jobs" },
   hooks: {
@@ -53,7 +49,6 @@ const jobsPlugin = defineJuniorPlugin({
   },
 });
 
-/** The tool result blocks of the prompt's last message. */
 function toolResultBlocks(prompt: AgentPrompt | undefined) {
   const content = prompt?.messages.at(-1)?.content;
   return Array.isArray(content)

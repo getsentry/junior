@@ -25,8 +25,6 @@ describe("conversationAttemptForSubmit", () => {
   });
 
   it("mints a new key for a send with comments", () => {
-    // The page can change a comment and keep the text, so the same key
-    // would drop the change as a duplicate.
     const current = {
       idempotencyKey: "attempt-1",
       lastSubmittedText: "Continue in Junior",

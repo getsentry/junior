@@ -3,32 +3,17 @@ import { closeSync, openSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-// Lease a fixed public hostname that reaches the egress proxy of one CI eval
-// job. New DNS records took minutes to be served (getsentry/junior#1918), so
-// the slot records stay and a job only points one at its tunnel. Falls back to
-// the Quick Tunnel of `src/eval-egress.ts`. See `evals/github-actions.md`.
-
 const API_URL = "https://api.cloudflare.com/client/v4";
 const TUNNEL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SLOT_PREFIX = /^[a-z0-9][a-z0-9-]*-$/;
-// About 12 concurrent PR eval runs of eight jobs. More jobs fall back. The
-// base domain zone is on the Free plan, which allows 200 DNS records.
 const SLOT_COUNT = 96;
-// One PR runs eight eval jobs. A PR's old and new runs can overlap; the cap
-// keeps one PR from taking the slots of other PRs.
 const SLOTS_PER_OWNER = 8;
 const OWNER = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-// `src/eval-egress.ts` serves this port when JUNIOR_EVAL_EGRESS_PORT is set.
 const EGRESS_PORT = 18787;
-// cloudflared answers this path itself, so the check works before evals start.
 const CHECK_PATH = "/__junior_eval/tunnel";
-// Eval jobs time out after at most 60 minutes. An older slot tunnel lost
-// its release.
 const STALE_MS = 90 * 60_000;
-// A record took minutes to be served (getsentry/junior#1918, #5167).
 const RECORD_WARMUP_MS = 10 * 60_000;
-// Cloudflare: "An A, AAAA, or CNAME record with that host already exists."
 const RECORD_EXISTS = 81053;
 const LEASE_ATTEMPTS = 5;
 const ROUTE_TIMEOUT_MS = 90_000;
@@ -41,10 +26,6 @@ const REQUIRED_ENV = [
   "JUNIOR_EVAL_TUNNEL_OWNER",
 ];
 
-/**
- * Read the slot name prefix and the owner of the job, such as `pr-123`. A
- * slot tunnel is named `<prefix><slot>--<owner>`.
- */
 function slotConfig(env) {
   const prefix = env.CLOUDFLARE_TUNNEL_SLOT_PREFIX;
   const owner = env.JUNIOR_EVAL_TUNNEL_OWNER;
@@ -60,14 +41,12 @@ function slotConfig(env) {
     prefix,
     owner,
     count: SLOT_COUNT,
-    // The prefix has only letters, digits, and hyphens: safe in a pattern.
     pattern: new RegExp(
       `^${prefix}([1-9][0-9]*)--(${OWNER.source.slice(1, -1)})$`,
     ),
   };
 }
 
-/** Parse a slot tunnel. Return undefined for other tunnels. */
 function slotTunnel(slots, tunnel) {
   const match = slots.pattern.exec(tunnel.name);
   const slot = Number(match?.[1]);
@@ -88,7 +67,6 @@ function listSlotTunnels(api, env, slots) {
   );
 }
 
-/** Run named phases and keep the time of each one. */
 function phaseTimer(core, now) {
   const startedAt = now();
   const phases = [];
@@ -159,10 +137,6 @@ async function deleteTunnel(api, accountId, tunnelId) {
   await api("DELETE", `/accounts/${accountId}/cfd_tunnel/${tunnelId}`);
 }
 
-/**
- * Create the tunnel of a free slot. Return `{ full }` when the owner already
- * holds SLOTS_PER_OWNER slots, and undefined when no slot is free.
- */
 async function leaseSlot({ api, env, slots, core, now, random }) {
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const busy = new Set();
@@ -200,8 +174,6 @@ async function leaseSlot({ api, env, slots, core, now, random }) {
       core.info(`Slot ${slot} is taken: ${error.message}`);
       continue;
     }
-    // Jobs that list at the same time can take one slot, or more slots than
-    // the owner may hold. The older tunnels win.
     const live = (await listSlotTunnels(api, env, slots)).toSorted(byCreation);
     const slotHolder = live.find((tunnel) => tunnel.slot === slot);
     const ownerHolders = live
@@ -242,16 +214,10 @@ async function createSlotRecord(api, env, name, tunnelId) {
       ttl: 1,
     });
   } catch (error) {
-    // Jobs that start together all create the missing records.
     if (!error.codes?.includes(RECORD_EXISTS)) throw error;
   }
 }
 
-/**
- * Point the record of the slot at its tunnel. Return false when the record
- * is missing or new: then create the records of every slot, because a new
- * record is not served at once and an early lookup caches NXDOMAIN.
- */
 async function pointSlotRecord(api, env, slots, lease, now) {
   const record = await findSlotRecord(api, env, lease.host);
   if (record && now() - Date.parse(record.created_on) < RECORD_WARMUP_MS) {
@@ -293,12 +259,9 @@ function startCloudflared({ token, env, logPath }) {
       {
         detached: true,
         stdio: ["ignore", log, log],
-        // Later steps run eval code as this user, so give the connector only
-        // its tunnel token, not the API token.
         env: { PATH: env.PATH, HOME: env.HOME, TUNNEL_TOKEN: token },
       },
     );
-    // A failed spawn reports here and leaves `pid` unset.
     child.once("error", () => {});
     if (!child.pid) throw new Error("cloudflared did not start");
     child.unref();
@@ -308,7 +271,6 @@ function startCloudflared({ token, env, logPath }) {
   }
 }
 
-/** Stop the connector. Return false when it was not running. */
 async function stopCloudflared(pid) {
   try {
     process.kill(pid, "SIGTERM");
@@ -371,7 +333,6 @@ async function releaseLease({
     if (running === false) core.warning("cloudflared exited before release");
   }
   await timer.time("delete", async () => {
-    // The state file is writable by eval code. Delete only a slot tunnel.
     const tunnel = await api(
       "GET",
       `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/cfd_tunnel/${lease.id}`,
@@ -394,7 +355,6 @@ function phaseList(timer) {
     .join(", ");
 }
 
-/** Write the phase times to the job summary and a notice, for monitoring. */
 async function report(core, { step, name, result, timer }) {
   const message = `Eval tunnel ${step} ${name ?? "-"}: ${result} in ${seconds(timer.total())} (${phaseList(timer)})`;
   core.notice(message, { title: `Eval tunnel ${step}` });
@@ -415,10 +375,6 @@ async function report(core, { step, name, result, timer }) {
     .write();
 }
 
-/**
- * Lease a tunnel slot and export JUNIOR_EVAL_EGRESS_URL and _PORT for the
- * eval step. On any failure, export nothing so the evals use a Quick Tunnel.
- */
 export async function acquireEvalTunnel({
   core,
   env = process.env,
@@ -539,7 +495,6 @@ export async function acquireEvalTunnel({
       timer,
     });
   } catch (error) {
-    // Quick Tunnels still work, so a Cloudflare failure must not fail the job.
     if (lease && !lease.released) {
       await releaseLease({
         api,
@@ -567,7 +522,6 @@ async function logConnector(core, env) {
   core.info(`cloudflared log (last 200 lines):\n${tail}`);
 }
 
-/** Stop the connector and delete the tunnel that acquireEvalTunnel leased. */
 export async function releaseEvalTunnel({
   core,
   env = process.env,
@@ -597,7 +551,6 @@ export async function releaseEvalTunnel({
   try {
     await releaseLease({ api, env, core, slots, lease, stopConnector, timer });
   } catch (error) {
-    // A lost release only blocks the slot until it is stale.
     core.warning(`Eval tunnel release failed: ${error.message}`);
     result = "failed";
   }

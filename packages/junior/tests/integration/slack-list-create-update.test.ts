@@ -62,7 +62,6 @@ describe("slack list create/update tools", () => {
 
     const createCalls = getCapturedSlackApiCalls("slackLists.create");
     expect(createCalls).toHaveLength(1);
-    // Slack rejects a schema without exactly one `text` primary column.
     const schema = createCalls[0]?.params["schema"] as Array<{
       type: string;
       is_primary_column?: boolean;

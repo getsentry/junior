@@ -5,7 +5,6 @@ import { threadPath } from "./threadRoutes";
 const linkClassName =
   "font-medium text-dashboard-text no-underline underline-offset-2 hover:underline";
 
-/** Link a conversation to its fork source and to its forks. */
 export function ThreadForkLinks(props: {
   forkedFrom?: { threadId: string; title?: string | undefined };
   forks?: string[] | undefined;

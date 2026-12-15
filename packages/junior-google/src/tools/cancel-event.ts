@@ -24,7 +24,6 @@ const inputSchema = z
   })
   .strict();
 
-// An event that was already cancelled has no details to return.
 const outputSchema = pluginToolOutputSchema
   .extend({
     target: z.literal("cancelCalendarEvent"),
@@ -37,13 +36,6 @@ const outputSchema = pluginToolOutputSchema
   })
   .partial({ attendees: true, end: true, label: true, start: true });
 
-/**
- * Cancel an event that Junior organizes and email the attendees.
- *
- * Junior can only delete events on its own calendar, and only for a requester
- * who is invited. Events that other people organize stay out of reach: the
- * `calendar.events.owned` scope and the organizer check both enforce this.
- */
 export const cancelCalendarEventTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -80,11 +72,9 @@ export const cancelCalendarEventTool = definePluginTool({
       path,
       query: { sendUpdates: "all" },
     });
-    // 410 means a retry of this call already deleted the event.
     if (response.status !== 204 && response.status !== 410) {
       throw googleApiError("google.calendar.event.delete", response);
     }
-    // The card stays in the Thread and reads that the event is gone.
     return { ...result, cancelled: response.status === 204 };
   },
 });

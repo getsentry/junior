@@ -35,7 +35,6 @@ const LOCAL_SOURCE = {
   conversationId: THREAD_ID,
 } as const;
 
-// The fields of a stored input that its Turn's work changes in place.
 describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
   let fixture: LocalJuniorSqlFixture;
   let engineCtx: EngineContext;
@@ -65,7 +64,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
       .db()
       .insert(juniorThreads)
       .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
-    // The queue is the external edge; these cases read only the rows.
     vi.spyOn(testApp().queue, "send").mockResolvedValue({});
   });
 
@@ -89,8 +87,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     });
   }
 
-  // A Slack message's copy that has its files adds them
-  // (`turn-steps/input-redelivery.ts`).
   it("merges fields into an unclaimed input's payload and keeps its others", async () => {
     await append({ text: "Message event-1", receivedAtMs: 1 });
     const readPayload = async () =>
@@ -115,7 +111,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
       files: ["a.pdf"],
     });
 
-    // An attempt builds its prompt before the event that reads the input.
     const [input] = await fixture.sql
       .db()
       .select({ id: juniorTurnInbox.id })
@@ -141,7 +136,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
 
     await markInputsAttempted(engineCtx, [input!.id]);
     const first = await readAttemptedAt();
-    // A later attempt has a later now().
     await new Promise((resolve) => setTimeout(resolve, 10));
     await markInputsAttempted(engineCtx, [input!.id]);
 
@@ -149,9 +143,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     await expect(readAttemptedAt()).resolves.toEqual(first);
   });
 
-  // A child-agent stop drops a stopped child's updates with a where
-  // (`turn-steps/child-stops.ts`). A cancel drops a person's unclaimed
-  // inputs (`threads/compat__cancel-pending.ts`).
   it.each([
     ["a where", dropWaitingInputsWhere],
     ["a cancel", dropUnclaimedInputsWhere],

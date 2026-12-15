@@ -7,11 +7,6 @@ import { throwApiError } from "@/api/http";
 import { type ThreadWatchesReport } from "@/api/schema/watch";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Load the active Watches that one Thread owns, or throw a standard API
- * not-found error. Viewers who cannot see private content get only the
- * resource type, event types, and times of each Watch.
- */
 export async function requireThreadWatches(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   threadId: string,
@@ -71,13 +66,6 @@ export async function requireThreadWatches(
   return { threadId, watches };
 }
 
-/**
- * Cancel one active Watch of one Thread for a Participant, the same
- * people who can stop its Turn. Only the Thread that created the Watch
- * cancels it, so a child agent's Watch is cancelled through the child.
- *
- * The agent gets no notice. Its next `listWatches` no longer shows the Watch.
- */
 export async function cancelThreadWatchForViewer(
   app: Pick<AppContext, "config" | "sql" | "state">,
   viewer: User,

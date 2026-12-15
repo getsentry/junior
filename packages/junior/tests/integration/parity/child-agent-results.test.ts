@@ -1,6 +1,3 @@
-// What a child agent's Turns send to its parent: blocked and failed results,
-// results from nested and parallel children, the Actor of the parent's Turn,
-// and what stays in the child's own Thread, on each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -28,7 +25,6 @@ import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 
 const MODEL_ERROR = { status: 400, message: "MODEL-REFUSED" };
 
-// Each distinct agent result that the requests show, oldest first.
 function agentResults(prompts: readonly AgentPrompt[]): string[] {
   return [
     ...new Set(
@@ -42,7 +38,6 @@ function agentResults(prompts: readonly AgentPrompt[]): string[] {
   ];
 }
 
-// The `<actor>` block of the first request whose messages contain `text`.
 function actorOf(prompts: readonly AgentPrompt[], text: string) {
   return messageTexts(promptWith(prompts, text)!)[0]!.match(
     /<actor>[^]*?<\/actor>/,
@@ -176,7 +171,6 @@ describe.each(ENGINES)(
             /name="middle" [^>]*status="done"[^]*MIDDLE-DONE/.test(result),
           ),
         ).toBe(true);
-        // The root sees its child's results, not the grandchild's.
         expect(agentResults(rootPrompts(prompts)).join()).not.toContain(
           "GRAND-DONE",
         );
@@ -236,7 +230,6 @@ describe.each(ENGINES)(
         await run();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        // A Watch lasts at most 30 days.
         await fixture.advanceTime(31 * 24 * 60 * 60);
         await fixture.drain();
         await fixture.mention({
@@ -281,7 +274,6 @@ describe.each(ENGINES)(
         const input = texts.find((text) => text.includes("CONTEXT-DONE"))!;
         expect(input).toMatch(/^<agent-result /);
         expect(input).not.toContain("<current-instruction");
-        // The person's instruction is still the one that they sent.
         const instructions = texts.filter((text) =>
           text.includes("<current-instruction"),
         );
@@ -396,9 +388,6 @@ describe.each(ENGINES)(
         );
         const childEvents = await fixture.events(childId);
         expect(JSON.stringify(childEvents)).toContain("CHILD-FINAL-TEXT");
-        // The child keeps its root's Slack Location for the read tools. Its
-        // files stay in its own Thread, and its parent decides whether
-        // to post them.
         expect(
           promptWith(prompts, "TASK-QUIET")!.tools.map(({ name }) => name),
         ).toEqual(expect.arrayContaining(["slackThreadRead", "sendFiles"]));

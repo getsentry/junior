@@ -16,12 +16,9 @@ function requireLocalDestination(threadId: string): LocalDestination {
   return parsed.data;
 }
 
-/**
- * Keep a stored Destination, or create the temporary local Destination.
- *
- * TODO(dcramer): Delete this module after Thread and AgentRun use
- * Location, and web and event Turns no longer need a local
- * Destination.
+/*
+ * TODO(dcramer): Delete this module after Thread and AgentRun use Location, and
+ * web and event Turns no longer need a local Destination.
  */
 export function resolveThreadDestination(args: {
   conversationId: string;
@@ -30,11 +27,6 @@ export function resolveThreadDestination(args: {
   return args.existing ?? requireLocalDestination(args.conversationId);
 }
 
-/**
- * Create the local Destination of a Thread that needs its own, such as
- * one that leaves its Space. A local id is its own Destination. Another id,
- * such as a child agent's or a Slack thread's, maps to a stable local one.
- */
 export function ownLocalDestination(threadId: string): LocalDestination {
   const own = localDestinationSchema.safeParse({
     platform: "local",

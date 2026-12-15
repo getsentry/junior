@@ -36,14 +36,12 @@ function reply(text: string) {
   return createAssistantMessage({ type: "text", text });
 }
 
-// The texts of a model request's user messages, oldest first.
 function userTexts(call: ModelCall | undefined): string[] {
   return (call?.messages ?? [])
     .filter((message) => message.role === "user")
     .map((message) => message.parts.map((part) => part.text ?? "").join(""));
 }
 
-// The Turn context blocks of a model request, oldest first.
 function contextBlocks(call: ModelCall | undefined): string[] {
   return userTexts(call).filter((text) =>
     text.startsWith("<runtime-turn-context>"),
@@ -68,9 +66,7 @@ describe("the Turn context of a core Turn", () => {
       turnContextText("<context>", "slack.channel.type: public_channel"),
       instructionText("How many Turns?"),
     ]);
-    // Main states the sender only in Thread and Automation Turns.
     expect(contextBlocks(call)[0]).not.toContain("<turn-input>");
-    // Main's runtime facts have no Thread id.
     expect(contextBlocks(call)[0]).not.toContain("gen_ai.conversation.id");
   });
 
@@ -115,7 +111,6 @@ describe("the Turn context of a core Turn", () => {
       turnContextText("<thread-notes>", "- The deploy finished."),
       expect.not.stringContaining("<thread-notes>"),
     ]);
-    // The session context goes only in the first Turn's block.
     expect(latest[0]).toContain("<context>");
     expect(latest[1]).not.toContain("<context>");
   });
@@ -167,9 +162,6 @@ describe("the Turn context of a core Turn", () => {
       await harness.runUntilIdle();
     }
 
-    // The review comes back after three inputs with no To-do in history. A
-    // Turn context that history did not read as one would count as an input
-    // and show no To-do, so the review would come earlier and repeat.
     const calls = await modelCalls();
     expect(
       calls.map((call) =>
@@ -226,8 +218,6 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies([sendCallReply(), reply("Checked.")]);
     const first = await harness.send({ text: "Send it." });
     await harness.runWake();
-    // The Turn fails with its tool call pending, so the next Turn's step 0
-    // closes it, and its step 1 reads the input.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurns)

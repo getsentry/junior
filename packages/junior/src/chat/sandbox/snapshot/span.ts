@@ -1,7 +1,6 @@
 import { setSpanAttributes, withSpan } from "@/chat/logging";
 import type { Snapshot } from "@/chat/sandbox/snapshot/resolve";
 
-/** Record the reusable snapshot selected for a new Sandbox. */
 export function setSnapshotSpanAttributes(snapshot: Snapshot): void {
   setSpanAttributes({
     "app.sandbox.source": snapshot.snapshotId ? "snapshot" : "created",
@@ -17,7 +16,6 @@ export function setSnapshotSpanAttributes(snapshot: Snapshot): void {
   });
 }
 
-/** Record one stage of dependency snapshot resolution or creation. */
 export async function trace<T>(
   name: string,
   op: string,

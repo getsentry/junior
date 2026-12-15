@@ -1,8 +1,3 @@
-// Delivery of an outbox row to a Watch: the agent update of the row's
-// Thread, which main's Watch delivery sends to the watcher with its
-// access check. The watcher's input commits and wakes on its own, so this
-// runs outside the stream's transaction. Two deliveries of one row send one
-// input: the Watch's Event key dedupes it.
 import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
@@ -17,11 +12,6 @@ import { watchDestinationSchema } from "@/delivery/destination";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
-/**
- * Sends the agent update of one outbox row to its Watch and settles the
- * row. As on main, the update already happened, so a failed send is logged
- * and fails only the row.
- */
 export async function deliverToWatch(
   app: Pick<
     AppContext,
@@ -69,7 +59,6 @@ export async function deliverToWatch(
             type: "turn",
             turnId: row.turnId,
           }),
-          // As main, the Watch must be active when the Turn ended.
           nowMs: event.createdAt.getTime(),
           queue: createVercelThreadWorkQueue(app),
           state,
@@ -113,9 +102,6 @@ export async function deliverToWatch(
     );
 }
 
-// The other Watches of a quiet Watch's Thread that start a Turn for
-// this update. deliverAgentUpdate adds no quiet note when one of them does,
-// and their Event key dedupes the input that this sends again.
 async function turnSiblings(
   app: Pick<AppContext, "state">,
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,

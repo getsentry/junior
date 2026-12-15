@@ -1,8 +1,6 @@
 import { describeEval } from "vitest-evals";
 import { toolSearchEvals } from "../../src/tool-search-harness";
 
-// Every case comes from the tool descriptions in this catalog. The word
-// match alone ranks these wrong, so the fast model reranks them.
 describeEval("Tool Search", toolSearchEvals, (it) => {
   it("when no GitHub tool lists issues, it returns none", async ({ run }) => {
     await run({ query: "list issues", source: "github", expected: null });
@@ -37,7 +35,6 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
   it("when the agent tool is not in the catalog, it returns none", async ({
     run,
   }) => {
-    // startAgent is a direct tool, so the catalog does not have it.
     await run({ query: "spawn agent reviewer", source: null, expected: null });
   });
 
@@ -75,7 +72,6 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
   it("when the query asks which GitHub events can be watched, it picks the event type search", async ({
     run,
   }) => {
-    // watchEvents is a direct tool, so no candidate in this source watches.
     await run({
       query: "GitHub events watch pull request issue release deployments",
       source: "resource-watches",

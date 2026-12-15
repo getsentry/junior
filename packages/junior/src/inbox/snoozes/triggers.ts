@@ -21,10 +21,6 @@ import {
   SNOOZE_TIMER_EVENT_TYPE,
 } from "./store";
 
-/**
- * Pending snooze timers. A snooze wakes in one cheap update, so one claim
- * takes many.
- */
 const INBOX_SNOOZE_TIMER_INDEX: TimerIndex = {
   batchSize: 500,
   key: "junior:inbox-snoozes:due",
@@ -35,7 +31,6 @@ type SnoozeEvent = Pick<Event, "eventType" | "namespace"> & {
   identifiers: readonly string[];
 };
 
-/** The To-do of each resolved item that shows one, for its snoozer. */
 async function resolvedTodos(
   db: JuniorDatabase,
   resolved: readonly { inboxItemId: string; userId: string }[],
@@ -71,15 +66,6 @@ async function resolvedTodos(
   });
 }
 
-/**
- * Fire the snooze triggers that one Event matches. A `resolve` trigger
- * cancels the snooze and closes the item: it dismisses it, or marks the
- * To-do of a To-do item done for the person who snoozed it, so the agent
- * sees the change in its next To-do delta. A `wake` trigger ends the
- * snooze, which records `reason`. When one Event fires both on a snooze,
- * `resolve` wins. A snooze that already ended ignores the Event. Each
- * woken snooze pushes to its User. Returns the number of items woken.
- */
 async function fireTriggers(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   event: SnoozeEvent,
@@ -107,10 +93,6 @@ async function fireTriggers(
   if (resolving.size === 0 && waking.size === 0) {
     return 0;
   }
-  // A To-do changes under its own lock, so it cannot join the snooze
-  // transaction. It changes first: if it fails, the snooze stays, so a
-  // redelivered Event fires it again. A repeat finds the To-do closed and
-  // changes nothing. Its change closes its item (`syncTodoInboxItems`).
   const todos = await resolvedTodos(db, [...resolving.values()]);
   await mapBounded(todos, (todo) =>
     setTodoStatusByUser(app, app.sql, {
@@ -141,13 +123,10 @@ async function fireTriggers(
       state: "woken",
     });
   });
-  // Only the caller whose update woke a snooze gets it back, so each wake
-  // pushes once. A resolved item closed, so it pushes nothing.
   await pushInboxSnoozeWakes(app, woken);
   return woken.length;
 }
 
-/** Fire the snooze triggers that one published Event matches. */
 export async function fireInboxSnoozeTriggers(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   event: Event,
@@ -171,10 +150,6 @@ export async function fireInboxSnoozeTriggers(
   );
 }
 
-/**
- * Return whether any of these Events fires a snooze trigger. A plugin
- * batch has one namespace, so this is one read.
- */
 export async function hasInboxSnoozeMatch(
   db: JuniorDatabase,
   events: readonly Event[],
@@ -199,7 +174,6 @@ export async function hasInboxSnoozeMatch(
   return matched.some(Boolean);
 }
 
-/** Return the Event data keys that snooze triggers on these resources match. */
 export async function collectInboxSnoozeMatchKeys(
   db: JuniorDatabase,
   input: { eventTypes: string[]; identifiers: string[]; namespace: string },
@@ -210,12 +184,6 @@ export async function collectInboxSnoozeMatchKeys(
   ];
 }
 
-/**
- * Schedule the timer of a snooze. Its `timer.fired` Event wakes the
- * snoozes whose triggers name `timerId`. A claimed timer is removed even
- * when no snooze names it yet, so a caller that schedules before the
- * snoozes commit wakes them itself if the fire time passed meanwhile.
- */
 export async function scheduleInboxSnoozeTimer(
   app: Pick<AppContext, "config" | "state">,
   timerId: string,
@@ -230,11 +198,6 @@ export async function scheduleInboxSnoozeTimer(
   });
 }
 
-/**
- * Fire the snooze timers that are due, as `timer.fired` Events. A failed
- * pass leaves its claims to expire, so the next heartbeat retries them.
- * Returns the number of items woken.
- */
 export async function runInboxSnoozeTimers(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   nowMs: number,

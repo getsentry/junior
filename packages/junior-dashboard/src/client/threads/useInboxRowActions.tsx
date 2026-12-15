@@ -18,15 +18,6 @@ import { useJoinOrLeaveThread } from "./useJoinOrLeaveThread";
 import { usePinThread } from "./usePinThread";
 import { useRenameThread } from "./useRenameThread";
 
-/**
- * The row actions of one Thread in a list: pin, archive, rename,
- * Join and Leave, Slack updates, and the event log. `menu` is the context
- * menu content and `rows` its rows, for a `⋯` menu. The row renders them
- * inside each menu it has, calls `onMenuOpenChange` from each, and renders
- * `dialogs` once. Failures show as toasts. `onRowAction` runs before an
- * action that can move rows, so a held list shows the result at once.
- * `move` adds Move up and Move down, for a pin that the list can reorder.
- */
 export function useInboxRowActions(
   conversation: Thread,
   options: {
@@ -38,9 +29,6 @@ export function useInboxRowActions(
   const { clearActionError, showActionError, showArchiveError, showArchived } =
     useThreadActionToasts();
   const archive = useArchiveThread(conversation.id, {
-    // Read the attempted direction from the mutation call, not the (possibly
-    // already optimistically updated) conversation, so a failed archive
-    // never gets mislabeled as a failed restore.
     onError: () =>
       showArchiveError(conversation, archive.variables?.archived ?? true),
     onSuccess: (archived) => {
@@ -90,9 +78,6 @@ export function useInboxRowActions(
         archive: toggleArchive,
         continueInSlack: () => setContinueInSlackOpen(true),
         delivery: (paused) => delivery.mutate(paused),
-        // The page keeps its view in state, not in history. An open
-        // page replaces its entry, so Back does not land on the same
-        // page in the event log.
         eventLog: () => {
           void navigate(threadPath(conversation.id), {
             replace: options.selected,
@@ -134,7 +119,6 @@ export function useInboxRowActions(
       </>
     ),
     menu: <ContextMenuContent>{rows}</ContextMenuContent>,
-    // The menu shows rows from the detail, so read it as a hover does.
     onMenuOpenChange: (open: boolean) => {
       if (open) void prefetchThreadDetail(queryClient, conversation.id);
     },

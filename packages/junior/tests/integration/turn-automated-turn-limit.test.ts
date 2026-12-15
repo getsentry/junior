@@ -1,5 +1,3 @@
-// The automated-Turn limit cases of core Turns that main has no match for:
-// main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { threadNoteEvent } from "@/threads/structured-events";
@@ -22,7 +20,6 @@ const noteTexts = (events: ThreadEvent[]) =>
       String(threadNoteEvent.parse(event.payload["content"])["text"]),
     );
 
-/** A Thread with a person's Turn, so no automated Turn counts yet. */
 async function startRootThread() {
   const fixture = await createEngineFixture({
     engine: "core",
@@ -38,8 +35,6 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
   it("posts the notice after a reply that waited on a delivery retry", async () => {
     const fixture = await startRootThread();
     fixture.model.reply("Finished.");
-    // Three rate limits use up the sender's own tries, so the reply waits
-    // for a later delivery.
     for (let i = 0; i < 3; i++) queueSlackRateLimit("chat.postMessage");
 
     await fixture.timerFires({
@@ -66,13 +61,10 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     const running = fixture.drain();
     await reply.requested;
 
-    // An Event arrives while the Turn runs, and its wait ends before the
-    // Turn does, so the pass after the Turn's end could place it.
     await fixture.timerFires({
       conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check it again.",
     });
-    // The heartbeat writes the Event's input after it returns.
     await vi.waitFor(async () => {
       expect(
         await fixture.turnInputs(fixture.conversationId(THREAD_TS)),

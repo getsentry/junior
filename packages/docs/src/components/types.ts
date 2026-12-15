@@ -1,4 +1,3 @@
-/** A Thread status, as `StatusBadge` shows it. */
 export type ConversationStatus =
   | "needs_input"
   | "failed"
@@ -7,7 +6,6 @@ export type ConversationStatus =
   | "done"
   | "stopped";
 
-/** One node of a `Tree`, with its descendants. */
 export interface TreeNode {
   title: string;
   detail?: string;

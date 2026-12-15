@@ -1,7 +1,3 @@
-// An MCP provider that needs the person's sign-in waits as a plugin does.
-// Main's orchestration sends the private link, which names the core Turn, and
-// records the request as an event. The MCP tool call that asked then waits on
-// `auth:mcp:<provider>:<userId>` with no end.
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, ne } from "drizzle-orm";
 import * as z from "zod";
@@ -26,10 +22,8 @@ import type { TurnMcp } from "./mcp";
 import type { TurnRequester } from "./requester";
 import type { TurnContextDeps } from "./turn-context";
 
-/** The MCP tools whose calls connect a provider, and so can wait. */
 const MCP_SIGN_IN_TOOLS = new Set(["searchMcpTools", "callMcpTool"]);
 
-/** A step's MCP sign-in, for a person whose Turn can wait for it. */
 export type McpSignIn = {
   waiter: SignInWaiter;
   input: Pick<
@@ -38,10 +32,6 @@ export type McpSignIn = {
   >;
 };
 
-/**
- * The step's MCP sign-in, when main lets the Turn wait for one: the same rule
- * as a plugin's, and main disables it for a bot author.
- */
 export async function openMcpSignIn(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
@@ -79,10 +69,6 @@ export async function openMcpSignIn(
   };
 }
 
-/**
- * Wraps an MCP tool: a call whose provider asked the person to sign in gives
- * a result that waits for it. Calls to other providers keep their results.
- */
 export function withMcpAuthGate(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
@@ -104,7 +90,6 @@ export function withMcpAuthGate(
   };
 }
 
-// The result that waits for the step's MCP sign-in, with its thread notice.
 async function signInWait(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
@@ -121,10 +106,6 @@ async function signInWait(
   });
 }
 
-/**
- * The wait for a restored provider's sign-in, before the step's model
- * request, as main pauses before its prompt.
- */
 export async function mcpWaitBeforeRequest(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
@@ -136,8 +117,6 @@ export async function mcpWaitBeforeRequest(
   return waits && { reasons: [waits.reason] };
 }
 
-// The provider that an MCP call names: searchMcpTools' `provider`, or the
-// prefix of callMcpTool's `tool_name`.
 function callProvider(name: string, args: unknown): string | undefined {
   const parsed = mcpCallArgsSchema.safeParse(args);
   if (!parsed.success) return undefined;
@@ -153,9 +132,6 @@ const mcpCallArgsSchema = z.object({
   tool_name: z.string().optional(),
 });
 
-// Main reuses only the pending auth that its run started with, for the
-// same Turn (chat/agent/tools.ts:456). A core Turn's requests all come after
-// it started, so it reuses none.
 function coreMcpTurn(
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
 ): CoreMcpTurn {
@@ -166,11 +142,6 @@ function coreMcpTurn(
   };
 }
 
-/**
- * The MCP providers that another Turn of the Thread waits to sign in
- * to. Restore skips them, as main skips its pending provider, so an
- * unrelated Turn does not wait on that sign-in too.
- */
 export async function providersAwaitingSignIn(
   { executor }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,

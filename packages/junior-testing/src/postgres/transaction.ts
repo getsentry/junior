@@ -14,11 +14,6 @@ import {
 const { Pool } = pg;
 
 declare global {
-  // Vitest can re-evaluate setup modules inside a worker. Cache the worker
-  // database promise on globalThis so one worker owns one cloned database
-  // for its whole life. Tests empty its tables, and the global teardown
-  // drops it. Cloning it again for each file would drop the database under
-  // connections that earlier files in the same worker still hold.
   var __juniorPostgresWorkerDatabases:
     | Map<string, Promise<PostgresWorkerDatabase>>
     | undefined;
@@ -54,10 +49,6 @@ async function createWorkerDatabase(
   config: PostgresHarnessConfig,
 ): Promise<PostgresWorkerDatabase> {
   const databaseName = `${config.databasePrefix}_w${workerId()}`;
-  // With file isolation, each file runs in a new process that gets the pool
-  // id of an earlier one. That file left the database migrated, and
-  // `useDatabase()` empties it before each test, so reuse it instead of
-  // cloning the template again.
   const connectionString = (await postgresTestDatabaseExists(
     config,
     databaseName,
@@ -73,15 +64,12 @@ async function createWorkerDatabase(
     connectionString,
     max: 4,
   });
-  // Template cloning can terminate idle clients. The pool replaces them; an
-  // unhandled pool error would crash the Vitest worker instead.
   pool.on("error", (error) => {
     console.warn(`Postgres test pool client failed: ${error.message}`);
   });
   return { connectionString, databaseName, pool };
 }
 
-/** Return the current Vitest worker's cloned migrated database. */
 async function getPostgresWorkerDatabase(
   config: PostgresHarnessConfig,
 ): Promise<PostgresWorkerDatabase> {
@@ -95,7 +83,6 @@ async function getPostgresWorkerDatabase(
   return await promise;
 }
 
-/** Return the current Vitest worker's migrated database connection string. */
 export async function getPostgresWorkerDatabaseUrl(
   config: PostgresHarnessConfig,
 ): Promise<string> {
@@ -103,7 +90,6 @@ export async function getPostgresWorkerDatabaseUrl(
   return workerDatabase.connectionString;
 }
 
-/** Start a rollback-only transaction in the current worker database. */
 export async function createPostgresTransactionFixture<TResource>(
   config: PostgresHarnessConfig,
   createResource: (args: {
@@ -133,7 +119,6 @@ export async function createPostgresTransactionFixture<TResource>(
   };
 }
 
-/** Create a committed empty database for migration contract tests. */
 export async function createEmptyPostgresDatabase(
   config: PostgresHarnessConfig,
   label = "empty",
@@ -146,9 +131,6 @@ export async function createEmptyPostgresDatabase(
   return {
     connectionString,
     databaseName,
-    // DROP DATABASE waits for an immediate checkpoint of the whole server,
-    // which flushes what every other worker wrote and can take seconds. The
-    // global teardown drops the database, so a test does not wait for it.
     close: async () => {
       await terminatePostgresTestConnections(config, databaseName);
     },

@@ -21,7 +21,6 @@ import { fadeTextClass } from "../textFade";
 import type { SnoozeEvents } from "./snoozeChoices";
 import { sentenceCase } from "./snoozeSentences";
 
-/** How an Event reads after its page's name, such as "is merged". */
 function eventPhrase(eventType: string, events: SnoozeEvents): string {
   return (
     events.phrases[eventType] ??
@@ -31,17 +30,10 @@ function eventPhrase(eventType: string, events: SnoozeEvents): string {
 
 interface EventGroup {
   events: string[];
-  /** The shared first part of the Event names. The loose Events have none. */
   heading?: string;
   key: string;
 }
 
-/**
- * Group Events by the first part of their name after the resource type,
- * such as `pull_request.review.*`. A part that only one Event has makes no
- * group, so those Events stay loose at the top. Groups keep the order of
- * their first Event in the catalog.
- */
 function groupEvents(events: SnoozeEvents): EventGroup[] {
   const partOf = (eventType: string) =>
     nameAfterType(eventType, events.resourceType).split(".")[0] ?? eventType;
@@ -69,7 +61,6 @@ function groupEvents(events: SnoozeEvents): EventGroup[] {
   return [loose, ...groups.values()].filter((group) => group.events.length > 0);
 }
 
-/** An Event's name after its resource type, such as `review.approved`. */
 function nameAfterType(eventType: string, resourceType: string): string {
   const prefix = `${resourceType}.`;
   return eventType.startsWith(prefix)
@@ -77,29 +68,17 @@ function nameAfterType(eventType: string, resourceType: string): string {
     : eventType;
 }
 
-// Words of an Event name or phrase, so "merge conflict" finds
-// `pull_request.merge_conflict.resolved`.
 const words = (text: string) => text.toLowerCase().replaceAll(/[._]/g, " ");
 
-// Match the typed text inside an Event's name after its resource type, or
-// inside its phrase, in the catalog order, not by fuzzy score. Every Event
-// of a page shares its resource type, so that part would match them all.
 function matchEvent(_value: string, search: string, keywords?: string[]) {
   const typed = words(search).trim();
   return keywords?.some((keyword) => words(keyword).includes(typed)) ? 1 : 0;
 }
 
-/**
- * The Event of one condition. The list filters as the viewer types and
- * groups the page's Events by name, so a long list of pull request Events
- * stays easy to scan.
- */
 export function SnoozeEventPicker(props: {
   events: SnoozeEvents | undefined;
   onPick(eventType: string): void;
-  /** The text while there is no Event, such as while the page loads. */
   placeholder: string;
-  /** The select button, such as for the dialog to focus when it opens. */
   triggerRef?: Ref<HTMLButtonElement>;
   value: string | undefined;
 }) {

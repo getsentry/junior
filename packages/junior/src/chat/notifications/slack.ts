@@ -6,16 +6,8 @@ import { isSlackUserActive } from "@/chat/slack/presence";
 import { CACHE_LOAD_TIMEOUT_MS } from "@sentry/junior-plugin-api";
 import { createCache } from "@/chat/state/cache";
 
-// Every caller in the same minute shares one answer per user, so a burst of
-// pushes and settings reads makes one `dnd.info` call. A schedule change
-// shows up within a minute.
 const SLACK_PAUSE_BUCKET_MS = 60_000;
 
-/**
- * Return whether the user's Slack notification schedule pauses notifications
- * now. Return undefined when the user has no linked Slack user or Slack
- * cannot answer.
- */
 export async function isPausedBySlack(
   app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
@@ -41,11 +33,6 @@ export async function isPausedBySlack(
   return paused ?? undefined;
 }
 
-/**
- * Return whether the user's linked Slack user is active in Slack now.
- * Return false when the user has no linked Slack user or Slack cannot
- * answer.
- */
 export async function isActiveInSlack(
   app: Pick<AppContext, "config">,
   db: JuniorDatabase,

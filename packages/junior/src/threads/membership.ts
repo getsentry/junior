@@ -19,14 +19,8 @@ import {
 import { isPublicThread } from "@/threads/sql/privacy";
 import { subqueries } from "@/db/subqueries";
 
-/** A person by User id, or by primary email when no User is known. */
 export type ThreadMember = { userId: string } | { email: string };
 
-/**
- * Select the person's participant row on the outer `juniorThreads`
- * root, with an optional extra condition. `onRoot` matches the outer row's root
- * when that row may be a child.
- */
 function memberParticipantRow(
   member: ThreadMember,
   condition?: SQL,
@@ -62,12 +56,6 @@ function memberParticipantRow(
         );
 }
 
-/**
- * SQL form of `canViewPrivateContent` for a row of `conversation`: it is
- * public, or the viewer is a Participant of its root. A Space's root is the
- * root of all of its work, so its Participants see all of it. The participant
- * roots are an uncorrelated `array(...)`, which Postgres reads once.
- */
 export function threadVisibleTo(
   thread: {
     conversationId: AnyPgColumn;
@@ -87,11 +75,6 @@ export function threadVisibleTo(
   )!;
 }
 
-/**
- * True when the person is a Participant of the root conversation. Feeds
- * filter with this id set instead of a per-row membership check, so Postgres
- * reads only that person's conversations, not every root.
- */
 export function threadIsMemberRoot(member: ThreadMember): SQL {
   const participating = subqueries
     .select({
@@ -110,16 +93,7 @@ export function threadIsMemberRoot(member: ThreadMember): SQL {
   return inArray(juniorThreads.conversationId, memberRoots);
 }
 
-/**
- * True when the person has not left the conversation's root. The active
- * feed uses it, so a conversation that someone else carries on leaves the
- * feed of a person who left it. A feed row can be a Space root's child,
- * which is never joined or left itself, so it uses its root's.
- */
 export function threadRootIsNotLeft(member: ThreadMember): SQL {
-  // An anti-join keeps the feed plan driven by the person's member roots, so
-  // Postgres does not scan every root. The partial `unsubscribed` index
-  // holds only the rows that left, so the anti-join stays cheap.
   return not(
     exists(
       memberParticipantRow(
@@ -134,16 +108,11 @@ export function threadRootIsNotLeft(member: ThreadMember): SQL {
   );
 }
 
-/** One person's pin marks on a conversation root. */
 export type ThreadViewerMarks = {
   pinnedAtMs?: number;
   pinPosition?: number;
 };
 
-/**
- * Read the roots among a bounded set where one person is a Participant, each
- * with their pin marks. An unpinned root maps to empty marks.
- */
 export async function readMemberParticipants(
   db: JuniorDatabase,
   threadIds: readonly string[],
@@ -181,7 +150,6 @@ export async function readMemberParticipants(
   );
 }
 
-/** Project one participant row into marks, or undefined when it has none. */
 export function viewerMarksFromParticipant(row: {
   pinnedAt: Date | null;
   pinPosition: number | null;
@@ -195,7 +163,6 @@ export function viewerMarksFromParticipant(row: {
   };
 }
 
-/** True when one user pinned this root. Feeds sort these rows first. */
 export function threadPinnedForUser(userId: string): SQL {
   return exists(
     memberParticipantRow(
@@ -205,7 +172,6 @@ export function threadPinnedForUser(userId: string): SQL {
   );
 }
 
-/** Find which of the supplied roots include the linked viewer as a participant. */
 export async function threadIdsWithParticipantUser(
   db: JuniorDatabase,
   threadIds: readonly string[],

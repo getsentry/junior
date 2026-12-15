@@ -1,16 +1,3 @@
-/**
- * Split bash command text into simple commands.
- *
- * Plugins use this in `beforeToolExecute` to check `bash` tool input. It is a
- * small parser, not a full shell. It reads quotes, backslashes, control
- * operators, comments, redirections, and heredocs. It does not expand
- * variables, aliases, or globs. It does not look inside `sh -c` or `eval`
- * strings. Use it for best-effort steering only, not as a security boundary.
- *
- * Each result is the argv of one simple command. Leading `NAME=value`
- * assignments, redirections, and heredoc bodies are removed. Text inside
- * `$(...)`, backticks, and subshells becomes separate commands.
- */
 export function parseShellCommands(text: string): string[][] {
   const commands: string[][] = [];
   const heredocs: { delimiter: string; stripTabs: boolean }[] = [];
@@ -76,7 +63,6 @@ export function parseShellCommands(text: string): string[][] {
         index = skipHeredocBody(text, index, heredoc);
       }
     } else if (char === "<" || char === ">") {
-      // A leading fd number, such as `2` in `2>&1`, belongs to the redirection.
       if (/^\d+$/.test(word)) {
         word = "";
         inWord = false;
@@ -110,7 +96,6 @@ export function parseShellCommands(text: string): string[][] {
         skipNextWord = true;
       }
     } else if (/[;&|()`]/.test(char)) {
-      // Drop the `$` of `$(`, so `echo $(date)` gives `echo` and `date`.
       if (char === "(" && word.endsWith("$")) {
         word = word.slice(0, -1);
         inWord = word.length > 0;
@@ -130,7 +115,6 @@ export function parseShellCommands(text: string): string[][] {
 const ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const DOUBLE_QUOTE_ESCAPES = new Set(['"', "\\", "$", "`"]);
 
-/** Return the index of the newline that ends the heredoc delimiter line. */
 function skipHeredocBody(
   text: string,
   newlineIndex: number,

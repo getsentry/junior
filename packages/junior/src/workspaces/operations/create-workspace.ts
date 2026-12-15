@@ -3,7 +3,6 @@ import { throwWorkspaceInputError, workspaceReport } from "../report";
 import { workspaceBodySchema, workspaceSchema } from "../schema/workspace";
 import { createWorkspace } from "../store";
 
-/** Create one Workspace recipe. */
 export const createWorkspaceOperation = defineOperation({
   name: "createWorkspace",
   description: "Create a workspace recipe.",

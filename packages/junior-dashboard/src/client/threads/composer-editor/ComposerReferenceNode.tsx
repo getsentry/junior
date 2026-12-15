@@ -15,11 +15,6 @@ type SerializedComposerReference = Spread<
   SerializedLexicalNode
 >;
 
-/**
- * One referenced Thread, Task, file, pull request, or channel in the
- * composer. It shows a chip, and its text is the token of `referenceText`,
- * so the Message has the link or channel that the transcript renders.
- */
 export class ComposerReferenceNode extends DecoratorNode<ReactNode> {
   __reference: ComposerReference;
 
@@ -67,7 +62,6 @@ export class ComposerReferenceNode extends DecoratorNode<ReactNode> {
   }
 }
 
-/** Create a chip node for one reference. */
 export function $createComposerReferenceNode(
   reference: ComposerReference,
 ): ComposerReferenceNode {

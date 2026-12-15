@@ -1,9 +1,3 @@
-/**
- * Configuration of a Space: the same keys that a Slack channel sets, such as
- * a default repository. A value applies to every Thread in the Space.
- * It wins over the Slack channel's value and the install default, and an
- * explicit target in a request wins over it.
- */
 import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -23,14 +17,12 @@ import {
 
 const rootThread = alias(juniorThreads, "space_config_root");
 
-/** One configuration value of a Space. */
 export interface SpaceConfigEntry {
   key: string;
   value: ConfigValue;
   updatedAt: Date;
 }
 
-/** List the configuration of a Space, by key. */
 export async function listSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   spaceId: string,
@@ -51,10 +43,6 @@ export async function listSpaceConfiguration(
   }));
 }
 
-/**
- * Set one configuration value of a Space. Returns an error message when the
- * key or the value is not allowed, such as a secret.
- */
 export async function setSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   args: {
@@ -86,7 +74,6 @@ export async function setSpaceConfiguration(
   return undefined;
 }
 
-/** Remove one configuration value of a Space. */
 export async function unsetSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   spaceId: string,
@@ -103,14 +90,12 @@ export async function unsetSpaceConfiguration(
     );
 }
 
-/** The Space that a Thread's root is in. Its name is the root's title. */
 export interface ThreadSpace {
   id: string;
   name: string;
   instructions: string | null;
 }
 
-/** Return the Space that a Thread's root is in, if any. */
 export async function readThreadSpace(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -125,7 +110,6 @@ export async function readThreadSpace(
     .from(juniorThreads)
     .innerJoin(
       rootThread,
-      // An older root has no root id, so it matches by its own id.
       eq(
         rootThread.conversationId,
         sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
@@ -137,10 +121,6 @@ export async function readThreadSpace(
   return row;
 }
 
-/**
- * Return the configuration of the Space that a Thread's root is in. A
- * child is in the Space of its root. A Thread outside a Space has none.
- */
 export async function readThreadSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -154,7 +134,6 @@ export async function readThreadSpaceConfiguration(
     .from(juniorThreads)
     .innerJoin(
       rootThread,
-      // An older root has no root id, so it matches by its own id.
       eq(
         rootThread.conversationId,
         sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,

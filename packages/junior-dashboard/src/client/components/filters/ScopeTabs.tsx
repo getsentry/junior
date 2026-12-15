@@ -3,24 +3,16 @@ import { Link } from "react-router";
 
 import { cn, dashboardCountClass } from "../../styles";
 
-/** One tab: what it shows, and the search that the list has when it is on. */
 export type ScopeTab = {
   count?: number;
   icon?: LucideIcon;
-  /** On a phone the tab shows only its icon, so the tabs fit one row. */
   iconOnlyOnPhone?: boolean;
   label: string;
   on: boolean;
-  /** The page the tab opens, when it is not the list's own page. */
   path?: string;
   search: string;
 };
 
-/**
- * Pick what a list shows, as one segmented control in the style of the old
- * Inbox / Automations tabs. Each tab is a link, so the choice stays in the
- * URL with the other filters. One tab alone is a toggle.
- */
 export function ScopeTabs(props: { label: string; tabs: readonly ScopeTab[] }) {
   return (
     <nav

@@ -2,18 +2,9 @@ import * as z from "zod";
 import type { ThreadEvent } from "@/threads/history";
 import { RUNTIME_CONTEXT_TEXT_STARTS } from "@/chat/pi/transcript";
 
-/**
- * The text of a message or agent history event as the model saw it, or
- * undefined for other event types. Model reasoning, signatures, usage, and
- * provider metadata are never part of it.
- */
 export function threadEventText(
   data: ThreadEvent["data"],
   options: {
-    /**
-     * Only the words that a person or the agent wrote: no runtime context
-     * parts and no tool calls.
-     */
     writtenOnly?: boolean;
   } = {},
 ): string | undefined {
@@ -30,7 +21,6 @@ export function threadEventText(
   }
 }
 
-/** One tool call of an agent message. */
 export interface ThreadEventToolCall {
   id: string;
   name: string;
@@ -44,7 +34,6 @@ const toolCallPartSchema = z.object({
   arguments: z.record(z.string(), z.unknown()).optional(),
 });
 
-/** The tool calls of an agent message event, in order. Empty for others. */
 export function threadEventToolCalls(
   data: ThreadEvent["data"],
 ): ThreadEventToolCall[] {
@@ -73,7 +62,6 @@ function contentText(content: unknown, writtenOnly: boolean): string {
     .join("\n");
 }
 
-// Thinking blocks and unknown parts do not parse, so they are not returned.
 const contentPartSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("image"), mimeType: z.string().optional() }),

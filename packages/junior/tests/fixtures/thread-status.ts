@@ -1,4 +1,3 @@
-/** Shared setup for the Thread status and tree state tests. */
 import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { actorAs, ask } from "./questions";
@@ -52,15 +51,12 @@ export const REQUEST = {
 
 export const ACTION_ITEM = { questions: ask("Ship the release?") };
 
-// Injected fault: the agent runner throws on each delivery, so the final
-// attempt fails the Turn.
 export const failingAgentRunner: AgentRunner = {
   run: async () => {
     throw new Error("model exploded");
   },
 };
 
-/** The newest Event seq of the Thread. */
 export async function lastSeq(
   app: AppContext,
   threadId: string,
@@ -73,12 +69,10 @@ export async function lastSeq(
   return row?.seq ?? -1;
 }
 
-/** The dashboard API path of one Thread detail. */
 export function detailPath(threadId: string): string {
   return `/api/threads/${encodeURIComponent(threadId)}`;
 }
 
-/** Wire Thread work and the dashboard API as the web test viewer. */
 export async function createStatusFixture(
   appContext: AppContext,
   agentRunner = neverRunAgentRunner(),
@@ -115,7 +109,6 @@ export async function createStatusFixture(
   return {
     ...work,
     conversationStore: threadStore,
-    /** Run queued work, with redeliveries, until the queue is empty. */
     drain: async () => {
       for (let i = 0; i < 12 && work.queue.hasQueuedMessages(); i += 1) {
         await work.process(work.queue.takeMessage());
@@ -167,7 +160,6 @@ export async function createStatusFixture(
   };
 }
 
-/** Record an idle public Slack Thread that the web test viewer is in. */
 export async function recordSlackRoot(
   threadStore: ThreadStore,
   threadTs: string,
@@ -190,7 +182,6 @@ export async function recordSlackRoot(
   return threadId;
 }
 
-/** Record one assistant reply. */
 export async function recordAnswer(
   app: AppContext,
   threadId: string,
@@ -212,7 +203,6 @@ export async function recordAnswer(
   ]);
 }
 
-/** Ask one question as the agent of `conversationId` does. */
 export async function addItem(
   app: AppContext,
   threadId: string,
@@ -222,7 +212,6 @@ export async function addItem(
     {
       app: app,
       conversationId: threadId,
-      // The web test person asks, so the question goes to them.
       resolveActorIdentity: actorAs(app, webTestActor.email),
       source: { kind: "scheduled_automation" },
     },
@@ -235,7 +224,6 @@ export async function addItem(
   return result.item.id;
 }
 
-/** Start a Watch on a deployment for `conversationId`. */
 export async function watchDeployment(app: AppContext, threadId: string) {
   return await createWatch(app, {
     conversationId: threadId,
@@ -249,5 +237,4 @@ export async function watchDeployment(app: AppContext, threadId: string) {
   });
 }
 
-/** The roll-up of a tree where nothing has happened yet. */
 export const IDLE = { treeState: "idle", watching: false };

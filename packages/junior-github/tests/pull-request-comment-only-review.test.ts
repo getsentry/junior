@@ -21,8 +21,6 @@ import {
   reviewSubmitted,
 } from "./pull-request-webhooks";
 
-// The requester's comment-only review, which Junior handles like a change
-// request (`src/webhooks/pull-request-next-action.ts`).
 describe("review again after a comment-only review", () => {
   beforeEach(() => {
     stubGitHubAppEnv();
@@ -39,7 +37,6 @@ describe("review again after a comment-only review", () => {
     const state = memoryState();
     const github: GitHubState = {
       draft: false,
-      // A clean merge state still waits on Junior's answer.
       mergeableStates: ["clean"],
       merged: false,
       requestedReviewers: ["Requester"],
@@ -70,7 +67,6 @@ describe("review again after a comment-only review", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls, [], { close: 0 }, [], state);
-      // A plain comment keeps GitHub's request.
       await webhook.handler(
         commented(github, "issue_comment", {
           at: "2026-07-02T11:00:00Z",
@@ -79,9 +75,6 @@ describe("review again after a comment-only review", () => {
       );
       expect(calls).toEqual([reviewItem()]);
 
-      // A comment-only review neither approves nor requests changes. GitHub
-      // drops the request on it, and Junior acts next, so the item closes
-      // and the pull request is not ready to merge.
       github.requestedReviewers = [];
       github.reviews.push({
         body: "Why this name?",
@@ -98,8 +91,6 @@ describe("review again after a comment-only review", () => {
       );
       expect(calls.slice(1)).toEqual([ended]);
 
-      // Junior answers and marks it. The review-again flow asks on GitHub,
-      // and GitHub's request shows the item again.
       await markFeedback(
         state,
         { id: 501, kind: "review_body" },
@@ -114,8 +105,6 @@ describe("review again after a comment-only review", () => {
         reviewItem("Every comment on your review is handled."),
       ]);
 
-      // The requester replies in the review thread instead of reviewing.
-      // GitHub records it as a comment-only review, so Junior acts next.
       github.requestedReviewers = [];
       await webhook.handler(
         commented(github, "pull_request_review_comment", {
@@ -133,7 +122,6 @@ describe("review again after a comment-only review", () => {
       );
       expect(asks()).toEqual(["request Requester", "request Requester"]);
 
-      // An approval answers the ask, so the pull request is ready to merge.
       github.requestedReviewers = [];
       github.reviews.push({
         state: "APPROVED",
@@ -189,8 +177,6 @@ describe("review again after a comment-only review", () => {
         { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
 
-      // A comment after the approval, with no ask since, leaves the
-      // approval in place. Junior still answers it, but does not ask again.
       github.reviews.push({
         body: "Nit: rename this later.",
         id: 601,
@@ -247,7 +233,6 @@ describe("review again after a comment-only review", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls, [], { close: 0 }, [], state);
-      // Junior answers, but the checks still run, so the ask waits.
       await markFeedback(
         state,
         { id: 701, kind: "review_body" },
@@ -278,7 +263,6 @@ describe("review again after a comment-only review", () => {
     const calls: InboxItemCall[] = [];
     const requests: string[] = [];
     const state = memoryState();
-    // 25 thread replies, more than the 20 reviews that the read returns.
     const ids = Array.from({ length: 25 }, (_, index) => 801 + index);
     const github: GitHubState = {
       draft: false,
@@ -309,8 +293,6 @@ describe("review again after a comment-only review", () => {
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
 
-      // An approval before the same discussion stands, though the
-      // discussion is longer than the page of comments that GitHub returns.
       requests.length = 0;
       github.requestedReviewers = [];
       github.reviews.unshift({
@@ -358,8 +340,6 @@ describe("review again after a comment-only review", () => {
         { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
 
-      // A reply in a review thread is a comment-only review. GitHub drops
-      // the request on it, and Junior acts next, so the item closes.
       github.requestedReviewers = [];
       await webhook.handler(
         commented(github, "pull_request_review_comment", {
@@ -369,9 +349,6 @@ describe("review again after a comment-only review", () => {
       );
       expect(calls.at(-1)).toMatchObject({ kind: "close" });
 
-      // Junior answers with a question, and `github_commentOnPullRequest`
-      // marks why before GitHub asks for the review. The item comes back
-      // and says that Junior asked.
       await markGitHubReviewAsked(
         state,
         { number: 946, repositoryFullName: "getsentry/junior" },

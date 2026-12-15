@@ -1,6 +1,3 @@
-// Packs each public workspace package that ships types and checks the
-// tarball with attw. The list comes from packages/*/package.json, so a new
-// package is checked without a script change.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// CI runs this check in its own job, because it packs every package.
 export const lint = false;
 
 function shipsTypes(packageJson) {
@@ -19,7 +15,6 @@ function shipsTypes(packageJson) {
   );
 }
 
-/** Pack each public package that ships types and check it with attw. */
 export function run() {
   const packageDirs = fs
     .readdirSync(path.join(root, "packages"))
@@ -67,6 +62,5 @@ export function run() {
     fs.rmSync(archiveDir, { force: true, recursive: true });
   }
 
-  // attw prints its findings and exits non-zero, so execFileSync throws.
   return [];
 }

@@ -36,13 +36,6 @@ const PROJECTS = [
   },
 ];
 
-/**
- * Fake Sentry's org and release APIs. Like Sentry, a token reads the
- * release only when its viewer can see one of the release's projects, and
- * it then lists all of them. Health comes only with `health=1`, and
- * `project` narrows the release to one project the viewer can see.
- * Junior's org read token reads no release.
- */
 function fakeSentry(access: Record<string, number[]>, version = VERSION) {
   const queries: string[] = [];
   mswServer.use(
@@ -164,10 +157,8 @@ describe("Sentry release link cards", () => {
           facts: {
             type: "release",
             version: VERSION,
-            // As Sentry lists them for Alice, who sees one of the two.
             projects: ["checkout", "payments"],
             newIssues: 4,
-            // The rate of all 4,000 sessions, not of one project.
             crashFreeSessions: 98,
             deployCount: 2,
             lastDeploy: {
@@ -180,8 +171,6 @@ describe("Sentry release link cards", () => {
       },
     ]);
     expect(body).not.toContain("dev@example.com");
-    // Alice's own token reads the release on the region host. Junior's org
-    // read token reads no release.
     expect(queries).toEqual([
       `Bearer alice-token us.sentry.io/api/0/organizations/sentry/releases/${encodeURIComponent(VERSION)}/?health=1`,
     ]);
@@ -226,7 +215,6 @@ describe("Sentry release link cards", () => {
     await connectSentry(app, alice, "alice");
     await connectSentry(app, bob, "bob");
 
-    // Alice's cached release must not reach Bob.
     expect((await readCards(app, alice, [RELEASE_URL])).objects).toHaveLength(
       1,
     );

@@ -11,17 +11,14 @@ import { TranscriptJumpToLatestContext } from "./transcriptBottomPinning";
 const cardClass =
   "grid gap-2.5 rounded-lg border border-dashboard-accent/20 bg-dashboard-accent/10 px-3.5 py-3 font-sans text-sm leading-relaxed text-dashboard-text";
 
-/** Offer the catch-up inside the "New" marker, so it takes no extra row. */
 export function ThreadCatchUpButton() {
   const state = useThreadCatchUpState();
   const offered = state && !state.data && !state.pending;
-  // The marker row is not always rendered, so count the offer here.
   useEffect(() => {
     if (offered) state.markOffered();
   });
   if (!offered) return null;
   const { count, more } = state.unreadMessages;
-  // A large count reads as "99+", like an unread badge.
   const shown = count > 99 ? "99+" : `${count}${more ? "+" : ""}`;
   return (
     <button
@@ -45,21 +42,15 @@ export function ThreadCatchUpButton() {
   );
 }
 
-/** Show the loading, loaded, or failed catch-up under the "New" marker. */
 export function ThreadCatchUpCard() {
   const state = useThreadCatchUpState();
   const jumpToLatest = useContext(TranscriptJumpToLatestContext);
   const cardRef = useRef<HTMLDivElement>(null);
   const shown = state?.data ? "data" : state?.pending ? "pending" : undefined;
-  // The transcript holds the row below the reader's place, so the card grows
-  // up, out of view. Bring it back after that scroll fix runs. The fix runs
-  // in a ResizeObserver callback, which comes after animation frame callbacks
-  // in the same frame, so wait for the next frame.
   useEffect(() => {
     if (!shown) return;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        // Keep the "New" marker above the card in view too.
         const marker = cardRef.current?.closest(
           "[data-transcript-unread-marker]",
         );

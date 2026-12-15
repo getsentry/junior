@@ -25,25 +25,13 @@ import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import type { SandboxNetworkPolicy } from "@/chat/sandbox/workspace";
 
-// Docker sandbox egress: iptables send sandbox TCP to public ports 80 and 443,
-// inner containers included, to a proxy in this process. The redirect hides
-// the address, so it reads the host from SNI or `Host`. It decrypts only
-// credentialed and trace domains. It lives in the process that runs the
-// sandbox's commands, and each policy update points the rules at it.
-
 const CHAIN = "JUNIOR_EGRESS";
-/** Private destinations never go to the proxy. Provider domains are public. */
 const DIRECT_RANGES = [
   "127.0.0.0/8",
   "10.0.0.0/8",
   "172.16.0.0/12",
   "192.168.0.0/16",
 ];
-/**
- * Pass-through connections start in the Junior process, so a sandbox could
- * name a host-local or internal service in SNI or `Host`. Block every
- * address that is not public.
- */
 const BLOCKED_PASS_THROUGH = new net.BlockList();
 for (const [address, prefix] of [
   ["0.0.0.0", 8],
@@ -62,8 +50,6 @@ for (const [address, prefix] of [
 for (const [address, prefix] of [
   ["::", 128],
   ["::1", 128],
-  // The IPv4 rules also match IPv4-mapped addresses. NAT64 addresses can
-  // still name blocked IPv4 addresses.
   ["64:ff9b::", 96],
   ["fc00::", 7],
   ["fe80::", 10],
@@ -88,11 +74,8 @@ const HOP_BY_HOP = new Set([
 type EgressPolicy = Exclude<SandboxNetworkPolicy, "allow-all">;
 
 interface Route {
-  /** The app context that serves the container's requests. */
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
-  /** Container id. It is also the egress id that the credential token binds. */
   egressId: string;
-  /** Container name. It is also the name of the container's own network. */
   name: string;
   policy: EgressPolicy;
 }
@@ -113,17 +96,12 @@ interface Connection {
 
 let proxyPromise: Promise<Proxy> | undefined;
 
-/** Load the egress CA. Each sandbox trusts it. */
 export async function egressCaPem(
   app: Pick<AppContext, "config">,
 ): Promise<string> {
   return (await loadEgressCa(dockerSandboxDir(app))).certPem;
 }
 
-/**
- * Return how the proxy handles a host, and the policy domain that it matched.
- * Upstream URLs use that domain, not the host name that the sandbox sent.
- */
 function interceptMode(
   route: Route | undefined,
   host: string,
@@ -138,10 +116,6 @@ function interceptMode(
   return undefined;
 }
 
-/**
- * Return the path and query of an origin-form request target.
- * An absolute or `//` target could name another host, so it is rejected.
- */
 function originFormPath(target: string | undefined): string | undefined {
   if (
     !target?.startsWith("/") ||
@@ -154,7 +128,6 @@ function originFormPath(target: string | undefined): string | undefined {
   return `${url.pathname}${url.search}`;
 }
 
-/** Return the SNI host name of a complete TLS ClientHello record. */
 function parseSni(record: Buffer): string | undefined {
   let offset = 5 + 4 + 2 + 32;
   const read = (bytes: number) => {
@@ -162,35 +135,30 @@ function parseSni(record: Buffer): string | undefined {
     offset += bytes;
     return value;
   };
-  // Each skipped field is a length followed by that many bytes.
   const skip = (lengthBytes: number) => {
     const length = read(lengthBytes);
     offset += length;
   };
   try {
-    skip(1); // session id
-    skip(2); // cipher suites
-    skip(1); // compression methods
+    skip(1);
+    skip(2);
+    skip(1);
     const extensionsLength = read(2);
     const end = offset + extensionsLength;
     while (offset + 4 <= end) {
       const type = read(2);
       const length = read(2);
       if (type === 0) {
-        // server_name list: total length, name type, name length, name.
         offset += 3;
         const nameLength = read(2);
         return record.toString("ascii", offset, offset + nameLength);
       }
       offset += length;
     }
-  } catch {
-    // A short or malformed ClientHello has no usable SNI.
-  }
+  } catch {}
   return undefined;
 }
 
-/** Read until the first TLS record or HTTP request head is complete. */
 function peek(socket: net.Socket): Promise<{
   data: Buffer;
   host?: string | undefined;
@@ -256,7 +224,6 @@ async function writeResponse(response: Response, res: http.ServerResponse) {
   Readable.fromWeb(response.body as never).pipe(res);
 }
 
-/** Send a trace-domain request upstream with the policy's trace headers. */
 async function forwardWithTraceHeaders(
   request: Request,
   route: Route,
@@ -274,7 +241,6 @@ async function forwardWithTraceHeaders(
     redirect: "manual",
     duplex: "half",
   } as RequestInit);
-  // fetch decodes the body, so its encoding and length no longer apply.
   const responseHeaders = new Headers(upstream.headers);
   responseHeaders.delete("content-encoding");
   responseHeaders.delete("content-length");
@@ -302,7 +268,6 @@ async function handleRequest(
     res.writeHead(403).end("Sandbox egress route is gone");
     return;
   }
-  // Credentials never go upstream in clear text, like on Vercel.
   if (intercept.mode === "credential" && connection.scheme !== "https") {
     res.writeHead(403).end("Credentialed egress requires HTTPS");
     return;
@@ -347,10 +312,6 @@ function secureContext(proxy: Proxy, host: string): tls.SecureContext {
   return context;
 }
 
-/**
- * Check that the route's container still has this address on its own network.
- * A removed sandbox's address can come back on a new sandbox network.
- */
 async function ownsAddress(route: Route, sourceIp: string): Promise<boolean> {
   try {
     const details = await dockerJson<{
@@ -366,18 +327,12 @@ async function ownsAddress(route: Route, sourceIp: string): Promise<boolean> {
   }
 }
 
-/**
- * Wrap a socket in a stream that first replays the bytes that `peek` read.
- * TLS and HTTP servers read a net.Socket's handle directly, so they would skip
- * bytes put back with `unshift`.
- */
 function replay(socket: net.Socket, data: Buffer): Duplex {
   const stream = new Duplex({
     read() {
       socket.resume();
     },
     write(chunk, encoding, callback) {
-      // Node types Duplex chunks as `any`; pass them through unchanged.
       // oxlint-disable-next-line typescript/no-unsafe-argument
       socket.write(chunk, encoding, callback);
     },
@@ -398,11 +353,6 @@ function replay(socket: net.Socket, data: Buffer): Duplex {
   return stream;
 }
 
-/**
- * Resolve a pass-through host once and return its address. Return undefined
- * when any address is not public. The caller connects to this address, so a
- * second DNS answer cannot change the target.
- */
 async function publicAddress(host: string): Promise<string | undefined> {
   const records = await dns
     .lookup(host, { all: true, verbatim: true })
@@ -432,15 +382,10 @@ function passThrough(
   socket.on("error", () => upstream.destroy());
 }
 
-/** Return the sandbox address of a direct connection from a sandbox. */
 function directSource(socket: net.Socket): string {
   return (socket.remoteAddress ?? "").replace(/^::ffff:/, "");
 }
 
-/**
- * Return the sandbox address of a relay connection. The client certificate
- * names the sandbox's container id.
- */
 function relaySource(proxy: Proxy, socket: tls.TLSSocket): string {
   const egressId = socket.getPeerCertificate().subject?.CN;
   for (const [sourceIp, route] of proxy.routes) {
@@ -467,8 +412,6 @@ async function handleConnection(
   const { data, host: rawHost, scheme } = await peek(socket);
   const host = rawHost?.toLowerCase();
   if (!host) {
-    // The redirect hides the original address, so a request without a host
-    // name cannot go anywhere.
     socket.destroy();
     return;
   }
@@ -534,8 +477,6 @@ async function startProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
         (socket) => void handle(socket, relaySource(proxy, socket)),
       )
     : net.createServer((socket) => void handle(socket, directSource(socket)));
-  // Bind every address: each sandbox or relay reaches the proxy through a
-  // Docker gateway. The route table rejects every other source.
   await new Promise<void>((resolve, reject) => {
     listener.once("error", reject);
     listener.listen(0, "0.0.0.0", () => resolve());
@@ -558,14 +499,12 @@ function rulesScript(target?: string): string {
     "set -eu",
     `iptables -t nat -N ${CHAIN} 2>/dev/null || iptables -t nat -F ${CHAIN}`,
     `iptables -t nat -C OUTPUT -j ${CHAIN} 2>/dev/null || iptables -t nat -A OUTPUT -j ${CHAIN}`,
-    // Traffic from the agent's inner containers arrives on other interfaces.
     `iptables -t nat -C PREROUTING ! -i eth0 -j ${CHAIN} 2>/dev/null || iptables -t nat -A PREROUTING ! -i eth0 -j ${CHAIN}`,
   ];
   if (target) {
     for (const range of DIRECT_RANGES) {
       lines.push(`iptables -t nat -A ${CHAIN} -d ${range} -j RETURN`);
     }
-    // The kernel may lack the multiport match, so use one rule per port.
     for (const port of [80, 443]) {
       lines.push(
         `iptables -t nat -A ${CHAIN} -p tcp --dport ${port} -j DNAT --to-destination ${target}`,
@@ -582,12 +521,6 @@ function hasDomains(policy: EgressPolicy): boolean {
   );
 }
 
-/**
- * Apply one network policy to a sandbox container.
- *
- * A policy with credentialed or trace domains sends the container's web
- * traffic to this process's proxy. `allow-all` removes the redirect.
- */
 export async function applyEgressPolicy(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   container: SandboxContainer,
