@@ -620,9 +620,6 @@ export function createMockReportingApi(): Hono<{
     }
     const { threadId } = params.data;
     const update = body.data;
-    if (update.spaceRoot !== undefined) {
-      return errorResponse("The mock does not make Space roots.", 400);
-    }
     const response: UpdateThreadResponse = {};
     if (update.title !== undefined) {
       const renamed = setMockThreadTitle(threadId, update.title);

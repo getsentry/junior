@@ -660,6 +660,9 @@ export function createMockSpaceRoutes(): Hono<{
   app.post("/", async (c) => {
     const body = createSpaceBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
+    if (body.data.threadId !== undefined || body.data.name === undefined) {
+      return errorResponse("The mock makes only new Spaces, with a name.", 400);
+    }
     const space: MockSpace = {
       archived: [],
       archivedAt: null,
@@ -671,7 +674,7 @@ export function createMockSpaceRoutes(): Hono<{
       viewerMember: true,
 
       viewerParticipant: true,
-      visibility: body.data.visibility,
+      visibility: body.data.visibility ?? "public",
     };
     mockSpaces.set(space.id, space);
     createMockLeads(c.get("viewer")!);

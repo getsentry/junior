@@ -49,9 +49,8 @@ const CHILD_DEFERRED = {
   activateAutomationVersion: PERSON_TURN,
   joinConversation: "Only a person's Turn can join a conversation.",
   leaveConversation: "Only a person's Turn can leave a conversation.",
-  moveConversationToSpace:
-    "Only a person's request moves a conversation to a Space.",
-  setConversationSpaceRoot: "Only a person's request makes or removes a Space.",
+  createSpace: "Only a person's request makes a Space.",
+  removeSpace: "Only a person's request removes a Space.",
   updateSpace: "Only a person's request changes a Space.",
   setConfiguration: "Only a person's request changes configuration.",
   updateThread: "Only a person's request changes a conversation.",

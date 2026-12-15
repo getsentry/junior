@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { removeSpaceOperation } from "@/spaces/operations/remove-space";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
-import { moveThreadToSpaceToolDefinition } from "@/chat/tools/move-thread-to-space";
-import { setThreadSpaceRootToolDefinition } from "@/chat/tools/set-thread-space-root";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
@@ -20,13 +21,24 @@ const WORKSPACE_ID = "6f1c1d4e-0d2b-4c7a-9a59-2f3e1f0b6c11";
 describe("core tool Guardian facts", () => {
   it.each([
     [
-      "moveConversationToSpace",
-      moveThreadToSpaceToolDefinition.guardian?.({ space: "s1" }),
+      "updateThread",
+      createAgentOperationTool(updateThreadOperation, {} as never).guardian?.({
+        space: "s1",
+      }),
+      { ref: "this Thread", audience: "internal" },
+    ],
+    [
+      "createSpace",
+      createAgentOperationTool(createSpaceOperation, {} as never).guardian?.(
+        {},
+      ),
       { ref: "Space of this Thread", audience: "internal" },
     ],
     [
-      "setConversationSpaceRoot",
-      setThreadSpaceRootToolDefinition.guardian?.({ space_root: true }),
+      "removeSpace",
+      createAgentOperationTool(removeSpaceOperation, {} as never).guardian?.(
+        {},
+      ),
       { ref: "Space of this Thread", audience: "internal" },
     ],
     [

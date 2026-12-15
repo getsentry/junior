@@ -4,6 +4,8 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { removeSpaceOperation } from "@/spaces/operations/remove-space";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
 import { updateThreadOperation } from "@/threads/operations/update-thread";
 import {
@@ -80,8 +82,6 @@ import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customizati
 import { createJoinThreadTool } from "@/chat/tools/join-thread";
 import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
-import { createMoveThreadToSpaceTool } from "@/chat/tools/move-thread-to-space";
-import { createSetThreadSpaceRootTool } from "@/chat/tools/set-thread-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
@@ -360,8 +360,10 @@ const STATIC_TOOL_BINDERS = {
   joinConversation: (run) => createJoinThreadTool(run.context),
   leaveConversation: (run) => createLeaveThreadTool(run.context),
   listSpaces: (run) => createListSpacesTool(run.context),
-  moveConversationToSpace: (run) => createMoveThreadToSpaceTool(run.context),
-  setConversationSpaceRoot: (run) => createSetThreadSpaceRootTool(run.context),
+  createSpace: (run) =>
+    createAgentOperationTool(createSpaceOperation, run.context),
+  removeSpace: (run) =>
+    createAgentOperationTool(removeSpaceOperation, run.context),
   updateSpace: (run) =>
     createAgentOperationTool(updateSpaceOperation, run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
@@ -544,14 +546,10 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.joinLeave
       ? undefined
       : "Only a person's Turn can leave a conversation.",
-  moveConversationToSpace: (turnTools) =>
-    turnTools.settings
-      ? undefined
-      : "Only a person's request moves a conversation to a Space.",
-  setConversationSpaceRoot: (turnTools) =>
-    turnTools.settings
-      ? undefined
-      : "Only a person's request makes or removes a Space.",
+  createSpace: (turnTools) =>
+    turnTools.settings ? undefined : "Only a person's request makes a Space.",
+  removeSpace: (turnTools) =>
+    turnTools.settings ? undefined : "Only a person's request removes a Space.",
   updateSpace: (turnTools) =>
     turnTools.settings ? undefined : "Only a person's request changes a Space.",
   setConfiguration: (turnTools) =>

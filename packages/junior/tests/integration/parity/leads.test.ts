@@ -25,8 +25,8 @@ import {
 const MEMBER_TEXT = "Check the deploys.";
 // A Lead lists every tool. All Turns find these through searchTools.
 const SETTINGS = [
-  "moveConversationToSpace",
-  "setConversationSpaceRoot",
+  "createSpace",
+  "removeSpace",
   "updateSpace",
   "setConfiguration",
 ];

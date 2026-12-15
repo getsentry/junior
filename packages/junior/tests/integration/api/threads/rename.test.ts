@@ -63,13 +63,8 @@ describe("conversation rename API", () => {
     // A reader who is not a participant cannot change the shared title.
     expect((await rename(reader.app, threadId, "Taken")).status).toBe(404);
     expect((await rename(owner.app, threadId, "   ")).status).toBe(400);
-    // An update sets at least one field, changes the Space one way, and
-    // sets the title one way.
-    for (const body of [
-      {},
-      { spaceId: null, spaceRoot: false },
-      { title: "One", spaceRoot: true, spaceName: "Two" },
-    ]) {
+    // An update sets at least one field, and only its own fields.
+    for (const body of [{}, { spaceRoot: true }]) {
       const refused = await owner.app.request(detailPath, {
         body: JSON.stringify(body),
         headers: { "content-type": "application/json" },

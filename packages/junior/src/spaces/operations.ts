@@ -5,6 +5,7 @@ import { createSpaceOperation } from "./operations/create-space";
 import { getSpaceOperation } from "./operations/get-space";
 import { getSpaceConfigurationOperation } from "./operations/get-space-configuration";
 import { listSpacesOperation } from "./operations/list-spaces";
+import { removeSpaceOperation } from "./operations/remove-space";
 import { updateSpaceOperation } from "./operations/update-space";
 
 /** Every Space operation. */
@@ -14,5 +15,6 @@ export const spaceOperations: readonly SignedInOperation[] = [
   getSpaceOperation,
   updateSpaceOperation,
   archiveSpaceOperation,
+  removeSpaceOperation,
   getSpaceConfigurationOperation,
 ];

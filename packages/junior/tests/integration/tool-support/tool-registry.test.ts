@@ -276,7 +276,7 @@ describe("static tool registry", () => {
     expectSameCachedPrefix([person, agent]);
     expect(person.disabled).toContain("reportBlocked");
     expect(person.disabled).not.toContain("askUserQuestion");
-    expect(person.disabled).not.toContain("moveConversationToSpace");
+    expect(person.disabled).not.toContain("updateThread");
     // A person's Turn starts and messages child agents, as an agent's does.
     expect(person.disabled).not.toContain("startAgent");
     expect(person.disabled).not.toContain("messageAgent");
@@ -286,7 +286,7 @@ describe("static tool registry", () => {
       expect.arrayContaining([
         "joinConversation",
         "leaveConversation",
-        "moveConversationToSpace",
+        "updateThread",
         "askUserQuestion",
         "searchInboxItems",
         "updateInboxItem",
@@ -430,13 +430,14 @@ describe("static tool registry", () => {
     expect(person.disabled).toContain("setConfiguration");
     // Only a person's request moves a Thread or changes configuration.
     expect(watch.disabled).toEqual(
-      expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
+      expect.arrayContaining(["updateThread", "setConfiguration"]),
     );
     await expect(
-      callTool(watch, "moveConversationToSpace", {
+      callTool(watch, "updateThread", {
         thread_id: "local:web:other",
+        space: null,
       }),
-    ).rejects.toThrow("moveConversationToSpace is disabled in this Turn.");
+    ).rejects.toThrow("updateThread is disabled in this Turn.");
   });
 
   // A stale run-built name would hide a static tool from the check above.

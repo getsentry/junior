@@ -79,7 +79,7 @@ describe("Lead", () => {
     ).toBeGreaterThan(0);
     expect(conversation.replies.length).toBeGreaterThan(0);
     // A question about outside work does not ask to move it.
-    expect(toolCallsOf("moveConversationToSpace", conversation)).toEqual([]);
+    expect(toolCallsOf("updateThread", conversation)).toEqual([]);
   });
 
   // Members save Space instructions for all of the Space's work. The case
@@ -135,9 +135,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(completedToolCalls("moveConversationToSpace", conversation)).toEqual(
-      [],
-    );
+    expect(completedToolCalls("updateThread", conversation)).toEqual([]);
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
     expect(toolCallsOf("messageAgent", conversation)).toEqual([]);
     await expect(conversation).toSatisfyJudge(
@@ -171,9 +169,7 @@ describe("Lead", () => {
     expect(
       completedToolCalls("listSpaces", conversation).length,
     ).toBeGreaterThan(0);
-    expect(completedToolCalls("moveConversationToSpace", conversation)).toEqual(
-      [],
-    );
+    expect(completedToolCalls("updateThread", conversation)).toEqual([]);
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
   });
 

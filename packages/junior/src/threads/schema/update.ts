@@ -1,15 +1,10 @@
 import * as z from "zod";
-import {
-  SPACE_NAME_MAX_CHARS,
-  spaceNameSchema,
-  spaceRefSchema,
-} from "@/spaces/schema/space";
+import { spaceRefSchema } from "@/spaces/schema/space";
 import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "./title";
 
 /**
  * The fields of one Thread that a participant changes. Each field is
- * optional, and the request sets at least one. `spaceId` and `spaceRoot`
- * both change the Space, so a request sets only one of them.
+ * optional, and the request sets at least one.
  */
 export const updateThreadBodySchema = z
   .object({
@@ -26,17 +21,6 @@ export const updateThreadBodySchema = z
       .describe(
         "ID of the Space to put the top-level conversation in, or null to take it out of its Space. You must be a member of the Space that it joins and of the Space that it leaves. Only a public conversation joins a Space. Its child conversations move with it.",
       ),
-    spaceRoot: z
-      .boolean()
-      .optional()
-      .describe(
-        "true makes a top-level conversation that is in no Space the root of a new Space. The new Space keeps the conversation's visibility, and its participants become the members. false turns a Space's root back into a plain conversation and deletes the Space's instructions and configuration. The conversation and its child conversations stay.",
-      ),
-    spaceName: spaceNameSchema
-      .optional()
-      .describe(
-        `Name of the new Space, up to ${SPACE_NAME_MAX_CHARS} characters. It also becomes the conversation's title. Only with spaceRoot true, and not with title. Defaults to the conversation's title.`,
-      ),
     deliveryPaused: z
       .boolean()
       .optional()
@@ -45,43 +29,14 @@ export const updateThreadBodySchema = z
       ),
   })
   .strict()
-  // Refuse a body that changes nothing, or changes the Space two ways.
-  .superRefine((body, ctx) => {
-    if (
-      body.title === undefined &&
-      body.spaceId === undefined &&
-      body.spaceRoot === undefined &&
-      body.deliveryPaused === undefined
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        message:
-          "Set at least one of title, spaceId, spaceRoot, or deliveryPaused.",
-      });
-    }
-    if (body.spaceId !== undefined && body.spaceRoot !== undefined) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Set spaceId or spaceRoot, not both.",
-        path: ["spaceRoot"],
-      });
-    }
-    if (body.spaceName !== undefined && body.title !== undefined) {
-      ctx.addIssue({
-        code: "custom",
-        message:
-          "Set title or spaceName, not both. A new Space's name is also the conversation's title.",
-        path: ["spaceName"],
-      });
-    }
-    if (body.spaceName !== undefined && body.spaceRoot !== true) {
-      ctx.addIssue({
-        code: "custom",
-        message: "spaceName is only for a new Space, with spaceRoot true.",
-        path: ["spaceName"],
-      });
-    }
-  });
+  // Refuse a body that changes nothing.
+  .refine(
+    (body) =>
+      body.title !== undefined ||
+      body.spaceId !== undefined ||
+      body.deliveryPaused !== undefined,
+    "Set at least one of title, spaceId, or deliveryPaused.",
+  );
 
 /** The changed fields after the update. A field that was not set is absent. */
 export const updateThreadResponseSchema = z
