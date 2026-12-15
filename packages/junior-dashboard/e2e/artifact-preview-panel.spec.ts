@@ -306,7 +306,12 @@ test("an artifact opens live, and Edit opens its draft", async ({
   const changes: string[] = [];
   await page.route("**/api/artifacts/*/versions", async (route) => {
     await route.fulfill({
-      json: { canPublish: true, canUnpublish: true, ...state },
+      json: {
+        canPublish: true,
+        canUnpublish: true,
+        draftBuildUrl: null,
+        ...state,
+      },
     });
   });
   await page.route("**/api/artifacts/*/versions/*/publish", async (route) => {
@@ -411,6 +416,7 @@ test("Publish while Junior works asks first", async ({ page, dashboard }) => {
       json: {
         canPublish: true,
         canUnpublish: true,
+        draftBuildUrl: null,
         draftSavedAt: new Date(NOW_MS - 60_000).toISOString(),
         publish,
         versions: [],
@@ -473,6 +479,7 @@ test("a version that Junior publishes loads in the open panel", async ({
       json: {
         canPublish: true,
         canUnpublish: true,
+        draftBuildUrl: null,
         draftSavedAt: null,
         publish: null,
         versions,

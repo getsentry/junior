@@ -77,14 +77,16 @@ function checkPath(filePath: string): void {
  * Check a build output, store each distinct file under its SHA-256, and
  * return the manifest of the version. Keys depend only on the bytes, so a
  * later version of the same artifact overwrites unchanged files with the
- * same bytes, and a failed upload can run again.
+ * same bytes, and a failed upload can run again. Files whose SHA-256 is in
+ * `stored`, which the artifact's storage already has, are not stored again.
  */
 export async function uploadArtifactFiles(args: {
   files: readonly BuiltFile[];
   slug: string;
   storage: Pick<AttachmentStorage, "put">;
+  stored?: ReadonlySet<string>;
 }): Promise<ArtifactManifest> {
-  const { files, slug, storage } = args;
+  const { files, slug, storage, stored } = args;
   if (!SLUG_RE.test(slug) || slug.length > MAX_SLUG_LENGTH) {
     throw invalid(
       `Artifact slug ${JSON.stringify(slug)} is not valid.`,
@@ -127,7 +129,7 @@ export async function uploadArtifactFiles(args: {
       CONTENT_TYPES[path.posix.extname(file.path).toLowerCase()] ??
       "application/octet-stream";
     manifest[file.path] = { bytes, contentType, sha256 };
-    bodies.set(sha256, file.body);
+    if (!stored?.has(sha256)) bodies.set(sha256, file.body);
   }
   if (!Object.hasOwn(manifest, "index.html")) {
     throw invalid(

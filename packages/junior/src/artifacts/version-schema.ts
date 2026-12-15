@@ -24,6 +24,12 @@ export const artifactVersionsSchema = z.object({
   canPublish: z.boolean(),
   /** The viewer owns the artifact, so they can unpublish it. */
   canUnpublish: z.boolean(),
+  /**
+   * The newest build of the dev preview's files, at a version host for the
+   * people who can read its Thread, or null for none. It serves with no dev
+   * server running.
+   */
+  draftBuildUrl: z.string().url().nullable(),
   /** When the draft that no version has yet was saved, or null for none. */
   draftSavedAt: z.string().datetime().nullable(),
   publish: artifactDraftPublishSchema.nullable(),

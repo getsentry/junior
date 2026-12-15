@@ -109,6 +109,9 @@ export const listArtifactVersionsOperation = defineOperation({
     return {
       canPublish,
       canUnpublish: artifact.ownerUserId === viewer.id,
+      draftBuildUrl: preview.draftBuildTree
+        ? artifactVersionUrl(config.domain, slug, preview.draftBuildTree)
+        : null,
       draftSavedAt: draftSavedAt?.toISOString() ?? null,
       publish: publish ? draftPublishOutput(publish) : null,
       versions: versions.map((version) => ({
