@@ -10,6 +10,7 @@ import type {
   User,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { GITHUB_ACCESS_DENIED_MESSAGE } from "./egress-policy.js";
 import { linkedGitHubLogin } from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 
@@ -17,6 +18,7 @@ import { githubApi, repoPath } from "./tool-support/github-api.js";
 // long, the same as the repository role of webhook handling.
 const ACCESS_TTL_MS = 10 * 60 * 1000;
 const permissionSchema = z.object({ permission: z.string().min(1) });
+const errorMessageSchema = z.object({ message: z.string() });
 
 // A GitHub failure that is not an answer about access, such as a rate limit.
 class AccessReadFailed extends Error {
@@ -41,9 +43,14 @@ async function readRepositoryAccess(
         path: `${repoPath(repository)}/collaborators/${encodeURIComponent(login)}/permission`,
       });
       // GitHub answers 404 when the App cannot see the repository or does
-      // not know the login. Other failures, such as a rate limit, are not
-      // an answer, so they are not cached.
-      if (!response.ok && response.status !== 404) {
+      // not know the login, and 403 with the access denied message when the
+      // repository is outside the App installation. Other failures, such as
+      // a rate limit, are not an answer, so they are not cached.
+      const deniedApp =
+        response.status === 403 &&
+        errorMessageSchema.safeParse(response.body).data?.message ===
+          GITHUB_ACCESS_DENIED_MESSAGE;
+      if (!response.ok && response.status !== 404 && !deniedApp) {
         throw new AccessReadFailed(response.status);
       }
       const parsed = response.ok
