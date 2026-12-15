@@ -27,13 +27,10 @@ async function requestLocalDevServer(
       signal: AbortSignal.timeout(LOCAL_DEV_SERVER_TIMEOUT_MS),
     });
   } catch {
-    // Ordinary sandbox commands do not require the dev server. The next
-    // command probes again, so a later OAuth signal still uses its owner.
     return undefined;
   }
 }
 
-/** Create authenticated sandbox egress signal transport to the loopback dev server. */
 export function createLocalSandboxEgressSignalTransport(
   baseUrl: string,
 ): SandboxEgressSignalTransport {

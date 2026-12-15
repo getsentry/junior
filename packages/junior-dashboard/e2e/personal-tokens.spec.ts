@@ -63,7 +63,6 @@ test("lists and creates personal API tokens from settings", async ({
   await expect(page.getByRole("button", { name: "Copy token" })).toBeVisible();
   await screenshot(page, "settings-api-tokens-created", { view: "desktop" });
 
-  // A blank name gets the creation time instead of a shared default.
   await page.getByRole("button", { name: "Create another token" }).click();
   await expect(page.getByLabel("Token name")).toHaveValue("");
   await page.getByRole("button", { name: "Create token" }).click();
@@ -223,6 +222,5 @@ test("explains when Junior did not make the Preview", async ({
 
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByLabel("Token name")).toBeVisible();
-  // The page stays on the API Tokens section.
   await expect(page).toHaveURL(`${dashboard.baseURL}/settings#api-tokens`);
 });

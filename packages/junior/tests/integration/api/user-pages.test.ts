@@ -70,7 +70,6 @@ function plugin() {
   });
 }
 
-/** Pages of the test plugin, without the pages of core Memory. */
 function notesPages<Page extends { pluginName: string }>(pages: Page[]) {
   return pages.filter((page) => page.pluginName === "notes");
 }
@@ -216,13 +215,11 @@ describe("plugin user page API", () => {
         ],
       });
 
-      // Admin pages stay hidden and unreadable until the viewer is an admin.
       const adminPageUrl = "http://localhost/api/user-pages/notes/storage";
       const hidden = await authenticatedApi(
         appContext,
         "viewer@example.com",
       ).request("http://localhost/api/user-pages");
-      // The list shows page metadata, not the page reader.
       expect(
         notesPages(userPageListSchema.parse(await hidden.json()).pages),
       ).toEqual([
@@ -277,7 +274,6 @@ describe("plugin user page API", () => {
         },
       ]);
 
-      // Revoking takes effect on the next request.
       await setUserAdminFromSql(
         appContext,
         appContext.sql.db(),

@@ -12,25 +12,11 @@ const STATUS_ROTATION_INTERVAL_MS = 30_000;
 export type TimerHandle = ReturnType<typeof setTimeout>;
 
 export interface AssistantStatusSession {
-  /** Activate or replace the loading state; omit status to show generic loading. */
   update: (status?: AssistantStatusSpec) => void;
-  /** Stop refresh scheduling and clear the loading state. */
   clear: () => Promise<void>;
-  /**
-   * Stop refresh scheduling and wait for sent writes, but leave the loading
-   * state as it is, for a worker that ends while the work goes on.
-   */
   release: () => Promise<void>;
 }
 
-/**
- * Pace assistant loading-state writes for a single turn.
- *
- * This layer owns only local scheduling policy: debounce, minimum visible
- * duration, refresh cadence, and write ordering. It deals in user-visible
- * progress copy; the transport decides how that maps onto Slack's `status`
- * versus `loading_messages` fields.
- */
 export function createAssistantStatusScheduler(args: {
   sendStatus: (text: string, loadingMessages?: string[]) => Promise<void>;
   loadingMessages?: string[];
@@ -66,8 +52,6 @@ export function createAssistantStatusScheduler(args: {
   let inflightStatusUpdate: Promise<void> = Promise.resolve();
 
   const enqueueStatusUpdate = (task: () => Promise<void>): Promise<void> => {
-    // Status writes are best effort, but they still need strict ordering so a
-    // slow "thinking" write cannot land after clear() already cleared the UI.
     const request = inflightStatusUpdate
       .catch(() => undefined)
       .then(async () => {
@@ -87,9 +71,6 @@ export function createAssistantStatusScheduler(args: {
       return;
     }
 
-    // Slack removes assistant loading state automatically after about two
-    // minutes if no reply arrives, so long-running turns must refresh the
-    // current visible loading copy.
     rotationTimer = setTimer(() => {
       rotationTimer = null;
       if (!active || !currentVisibleStatus) {
@@ -241,8 +222,6 @@ export function createAssistantStatusScheduler(args: {
         return;
       }
 
-      // Coalesce rapid progress updates and keep each visible status on screen
-      // long enough to read before swapping to the next one.
       const elapsed = now() - lastStatusAt;
       const waitMs = Math.max(
         STATUS_UPDATE_DEBOUNCE_MS - elapsed,

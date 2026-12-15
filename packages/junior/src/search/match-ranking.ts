@@ -1,6 +1,5 @@
 import { fuseRankedLists, type RankedEntry } from "./rank-fusion";
 
-/** One way that a search finds matches. Each way ranks its own matches. */
 export type SearchLeg = "exact" | "fuzzy" | "lexical" | "prefix" | "vector";
 
 const SEARCH_LEGS: readonly SearchLeg[] = [
@@ -11,16 +10,11 @@ const SEARCH_LEGS: readonly SearchLeg[] = [
   "vector",
 ];
 
-/** A match, with its rank in each way that found it. Rank 1 is the best. */
 export interface SearchMatch<T> {
   item: T;
   ranks: Partial<Record<SearchLeg, number>>;
 }
 
-/**
- * Rank values that are already in order, best first. Equal keys share a
- * rank, and the next key takes its position: 1, 1, 3.
- */
 export function withDenseRanks<T>(
   values: T[],
   key: (value: T) => string | number,
@@ -37,10 +31,6 @@ export function withDenseRanks<T>(
   });
 }
 
-/**
- * Rank each way's matches by its score, larger is better. A row is in a
- * way only when its score is defined.
- */
 export function scoredSearchMatches<T>(
   rows: readonly T[],
   scores: Partial<Record<SearchLeg, (row: T) => number | undefined>>,
@@ -64,11 +54,6 @@ export function scoredSearchMatches<T>(
   return matches;
 }
 
-/**
- * Fuse the ranks of every way that found each match into one order, best
- * first, with reciprocal rank fusion. Raw scores of two ways are never
- * compared, so any source can add a way. `weights` default to 1.
- */
 export function rankSearchMatches<T>(
   matches: readonly SearchMatch<T>[],
   options: {

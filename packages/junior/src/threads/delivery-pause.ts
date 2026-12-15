@@ -7,7 +7,6 @@ import { isTopLevel } from "@/threads/kind-behavior";
 import { topLevelThread } from "@/threads/sql/listed";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 
-/** True when the Thread is a root that delivers to a Location. */
 export function canPauseThreadDelivery(
   thread: Pick<Thread, "location" | "parentConversationId">,
 ): boolean {
@@ -17,10 +16,6 @@ export function canPauseThreadDelivery(
 const rootThread = (threadId: string) =>
   and(eq(juniorThreads.conversationId, threadId), topLevelThread());
 
-/**
- * Stop Delivery of a root's Event Turn replies to its Location. Returns false
- * when Delivery was already paused or the root does not exist.
- */
 export async function pauseThreadDelivery(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -34,10 +29,6 @@ export async function pauseThreadDelivery(
   return rows.length > 0;
 }
 
-/**
- * Deliver a root's Event Turn replies to its Location again. Returns false
- * when Delivery was not paused or the root does not exist.
- */
 export async function resumeThreadDelivery(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -51,11 +42,6 @@ export async function resumeThreadDelivery(
   return rows.length > 0;
 }
 
-/**
- * True while this Thread is detached from its Location. Only a root
- * with a Location stores the pause, so a child agent reads the pause of its
- * root.
- */
 export async function isThreadDeliveryPaused(
   app: Pick<AppContext, "sql">,
   threadId: string,

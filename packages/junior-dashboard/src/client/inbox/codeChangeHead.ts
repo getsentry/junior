@@ -3,27 +3,14 @@ import type { ObjectFacts } from "@sentry/junior-plugin-api";
 
 import type { Thread } from "../types";
 
-/**
- * The head of an Inbox row for one code change item, as "Review requested ·
- * #91" about "feat(api): Pin the release train". The title leads; the state
- * and the change's reference become short words around it.
- */
 export type CodeChangeHead = {
-  /** The item's ask, such as "Review requested". */
   kind: string;
-  /** The state in one word, such as "Review". */
   state: string;
-  /** The change's reference, such as "payments#91". */
   reference: string;
-  /** The title without its type prefix, with its type, scope and breaking mark. */
   title: CodeChangeTitleParts;
-  /** The change's page on its provider. */
   url: string;
-  /** Name of the action that opens `url`, such as "Review on GitHub". */
   openLabel: string;
-  /** The open action's short label, such as "Review". */
   openText: string;
-  /** Whether `url` is on github.com, so the open action shows its mark. */
   onGitHub: boolean;
 };
 
@@ -31,7 +18,6 @@ type CodeChangeTitleParts = NonNullable<
   Extract<ObjectFacts, { type: "code_change" }>["titleParts"]
 >;
 
-// The number part of a code change key such as "getsentry/payments#91".
 const KEY_NUMBER = /(#\d+)$/;
 
 const STATE_WORDS: Record<string, string> = {
@@ -40,7 +26,6 @@ const STATE_WORDS: Record<string, string> = {
   "Review requested": "Review",
 };
 
-// A subject title that ends with its reference, as "Fix it (#12)".
 const REFERENCE_TAIL = /\s+\(#\d+\)$/;
 
 function hostName(url: string): string | undefined {
@@ -49,9 +34,6 @@ function hostName(url: string): string | undefined {
   return hostname === "github.com" ? "GitHub" : hostname;
 }
 
-// The repo part of a linked work key such as "getsentry/payments#91". With
-// no Thread, such as one that the viewer cannot see, the key comes
-// from the subject's card.
 function shortRepo(
   url: string,
   conversation: Pick<Thread, "sidebarAnnotations"> | undefined,
@@ -65,22 +47,12 @@ function shortRepo(
   return key ? /^[\w.-]+\/([\w.-]+)#\d+$/.exec(key)?.[1] : undefined;
 }
 
-/**
- * The ask of a code change item, such as "Review requested": the one that
- * its plugin stores, else its kind's label, such as "Merge conflict". The
- * Inbox never decides it again from the card.
- */
 export function codeChangeAsk(
   item: Pick<InboxItemPayload, "subject">,
 ): string | undefined {
   return item.subject.ask ?? item.subject.label;
 }
 
-/**
- * The head of a row for one item about a code change, or undefined for
- * another item, which keeps its own title. The state is the item's ask,
- * and the title is the change's title now, from its card.
- */
 export function codeChangeHead(
   item: Pick<InboxItemPayload, "status" | "subject">,
   conversation: Pick<Thread, "sidebarAnnotations"> | undefined,

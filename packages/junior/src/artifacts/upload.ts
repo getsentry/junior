@@ -5,7 +5,6 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { mapBounded } from "@/fan-out";
 import type { ArtifactManifest } from "./types";
 
-/** One file of a build output, by its path relative to the output root. */
 export interface BuiltFile {
   body: Uint8Array;
   path: string;
@@ -15,15 +14,10 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 1000;
 const MAX_PATH_LENGTH = 512;
-// The same rule as the `junior_artifacts` slug check.
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_SLUG_LENGTH = 58;
-// Each segment is a plain name: no `.` or `..`, no hidden files, and none
-// of the characters that a URL path or Blob key treats specially.
 const SEGMENT_RE = /^[A-Za-z0-9_][A-Za-z0-9._@-]*$/;
 
-// Browsers get these with `nosniff`, so each type must be exact. Anything
-// else downloads instead of rendering.
 const CONTENT_TYPES: Record<string, string> = {
   ".avif": "image/avif",
   ".css": "text/css; charset=utf-8",
@@ -48,10 +42,6 @@ const CONTENT_TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-/**
- * Storage key of one artifact file. Public images already use the
- * `artifacts/` prefix, so artifact files use their own.
- */
 export function artifactFileKey(slug: string, sha256: string): string {
   return `artifact-files/${slug}/${sha256}`;
 }
@@ -73,13 +63,6 @@ function checkPath(filePath: string): void {
   }
 }
 
-/**
- * Check a build output, store each distinct file under its SHA-256, and
- * return the manifest of the version. Keys depend only on the bytes, so a
- * later version of the same artifact overwrites unchanged files with the
- * same bytes, and a failed upload can run again. Files whose SHA-256 is in
- * `stored`, which the artifact's storage already has, are not stored again.
- */
 export async function uploadArtifactFiles(args: {
   files: readonly BuiltFile[];
   slug: string;
@@ -137,8 +120,6 @@ export async function uploadArtifactFiles(args: {
       "artifact_index_missing",
     );
   }
-  // Two paths with the same bytes share one object. Its content type does
-  // not matter: each path serves with the type from the manifest.
   await mapBounded(bodies, async ([sha256, body]) => {
     await storage.put({
       body: bufferBody(body),

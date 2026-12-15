@@ -14,13 +14,11 @@ import type {
 
 type SnapshotRow = typeof juniorSnapshots.$inferSelect;
 
-/** Current ready artifact and build state for one Workspace profile. */
 export interface WorkspaceSnapshots {
   ready: WorkspaceSnapshot | null;
   build: WorkspaceSnapshotBuild | null;
 }
 
-/** Result of replacing the ready snapshot for one Workspace profile. */
 export interface WorkspaceSnapshotWriteResult {
   written: boolean;
   replacedBuilderNames: string[];
@@ -91,7 +89,6 @@ function snapshotBuildFromRow(row: SnapshotRow): WorkspaceSnapshotBuild {
   };
 }
 
-/** Load bounded ready and build views for one Workspace profile hash. */
 export async function loadSnapshotsForProfile(
   db: JuniorDatabase,
   workspaceId: string,
@@ -126,13 +123,10 @@ export async function loadSnapshotsForProfile(
   };
 }
 
-/** Drop every snapshot row before its Workspace is deleted. */
 export async function clearWorkspaceSnapshots(
   db: JuniorDatabase,
   workspaceId: string,
 ): Promise<string[]> {
-  // Serialize snapshot cleanup with initial build insertion. This ensures a
-  // concurrent recipe write or delete collects every recorded builder owner.
   await db
     .select({ id: juniorWorkspaces.id })
     .from(juniorWorkspaces)
@@ -145,7 +139,6 @@ export async function clearWorkspaceSnapshots(
   return builderNames(deleted);
 }
 
-/** Drop one ready snapshot and return the name of its provider owner. */
 export async function invalidateReadySnapshot(
   app: Pick<AppContext, "sql">,
   params: {
@@ -172,7 +165,6 @@ export async function invalidateReadySnapshot(
   });
 }
 
-/** Complete one owned build and report provider owners that it replaced. */
 export async function setWorkspaceSnapshot(
   app: Pick<AppContext, "sql">,
   workspaceId: string,
@@ -230,7 +222,6 @@ export async function setWorkspaceSnapshot(
   });
 }
 
-/** Update an owned build row. Initial creation locks and verifies its Workspace. */
 export async function setWorkspaceSnapshotBuild(
   app: Pick<AppContext, "sql">,
   workspaceId: string,
@@ -291,7 +282,6 @@ export async function setWorkspaceSnapshotBuild(
       }
     }
 
-    // Terminal rows are immutable. A new build gets its own id and row.
     const inserted = await db
       .insert(juniorSnapshots)
       .values({

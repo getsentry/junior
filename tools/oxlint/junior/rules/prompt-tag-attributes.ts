@@ -8,17 +8,14 @@ import type { ESTree } from "@oxlint/plugins";
 
 import { staticString } from "../prompt-tag-patterns.ts";
 
-/** Attribute names that each file may still write, by file and tag. */
 export type PromptTagAttributeBaseline = Record<
   string,
   Record<string, string[]>
 >;
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-/** Repository path of the attribute ratchet. */
 export const BASELINE_PATH = "tools/oxlint/junior/prompt-tag-attributes.json";
 
-/** Read the attribute ratchet. */
 export function readBaseline(): PromptTagAttributeBaseline {
   return JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, BASELINE_PATH), "utf8"),
@@ -26,22 +23,15 @@ export function readBaseline(): PromptTagAttributeBaseline {
 }
 
 const BASELINE = readBaseline();
-// Baseline key for the attributes of a tag whose name code computes.
 const COMPUTED_TAG = "*";
-// A tag names one input kind in kebab-case, such as `agent-result`.
 const TAG_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-// `AGENTS.md` keeps Codex's model-visible wrapper.
 const CODEX_TAGS = new Set(["INSTRUCTIONS"]);
-// An attribute is snake_case, or `<provider>.<field>` for a provider ID such
-// as `slack.user_id`.
 const ATTRIBUTE_NAME = /^[a-z][a-z0-9_]*$|^[a-z]+\.[a-z][a-z0-9_]*$/;
 
-// A time is ISO 8601 in a `*_at` key, never a bare `ts` or epoch milliseconds.
 function isAttributeName(name: string): boolean {
   return ATTRIBUTE_NAME.test(name) && name !== "ts" && !name.endsWith("_ms");
 }
 
-// Index of the attributes argument of each tag writer.
 const WRITERS = new Map([
   ["renderEmptyTag", 1],
   ["openingTag", 1],
@@ -54,8 +44,6 @@ function writerName(node: ESTree.CallExpression) {
   return node.callee.type === "Identifier" ? node.callee.name : undefined;
 }
 
-// A tag writer such as `renderDataTag` passes its own attributes
-// parameter on; its callers are checked.
 function insideWriter(node: ESTree.Node): boolean {
   for (let current = node.parent; current; current = current.parent) {
     if (current.type === "FunctionDeclaration") {
@@ -65,7 +53,6 @@ function insideWriter(node: ESTree.Node): boolean {
   return false;
 }
 
-// Module constants such as `const TODO_DELTA_TAG = "todo-delta"`.
 function stringConstants(program: ESTree.Program): Map<string, string> {
   const constants = new Map<string, string>();
   for (const statement of program.body) {
@@ -85,8 +72,6 @@ function stringConstants(program: ESTree.Program): Map<string, string> {
   return constants;
 }
 
-// Helpers that return a fixed set of attributes, which a writer call spreads
-// in, such as `{ ...authorAttrs(author), slack_ts }`.
 const ATTRIBUTE_HELPERS = new Map([
   ["authorAttrs", ["author_id", "author_name"]],
 ]);
@@ -118,14 +103,6 @@ function attributeNames(node: ESTree.ObjectExpression) {
   return names;
 }
 
-/**
- * Ratchet prompt tag attributes. A tag holds facts as plain lines in its
- * body; the attributes that remain are listed by file and tag in
- * prompt-tag-attributes.json, with `*` for a tag name that code computes. A
- * new attribute fails, and a listed attribute that the file no longer writes
- * fails, so the list only shrinks. Every literal tag name and attribute name
- * must also follow the naming rules above.
- */
 export const promptTagAttributesRule = defineRule({
   meta: {
     type: "problem",

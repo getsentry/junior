@@ -4,7 +4,6 @@ import { cn } from "@dashboard/lib/utils";
 const boneClassName =
   "animate-pulse rounded-md bg-dashboard-fill-soft motion-reduce:animate-none";
 
-/** Hide one content placeholder from assistive technology. */
 function Skeleton({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -16,10 +15,6 @@ function Skeleton({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/**
- * Hold a run of text that is still loading. It sits on the baseline at about
- * cap height, so its line keeps the height that real text gives it.
- */
 function SkeletonText({ className, ...props }: ComponentProps<"span">) {
   return (
     <span

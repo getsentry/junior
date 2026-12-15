@@ -8,12 +8,6 @@ import { continueTrace, getActiveSpan } from "@/chat/sentry";
 import { measureTurnCompactionWait } from "@/chat/services/context-compaction-telemetry";
 import type { InboundMessage, TraceContext } from "@/chat/task-execution/state";
 
-/**
- * The log context that names what started a Turn: the kind of its Source and
- * the types of its Events, such as `agent.update` or `timer.fired`. Spans in
- * the Turn inherit it. The types are one sorted, comma-joined string, because
- * Sentry cannot query a list attribute.
- */
 export function turnTriggerLogContext(
   sourceKind: string | undefined,
   eventTypes: Iterable<string>,
@@ -25,7 +19,6 @@ export function turnTriggerLogContext(
   };
 }
 
-/** The trigger log context of a Turn that one Source started. */
 export function sourceTriggerLogContext(
   source: Source | undefined,
 ): LogContext {
@@ -35,19 +28,13 @@ export function sourceTriggerLogContext(
   );
 }
 
-/** Mailbox timing facts for the input messages that start a Turn. */
 export interface TurnInputTelemetry {
-  /** Input messages in the batch that starts the turn. */
   count: number;
-  /** Send time of the oldest input message, such as its Slack timestamp. */
   oldestCreatedAtMs: number;
-  /** Ingress receipt time of the oldest input message. */
   oldestReceivedAtMs: number;
-  /** Ingress trace contexts of the input messages, oldest first. */
   traceContexts: TraceContext[];
 }
 
-/** Read the turn input timing facts from a mailbox batch, oldest first. */
 export function turnInputTelemetry(
   messages: readonly InboundMessage[],
 ): TurnInputTelemetry | undefined {
@@ -71,14 +58,6 @@ function spanLinks({ sentryTrace }: TraceContext) {
     : [];
 }
 
-/**
- * Run a `chat.turn` span in the trace of the first trace context.
- *
- * The span links to the other trace contexts and to the span that was active,
- * such as the worker span. Without a trace context, the span is a child of the
- * active span. A malformed trace context starts a new trace. The span records
- * how long the Turn waited on context compaction.
- */
 export async function withTurnSpan<T>(
   context: LogContext,
   input: Pick<TurnInputTelemetry, "traceContexts"> | undefined,
@@ -106,12 +85,6 @@ export async function withTurnSpan<T>(
   );
 }
 
-/**
- * Build the `chat.turn` timing attributes for the oldest input message.
- *
- * The provider, the ingress host, and the worker host use separate clocks. A negative
- * duration is clock skew, not latency, so it is left out.
- */
 export function getTurnInputSpanAttributes(
   input: TurnInputTelemetry,
   turnStartedAtMs: number,

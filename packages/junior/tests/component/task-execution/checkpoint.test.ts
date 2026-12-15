@@ -65,7 +65,6 @@ type StateOverrides = {
   [K in "get" | "set"]?: (state: AppState) => AppState[K];
 };
 
-/** Run `app` on its real state with some state calls replaced. */
 function withState(app: AppContext, overrides: StateOverrides): AppContext {
   const state = new Proxy(app.state, {
     get(target, prop) {
@@ -171,8 +170,6 @@ describe("turn checkpoint", () => {
     expect(appendToList.mock.calls[0]?.[0]).toBe(
       "junior:turn_cursor:v2:conversation:local:ttl-split:turn:index",
     );
-    // Recovery index stays on the resume window so terminal writes cannot
-    // expire unfinished sibling summaries.
     expect(appendToList.mock.calls[0]?.[2]?.ttlMs).toBe(24 * 60 * 60 * 1000);
     await expect(
       getTurnRecord(app, "local:ttl-split:turn", "turn-ttl-split"),
@@ -211,8 +208,6 @@ describe("turn checkpoint", () => {
       const threadId = `agent-dispatch:delayed-${cursorState}`;
       const turnId = `dispatch:delayed-${cursorState}`;
 
-      // Cursor and summary writes can finish in either order. A terminal state
-      // in either store must prevent delayed progress from changing the result.
       await upsertTurnRecord(app, {
         source: createWebSource(threadId),
         conversationId: threadId,
@@ -326,8 +321,10 @@ describe("turn checkpoint", () => {
       errorMessage: "plugin auth pause",
       piMessages: [priorMessages[0]],
     });
-    // TODO(dcramer): Remove this legacy fixture after no deployed Turn cursor
-    // can omit Actor.
+    /*
+     * TODO(dcramer): Remove this legacy fixture after no deployed Turn cursor
+     * can omit Actor.
+     */
     expect(sessionRecord).not.toHaveProperty("destination");
     expect(sessionRecord).not.toHaveProperty("actor");
   });
@@ -509,7 +506,6 @@ describe("turn checkpoint", () => {
       state: "running",
     });
 
-    // A resume of the older Turn continues from its own totals.
     await expect(
       getTurnRecordForResume(app, threadId, "turn-paused"),
     ).resolves.toMatchObject({
@@ -658,7 +654,6 @@ describe("turn checkpoint", () => {
     expect(summaries[0]).not.toHaveProperty("source");
     expect(summaries[0]).not.toHaveProperty("actor");
 
-    // Materialized reads restore Source and Actor without restoring Destination.
     const record = await getTurnRecord(app, threadId, turnId);
     expect(record).toMatchObject({
       conversationId: threadId,
@@ -691,7 +686,6 @@ describe("turn checkpoint", () => {
   it("requires v2, keeps the Actor Identity id, and ignores unknown fields in stored turn cursors", async () => {
     const threadId = "slack:C123:cursor-unknown-fields";
     const turnId = "turn-unknown-fields";
-    // The Identity id a newer worker saved. It is not this Actor's own id.
     const savedIdentityId = await resolveActorIdentityId(app, app.sql, {
       ...SLACK_ACTOR,
       userId: "U-saved",
@@ -747,8 +741,6 @@ describe("turn checkpoint", () => {
     });
     expect(record).not.toHaveProperty("deprecatedFlag");
 
-    // A resume slice rewrites the cursor and keeps the id that a newer worker
-    // saved, even though this caller does not pass it.
     await upsertTurnRecord(app, {
       conversationId: threadId,
       destination: SLACK_DESTINATION,
@@ -1067,8 +1059,6 @@ describe("turn checkpoint", () => {
       "conversation-provenance",
       "turn-provenance",
     );
-    // The current turn's user input is an instruction attributed to its actor;
-    // prior context and assistant output are unattributed context.
     expect(record?.piMessageProvenance).toEqual([
       { authority: "context" },
       {
@@ -1118,8 +1108,6 @@ describe("turn checkpoint", () => {
       messages: [aliceMessage],
       actor: alice,
     });
-    // A second human steers the same run; their message commits as an
-    // instruction attributed to bob, while Alice remains the bound run actor.
     await saveTurnCheckpoint(app, {
       source: createWebSource("conversation-multi-actor"),
       mode: "running",
@@ -1130,8 +1118,6 @@ describe("turn checkpoint", () => {
       actor: alice,
       trailingMessageProvenance: [{ authority: "instruction", actor: bob }],
     });
-    // JUNIOR-PM: a redelivered worker saves input that is already committed.
-    // It must keep the committed provenance instead of failing every retry.
     await expect(
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-multi-actor"),
@@ -1145,9 +1131,6 @@ describe("turn checkpoint", () => {
       }),
     ).resolves.toBeDefined();
 
-    // getTurnRecord re-materializes from the stored record and the
-    // committed provenance, so this is also the continuation/materialization
-    // path — it must reproduce the same first-seen-ordered set.
     const record = await getTurnRecord(
       app,
       "conversation-multi-actor",
@@ -1168,7 +1151,6 @@ describe("turn checkpoint", () => {
       turnId: "turn-system-actor",
       sliceId: 1,
       state: "completed",
-      // No actor: nothing is attributed as an instruction actor.
       piMessages: [userMessage("system dispatch input")],
     });
 
@@ -1353,7 +1335,6 @@ describe("turn checkpoint", () => {
       resumeReason: "auth",
       piMessages: safeBoundary,
     });
-    // The stored boundary does not hold the prompt that the tail claimed.
     expect(authSessionRecord?.promptSaved).toBeUndefined();
 
     await expect(
@@ -1394,8 +1375,6 @@ describe("turn checkpoint", () => {
       sliceId: 2,
     });
 
-    // An earlier turn left its reply at the tail of committed history. The
-    // pause keeps that history whole, so it commits without a branch.
     const committedHistory = [
       userMessage("earlier question"),
       assistantMessage("earlier reply", 2),
@@ -1490,7 +1469,6 @@ describe("turn checkpoint", () => {
       cumulativeDurationMs: 1_000,
       cumulativeUsage: { inputTokens: 10 },
     });
-    // The first two cursor writes of the completed save fail.
     const cursorKey = turnCursorKey(threadId, turnId);
     let failedWrites = 0;
     const failingApp = withState(app, {
@@ -1748,7 +1726,6 @@ describe("turn checkpoint", () => {
 
     await save([request], undefined);
     const read = await getTurnRecord(app, threadId, turnId);
-    // Another writer adds model history after the checkpoint read its record.
     await recordAuthorizationCompleted(app, {
       conversationId: threadId,
       kind: "mcp",
@@ -1767,8 +1744,6 @@ describe("turn checkpoint", () => {
       save([request, authObservation!, reply], read),
     ).resolves.toMatchObject({ piMessages: [request, authObservation, reply] });
 
-    // A history replacement after the read makes the commit read the new
-    // history version.
     await app.stores.events.replaceHistory(threadId, {
       createdAtMs: summary.timestamp,
       data: {
@@ -1886,8 +1861,6 @@ describe("turn checkpoint", () => {
       }),
     ).resolves.toBeTruthy();
 
-    // Append-only: durable identity lets the suffix commit, but the already
-    // committed assistant envelope is not rewritten when Pi mutates usage.
     await expect(
       getTurnRecord(app, "conversation-mutated-prefix", "turn-mutated-prefix"),
     ).resolves.toMatchObject({

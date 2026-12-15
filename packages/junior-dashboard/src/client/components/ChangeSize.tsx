@@ -6,12 +6,6 @@ import { listedChangeSize } from "../listedCodeChange";
 import { CLOSED_TONE_CLASS, OPEN_TONE_CLASS } from "../threads/ThreadMeta";
 import { cn } from "../styles";
 
-/**
- * A code change's size, such as `+1.2k −340 · 12 files`, in small muted
- * text unless `className` sets the type, with the line counts in green
- * and red. The tooltip and the accessible
- * name give the exact counts. Renders nothing when no part is known.
- */
 export function ChangeSize(props: {
   className?: string;
   size: CodeChangeSize | undefined;
@@ -28,7 +22,6 @@ export function ChangeSize(props: {
       title={size.label}
     >
       <span aria-hidden>
-        {/* Added lines are green and removed lines red, as GitHub shows them. */}
         {size.added ? (
           <span className={OPEN_TONE_CLASS}>{size.added}</span>
         ) : null}
@@ -44,16 +37,11 @@ export function ChangeSize(props: {
   );
 }
 
-/**
- * The live size of a code change in a list: a placeholder until its card
- * comes, then its size, or nothing when the card has none.
- */
 export function ListedChangeSize(props: {
   className?: string;
   listed: ListedObject;
 }) {
   if (!props.listed.settled) {
-    // A span, as the skeleton's div cannot sit in a line of text.
     return (
       <span
         aria-hidden="true"

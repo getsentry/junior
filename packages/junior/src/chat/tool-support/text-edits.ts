@@ -20,12 +20,10 @@ interface MatchedEdit {
 
 const MAX_DIFF_LINE_CHARS = 4_000;
 
-/** Preserve a text artifact's dominant line-ending style across rewrites. */
 export function detectLineEnding(value: string): "\r\n" | "\n" {
   return value.includes("\r\n") ? "\r\n" : "\n";
 }
 
-/** Restore normalized LF content to the caller's original line-ending style. */
 export function restoreLineEndings(
   value: string,
   lineEnding: "\r\n" | "\n",
@@ -33,7 +31,6 @@ export function restoreLineEndings(
   return lineEnding === "\r\n" ? value.replace(/\n/g, "\r\n") : value;
 }
 
-/** Keep UTF-8 BOM handling out of exact edit matching. */
 export function stripBom(value: string): { bom: string; text: string } {
   return value.startsWith("\uFEFF")
     ? { bom: "\uFEFF", text: value.slice(1) }
@@ -65,10 +62,6 @@ function firstChangedLine(
   return undefined;
 }
 
-/**
- * Accept common exact-edit argument variants, such as the camelCase keys that
- * models often send, before schema validation.
- */
 export function prepareTextReplacementArguments<T extends TextReplacementInput>(
   input: unknown,
 ): T {
@@ -118,7 +111,6 @@ export function prepareTextReplacementArguments<T extends TextReplacementInput>(
   return raw as T;
 }
 
-/** Build a small line-oriented diff that gives agents enough context to review edits. */
 export function buildCompactDiff(
   oldContent: string,
   newContent: string,
@@ -129,7 +121,6 @@ export function buildCompactDiff(
 } {
   const oldLines = oldContent.split("\n");
   const newLines = newContent.split("\n");
-  // Separate hunks keep unchanged lines between distant edits out of history.
   const { hunks } = structuredPatch(
     "",
     "",
@@ -186,7 +177,6 @@ export function buildCompactDiff(
   };
 }
 
-/** Apply exact replacements to normalized text after validating uniqueness and overlap. */
 export function validateAndApplyTextEdits(
   content: string,
   edits: TextReplacement[],

@@ -175,11 +175,6 @@ function shouldRefreshStoredToken(
   );
 }
 
-/**
- * Return a usable token of the plugin's OAuth service account, refreshing it
- * when it is about to expire. Returns nothing when no Admin connected it, or
- * when the provider rejected it, which removes the stored account.
- */
 async function serviceAccountToken(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -214,7 +209,6 @@ async function serviceAccountToken(
       });
       return undefined;
     }
-    // A refresh that reports no expiry must not keep the old token's expiry.
     const next = { ...latest, ...refreshed, expiresAt: refreshed.expiresAt };
     await fence();
     await putOAuthServiceAccountCredentials(app, provider, next);
@@ -266,8 +260,6 @@ export function createOAuthBearerBroker(
         : undefined;
       const oauth = manifest.oauth;
       const userSubjectId = credentialUserSubjectId(input.context);
-      // Only plugin host code names an operation, so sandbox commands never
-      // get the service account.
       const serviceAccountMayServe =
         input.operation !== undefined &&
         serviceAccountAllows(manifest, { operation: input.operation });

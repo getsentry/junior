@@ -1,4 +1,3 @@
-/** The registered app plugins, and their validation. */
 import {
   pluginEventsSchema,
   type PluginRegistration,
@@ -12,7 +11,6 @@ import {
 const PLUGIN_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const PLUGIN_TASK_NAME_RE = /^[a-z][A-Za-z0-9]*$/;
 
-/** Validate plugin identity before it can affect process-wide hooks. */
 export function validatePlugins(plugins: PluginRegistration[]): void {
   const seen = new Set<string>();
   for (const plugin of plugins) {
@@ -34,7 +32,6 @@ export function validatePlugins(plugins: PluginRegistration[]): void {
     ) {
       throw new Error(`Plugin "${name}" events is invalid`);
     }
-    // `guardian.tools` is for remote tools with no definition in plugin code.
     const guardianTools = Object.keys(plugin.hooks?.guardian?.tools ?? {});
     const pluginTools =
       guardianTools.length > 0 ? (plugin.hooks?.tools?.() ?? {}) : {};
@@ -69,10 +66,6 @@ export function validatePlugins(plugins: PluginRegistration[]): void {
   }
 }
 
-/**
- * The `guardian.tools` keys of a provider's plugin that match no tool its
- * MCP server lists. Such an entry never runs.
- */
 export function unlistedGuardianTools(
   registrations: readonly PluginRegistration[],
   provider: string,
@@ -86,11 +79,6 @@ export function unlistedGuardianTools(
     (tool) => !names.has(tool),
   );
 }
-/**
- * Return app plugins, then core feature registrations. Feature hook sites
- * read this list. Provider hooks, such as credentials and routes, read only
- * app plugins.
- */
 export function getRegistrations(
   app: Pick<
     AppContext,

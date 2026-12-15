@@ -3,33 +3,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
-/**
- * GitHub waits on each read in a webhook, and bursts, such as one webhook
- * per check suite, repeat them. This check walks what the GitHub webhook
- * route reaches, by name and import, to each GitHub request, as `entry >
- * reader`. Each path must be in `IMMEDIATE` or the shrink-only baseline.
- */
-
 const SRC = "packages/junior-github/src";
 const ROUTE = {
   file: `${SRC}/webhooks/handler.ts`,
   name: "createGitHubWebhookRoute",
 };
-// The plugin passes the route its GitHub readers in this call.
 const ROUTE_CALL = {
   file: `${SRC}/plugin.ts`,
   callee: "createGitHubWebhookRoute",
 };
-// The functions that send a GitHub request. The walk stops at them.
 const REQUESTS = new Set(["githubRequest", "githubGraphqlRequest"]);
-// Token minting and the request itself, which every read goes through.
 const UNWALKED = [
   `${SRC}/credential-support.ts`,
   `${SRC}/webhooks/graphql-request.ts`,
 ];
 const BASELINE_PATH = "scripts/github-webhook-reads-baseline.json";
 
-/** The reads that must happen while GitHub waits, and why. */
 export const IMMEDIATE = {
   "args.classifyPullRequestCommits > loadPullRequestCommitPages":
     "A merge: the outcome records who wrote the commits.",
@@ -105,14 +94,12 @@ async function scan(root, name, target = SRC) {
     }));
 }
 
-/** The name that a function declaration or `const name = () => ...` binds. */
 export function functionName(text) {
   return /^(?:async\s+)?(?:function\s*\*?\s*)?([A-Za-z_$][\w$]*)/.exec(
     text,
   )?.[1];
 }
 
-/** The local names that a file imports from other files of the package. */
 export function relativeImports(file, source) {
   const imports = new Map();
   const pattern = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"(\.[^"]+)"/g;
@@ -138,12 +125,6 @@ export function relativeImports(file, source) {
   return imports;
 }
 
-/**
- * Return each `entry > reader` path from the route, sorted. A function
- * references every identifier inside it, so its callbacks count as called.
- * A name resolves in its file or through its import, and `args.<name>` to
- * the reader that the plugin passes the route.
- */
 export function findWebhookReads({
   functions,
   identifiers,
@@ -172,14 +153,12 @@ export function findWebhookReads({
       .filter((fn) => fn.file === file && fn.start <= offset && offset < fn.end)
       .sort((a, b) => a.start - b.start)[0]?.name;
   const id = (fn) => `${fn.file}:${fn.name}:${fn.start}`;
-  // The functions and route readers that one function references.
   const edges = (fn) => [
     ...inRange(identifiers, fn).flatMap((ref) =>
       REQUESTS.has(ref.text)
         ? [{ read: outermost(ref.file, ref.start) }]
         : resolve(ref.file, ref.text)
             .filter((target) => !UNWALKED.includes(target.file))
-            // The walk of a function covers the functions inside it.
             .filter(
               (target) =>
                 !(
@@ -221,7 +200,6 @@ export function findWebhookReads({
   return [...reads].sort();
 }
 
-/** Compare the reads to the immediate reads and the baseline. */
 export function checkReads(reads, immediate, baseline) {
   const found = new Set(reads);
   const known = new Set([...Object.keys(immediate), ...baseline]);
@@ -241,7 +219,6 @@ export function checkReads(reads, immediate, baseline) {
   ];
 }
 
-/** Read the package's functions and references, and walk from the route. */
 export async function readWebhookReads(root) {
   const [functions, identifiers, properties, pairs] = await Promise.all([
     scan(root, "functions"),
@@ -271,7 +248,6 @@ export async function readWebhookReads(root) {
   });
 }
 
-/** Check the GitHub reads that the GitHub webhook route makes inline. */
 export async function run({ root }) {
   const baseline = JSON.parse(
     fs.readFileSync(path.join(root, BASELINE_PATH), "utf8"),

@@ -29,13 +29,6 @@ function toFileRef(raw: unknown): SlackFileRef | undefined {
   };
 }
 
-/**
- * Extract files nested inside legacy Slack `attachments` payloads.
- *
- * Forwarded/shared messages carry their original files under
- * `attachments[].files` instead of the top-level `files` array, so
- * callers that only read `message.files` silently drop them.
- */
 export function extractAttachmentFiles(input: unknown): SlackFileRef[] {
   const files: SlackFileRef[] = [];
   const seen = new Set<string>();
@@ -72,10 +65,6 @@ function renderField(raw: unknown): string | undefined {
 }
 
 function normalizeAttachmentText(value: string): string {
-  // Slack unfurl attachments often collapse intentional line breaks. Restore
-  // the common shapes so durable transcripts keep readable multi-line lists:
-  // - paragraph breaks before a list ("out.  - item")
-  // - single spaces between markdown-ish list items ("- **a:** x - **b:** y")
   return value
     .replace(/\r\n?/g, "\n")
     .replace(/ {2,}(?=[-*+]\s|\d+\.\s)/g, "\n")
@@ -129,12 +118,9 @@ function renderAttachment(raw: unknown): string {
   add(blockText);
   add(footer);
 
-  // Keep multi-line bodies readable. Compact single-line attachments still
-  // collapse cleanly onto one line via the final trim.
   return parts.join("\n");
 }
 
-/** Render legacy attachment fields so attachment-only messages still carry context. */
 export function renderAttachmentText(input: unknown): string {
   const rendered = getAttachmentPayload(input)
     .slice(0, MAX_ATTACHMENTS)

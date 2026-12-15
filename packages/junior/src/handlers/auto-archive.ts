@@ -3,10 +3,6 @@ import type { AppContext } from "@/app/context-types";
 import { logException } from "@/chat/logging";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
 
-/**
- * Handle the authenticated auto-archive cron. One request runs one bounded
- * sweep. Failures stay here so archive state never affects task execution.
- */
 export async function GET(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   request: Request,

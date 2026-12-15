@@ -1,5 +1,3 @@
-// The instructions of a Space in the prompts of a Thread in it, on
-// each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -45,7 +43,6 @@ describe.each(ENGINES)(
         fixture.model.reply("Fixed.", "Added.", "Opened.", "Done.");
 
         expect(await turn("Fix the retry bug.")).toContain(INSTRUCTIONS);
-        // Only the first Turn's context in history has them.
         expect(
           (await turn("Also add a test.")).split(INSTRUCTIONS),
         ).toHaveLength(2);

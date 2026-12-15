@@ -47,13 +47,10 @@ const SNAPSHOT_BOOT_RETRY_DELAY_MS = 1000;
 const SANDBOX_NAME_PREFIX = "junior-";
 const MAX_KEEPALIVE_INTERVAL_MS = 30_000;
 const MIN_KEEPALIVE_INTERVAL_MS = 1_000;
-// Vercel stops a session 24 hours after it starts. A Turn replaces an older
-// session before work starts, so the cap does not stop a command mid-Turn.
 const SESSION_ROTATE_AFTER_MS = 20 * 60 * 60 * 1000;
 
 interface AcquiredSandbox {
   session: SandboxSession;
-  /** Resumed or created by this acquisition, so preparation just used it. */
   fresh: boolean;
 }
 
@@ -66,10 +63,6 @@ interface SandboxAcquisition {
 
 interface SandboxRuntime {
   sandboxRef(): SandboxRef | undefined;
-  /**
-   * Record the session of a sandbox tool call. True when it replaced the
-   * session of the last tool call and that session's files are gone.
-   */
   recordToolSession(tools: SandboxToolExecutors): Promise<boolean>;
   switchWorkspace(workspace: Workspace, signal?: AbortSignal): Promise<void>;
   acquire(signal?: AbortSignal): Promise<SandboxSession>;
@@ -89,10 +82,6 @@ interface SandboxCandidate extends ActiveSandbox {
 }
 interface SandboxRuntimeOptions {
   sandboxRef?: SandboxRef | undefined;
-  /**
-   * Replace a session near the provider's session cap before any work.
-   * Only safe when no unsaved work depends on the current session.
-   */
   rotateOldSession?: boolean | undefined;
   workspace?: Workspace | undefined;
   skills: SkillMetadata[];
@@ -121,7 +110,6 @@ interface SandboxRuntimeOptions {
     | undefined;
 }
 
-/** Own sandbox acquisition, preparation, and session-scoped tool caching. */
 export function createSandboxRuntime(
   app: Pick<
     AppContext,
@@ -148,7 +136,6 @@ export function createSandboxRuntime(
   const timeoutMs = options.timeoutMs ?? 1000 * 60 * 30;
   const traceContext = options.traceContext ?? {};
   let activeWorkspace = options.workspace;
-  // Prefer the hash stored on the current sandbox over a newly computed one.
   let dependencyProfileHash =
     options.sandboxRef?.profileHash ??
     profileHash(app, SANDBOX_RUNTIME, activeWorkspace);
@@ -161,7 +148,6 @@ export function createSandboxRuntime(
     callback: (setSpanAttributes: SetSpanAttributes) => Promise<T>,
   ): Promise<T> => withSpan(name, op, traceContext, callback, attributes);
 
-  /** Drop unavailable live state; keep the durable hint for reacquire. */
   const invalidateSession = (sessionId?: string): void => {
     if (sessionId && activeSandbox?.session.sessionId !== sessionId) return;
     activeSandbox = null;
@@ -182,9 +168,6 @@ export function createSandboxRuntime(
   const createSandboxName = (): string =>
     `${SANDBOX_NAME_PREFIX}${randomUUID()}`;
 
-  // Build once before boot so the provider applies the policy at create, and
-  // missing egress config fails before sandbox work. The final credential token
-  // is rebound to the provider session id after creation.
   const preflightNetworkPolicy = (
     sandboxName: string,
   ): SandboxNetworkPolicy | undefined =>
@@ -192,7 +175,6 @@ export function createSandboxRuntime(
 
   const persistSandboxRef = async (
     ref: SandboxRef,
-    // Null clears it.
     nextToolSession: SandboxRef["toolSession"] | null = toolSession,
   ): Promise<void> => {
     const { id, profileHash: hash, workspaceId } = ref;
@@ -241,8 +223,6 @@ export function createSandboxRuntime(
     throw wrapSandboxSetupError(error);
   };
 
-  // Each acquisition step takes the acquisition signal, so an abandoned
-  // acquisition stops its sandbox calls and kills its commands.
   const syncSkills = async (
     targetSandbox: SandboxSession,
     signal?: AbortSignal,
@@ -256,7 +236,6 @@ export function createSandboxRuntime(
     });
   };
 
-  // Snapshots ship Docker clients; the daemon is per-boot and must start here.
   const ensureDocker = async (
     targetSandbox: SandboxSession,
     signal?: AbortSignal,
@@ -274,7 +253,6 @@ export function createSandboxRuntime(
   ): Promise<void> => {
     await syncSkills(targetSandbox, signal);
     await ensureDocker(targetSandbox, signal);
-    // Plugin hooks take no signal.
     signal?.throwIfAborted();
     await options.onSandboxPrepare?.(targetSandbox);
   };
@@ -335,15 +313,12 @@ export function createSandboxRuntime(
     );
   };
 
-  /** Tell a command killed by a session stop from one that exited by signal. */
   const throwIfSessionStopped = async (
     targetSandbox: SandboxSession,
   ): Promise<void> => {
     try {
       await probeSession(targetSandbox);
     } catch (error) {
-      // Only a stopped session changes the result. Any other probe failure
-      // proves nothing about the command, so its own exit stands.
       if (app.sandboxProvider.errors.isUnavailable(error)) throw error;
     }
   };
@@ -551,9 +526,7 @@ export function createSandboxRuntime(
       }
       await prepareSandbox(createdSandbox, signal);
     } catch (error) {
-      // A Workspace candidate has no durable owner until preparation succeeds.
       if (workspace) await stopSession(createdSandbox);
-      // A stop by the caller is not a setup failure.
       signal?.throwIfAborted();
       return failSetup(error);
     }
@@ -622,8 +595,6 @@ export function createSandboxRuntime(
         const oldSessionId = hintedSandbox.sessionId;
         await stopSession(hintedSandbox);
         hintedSandbox = await getHintedSandbox();
-        // The same session id means the stop did not take. Keep the session:
-        // the replaced-sandbox notice still covers a later kill by the cap.
         if (hintedSandbox.sessionId === oldSessionId) {
           logWarn("sandbox.session.rotation.failed", {
             "app.sandbox.session.age_ms":
@@ -644,7 +615,6 @@ export function createSandboxRuntime(
     }
 
     try {
-      // Wait for every step so none keeps running on a sandbox we give up on.
       const steps = await Promise.allSettled([
         applyNetworkPolicy(hintedSandbox, undefined, signal),
         syncSkills(hintedSandbox, signal),
@@ -664,14 +634,11 @@ export function createSandboxRuntime(
       const [policy] = steps;
       const networkPolicyKey =
         policy.status === "fulfilled" ? policy.value : undefined;
-      // Plugin hooks may need egress, and the old policy holds an expired
-      // credential token, so they start only after the new policy applies.
       await options.onSandboxPrepare?.(hintedSandbox);
       dependencyProfileHash = ref.profileHash ?? dependencyProfileHash;
       await persistSandboxRef({ ...ref, id: hintedSandbox.sandboxId });
       return rememberSandbox(hintedSandbox, networkPolicyKey);
     } catch (error) {
-      // Keep the durable VM alive so a later reacquire can reuse it.
       if (app.sandboxProvider.errors.isUnavailable(error)) {
         throw error;
       }
@@ -699,7 +666,6 @@ export function createSandboxRuntime(
         }
 
         signal?.throwIfAborted();
-        // Reopen the current sandbox before starting a new one.
         const hintedSandbox = await tryRestoreHintedSandbox(signal);
         if (hintedSandbox) {
           setSpanAttributes({ "app.sandbox.acquire.outcome": "resumed" });
@@ -785,7 +751,6 @@ export function createSandboxRuntime(
       );
     } catch (error) {
       if (app.sandboxProvider.errors.isUnavailable(error)) throw error;
-      // Non-lifecycle keepalive failures are best effort.
     }
   };
 
@@ -820,9 +785,6 @@ export function createSandboxRuntime(
   ): Promise<SandboxSession> => {
     const { session, fresh } = await getOrAcquireSandbox(signal);
     signal?.throwIfAborted();
-    // Resume and create just ran preparation commands that write under the
-    // workspace root. Only a cached session needs the probe to prove it is
-    // still live.
     if (!fresh) {
       await probeSession(session);
       signal?.throwIfAborted();
@@ -839,8 +801,6 @@ export function createSandboxRuntime(
     async recordToolSession(tools) {
       const previous = toolSession;
       if (!sandboxRef || previous?.sessionId === tools.sessionId) return false;
-      // Set it before the write, so a parallel call on the same session
-      // does not report the replacement again.
       toolSession = { sandboxId: tools.sandboxId, sessionId: tools.sessionId };
       try {
         await persistSandboxRef(sandboxRef);
@@ -857,7 +817,6 @@ export function createSandboxRuntime(
     async switchWorkspace(workspace, signal) {
       signal?.throwIfAborted();
       const nextProfileHash = profileHash(app, SANDBOX_RUNTIME, workspace);
-      // Same recipe is a no-op even when cold.
       if (
         activeWorkspace?.id === workspace.id &&
         dependencyProfileHash === nextProfileHash
@@ -865,14 +824,10 @@ export function createSandboxRuntime(
         return;
       }
 
-      // Finish any normal acquisition before building a replacement. The
-      // current Sandbox remains active while the candidate is prepared.
       if (acquiringSandbox) {
         await getOrAcquireSandbox(signal);
       }
 
-      // The new sandbox outlives this call. Its requests follow the call
-      // signal only until the switch is done.
       signal?.throwIfAborted();
       const switching = new AbortController();
       const stopSwitching = () => switching.abort(signal?.reason);
@@ -888,7 +843,6 @@ export function createSandboxRuntime(
         signal?.throwIfAborted();
         await extendKeepAlive(candidate.session);
         signal?.throwIfAborted();
-        // The switch result already says that files do not carry over.
         await persistSandboxRef(candidate.ref, null);
       } catch (error) {
         await stopSession(candidate?.session);
@@ -897,9 +851,6 @@ export function createSandboxRuntime(
         signal?.removeEventListener("abort", stopSwitching);
       }
 
-      // Read the active Sandbox only now. Another switch or a normal
-      // acquisition can replace it while the candidate is prepared, and the
-      // Sandbox it replaced must stop too.
       const previous = activeSandbox;
       if (keepAliveTimer) {
         clearTimeout(keepAliveTimer);

@@ -1,16 +1,8 @@
 import { eventMatchSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-/**
- * One active Watch that a Thread owns: its own, or one that a child agent
- * below it created.
- *
- * Viewers who cannot see private content get the resource type, event types,
- * and times, but not the label, intent, match filter, or url.
- */
 export const threadWatchSchema = z
   .object({
-    /** Absent when the Thread itself created the Watch. */
     childAgent: z
       .object({
         threadId: z.string().min(1),
@@ -21,7 +13,6 @@ export const threadWatchSchema = z
     createdAt: z.string().datetime(),
     events: z.array(z.string().min(1)).min(1),
     expiresAt: z.string().datetime(),
-    /** Set only for a timer Watch. */
     firesAt: z.string().datetime().optional(),
     id: z.string().min(1),
     intent: z.string().min(1).optional(),
@@ -30,7 +21,6 @@ export const threadWatchSchema = z
     namespace: z.string().min(1),
     redacted: z.literal(true).optional(),
     resourceType: z.string().min(1),
-    /** The web page of the watched resource, when its plugin names one. */
     url: z.string().url().optional(),
   })
   .strict()
@@ -49,7 +39,6 @@ export const threadWatchSchema = z
     }
   });
 
-/** Active Watches that one Thread owns, oldest first. */
 export const threadWatchesReportSchema = z
   .object({
     threadId: z.string().min(1),

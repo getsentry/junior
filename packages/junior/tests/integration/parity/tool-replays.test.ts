@@ -1,6 +1,3 @@
-// Side-effect tools that run twice for one request, on each engine: a create
-// call that runs again after its worker died, and a call that a later step
-// of the Turn repeats with the same input.
 import { createHash } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
@@ -23,10 +20,8 @@ import {
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000100";
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
 
-/** A deferred tool's call, through executeTool, with a fixed call id. */
 const call = (
   name: string,
   args: Record<string, unknown>,
@@ -42,7 +37,6 @@ const call = (
   ],
 });
 
-/** The text of each tool result that the model read, in order. */
 function toolResults(prompts: readonly AgentPrompt[]): string[] {
   return prompts.flatMap((prompt) => {
     const last = prompt.messages.at(-1);
@@ -66,7 +60,6 @@ const REMINDER = {
 const REPLAY_SKIPPED =
   "This call was interrupted before its result was saved, so it may have run. Check its effect before you call it again.";
 
-/** The ids of the stored Automations, sorted. */
 async function automationIds(): Promise<string[]> {
   const rows = await testApp()
     .sql.db()
@@ -80,8 +73,6 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
     it("makes one Automation when its worker dies after the create and the call runs again", async () => {
       let fixture!: Awaited<ReturnType<typeof createEngineFixture>>;
       let lost = false;
-      // The worker dies after the create commits its Automation, before
-      // the Turn saves the call's result.
       const crash = defineJuniorPlugin({
         manifest: {
           name: "crash",
@@ -98,8 +89,6 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
       });
       fixture = await createEngineFixture({ engine, plugins: [crash] });
       const create = call("createAutomation", REMINDER, "toolu_create");
-      // The model's next request repeats the call with its id, as a replay
-      // of it does.
       fixture.model.reply(create, create, "Done.");
       await fixture.mention({ text: "Remind us tomorrow.", ts: THREAD_TS });
       await fixture.drain();
@@ -110,8 +99,6 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
       const automations = await automationIds();
       expect(lost).toBe(true);
       expect(automations).toHaveLength(1);
-      // Main asks the model again with no result. Core does not run the
-      // executeTool call again, and says that it may have run.
       const [automation] = automations;
       expect(toolResults(fixture.model.agentPrompts())).toEqual([
         ...(engine === "core" ? [REPLAY_SKIPPED] : []),
@@ -192,8 +179,6 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
           permalink: "https://example.invalid/F_CANVAS_1",
         }),
       });
-      // Postgres compresses a long key in an index row, so the body must not
-      // repeat for its key to stay past the 2,704-byte row limit.
       const markdown = Array.from({ length: 120 }, (_, line) =>
         createHash("sha256").update(String(line)).digest("hex"),
       ).join("\n");

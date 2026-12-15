@@ -6,9 +6,6 @@ import { parseSlackTeamDomain } from "@/chat/slack/location-url";
 const TEAM_DOMAIN_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const TEAM_DOMAIN_NEGATIVE_CACHE_TTL_MS = 60 * 1000;
 
-// The process cache saves a state read on a warm instance. The state entry
-// lets a new instance skip `team.info`. Only found domains are shared, so a
-// transient Slack failure stays local to one instance.
 function sharedTeamDomainKey(teamId: SlackTeamId): string {
   return `slack-team-domain:${teamId}`;
 }
@@ -17,7 +14,6 @@ type TeamDomainCacheEntry =
   | { kind: "hit"; domain: string; expiresAt: number }
   | { kind: "miss"; expiresAt: number };
 
-/** Slack workspace domains that an app looked up, by team id. */
 export interface SlackTeamDomainCache {
   entries: Map<string, TeamDomainCacheEntry>;
   inflight: Map<string, Promise<string | undefined>>;
@@ -105,7 +101,6 @@ async function loadSlackTeamDomain(
   return domain;
 }
 
-/** Resolve a workspace subdomain via `team.info`, cached by team id. */
 export async function resolveSlackTeamDomain(
   app: Pick<AppContext, "config" | "slackTeamDomains" | "state">,
   teamId: string,
@@ -129,7 +124,6 @@ export async function resolveSlackTeamDomain(
   return lookup;
 }
 
-/** Resolve workspace subdomains for the distinct team ids in one API response. */
 export async function resolveSlackTeamDomains(
   app: Pick<AppContext, "config" | "slackTeamDomains" | "state">,
   teamIds: Iterable<string>,

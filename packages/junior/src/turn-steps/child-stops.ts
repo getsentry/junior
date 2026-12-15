@@ -1,6 +1,3 @@
-// The stop state of a child agent on the core Turn engine, as main's stop
-// reads it from the mailbox: the work that a stop of the child cuts, and the
-// child's updates that wait in its parent's inbox.
 import type { Actor } from "@sentry/junior-plugin-api";
 import { and, inArray, isNotNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -18,12 +15,6 @@ import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 
-/**
- * The Actor of the work that a stop of a core Thread cuts: its open
- * Turn's requester, else its first waiting parent message's sender, else the
- * Event system Actor. Undefined when it has no open Turn and no waiting
- * input that an earlier stop has not cut, so the stop cuts nothing.
- */
 export async function findCutWorkActor(
   app: Pick<AppContext, "config" | "sql">,
   threadId: string,
@@ -37,8 +28,6 @@ export async function findCutWorkActor(
     );
     return parentResultActor(requester.payload.actor, requester.source.kind);
   }
-  // A saved stop already cut each waiting Event, which placement drops, as
-  // main's saved stop keeps a later stop from reporting the same work.
   const stopped = (await getThreadStoppedAtMs(app, threadId)) !== undefined;
   const waiting = (
     await findSourcedWaitingInputs({ executor }, threadId)
@@ -54,21 +43,14 @@ export async function findCutWorkActor(
     : EVENT_SYSTEM_ACTOR;
 }
 
-// The inputs that a child agent's update wrote, by its sender.
 const agentUpdateSender = sql`${juniorTurnInbox.payload} -> 'agentUpdate' ->> 'senderConversationId'`;
 
-/** A child agent's update that no Turn of its parent has read yet. */
 type UnreadAgentUpdate = {
   senderConversationId: string;
   sentAtMs: number;
-  /** It reports the sender's stop. */
   stopped: boolean;
 };
 
-/**
- * Finds the updates of child agents that a core Thread has not read,
- * oldest first, also one that a Turn took and has not read yet.
- */
 export async function findUnreadAgentUpdates(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -92,10 +74,6 @@ export async function findUnreadAgentUpdates(
   });
 }
 
-/**
- * Drops the waiting updates that the stopped `senderIds` sent a core
- * Thread, but keeps the update that reports a stop.
- */
 export async function dropWaitingAgentUpdates(
   app: Pick<AppContext, "sql">,
   threadId: string,

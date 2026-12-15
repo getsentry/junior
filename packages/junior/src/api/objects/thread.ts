@@ -14,11 +14,6 @@ import { readThreadRecordsFromSql } from "@/threads/record";
 import { threadObjectCard } from "./cards";
 import type { PrefetchedObjectCard } from "./link-types";
 
-/**
- * Return whether the viewer sees the private content of the linked
- * Thread: a public Thread, or a private one that they take part
- * in. A link to no Thread returns false.
- */
 export async function canViewThreadLink(
   app: Pick<AppContext, "config">,
   db: JuniorDatabase,
@@ -33,11 +28,6 @@ export async function canViewThreadLink(
   );
 }
 
-/**
- * Resolve a dashboard Thread link for a viewer that
- * `canViewThreadLink` allows. A link to no Thread returns
- * nothing.
- */
 export async function resolveThreadLink(
   app: Pick<AppContext, "config" | "sql">,
   db: JuniorDatabase,
@@ -50,10 +40,6 @@ export async function resolveThreadLink(
   return prefetched?.canView ? prefetched.object : undefined;
 }
 
-/**
- * Read the cards of many Thread links, with the viewer's access to
- * each, in one batch of statements. Returns each link by `href`.
- */
 export async function prefetchThreadLinks(
   app: Pick<AppContext, "config" | "sql">,
   db: JuniorDatabase,
@@ -74,7 +60,6 @@ export async function prefetchThreadLinks(
     readThreadRecordsFromSql(db, ids),
     readThreadAccessFromSql(db, ids, viewer),
   ]);
-  // The card shows only what the viewer's access allows.
   const visible = ids.flatMap((id) => {
     const record = records.get(id);
     return record && accesses.get(id)?.canViewPrivateContent ? [record] : [];

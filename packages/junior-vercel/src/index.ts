@@ -1,10 +1,3 @@
-/**
- * Vercel plugin runtime boundary.
- *
- * This package owns Vercel CLI setup, host-managed API authentication, signed
- * webhook normalization, and deployment tools. Junior core owns the resulting
- * conversation subscriptions and event delivery.
- */
 import {
   defineJuniorPlugin,
   type PluginRegistration,
@@ -24,7 +17,6 @@ import { vercelInboxSubjectKinds } from "./inbox-subjects.js";
 import { createVercelWebhookRoute } from "./webhooks/handler.js";
 import { vercelWebhookSecret } from "./webhooks/secret.js";
 
-/** Register Vercel runtime metadata, tools, and signed webhook ingress. */
 export function vercelPlugin(): PluginRegistration {
   return defineJuniorPlugin({
     packageName: "@sentry/junior-vercel",
@@ -38,9 +30,6 @@ export function vercelPlugin(): PluginRegistration {
           matchFields: VERCEL_DEPLOYMENT_MATCH_FIELDS,
         },
       ],
-      // Deployment events carry status facts, and Junior adds nothing to
-      // Vercel, so they can run for every project. Use the `projectId`
-      // filter to narrow them.
       events: Object.fromEntries(
         VERCEL_DEPLOYMENT_EVENTS.map((eventType) => [
           eventType,

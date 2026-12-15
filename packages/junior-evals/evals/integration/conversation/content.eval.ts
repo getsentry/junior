@@ -10,7 +10,6 @@ describe("Slack Message Content", () => {
   test("when a link shows shortened text, the reply uses the full link target", async ({
     run,
   }) => {
-    // Slack shows the label to people. Only the link target has the run id.
     const conversation = await run(
       slackMention(
         `What is the run id in this link? <https://ci.example.com/runs/${RUN_ID}|ci.example.com/runs/…>`,
@@ -33,7 +32,6 @@ describe("Slack Message Content", () => {
   test("when a mention is under an app message, the reply uses the app message", async ({
     run,
   }) => {
-    // Junior never received the app message, so the turn reads it from Slack.
     const conversation = await run(
       slackMention("Which service does this alert name?"),
       { history: [slackAppMessage(ALERT)] },

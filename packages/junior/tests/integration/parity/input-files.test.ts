@@ -1,7 +1,3 @@
-// The files of a Slack message reach the model on each engine: stored files
-// get main's loadAttachment note, a file that cannot be downloaded or is over
-// the file limit gets main's note in its place, and a message with files and
-// no text still runs a Turn.
 import { describe, expect, it } from "vitest";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
@@ -20,7 +16,6 @@ import {
 
 const PDF_TEXT = "%PDF-1.4 incident report";
 
-/** A Slack file of a message event, as Slack sends it. */
 function slackFile(args: {
   id: string;
   name: string;
@@ -88,8 +83,6 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
         event_ts: "1712345.000150",
       };
 
-      // Slack sends both copies at once, so both arrive before a worker
-      // takes the mention.
       await fixture.together(async () => {
         await fixture.slackEvent({ ...message, type: "app_mention" });
         await fixture.slackEvent({
@@ -135,7 +128,6 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
     it("tells the model that a Slack image could not be downloaded", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("No image.");
-      // The thread's image summary and the input's attachment each try it.
       queueSlackPrivateFileDownload({ status: 500, body: "boom" });
       queueSlackPrivateFileDownload({ status: 500, body: "boom" });
       const message = {

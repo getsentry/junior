@@ -123,7 +123,6 @@ describe("sandbox file tools", () => {
       },
     });
     expect(result.details).not.toHaveProperty("line_truncated");
-    // A page always fits the tool result cap, so the cap never copies it.
     expect(result.content[0].text.length).toBeLessThanOrEqual(
       TOOL_RESULT_MAX_CHARS,
     );
@@ -144,7 +143,6 @@ describe("sandbox file tools", () => {
   });
 
   it("bounds and reports an individually oversized readFile line", () => {
-    // Each quote is two chars in JSON text.
     const result = sliceFileContent({
       content: '"'.repeat(100_000),
       path: "generated.json",

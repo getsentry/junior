@@ -1,6 +1,3 @@
-// Every model request goes through the app's model stream, which sends the
-// system prompt that the request's model session keeps for its history, and
-// keeps the request on the AI Gateway provider that served that history.
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Context } from "@earendil-works/pi-ai";
 import { saveEnabledProviders } from "@/chat/gateway-providers/routing";
@@ -19,8 +16,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// A request of one model session, as a deployment with `systemPrompt` sends
-// it, with a history that starts with `first`.
 async function complete(
   client: ModelClient,
   systemPrompt = "Prompt.",
@@ -52,17 +47,11 @@ async function send(systemPrompt: string, first = "Hello.") {
 
 type MessagesBody = { providerOptions?: { gateway?: { only?: string[] } } };
 
-// The stream error that the provider sends when it is overloaded.
 const OVERLOADED = {
   type: "error",
   error: { type: "overloaded_error", message: "Overloaded" },
 };
 
-// The emulator stands in for the provider, so it reports no AI Gateway
-// routing. Each answer here names `served` as the provider that served it,
-// as the gateway does in `message_delta`, and `allowed` records the `only`
-// list of each request. `overloadAfterOutput` ends an answer with an
-// overloaded error after its first text.
 function routedClient() {
   const routing = {
     served: "anthropic",
@@ -117,7 +106,6 @@ describe("kept system prompt", () => {
     await setModelRules([{ reply: [{ type: "text", text: "Hi." }] }]);
     await expect(send("Older prompt.")).resolves.toBe("Older prompt.");
     await expect(send("Newer prompt.")).resolves.toBe("Older prompt.");
-    // Compaction replaces the first message, so the cache misses anyway.
     await expect(send("Newer prompt.", "Summary.")).resolves.toBe(
       "Newer prompt.",
     );
@@ -147,7 +135,6 @@ describe("kept provider", () => {
     const { client, routing } = routedClient();
     await complete(client);
     await complete(client);
-    // A new history has no provider yet.
     await complete(client, "Prompt.", "Summary.");
     expect(routing.allowed).toEqual([undefined, ["anthropic"], undefined]);
   });
@@ -165,7 +152,6 @@ describe("kept provider", () => {
     await complete(client);
     await saveEnabledProviders(testApp(), ["anthropic", "bedrock"]);
     await complete(client);
-    // The setting leaves out the kept provider, so the setting applies.
     await saveEnabledProviders(testApp(), ["bedrock"]);
     await complete(client);
     expect(routing.allowed).toEqual([undefined, ["anthropic"], ["bedrock"]]);
@@ -182,7 +168,6 @@ describe("kept provider", () => {
     routing.served = "claudeaws";
     const reply = await complete(client);
     expect(reply.failure).toBeUndefined();
-    // The history now stays on the provider that served it.
     await complete(client);
     expect(routing.allowed).toEqual([
       undefined,

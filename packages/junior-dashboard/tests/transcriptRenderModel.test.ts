@@ -133,7 +133,6 @@ describe("canonical event transcript reduction", () => {
       },
     ]);
 
-    // A viewer who cannot read the object sees its label and its link.
     const unreadable = threadTranscriptMessages({
       ...current,
       annotations: [
@@ -736,11 +735,7 @@ describe("canonical event transcript reduction", () => {
       { key: "subagent:child-1", status: "error" },
       { key: "tool:message-1" },
     ]);
-    // A message to a child whose start this page does not hold starts no
-    // card: the start is on an earlier page, or the child is a Thread
-    // that moved into the Lead's Space.
     expect(rows(events.slice(3, 6))).toEqual([{ key: "tool:message-1" }]);
-    // The child's update shows the outcome when no card in view does.
     const update = event(9, "2026-01-01T00:00:09.000Z", {
       type: "message",
       messageId: "update-1",
@@ -758,8 +753,6 @@ describe("canonical event transcript reduction", () => {
       { key: "tool:message-1" },
       { key: "9:message:0" },
     ]);
-    // A marker whose call is not loaded starts no card, as when a Lead's
-    // message ends a page after its call.
     expect(rows([marker(8, 5, "message-1", "blocked"), update])).toEqual([
       { key: "9:message:0" },
     ]);

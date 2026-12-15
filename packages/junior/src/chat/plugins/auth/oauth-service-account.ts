@@ -1,13 +1,3 @@
-/**
- * OAuth service account credentials.
- *
- * This is the top-level `oauth` surface of a plugin's service account. See
- * `@/chat/credentials/service-account` for the credential order and the
- * policy. An Admin signs in once as the shared provider account. The
- * oauth-bearer broker then reads the stored token for host egress requests
- * that name an operation the account lists. The credential stays on the
- * host. The sandbox and the model never get it.
- */
 import type { AppContext } from "@/app/context-types";
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
@@ -30,21 +20,15 @@ import {
 const SERVICE_ACCOUNT_KEY_PREFIX = "junior:oauth_service_account";
 const SIGN_IN_KEY_PREFIX = "junior:oauth_service_account_sign_in";
 const SIGN_IN_TTL_MS = 10 * 60 * 1000;
-// A token refresh can take up to 20 seconds, so the lock that covers it must
-// outlive the refresh, and a caller that waits must outwait it.
 const REFRESH_LOCK_TTL_MS = 30_000;
 const REFRESH_LOCK_WAIT_MS = 30_000;
 const TOKEN_EXCHANGE_TIMEOUT_MS = 20_000;
 
-/** Stored tokens for one plugin's OAuth service account. */
 export interface OAuthServiceAccountCredentials {
   accessToken: string;
   connectedAtMs: number;
-  /** Email of the Admin who connected the account. Missing for CLI connections. */
   connectedBy?: string;
-  /** Missing when the provider issued a token that does not expire. */
   expiresAt?: number;
-  /** Missing when the provider issued no refresh token. */
   refreshToken?: string;
   refreshTokenExpiresAt?: number;
   scope?: string;
@@ -71,7 +55,6 @@ function parseCredentials(
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Read the connected OAuth service account for one plugin, if any. */
 export async function getOAuthServiceAccountCredentials(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -84,7 +67,6 @@ export async function getOAuthServiceAccountCredentials(
   );
   const credentials = parseCredentials(stored?.value);
   if (credentials && stored?.stale) {
-    // Save it again with the active key, unless a refresh holds the lock.
     await withLock(
       state,
       updateLockKey(provider),
@@ -105,7 +87,6 @@ export async function getOAuthServiceAccountCredentials(
   return credentials;
 }
 
-/** Save the OAuth service account for one plugin. */
 export async function putOAuthServiceAccountCredentials(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -117,7 +98,6 @@ export async function putOAuthServiceAccountCredentials(
   );
 }
 
-/** Remove the OAuth service account. The provider grant stays until someone revokes it. */
 export async function deleteOAuthServiceAccountCredentials(
   app: Pick<AppContext, "state">,
   provider: string,
@@ -129,10 +109,6 @@ function updateLockKey(provider: string): string {
   return `${serviceAccountKey(provider)}:update`;
 }
 
-/**
- * Run a read and write of the stored account under one lock, so a turn
- * cannot write back or delete a refresh token that another turn replaced.
- */
 export async function withOAuthServiceAccountLock<T>(
   app: Pick<AppContext, "state">,
   provider: string,
@@ -153,11 +129,9 @@ export async function withOAuthServiceAccountLock<T>(
   return result.value;
 }
 
-/** Pending OAuth service account sign-in, kept until the callback. */
 const signInSchema = z.object({
   provider: z.string(),
   redirectUrl: z.string(),
-  /** Email of the Admin who started the sign-in. Only they may finish it. */
   startedBy: z.string().optional().catch(undefined),
 });
 
@@ -185,11 +159,6 @@ function requireEnv(app: PluginEnvSource, name: string): string {
   return value;
 }
 
-/**
- * Start an OAuth service account sign-in and return the provider sign-in URL.
- *
- * The pending sign-in is single use and expires after a short time.
- */
 export async function startOAuthServiceAccountSignIn(
   app: Pick<AppContext, "config" | "state">,
   input: {
@@ -224,13 +193,6 @@ export async function startOAuthServiceAccountSignIn(
   return { authorizationUrl };
 }
 
-/**
- * Finish an OAuth service account sign-in from the callback parameters.
- *
- * It accepts only a pending sign-in for the same plugin that the same Admin
- * started, exchanges the code, and saves the tokens. A failure message is
- * safe to show the Admin. Network failures throw.
- */
 export async function finishOAuthServiceAccountSignIn(
   app: Pick<AppContext, "config" | "state">,
   input: {

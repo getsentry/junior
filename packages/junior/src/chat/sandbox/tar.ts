@@ -1,12 +1,6 @@
-// Module overview: the small part of the tar format that the sandbox file
-// APIs need. `packTar` writes regular files, `tarFileStream` streams one, and
-// `unpackFirstFile` reads the first regular file from an archive.
-
 const BLOCK = 512;
 
-/** One regular file to write into a tar archive. */
 export interface TarFile {
-  /** Path inside the archive, without a leading `/`. */
   path: string;
   content: Uint8Array;
   mode: number;
@@ -67,7 +61,6 @@ function padding(size: number): Buffer {
   return Buffer.alloc(remainder === 0 ? 0 : BLOCK - remainder);
 }
 
-/** A PAX record such as `30 path=some/long/name\n`. */
 function paxRecord(key: string, value: string): Buffer {
   const body = ` ${key}=${value}\n`;
   let length = Buffer.byteLength(body);
@@ -76,7 +69,6 @@ function paxRecord(key: string, value: string): Buffer {
   return Buffer.from(`${length}${body}`);
 }
 
-/** The headers of one regular file, with a PAX path when it is long. */
 function fileHeaders(file: Omit<TarFile, "content">, size: number): Buffer[] {
   if (Buffer.byteLength(file.path) <= 99) {
     return [header({ ...file, name: file.path, size, type: "0" })];
@@ -90,7 +82,6 @@ function fileHeaders(file: Omit<TarFile, "content">, size: number): Buffer[] {
   ];
 }
 
-/** Write regular files into one uncompressed tar archive. */
 export function packTar(files: TarFile[]): Buffer {
   const parts: Buffer[] = [];
   for (const file of files) {
@@ -105,18 +96,11 @@ export function packTar(files: TarFile[]): Buffer {
   return Buffer.concat(parts);
 }
 
-/** One regular file whose content streams into a tar archive. */
 export interface TarFileStream extends Omit<TarFile, "content"> {
-  /** Exact length of `content`, which the header states up front. */
   bytes: number;
   content: ReadableStream<Uint8Array>;
 }
 
-/**
- * Stream one regular file as an uncompressed tar archive. The archive errors
- * when `content` yields more or fewer than `bytes` bytes, so a reader never
- * gets a complete archive with the wrong content.
- */
 export function tarFileStream(file: TarFileStream): ReadableStream<Uint8Array> {
   let total = 0;
   return file.content.pipeThrough(
@@ -158,7 +142,6 @@ function readOctal(block: Buffer, offset: number, length: number): number {
   return text ? Number.parseInt(text, 8) : 0;
 }
 
-/** Return the content of the first regular file in a tar archive. */
 export function unpackFirstFile(archive: Buffer): Buffer | null {
   let offset = 0;
   while (offset + BLOCK <= archive.length) {

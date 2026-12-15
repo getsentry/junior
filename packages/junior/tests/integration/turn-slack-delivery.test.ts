@@ -11,8 +11,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// The deployment's Delivery of core Turn replies, against the fake Slack API.
-
 const THREAD_ID = "slack:C123:1700000000.000100";
 const SLACK_DESTINATION = {
   platform: "slack",
@@ -27,8 +25,6 @@ function delivery() {
   });
 }
 
-// The Turn of each reply; it has no inputs, so its replies have no
-// attribution.
 const TURN_ID = "turn-1";
 
 describe("deployment Delivery", () => {
@@ -58,7 +54,6 @@ describe("deployment Delivery", () => {
       }),
     ]);
     expect(posts[0]?.params["text"]).toContain("Three.");
-    // A reply in an existing thread starts no thread.
     expect(sent).toEqual({ providerMessageId: expect.any(String) });
   });
 

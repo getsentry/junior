@@ -1,8 +1,3 @@
-// How a Turn recovers on each engine: input that lost its wake still gets a
-// Turn from the heartbeat, new input does not give failing work more tries,
-// tool work saved before a lost worker does not run again, a step that
-// throws gets main's five tries, and a tool call that the time limit cut
-// off is known to the continued Turn.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -20,15 +15,10 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 const THREAD_TS = "1712345.000100";
 const OTHER_TS = "1712345.000500";
 const REPLY = "The deploy finished.";
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
-// Past main's 60 s wake window and core's 5 min sweep window.
 const STRANDED_SECONDS = 301;
-// A slice's time limit that slow work on a busy runner stays inside, so it
-// passes only when the test moves the timers.
 const TURN_TIMEOUT_MS = 60_000;
 
-/** A plugin whose `bump` tool counts its runs. */
 function counterPlugin() {
   const runs = { count: 0 };
   const plugin = defineJuniorPlugin({
@@ -62,7 +52,6 @@ function counterPlugin() {
   return { plugin, runs };
 }
 
-/** A plugin whose tools hook throws `failures` times, then lists none. */
 function throwingToolsPlugin(state: { failures: number; calls: number }) {
   return defineJuniorPlugin({
     manifest: {
@@ -96,7 +85,6 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
       fixture.failNextWake();
-      // The message is saved, so the webhook asks Slack to retry.
       await expect(
         fixture.mention({ text: "is the deploy done?", ts: THREAD_TS }),
       ).rejects.toThrow(/returned 503/);
@@ -116,18 +104,15 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
   describe("turn-lifecycle:retries-not-reset-by-input", () => {
     it("fails work whose workers keep dying after as many tries when a person adds input", async () => {
       const fixture = await createEngineFixture({ engine });
-      // Each thread's requests die, so each Turn fails after its tries.
       fixture.model.replyIn("BASE-ASK", ...Array(12).fill(LOST_WORKER));
       fixture.model.replyIn("INPUT-ASK", ...Array(12).fill(LOST_WORKER));
       await fixture.mention({ text: "BASE-ASK", ts: OTHER_TS });
       await fixture.mention({ text: "INPUT-ASK", ts: THREAD_TS });
       await fixture.drain();
 
-      // The lease ends that each dead worker held, until each Turn failed.
       const cyclesToFailure: Record<string, number> = {};
       for (let cycle = 1; cycle <= 8; cycle++) {
         if (cycle === 2) {
-          // The person adds input after a retry's worker died too.
           await fixture.mention({
             text: "NEW-INPUT",
             ts: "1712345.000200",
@@ -216,8 +201,6 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
         engine,
         limits: { turnTimeoutMs: TURN_TIMEOUT_MS },
       });
-      // Each engine ends a slice at its time limit with a timer. Fake timers
-      // still run in real time, and only the test jumps them to the limit.
       vi.useFakeTimers({
         toFake: ["setTimeout", "clearTimeout"],
         shouldAdvanceTime: true,
@@ -237,7 +220,6 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
       fixture.model.reply(call, REPLY);
       await fixture.mention({ text: "run the slow job", ts: THREAD_TS });
       await call.requested;
-      // The person writes while the Turn runs the step that makes the call.
       await fixture.mention({
         text: "MEANWHILE-NOTE",
         ts: "1712345.000200",
@@ -252,7 +234,6 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
         },
         { timeout: 10_000, interval: 50 },
       );
-      // The time limit passes while the call runs.
       vi.advanceTimersByTime(TURN_TIMEOUT_MS);
       await fixture.drain();
 

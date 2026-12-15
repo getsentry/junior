@@ -1,26 +1,15 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import * as z from "zod";
 
-/** A page that the panel's frame shows. */
 type PanelFrame = {
-  /** Names the frame: a new key loads a new frame. */
   key: string;
-  /** The origin of the page, which its messages come from. */
   origin: string;
-  /** The frame's `src`. */
   src: string;
 };
 
-/**
- * `shown`: the page on screen. `incoming`: a newer page that loads hidden
- * over it. `leaving`: the page that the newer one replaced, fading out.
- */
 type PanelFrameRole = "incoming" | "leaving" | "shown";
 
-// A page without the comments script, or from before it reports scroll,
-// shows this long after it loads, at the top.
 const SHOW_AFTER_LOAD_MS = 1_500;
-// The panel's `duration-150` fade of the replaced frame.
 const FADE_MS = 150;
 
 const pageMessageSchema = z.discriminatedUnion("type", [
@@ -32,11 +21,6 @@ const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("junior-preview:scrolled") }),
 ]);
 
-/**
- * Show `newest` (in `frameRef`) in place of the shown frame (in `shownRef`).
- * While `swap` is on, it loads hidden at the reader's scroll position and
- * shows once its page is there, so the panel never blanks.
- */
 export function useFrameSwap(args: {
   frameRef: RefObject<HTMLIFrameElement | null>;
   newest: PanelFrame | undefined;
@@ -111,8 +95,6 @@ export function useFrameSwap(args: {
     const timer = setTimeout(() => setLeaving(undefined), FADE_MS);
     return () => clearTimeout(timer);
   }, [leaving]);
-  // Oldest first, so a frame never moves in the page, which would load it
-  // again.
   const frames: { frame: PanelFrame; role: PanelFrameRole }[] = [];
   if (leaving && leaving.key !== shown?.key) {
     frames.push({ frame: leaving, role: "leaving" });
@@ -121,7 +103,6 @@ export function useFrameSwap(args: {
   if (incoming) frames.push({ frame: incoming, role: "incoming" });
   return {
     frames,
-    /** Call when the frame of `key` loads. */
     loaded: setLoadedKey,
   };
 }

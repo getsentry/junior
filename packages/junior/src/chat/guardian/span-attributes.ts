@@ -3,7 +3,6 @@ import {
   type ToolActionReviewResult,
 } from "@/chat/guardian/gate";
 
-/** The Guardian decision and rule that a reviewed tool call's span records. */
 export function guardianSpanAttributes(
   review: ToolActionReviewResult,
 ): Record<string, string> | undefined {

@@ -13,8 +13,6 @@ const rawTextControl = (name: string) => [
   { messageId: "rawTextControl", data: { name } },
 ];
 
-// Plain case names keep JSX out of the JUnit report. Its XML parser has an
-// entity limit that escaped `<` and `"` in test names can pass.
 tester.run("text-control/no-raw-text-control", noRawTextControlRule, {
   valid: [
     { name: "Textarea", code: "<Textarea value={text} />" },

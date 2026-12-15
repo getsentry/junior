@@ -7,15 +7,10 @@ import {
 import { codeChangeSummaryReportSchema } from "@/api/schema/code";
 import { threadStatsItemSchema } from "@/threads/schema/stats";
 
-/** The `:email` route param, which an operation input extends. */
 export const personEmailFields = { email: z.string().trim().min(1) };
 
 export const personParamsSchema = z.object(personEmailFields).strict();
 
-/**
- * A people search. With `conversationId`, it finds only people in the Slack
- * workspace of that Thread, so a mention reaches them there.
- */
 export const peopleSearchQuerySchema = z
   .object({
     threadId: z.string().min(1).max(500).optional(),
@@ -23,10 +18,6 @@ export const peopleSearchQuerySchema = z
   })
   .strict();
 
-/**
- * A person that a Message can mention: they have a Slack user id. `hasUser`
- * is true when they are a User, so they have a feed to Invite them to.
- */
 export const mentionablePersonSchema = actorIdentitySchema
   .extend({
     hasUser: z.literal(true).optional(),
@@ -38,7 +29,6 @@ export const peopleSearchReportSchema = z
   .object({ people: z.array(mentionablePersonSchema) })
   .strict();
 
-/** Route parameters for the photo of one Identity. */
 export const avatarParamsSchema = z
   .object({ identityId: z.string().min(1).max(200) })
   .strict();
@@ -47,7 +37,6 @@ export const peopleThreadStatsItemSchema = threadStatsItemSchema.omit({
   costUsd: true,
 });
 
-/** UTC day (`YYYY-MM-DD`) or hour (`YYYY-MM-DDTHH`) activity bucket key. */
 export const peopleMetricBucketSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}(T\d{2})?$/);
@@ -83,7 +72,6 @@ export const actorTotalsReportSchema = z
   })
   .strict();
 
-/** Spend and activity for one people-directory range, plus the prior period's spend. */
 export const actorWindowMetricsSchema = z
   .object({
     threads: z.number().int().nonnegative(),
@@ -93,7 +81,6 @@ export const actorWindowMetricsSchema = z
   })
   .strict();
 
-/** People-directory ranges that match the dashboard range control. */
 export const actorDirectoryWindowsSchema = z
   .object({
     1: actorWindowMetricsSchema,
@@ -107,10 +94,6 @@ export const identifiedActorSchema = actorIdentitySchema
   .extend({ email: z.string().min(1) })
   .strict();
 
-/**
- * One person in the People list. Counts and spend are per range; the Turn
- * range is all-time. Profile totals live on the profile read.
- */
 export const actorSummaryReportSchema = z
   .object({
     firstSeenAt: z.string(),
@@ -181,7 +164,6 @@ export type PersonParams = z.infer<typeof personParamsSchema>;
 export type MentionablePerson = z.infer<typeof mentionablePersonSchema>;
 export type PeopleSearchReport = z.infer<typeof peopleSearchReportSchema>;
 
-/** The most recent merged code changes and Threads a person card lists. */
 export const PERSON_CARD_RECENT_LIMIT = 3;
 
 const personCardRecentThreadSchema = z
@@ -192,17 +174,10 @@ const personCardRecentThreadSchema = z
   })
   .strict();
 
-/**
- * The person card that opens on a reference to a person: their object card,
- * when Junior knows them, the code changes they merged most recently, and
- * their recent Junior activity. The activity names only Threads that
- * the viewer may read.
- */
 export const personCardReportSchema = z
   .object({
     activity: z
       .object({
-        /** The last Turn of the person in the last 30 days. */
         lastActiveAt: z.string().optional(),
         recentThreads: z
           .array(personCardRecentThreadSchema)
@@ -210,7 +185,6 @@ export const personCardReportSchema = z
       })
       .strict(),
     card: ownedObjectAnnotationSchema.optional(),
-    /** The same code changes as the People profile, newest merge first. */
     mergedChanges: z
       .array(codeChangeSummaryReportSchema)
       .max(PERSON_CARD_RECENT_LIMIT),

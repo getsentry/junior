@@ -6,13 +6,11 @@ import { cn } from "../styles";
 
 export type SegmentedNavItem = {
   end?: boolean;
-  /** Override default NavLink matching when a path family should stay active. */
   isActive?: (pathname: string) => boolean;
   label: string;
   to: string;
 };
 
-/** Link to a sibling page and keep page filters (range, scope, q). */
 export function SiblingPageLink(props: {
   className: (state: { isActive: boolean }) => string;
   item: SegmentedNavItem;
@@ -40,7 +38,6 @@ export function SiblingPageLink(props: {
   );
 }
 
-/** Width of the fade on an edge that hides more links. */
 const EDGE_FADE_PX = 24;
 
 type HiddenEdges = { end: boolean; start: boolean };
@@ -53,7 +50,6 @@ function hiddenEdges(row: HTMLElement): HiddenEdges {
   };
 }
 
-/** Scroll the current page link into view when the row or a fade covers it. */
 function revealCurrentLink(row: HTMLElement) {
   const link = row.querySelector<HTMLElement>('[aria-current="page"]');
   if (!link || row.clientWidth === 0) return;
@@ -64,11 +60,9 @@ function revealCurrentLink(row: HTMLElement) {
   const start = link.offsetLeft;
   const end = start + link.offsetWidth;
   if (start >= visibleStart && end <= visibleEnd) return;
-  // scrollIntoView can also scroll the page, so set scrollLeft on the row.
   row.scrollLeft = start - (row.clientWidth - link.offsetWidth) / 2;
 }
 
-/** Fade each edge of the row that hides more links. */
 function edgeFade(edges: HiddenEdges): CSSProperties | undefined {
   if (!edges.start && !edges.end) return undefined;
   const fade = `${EDGE_FADE_PX}px`;
@@ -78,21 +72,10 @@ function edgeFade(edges: HiddenEdges): CSSProperties | undefined {
   return { maskImage: mask, WebkitMaskImage: mask };
 }
 
-/**
- * Show links between sibling pages as underline tabs. The current page has
- * a solid underline that sits on the border below the row. App navigation
- * uses pills and in-place panel switches use `ui/tabs`, so the three
- * levels stay distinct.
- *
- * With `fill`, links share the row width equally while their labels fit.
- * Otherwise each link keeps its label width. When the links do not fit, the
- * row scrolls sideways and fades the edge that hides more links.
- */
 export function SegmentedNav(props: {
   ariaLabel: string;
   fill?: boolean;
   items: readonly SegmentedNavItem[];
-  /** Match the header row (`h-header`), so labels share the pane's top centre line. */
   toolbar?: boolean;
 }) {
   const { pathname } = useLocation();
@@ -113,9 +96,6 @@ export function SegmentedNav(props: {
           : { end, start },
       );
     };
-    // Recompute the scroll position from the start on every size change so it
-    // depends only on the current layout. A row hidden at this breakpoint has
-    // no width until it is shown.
     const observer = new ResizeObserver(() => {
       row.scrollLeft = 0;
       revealCurrentLink(row);
@@ -124,8 +104,6 @@ export function SegmentedNav(props: {
     updateEdges();
     row.addEventListener("scroll", updateEdges, { passive: true });
     observer.observe(row);
-    // Links can change width, for example when a web font loads, without
-    // resizing the row.
     for (const link of row.children) observer.observe(link);
     return () => {
       row.removeEventListener("scroll", updateEdges);

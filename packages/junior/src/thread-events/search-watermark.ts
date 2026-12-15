@@ -1,8 +1,3 @@
-// Event search watermark of each Thread. Each searchable event write
-// raises `last_searchable_seq` under the event lock, which it holds until it
-// commits. An index run moves `search_indexed_seq` to just below the first
-// searchable event that it did not index. The event search heartbeat starts
-// a run for each Thread where the two differ.
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEventEmbeddings } from "@/db/schema/thread-event-embeddings";
@@ -11,7 +6,6 @@ import { juniorThreadEvents } from "@/db/schema/thread-events";
 import { juniorThreads } from "@/db/schema/threads";
 import { withThreadEventLock } from "./lock";
 
-/** Event types that have searchable text. Other events never match a query. */
 export const SEARCHABLE_EVENT_TYPES = [
   "message",
   "message_updated",
@@ -22,18 +16,13 @@ export const SEARCHABLE_EVENT_TYPES = [
 
 const searchableTypes: ReadonlySet<string> = new Set(SEARCHABLE_EVENT_TYPES);
 
-// The migration's value for rows from before the watermark. Their first
-// searchable write starts the watermark at its own events, so older
-// history is not indexed all at once.
 const BEFORE_WATERMARK_SEQ = -2;
 
-/** The events of one write: the seq of the first, and each type in order. */
 export interface WrittenEvents {
   nextSeq: number;
   types: readonly string[];
 }
 
-/** The seq of the last searchable event of a write, if it has one. */
 export function lastSearchableSeq({
   nextSeq,
   types,
@@ -44,10 +33,6 @@ export function lastSearchableSeq({
   return undefined;
 }
 
-/**
- * The Thread row update that raises the watermark for a write's
- * searchable events, or undefined when the write has none.
- */
 export function searchWatermarkSet(events: WrittenEvents) {
   const last = lastSearchableSeq(events);
   if (last === undefined) return undefined;
@@ -58,10 +43,6 @@ export function searchWatermarkSet(events: WrittenEvents) {
   };
 }
 
-/**
- * Raise the watermark for a write's searchable events. Call it in the
- * transaction that stores them, under `withThreadEventLock`.
- */
 export async function markSearchableEvents(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -77,13 +58,11 @@ export async function markSearchableEvents(
     .where(eq(juniorThreads.conversationId, threadId));
 }
 
-/** The watermark of a Thread whose events were all deleted. */
 export const PURGED_SEARCH_WATERMARK = {
   lastSearchableSeq: null,
   searchIndexedSeq: -1,
 };
 
-/** Up to `limit` Threads with searchable events that are not indexed. */
 export async function listUnindexedThreads(
   db: JuniorDatabase,
   limit: number,
@@ -97,10 +76,6 @@ export async function listUnindexedThreads(
   return rows.map((row) => row.conversationId);
 }
 
-/**
- * The seq through which a Thread's searchable events are indexed, or
- * undefined when none waits.
- */
 export async function readSearchIndexedSeq(
   db: JuniorDatabase,
   threadId: string,
@@ -118,13 +93,6 @@ export async function readSearchIndexedSeq(
   return row?.seq;
 }
 
-/**
- * Move the watermark up to just below the first searchable event that has
- * no lexemes, or no vector of `embedding` when it is set and the event has
- * text. It checks the stored rows, not what a run did, so a run that read a
- * watermark before a purge or another run cannot move it past events that
- * are not indexed. Return the watermark and the newest searchable seq.
- */
 export async function advanceSearchWatermark(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -136,8 +104,6 @@ export async function advanceSearchWatermark(
   const embeddings = juniorThreadEventEmbeddings;
   return await withThreadEventLock(executor, threadId, async () => {
     const db = executor.db();
-    // A left join, not `not exists`: under `or`, Postgres hashes every
-    // stored vector for `not exists`.
     let unindexed = db
       .select({ seq: sql<number>`min(${events.seq})` })
       .from(events)

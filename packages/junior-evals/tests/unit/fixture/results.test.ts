@@ -8,7 +8,6 @@ import {
   type ToolCall,
 } from "@junior-evals/fixture/results";
 
-// Long enough that Slack delivery splits it into three posts.
 const answer = Array.from(
   { length: 200 },
   (_, step) => `${step + 1}. Take a **heap snapshot** and compare it.`,
@@ -80,8 +79,6 @@ describe("slackCallReplies", () => {
       "```",
     ].join("\n");
     const posts = splitSlackReplyText(app, code);
-    // Delivery closes the block at the end of a post and opens it again in
-    // the next post.
     expect(posts.length).toBeGreaterThan(1);
     expect(posts[1]).toMatch(/^```ts\n/);
 
@@ -104,7 +101,6 @@ describe("slackCallReplies", () => {
     ];
     const code = [...block(1), ...block(2)].join("\n");
     const posts = splitSlackReplyText(app, code);
-    // The cut is between the blocks, so each post keeps whole fences.
     expect(posts).toHaveLength(2);
     expect(posts[1]).toMatch(/^```ts\nconsole\.log\("step 2 line 1"\)/);
 
@@ -128,7 +124,6 @@ describe("slackCallReplies", () => {
 });
 
 describe("toolCallsOf", () => {
-  // The result text of the `codemode` tool, as the reporting API returns it.
   const script: ToolCall = {
     input: { code: "..." },
     name: "codemode",

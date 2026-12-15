@@ -31,15 +31,12 @@ const SERIES = [
 ] as const;
 
 type Point = {
-  /** All model spend over merged changes, including spend of no merge. */
   allSpend: number | null;
   date: string;
   merged: number | null;
   mergedCodeChanges: number;
 };
 
-// Each scale smooths over a window that fits its range: 6 hours for 24h,
-// 1 day for 7d, and 7 days for 30d and 90d.
 const ROLLING_WINDOW: Record<
   TimeRangeBucketUnit,
   { buckets: number; label: string }
@@ -67,11 +64,6 @@ function sumCosts(buckets: readonly ThreadMetricDay[]): CostTotals {
   );
 }
 
-// The two lines count spend at different times. A merged change carries its
-// root's tree cost over all time, on its merge date. All spend counts each
-// cost on the day it was spent. So a short window with few merges can show
-// All spend below Per merged change. This is accepted: over a 7-day rolling
-// window the two mostly even out.
 function unitCosts(totals: CostTotals): Pick<Point, "allSpend" | "merged"> {
   if (!totals.mergedCodeChanges) return { allSpend: null, merged: null };
   return {
@@ -80,12 +72,6 @@ function unitCosts(totals: CostTotals): Pick<Point, "allSpend" | "merged"> {
   };
 }
 
-/**
- * Mean cost over the window that ends on each of the last `points` buckets.
- * One bucket often has no merge, or one costly merge, so a ratio per bucket
- * is mostly noise. A bucket without a full window of history has no value, so
- * a line never starts on a partial window.
- */
 function rollingCosts(
   history: readonly ThreadMetricDay[],
   points: number,
@@ -101,8 +87,6 @@ function rollingCosts(
   });
 }
 
-// Merged-change cost counts each tree's spend over all time, so a short range
-// can show more than 100%.
 function spendYield(totals: CostTotals): string {
   if (!totals.costUsd) return "";
   return ` used ${Math.round((totals.mergedCodeChangeCostUsd / totals.costUsd) * 100)}% of spend`;
@@ -112,20 +96,12 @@ function formatUnitCost(value: number | null): string {
   return value === null ? "—" : formatCostSummary({ total: value });
 }
 
-// Unit costs are often a few dollars, so the axis keeps cents.
 function formatAxisCost(value: number): string {
   return value < 100
     ? formatCostSummary({ total: value })
     : `$${formatCompactNumber(value)}`;
 }
 
-/**
- * Plot the rolling cost per merged code change at the bucket size of the
- * selected range, next to all model spend over the same merges. The gap is
- * spend that no merged change used, and the header shows the share of spend
- * that merged changes used. `history` holds the same buckets as `days`, and
- * may start earlier so the first points get a full window.
- */
 export function MergedChangeCostChart(props: {
   bucketUnit: TimeRangeBucketUnit;
   days: ThreadMetricDay[];

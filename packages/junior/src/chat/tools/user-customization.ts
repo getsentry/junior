@@ -23,7 +23,6 @@ export const updateUserCustomizationToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // Only the requester's own replies read their customization.
   guardian: () => ({
     target: { ref: "the requester's customization", audience: "internal" },
   }),
@@ -41,11 +40,6 @@ export const updateUserCustomizationToolDefinition = zodToolDefinition({
   }),
 });
 
-/**
- * Build the tool that saves the current user's customization. The registry
- * offers it when the app enables `user-customization`, and never to an Agent
- * invocation, because an agent wrote its input.
- */
 export function createUpdateUserCustomizationTool(context: ToolRuntimeContext) {
   return zodTool({
     ...updateUserCustomizationToolDefinition,

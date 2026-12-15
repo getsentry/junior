@@ -62,7 +62,6 @@ async function anaTurn(
   });
 }
 
-// A pull request from one of Ana's Threads.
 async function anaChange(
   app: AppContext,
   args: {
@@ -109,7 +108,6 @@ describe("person card API", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    // The GitHub plugin builds the code links.
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -150,8 +148,6 @@ describe("person card API", () => {
       title: "Fix the old bug",
       visibility: "public",
     });
-    // Four merged pull requests and an open one: the card lists the three
-    // newest merges.
     for (const [number, mergedHoursAgo] of [
       [11, 30],
       [12, 3],
@@ -167,9 +163,6 @@ describe("person card API", () => {
     await anaChange(app, { number: 15, openedAtMs: now - HOUR_MS });
 
     const bob = await cardApi(app, "bob@example.com");
-    // The card reads the User in two steps after a cache read, while the
-    // recent Threads, their access, and the merged changes run beside
-    // it. The User reads can start after the first activity read ends.
     const card = await expectSqlBudget(() => bob("Ana@Example.com"), {
       statements: 6,
       serialRounds: 4,
@@ -203,8 +196,6 @@ describe("person card API", () => {
     expect(rest).toEqual({
       activity: {
         lastActiveAt: new Date(now - HOUR_MS / 2).toISOString(),
-        // Bob does not take part in the private Thread, so it never
-        // shows.
         recentThreads: [
           {
             threadId: "slack:CPUB:1.000001",
@@ -218,7 +209,6 @@ describe("person card API", () => {
           },
         ],
       },
-      // The same card as a link to Ana's People page.
       card: {
         facts: { email: "ana@example.com", slackHandle: "ana", type: "person" },
         key: "ana@example.com",
@@ -231,13 +221,11 @@ describe("person card API", () => {
       },
     });
     expect(JSON.stringify(card)).not.toContain("Plan the reorg");
-    // The same viewer reads the same person from the cache.
     expect((await measureSql(() => bob("ana@example.com"))).sql).toEqual({
       serialRounds: 0,
       statements: 0,
     });
 
-    // Ana takes part in the private Thread, so her card shows it.
     const own = await (
       await cardApi(app, "ana@example.com")
     )("ana@example.com");

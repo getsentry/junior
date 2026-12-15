@@ -39,19 +39,12 @@ import { useArtifactVersions } from "./artifactVersions";
 import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 import { useFrameSwap } from "./useFrameSwap";
 
-/** The card of an artifact's dev preview, with the link that it opens. */
 export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
 
-/**
- * Open a dev preview beside the Thread. Null where no Thread
- * page shows the card, so the card links out instead. A published artifact
- * always links out.
- */
 export const OpenArtifactPreviewContext = createContext<
   ((card: ArtifactPreviewCard) => void) | null
 >(null);
 
-/** Report whether a card is an artifact's dev preview. */
 export function isArtifactPreviewCard(
   card: OwnedObjectAnnotation,
 ): card is ArtifactPreviewCard {
@@ -62,25 +55,13 @@ export function isArtifactPreviewCard(
   );
 }
 
-/**
- * Show an artifact beside its Thread: its live version, or its draft to
- * edit. The draft shows its newest draft build, which Junior builds after
- * each edit and serves with no sandbox. Only an artifact with no draft build
- * starts the dev preview, so only a person's Edit, a reply that posts the
- * card, or an artifact with no live version starts it.
- */
 export function ArtifactPreviewPanel(props: {
   card: ArtifactPreviewCard;
   conversationId: string;
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
-  /**
-   * The seq of the Thread's newest event. A Turn's next event comes after
-   * the draft builds of its step, so a new one rereads the draft build.
-   */
   lastEventSeq: number | undefined;
-  /** Junior is working in the Thread, so it may still be editing. */
   working: boolean;
 }) {
   const slug = props.card.subject?.id ?? "";
@@ -105,8 +86,6 @@ export function ArtifactPreviewPanel(props: {
       live);
   const href = editing ? (draftBuildUrl ?? props.card.url) : shown?.url;
   const url = href ? new URL(href) : undefined;
-  // A saved version or draft build serves whether or not the dev preview
-  // runs.
   const running =
     editing && !draftBuildUrl ? opening.state === "running" : url !== undefined;
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -114,8 +93,6 @@ export function ArtifactPreviewPanel(props: {
   const blocked = url !== undefined && blockedHref === url.href;
   const frameHref = url?.href;
   const frameOrigin = url?.origin;
-  // The live version keeps one URL across publishes, so its commit also
-  // names the frame: a new publish loads a new frame.
   const frameKey = shown ? `${shown.commitSha} ${frameHref}` : frameHref;
   useEffect(() => {
     const frame = frameRef.current;
@@ -148,7 +125,6 @@ export function ArtifactPreviewPanel(props: {
           src: artifactOpenPath(url.host, `${url.pathname}${url.search}`),
         }
       : undefined;
-  // Each edit makes a new draft build, so the panel swaps to it in place.
   const frames = useFrameSwap({
     frameRef,
     newest: newestFrame,
@@ -184,7 +160,6 @@ export function ArtifactPreviewPanel(props: {
       actions={
         editing ? (
           <>
-            {/* Only a page with the comments script answers `ready`. */}
             {running && comments?.ready ? (
               <button
                 aria-pressed={comments.selecting}
@@ -372,8 +347,6 @@ export function ArtifactPreviewPanel(props: {
               title="Open the preview in a new tab"
             />
           ) : (
-            /* The frame starts at the dashboard, where the viewer is
-            signed in, so the artifact host can sign the frame in too. */
             <div className="relative h-full min-h-[60dvh]">
               {frames.frames.map(({ frame, role }) => (
                 <iframe
@@ -437,14 +410,11 @@ export function ArtifactPreviewPanel(props: {
   );
 }
 
-// A frame takes the pointer from the page, so it lets go while a resize
-// drag runs.
 const FRAME_CLASS =
   "absolute inset-0 block h-full w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none";
 
 type ArtifactVersionsState = ReturnType<typeof useArtifactVersions>;
 
-// Why the Publish button is off, or undefined when it is on.
 function publishBlocker(
   versions: ArtifactVersionsState,
   working: boolean,
@@ -457,7 +427,6 @@ function publishBlocker(
     : "There are no unpublished changes";
 }
 
-// The draft bar's words after "Draft".
 function draftStatus(
   versions: ArtifactVersionsState,
   working: boolean,

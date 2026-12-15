@@ -24,10 +24,6 @@ useSentryCapture();
 
 type Span = ReturnType<typeof Sentry.getActiveSpan> & {};
 
-/**
- * Run `call` inside an active span, like the `gen_ai.chat` span that the
- * SDK's `piAiIntegration` has active while Pi calls the provider.
- */
 function inChatSpan(call: () => unknown, origin = "auto.ai.pi_ai"): Span {
   return Sentry.startSpanManual(
     { name: "chat openai/gpt-5.4", attributes: { "sentry.origin": origin } },
@@ -222,13 +218,10 @@ describe("withChatSpanAttributes", () => {
     await sent;
 
     expect(attributesOf(span)["app.ai.gateway.provider"]).toBe("bedrock");
-    // The caller's hook still sees the event.
     expect(onProviderStreamEvent).toHaveBeenCalledWith(event, model);
   });
 
   it("hashes the provider request body and leaves it unchanged", async () => {
-    // Runs one call whose provider builds `payload`, and returns the
-    // `app.ai.request.*` attributes that the span got.
     const hashesFor = async (payload: Record<string, unknown>) => {
       let hookResult: unknown = "not called";
       let sent: Promise<void> = Promise.resolve();
@@ -250,8 +243,6 @@ describe("withChatSpanAttributes", () => {
       );
     };
     const breakpoint = { type: "ephemeral" };
-    // Like Pi: the last user message becomes a text block with the
-    // breakpoint, and earlier ones keep string content.
     const user = (text: string, cached = false) => ({
       role: "user",
       content: cached
@@ -351,7 +342,6 @@ describe("withChatSpanAttributes", () => {
       first["app.ai.request.system_instructions.hash"],
     );
 
-    // A 1920x1080 PNG header, and an image whose size cannot be read.
     const png = Buffer.alloc(24);
     png.writeUInt32BE(0x89504e47, 0);
     png.write("IHDR", 12, "latin1");
@@ -386,7 +376,6 @@ describe("withChatSpanAttributes", () => {
     );
     expect(withImages).toMatchObject({
       "app.ai.request.images.count": 2,
-      // 2,691 for the PNG on the high-resolution tier, plus the flat 1,920.
       "app.ai.request.images.estimate": 4_611,
       "app.ai.request.images.unsized": 1,
     });

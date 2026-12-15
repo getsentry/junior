@@ -66,14 +66,12 @@ const PEOPLE_SORT_OPTIONS = [
   { label: "Most runtime", value: "runtime" },
 ] as const satisfies readonly { label: string; value: PeopleSort }[];
 
-/** Format signed spend change for directory rows. */
 export function formatSpendDelta(deltaUsd: number): string {
   if (Math.abs(deltaUsd) < 0.005) return "$0.00";
   const absolute = formatCostSummary({ total: Math.abs(deltaUsd) });
   return `${deltaUsd > 0 ? "+" : "−"}${absolute}`;
 }
 
-/** Order people without mutating the reporting response. */
 export function sortPeople(
   people: ActorSummaryReport[],
   sort: PeopleSort,
@@ -112,10 +110,6 @@ export function sortPeople(
   });
 }
 
-/**
- * Render the people table inside the shared analytics card. The command
- * palette finds a person.
- */
 export function PeopleDirectory(props: {
   onSortChange(value: PeopleSort): void;
   loading?: boolean;
@@ -180,7 +174,6 @@ export function PeopleDirectory(props: {
                     <span className="whitespace-nowrap">
                       {formatCostSummary({ total: window.costUsd }) || "$0.00"}
                     </span>
-                    {/* The sign tells the direction, so the delta needs no color. */}
                     <span className="whitespace-nowrap font-sans text-xs leading-none tabular-nums text-dashboard-text-muted">
                       {formatSpendDelta(delta)}
                     </span>

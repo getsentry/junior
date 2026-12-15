@@ -13,7 +13,6 @@ const PLUGIN = `${SRC}/plugin.ts`;
 const REQUESTS = `${SRC}/webhooks/installation-requests.ts`;
 const TASK = `${SRC}/webhooks/some-task.ts`;
 
-/** A route with one reader, one from the plugin, and a task it skips. */
 function model() {
   const functions = [
     { file: HANDLER, name: "createGitHubWebhookRoute", start: 0, end: 100 },
@@ -26,7 +25,6 @@ function model() {
     { file: HANDLER, text: "githubRequest", start: 210 },
     { file: PLUGIN, text: "loadThing", start: 5 },
     { file: REQUESTS, text: "githubRequest", start: 10 },
-    // Nothing on the route reaches the task.
     { file: TASK, text: "githubRequest", start: 10 },
   ];
   const properties = [{ file: HANDLER, text: "loadThing", start: 20 }];

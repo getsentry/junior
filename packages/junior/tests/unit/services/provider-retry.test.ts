@@ -107,8 +107,6 @@ describe("provider retry helpers", () => {
   });
 
   it("classifies the last attempt of an AI SDK retry", () => {
-    // AI Gateway reports a failed fetch as a 500 response. Only its cause
-    // says that no response came back.
     const lastError = Object.assign(new Error("Internal server error"), {
       statusCode: 500,
       cause: new Error("Cannot connect to API: other side closed"),

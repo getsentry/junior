@@ -1,6 +1,3 @@
-// What stops and a person's input do to child agents: a stop of a pending,
-// running, or idle child, an archive, and a person's message in a Thread or
-// a Task, on each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -26,7 +23,6 @@ import {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// Each distinct agent result that the requests show, oldest first.
 function agentResults(prompts: readonly AgentPrompt[]): string[] {
   return [
     ...new Set(
@@ -40,10 +36,6 @@ function agentResults(prompts: readonly AgentPrompt[]): string[] {
   ];
 }
 
-/**
- * A web root whose first step starts one child with `spawn`'s arguments,
- * after `setup` scripts the child's steps.
- */
 async function webRootWithChild(
   engine: Engine,
   spawn: Record<string, unknown>,
@@ -239,7 +231,6 @@ describe.each(ENGINES)(
             ),
         );
         const archived = held.requested.then(async () => {
-          // The child's archive stops its running Turn.
           const { lastSeenAt } = await (
             await fixture.webRequest(
               `/api/threads/${encodeURIComponent(childOf(fixture))}`,

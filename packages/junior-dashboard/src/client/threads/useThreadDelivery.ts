@@ -8,10 +8,6 @@ import { patchFeedThread } from "./threadArchive";
 import { mapThreadFeedCache, type ThreadFeedCache } from "./threadFeedCache";
 import { threadDetailQueryKey } from "./queries";
 
-/**
- * Detach a conversation from its Slack thread, so updates stay here, or
- * attach it again.
- */
 export function useThreadDelivery(
   threadId: string,
   options?: { onError?(): void },
@@ -28,8 +24,6 @@ export function useThreadDelivery(
       ),
     onSuccess: (result, paused) => {
       const deliveryPaused = result.deliveryPaused ?? paused;
-      // A row menu reads the feed row until the detail loads, so both show
-      // the new state.
       queryClient.setQueriesData<ThreadFeedCache>(
         { queryKey: ["dashboard", "conversations"] },
         (feed) =>

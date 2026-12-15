@@ -24,10 +24,6 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/**
- * Save a theme choice for this browser. The shell theme script applies it
- * and keeps following the system color scheme for `system`.
- */
 function saveThemeChoice(choice: DashboardThemeChoice): void {
   try {
     if (choice === "system") {
@@ -36,13 +32,11 @@ function saveThemeChoice(choice: DashboardThemeChoice): void {
       window.localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, choice);
     }
   } catch {
-    // Storage is blocked, so the dashboard keeps following the system.
     return;
   }
   window.dispatchEvent(new Event(DASHBOARD_THEME_CHANGE_EVENT));
 }
 
-/** Read and update this browser's dashboard theme choice. */
 export function useDashboardThemeChoice(): [
   DashboardThemeChoice,
   (choice: DashboardThemeChoice) => void,

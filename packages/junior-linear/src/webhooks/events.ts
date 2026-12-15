@@ -62,10 +62,6 @@ function issueText(
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
-/**
- * Trusted data on every issue event. `issueIdentifier` and `teamKey` are
- * uppercase, the same form as identifiers.
- */
 const issueEventDataSchema = z
   .object({
     issueId: z.string().min(1),
@@ -85,7 +81,6 @@ function occurredAtMs(input: {
   return Date.now();
 }
 
-/** Normalize one verified Linear webhook into issue- and team-scoped events. */
 export function normalizeLinearEvents(input: {
   body: unknown;
   linearEvent: string;

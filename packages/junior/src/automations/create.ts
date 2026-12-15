@@ -1,8 +1,3 @@
-/**
- * Own the creation of an Automation, for the agent tools and the API.
- * Each surface resolves the Destination, the task, and the trigger its own
- * way, then stores the Automation here.
- */
 import type { AppContext } from "@/app/context-types";
 import type { Identity, TaskOutcome } from "@sentry/junior-plugin-api";
 import type { TaskOutcomeInput } from "@/chat/task-outcomes-schema";
@@ -40,17 +35,11 @@ import type { TaskCandidate } from "./read";
 import { automationTaskDescription, type AutomationTask } from "./task";
 import { automationIdForToolCall } from "./tool-support";
 
-/** The creator of a new Automation: an account in its Destination workspace. */
 export interface AutomationCreator {
   identity: Identity;
   createdBy: ScheduledAutomationPrincipal;
 }
 
-/**
- * Return the creator of a new Automation. It is the person's stored Identity
- * in the provider and workspace of the Destination, because the Automation
- * stores its creator as an account there.
- */
 export function requireAutomationCreator(
   identities: readonly Identity[],
   destination: AutomationDestination,
@@ -79,16 +68,10 @@ export function requireAutomationCreator(
   };
 }
 
-/** A new Automation that its surface resolved and checked. */
 export interface NewAutomation {
   creator: AutomationCreator;
   destination: AutomationDestination;
-  /** Visibility of the Destination, not of the requesting Thread. */
   visibility: "public" | "private" | undefined;
-  /**
-   * Names one create request. A retry with the same key, creator, and
-   * Destination returns the Automation that the first attempt created.
-   */
   operationKey: string;
   task: AutomationTask;
   trigger:
@@ -97,19 +80,14 @@ export interface NewAutomation {
   credentialMode: "creator" | "system";
   outcomes: TaskOutcomeInput[] | undefined;
   title: string | undefined;
-  /** Who pays for a generated title. */
   titleCost: ThreadModelCost;
-  /** The bot's `fastModelId`. */
   titleModelId: string;
-  /** The Junior User whose timezone a schedule without one uses. */
   userId?: string | undefined;
-  /** The words of the request, which a scheduled Automation keeps. */
   originalRequest?: string | undefined;
   nowMs: number;
   signal?: AbortSignal | undefined;
 }
 
-/** Read the Automation that an earlier attempt of this request created. */
 async function readReplayedAutomation(
   app: Pick<AppContext, "sql">,
   kind: TaskCandidate["kind"],
@@ -118,7 +96,6 @@ async function readReplayedAutomation(
   const db = app.sql.db();
   if (kind === "scheduled") {
     const task = await readScheduledAutomation(db, id);
-    // createScheduledAutomation keeps a deleted row, so it cannot come back.
     if (task?.status === "deleted") {
       throw new ToolInputError(
         "The automation that this request created was deleted. To create another one, send a new request.",
@@ -127,13 +104,11 @@ async function readReplayedAutomation(
     return task ? { kind, task, ownedByViewer: true } : undefined;
   }
   const task = await getEventAutomation(db, id);
-  // A deleted event automation is created again with the same ID.
   return task && task.status !== "deleted"
     ? { kind, task, ownedByViewer: true }
     : undefined;
 }
 
-/** Compile a schedule in the timezone that the request or creator uses. */
 async function compileSchedule(
   app: Pick<AppContext, "config" | "slackUsers" | "sql">,
   next: NewAutomation,
@@ -164,10 +139,6 @@ async function compileSchedule(
   }
 }
 
-/**
- * Store a new Automation, or return the one that an earlier attempt of the
- * same request created.
- */
 export async function createAutomation(
   app: Pick<
     AppContext,

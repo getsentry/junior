@@ -5,7 +5,6 @@ import {
   readMockPeopleProfile,
 } from "../src/mock-reporting/fixtures";
 
-// Like the server: a running Turn is active, a failed latest Turn is failed.
 describe("mock Conversation stats", () => {
   it("counts a failed latest Turn on the profile", () => {
     const profile = readMockPeopleProfile("riley@sentry.io");

@@ -18,7 +18,6 @@ import {
   type WorkspaceRecipeInput,
 } from "./validation";
 
-// Postgres `unique_violation`: another Workspace already has the name.
 const UNIQUE_VIOLATION = "23505";
 
 function workspaceFromRows(
@@ -122,7 +121,6 @@ async function cleanupSnapshotBuilders(
   }
 }
 
-/** List Workspace recipes by stable name. */
 export async function listWorkspaces(db: JuniorDatabase): Promise<Workspace[]> {
   const [workspaces, repos] = await Promise.all([
     db.select().from(juniorWorkspaces).orderBy(asc(juniorWorkspaces.name)),
@@ -144,7 +142,6 @@ export async function listWorkspaces(db: JuniorDatabase): Promise<Workspace[]> {
   );
 }
 
-/** Find Workspace names that include one provider repository. */
 export async function listWorkspaceNamesByRepository(
   db: JuniorDatabase,
   input: { provider: string; repo: string },
@@ -153,7 +150,6 @@ export async function listWorkspaceNamesByRepository(
   return workspaces.map((workspace) => workspace.name);
 }
 
-/** Find the Workspaces, by id and name, that include one provider repository. */
 export async function listWorkspacesByRepository(
   db: JuniorDatabase,
   input: { provider: string; repo: string },
@@ -170,14 +166,12 @@ export async function listWorkspacesByRepository(
     .where(
       and(
         eq(juniorWorkspaceRepos.provider, provider),
-        // Recipes store the provided repo casing; identity is case-insensitive.
         sql`lower(${juniorWorkspaceRepos.repo}) = lower(${repo})`,
       ),
     )
     .orderBy(asc(juniorWorkspaces.name));
 }
 
-/** Resolve one Workspace recipe by name. */
 export async function getWorkspaceByName(
   app: Pick<
     AppContext,
@@ -201,7 +195,6 @@ export async function getWorkspaceByName(
   );
 }
 
-/** Resolve one Workspace recipe by id. */
 export async function getWorkspace(
   app: Pick<
     AppContext,
@@ -225,7 +218,6 @@ export async function getWorkspace(
   );
 }
 
-/** Create one install-wide Workspace recipe. */
 export async function createWorkspace(
   app: Pick<
     AppContext,
@@ -272,7 +264,6 @@ export async function createWorkspace(
   return (await getWorkspace(app, executor.db(), id))!;
 }
 
-/** Replace one install-wide Workspace recipe. */
 export async function updateWorkspace(
   app: Pick<
     AppContext,
@@ -304,7 +295,6 @@ export async function updateWorkspace(
       const existing = existingRows[0];
       if (!existing) return undefined;
       const existingRepos = await loadWorkspaceRepos(db, id);
-      // Snapshot contents do not depend on vCPUs, so a size change keeps them.
       const snapshotChanged =
         existing.setupScript !== recipe.setupScript ||
         !sameWorkspaceRepos(existingRepos, recipe.repos);
@@ -339,7 +329,6 @@ export async function updateWorkspace(
   return await getWorkspace(app, executor.db(), id);
 }
 
-/** Delete one install-wide Workspace recipe. */
 export async function deleteWorkspace(
   app: Pick<
     AppContext,

@@ -22,37 +22,21 @@ import {
 } from "./subject-heads";
 import { INBOX_SUBJECT_KINDS, subjectKindPlugin } from "./subjects";
 
-/** One open Inbox item that a Thread waits on a User for. */
 type WaitingItem = {
-  /** The plugin that added the item, such as `github`. Unset for an agent. */
   plugin?: string;
   title: string;
 };
 
-/** One Thread that waits on a User, with its open Inbox items. */
 export type WaitingThread = {
   threadId: string;
-  /** Open Inbox items on this Thread that need the User, newest first. */
   items: WaitingItem[];
-  /** When the oldest of those items was added: when the wait began. */
   waitingSince: string;
 };
 
-/**
- * SQL: the Inbox item needs the User now: `inboxItemNeedsUser`, and the
- * User has not snoozed it.
- */
 export function inboxItemNeedsUserNow(userId: string): SQL {
   return and(inboxItemNeedsUser(userId), not(inboxItemSnoozedBy(userId)))!;
 }
 
-/**
- * Count the open Inbox items that need a User (`inboxItemNeedsUser`), one
- * row per subject, with the ones that ask with a form as `decisions`,
- * the Automation alerts as `automations`, and the To-dos as `todos`.
- * The nav count and the Inbox bundle counts all read this one query. A
- * snoozed item does not count until it wakes.
- */
 export async function countInboxItemsNeedingUserBySubject(
   db: JuniorDatabase,
   userId: string,
@@ -90,12 +74,6 @@ export async function countInboxItemsNeedingUserBySubject(
     .groupBy(juniorInboxItems.subjectKind, juniorInboxItems.subjectId);
 }
 
-/**
- * Return a query for a token that changes when the open Inbox items that
- * need a User change. An item that is added or changed moves the newest
- * `updated_at`, and an item that closes, leaves the User, or is snoozed
- * changes the count. A new or ended snooze also changes the token.
- */
 export function inboxItemsNeedingUserVersionQuery(
   db: JuniorDatabase,
   userId: string,
@@ -108,15 +86,11 @@ export function inboxItemsNeedingUserVersionQuery(
     .where(inboxItemNeedsUserNow(userId));
 }
 
-// The root of a linked Thread. An item that a child agent adds links
-// the child, and the feed lists only roots.
 const waitingRootId =
   sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItemThreads.conversationId})`.as(
     "waiting_root_id",
   );
 
-// The root of the Thread that owns a To-do's item. The item links no
-// Thread, so it waits on the person in its owner's tree.
 function waitingTodoRootId() {
   return sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
     "waiting_root_id",
@@ -131,7 +105,6 @@ const linkedThread = eq(
 );
 const todoOwner = inboxItemOwnedByThread(juniorThreads.conversationId);
 
-/** Open items that need the User now, with the root where each one waits. */
 function waitingItemsQuery(db: JuniorDatabase, userId: string) {
   const columns = {
     createdAt: juniorInboxItems.createdAt,
@@ -164,12 +137,6 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
     );
 }
 
-/**
- * The roots where the open items that need the User now wait, as
- * `waitingItemsQuery` finds them. It reads no item content. Postgres reads
- * all of `junior_inbox_item_heads` for each item that joins it, so the
- * waiting check must not join it.
- */
 function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
   return db
     .select({ conversationId: waitingRootId })
@@ -191,10 +158,6 @@ function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
     );
 }
 
-/**
- * Return whether a root Thread waits on a User, as
- * `listWaitingThreads` decides it.
- */
 export async function isThreadWaitingOnUser(
   db: JuniorDatabase,
   threadId: string,
@@ -209,11 +172,6 @@ export async function isThreadWaitingOnUser(
   return rows.length > 0;
 }
 
-/**
- * List the root Threads that wait on a User: each root or one of its
- * child conversations is linked to, or owns a To-do's, open item that needs
- * the User now (`inboxItemNeedsUserNow`), so a snoozed item leaves it out.
- */
 export async function listWaitingThreads(
   db: JuniorDatabase,
   userId: string,
@@ -231,7 +189,6 @@ export async function listWaitingThreads(
       ...(plugin ? { plugin } : undefined),
     };
     const current = waiting.get(row.conversationId);
-    // Rows come newest first, so each later row is older.
     if (current) {
       current.items.push(item);
       current.waitingSince = row.createdAt.toISOString();

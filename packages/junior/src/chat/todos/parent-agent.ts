@@ -11,10 +11,6 @@ import {
   type Todo,
 } from "./types";
 
-/**
- * Render a parent's To-do for its child: "self" is the child, and
- * "parent" is the parent's own agent.
- */
 function parentTodo(todo: Todo, threadId: string) {
   const { assignee } = todo;
   if (assignee.kind === "self") {
@@ -26,10 +22,6 @@ function parentTodo(todo: Todo, threadId: string) {
   return outputTodo(todo, renderTodoAssignee(assignee));
 }
 
-/**
- * The open To-dos of the parent in its child's team listing. A child can
- * only close its own.
- */
 export function parentTodosField(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
 ): ParentAgentField {

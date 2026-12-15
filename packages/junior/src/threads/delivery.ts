@@ -12,12 +12,6 @@ import { postSlackDetachNotice } from "@/chat/slack/detach-notice";
 import { throwApiError } from "@/api/http";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Detach a root from its Location, or attach it again. Only a participant
- * can change it, the same as rename. A mention in the Location attaches it
- * again too. Each detach tells the Slack thread once. Each change pushes
- * the open items of the Thread without the Slack card wait.
- */
 export async function setThreadDeliveryForViewer(
   app: Pick<
     AppContext,
@@ -49,7 +43,6 @@ export async function setThreadDeliveryForViewer(
     const detached = await pauseThreadDelivery(app, threadId);
     const location = thread.location;
     if (detached && location?.provider === "slack") {
-      // Best-effort: the detach is saved, and a retry would not post again.
       await runBestEffort(
         () =>
           runWithSlackInstallation(app, {

@@ -53,7 +53,6 @@ describe("memory operational report", () => {
   it("keeps chart days in UTC when the database session uses another timezone", async () => {
     const fixture = await createMemoryFixture();
     try {
-      // SET LOCAL holds only on the transaction's connection.
       const report = await fixture.db().transaction(async (db) => {
         await db.execute(sql`SET LOCAL TIME ZONE 'America/Los_Angeles'`);
         await db.insert(juniorMemoryMemories).values({

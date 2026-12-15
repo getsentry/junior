@@ -9,7 +9,6 @@ export interface MemoryMatch {
     rank: number;
   };
   memory: MemoryRecord;
-  /** Rank in the word prefix leg of typed search. */
   prefix?: {
     rank: number;
   };
@@ -38,14 +37,11 @@ function positiveWeight(value: number | undefined, fallback: number): number {
     : fallback;
 }
 
-/** Fuse lexical, word prefix, and vector ranks without comparing raw scores. */
 export function rankMemoryMatches(
   matches: MemoryMatch[],
   options: {
-    /** Optional RRF weight for the lexical leg. Defaults to 1. */
     lexicalWeight?: number;
     nowMs: number;
-    /** Optional RRF weight for the vector leg. Defaults to 1. */
     vectorWeight?: number;
   },
 ): MemoryMatch[] {

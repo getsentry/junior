@@ -4,8 +4,6 @@ import { searchSkills } from "../src/client/components/skillSearch";
 
 const skill = (name: string, description: string) => ({ name, description });
 
-// No describe block: CI parses the JUnit report, and each " > " in a test
-// name adds an XML entity toward the parser's limit.
 it("ranks name matches above description matches", () => {
   const rows = searchSkills(
     [

@@ -1,13 +1,3 @@
-/**
- * Link cards for Sentry traces.
- *
- * A trace can cross projects that its reader may not see, so the viewer's
- * own Sentry account reads it, and Sentry decides what it shows. The result
- * is cached per viewer and trace for a minute: `canView` reads the trace,
- * and `resolve` draws the card from the same entry. Junior's org read token
- * only finds the org's region host. The card shows the root span, totals,
- * and the first top-level spans, never span data or attributes.
- */
 import {
   OBJECT_FACTS_MAX_BYTES,
   objectFactsBytes,
@@ -25,18 +15,14 @@ import {
   type SentryTraceLink,
 } from "./trace-urls.js";
 
-// The same time as the card cache, so a growing trace shows within a minute.
 const TRACE_CACHE_TTL_MS = 60_000;
 const MAX_SPANS = 12;
 const MAX_PROJECTS = 5;
-// Without a timestamp, the trace view looks back this far.
 const DEFAULT_PERIOD = "14d";
-// Sentry refuses a trace that the token may not read, or a bad trace id.
 const REFUSED = [400, 401, 403, 404];
 
 type TraceFacts = Extract<ObjectFacts, { type: "trace" }>;
 
-/** What a trace card shows, read with the viewer's own token. */
 interface SentryTrace {
   title: string;
   facts: TraceFacts;
@@ -56,8 +42,6 @@ interface TraceNode {
   occurrences?: unknown[] | undefined;
 }
 
-// Trace items are spans, errors, and other events. Each item keeps only
-// the fields the card reads.
 const traceNodeSchema: z.ZodType<TraceNode> = z.lazy(() =>
   z
     .object({
@@ -87,18 +71,14 @@ function text(value: string | null | undefined): string | undefined {
   return trimmed ? trimmed.slice(0, 160) : undefined;
 }
 
-// Every span of a transaction carries its transaction name, so a span's
-// own description comes first. The root's transaction is the trace's name.
 function nodeName(node: TraceNode): string | undefined {
   return text(node.description) ?? text(node.name) ?? text(node.transaction);
 }
 
-// Seconds to milliseconds, to a tenth of a millisecond.
 function ms(seconds: number): number {
   return Math.max(0, Math.round(seconds * 10_000) / 10);
 }
 
-// Errors and other events can sit among the spans.
 function isSpan(node: TraceNode): boolean {
   return node.event_type === undefined || node.event_type === "span";
 }
@@ -113,7 +93,6 @@ function endOf(node: TraceNode): number {
 
 function traceProjects(roots: TraceNode[]): string[] {
   const projects = new Set<string>();
-  // Breadth first, so the projects nearest the root come first.
   const pending = [...roots];
   for (let i = 0; i < pending.length && projects.size < MAX_PROJECTS; i++) {
     const project = text(pending[i]!.project_slug);
@@ -123,7 +102,6 @@ function traceProjects(roots: TraceNode[]): string[] {
   return [...projects];
 }
 
-/** Build the card from the trace's root items and its totals. */
 function traceCard(
   link: SentryTraceLink,
   roots: TraceNode[],
@@ -134,7 +112,6 @@ function traceCard(
   if (!root || meta.spansCount === 0) return null;
   const start = Math.min(...roots.map((node) => node.start_timestamp));
   const end = Math.max(...roots.map(endOf));
-  // The root and its direct children, then other root spans, by start.
   const topLevel = [
     root,
     ...(root.children ?? []).filter(isSpan),
@@ -160,16 +137,10 @@ function traceCard(
       issue: node.errors?.length || node.occurrences?.length ? true : undefined,
     })),
   };
-  // Long span names can pass the facts limit. Drop the last spans until
-  // the facts fit.
   while (objectFactsBytes(facts) > OBJECT_FACTS_MAX_BYTES) facts.spans.pop();
   return { title: rootName ?? `Trace ${link.traceId.slice(0, 8)}`, facts };
 }
 
-/**
- * Read the trace and its totals with the viewer's token. Nothing when
- * Sentry refuses it, or when the viewer may see none of its spans.
- */
 async function readTrace(
   ctx: ObjectLinkContext,
   origin: string,
@@ -199,7 +170,6 @@ async function readTrace(
   return traceCard(link, roots.data, meta.data);
 }
 
-/** Read the trace for this viewer, cached per viewer and trace. */
 async function viewerTrace(
   ctx: ObjectLinkContext,
   url: URL,
@@ -207,7 +177,6 @@ async function viewerTrace(
   const link = parseSentryTraceLink(url);
   if (!link) return null;
   const trace = await ctx.cache.getOrLoad(
-    // The time window decides what Sentry finds, so it is part of the key.
     `trace:${ctx.viewer.id}:${link.org}/${link.traceId}:${link.timestamp ?? DEFAULT_PERIOD}`,
     async () => {
       const origin = await sentryRegionOrigin(ctx, link.org);
@@ -244,7 +213,6 @@ async function resolveSentryTraceLink(
   };
 }
 
-/** Sentry trace view links, on sentry.io and customer domains. */
 export const sentryTraceLinks: PluginObjectLinkDefinition = {
   canView: canViewSentryTraceLink,
   filters: SENTRY_TRACE_LINK_FILTERS,

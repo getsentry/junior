@@ -1,6 +1,3 @@
-// The heartbeat's claim of due Scheduled automation runs, on each engine:
-// it starts each due run once, skips a recurring occurrence that is more
-// than a day late to the next one, and drops a newer copy of a late one.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
@@ -9,7 +6,6 @@ import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
 
 const DAY_SECONDS = 24 * 60 * 60;
 
-/** A deferred tool's call, through executeTool. */
 const call = (name: string, args: Record<string, unknown>): AgentStep => ({
   text: "",
   toolCalls: [
@@ -30,7 +26,6 @@ const createDaily = call("createAutomation", {
   },
 });
 
-/** The first tool result of the prompt's last message, parsed. */
 function firstResult(prompt: AgentPrompt | undefined): unknown {
   const last = prompt?.messages.at(-1);
   if (!last || typeof last.content === "string") return undefined;
@@ -110,7 +105,6 @@ describe.each(ENGINES)(
         expect(await fixture.automationStatus(copy.automation.id)).toBe(
           "deleted",
         );
-        // Its next run is the next 09:00 UTC after now.
         fixture.model.reply(
           call("searchAutomations", { query: first.automation.id }),
           "Listed.",

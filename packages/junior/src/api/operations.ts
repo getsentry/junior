@@ -1,7 +1,3 @@
-/**
- * Own the list of every operation. MCP and the OpenAPI document read it,
- * and each lists only the operations that set its overrides.
- */
 import { artifactOperations } from "../artifacts/operations";
 import { automationOperations } from "../automations/operations";
 import { cacheWarmingOperations } from "./cache-warming/operations";
@@ -25,7 +21,6 @@ import { versionOperations } from "./versions/operations";
 import { workspaceOperations } from "../workspaces/operations";
 import type { SignedInOperation } from "./operation";
 
-/** Every operation, as REST and MCP see it. */
 export const operations: readonly SignedInOperation[] = [
   ...threadOperations,
   ...todoOperations,

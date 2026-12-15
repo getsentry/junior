@@ -29,9 +29,6 @@ import { objectSource } from "./objectSource";
 import { useObjectPreviews } from "./objectPreviews";
 import { formatRelativeTime, formatTime } from "../time";
 
-// Its type and its core plugin tell the viewer nothing, and the label of a
-// web page is its title. An event or a release ends with when it happened,
-// and a monitor with when it last checked, in the viewer's time.
 function cardMeta(card: OwnedObjectAnnotation, type: string): string {
   if (card.objectType === "web_page") return webPageMeta(card) ?? type;
   const time =
@@ -46,7 +43,6 @@ function cardMeta(card: OwnedObjectAnnotation, type: string): string {
     [
       type,
       objectSource(card.plugin),
-      // A label that repeats the title or the type says nothing new.
       [card.title, type].includes(card.label) ? "" : card.label,
       time
         ? formatTime(time, { dateStyle: "medium", timeStyle: "short" })
@@ -57,7 +53,6 @@ function cardMeta(card: OwnedObjectAnnotation, type: string): string {
   );
 }
 
-/** Name a web page by its site, then its author, such as "YouTube · Sentry". */
 export function webPageMeta(card: OwnedObjectAnnotation): string | undefined {
   const author =
     card.facts?.type === "web_page" ? card.facts.author : undefined;
@@ -72,14 +67,6 @@ function webPageSite(card: OwnedObjectAnnotation): string | undefined {
   return new URL(card.url).hostname.replace(/^www\./, "");
 }
 
-/**
- * Show the full card of an annotation's object, or a card that the API
- * resolved for a link: images, facts, and details. A link preview shows it;
- * a reply shows `ObjectRow`. Opening a source is always explicit. A card that
- * a cache serves after a failed read tells when Junior last fetched it. With
- * `fill`, the card fills the height of its container and its body scrolls.
- * `children` end the body, such as the recent activity of a person.
- */
 export function ObjectCard({
   card,
   children,
@@ -108,8 +95,6 @@ export function ObjectCard({
       />
     );
   }
-  // The header already names the site and author of a web page, and the
-  // chart caption shows its range.
   const fields = objectFactFields(card.facts).filter((field) =>
     card.facts?.type === "web_page"
       ? field.key !== "siteName" && field.key !== "author"
@@ -166,7 +151,6 @@ export function ObjectCard({
             />
           )}
         {images.length > 0 && (
-          // Screenshots often come as a before and after pair, side by side.
           <div className="grid grid-cols-2 gap-2">
             {images.map((image, index) => (
               <ObjectImage
@@ -210,7 +194,6 @@ export function ObjectCard({
           />
         )}
         {(card.status || fields.length > 0 || sized) && (
-          // Facts sit side by side and wrap to a stack in a narrow column.
           <dl className="m-0 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
             {card.status && (
               <div className="min-w-0">

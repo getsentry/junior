@@ -1,4 +1,3 @@
-/** Shared parent Thread setup for child agent integration tests. */
 import { type AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
@@ -101,7 +100,6 @@ export async function loadTurnEvents(app: AppContext, threadId: string) {
   );
 }
 
-/** Load the history event data of the given types, in order. */
 export async function loadEventsOfType<T extends ThreadEventData["type"]>(
   app: AppContext,
   threadId: string,
@@ -127,7 +125,6 @@ export async function loadMessageEvents(app: AppContext, threadId: string) {
   return await loadEventsOfType(app, threadId, "message");
 }
 
-/** Assert that the Thread never rewrote a stored Message. */
 export async function expectNoMessageRewrites(
   app: AppContext,
   threadId: string,
@@ -143,13 +140,11 @@ type ChildAgentArgs = {
   state: StateAdapter;
 };
 
-/** One child agent and the parent that spawned it. */
 export type SpawnedChild = {
   childConversationId: string;
   parentConversationId: string;
 };
 
-/** Spawn a child agent as `startAgent` does. */
 export async function spawnChildAgent(
   app: AppContext,
   args: ChildAgentArgs,
@@ -171,16 +166,11 @@ export async function spawnChildAgent(
   };
 }
 
-/**
- * Start a child agent of a parent and hold its work lease, like a child
- * worker whose run has not finished.
- */
 export async function startRunningChildAgent(
   app: AppContext,
   args: ChildAgentArgs,
 ): Promise<{ child: SpawnedChild; runId: string }> {
   const child = await spawnChildAgent(app, args);
-  // The child worker took its wake, so a queue drain does not run it.
   args.queue.takeMessageFor(child.childConversationId);
   const lease = await startThreadWork(app, {
     conversationId: child.childConversationId,
@@ -199,14 +189,12 @@ export async function startRunningChildAgent(
   return { child, runId };
 }
 
-/** Expect a stop of the parent to have stopped its running child agent. */
 export async function expectChildAgentStopped(
   app: AppContext,
   running: { child: SpawnedChild; runId: string },
   state: StateAdapter,
 ): Promise<void> {
   const { childConversationId, parentConversationId } = running.child;
-  // The child worker sees this request and aborts its run.
   await expect(
     hasThreadStop({
       conversationId: childConversationId,
@@ -221,7 +209,6 @@ export async function expectChildAgentStopped(
   );
 }
 
-/** Wait until the run is aborted, then fail like an aborted agent run. */
 async function waitForAbort(run: AgentRun): Promise<never> {
   const signal = run.signal;
   if (!signal) {
@@ -235,7 +222,6 @@ async function waitForAbort(run: AgentRun): Promise<never> {
   throw signal.reason;
 }
 
-/** Run each child until a stop aborts it, and report when it starts. */
 export function abortableAgentRunner() {
   let started = deferred<void>();
   const runs: AgentRun[] = [];
@@ -248,7 +234,6 @@ export function abortableAgentRunner() {
       },
     } satisfies AgentRunner,
     runs,
-    /** Wait for the next run to start. */
     started: async () => {
       await started.promise;
       started = deferred<void>();
@@ -256,16 +241,10 @@ export function abortableAgentRunner() {
   };
 }
 
-/**
- * Commit earlier Turns of a child, a ready summary up to the first one, and
- * enough history that the next Turn swaps the summary in at its start.
- */
 export async function prepareSummarizedHistory(
   app: AppContext,
   threadId: string,
 ) {
-  // The answers are as new as the next Turn, so only their seqs leave them
-  // out of it.
   const answer = (id: string, text: string): PiMessage[] =>
     [
       {
@@ -298,13 +277,10 @@ export async function prepareSummarizedHistory(
       role: "toolResult",
       toolCallId: "log-1",
       toolName: "bash",
-      // Above the compaction threshold of the default context window.
       content: [{ type: "text", text: "x".repeat(1_600_000) }],
       isError: false,
     },
     ...answer("reply-1", "Read the log."),
-    // Folds into a system message that, like the summary, takes the seq of
-    // the swap. Kept messages keep their own seqs.
     {
       role: "system",
       content: "",
@@ -342,10 +318,6 @@ export async function prepareSummarizedHistory(
   });
 }
 
-/**
- * Commit parent history with an earlier `reply` and the `startAgent` call of
- * a fork. Returns the id of that call.
- */
 export async function prepareForkParentHistory(
   app: AppContext,
 ): Promise<string> {
@@ -398,7 +370,6 @@ export async function prepareForkParentHistory(
   return toolCallId;
 }
 
-/** Plugins with one read-only tool, `upkeep_markDone`, for child agents. */
 export function upkeepPlugins(
   markDone: (input: { itemId: string }) => Record<string, never>,
 ) {
@@ -412,8 +383,6 @@ export function upkeepPlugins(
       hooks: {
         tools: () => ({
           markDone: definePluginTool({
-            // Read-only, so action review does not run, also in a child
-            // agent.
             exposure: "direct",
             annotations: {
               destructiveHint: false,
@@ -432,10 +401,6 @@ export function upkeepPlugins(
   ]);
 }
 
-/**
- * Send the agent update of one child Turn to its starter and Watches, as
- * the end of the Turn does.
- */
 export function createPublishChildTurn(
   app: AppContext,
   options: {

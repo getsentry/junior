@@ -1,9 +1,3 @@
-/**
- * Prompt inputs for person answers to questions. Each answer is its own
- * prompt part, tied to the `askUserQuestion` call that asked it, and reads
- * like Claude Code's AskUserQuestion result. The runtime builds it from the
- * stored change record and the item, so the model never reads status prose.
- */
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import { instructionForInputs } from "@/chat/agent/prompt";
@@ -26,8 +20,6 @@ import { askToolCallId, inboxItemQuestion } from "@/inbox/request";
 
 const QUESTION_MAX_LENGTH = 512;
 
-// The words that the person typed: text fields and the additional notes.
-// Choice labels and the question are the agent's words.
 function typedAnswerText(
   request: UserInputRequest,
   answer: UserInputAnswer,
@@ -48,10 +40,6 @@ function shortQuestion(text: string): string {
     : question;
 }
 
-// A request whose fields each hold their own question pairs each question
-// with its answer, in the shape of Claude Code's AskUserQuestion result, so
-// the model maps each answer to its question. A question left blank says so,
-// so that the model does not read it as consent.
 function questionAnswerLines(
   request: UserInputRequest,
   answer: UserInputAnswer,
@@ -69,17 +57,12 @@ function questionAnswerLines(
   ];
 }
 
-// The `askUserQuestion` call that asked a question. A question's owner is
-// the Thread that asked it.
 function askToolUseId(item: InboxItem): string | undefined {
   return item.owner.kind === "conversation"
     ? askToolCallId(item.subject.id, item.owner.id)
     : undefined;
 }
 
-// Render one answer to a question as a prompt input. Only an action item
-// with a request takes an answer. It names the person who closed the item,
-// who need not be an assignee. Without the name the model guesses one.
 function renderInboxItemAnswer(
   item: InboxItem,
 ): RuntimeInstructionInput | undefined {
@@ -107,12 +90,6 @@ function renderInboxItemAnswer(
   };
 }
 
-/**
- * Render the prompt input of a message that records an answer, or undefined
- * when it has none. A take or a dismiss starts no Turn, so it has no input.
- * A message without an answer, or whose item is gone, goes to the model as
- * written.
- */
 export async function loadInboxItemInput(
   app: Pick<AppContext, "plugins" | "sql">,
   record: InboxItemChangeRecord | undefined,
@@ -122,12 +99,6 @@ export async function loadInboxItemInput(
   return item ? renderInboxItemAnswer(item) : undefined;
 }
 
-/**
- * Return the instruction of one saved input. `runtime` text, such as an
- * Automation dispatch or an Event Turn, is already rendered as its tags.
- * An answer is its Inbox item tag. It is not typed text, so it does not go
- * in `<current-instruction>`.
- */
 export async function savedInputInstruction(
   app: Pick<AppContext, "plugins" | "sql">,
   args: {
@@ -150,12 +121,6 @@ export async function savedInputInstruction(
   ]);
 }
 
-/**
- * Render the Inbox item input of each Event in a batch that records an
- * answer, keyed by inbound message id. A Thread with no web identity,
- * such as a local CLI Thread, gets the answer as a system Event, but
- * the input is the same as on web.
- */
 export async function eventInboxItemInputs(
   app: Pick<AppContext, "plugins" | "sql">,
   messages: readonly InboundMessage[],

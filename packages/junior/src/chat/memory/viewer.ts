@@ -1,8 +1,3 @@
-/**
- * Memory access for an authenticated User.
- *
- * Every User can read public memory.
- */
 import {
   and,
   asc,
@@ -42,7 +37,6 @@ const cursorSchema = z
   .strict();
 const pageInputSchema = z
   .object({
-    /** List archived memories that restore can make active. */
     archived: z.boolean().optional(),
     cursor: z.string().min(1).max(1_000).optional(),
     kind: z.enum(MEMORY_KINDS).optional(),
@@ -53,7 +47,6 @@ const pageInputSchema = z
   .strict();
 const timelineDaysSchema = z.number().int().min(1).max(365);
 
-/** Memory fields returned to an authenticated User. */
 export type MemoryView = MemoryRecord & {
   origin: "automatic" | "explicit" | "other";
   sourcePlatform: MemorySourcePlatform;
@@ -66,7 +59,6 @@ interface MemoryPage {
 
 type MemoryPageInput = z.output<typeof pageInputSchema>;
 
-/** Expected error for a malformed or mismatched page cursor. */
 export class InvalidMemoryCursorError extends Error {
   constructor() {
     super("Memory cursor is invalid.");
@@ -74,7 +66,6 @@ export class InvalidMemoryCursorError extends Error {
   }
 }
 
-/** Expected error when the current User cannot access a memory. */
 export class MemoryNotFoundError extends Error {
   constructor() {
     super("Memory was not found for this user.");
@@ -102,15 +93,10 @@ function activeMemoryPredicate(nowMs: number) {
   );
 }
 
-/**
- * Archived public memories that restore can make active. Expired memories
- * stay archived, because the expiry sweep would archive them again.
- */
 export function archivedMemoryPredicate(nowMs: number) {
   return and(
     publicScopePredicate(),
     isNotNull(juniorMemoryMemories.archivedAtMs),
-    // A superseded preference row is an idempotency alias, not an archive.
     isNull(juniorMemoryMemories.supersededAtMs),
     or(
       isNull(juniorMemoryMemories.expiresAtMs),
@@ -123,7 +109,6 @@ function utcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-// The dashboard search highlight mirrors this split in `MemorySearchHighlight`.
 function searchTerms(query: string): string[] {
   return [
     ...new Set(
@@ -136,10 +121,6 @@ function searchTerms(query: string): string[] {
   ];
 }
 
-/**
- * Match memory content that contains any search term. A query with no usable
- * term matches nothing, so a punctuation-only search does not list all memory.
- */
 function searchPredicate(query: string | undefined) {
   if (query === undefined) return undefined;
   const terms = searchTerms(query);
@@ -207,7 +188,6 @@ function encodeCursor(
   ).toString("base64url");
 }
 
-/** Archive one active public memory. */
 export async function archiveMemory(db: MemoryDb, id: string) {
   const memoryId = nonEmptyStringSchema.parse(id);
   const nowMs = Date.now();
@@ -228,7 +208,6 @@ export async function archiveMemory(db: MemoryDb, id: string) {
   return parseMemoryRow(updated[0]);
 }
 
-/** Read one active or archived memory visible to the authenticated User. */
 export async function getMemory(
   db: MemoryDb,
   id: string,
@@ -248,7 +227,6 @@ export async function getMemory(
   return toMemoryView(rows[0]);
 }
 
-/** Read the active memories in `ids` that the authenticated User can see. */
 export async function getMemories(
   db: MemoryDb,
   ids: readonly string[],
@@ -266,7 +244,6 @@ export async function getMemories(
   return rows.map(toMemoryView);
 }
 
-/** List one stable page of active memory visible to the authenticated User. */
 export async function listMemories(
   db: MemoryDb,
   input: MemoryPageInput,
@@ -312,7 +289,6 @@ export async function listMemories(
   return { memories, nextCursor: encodeCursor(next, filters) };
 }
 
-/** Summarize active memory visible to the authenticated User. */
 export async function getMemoryStats(db: MemoryDb) {
   const nowMs = Date.now();
   const [counts] = await db
@@ -326,7 +302,6 @@ export async function getMemoryStats(db: MemoryDb) {
         sql<number>`count(*) filter (where ${juniorMemoryMemories.createdAtMs} >= ${nowMs - 30 * DAY_MS})`.mapWith(
           Number,
         ),
-      // EXISTS, not a join: a memory can have one vector per model.
       embedded:
         sql<number>`count(*) filter (where exists (select 1 from ${juniorMemoryEmbeddings} where ${juniorMemoryEmbeddings.memoryId} = ${juniorMemoryMemories.id}))`.mapWith(
           Number,
@@ -354,7 +329,6 @@ export async function getMemoryStats(db: MemoryDb) {
   return counts;
 }
 
-/** Read daily memory creation totals visible to the authenticated User in UTC. */
 export async function getMemoryTimeline(db: MemoryDb, days: number) {
   days = timelineDaysSchema.parse(days);
   const todayMs = Date.parse(`${utcDate(Date.now())}T00:00:00.000Z`);
@@ -387,7 +361,6 @@ export async function getMemoryTimeline(db: MemoryDb, days: number) {
   });
 }
 
-/** Read hourly memory creation totals visible to the authenticated User in UTC. */
 export async function getMemoryTimelineHours(db: MemoryDb, hours = 24) {
   const end = new Date();
   end.setUTCMinutes(0, 0, 0);

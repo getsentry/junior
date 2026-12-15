@@ -1,5 +1,3 @@
-// How a Turn starts and ends in the Thread's events, and what a failing
-// Turn leaves: its note, and its late input and own input for the next one.
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { juniorThreadEvents } from "@/db/schema";
@@ -29,8 +27,6 @@ const ofType = (events: ThreadEvent[], type: string) =>
 
 const testApp = useAppContext();
 
-// For each turn_started row, the text of the Message at its thread context
-// cursor. Seqs differ by engine, so the test compares what they point to.
 async function threadContextTexts(threadId: string) {
   const rows = await testApp()
     .sql.db()
@@ -129,7 +125,6 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
           (event) =>
             JSON.parse(String(event.payload["message"]))["thinkingLevel"],
         ),
-        // The fixture app's reasoning level.
       ).toEqual(["high"]);
     });
   });

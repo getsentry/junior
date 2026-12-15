@@ -1,6 +1,3 @@
-// The artifact tools in a real Turn. The Sandbox is a temp directory, its
-// checkout pushes to a bare repository there through `insteadOf`, and
-// `pnpm build:publish` is a package script that writes two files.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { vi } from "vitest";
 import type { AgentPrompt, AgentStep } from "./ai-gateway";
@@ -9,14 +6,11 @@ import { createEngineFixture } from "./engine";
 export const THREAD_TS = "1712345.000200";
 export const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
 export const REPOSITORY = "https://git.example.com/acme/artifacts";
-// The scp form of REPOSITORY, in other case, which still matches it.
 export const ORIGIN = "git@git.example.com:Acme/Artifacts.git";
-/** The engine fixture's web viewer. */
 export const VIEWER = "alice@example.com";
 
 type Args = Record<string, unknown>;
 
-/** A step that calls a tool, with arguments that can read the request. */
 export function call(
   name: string,
   args: Args | ((prompt: AgentPrompt) => Args),
@@ -27,12 +21,10 @@ export function call(
   } satisfies AgentStep;
 }
 
-/** A step that calls a catalog tool through `executeTool`. */
 export function catalogCall(name: string, args: () => Args): AgentStep {
   return call("executeTool", () => ({ tool_name: name, arguments: args() }));
 }
 
-/** The value that the newest tool result returned, as JSON. */
 export function lastResult(prompt: AgentPrompt): Record<string, unknown> {
   const content = prompt.messages.at(-1)?.content;
   const block = Array.isArray(content)
@@ -41,7 +33,6 @@ export function lastResult(prompt: AgentPrompt): Record<string, unknown> {
   return JSON.parse(String(block?.["content"]));
 }
 
-/** Tool results that the model read after the first step, in order. */
 export function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   return prompts.slice(1).flatMap((prompt) => {
     const content = prompt.messages.at(-1)?.content;
@@ -52,9 +43,6 @@ export function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   });
 }
 
-// A dev server that answers only with the preview's secret, like
-// junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
-// It also needs the dashboard origin that its comment script talks to.
 const DEV_SERVER = [
   "const http = require('node:http');",
   "http.createServer((req, res) => {",
@@ -66,7 +54,6 @@ const DEV_SERVER = [
   "setTimeout(() => process.exit(0), 30000).unref();",
 ].join("\n");
 
-// `pnpm new <slug> --title ... --owner ...`, like junior-artifacts'.
 const NEW_SCRIPT = [
   "const fs = require('node:fs');",
   "const [slug, ...rest] = process.argv.slice(2);",
@@ -76,9 +63,6 @@ const NEW_SCRIPT = [
   "fs.writeFileSync(`artifacts/${slug}/owner.txt`, flag('owner'));",
 ].join("\n");
 
-// `pnpm build:draft --outDir <dir> --emptyOutDir`, like junior-artifacts':
-// the page with the comment script's dashboard origin, and a vendor chunk
-// that no edit changes.
 const BUILD_DRAFT_SCRIPT = [
   "const fs = require('node:fs');",
   "const out = process.argv[process.argv.indexOf('--outDir') + 1];",
@@ -89,11 +73,6 @@ const BUILD_DRAFT_SCRIPT = [
   "fs.writeFileSync(`${out}/assets/vendor-1a2b.js`, 'react()');",
 ].join("\n");
 
-/**
- * A clone of the artifacts repository on main. Origin is a bare repository
- * in the Sandbox, and the package scripts stand in for junior-artifacts'.
- * `pnpm check:publish` fails while the checkout has a FAIL file.
- */
 export function checkoutScript(
   origin = ORIGIN,
   bare = "/vercel/sandbox/origin.git",
@@ -131,7 +110,6 @@ export function checkoutScript(
     "pnpm install --silent",
     "git add -A && git commit -qm framework",
     `git remote add origin ${origin}`,
-    // A variable, so the sandbox path in the config key maps too.
     `bare=${bare}`,
     `git config "url.$bare.insteadOf" ${origin}`,
     "git push -q origin main",
@@ -139,20 +117,16 @@ export function checkoutScript(
   ].join("\n");
 }
 
-/** A bash step that changes the artifact's page without committing. */
 export function editPage(slug: () => string, title: string) {
   return call("bash", () => ({
     command: `cd ${CHECKOUT} && echo '<title>${title}</title>' > artifacts/${slug()}/index.html`,
   }));
 }
 
-/** A bash step that stops the dev server that a tool started. */
 export const stopDevServer = call("bash", () => ({
   command: 'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
 }));
 
-// Like the GitHub plugin, a plugin gives the git identity to commands run
-// for the Actor. A fresh clone has none of its own.
 export const identity = defineJuniorPlugin({
   manifest: {
     name: "identity",
@@ -176,10 +150,6 @@ export const createCall = catalogCall("createArtifact", () => ({
   path: CHECKOUT,
 }));
 
-/**
- * An engine fixture with the artifact tools configured. Callers unstub the
- * env after each test.
- */
 export async function createArtifactFixture(
   plugins?: Parameters<typeof createEngineFixture>[0]["plugins"],
 ) {

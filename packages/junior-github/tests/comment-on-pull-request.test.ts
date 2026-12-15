@@ -17,8 +17,6 @@ afterAll(async () => {
   await dbFixture.close();
 });
 
-// The person who asked Junior for the pull request, with a linked GitHub
-// account.
 const requester: PluginWorkOwner = {
   kind: "person",
   identity: {
@@ -42,13 +40,10 @@ const requester: PluginWorkOwner = {
 
 function toolContext(
   response?: Response,
-  // GitHub sends `in_reply_to_id: null` on the first comment of a thread.
   replyTarget: { in_reply_to_id: number | null } = { in_reply_to_id: null },
   resolveWorkOwner: () => Promise<PluginWorkOwner | undefined> = async () =>
     requester,
-  // The logins that GitHub already asks for a review.
   requested: string[] = [],
-  // The statuses of the review requests, in order. Later ones get 201.
   requestStatuses: number[] = [],
 ) {
   const fetch = vi.fn(async ({ request }: { request: Request }) => {
@@ -95,7 +90,6 @@ function toolContext(
   };
 }
 
-/** The methods of the tool's calls to the requested reviewers endpoint. */
 function reviewerCalls(
   fetch: ReturnType<typeof toolContext>["fetch"],
 ): string[] {
@@ -105,10 +99,6 @@ function reviewerCalls(
     .map((request) => request.method);
 }
 
-/**
- * Save the requester as the first person who asked Junior about `number`.
- * Only a pull request that Junior opened has the requester's Thread.
- */
 async function seedOpener(
   number: number,
   { opened }: { opened: boolean } = { opened: true },
@@ -162,7 +152,6 @@ describe("commentOnPullRequest", () => {
     expect(call?.request.url).toBe(
       "https://api.github.com/repos/getsentry/junior/pulls/691/comments/42/replies",
     );
-    // The reply names the person that Junior works for.
     await expect(call?.request.clone().json()).resolves.toEqual({
       body: "Yes, see the new test.\n\n<!-- junior-request-attribution:start -->\nvia @Requester.\n<!-- junior-request-attribution:end -->",
     });
@@ -223,7 +212,6 @@ describe("commentOnPullRequest", () => {
     await expect(ask?.request.clone().json()).resolves.toEqual({
       reviewers: ["Requester"],
     });
-    // GitHub's review request webhook reads this to say why it asks.
     await expect(
       readGitHubReviewAsked(state, {
         number: 701,
@@ -320,7 +308,6 @@ describe("commentOnPullRequest", () => {
       throw new Error("identity store is down");
     });
 
-    // The lookup runs before the post, so a retry cannot post twice.
     await expect(
       tool.execute(
         {

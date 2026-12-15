@@ -4,11 +4,6 @@ import { fileURLToPath } from "node:url";
 import { resolvePackageDir } from "@/package-resolution";
 import type { AppPaths, JuniorAppPaths } from "@/app/context-types";
 
-// ---------------------------------------------------------------------------
-// Filesystem helpers
-// ---------------------------------------------------------------------------
-
-/** Check whether a path exists and is a directory. */
 export function isDirectory(targetPath: string): boolean {
   try {
     return statSync(targetPath).isDirectory();
@@ -17,7 +12,6 @@ export function isDirectory(targetPath: string): boolean {
   }
 }
 
-/** Check whether a path exists and is a regular file. */
 export function isFile(targetPath: string): boolean {
   try {
     return statSync(targetPath).isFile();
@@ -25,10 +19,6 @@ export function isFile(targetPath: string): boolean {
     return false;
   }
 }
-
-// ---------------------------------------------------------------------------
-// Node-modules and project-root discovery
-// ---------------------------------------------------------------------------
 
 function normalizePath(targetPath: string): string {
   return path.resolve(targetPath);
@@ -118,7 +108,6 @@ export interface DiscoverNodeModulesDirsOptions {
   candidateDirs?: string[];
 }
 
-/** Discover node_modules directories reachable from `cwd`. */
 export function discoverNodeModulesDirs(
   cwd: string,
   options?: DiscoverNodeModulesDirsOptions,
@@ -139,7 +128,6 @@ interface DiscoverProjectRootsOptions {
   nodeModulesDirs?: string[];
 }
 
-/** Discover project root directories by walking up from cwd and checking node_modules parents. */
 function discoverProjectRoots(
   cwd: string,
   options?: DiscoverProjectRootsOptions,
@@ -153,10 +141,6 @@ function discoverProjectRoots(
 
   return uniqueResolvedPathsInOrder([cwd, ...roots]);
 }
-
-// ---------------------------------------------------------------------------
-// App home directory resolution
-// ---------------------------------------------------------------------------
 
 function unique(values: string[]): string[] {
   return [...new Set(values)];
@@ -222,7 +206,6 @@ export interface ResolveHomeDirOptions {
   projectRoots?: string[];
 }
 
-/** Resolve the app home directory by scoring candidate `app/` directories. */
 export function resolveHomeDir(
   cwd: string,
   options?: ResolveHomeDirOptions,
@@ -257,7 +240,6 @@ export function resolveHomeDir(
   return candidates[0] ?? directApp;
 }
 
-/** Return the built-in skills directory in source and packaged builds. */
 export function builtInSkillsDir(): string {
   const moduleDir = path.dirname(fileURLToPath(import.meta.url));
   if (path.basename(moduleDir) === "dist") {
@@ -274,7 +256,6 @@ export function builtInSkillsDir(): string {
   return path.join(packageDir ?? moduleDir, "skills");
 }
 
-/** Resolve the content directories of the app in `cwd`. */
 export function resolveAppContentPaths(cwd: string): JuniorAppPaths {
   const home = resolveHomeDir(cwd);
   return {
@@ -285,7 +266,6 @@ export function resolveAppContentPaths(cwd: string): JuniorAppPaths {
   };
 }
 
-/** Give the paths of an app, with the built-in skills before its skills. */
 export function withBuiltInSkills(paths: JuniorAppPaths): AppPaths {
   return {
     ...paths,
@@ -293,7 +273,6 @@ export function withBuiltInSkills(paths: JuniorAppPaths): AppPaths {
   };
 }
 
-/** Resolve the content directories of the app in the working directory. */
 export function resolveAppPaths(): AppPaths {
   return withBuiltInSkills(resolveAppContentPaths(process.cwd()));
 }
@@ -305,7 +284,6 @@ const RESERVED_APP_FILES = new Set([
   "ABOUT.md",
 ]);
 
-/** List non-reserved .md files in the app home for sandbox reference syncing. */
 export function listReferenceFiles(appDir: string): string[] {
   try {
     const entries = fs.readdirSync(appDir, { withFileTypes: true });

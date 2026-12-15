@@ -42,8 +42,6 @@ const statuses = () =>
     .filter((call) => call.params["thread_ts"] === THREAD_TS)
     .map((call) => call.params["status"]);
 
-// A core step shows the status while it runs. A stop clears the status when
-// it ends the Turn, so a step that wrote after it must clear it again.
 describe("Slack status of a core step", () => {
   let harness: TurnHarness;
 
@@ -118,7 +116,6 @@ describe("Slack status of a core step", () => {
         await findTurnInputs(harness.engineCtx, first.turnId),
       );
 
-    // A redelivery of the first Turn's end, while the second Turn works.
     await clearFirst();
     expect(statuses()).toEqual([]);
 

@@ -82,19 +82,9 @@ const fileListSchema = z.object({
 
 type DriveFile = z.infer<typeof fileListSchema>["files"][number];
 
-/**
- * Drive search terms for files that anyone in a domain, or anyone at all, can
- * find. Files shared only by link never match. The terms do not say which
- * domain, so `isShown` also checks the owner.
- */
 const FINDABLE_QUERY =
   "(visibility = 'domainCanFind' or visibility = 'anyoneCanFind')";
 
-/**
- * Keep a file only when an allowed domain owns it. A file in a shared drive
- * has no owners, so it shows only when it names the requester. A file with no
- * owner data never shows.
- */
 function isShown(
   file: DriveFile,
   namedIds: Set<string>,
@@ -127,7 +117,6 @@ async function listDriveFiles(
       supportsAllDrives: "true",
     },
   });
-  // Google answers 400 to a query it rejects.
   if (response.status === 400) {
     return undefined;
   }
@@ -137,11 +126,6 @@ async function listDriveFiles(
   return fileListSchema.parse(response.body);
 }
 
-/**
- * Find files that the requester could find in Drive themselves: files that
- * name them, and files that anyone in an allowed domain can find. Returns
- * undefined when Google rejects a query.
- */
 async function searchFindableFiles(
   ctx: GoogleToolContext,
   input: {
@@ -183,10 +167,6 @@ async function searchFindableFiles(
   };
 }
 
-/**
- * Find Docs, Sheets, and Slides that the requester could find in Drive
- * themselves. Never search without the requester's terms.
- */
 export const searchGoogleFilesTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -200,8 +180,6 @@ export const searchGoogleFilesTool = definePluginTool({
   outputSchema,
   async execute(input, _options, ctx: GoogleToolContext) {
     const requester = await requesterEmail(ctx);
-    // Domain-findable files are findable only inside the allowed domains,
-    // so search only for requesters in them.
     const domain = requester ? emailDomain(requester) : undefined;
     if (!requester || !domain || !ctx.allowedDomains.includes(domain)) {
       throw new PluginToolInputError(
@@ -214,7 +192,6 @@ export const searchGoogleFilesTool = definePluginTool({
       requester,
       types: input.types ?? GOOGLE_FILE_TYPES,
     });
-    // Never retry a rejected query without the requester's terms.
     if (!found) {
       throw new PluginToolInputError(
         `Google rejected the search. ${PASTE_LINK}`,

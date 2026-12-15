@@ -1,4 +1,3 @@
-// todos_updateTodos and the Inbox item of a person's To-do, on each engine.
 import { describe, expect, it } from "vitest";
 import { inboxItemListSchema } from "@/inbox/schema";
 import {
@@ -34,7 +33,6 @@ const todos = (value: Array<Record<string, string>>) => ({
   isError: false,
 });
 
-/** The open To-do items in a viewer's Inbox. */
 async function todoItems(fixture: Fixture, viewerEmail?: string) {
   const response = await fixture.webRequest(
     "/api/inbox-items",
@@ -53,10 +51,6 @@ async function todoItems(fixture: Fixture, viewerEmail?: string) {
     }));
 }
 
-/**
- * A web Turn adds a To-do for itself and one for another person; the next
- * Turn closes the first and drops the second.
- */
 async function scenario(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(
@@ -71,7 +65,6 @@ async function scenario(engine: Engine) {
     updateTodos({ update: [{ id: "TODO-3", status: "dropped" }] }),
     "Updated.",
   );
-  // The other person signs in once, so they have a User.
   await todoItems(fixture, OTHER_WEB_VIEWER_EMAIL);
   const threadId = await fixture.webMessage({ text: "track this" });
   await fixture.drain();
@@ -88,9 +81,7 @@ async function scenario(engine: Engine) {
   };
 }
 
-/** The To-do lines of the Turn context in a request's latest input. */
 function contextTodoLines(prompt: AgentPrompt) {
-  // Only the messages after the last answer belong to this Turn.
   const turnStart =
     prompt.messages.map(({ role }) => role).lastIndexOf("assistant") + 1;
   return messageTexts({ ...prompt, messages: prompt.messages.slice(turnStart) })

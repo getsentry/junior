@@ -390,8 +390,6 @@ describe("local agent runner", () => {
       alias: "model-failure",
       cwd: "/tmp/local-agent-runner-model-failure",
     });
-    // Pi retries most transient failures with real backoff. Pi does not retry
-    // this text, and Junior still gives it transient-failure copy.
     const rawError =
       "bad gateway: raw-error-sentinel https://provider.invalid/private?token=secret";
     const delivered: LocalAgentReply[] = [];
@@ -421,7 +419,6 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain("raw-error-sentinel");
     expect(JSON.stringify(lifecycle)).not.toContain("provider.invalid");
 
-    // The next turn gets a note that this one failed, without the raw error.
     await createTurnLifecycle(testApp()).start({
       conversationId: threadId!,
       createdAtMs: Date.now(),
@@ -658,7 +655,6 @@ describe("local agent runner", () => {
       },
     );
 
-    // Agent history carries the first exchange, so thread context omits it.
     const secondHistory = JSON.stringify(agentRuns[1]?.history?.messages ?? []);
     expect(secondHistory).toContain("first question");
     expect(secondHistory).toContain("reply to first question");
@@ -931,7 +927,6 @@ describe("local agent runner", () => {
     });
     expect(JSON.stringify(lifecycle)).not.toContain(rawDeliveryError);
 
-    // The next turn learns that the person never saw the lost reply.
     await createTurnLifecycle(testApp()).start({
       conversationId: threadId!,
       createdAtMs: Date.now(),

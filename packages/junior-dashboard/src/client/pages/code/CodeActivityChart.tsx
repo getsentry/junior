@@ -33,9 +33,7 @@ const chartConfig = Object.fromEntries(
   series.map((item) => [item.key, { color: item.color, label: item.label }]),
 );
 
-/** Render created, merged, and closed code changes over a trailing window. */
 export function CodeActivityChart(props: {
-  /** Controls beside the legend, such as the range picker. */
   actions?: ReactNode;
   bucketUnit?: TimeRangeBucketUnit;
 

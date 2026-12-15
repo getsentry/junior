@@ -261,8 +261,6 @@ describe("conversation SQL store", () => {
         },
       });
 
-      // A history append creates a root row for the child id after
-      // createChild reads it and before createChild writes it.
       const readChild = store.get.bind(store);
       vi.spyOn(store, "get").mockImplementation(async (args) => {
         const existing = await readChild(args);
@@ -783,8 +781,6 @@ describe("conversation SQL store", () => {
         source: "slack",
         nowMs: 1_000,
       });
-      // A later write does not save the root Actor's Identity again. The
-      // person's own Turns save their Slack profile on that Identity.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination: inboundMessage("identity-fill").destination,
@@ -798,8 +794,6 @@ describe("conversation SQL store", () => {
         source: "slack",
         nowMs: 2_000,
       });
-      // An event write without an Actor, such as a mailbox mirror after the
-      // Redis work state expired, must not replace the Slack root Actor.
       await store.recordExecution({
         conversationId: THREAD_ID,
         createdAtMs: 1_000,
@@ -858,7 +852,6 @@ describe("conversation SQL store", () => {
         },
       });
 
-      // Later turns must not overwrite the session-stable locator.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -895,7 +888,6 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("visibility").destination;
 
-      // Slack reports this C-prefixed channel private (channel_type: group).
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -913,7 +905,6 @@ describe("conversation SQL store", () => {
         }),
       ).resolves.toBe("private");
 
-      // A signal-less write must not clobber the stored value.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -923,8 +914,6 @@ describe("conversation SQL store", () => {
         store.get({ conversationId: THREAD_ID }),
       ).resolves.toMatchObject({ visibility: "private" });
 
-      // A channel converted private -> public updates its Destination, but
-      // the root keeps the visibility it was created with.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -942,8 +931,6 @@ describe("conversation SQL store", () => {
         store.get({ conversationId: THREAD_ID }),
       ).resolves.toMatchObject({ visibility: "private" });
 
-      // A new root in the channel takes the current value. A later change
-      // back to private leaves it public: a known limitation.
       const otherThreadId = `${THREAD_ID}.other`;
       await store.recordActivity({
         conversationId: otherThreadId,
@@ -960,7 +947,6 @@ describe("conversation SQL store", () => {
         store.get({ conversationId: otherThreadId }),
       ).resolves.toMatchObject({ visibility: "public" });
 
-      // A child copies its root's visibility.
       await store.createChild({
         childConversationId: "agent:visibility-task",
         kind: "task",
@@ -982,8 +968,6 @@ describe("conversation SQL store", () => {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
-      // A write without a live source signal remains unknown even though the
-      // channel id is C-prefixed. The Run treats the missing value as private.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination: inboundMessage("unsigned").destination,
@@ -1001,8 +985,6 @@ describe("conversation SQL store", () => {
         }),
       ).resolves.toBeUndefined();
 
-      // A child of a root with no visibility has none either. The first
-      // live signal fills both.
       await store.createChild({
         childConversationId: "agent:unsigned-task",
         kind: "task",

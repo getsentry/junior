@@ -17,18 +17,12 @@ export interface SlackReplyFooter {
   items: SlackReplyFooterItem[];
 }
 
-/** Render compact reply attribution for the Slack footer. */
 export function formatReplyAttribution(attribution: ReplyAttribution): string {
   return attribution.detail
     ? `${attribution.label} · ${attribution.detail}`
     : attribution.label;
 }
 
-/**
- * Build the compact conversation footer for visible Slack reply surfaces.
- *
- * Detailed turn metrics stay in the dashboard instead of Slack-visible copy.
- */
 export function buildSlackReplyFooter(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
@@ -64,7 +58,6 @@ export function buildSlackReplyFooter(
     : undefined;
 }
 
-/** Build Slack blocks for a reply chunk using the Slack-flavored markdown block for the body. */
 export function buildSlackReplyBlocks(
   text: string,
   footer: SlackReplyFooter | undefined,

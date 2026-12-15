@@ -15,11 +15,6 @@ function quickQuestionInstructions(quote: string): string {
   ].join("\n");
 }
 
-/**
- * Start the viewer's Quick question about one reply of a Thread they
- * can read: a private, hidden, read-only fork at that reply. Retries with the
- * same viewer and key return the same Thread.
- */
 export async function startQuickQuestion(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
@@ -48,7 +43,6 @@ export async function startQuickQuestion(
       }),
       viewer,
       kind: "quick_question",
-      // A Quick question is the asker's own side thread.
       visibility: "private",
       titlePrefix: "Quick question",
       instructions: quickQuestionInstructions(body.quote),

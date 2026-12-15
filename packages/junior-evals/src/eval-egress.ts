@@ -24,14 +24,11 @@ const QUICK_TUNNEL_RETRY_MAX_DELAY_MS = 5_000;
 const RESET_PATH = "/__junior_eval/reset";
 const STATE_PATH = "/__junior_eval/state";
 
-/** The start of one test, as the worker sends it. */
 export interface EvalEgressReset {
-  /** The eval clock of the worker. See `src/eval-clock.ts`. */
   nowMs: number;
 }
 
 interface EvalEgressOptions {
-  /** The app whose plugin credentials the proxy adds to sandbox requests. */
   app: AppContext;
   interceptHttp?: SandboxEgressHttpInterceptor;
   readFixtureState?: () => Promise<unknown> | unknown;
@@ -40,7 +37,6 @@ interface EvalEgressOptions {
   verifyPublicUrl?: (baseUrl: string) => Promise<void>;
 }
 
-/** Running suite-level eval egress resources. */
 export interface EvalEgress {
   baseUrl: string;
   close(): Promise<void>;
@@ -49,7 +45,6 @@ export interface EvalEgress {
   stateUrl: string;
 }
 
-/** Extract the public Quick Tunnel URL from cloudflared output. */
 function extractQuickTunnelUrl(output: string): string | undefined {
   return output.match(QUICK_TUNNEL_URL_PATTERN)?.[0];
 }
@@ -90,7 +85,6 @@ function closeServer(server: Server): Promise<void> {
       if (error) reject(error);
       else resolve();
     });
-    // The tunnel is stopped. Do not wait for partial requests it left behind.
     server.closeAllConnections();
   });
 }
@@ -124,7 +118,6 @@ async function writeResponse(
   }
 }
 
-/** Read the JSON body of a reset request from the worker. */
 async function readReset(incoming: IncomingMessage): Promise<EvalEgressReset> {
   const chunks: Buffer[] = [];
   for await (const chunk of incoming) {
@@ -139,7 +132,6 @@ async function readReset(incoming: IncomingMessage): Promise<EvalEgressReset> {
   return { nowMs: body.nowMs };
 }
 
-/** Serve health checks and credentialed sandbox requests for the eval worker. */
 function createEvalEgressServer(options: EvalEgressOptions): {
   controlToken: string;
   server: Server;
@@ -195,15 +187,12 @@ function createEvalEgressServer(options: EvalEgressOptions): {
             ...(incoming.method === "GET" || incoming.method === "HEAD"
               ? undefined
               : {
-                  // Node fetch streams a Readable body with `duplex: "half"`;
-                  // the DOM BodyInit type does not include it.
                   // oxlint-disable-next-line anti-slop/no-chained-type-assertions
                   body: incoming as unknown as BodyInit,
                   duplex: "half",
                 }),
           },
         );
-        // Delay the product handler import until Postgres setup replaces DATABASE_URL.
         const handleProxyRequest = await loadProxyRequest();
         await writeResponse(
           outgoing,
@@ -234,7 +223,6 @@ function createEvalEgressServer(options: EvalEgressOptions): {
   };
 }
 
-/** Wait until cloudflared has both allocated and connected the Quick Tunnel. */
 function waitForQuickTunnel(tunnel: ChildProcess): Promise<{
   baseUrl: string;
   output: () => string;
@@ -293,7 +281,6 @@ function waitForQuickTunnel(tunnel: ChildProcess): Promise<{
   });
 }
 
-/** Stop cloudflared before the worker releases its local proxy server. */
 async function stopTunnel(tunnel: ChildProcess): Promise<void> {
   if (tunnel.exitCode !== null || tunnel.signalCode !== null) return;
   await new Promise<void>((resolve, reject) => {
@@ -319,16 +306,10 @@ async function stopTunnel(tunnel: ChildProcess): Promise<void> {
   });
 }
 
-/** Wait until the public tunnel route reaches the real proxy handler. */
 async function waitForPublicProxy(baseUrl: string): Promise<void> {
-  // A connected tunnel can precede its DNS record. An early lookup can cache
-  // NXDOMAIN for 30 minutes. Wait before the first lookup, not after it fails.
-  // Verified on six runners: https://github.com/getsentry/junior/actions/runs/35939718977
   await new Promise((resolve) => setTimeout(resolve, 5_000));
   const deadline = Date.now() + PUBLIC_HEALTH_TIMEOUT_MS;
   let lastError: unknown;
-  // Roach proxies every host that `roach.json` does not list in `noProxy`,
-  // such as the leased tunnel host. Check the route without the proxy.
   const direct = new Agent();
   try {
     /* oxlint-disable no-await-in-loop -- Poll until the proxy answers or the deadline passes. */
@@ -362,7 +343,6 @@ async function waitForPublicProxy(baseUrl: string): Promise<void> {
   );
 }
 
-/** Start one public egress proxy for the complete eval worker lifecycle. */
 export async function startEvalEgress(
   options: EvalEgressOptions,
 ): Promise<EvalEgress> {
@@ -385,8 +365,6 @@ export async function startEvalEgress(
   };
 
   try {
-    // In CI, `scripts/eval-tunnel.mjs` leases a tunnel to this port. Use its
-    // route, and use a Quick Tunnel when the route does not work.
     const tunnelUrl = process.env["JUNIOR_EVAL_EGRESS_URL"];
     const port = await listen(
       server,
