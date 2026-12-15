@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticateApiBearerToken } from "@/api/mcp/oauth/api-token";
 import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
+import { replaceDirectoryGroupMembers } from "@/directory-groups/sql";
 import { createPersonalToken } from "@/personal-tokens/store";
 import { JUNIOR_VERSION } from "@/version";
 import {
@@ -408,6 +409,30 @@ describe("remote MCP HTTP", () => {
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer error="invalid_token", resource_metadata="${MCP_TEST_ORIGIN}/.well-known/oauth-protected-resource/api/mcp", scope="${ALL_SCOPES}"`,
     );
+  });
+
+  it("accepts a token only while its email is in a freshly synced allowed group", async () => {
+    const group = "team-security@example.com";
+    const { app } = await createMcpTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+      allowedGroups: [group],
+    });
+    const tokens = (await (
+      await exchangeMcpCode(app, await approveMcpClient(app, MCP_TEST_VIEWER))
+    ).json()) as McpTokenBody;
+    const sync = (memberEmails: string[]) =>
+      replaceDirectoryGroupMembers(testApp().sql, {
+        group,
+        memberEmails,
+        nowMs: Date.now(),
+        syncedBy: "google-groups",
+      });
+
+    expect((await listTools(app, tokens.access_token)).status).toBe(401);
+    await sync([MCP_TEST_VIEWER]);
+    expect((await listTools(app, tokens.access_token)).status).toBe(200);
+    await sync([MCP_TEST_OTHER_VIEWER]);
+    expect((await listTools(app, tokens.access_token)).status).toBe(401);
   });
 
   it("ends a grant 30 days after consent even when it is refreshed", async () => {

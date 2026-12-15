@@ -129,6 +129,8 @@ function memoryHeartbeatContext(args: {
       recordActivity: vi.fn(),
       recordRepository: vi.fn(),
     },
+    directoryGroups: { listDue: vi.fn(), replaceMembers: vi.fn() },
+    egress: { fetch: vi.fn() },
     threadChanges: { apply: vi.fn() },
     db: memoryDb(args.fixture),
     embedder: args.embedder,

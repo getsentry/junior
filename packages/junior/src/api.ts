@@ -48,7 +48,11 @@ import {
 
 export { authenticatePersonalToken } from "./personal-tokens/store";
 export { authenticateApiBearerToken } from "./api/mcp/oauth/api-token";
-export { isAllowedDomain, parseEmail } from "./chat/identities/trust";
+export {
+  isAllowedDomain,
+  isInAllowedGroups,
+  parseEmail,
+} from "./chat/identities/trust";
 export {
   DEFAULT_USER_SETTINGS,
   readUserSettings,

@@ -1,6 +1,7 @@
 import { resetEvalOAuthMockState } from "./handlers/eval-oauth";
 import { resetEvalMcpAuthMockState } from "./handlers/eval-mcp-auth";
 import { resetGitHubApiMockState } from "./handlers/github-api";
+import { resetCloudIdentityMockState } from "./handlers/google-cloud-identity";
 import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
 import { resetSlackApiMockState } from "./handlers/slack-api";
 import { enforceUnhandledExternalRequestFailure, mswServer } from "./server";
@@ -42,6 +43,7 @@ afterEach(() => {
   resetGitHubApiMockState();
   resetSlackApiMockState();
   resetWorkloadIdentityMockState();
+  resetCloudIdentityMockState();
 });
 
 afterAll(() => {

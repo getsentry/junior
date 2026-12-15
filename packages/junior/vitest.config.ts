@@ -34,6 +34,10 @@ export default defineConfig({
         __dirname,
         "../junior-plugin-api/src/index.ts",
       ),
+      "@sentry/junior-google": path.resolve(
+        __dirname,
+        "../junior-google/src/index.ts",
+      ),
       "@sentry/junior-notion": path.resolve(
         __dirname,
         "../junior-notion/src/index.ts",

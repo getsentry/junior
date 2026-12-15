@@ -8,7 +8,11 @@ import { readImage } from "@/chat/images/read";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
+import {
+  isAllowedDomain,
+  isInAllowedGroups,
+  parseEmail,
+} from "@/chat/identities/trust";
 import { handleMcpAuthorize } from "./oauth/authorization";
 import { authenticateMcpAccessToken } from "./oauth/grants";
 import {
@@ -105,7 +109,8 @@ export function createMcpHttpHandler(
       isAllowedDomain(email.domain, {
         allowedDomains: options.allowedDomains,
         ifNoDomains: "deny",
-      })
+      }) &&
+      (await isInAllowedGroups(options.app, email.email))
         ? await resolveViewerUser(options.app, grant.email)
         : undefined;
     if (!grant || !user) return unauthorized(requestUrls, token !== undefined);

@@ -158,6 +158,7 @@ export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   eventEmbeddings?: { enabled?: boolean };
   allowedDomains?: string[];
+  allowedGroups?: string[];
   build?: JuniorBuild;
   dashboard?: JuniorDashboardOptions;
   experimental?: ExperimentalFeaturesConfig;
@@ -268,6 +269,7 @@ function appConfigInput(
     trust: {
       allowedBotUserIds: options?.slack?.allowedBotUserIds,
       allowedDomains: options?.allowedDomains,
+      allowedGroups: options?.allowedGroups,
     },
     turnEngine: options?.turnEngine,
   };
@@ -399,7 +401,10 @@ async function mountApp({
   warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
   assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
   const allowedDomains = context.config.trust.allowedDomains;
-  if (allowedDomains.length === 0) {
+  if (
+    allowedDomains.length === 0 &&
+    context.config.trust.allowedGroups.length === 0
+  ) {
     logWarn("app.allowed_domains.unset", {
       "app.reason":
         "allowedDomains is empty, so any Slack workspace member can use the bot",

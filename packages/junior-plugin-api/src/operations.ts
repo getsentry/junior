@@ -20,6 +20,7 @@ import type { PluginThreadChanges } from "./thread-changes";
 import type { PluginHttpCache } from "./http-cache";
 import type { PluginThreadInboxItems } from "./inbox-items";
 import type { PluginTaskStarter } from "./tasks";
+import type { PluginEgress } from "./tools";
 
 export interface PluginUsers {
   readIdentity(
@@ -28,6 +29,14 @@ export interface PluginUsers {
   findLinkedIdentityIds(
     handles: readonly string[],
   ): Promise<Map<string, string>>;
+}
+
+export interface PluginDirectoryGroups {
+  listDue(): Promise<string[]>;
+  replaceMembers(input: {
+    group: string;
+    memberEmails: readonly string[];
+  }): Promise<void>;
 }
 
 export interface HeartbeatHookContext extends PluginContext {
@@ -40,6 +49,8 @@ export interface HeartbeatHookContext extends PluginContext {
   };
   annotations: PluginThreadAnnotations;
   codeChanges: PluginCodeChanges;
+  directoryGroups: PluginDirectoryGroups;
+  egress: PluginEgress;
   threadChanges: PluginThreadChanges;
   embedder: PluginEmbedder;
   events: EventPublisher;

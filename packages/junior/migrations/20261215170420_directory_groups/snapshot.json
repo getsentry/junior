@@ -1,0 +1,192 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "26ef7216-24c5-4f01-b54f-94d73af0a13c",
+  "prevIds": ["023600ae-e36c-4f76-9988-71ba51d31367"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "junior_directory_group_members"],
+      "writes": [
+        "s|tbl|public.junior_directory_group_members",
+        "n|tbl|public.junior_directory_group_members",
+        "e|tbl|public.junior_directory_group_members",
+        "n|rel|public.junior_directory_group_members",
+        "n|type|public.junior_directory_group_members",
+        "n|rel|public.junior_directory_group_members_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "junior_directory_groups"],
+      "writes": [
+        "s|tbl|public.junior_directory_groups",
+        "n|tbl|public.junior_directory_groups",
+        "e|tbl|public.junior_directory_groups",
+        "n|rel|public.junior_directory_groups",
+        "n|type|public.junior_directory_groups",
+        "n|rel|public.junior_directory_groups_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_directory_group_members"],
+      "writes": [
+        "s|fk|public.junior_directory_group_members.junior_directory_group_members_rFBxJmrwsuRI_fkey",
+        "n|fk|public.junior_directory_group_members.junior_directory_group_members_rFBxJmrwsuRI_fkey",
+        "e|fk|public.junior_directory_group_members.junior_directory_group_members_rFBxJmrwsuRI_fkey",
+        "n|con|public.junior_directory_group_members.junior_directory_group_members_rFBxJmrwsuRI_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.junior_directory_group_members",
+        "n|sch|public",
+        "n|tbl|public.junior_directory_groups",
+        "n|sch|public",
+        "n|col|public.junior_directory_group_members.group_email",
+        "n|col|public.junior_directory_groups.group_email",
+        "e|uniqueness|public.junior_directory_groups.group_email"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_directory_group_members",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_directory_groups",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_group_members",
+        "name": "group_email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_group_members",
+        "name": "member_email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_groups",
+        "name": "group_email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_groups",
+        "name": "synced_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_groups",
+        "name": "synced_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_group_members",
+        "name": "junior_directory_group_members_rFBxJmrwsuRI_fkey",
+        "nameExplicit": false,
+        "columns": ["group_email"],
+        "schemaTo": "public",
+        "tableTo": "junior_directory_groups",
+        "columnsTo": ["group_email"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_group_members",
+        "name": "junior_directory_group_members_pkey",
+        "columns": ["group_email", "member_email"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_directory_groups",
+        "name": "junior_directory_groups_pkey",
+        "columns": ["group_email"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
