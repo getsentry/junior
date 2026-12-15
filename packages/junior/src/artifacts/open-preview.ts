@@ -63,6 +63,11 @@ export async function openPreview(
   const preview = {
     checkoutPath: cwd,
     conversationId: args.conversationId,
+    // A draft build of this checkout follows the tool call. Until then,
+    // this Thread's readers must not see another Thread's draft build.
+    draftBuildManifest: null,
+    draftBuildStartedAt: null,
+    draftBuildTree: null,
     sandboxId,
     updatedAt: new Date(),
     upstreamUrl,

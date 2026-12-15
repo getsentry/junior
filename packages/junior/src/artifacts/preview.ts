@@ -60,6 +60,8 @@ type PreviewApp = Pick<
 type VisiblePreview = {
   checkoutPath: string | null;
   conversationId: string;
+  /** The git tree of the newest draft build, or null for none. */
+  draftBuildTree: string | null;
   sandboxId: string;
   slug: string;
   updatedAt: Date;
@@ -99,6 +101,7 @@ export async function readVisibleArtifactPreview(
     .select({
       checkoutPath: juniorArtifactPreviews.checkoutPath,
       conversationId: juniorArtifactPreviews.conversationId,
+      draftBuildTree: juniorArtifactPreviews.draftBuildTree,
       sandboxId: juniorArtifactPreviews.sandboxId,
       slug: juniorArtifactPreviews.slug,
       updatedAt: juniorArtifactPreviews.updatedAt,

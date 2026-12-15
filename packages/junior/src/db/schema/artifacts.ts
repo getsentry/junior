@@ -103,6 +103,14 @@ export const juniorArtifactPreviews = pgTable(
     /** The checkout of the dev server, so a viewer can start it again. */
     checkoutPath: text("checkout_path"),
     updatedAt: timestamptz("updated_at").notNull(),
+    /**
+     * The newest build of the checkout's files, by their git tree, served at
+     * `<short tree>--<slug>.<artifact domain>` to the same people.
+     */
+    draftBuildTree: text("draft_build_tree"),
+    draftBuildManifest: jsonb("draft_build_manifest").$type<ArtifactManifest>(),
+    /** An older build never replaces a build that started after it. */
+    draftBuildStartedAt: timestamptz("draft_build_started_at"),
   },
   (table) => [
     foreignKey({
@@ -122,6 +130,10 @@ export const juniorArtifactPreviews = pgTable(
     check(
       "junior_artifact_previews_upstream_url_check",
       sql`${table.upstreamUrl} ~ '^https://'`,
+    ),
+    check(
+      "junior_artifact_previews_draft_build_check",
+      sql`(${table.draftBuildTree} is null) = (${table.draftBuildManifest} is null) and (${table.draftBuildTree} is null) = (${table.draftBuildStartedAt} is null) and (${table.draftBuildTree} is null or ${table.draftBuildTree} ~ '^[0-9a-f]{40}$')`,
     ),
   ],
 );
