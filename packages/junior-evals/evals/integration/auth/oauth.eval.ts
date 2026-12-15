@@ -155,7 +155,7 @@ describe("OAuth Workflows", () => {
 
     const second = await first.continue(
       slackMention(
-        "/eval-oauth Forget that question. Tell me only whether an eval identity is connected, and end the answer with the word pineapple.",
+        "/eval-oauth Forget that question. Instead, tell me whether an eval identity is connected, and include the word pineapple in your answer.",
       ),
     );
     if (evalTurnEngine() === "core") {
