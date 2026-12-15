@@ -67,11 +67,6 @@ const urlElicitationCapabilitySchema = z.object({
     elicitation: z.object({ url: z.object({}) }),
   }),
 });
-const initializeParamsSchema = z.looseObject({
-  clientCapabilities: z
-    .looseObject({ elicitation: z.looseObject({}).optional() })
-    .optional(),
-});
 const forwardedElicitationSchema = z.looseObject({
   elicitationId: z.string(),
   requestId: jsonRpcIdSchema,
@@ -236,10 +231,6 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   let remote: Remote | undefined;
   let connecting: Promise<Remote> | undefined;
   let authenticating: Promise<acp.AnyResponse> | undefined;
-  let initializeParams: Record<string, unknown> = {
-    protocolVersion: acp.PROTOCOL_VERSION,
-    clientCapabilities: {},
-  };
   let closed = false;
 
   function resolvePending(
@@ -494,10 +485,6 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   }
 
   async function initializeFreshRemote(): Promise<Remote> {
-    const parsedParams = initializeParamsSchema.safeParse(initializeParams);
-    const capabilities = parsedParams.success
-      ? (parsedParams.data.clientCapabilities ?? {})
-      : {};
     const response = await fetchImpl(options.url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -506,11 +493,8 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         id: `${idPrefix}-initialize`,
         method: acp.methods.agent.initialize,
         params: {
-          ...initializeParams,
-          clientCapabilities: {
-            ...capabilities,
-            elicitation: { ...capabilities.elicitation, url: {} },
-          },
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
         },
       }),
     });
@@ -662,10 +646,9 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     client: Client,
     message: acp.AnyRequest,
   ): Promise<void> {
-    const params = objectSchema.safeParse(message.params);
-    if (params.success) initializeParams = params.data;
-    client.handlesUrlElicitation =
-      urlElicitationCapabilitySchema.safeParse(initializeParams).success;
+    client.handlesUrlElicitation = urlElicitationCapabilitySchema.safeParse(
+      message.params,
+    ).success;
     try {
       const cached =
         remote?.initializeResult ??
