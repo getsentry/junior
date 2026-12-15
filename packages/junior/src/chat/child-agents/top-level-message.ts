@@ -29,7 +29,7 @@ import { PARENT_AGENT_TARGET } from "./types";
 
 /**
  * Check that a top-level agent can message another top-level agent under
- * `policies/conversation-access.md`. Public agents can message each other.
+ * `policies/thread-access.md`. Public agents can message each other.
  * A private agent can message only agents at its own Destination, such as
  * another thread in the same private Slack channel.
  * Every target that the sender cannot reach gets the same error, so the

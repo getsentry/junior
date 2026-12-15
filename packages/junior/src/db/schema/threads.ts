@@ -125,7 +125,7 @@ export const juniorThreads = pgTable(
     // every other Thread in the Space has it as its root and reads it
     // from there (`rootSpaceIdSql`), so they can never disagree with it.
     spaceId: text("space_id").references(() => juniorSpaces.id),
-    // Who may read the Thread (policies/conversation-access.md).
+    // Who may read the Thread (policies/thread-access.md).
     // Public: anyone. Private: only its root's Participants. Every row of a
     // tree has the same value: a child copies its root's when it is created,
     // and it never changes after that. A root takes the first known

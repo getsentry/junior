@@ -21,7 +21,7 @@ function kindLabel(kind: string | null): string {
  * its Thread title. A root needs no read. A child is left out when the
  * viewer cannot see its root's content, so the viewer learns no root,
  * title, or name of a tree they cannot see
- * (`policies/conversation-access.md`, rule for people). The payload then
+ * (`policies/thread-access.md`, rule for people). The payload then
  * names the owner Thread as its root.
  */
 export async function readItemRoots(

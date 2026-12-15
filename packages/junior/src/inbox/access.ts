@@ -306,7 +306,7 @@ export function canReadInboxItem(
  * because they take part in a Thread that the item links, or because
  * it is a public question that links a public Thread, which every
  * signed-in person can view. The second part is the person rule of
- * `policies/conversation-access.md`; it lets the Thread view show its
+ * `policies/thread-access.md`; it lets the Thread view show its
  * items. Viewing a public Thread is not enough for a private item: it
  * stays private when its Thread becomes public.
  */

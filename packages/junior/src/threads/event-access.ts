@@ -1,6 +1,6 @@
 /**
  * Read access to a Thread's durable event log for model-facing tools,
- * under `policies/conversation-access.md`. The current Thread tree is
+ * under `policies/thread-access.md`. The current Thread tree is
  * always readable. Other Threads are readable when they are public, at
  * the same Destination as the current one, or in its private Space.
  */

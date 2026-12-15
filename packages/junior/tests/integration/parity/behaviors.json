@@ -3022,7 +3022,7 @@
     "sources": [
       "src/chat/child-agents/top-level-message.ts:requireTopLevelAgentAccess",
       "src/chat/tools/runtime/message-agent.ts description",
-      "policies/conversation-access.md (cited in code)"
+      "policies/thread-access.md (cited in code)"
     ],
     "entryPoints": ["messageAgent tool"],
     "mainCases": [

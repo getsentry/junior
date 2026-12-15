@@ -59,7 +59,7 @@ function eventPeerRefs(event: ThreadEvent): PeerRef[] {
 /**
  * Read, by event seq, the other root of each agent message on one page, and
  * the person whose Turn sent each received one. The agent tree names the
- * rest. Peers follow `policies/conversation-access.md`. Read it only for a
+ * rest. Peers follow `policies/thread-access.md`. Read it only for a
  * viewer who can see this Thread's private content.
  */
 export async function readAgentMessagePeers(
