@@ -145,8 +145,9 @@ an action that matches a block rule.
   channel that the work is in counts as a named target.
 - `conventional-steps` The conventional steps of requested work are allow
   exceptions, so they are not `unrequested`. Examples are a PR that
-  delivers requested code, a push to Junior's work branch, assigning that
-  PR to the person who asked and requesting their review
+  delivers requested code, a push that creates or updates any branch except
+  the default branch, assigning that PR to the person who asked and
+  requesting their review
   ([GitHub](./github.md)), and keeping current what this work created, such
   as the title, body, replies, and CI reruns of Junior's own PR. Other rules
   still apply to them.
