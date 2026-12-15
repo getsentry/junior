@@ -30,6 +30,7 @@ export interface LocalSandboxProvider extends SandboxProvider {
   created(): number;
   resumed(): number;
   failNextCreate(error: Error): void;
+  failResumes(error: Error): void;
   stopped(): number;
   keptRunningUntil(name: string): number | undefined;
   close(): Promise<void>;
@@ -113,6 +114,7 @@ export function createLocalSandboxProvider({
   let created = 0;
   let resumed = 0;
   let nextCreateError: Error | undefined;
+  let resumeError: Error | undefined;
   let stopped = 0;
   const sessions = new Map<string, { number: number; startedAtMs: number }>();
   const runningSession = (root: string) => {
@@ -295,6 +297,7 @@ export function createLocalSandboxProvider({
       return started;
     },
     async getSession(input) {
+      if (resumeError) throw resumeError;
       const root = named.get(input.name);
       if (!root) {
         throw new MissingLocalSandboxError(`No Sandbox named ${input.name}`);
@@ -321,6 +324,9 @@ export function createLocalSandboxProvider({
     selectSnapshotRuntime: () => ({ dependencies: [], postinstall: [] }),
     failNextCreate(error) {
       nextCreateError = error;
+    },
+    failResumes(error) {
+      resumeError = error;
     },
     async readFile(sandboxPath) {
       if (!latestRoot) return undefined;

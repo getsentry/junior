@@ -307,6 +307,24 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Set up.", "Done."]);
     });
 
+    it("keeps the AGENTS.md copy and replies when the Sandbox cannot resume", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(writeAgents("Use pnpm."), "Set up.", "Still here.");
+      await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
+      await fixture.drain();
+
+      fixture.sandbox.failResumes(new Error("Sandbox resume failed"));
+      await fixture.mention({
+        text: "Anything new?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(agentsBlocks(fixture.model.agentPrompts().at(-1))).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Set up.", "Still here."]);
+    });
+
     it("says AGENTS.md no longer applies in the Turn after a text-only reply that finds the repository gone", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(

@@ -744,6 +744,7 @@ export async function createEngineFixture({
       created: sandbox.created,
       resumed: sandbox.resumed,
       failNextCreate: sandbox.failNextCreate,
+      failResumes: sandbox.failResumes,
       stopped: sandbox.stopped,
     },
     state: deployed.context.state,

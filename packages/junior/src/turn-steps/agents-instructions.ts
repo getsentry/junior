@@ -49,7 +49,14 @@ async function readChangedInstructions(
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   if (!sandbox?.sandboxRef()) return undefined;
-  const instructions = await sandbox.captureRepositoryInstructions(signal);
+  let instructions: RepositoryInstructions | undefined;
+  try {
+    instructions = await sandbox.captureRepositoryInstructions(signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    logException(error, "agent.agents_instructions.read.failed");
+    return undefined;
+  }
   const text = changedInstructionsText(history, instructions, removal);
   if (text) {
     await recordAgentsInstructionsUpdated(app, {
@@ -102,7 +109,7 @@ export function agentsInstructionsFragment(
           history.at(-1)?.role === "toolResult",
           signal,
         ),
-      { timeoutMs: AGENTS_INSTRUCTIONS_TIMEOUT_MS },
+      { optional: true, timeoutMs: AGENTS_INSTRUCTIONS_TIMEOUT_MS },
     ),
     format: (text) =>
       text
