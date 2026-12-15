@@ -18,6 +18,7 @@ struct RESTRoute: Sendable {
   static let routes: [String: RESTRoute] = [
     "getCurrentUser": RESTRoute("GET", "/api/people/me"),
     "getThread": RESTRoute("GET", "/api/threads/:threadId/state"),
+    "listThreadMessages": RESTRoute("GET", "/api/threads/:threadId/messages"),
     "searchThreads": RESTRoute("GET", "/api/threads"),
   ]
 

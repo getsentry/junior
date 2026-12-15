@@ -235,6 +235,24 @@ describe("conversation messages API", () => {
 
     expect((await api.request(`${state}?after=bogus`)).status).toBe(400);
   });
+
+  it("serves the listThreadMessages page as a REST route", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "page-rest", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { threadId: string };
+
+    const page = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages?limit=5`,
+    );
+    expect(page.status).toBe(200);
+    expect(await page.json()).toEqual({ messages: [] });
+  });
 });
 
 describe("conversation messages on the core Turn engine", () => {
