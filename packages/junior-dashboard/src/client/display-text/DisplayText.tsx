@@ -25,11 +25,7 @@ export {
   useNearScreen,
   useResolvedObject,
 } from "./resolvedObjects";
-export {
-  objectUrlKey,
-  textHasStandaloneUrl,
-  withoutStandaloneUrl,
-} from "./knownObjects";
+export { objectUrlKey, withoutStandaloneUrl } from "./knownObjects";
 
 const NO_MENTIONS: readonly ActorIdentity[] = [];
 

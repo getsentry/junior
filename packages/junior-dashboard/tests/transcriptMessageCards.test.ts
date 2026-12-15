@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { messageCardsAfterText } from "../src/client/threads/transcriptRenderModel";
+import { textWithoutCardUrls } from "../src/client/threads/transcriptRenderModel";
 import type { TranscriptViewMessage } from "../src/client/types";
 
 function card(slug: string) {
@@ -16,18 +16,20 @@ function card(slug: string) {
 }
 
 describe("message cards", () => {
-  it("leaves out a card whose bare URL stands alone in the text", () => {
+  it("drops the bare URL of a card that the message shows", () => {
     const message: TranscriptViewMessage = {
       sourceSeq: 0,
       role: "assistant",
-      parts: [
-        {
-          type: "text",
-          text: "Republished it.\n\nhttps://shown.example.dev/\n\nAlso see https://inline.example.dev/ here.",
-        },
-      ],
+      parts: [],
       cards: [card("shown"), card("inline")],
     };
-    expect(messageCardsAfterText(message)).toEqual([card("inline")]);
+    expect(
+      textWithoutCardUrls(
+        message,
+        "Republished it.\n\nhttps://shown.example.dev/\n\nAlso see https://inline.example.dev/ here.\n\nhttps://other.example.dev/",
+      ),
+    ).toBe(
+      "Republished it.\n\nAlso see https://inline.example.dev/ here.\n\nhttps://other.example.dev/",
+    );
   });
 });
