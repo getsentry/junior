@@ -44,12 +44,13 @@ type Workspace = Pick<SandboxWorkspace, "readFileToBuffer" | "runCommand">;
 /**
  * `built`: stored and served. `unchanged`: the files match the stored
  * build. `unsupported`: the checkout has no `build:draft` script.
- * `build_failed`: the artifact does not build. `superseded`: a build that
- * started later was stored first.
+ * `build_failed`: the artifact does not build. `changed_during_build`: the
+ * files changed while it ran. `superseded`: a later build was stored first.
  */
 type DraftBuildOutcome =
   | "build_failed"
   | "built"
+  | "changed_during_build"
   | "superseded"
   | "unchanged"
   | "unsupported";
@@ -209,6 +210,11 @@ async function buildArtifactDraft(
     );
     // The dev preview shows the error; the build output is not logged.
     if (build.exitCode !== 0) return "build_failed";
+    // Files that a tool call changed during the build do not match the tree.
+    // That call's afterToolCall builds them again.
+    if ((await workingTree(workspace, cwd, `${scratch}/index`)) !== tree) {
+      return "changed_during_build";
+    }
     const files = await readBuildOutput(workspace, outDir, "build output");
     const stored = new Set(
       Object.values(args.draftBuildManifest ?? {}).map((file) => file.sha256),
