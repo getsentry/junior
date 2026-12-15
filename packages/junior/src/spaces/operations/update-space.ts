@@ -1,6 +1,5 @@
 import * as z from "zod";
 import { defineOperation, writeAnnotations } from "@/api/operation";
-import { getDashboardSpaceLink } from "@/chat/dashboard-link";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { throwApiError } from "@/api/http";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
@@ -15,6 +14,7 @@ import {
 } from "../schema/space";
 import { updateSpace } from "../store";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
+import { agentSpaceOutput } from "../tool-support";
 
 export const updateSpaceOperation = defineOperation({
   name: "updateSpace",
@@ -88,20 +88,7 @@ export const updateSpaceOperation = defineOperation({
         return { ...changes, spaceId: space.id };
       },
     },
-    output: {
-      schema: z
-        .object({
-          id: z.string(),
-          name: z.string(),
-          instructions: z.string().nullable(),
-          url: z.string().url().optional().describe("Link to the Space."),
-        })
-        .strict(),
-      toOutput: ({ id, name, instructions }, context) => {
-        const url = getDashboardSpaceLink(context.app, id);
-        return { id, name, instructions, ...(url ? { url } : undefined) };
-      },
-    },
+    output: agentSpaceOutput,
     guardian: () => ({
       target: { ref: "Space of this Thread", audience: "internal" },
     }),

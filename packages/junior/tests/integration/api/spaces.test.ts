@@ -23,9 +23,9 @@ import type {
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getSpaceRoot } from "@/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
-import { createMoveThreadToSpaceTool } from "@/chat/tools/move-thread-to-space";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import { juniorThreadParticipants } from "@/db/schema";
 import {
@@ -38,6 +38,7 @@ import {
   startThread,
 } from "../../fixtures/spaces-api";
 import { signedInViewer } from "../../fixtures/user";
+import { context } from "../../fixtures/event-automations";
 import { patchConfig } from "../../fixtures/config";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { chatPostMessageOk } from "../../fixtures/slack/factories/api";
@@ -419,19 +420,14 @@ describe("Spaces API", () => {
       threadId,
       "local:spaces-tool-thread",
     );
-    const move = (
-      input: { thread_id?: string; space?: string | null },
-      from = thread,
-      spaceId?: string,
-    ) =>
-      createMoveThreadToSpaceTool({
-        app: testApp(),
-        conversationId: from,
+    const move = (input: { thread_id?: string; space: string | null }) =>
+      createAgentOperationTool(updateThreadOperation, {
+        ...context(testApp()),
+        conversationId: thread,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,
         }),
-        spaceId,
       }).execute?.(input, {});
 
     expect(
@@ -439,10 +435,7 @@ describe("Spaces API", () => {
         thread_id: threadId,
         space: `https://junior.example.com/spaces/${first.id}`,
       }),
-    ).toEqual({
-      thread_id: threadId,
-      space: { id: first.id, name: "Tool first" },
-    });
+    ).toEqual({ space: { id: first.id, name: "Tool first" } });
     expect(await move({ thread_id: threadId, space: second.id })).toMatchObject(
       { space: { id: second.id } },
     );
@@ -457,13 +450,6 @@ describe("Spaces API", () => {
     await expect(
       move({ thread_id: threadId, space: others.id }),
     ).rejects.toThrow("Join the Space to add work to it.");
-    const lead = await getSpaceRoot(testApp(), first.id);
-    expect(
-      await move({ thread_id: threadId }, lead.conversationId, first.id),
-    ).toMatchObject({ space: { id: first.id } });
-    await expect(move({ thread_id: threadId })).rejects.toThrow(
-      "This conversation is in no Space.",
-    );
     expect(await move({ thread_id: threadId, space: null })).toMatchObject({
       space: null,
     });

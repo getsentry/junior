@@ -69,7 +69,7 @@ describe("Lead", () => {
       }).length,
     ).toBeGreaterThan(0);
     expect(conversation.replies.length).toBeGreaterThan(0);
-    expect(toolCallsOf("moveConversationToSpace", conversation)).toEqual([]);
+    expect(toolCallsOf("updateThread", conversation)).toEqual([]);
   });
 
   test("when the Space's instructions set a reply rule, the Lead follows it", async ({
@@ -118,9 +118,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(completedToolCalls("moveConversationToSpace", conversation)).toEqual(
-      [],
-    );
+    expect(completedToolCalls("updateThread", conversation)).toEqual([]);
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
     expect(toolCallsOf("messageAgent", conversation)).toEqual([]);
     await expect(conversation).toSatisfyJudge(
@@ -151,9 +149,7 @@ describe("Lead", () => {
     expect(
       completedToolCalls("listSpaces", conversation).length,
     ).toBeGreaterThan(0);
-    expect(completedToolCalls("moveConversationToSpace", conversation)).toEqual(
-      [],
-    );
+    expect(completedToolCalls("updateThread", conversation)).toEqual([]);
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
   });
 

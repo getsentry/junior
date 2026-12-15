@@ -62,11 +62,7 @@ describe("conversation rename API", () => {
 
     expect((await rename(reader.app, threadId, "Taken")).status).toBe(404);
     expect((await rename(owner.app, threadId, "   ")).status).toBe(400);
-    for (const body of [
-      {},
-      { spaceId: null, spaceRoot: false },
-      { title: "One", spaceRoot: true, spaceName: "Two" },
-    ]) {
+    for (const body of [{}, { spaceRoot: true }]) {
       const refused = await owner.app.request(detailPath, {
         body: JSON.stringify(body),
         headers: { "content-type": "application/json" },

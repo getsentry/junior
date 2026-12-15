@@ -258,7 +258,7 @@ describe("static tool registry", () => {
     expectSameCachedPrefix([person, agent]);
     expect(person.disabled).toContain("reportBlocked");
     expect(person.disabled).not.toContain("askUserQuestion");
-    expect(person.disabled).not.toContain("moveConversationToSpace");
+    expect(person.disabled).not.toContain("updateThread");
     expect(person.disabled).not.toContain("startAgent");
     expect(person.disabled).not.toContain("messageAgent");
     expect(person.disabled).not.toContain("listAgents");
@@ -266,7 +266,7 @@ describe("static tool registry", () => {
       expect.arrayContaining([
         "joinConversation",
         "leaveConversation",
-        "moveConversationToSpace",
+        "updateThread",
         "askUserQuestion",
         "searchInboxItems",
         "updateInboxItem",
@@ -393,13 +393,14 @@ describe("static tool registry", () => {
     );
     expect(person.disabled).toContain("setConfiguration");
     expect(watch.disabled).toEqual(
-      expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
+      expect.arrayContaining(["updateThread", "setConfiguration"]),
     );
     await expect(
-      callTool(watch, "moveConversationToSpace", {
+      callTool(watch, "updateThread", {
         thread_id: "local:web:other",
+        space: null,
       }),
-    ).rejects.toThrow("moveConversationToSpace is disabled in this Turn.");
+    ).rejects.toThrow("updateThread is disabled in this Turn.");
   });
 
   it("builds every run-built tool for a run with each capability", () => {

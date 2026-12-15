@@ -19,7 +19,7 @@ const CALLS: RoutineCall[] = [
     name: "moving this thread into the Space that the person names",
     request:
       "move this thread into the Billing Space: https://junior.example.com/spaces/s-billing",
-    tool: "moveConversationToSpace",
+    tool: "updateThread",
     input: { space: "s-billing" },
   },
   {

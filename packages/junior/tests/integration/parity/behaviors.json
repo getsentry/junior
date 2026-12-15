@@ -598,7 +598,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 160,
+        "line": 156,
         "name": "when a member asks their Lead to dig into something, it starts a Thread without asking first",
         "path": "switchable"
       }
@@ -675,14 +675,14 @@
     "id": "agent-teams:lead-runtime-turn-no-settings",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration, moveConversationToSpace, setConversationSpaceRoot, and updateSpace but cannot use them; only a member's Turn changes settings, changes the Space, or moves a Conversation.",
+    "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration, createSpace, removeSpace, and updateSpace but cannot use them; only a member's Turn changes settings, changes the Space, or moves a Conversation.",
     "sources": [
       "src/threads/kind-behavior.ts:LEAD_RUNTIME_TURN",
       "design/lead.md Rules \"Only a member's Turn changes settings or moves a Conversation.\""
     ],
     "entryPoints": ["Lead Turn"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration, moveConversationToSpace, setConversationSpaceRoot, and updateSpace as disabled. Parity case: parity/leads.test.ts:86, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration, createSpace, removeSpace, and updateSpace as disabled. Parity case: parity/leads.test.ts:86, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-steering-evals",
@@ -697,28 +697,28 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 176,
+        "line": 172,
         "name": "when a member asks about the state of a pull request, the Lead reads it itself and reports the result",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 190,
+        "line": 186,
         "name": "when a member re-scopes running work, the Lead sends the Thread only that change",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 232,
+        "line": 228,
         "name": "when two changes edit the same file, the Lead runs them one after the other",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 251,
+        "line": 247,
         "name": "when two changes are independent, the Lead starts a Thread for each at once",
         "path": "switchable"
       }
@@ -1874,7 +1874,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/prompt-tag-fencing.test.ts",
-        "line": 143,
+        "line": 145,
         "name": "reads only the person's text back from a Turn",
         "path": "engine-neutral"
       }
@@ -3314,6 +3314,19 @@
     "note": "API path, no Turn."
   },
   {
+    "id": "delivery:detach-update-thread-tool",
+    "domain": "delivery",
+    "area": "detach",
+    "behavior": "In a person's Turn, updateThread with delivery_paused detaches its Conversation from its Slack thread or attaches it again, with the dashboard's participant check and detach notice; a Conversation with no Slack thread gets a tool error.",
+    "sources": [
+      "packages/junior/src/threads/operations/update-thread.ts:updateThreadOperation",
+      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.updateThread"
+    ],
+    "entryPoints": ["updateThread tool"],
+    "mainCases": [],
+    "note": "Parity case: parity/delivery.test.ts:101, with shared asserts on both engines."
+  },
+  {
     "id": "delivery:detach-covers-children",
     "domain": "delivery",
     "area": "detach",
@@ -3408,7 +3421,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 412,
+        "line": 460,
         "name": "posts a reply once when the write after its post fails",
         "path": "switchable"
       },
@@ -3492,14 +3505,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 434,
+        "line": 482,
         "name": "posts and stores no failure notice for a timer Event whose run throws on each try",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 468,
+        "line": 516,
         "name": "stores no failure notice for a web message whose run throws on each try",
         "path": "switchable"
       }
@@ -3527,7 +3540,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 491,
+        "line": 539,
         "name": "names the provider in the failure notice of a model reply with no text",
         "path": "switchable"
       }
@@ -3583,7 +3596,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 569,
+        "line": 617,
         "name": "posts no failure reply when the channel is read-only",
         "path": "switchable"
       }
@@ -4309,7 +4322,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 597,
+        "line": 645,
         "name": "posts a reply whose send was lost once, after the heartbeat",
         "path": "switchable"
       }
@@ -4478,14 +4491,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 329,
+        "line": 377,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 347,
+        "line": 395,
         "name": "clears the status after the failure reply",
         "path": "switchable"
       },
@@ -4720,7 +4733,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 166,
+        "line": 214,
         "name": "replies to a top-level DM in the DM, with no status and no thread title",
         "path": "switchable"
       }
@@ -5035,7 +5048,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 614,
+        "line": 662,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -5074,7 +5087,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 98,
+        "line": 146,
         "name": "posts a reply after Slack rate-limits its first try",
         "path": "switchable"
       }
@@ -7999,7 +8012,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 302,
+        "line": 303,
         "name": "starts, lists, and moves Conversations in a Space",
         "path": "main-only"
       }
@@ -9453,7 +9466,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/prompt-tag-fencing.test.ts",
-        "line": 143,
+        "line": 145,
         "name": "reads only the person's text back from a Turn",
         "path": "main-only"
       },
@@ -13612,7 +13625,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 673,
+        "line": 659,
         "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
         "path": "main-only"
       },
@@ -13639,7 +13652,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 407,
+        "line": 408,
         "name": "finds and moves Conversations into, between, and out of Spaces with the agent tools",
         "path": "main-only"
       }
@@ -13650,18 +13663,18 @@
     "id": "product-features:space-move-conversation-tool",
     "domain": "product-features",
     "area": "spaces",
-    "behavior": "In a person's Turn, moveConversationToSpace moves a public top-level Conversation and its child agents into, between, or out of a public Space with the dashboard's checks; a Space the person is not in or a private target is refused and nothing moves.",
+    "behavior": "In a person's Turn, updateThread with space moves a public top-level Conversation and its child agents into, between, or out of a public Space with the dashboard's checks; a Space the person is not in or a private target is refused and nothing moves.",
     "sources": [
       "packages/junior/src/chat/tools/move-thread-to-space.ts",
-      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.moveConversationToSpace",
+      "packages/junior/src/threads/operations/update-thread.ts:updateThreadOperation",
       "design/spaces.md: \"A Conversation joins a Space only when a person puts it there, or asks the Lead to.\""
     ],
-    "entryPoints": ["moveConversationToSpace tool"],
+    "entryPoints": ["updateThread tool"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 407,
+        "line": 408,
         "name": "finds and moves Conversations into, between, and out of Spaces with the agent tools",
         "path": "main-only"
       },
@@ -13682,12 +13695,26 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 137,
+        "line": 135,
         "name": "when a person names a Space without a link, their Lead finds it and moves nothing into a Space they are not in",
         "path": "switchable"
       }
     ],
     "note": "Covered on both engines in space-tools.test.ts: a web Turn moves its Conversation into a public Space and out again, gets main's error for a private Space, and another person who is not in the Space gets 'Join the Space to add work to it.'. Moving child agents along and moves between Spaces stay main-only. Parity case: parity/space-tools.test.ts:84, with shared asserts on both engines."
+  },
+  {
+    "id": "product-features:space-make-remove-tools",
+    "domain": "product-features",
+    "area": "spaces",
+    "behavior": "In a person's Turn, createSpace makes its top-level Conversation the root of a new Space, and removeSpace turns the Space that its Conversation is in back into a plain Conversation, with the API's checks; a Conversation in no Space gets a tool error from removeSpace.",
+    "sources": [
+      "packages/junior/src/spaces/operations/create-space.ts:createSpaceOperation",
+      "packages/junior/src/spaces/operations/remove-space.ts:removeSpaceOperation",
+      "packages/junior/src/threads/space.ts"
+    ],
+    "entryPoints": ["createSpace tool", "removeSpace tool"],
+    "mainCases": [],
+    "note": "Parity case: parity/space-tools.test.ts, with shared asserts on both engines."
   },
   {
     "id": "product-features:space-update-tool",
@@ -13713,16 +13740,12 @@
       "packages/junior/src/chat/slack/detach-notice.ts:postSlackMovedNotice",
       "packages/junior/src/threads/space.ts"
     ],
-    "entryPoints": [
-      "dashboard Move to Space",
-      "moveConversationToSpace",
-      "move to Space"
-    ],
+    "entryPoints": ["dashboard Move to Space", "updateThread", "move to Space"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 614,
+        "line": 600,
         "name": "keeps a Slack Conversation out of a private Space and tells its thread once when it moves",
         "path": "engine-neutral",
         "note": "Move is an API write."
@@ -15675,7 +15698,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 673,
+        "line": 659,
         "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
         "path": "main-only"
       }
@@ -17119,7 +17142,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 405,
+        "line": 406,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -21354,7 +21377,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 329,
+        "line": 377,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       }

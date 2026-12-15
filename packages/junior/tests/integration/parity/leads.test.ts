@@ -22,8 +22,8 @@ import {
 
 const MEMBER_TEXT = "Check the deploys.";
 const SETTINGS = [
-  "moveConversationToSpace",
-  "setConversationSpaceRoot",
+  "createSpace",
+  "removeSpace",
   "updateSpace",
   "setConfiguration",
 ];

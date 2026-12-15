@@ -3,7 +3,10 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { removeSpaceOperation } from "@/spaces/operations/remove-space";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
 import {
   getCacheHealthOperation,
   getCacheWarmingSavingsOperation,
@@ -43,8 +46,6 @@ import {
 import { joinThreadToolDefinition } from "@/chat/tools/join-thread";
 import { leaveThreadToolDefinition } from "@/chat/tools/leave-thread";
 import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
-import { moveThreadToSpaceToolDefinition } from "@/chat/tools/move-thread-to-space";
-import { setThreadSpaceRootToolDefinition } from "@/chat/tools/set-thread-space-root";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
@@ -195,13 +196,13 @@ const CORE_TOOLS = {
     definition: () => leaveThreadToolDefinition,
   },
   listSpaces: always(listSpacesToolDefinition),
-  moveConversationToSpace: {
+  createSpace: {
     when: ({ listedTools }) => listedTools.settings,
-    definition: () => moveThreadToSpaceToolDefinition,
+    definition: () => agentOperationToolDefinition(createSpaceOperation),
   },
-  setConversationSpaceRoot: {
+  removeSpace: {
     when: ({ listedTools }) => listedTools.settings,
-    definition: () => setThreadSpaceRootToolDefinition,
+    definition: () => agentOperationToolDefinition(removeSpaceOperation),
   },
   updateSpace: {
     when: ({ listedTools }) => listedTools.settings,
@@ -210,6 +211,10 @@ const CORE_TOOLS = {
   setConfiguration: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConfigurationToolDefinition,
+  },
+  updateThread: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => agentOperationToolDefinition(updateThreadOperation),
   },
   searchThreadEvents: always(searchThreadEventsToolDefinition),
   readThreadEvent: always(readThreadEventToolDefinition),
