@@ -316,6 +316,7 @@ export async function messageChildAgent(
   >,
   input: {
     actor: Actor;
+    actorIdentityId?: string | undefined;
     childConversationId: string;
     credentialContext?: CredentialContext | undefined;
     idempotencyKey: string;

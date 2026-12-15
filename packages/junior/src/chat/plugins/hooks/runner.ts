@@ -27,7 +27,7 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner } from "@/threads/work-owner";
+import { resolveWorkOwner, type WorkOwnerInput } from "@/threads/work-owner";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
@@ -125,6 +125,7 @@ export function createPluginHookRunner(
   input: {
     actor?: Actor | undefined;
     actors?: (() => Actor[]) | undefined;
+    resolveActorIdentity?: WorkOwnerInput["resolveActor"] | undefined;
     toolRun?: ToolHookTurn & {
       models: PluginModelIds;
       sandbox: () => ToolHookSandbox;
@@ -164,10 +165,12 @@ export function createPluginHookRunner(
               await resolveWorkOwner(app, {
                 actor: input.actor,
                 conversationId: tool.conversationId,
-                resolveActor: async () =>
-                  input.actor
-                    ? await readActorIdentity(app, input.actor)
-                    : undefined,
+                resolveActor:
+                  input.resolveActorIdentity ??
+                  (async () =>
+                    input.actor
+                      ? await readActorIdentity(app, input.actor)
+                      : undefined),
               }),
             tool: { arguments: tool.arguments, name: tool.toolName },
           }),
