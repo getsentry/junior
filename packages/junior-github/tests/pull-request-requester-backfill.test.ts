@@ -49,7 +49,6 @@ describe("one-off backfill of pull request requesters", () => {
     await saveRequester(946, "identity-sam");
     await saveRequester(947, "identity-jane");
     await saveRequester(948, "identity-sam");
-    // The code index does not have it yet. Its lifecycle webhook credits it.
     await saveRequester(949, "identity-jane");
 
     const h = createPluginHarness(fixture);
@@ -59,7 +58,6 @@ describe("one-off backfill of pull request requesters", () => {
       payload: {},
     });
     await h.runStartedTasks();
-    // It reads only the stored rows.
     expect(h.heartbeatLogs).toEqual([]);
     expect(
       ["9460", "9470", "9480"].map((id) => fixture.codeIndex.requesters(id)),
@@ -69,7 +67,6 @@ describe("one-off backfill of pull request requesters", () => {
       ["identity-sam"],
     ]);
 
-    // A run after the last page changes nothing.
     await saveRequester(947, "identity-sam");
     h.startedTasks.push({
       key: "pull-request-requester-backfill:again",

@@ -12,7 +12,6 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** A dashboard API signed in as one person. */
 async function signedIn(email: string) {
   const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
@@ -22,10 +21,10 @@ async function signedIn(email: string) {
     await next();
   });
   app.route("/", createJuniorApi({ app: testApp() }));
-  return async (query: string, conversationId?: string) => {
+  return async (query: string, threadId?: string) => {
     const params = new URLSearchParams({
       q: query,
-      ...(conversationId ? { threadId: conversationId } : undefined),
+      ...(threadId ? { threadId } : undefined),
     });
     const response = await app.request(
       `http://localhost/api/people/search?${params}`,
@@ -57,7 +56,6 @@ describe("people search API", () => {
       fullName: "Burak Kaya",
       userId: "UBURAK",
     });
-    // The same person in a second Slack workspace shows once.
     await slackPerson({
       email: "burak@example.com",
       fullName: "Burak Kaya",
@@ -77,7 +75,6 @@ describe("people search API", () => {
       "Burak Kaya",
     ]);
     expect(people[0]).toMatchObject({ slackUserId: "UBOB" });
-    // Only a User can be Invited: a Slack person without an email has none.
     expect(people[0]).not.toHaveProperty("hasUser");
     expect(people[1]).toMatchObject({ hasUser: true });
     expect((await search("kay")).map((person) => person.fullName)).toEqual([
@@ -85,7 +82,6 @@ describe("people search API", () => {
     ]);
     expect(await search("bu ka")).toHaveLength(1);
     expect(await search("silvaa")).toEqual([]);
-    // Punctuation is not tsquery syntax.
     expect(await search("&|!")).toEqual([]);
   });
 
@@ -108,7 +104,6 @@ describe("people search API", () => {
   });
 });
 
-/** A Slack person who is a User, with a verified email. */
 async function slackUser(args: {
   email: string;
   fullName: string;
@@ -126,7 +121,6 @@ async function slackUser(args: {
   });
 }
 
-/** The people picker search as one signed-in person. */
 async function userSearch(email: string) {
   const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
@@ -184,23 +178,18 @@ describe("user search API", () => {
       userId: "UCORA",
       userName: "case",
     });
-    // In Slack but not a User: the picker cannot add them.
     await slackPerson({ fullName: "Casey Nobody", userId: "UNOBODY" });
     const search = (q: string, extra: Record<string, string> = {}) =>
       viewer.users({ q, threadId: lead, ...extra });
 
     const ranked = await expectSqlBudget(() => search("case"), {
-      // Conversation access, the search, and photos.
       statements: 4,
       serialRounds: 4,
     });
     expect(ranked.map((user) => user.fullName)).toEqual([
-      // Handle is exactly `case`.
       "Cora Smith",
-      // Name starts with it, then a word of the name starts with it.
       "Casey Nguyen",
       "Zed Case",
-      // Only inside a word.
       "Bob Lucase",
     ]);
     expect(Object.keys(ranked[1]!).sort()).toEqual([
@@ -213,19 +202,15 @@ describe("user search API", () => {
       email: "casey@example.com",
       slackUserName: "casey",
     });
-    // A partial email and a handle with `@` match too.
     expect((await search("example.org")).map((user) => user.fullName)).toEqual([
       "Cora Smith",
     ]);
     expect((await search("@casey")).map((user) => user.fullName)).toEqual([
       "Casey Nguyen",
     ]);
-    // Every word must match.
     expect((await search("zed ca")).map((user) => user.fullName)).toEqual([
       "Zed Case",
     ]);
-    // The viewer is already a Participant. A User with no Slack account is
-    // found too.
     expect(await search("ana")).toEqual([
       expect.objectContaining({ email: "ana@example.com", isMember: true }),
     ]);
@@ -267,7 +252,6 @@ describe("user search API", () => {
       threadId: lead,
     });
     expect(tooMany.status).toBe(400);
-    // A search names exactly one place to add people to.
     expect((await viewer.request({ q: "team" })).status).toBe(400);
   });
 
@@ -314,17 +298,12 @@ describe("user search API", () => {
       visibility: "private",
     });
 
-    // A private Conversation that the viewer cannot read, such as a private
-    // Space's Lead, looks missing, so its members do not leak.
     expect((await outsider.request({ q: "ca", threadId: lead })).status).toBe(
       404,
     );
     expect(
       (await owner.request({ threadId: "slack:C3:1.0", q: "ca" })).status,
     ).toBe(404);
-    // A Slack-workspace Conversation finds every User too: one who is only
-    // in another workspace, and one with no Slack account. Invite adds the
-    // User that the search found.
     await resolveViewerUser(testApp(), "carla@example.com");
     const found = await owner.users({
       threadId: "slack:C2:1.0",
@@ -335,7 +314,6 @@ describe("user search API", () => {
       "carla@example.com",
       "casey@example.com",
     ]);
-    // Only a Participant may Invite, so the owner joins first.
     const joined = await owner.app.request(
       "http://localhost/api/threads/slack:C2:1.0/participants/me",
       { method: "PUT" },

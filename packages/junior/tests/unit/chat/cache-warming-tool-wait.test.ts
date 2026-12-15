@@ -21,13 +21,8 @@ useDatabase();
 const testApp = useAppContext();
 const sentry = useSentryCapture();
 
-// Warmup requests that reached the model, oldest first.
 const warmups: TitleModelRequest[] = [];
 
-/**
- * Answer warmups with a cache read of the whole prefix, after `waitFor`.
- * Resolves when the first warmup reaches the model.
- */
 function answerWarmups(waitFor?: Promise<unknown>): Promise<void> {
   const requested = deferred();
   mockTitleModel("", {
@@ -41,17 +36,12 @@ function answerWarmups(waitFor?: Promise<unknown>): Promise<void> {
   return requested.promise;
 }
 
-/** Spans of warmups, which end after the warmup writes its cost. */
 function warmupSpans(spans: Parameters<typeof Sentry.spanToJSON>[0][]) {
   return spans.filter(
     (span) => Sentry.spanToJSON(span).name === "cache_warming.warmup",
   );
 }
 
-/**
- * Wait until every warmup that started has ended. Nothing awaits a warmup,
- * and its model request and cost write need the real event loop.
- */
 async function warmupsSettled(): Promise<void> {
   while (
     warmupSpans(sentry.endedSpans).length <
@@ -61,7 +51,6 @@ async function warmupsSettled(): Promise<void> {
   }
 }
 
-/** Move the clock ahead a minute at a time, and let each warmup end. */
 async function elapse(ms: number): Promise<void> {
   for (let left = ms; left > 0; left -= MINUTE) {
     await vi.advanceTimersByTimeAsync(Math.min(MINUTE, left));
@@ -124,15 +113,12 @@ async function seedToolWaits(waitMs: number) {
 
 describe("tool wait cache warming", () => {
   beforeEach(() => {
-    // The warmer's timers and clock. The model request and the cost write
-    // run on the real event loop.
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     warmups.length = 0;
     void answerWarmups();
   });
 
   afterEach(async () => {
-    // A cost write that lands later would count on the day of the next case.
     await warmupsSettled();
     vi.useRealTimers();
     await testApp().state.delete(GAPS_KEY);
@@ -140,7 +126,6 @@ describe("tool wait cache warming", () => {
   });
 
   it("warms while recorded tool waits say the tool returns soon", async () => {
-    // Tools that run this long usually return after 8 minutes.
     await seedToolWaits(8 * MINUTE);
     const warmer = createToolWaitWarmer(
       testApp(),
@@ -151,8 +136,6 @@ describe("tool wait cache warming", () => {
 
     await elapse(30 * MINUTE);
 
-    // At about 4 and 7.5 minutes a return in the next 5 minutes is likely.
-    // At about 11 minutes, every recorded tool has returned.
     expect(warmups).toHaveLength(2);
     expect(warmups[0]).toMatchObject({
       model: model.id,
@@ -169,8 +152,6 @@ describe("tool wait cache warming", () => {
   });
 
   it("warms for tools that return a few TTLs later", async () => {
-    // Tools return after 10 minutes. A return in the next TTL is not likely
-    // at the first warmup, but a chain of warmups reaches it.
     await seedToolWaits(10 * MINUTE);
     const warmer = createToolWaitWarmer(
       testApp(),
@@ -181,7 +162,6 @@ describe("tool wait cache warming", () => {
 
     await elapse(30 * MINUTE);
 
-    // At about 4, 8, and 12 minutes. At 16 minutes, every tool returned.
     expect(warmups).toHaveLength(3);
     warmer.stop();
   });
@@ -209,7 +189,6 @@ describe("tool wait cache warming", () => {
       "local:test:tool-wait",
       "main",
     );
-    // The request generated for 6 minutes, so its cache already expired.
     await warmer.record(
       { ...request(), startedAtMs: Date.now() - 6 * MINUTE },
       message("toolUse"),
@@ -231,8 +210,6 @@ describe("tool wait cache warming", () => {
     );
     await warmer.record(request(), message("toolUse"));
 
-    // The warmup reads state and sends its request on the real event loop,
-    // so it can reach the model after the clock moves on.
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
     await warmupRequested;
     expect(warmups).toHaveLength(1);
@@ -243,7 +220,6 @@ describe("tool wait cache warming", () => {
   });
 
   it("counts the warmup cost and the savings of a warmed tool wait", async () => {
-    // A day of its own, so the waits of the other cases do not count.
     vi.setSystemTime(new Date("2031-04-01T12:00:00.000Z"));
     await seedToolWaits(8 * MINUTE);
     const warmer = createToolWaitWarmer(
@@ -252,7 +228,6 @@ describe("tool wait cache warming", () => {
       "main",
     );
     await warmer.record(request(), message("toolUse"));
-    // One warmup at about 4 minutes keeps the cache until the tool returns.
     await elapse(7 * MINUTE);
     expect(warmups).toHaveLength(1);
     await warmer.record(request(), message("stop"));
@@ -264,11 +239,8 @@ describe("tool wait cache warming", () => {
     const { totals } = cacheWarmingSavingsReportSchema.parse(
       await response.json(),
     );
-    // Prices are per million tokens. The 7-minute wait needs one warmup,
-    // which the oracle prices at 1.1 reads.
     const read = (60_000 * model.cost.cacheRead) / 1_000_000;
     const write = (60_000 * model.cost.cacheWrite) / 1_000_000;
-    // The warmup reads the prefix, and sends and gets one token.
     const warmupCost =
       read + (model.cost.input + model.cost.output) / 1_000_000;
     const close = (usd: number) => expect.closeTo(usd, 3);
@@ -283,7 +255,6 @@ describe("tool wait cache warming", () => {
   });
 
   it("counts the savings of a tool wait that a slice yield cut off", async () => {
-    // A day of its own, so the waits of the other cases do not count.
     vi.setSystemTime(new Date("2031-04-02T12:00:00.000Z"));
     const yielded = createToolWaitWarmer(
       testApp(),
@@ -294,7 +265,6 @@ describe("tool wait cache warming", () => {
     vi.advanceTimersByTime(6 * MINUTE);
     yielded.toolsReturned();
     await yielded.end();
-    // The next slice is a new run, and its first request reads the cache.
     vi.advanceTimersByTime(MINUTE);
     const resumed = createToolWaitWarmer(
       testApp(),
@@ -381,8 +351,6 @@ describe("tool wait cache warming", () => {
     vi.advanceTimersByTime(3 * MINUTE);
     await long.end();
 
-    // The tools returned after 6 minutes, and the run yielded before the
-    // next request.
     const yielded = createToolWaitWarmer(
       testApp(),
       "local:test:tool-wait",

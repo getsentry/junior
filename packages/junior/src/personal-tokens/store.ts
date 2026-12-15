@@ -41,7 +41,6 @@ function metadata(
   };
 }
 
-/** Create a personal token and return its plaintext value exactly once. */
 export async function createPersonalToken(
   app: Pick<AppContext, "sql">,
   args: {
@@ -65,7 +64,6 @@ export async function createPersonalToken(
   return { ...metadata({ ...row, lastUsedAt: null, revokedAt: null }), token };
 }
 
-/** List active personal tokens owned by one verified user. */
 export async function listPersonalTokens(
   app: Pick<AppContext, "sql">,
   email: string,
@@ -86,7 +84,6 @@ export async function listPersonalTokens(
   return rows.map(metadata);
 }
 
-/** Revoke a personal token owned by one verified user. */
 export async function revokePersonalToken(
   app: Pick<AppContext, "sql">,
   args: {
@@ -110,7 +107,6 @@ export async function revokePersonalToken(
   return rows.length > 0;
 }
 
-/** Resolve an active personal bearer token to its verified owner email. */
 export async function authenticatePersonalToken(
   app: Pick<AppContext, "sql">,
   token: string,

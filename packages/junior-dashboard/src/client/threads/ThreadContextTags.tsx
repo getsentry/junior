@@ -10,10 +10,8 @@ import { linkStatusLabel } from "./ThreadLinkedWork";
 import { SlackMark } from "./SlackMark";
 import { OutboundLink } from "../components/OutboundLink";
 
-/** Linked work tags shown on a home card before the rest collapse into +N. */
 const MAX_CARD_LINK_TAGS = 2;
 
-/** Read the GitHub repository that a github.com URL points into. */
 export function githubRepositoryFromUrl(href: string) {
   const url = new URL(href);
   if (url.origin !== "https://github.com") return undefined;
@@ -25,10 +23,6 @@ export function githubRepositoryFromUrl(href: string) {
   };
 }
 
-/**
- * Name the one GitHub repository that linked work points to. Undefined
- * when there is none, or when the work spans more than one.
- */
 export function singleGitHubRepository(
   annotations: ThreadDetailReport["annotations"],
 ) {
@@ -48,10 +42,8 @@ export function singleGitHubRepository(
   return repository;
 }
 
-/** A compact header tag: an icon and a label, optionally an outbound link. */
 export function ContextTag(props: {
   className?: string | undefined;
-  /** Text after the label that names the object, such as a pull request title. */
   detail?: string | undefined;
   href?: string | undefined;
   icon: ReactNode;
@@ -103,15 +95,8 @@ function SlackLocationTag(props: { className?: string; conversation: Thread }) {
   );
 }
 
-/**
- * Show where a home card came from and the work it links to. Each linked
- * work tag already names its source, such as the repository, so the card
- * has no separate repository tag. Feed rows carry only the compact sidebar
- * annotations, so a tag shows the ones with a URL.
- */
 export function threadCardTags(conversation: Thread, title: string) {
   const location = slackLocationLabel(conversation, { includeId: false });
-  // A direct message is often titled "Direct Message", like its location.
   const showLocation = Boolean(location) && location !== title;
   const links = (conversation.sidebarAnnotations ?? []).flatMap((link) =>
     link.url
@@ -136,7 +121,6 @@ export function threadCardTags(conversation: Thread, title: string) {
       ) : null}
       {links.slice(0, MAX_CARD_LINK_TAGS).map((link, index) => (
         <ContextTag
-          // Narrow screens fit one linked work tag.
           className={cn("max-w-96", index > 0 && "max-sm:hidden")}
           detail={link.description}
           href={link.url}

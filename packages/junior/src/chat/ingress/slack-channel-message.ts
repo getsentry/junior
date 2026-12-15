@@ -8,10 +8,6 @@ import {
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { SlackInboundEvent } from "./slack-payload";
 
-/**
- * Run the channel-message automations of the channel for a new message or
- * thread reply.
- */
 export async function ingestChannelMessage(
   app: Pick<
     AppContext,
@@ -34,7 +30,6 @@ export async function ingestChannelMessage(
     teamId?: string | undefined;
   },
 ): Promise<void> {
-  // Use only `message`: Slack also sends `app_mention` for a mention in code.
   const { event } = args;
   if (event.type !== "message" || !event.channel || !event.ts || !args.teamId) {
     return;

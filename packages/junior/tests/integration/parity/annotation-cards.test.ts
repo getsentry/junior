@@ -1,8 +1,3 @@
-// The Annotations that plugin tools save, and the object card that a
-// delivered Slack reply posts, on each engine: a write saves one pointer per
-// object, a read saves none, and Junior reads the card once with the access
-// of the person who started the Conversation, and posts only its saved
-// title, label, and link when it cannot read it.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -36,13 +31,10 @@ const OTHER_USER_ID = "U0OTHER";
 
 const testApp = useAppContext();
 
-// Built outside the tool, as a shared helper would be, so only the runtime
-// check stops a read from saving it.
 const lookedUp = () => ({
   objectAnnotations: [{ ...ticket, action: "changed" as const }],
 });
 
-/** Tickets tools that file and edit a ticket, and one that only reads it. */
 const ticketWritesPlugin = defineJuniorPlugin({
   manifest: {
     name: "tickets",
@@ -89,7 +81,6 @@ const ticketCall = (name: string) => ({
   toolCalls: [{ name: `tickets_${name}`, arguments: {} }],
 });
 
-/** The text of the first tool result of the prompt's last message. */
 function firstResultText(prompt: AgentPrompt | undefined): string {
   const last = prompt?.messages.at(-1);
   if (!last || typeof last.content === "string") return "";
@@ -101,7 +92,6 @@ const withObjectCards = z.object({
   meta: z.object({ objectCards: z.unknown() }),
 });
 
-/** A tickets plugin whose card reads go through `canView`. */
 function ticketsPlugin(canView: boolean) {
   const reads: string[] = [];
   const plugin = defineJuniorPlugin({
@@ -158,7 +148,6 @@ const withEntities = z.object({
   ),
 });
 
-/** The title and label of each Work Object of the last post. */
 function lastPostCards() {
   return withEntities
     .parse(slackApiOutbox.messages().at(-1)?.params["metadata"])
@@ -174,7 +163,6 @@ describe.each(ENGINES)(
   (engine) => {
     describe("product-features:annotation-saved-from-write-tool", () => {
       it("saves one pointer per object from writes, refuses a read's, and adds no card to a later reply", async () => {
-        // Guardian reviews each write.
         mockGuardianModel(["allow", "allow", "allow"]);
         const fixture = await createEngineFixture({
           engine,
@@ -200,7 +188,7 @@ describe.each(ENGINES)(
         await later("1712345.000300");
         await fixture.drain();
 
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         expect(firstResultText(fixture.model.agentPrompts()[2])).toContain(
           "Read-only tickets tool returned objectAnnotations",
         );
@@ -208,8 +196,7 @@ describe.each(ENGINES)(
           .sql.db()
           .select()
           .from(juniorThreadAnnotations)
-          .where(eq(juniorThreadAnnotations.conversationId, conversationId));
-        // A later change keeps `created`: the Conversation created it.
+          .where(eq(juniorThreadAnnotations.conversationId, threadId));
         expect(rows).toMatchObject([
           {
             plugin: "tickets",
@@ -219,16 +206,11 @@ describe.each(ENGINES)(
             url: ticket.url,
           },
         ]);
-        // The pointer keeps no provider state; the card reads it live.
         expect(JSON.stringify(rows)).not.toMatch(/"open"|"status"|"label"/);
-        const replies = (await fixture.events(conversationId)).flatMap(
-          (event) =>
-            event.type === "message" && event.payload["role"] === "assistant"
-              ? [
-                  withObjectCards.safeParse(event.payload).data?.meta
-                    .objectCards,
-                ]
-              : [],
+        const replies = (await fixture.events(threadId)).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "assistant"
+            ? [withObjectCards.safeParse(event.payload).data?.meta.objectCards]
+            : [],
         );
         expect(replies).toEqual([[ticketRef], undefined]);
       });
@@ -237,7 +219,6 @@ describe.each(ENGINES)(
     describe("product-features:annotation-slack-card-reads-with-starter-access", () => {
       async function otherPersonFilesTicket(canView: boolean) {
         mockGuardianModel(["allow"]);
-        // Each Slack user has their own email, so their own User.
         mswServer.use(
           http.get("https://slack.com/api/users.info", ({ request }) => {
             const user = new URL(request.url).searchParams.get("user")!;
@@ -254,7 +235,6 @@ describe.each(ENGINES)(
           engine,
           plugins: [tickets.plugin],
         });
-        // The test user who starts the thread has a Junior User.
         await fixture.linkSlackUser();
         fixture.model.reply(
           "Hi.",
@@ -266,7 +246,6 @@ describe.each(ENGINES)(
         );
         await fixture.mention({ text: "Hello.", ts: THREAD_TS });
         await fixture.drain();
-        // Another person asks in the thread that the test user started.
         await fixture.slackEvent({
           type: "app_mention",
           channel: TEST_CHANNEL_ID,

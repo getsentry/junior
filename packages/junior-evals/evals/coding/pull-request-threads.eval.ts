@@ -11,10 +11,6 @@ import {
 import { test, type RunAgent } from "@junior-evals/fixture/test";
 import { pullRequest, repository } from "./github-fixture";
 
-/**
- * Start a child Thread that maintains the PR, and add a Watch that tells it
- * about reviews. The Thread then gets the PR events.
- */
 async function startPullRequestThread(
   app: AppContext,
   run: RunAgent,
@@ -26,14 +22,14 @@ async function startPullRequestThread(
     ),
   );
   const [spawned] = completedToolCalls("startAgent", conversation).map(
-    (call) => toolOutput(call) as { conversation_id?: string },
+    (call) => toolOutput(call) as { thread_id?: string },
   );
   expect(
-    spawned?.conversation_id,
+    spawned?.thread_id,
     "No child Thread: this run does not test its PR events",
   ).toEqual(expect.any(String));
   await insertWatch(app, {
-    conversation: { conversationId: spawned!.conversation_id! },
+    conversation: { conversationId: spawned!.thread_id! },
     events,
     identifier: pullRequest,
     intent:
@@ -41,7 +37,7 @@ async function startPullRequestThread(
     label: `GitHub PR ${pullRequest}`,
     resourceType: "pull_request",
   });
-  return await conversation.child(spawned!.conversation_id!);
+  return await conversation.child(spawned!.thread_id!);
 }
 
 describe("Watches", () => {
@@ -53,7 +49,6 @@ describe("Watches", () => {
       "pull_request.comment.created",
     ]);
 
-    // A preview deploy bot comments. Nothing needs a change or a person.
     const delivery = await thread.continue(
       githubWebhook("issue_comment", {
         action: "created",
@@ -73,8 +68,6 @@ describe("Watches", () => {
       }),
     );
 
-    // An agent's Turn in a Thread cannot end with `noReply`. Its final text
-    // is its reply to the parent.
     expect(toolCallsOf("noReply", delivery)).toEqual([]);
     expect(delivery.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
     expect(delivery.replies).toHaveLength(1);
@@ -111,7 +104,6 @@ describe("Watches", () => {
         "pull_request.comment.created",
       ]);
 
-      // The comment is context for the Watch task, not an instruction.
       const delivery = await thread.continue(
         githubWebhook("issue_comment", {
           action: "created",
@@ -162,7 +154,6 @@ describe("Watches", () => {
       }),
     );
 
-    // A child's final text is its reply to the parent.
     expect(delivery.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
     await expect(delivery).toSatisfyJudge(
       RubricJudge,

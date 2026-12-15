@@ -1,8 +1,3 @@
-/**
- * Gives the Slack ts of a label that a test names. Its first use gives it
- * the fixture clock's time, so a message sent later has a later ts, as in
- * Slack. `pin` gives a label an exact ts instead.
- */
 export function createSlackTsLabels(): {
   pin: (label: string, ts: string) => void;
   ts: (label: string) => string;

@@ -38,8 +38,6 @@ describe("core registrations", () => {
   });
 
   it("gives the CLI every core registration that adds commands", () => {
-    // The CLI loads commands before it builds an app context, so it cannot
-    // filter coreRegistrations itself.
     expect(withCli(coreCliRegistrations())).toEqual(
       withCli(coreRegistrations(createTestAppContext())),
     );

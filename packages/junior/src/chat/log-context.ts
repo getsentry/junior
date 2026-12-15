@@ -4,33 +4,24 @@ import * as Sentry from "@/chat/sentry";
 export type LogAttributeValue = string | number | boolean | string[];
 export type LogAttributes = Record<string, LogAttributeValue>;
 
-/** Provider-neutral correlation data inherited by logs and spans in an operation. */
 export interface LogContext {
   conversationId?: string | undefined;
-  /** The root of the Conversation tree. Equals `conversationId` on a root. */
   rootConversationId?: string | undefined;
   platform?: string | undefined;
   requestId?: string | undefined;
   messageConversationId?: string | undefined;
   destinationName?: string | undefined;
-  /** The accountable person: the user Actor, or the delegated credential owner. */
   userId?: string | undefined;
   userName?: string | undefined;
   userEmail?: string | undefined;
   userFullName?: string | undefined;
   runId?: string | undefined;
-  /** The core Turn whose step runs. */
   turnId?: string | undefined;
-  /** The Turn engine that runs the work: `main` or `core`. */
   turnEngine?: "main" | "core";
-  /** Kind of the Source that started the Turn, such as `slack` or `event`. */
   turnSourceKind?: string | undefined;
-  /** Types of the Turn's Event inputs, sorted and comma-joined. */
   eventType?: string | undefined;
-  /** Who acted: `user` or `system`. */
   actorType?: string;
   actorId?: string;
-  /** Why delegated credentials were allowed, and for which Automation. */
   taskId?: string;
   credentialAllowedWhen?: string;
   assistantUserName?: string;
@@ -48,7 +39,6 @@ function definedAttributes(
   );
 }
 
-/** Convert provider-neutral domain context to stable telemetry attributes. */
 export function logContextToAttributes(context: LogContext): LogAttributes {
   return definedAttributes({
     "gen_ai.conversation.id": context.conversationId,
@@ -78,10 +68,6 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
   });
 }
 
-/**
- * Run an operation in a forked Sentry scope that holds the attributes. The
- * SDK adds them to each span, log, and metric that starts in the scope.
- */
 export function runWithLogAttributes<T>(
   attributes: LogAttributes,
   callback: () => T,
@@ -92,10 +78,6 @@ export function runWithLogAttributes<T>(
   });
 }
 
-/**
- * Add attributes to the current scope. Inside a span, the current scope is
- * the span's own, so they end with the span.
- */
 export function updateLogAttributes(attributes: LogAttributes): void {
   Sentry.getCurrentScope().setAttributes(attributes);
 }
@@ -119,7 +101,6 @@ function toLogAttributes(values: unknown): LogAttributes {
   );
 }
 
-/** Read the attributes bound to the current operation. */
 export function getBoundLogAttributes(): LogAttributes {
   return toLogAttributes(Sentry.getCurrentScope().getScopeData().attributes);
 }

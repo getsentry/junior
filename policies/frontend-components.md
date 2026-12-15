@@ -46,8 +46,7 @@ consistent.
 - JS sizes that must match CSS use the same unit. Text, spacing, and
   breakpoints are in rem, so they grow with the browser font size. Write the
   JS size in rem, or read the rendered size. Use a px constant only when the
-  CSS that it matches is in px too (`ITEM_PX` and `h-[8px]`), and say so in a
-  comment. `ResizablePanel` sizes must be rem or percent, the style check
+  CSS that it matches is in px too (`ITEM_PX` and `h-[8px]`). `ResizablePanel` sizes must be rem or percent, the style check
   rejects px breakpoints, and the `px-geometry` lint rule rejects a `*_PX`
   constant in `*` or `/` math when no element in the file uses its size.
 - Data tables: `table-fixed`, equal fixed widths for metric and status
@@ -73,7 +72,7 @@ consistent.
 - Do not repeat a status or kind in text when an icon or title already shows
   it.
 
-### Conversation mobile geometry
+### Thread mobile geometry
 
 - `layout/VisualViewportShell` owns the fixed shell, visualViewport CSS
   variables, and body scroll lock.

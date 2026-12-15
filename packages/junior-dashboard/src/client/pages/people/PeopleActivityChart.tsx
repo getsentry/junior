@@ -20,7 +20,6 @@ import { CardHeader } from "../../components/layout/CardHeader";
 import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 import { formatActivityChartAverage } from "../../format";
 
-/** Plot distinct verified people with recorded conversation activity each day. */
 export function PeopleActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 
@@ -36,7 +35,7 @@ export function PeopleActivityChart(props: {
   return (
     <Card>
       <CardHeader
-        description="Distinct verified actors grouped by recorded conversation activity."
+        description="Distinct verified actors grouped by recorded thread activity."
         title={chartTitle}
         trailing={
           <ChartLegend
@@ -87,7 +86,7 @@ export function PeopleActivityChart(props: {
                 <ActivityChartTooltipContent
                   rows={(day: PeopleActivityDayReport) => [
                     ["active people", day.activePeople],
-                    ["conversations", day.threads],
+                    ["threads", day.threads],
                   ]}
                 />
               }

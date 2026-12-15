@@ -17,12 +17,6 @@ const SAM = person("U0SAM", "Sam");
 const REQUESTER_EMAIL = "testuser@example.com";
 const SAM_EMAIL = "sam@example.com";
 
-/**
- * The requester holds every weekday afternoon with "DNS" (do not schedule)
- * blocks. Free/busy shows them as busy, but they are holds, not meetings.
- * Sam has real meetings. On Wednesdays and Fridays, Sam's only afternoon gap
- * of 90 minutes or more is 1:30-3:30 PM PT, so the time must fit there.
- */
 function mockTeamCalendars() {
   mockGoogleCalendars([
     {
@@ -62,7 +56,6 @@ function mockTeamCalendars() {
   ]);
 }
 
-/** The thread opens with Sam, so both people are in the conversation. */
 const SAM_OPENS_THREAD = slackThreadMessage(
   "want to start streaming our pairing sessions? i'm in if we can find a regular slot",
   { author: SAM },
@@ -71,7 +64,6 @@ const SAM_OPENS_THREAD = slackThreadMessage(
 const FIRST_REQUEST =
   "i have a bunch of DNS schedule blocks in the afternoon, but we want to find a time wednesdays and fridays for like 90 minutes to optionally stream, probably in the afternoon, maybe early afternoon?";
 
-/** Completed calendar reads that looked at Sam's calendar. */
 function samCalendarChecks(conversation: Thread) {
   const freeBusy = completedToolCalls(
     "google_findMeetingTimes",
@@ -128,8 +120,6 @@ describe("Google Calendar Scheduling", () => {
     await connectGoogleAccount(app);
     mockTeamCalendars();
 
-    // Junior asked to confirm read-only checks, looked only at the
-    // requester, and then proposed a time from the requester's stated hours.
     const conversation = await run(
       slackMention("then you better check dummy, its for me + sam"),
       {

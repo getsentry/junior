@@ -20,30 +20,14 @@ import { invalidateMemberSpaces } from "./spaces/queries";
 
 const VERSIONS_QUERY_KEY = ["dashboard", "versions"] as const;
 
-/** The tokens of the reads that every tab shows, whatever is open. */
 const TAB_TOKENS = ["threads", "inboxItems", "spend"] as const;
 
-/**
- * The reads below refresh only when their token moves, so this interval is
- * the longest wait, for a reader who is present, before an idle
- * Conversation, the feed, the spend meter, or the Review count shows a
- * change.
- */
 const VERSIONS_POLL_MS = 5_000;
 
-/**
- * A reader with no input for this long is away: the tab can be visible on
- * another screen, but nobody acts on it.
- */
 const AWAY_AFTER_MS = 5 * 60_000;
 
-/** Poll interval while the reader is away. Input checks at once. */
 const AWAY_POLL_MS = 10_000;
 
-/**
- * Poll interval while the tab is hidden. It keeps the count in the tab title
- * and on the tab icon about a minute fresh, at a low cost.
- */
 const HIDDEN_POLL_MS = 60_000;
 
 const READER_INPUT_EVENTS = [
@@ -59,7 +43,6 @@ function readerIsAway(lastInputAtMs: number) {
   return Date.now() - lastInputAtMs >= AWAY_AFTER_MS;
 }
 
-/** Name the feed-row inputs whose `name:token` part differs between tokens. */
 function movedFeedInputs(previous: string, next: string) {
   const before = new Set(previous.split(" "));
   return next
@@ -68,12 +51,6 @@ function movedFeedInputs(previous: string, next: string) {
     .map((part) => part.split(":")[0] ?? part);
 }
 
-/**
- * List the Conversations whose idle detail is on screen, up to the cap of one
- * read, with the open one kept when there are more. A live detail polls by
- * itself, and a detail with no data has nothing to compare. The ids are
- * sorted, so the same screen asks with the same URL.
- */
 export function onScreenThreadIds(
   client: QueryClient,
   openConversationId: string | undefined,
@@ -100,11 +77,6 @@ export function onScreenThreadIds(
   return ids.slice(0, VERSIONS_THREAD_LIMIT).sort();
 }
 
-/**
- * Read again each detail on screen whose last read failed. No timer polls
- * an idle detail, and a detail with no good read has no token to compare, so
- * this check is its retry.
- */
 function retryFailedDetails(client: QueryClient) {
   for (const query of client.getQueryCache().findAll({
     queryKey: ["conversation"],
@@ -126,11 +98,6 @@ function retryFailedDetails(client: QueryClient) {
   }
 }
 
-/**
- * Refresh the reads whose token moved since the last poll. Only mounted
- * queries refetch. The first poll of a tab sets the baseline: a change that
- * lands between a read and that poll waits for the next change or focus.
- */
 function refreshChangedReads(
   client: QueryClient,
   previous: Versions | undefined,
@@ -145,8 +112,6 @@ function refreshChangedReads(
       ? movedFeedInputs(previous.threads, next.threads)
       : [],
   );
-  // Waiting Conversations outside the newest page join the feed. The
-  // pane's Spaces roll up the same Conversations.
   if (moved("threads") || moved("inboxItems")) {
     void invalidateThreadFeeds(client);
     void invalidateMemberSpaces(client);
@@ -161,8 +126,6 @@ function refreshChangedReads(
       queryKey: ["dashboard", "personal-spend"],
     });
   }
-  // Each detail carries the token that it was built from, so this needs no
-  // baseline.
   let cardsMoved = false;
   for (const threadId of threadIds) {
     const detailKey = threadDetailQueryKey(threadId);
@@ -174,8 +137,6 @@ function refreshChangedReads(
     ) {
       continue;
     }
-    // Every server detail has a token. A token that is gone means the
-    // Conversation is gone, and the refresh shows that.
     const token = detail.data.conversationVersion;
     if (token !== undefined && token !== next.threadDetails[threadId]) {
       void client.invalidateQueries({ exact: true, queryKey: detailKey });
@@ -183,25 +144,18 @@ function refreshChangedReads(
     }
   }
   if (cardsMoved) {
-    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Conversation can link work that changed, such as a pull request that merged, and the cards of its links read live.
+    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Thread can link work that changed, such as a pull request that merged, and the cards of its links read live.
     void client.invalidateQueries({ queryKey: ["object-links"] });
-    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Conversation can publish an artifact, and its dev preview panel reads the versions.
+    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Thread can publish an artifact, and its dev preview panel reads the versions.
     void client.invalidateQueries({ queryKey: ARTIFACT_VERSIONS_QUERY_KEY });
   }
 }
 
-/**
- * Poll one cheap change check for the whole tab, in place of separate polls
- * of the feed, spend, Inbox items, and each idle Conversation on screen.
- */
 export function useVersionsPoll(
   threadId: string | undefined,
   enabled: boolean,
 ) {
   const lastInputAtMs = useRef(Date.now());
-  // The Conversations on screen change the request, not the cached tokens,
-  // so they stay out of the key. Each detail token is compared with its
-  // detail.
   // oxlint-disable-next-line @tanstack/query/exhaustive-deps
   const { refetch } = useQuery({
     enabled,
@@ -229,14 +183,12 @@ export function useVersionsPoll(
           : VERSIONS_POLL_MS,
     refetchIntervalInBackground: true,
     retry: false,
-    // Check at once when the tab shows again.
     staleTime: 0,
   });
   useEffect(() => {
     const onInput = () => {
       const returned = readerIsAway(lastInputAtMs.current);
       lastInputAtMs.current = Date.now();
-      // The next poll can be up to `AWAY_POLL_MS` away, so check now.
       if (returned && enabled) void refetch();
     };
     for (const type of READER_INPUT_EVENTS) {

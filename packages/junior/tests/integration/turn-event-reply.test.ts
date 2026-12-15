@@ -1,5 +1,3 @@
-// A Watch Event's Turn on the core Turn engine, from the timer heartbeat to
-// the reply's send. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
@@ -33,9 +31,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Fires a timer Watch that ACTOR set on the harness's Conversation, then runs
-// its Turn once the Event batching window ends. Placement reads the window
-// on the database clock, so the Event arrives a window earlier.
 async function fireTimer(harness: TurnHarness, intent: string) {
   const app = patchConfig(testApp(), { turnEngine: "core" });
   await createTimerWatch(app, {
@@ -60,7 +55,6 @@ async function fireTimer(harness: TurnHarness, intent: string) {
   await harness.runUntilIdle();
 }
 
-// The host's key of each outbox row's Destination.
 async function outboxKeys(harness: TurnHarness) {
   const rows = await harness.engineCtx.executor
     .db()
@@ -70,9 +64,6 @@ async function outboxKeys(harness: TurnHarness) {
   return rows.map((row) => row.destinationKey);
 }
 
-// A harness whose Conversation is an Automation run's, on the host's tools,
-// so its Turns are gated: they answer with `reply`, `noReply`, or
-// `reportBlocked`.
 async function automationRunHarness(): Promise<TurnHarness> {
   const harness = await createTurnHarness(testApp(), {
     tools: hostTurnTools(testApp()),
@@ -110,7 +101,6 @@ describe("a Watch Event's Turn on core", () => {
         destination: { platform: "slack", teamId, channelId, threadTs },
       },
     ]);
-    // Ingress keys the input's Destination, and the reply's row copies it.
     await expect(outboxKeys(harness)).resolves.toEqual([
       `slack:${teamId}:${channelId}:${threadTs}`,
     ]);
@@ -164,7 +154,6 @@ describe("a Watch Event's Turn on core", () => {
 
       expect(harness.sends()).toEqual([]);
       await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
-      // As main, the reply stays in the transcript.
       const messages = (await harness.events()).map((event) => event.data);
       expect(messages).toContainEqual(
         expect.objectContaining({
@@ -196,7 +185,6 @@ describe("a Watch Event's Turn on core", () => {
     it("does not post the failure notice of a failed Event Turn", async () => {
       const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
-      // Injected fault: the model provider rejects the request.
       await setModelReplies([modelRejected()]);
       await pauseThreadDelivery(testApp(), harness.conversationId);
 
@@ -217,7 +205,6 @@ describe("a Watch Event's Turn on core", () => {
 
       expect(harness.sends()).toEqual([]);
       await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
-      // As main, the reply stays in the transcript.
       const messages = (await harness.events()).map((event) => event.data);
       expect(messages).toContainEqual(
         expect.objectContaining({
@@ -261,7 +248,6 @@ describe("a Watch Event's Turn on core", () => {
       await expect(outboxKeys(harness)).resolves.toEqual([
         `slack:${teamId}:${channelId}:${threadTs}`,
       ]);
-      // Compat: as main, the run's Turn succeeded with its posted reply.
       expect(
         (await harness.events()).map((event) => event.data),
       ).toContainEqual(

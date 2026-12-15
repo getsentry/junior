@@ -1,9 +1,3 @@
-/**
- * Spaces (`design/spaces.md`). A Space's members are the Participants of its
- * root Conversation, which join and leave it as any root. Any signed-in person
- * can read a public Space. Only members read a private Space, and only members
- * change a Space.
- */
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
@@ -33,7 +27,6 @@ import {
 } from "@/db/schema";
 import { subqueries } from "@/db/subqueries";
 
-/** One Space, as one viewer sees it. */
 export interface Space {
   id: string;
   name: string;
@@ -44,13 +37,10 @@ export interface Space {
   archivedAt: Date | null;
   memberCount: number;
   viewerIsMember: boolean;
-  /** The Space's root Conversation, which Junior creates with the Space. */
   rootConversationId: string;
 }
 
-/** Which Spaces a list returns. */
 export interface SpaceListFilter {
-  /** `member` returns only the viewer's Spaces. `all` returns every Space. */
   membership: "all" | "member";
   archived: boolean;
 }
@@ -58,7 +48,6 @@ export interface SpaceListFilter {
 const spaceRoot = alias(juniorThreads, "space_root");
 const participants = juniorThreadParticipants;
 
-// Members are the root's joined Participants, as `viewerMembership`.
 function memberCountSql() {
   return subqueries
     .select({ value: count() })
@@ -71,11 +60,6 @@ function memberCountSql() {
     );
 }
 
-/**
- * The viewer's Participant row on the Space's root. With `joined`, only
- * while the root is in their feed: a member who leaves a public Space keeps
- * the row, like any public root, but is no longer a member.
- */
 function viewerMembership(viewerUserId: string, options?: { joined: true }) {
   return subqueries
     .select({ one: participants.userId })
@@ -98,7 +82,6 @@ async function selectSpaces(
     .db()
     .select({
       id: juniorSpaces.id,
-      // A Space's name, visibility, and archive are its root's.
       name: sql<string>`coalesce(${spaceRoot.title}, '')`,
       instructions: juniorSpaces.instructions,
       visibility: sql<ThreadPrivacy>`coalesce(${spaceRoot.visibility}, 'private')`,
@@ -113,7 +96,6 @@ async function selectSpaces(
     })
     .from(juniorSpaces)
     .innerJoin(spaceRoot, eq(spaceRoot.spaceId, juniorSpaces.id))
-    // A private Space is readable only by its members.
     .where(
       and(
         where,
@@ -124,7 +106,6 @@ async function selectSpaces(
   return rows;
 }
 
-/** Return the Spaces that match the filter, by name. */
 export async function listSpaces(
   app: Pick<AppContext, "sql">,
   viewerUserId: string,
@@ -144,7 +125,6 @@ export async function listSpaces(
   );
 }
 
-/** Return one Space, or nothing when it does not exist. */
 export async function readSpace(
   app: Pick<AppContext, "sql">,
   viewerUserId: string,
@@ -158,11 +138,6 @@ export async function readSpace(
   return space;
 }
 
-/**
- * Create a Space and its root Conversation, a `thread` or a Lead. The root
- * holds the Space's name and visibility. The creator is the root's first
- * Actor, so they are its first Participant and the Space's first member.
- */
 export async function createSpace(
   app: Pick<AppContext, "sql" | "stores">,
   args: {
@@ -173,19 +148,17 @@ export async function createSpace(
     kind?: SpaceKind;
   },
 ): Promise<Space> {
-  const conversationId = `local:web:${randomUUID()}`;
-  // One transaction, so a failed request leaves neither a root with no Space
-  // nor a Space with no root.
+  const threadId = `local:web:${randomUUID()}`;
   const id = await app.sql.transaction(async () => {
     await recordWebThreadActivity(app, {
       actor: webActorFromUser(args.creator),
-      conversationId,
+      conversationId: threadId,
       nowMs: Date.now(),
       rootTitle: args.name,
       rootVisibility: args.visibility,
     });
     return await makeSpaceRoot(app, {
-      conversationId,
+      conversationId: threadId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
       kind: args.kind,
@@ -196,11 +169,6 @@ export async function createSpace(
   return space;
 }
 
-/**
- * Change the name or instructions of a Space. Its name is its root's title,
- * so a rename renames the root as any rename does. Its visibility is set
- * when it is created and never changes.
- */
 export async function updateSpace(
   app: Pick<AppContext, "sql">,
   spaceId: string,
@@ -210,7 +178,6 @@ export async function updateSpace(
   },
 ): Promise<void> {
   const executor = app.sql;
-  // One transaction, so a failed rename does not keep new instructions.
   await executor.transaction(async () => {
     if (changes.name !== undefined) {
       const [root] = await executor

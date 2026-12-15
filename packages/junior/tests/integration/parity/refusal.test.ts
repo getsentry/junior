@@ -1,4 +1,3 @@
-// A model refusal, with and without a refusal fallback model.
 import { describe, expect, it, vi } from "vitest";
 import {
   AGENT_MODEL,
@@ -28,7 +27,6 @@ describe.each(ENGINES)(
         const [refused, fallback] = fixture.model.agentPrompts();
         expect(refused?.model).toBe(AGENT_MODEL);
         expect(fallback?.model).toBe(REFUSAL_FALLBACK_MODEL);
-        // The refused reply is dropped.
         expect(messageTexts(fallback!)).not.toContain(REFUSED);
 
         await fixture.mention({

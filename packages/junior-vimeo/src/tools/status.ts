@@ -8,7 +8,6 @@ import {
   vimeoClient,
 } from "../tool-support/vimeo-api.js";
 
-/** Read a Vimeo video's processing state and embed URL. */
 export const vimeoStatusTool = definePluginTool({
   annotations: {
     destructiveHint: false,

@@ -24,7 +24,6 @@ const workspaceSnapshotSchema = z
   })
   .strict();
 
-/** Install-wide baseline Sandbox snapshot used when no Workspace recipe is selected. */
 export const baselineSnapshotSchema = z
   .object({
     id: z.string(),
@@ -48,7 +47,6 @@ export const workspaceSchema = z
 export const workspaceListSchema = z
   .object({
     baselineSnapshot: baselineSnapshotSchema.nullable(),
-    /** App-level Sandbox vCPUs. Null means the Vercel default. */
     defaultVcpus: z.number().int().positive().nullable(),
     workspaces: z.array(workspaceSchema),
   })
@@ -63,7 +61,6 @@ export const workspaceBodySchema = z
   })
   .strict();
 
-/** The `:id` route param, which an operation input extends. */
 export const workspaceIdFields = { id: z.string().uuid() };
 
 export const workspaceParamsSchema = z.object(workspaceIdFields).strict();

@@ -9,12 +9,6 @@ import type { CredentialContext } from "@/chat/credentials/context";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 
-/**
- * Put a parent message in a child's mailbox with no parent lock or capacity
- * check. `from`
- * overrides the parent that the message names, and `authorId` its author id,
- * so a test can send one that the child must drop.
- */
 export async function sendParentMessage(
   app: AppContext,
   args: {
@@ -53,10 +47,6 @@ export async function sendParentMessage(
   return message.inboundMessageId;
 }
 
-/**
- * Spawn a child agent as `startAgent` does: the child Conversation with its
- * agent config, and its task as a parent message in its mailbox.
- */
 export async function startChildAgent(
   app: AppContext,
   args: {

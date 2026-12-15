@@ -1,16 +1,3 @@
-/**
- * Link cards for Sentry issues.
- *
- * The viewer's own Sentry account must open the issue first, so Sentry
- * decides access. Then Junior's org read token reads the card, which is
- * cached per issue for every viewer. The card shows the title, the
- * culprit, the state, who owns it, and events per hour for the last day.
- * It never shows event data, tags, or stack frames.
- *
- * A user feedback is an issue too. Its card shows the feedback's title and
- * message, the state, who owns it, and the project. It never shows who sent
- * the feedback.
- */
 import {
   objectSummary,
   type ObjectAnnotation,
@@ -26,10 +13,6 @@ import {
   type SentryIssueLink,
 } from "./urls.js";
 
-// The entry holds only card fields. Each live read checks the viewer's
-// access with their own token, apart from it, so access stays fresh and
-// only card fields can be five minutes old. Page loads then show the last
-// good card.
 const ISSUE_CACHE_TTL_MS = 300_000;
 
 const issueSchema = z.object({
@@ -40,8 +23,6 @@ const issueSchema = z.object({
   issueCategory: z.string().nullish(),
   lastSeen: z.string().nullish(),
   level: z.string().nullish(),
-  // Feedback adds `message` and `summary`, a title without the
-  // "User Feedback: " prefix.
   metadata: z
     .object({
       message: z.string().nullish(),
@@ -53,7 +34,6 @@ const issueSchema = z.object({
   priority: z.string().nullish(),
   project: z.object({ slug: z.string() }),
   shortId: z.string(),
-  // `24h` holds hourly `[timestamp, count]` pairs, oldest first.
   stats: z
     .object({ "24h": z.array(z.tuple([z.number(), z.number()])) })
     .partial()
@@ -66,20 +46,17 @@ const issueSchema = z.object({
 
 type SentryIssue = z.infer<typeof issueSchema>;
 
-// Sentry's UI calls an ignored issue archived.
 const STATUS_LABELS: Record<string, string> = {
   ignored: "archived",
   resolved: "resolved",
   unresolved: "unresolved",
 };
 
-// Sentry's feedback UI calls an ignored feedback spam.
 const FEEDBACK_STATUS_LABELS: Record<string, string> = {
   ...STATUS_LABELS,
   ignored: "spam",
 };
 
-// Only substatuses that say something new about an unresolved issue.
 const SUBSTATUS_LABELS: Record<string, string> = {
   escalating: "escalating",
   new: "new",
@@ -95,7 +72,6 @@ function text(value: string | null | undefined): string | undefined {
   return trimmed ? trimmed.slice(0, 160) : undefined;
 }
 
-// The facts schema takes 2 to 60 nonnegative points.
 function hourlyTrend(issue: SentryIssue) {
   const points = (issue.stats?.["24h"] ?? []).map(([, count]) => count);
   if (points.length < 2 || points.some((n) => n < 0)) {
@@ -121,14 +97,6 @@ function countText(count: SentryIssue["count"], users?: number) {
   return parts.length ? parts.join(", ") : undefined;
 }
 
-/**
- * Map a Sentry issue to a Ticket card. Unknown values are left out.
- *
- * A Sentry issue reuses the Ticket type so that the shared card contract
- * does not change. A native Sentry issue object type is a possible
- * follow-up. It would give the card its own label and icon, and typed facts
- * such as level, substatus, and event count in place of the Ticket fields.
- */
 function sentryIssueCard(
   issue: SentryIssue,
   link: SentryIssueLink,
@@ -138,7 +106,6 @@ function sentryIssueCard(
     text(issue.level),
     issue.substatus ? SUBSTATUS_LABELS[issue.substatus] : undefined,
   ].filter((label): label is string => label !== undefined);
-  // The title usually repeats the error message, so the culprit comes first.
   const message = issue.metadata?.value?.trim();
   const summary = objectSummary(
     issue.culprit?.trim() ||
@@ -172,7 +139,6 @@ function sentryIssueCard(
   };
 }
 
-/** Map a Sentry user feedback to a Ticket card. Unknown values are left out. */
 function sentryFeedbackCard(
   issue: SentryIssue,
   link: SentryIssueLink,
@@ -201,10 +167,6 @@ function sentryFeedbackCard(
   };
 }
 
-/**
- * Return whether the viewer's own Sentry account can open the issue. A
- * viewer who has not connected Sentry gets 401.
- */
 async function viewerCanSeeIssue(
   ctx: ObjectLinkContext,
   origin: string,
@@ -218,7 +180,6 @@ async function viewerCanSeeIssue(
   return sentryData(result, [401, 403, 404], "issue access check") !== null;
 }
 
-/** Read an issue with Junior's own token. Nothing for a missing issue. */
 async function readIssue(
   ctx: ObjectLinkContext,
   origin: string,
@@ -229,7 +190,6 @@ async function readIssue(
     origin,
     "sentry.issue.get",
   ).getOrganizationIssue({ path: issuePath(link) });
-  // A token for another org gets 403. A merged-away or deleted issue is 404.
   const data = sentryData(result, [401, 403, 404], "issue read");
   const parsed = data === null ? undefined : issueSchema.safeParse(data);
   return parsed?.success ? parsed.data : null;
@@ -241,14 +201,11 @@ async function canViewSentryIssueLink(
 ): Promise<boolean> {
   const link = parseSentryIssueLink(url);
   if (!link) return false;
-  // A page load shows the stored card to anyone who can read the
-  // Conversation, so it checks no viewer access.
   if (ctx.cacheOnly) return true;
   const origin = await sentryRegionOrigin(ctx, link.org);
   return origin ? viewerCanSeeIssue(ctx, origin, link) : false;
 }
 
-/** Read the issue through the cache. Nothing when Junior cannot read it. */
 async function readCachedIssue(
   ctx: ObjectLinkContext,
   key: string,
@@ -279,7 +236,6 @@ async function resolveSentryIssueLink(
     : sentryIssueCard(issue, link, url);
 }
 
-/** Sentry issue and feedback links, on sentry.io and on customer domains. */
 export const sentryIssueLinks: PluginObjectLinkDefinition = {
   cacheOnlyReads: true,
   canView: canViewSentryIssueLink,

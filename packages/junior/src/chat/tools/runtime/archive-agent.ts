@@ -8,7 +8,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const archiveAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z.string().min(1).describe("Archived child conversation ID"),
+  thread_id: z.string().min(1).describe("Archived child conversation ID"),
   archived_at: z.string().describe("When the child agent was archived"),
 });
 
@@ -25,7 +25,7 @@ export const archiveAgentToolDefinition = zodToolDefinition({
   },
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -44,10 +44,10 @@ export const archiveAgentToolDefinition = zodToolDefinition({
   outputSchema: archiveAgentOutputSchema,
 });
 
-/** Create the tool that archives one child agent of one conversation. */
 export function createArchiveAgentTool(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -60,55 +60,50 @@ export function createArchiveAgentTool(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
 ) {
   return zodTool({
     ...archiveAgentToolDefinition,
     execute: async (input) => {
-      const childConversationId = input.conversation_id;
+      const childThreadId = input.thread_id;
       const child = await app.stores.conversations.get({
-        conversationId: childConversationId,
+        conversationId: childThreadId,
       });
-      if (!child || child.parentConversationId !== conversationId) {
+      if (!child || child.parentConversationId !== threadId) {
         throw new ToolInputError(
-          `${childConversationId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
+          `${childThreadId} is not a child agent of this conversation. Use listAgents to find its thread_id.`,
         );
       }
       const result = await setThreadArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
-        conversationId: childConversationId,
-        // New activity after this read, such as a person's message, refuses
-        // the archive. An archived child keeps its time.
+        conversationId: childThreadId,
         lastSeenAt: new Date(child.lastActivityAtMs).toISOString(),
       });
       switch (result.status) {
         case "archived":
-          // Archived work is done, so nothing in the archived tree runs. A
-          // retry after a failed stop stops what still runs. A person's
-          // message sent after the archive keeps running.
           await stopChildAgent(app, {
-            childConversationId,
-            parentConversationId: conversationId,
+            childConversationId: childThreadId,
+            parentConversationId: threadId,
             sentAtMs: Date.parse(result.archivedAt),
           });
           return {
-            conversation_id: childConversationId,
+            thread_id: childThreadId,
             archived_at: result.archivedAt,
           };
         case "conflict":
           throw new ToolInputError(
-            `${childConversationId} received new activity. Check it again with listAgents before you archive it.`,
+            `${childThreadId} received new activity. Check it again with listAgents before you archive it.`,
           );
         case "unarchived_children":
           throw new ToolInputError(
-            `${childConversationId} has ${result.unarchivedChildCount} child conversation(s) that are not archived. Pass apply_to_children to archive them too.`,
+            `${childThreadId} has ${result.unarchivedChildCount} child conversation(s) that are not archived. Pass apply_to_children to archive them too.`,
           );
         case "missing":
         case "archived_ancestor":
         case "restored":
           throw new Error(
-            `Archive of child agent ${childConversationId} returned ${result.status}`,
+            `Archive of child agent ${childThreadId} returned ${result.status}`,
           );
       }
     },

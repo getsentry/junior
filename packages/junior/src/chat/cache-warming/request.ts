@@ -1,8 +1,3 @@
-/**
- * One cache warmup request, shared by idle warming (`warmup.ts`) and tool
- * wait warming (`tool-wait.ts`). Both use the same eligibility, request, miss
- * check, and breaker, so a broken warmup request stops both.
- */
 import type { AppContext } from "@/app/context-types";
 import type {
   Api,
@@ -24,35 +19,18 @@ import {
 } from "./model";
 
 export const KEY_PREFIX = "junior:cache_warming";
-// While warming is on, the recorder sets this retention on agent requests, so
-// Pi's PI_CACHE_RETENTION does not change them. The cost model and the warmup
-// timing use the TTL of this retention (`providerCacheTtlMs`). Why not the 1h
-// retention: `design/cache-warming.md`.
 export const CACHE_RETENTION: CacheRetention = "short";
-// A refreshed prefix reads almost all of the stored prefix from the cache.
 const REFRESHED_READ_FRACTION = 0.9;
-// A miss ends only its own warming. When many recent warmups of one provider
-// miss, its warmup request or cache is likely broken, so warming of that
-// provider stops for every Conversation for a while. Only a miss reads the
-// outcomes. Every other warmup reads only the open key.
 const BREAKER_OUTCOMES_MAX = 20;
 const BREAKER_MAX_MISSES = 10;
 const BREAKER_OUTCOMES_TTL_MS = 6 * 60 * MINUTE_MS;
-// Providers sometimes drop cached prefixes for a few minutes, which trips the
-// breaker without a broken request. A short pause keeps such a burst from
-// stopping warming for long. Opening clears the outcomes, so a provider that
-// stays broken must miss again to reopen it.
 const BREAKER_OPEN_TTL_MS = 30 * MINUTE_MS;
 
-// The breaker is per provider, so a provider whose cache behaves differently
-// than its TTL says cannot stop warming for the others.
 const breakerOutcomesKey = (provider: string) =>
   `${KEY_PREFIX}:breaker:${provider}:outcomes`;
 const breakerOpenKey = (provider: string) =>
   `${KEY_PREFIX}:breaker:${provider}:open`;
 const providerOf = (modelId: string) => modelId.split("/")[0] ?? "";
-// The System page counts breaker changes from this metric. A breaker that
-// closes when its pause ends records nothing.
 const countBreakerEvent = (provider: string, event: "opened" | "closed") =>
   metrics.count("cache_warming.breaker", 1, {
     attributes: {
@@ -61,7 +39,6 @@ const countBreakerEvent = (provider: string, event: "opened" | "closed") =>
     },
   });
 
-/** One model request of an agent run, as the provider received it. */
 export interface ModelRequest {
   model: Model<Api>;
   context: Context;
@@ -70,27 +47,14 @@ export interface ModelRequest {
   startedAtMs: number;
 }
 
-/** Connect the state adapter that holds cache warming state. */
 export async function connectedState(app: Pick<AppContext, "state">) {
   const state = app.state;
   await state.connect();
   return state;
 }
 
-/** Connected state adapter. */
 export type ConnectedState = Awaited<ReturnType<typeof connectedState>>;
 
-// Warming needs a fixed TTL that a read refreshes, so providers without one,
-// such as MiniMax, are not warmed. OpenAI models before GPT-5.6 have no cache
-// write price in Pi, so the price check skips them.
-
-/**
- * Return true when warmups can refresh the prompt cache of this request.
- * Warming pays only when a cache write costs more than a read. Pi adds a
- * thinking budget to the one-token output limit on the Anthropic Messages API
- * for models without adaptive thinking. Then a warmup could cost as much as a
- * short answer, and a smaller budget would miss the cached messages.
- */
 export function supportsWarming(request: ModelRequest): boolean {
   const { model, reasoning } = request;
   const budgetThinking =
@@ -107,22 +71,16 @@ export function supportsWarming(request: ModelRequest): boolean {
   );
 }
 
-/** Return the cache TTL of a request that Junior can warm. */
 export function cacheTtlMs(request: ModelRequest): number | undefined {
   return supportsWarming(request)
     ? providerCacheTtlMs(request.model.id)
     : undefined;
 }
 
-/** Return the cached prefix tokens of a finished model request. */
 export function cachedPrefixTokens(message: AssistantMessage): number {
   return message.usage.cacheRead + message.usage.cacheWrite;
 }
 
-/**
- * Return when the cache that a request at `requestStartedAtMs` read or wrote
- * expires, and the delay until the warmup that refreshes it.
- */
 export function warmupTiming(
   requestStartedAtMs: number,
   ttlMs: number,
@@ -134,21 +92,12 @@ export function warmupTiming(
   };
 }
 
-// A warmup this close to the cache expiry may reach the provider after it.
 const LATE_WARMUP_MS = 10_000;
 
-/**
- * Return true when a warmup is too late to refresh the cache. The cache is
- * gone, so the warmup must not run or count as a miss.
- */
 export function warmupTooLate(cacheExpiresAtMs: number): boolean {
   return Date.now() + LATE_WARMUP_MS >= cacheExpiresAtMs;
 }
 
-/**
- * Return true while too many recent warmups of the model's provider missed,
- * so its warming is off.
- */
 export async function breakerOpen(
   state: ConnectedState,
   modelId: string,
@@ -158,10 +107,6 @@ export async function breakerOpen(
   );
 }
 
-/**
- * Report whether the breaker is open for each warmed provider of these
- * models. Providers that no model uses are left out.
- */
 export async function breakerStates(
   state: ConnectedState,
   modelIds: readonly string[],
@@ -179,11 +124,6 @@ export async function breakerStates(
   }));
 }
 
-/**
- * Close a provider's breaker so warming starts again, and forget its recent
- * outcomes so old misses cannot reopen it. Returns false for a provider that
- * is not warmed.
- */
 export async function closeBreaker(
   state: ConnectedState,
   provider: string,
@@ -196,10 +136,6 @@ export async function closeBreaker(
   return true;
 }
 
-// Count one warmup outcome. Open the breaker when too many recent warmups
-// missed. Only the call that opens it reports to Sentry. Warmups that started
-// before it opened are not counted, so their misses cannot reopen it right
-// after the pause.
 async function countOutcome(
   state: ConnectedState,
   modelId: string,
@@ -236,12 +172,6 @@ async function countOutcome(
   }
 }
 
-/**
- * Send one warmup: the same request with a one-token output limit. Count its
- * outcome for the breaker, and report a miss to Sentry. A rejected request
- * counts as a miss and rethrows, because it fails the same way for each
- * Conversation.
- */
 export async function sendWarmup(
   app: Pick<
     AppContext,
@@ -268,13 +198,11 @@ export async function sendWarmup(
     ...(context.tools ? { tools: context.tools } : undefined),
     ...(params.reasoning ? { thinkingLevel: params.reasoning } : undefined),
     cacheRetention: CACHE_RETENTION,
-    // The output is not used.
     maxTokens: 1,
     messageAttributeMode: "metadata",
     metadata: { conversationId },
     operation: "cache_warmup",
     cost: { conversationId },
-    // Use the agent's gateway session, so the warmup reaches the same cache.
     sessionId: await loadModelSession(app.sql, conversationId),
   }).catch(async (error: unknown) => {
     if (warmupFailureCountsAsMiss(error)) {
@@ -287,8 +215,6 @@ export async function sendWarmup(
     "gen_ai.usage.cache_read.input_tokens": result.usage.cacheRead,
     "gen_ai.usage.cache_creation.input_tokens": result.usage.cacheWrite,
   };
-  // A read below the stored prefix means that the request did not match it
-  // and wrote a new cache entry.
   const refreshed =
     result.usage.cacheRead >= prefixTokens * REFRESHED_READ_FRACTION;
   if (!refreshed) {

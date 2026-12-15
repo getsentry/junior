@@ -15,7 +15,7 @@ import { useDatabase } from "../../fixtures/sql";
 useDatabase();
 
 const testApp = useAppContext();
-const CONVERSATION_ID = "local:cli:conversation-1";
+const THREAD_ID = "local:cli:conversation-1";
 
 const NOW = 1_700_000_000_000;
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
@@ -160,24 +160,22 @@ describe("canReusePendingAuthLink", () => {
 describe("abandonReplacedPendingAuth", () => {
   it("abandons a prior blocked session after replacement succeeds", async () => {
     await upsertTurnRecord(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       turnId: "run_old",
       sliceId: 1,
-      source: createLocalSource(CONVERSATION_ID),
+      source: createLocalSource(THREAD_ID),
       state: "paused",
       resumeReason: "auth",
       piMessages: [],
     });
 
     await abandonReplacedPendingAuth(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       previousPendingAuth: pendingAuthState("run_old"),
       nextPendingAuth: pendingAuthState("run_new"),
     });
 
-    expect(
-      await getTurnRecord(testApp(), CONVERSATION_ID, "run_old"),
-    ).toMatchObject({
+    expect(await getTurnRecord(testApp(), THREAD_ID, "run_old")).toMatchObject({
       state: "abandoned",
       errorMessage:
         "Abandoned by a newer auth-blocked request in the same conversation.",

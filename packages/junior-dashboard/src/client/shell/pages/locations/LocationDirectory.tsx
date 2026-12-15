@@ -19,16 +19,12 @@ import { formatRelativeTime } from "../../../time";
 export type LocationSort = "conversations" | "recent" | "runtime" | "tokens";
 
 const LOCATION_SORT_OPTIONS = [
-  { label: "Most conversations", value: "conversations" },
+  { label: "Most threads", value: "conversations" },
   { label: "Recently active", value: "recent" },
   { label: "Most tokens", value: "tokens" },
   { label: "Most runtime", value: "runtime" },
 ] as const satisfies readonly { label: string; value: LocationSort }[];
 
-/**
- * Render public locations with compact activity metrics. The command
- * palette finds a location.
- */
 export function LocationDirectory(props: {
   locations: LocationSummaryReport[];
   sort: LocationSort;
@@ -61,7 +57,7 @@ export function LocationDirectory(props: {
             <EmptyTelemetry>No public locations yet.</EmptyTelemetry>
           ) : undefined
         }
-        headers={["Location", "Conversations", "Tokens", "Runtime"]}
+        headers={["Location", "Threads", "Tokens", "Runtime"]}
         loading={props.loading}
       >
         {props.locations.map((location) => (
@@ -85,7 +81,7 @@ export function LocationDirectory(props: {
               title={location.label}
             />
             <DirectoryMetric
-              label="Conversations"
+              label="Threads"
               value={formatCompactNumber(location.threads)}
             />
             <DirectoryMetric

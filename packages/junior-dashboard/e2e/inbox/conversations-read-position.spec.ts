@@ -1,4 +1,6 @@
 import { withRequestedMailbox } from "../harness";
+import { NOW_MS } from "../../src/mock-reporting/fixtures";
+import { holdTouch } from "./browserMenu";
 import { openRow } from "./inbox-fixture";
 import { scrollTranscriptUntil } from "./scroll-until";
 import { expect, test } from "../test";
@@ -19,8 +21,6 @@ test.describe("new UI", () => {
       lastReadSeq: 20,
     });
     const { reported } = mock;
-    // The server cannot read this mocked Conversation, so the end of the
-    // page has no detail and the shell reads it before the client loads.
     let releaseClient!: () => void;
     const clientHeld = new Promise<void>((resolve) => {
       releaseClient = resolve;
@@ -37,23 +37,19 @@ test.describe("new UI", () => {
       .poll(() => mock.detailRequests)
       .toEqual(["?unreadPage=true&mailbox=true"]);
     releaseClient();
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const marker = transcript.getByRole("separator", { name: "New messages" });
     const firstUnread = transcript.getByText("Transcript message 21 ");
     const latest = transcript.getByText("Transcript message 59 ");
     await expect(marker).toBeInViewport();
     await expect(firstUnread).toBeInViewport();
     await expect(latest).not.toBeInViewport();
-    // The client uses that response and does not read again.
     expect(mock.detailRequests).toEqual(["?unreadPage=true&mailbox=true"]);
-    // Messages without finished Turns are quick to read, so no catch-up.
     await expect(
       transcript.getByRole("button", { name: "Catch me up" }),
     ).toHaveCount(0);
     await screenshot(page, "conversation-unread-marker", { view: "mobile" });
 
-    // Opening is not reading. Input in the transcript is, so the first screen
-    // then moves the shared position past the marker.
     expect(reported).toEqual([]);
     await transcript.hover();
     await page.mouse.wheel(0, 1);
@@ -63,7 +59,6 @@ test.describe("new UI", () => {
     await expect.poll(() => reported.at(-1)).toBe(59);
     expect(reported).toEqual([...reported].sort((left, right) => left - right));
 
-    // Readers who prefer the latest message open there, below the marker.
     await page.goto(`${dashboard.baseURL}/settings`);
     await page.getByRole("radio", { name: /Latest message/ }).click();
     const detailRequestCount = mock.detailRequests.length;
@@ -100,9 +95,8 @@ test.describe("new UI", () => {
     );
 
     await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const offer = transcript.getByRole("button", { name: "Catch me up" });
-    // Seqs 21 to 59 are unread, and two of them finish Turns.
     await expect(offer).toHaveAccessibleName("Catch me up, 37 new messages");
     await offer.click();
     await expect(
@@ -114,11 +108,9 @@ test.describe("new UI", () => {
     await expect(
       transcript.getByRole("group", { name: "Catch-up" }),
     ).not.toContainText("Needs you");
-    // The range is the one from when the Conversation opened.
     expect(requested).toEqual([{ afterSeq: 20, throughSeq: 59 }]);
     await screenshot(page, "conversation-catch-up", { view: "mobile" });
 
-    // The summary replaces the unread rows, so it leads straight to the latest.
     await transcript
       .getByRole("group", { name: "Catch-up" })
       .getByRole("button", { name: "Jump to latest" })
@@ -129,7 +121,6 @@ test.describe("new UI", () => {
   });
 
   test.describe("opens at new messages after a cached reopen", () => {
-    // Fast-forward past the read report delay while the cached copy waits.
     test.use({ controlTimers: true });
     test("opens at new messages after a cached reopen and keeps a quick exit", async ({
       page,
@@ -141,7 +132,7 @@ test.describe("new UI", () => {
         lastReadSeq: 39,
       });
       await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-      const transcript = page.getByLabel("Conversation transcript");
+      const transcript = page.getByLabel("Thread transcript");
       const marker = transcript.getByRole("separator", {
         name: "New messages",
       });
@@ -150,13 +141,7 @@ test.describe("new UI", () => {
       ).toBeInViewport();
       await expect(marker).toHaveCount(0);
 
-      // More than a page arrives while the reader is away. The reopen shows the
-      // cached copy first. The fetch then brings the read position's cursor,
-      // although the cached copy has none. The cached copy stays until the page
-      // after the read position loads, and the transcript opens there.
-      // A direct link has no origin, so Back returns to Conversations, which
-      // lists the row.
-      await page.getByRole("link", { name: "Back to Conversations" }).click();
+      await page.getByRole("link", { name: "Back to Threads" }).click();
       mock.eventCount = 120;
       mock.pagedDetail = true;
       let releaseDetail = () => {};
@@ -178,8 +163,6 @@ test.describe("new UI", () => {
       await expect(marker).toHaveCount(0);
       releaseDetail();
       await newerRequest;
-      // The fresh cached copy does not count as this visit's fetch, so the
-      // reopen fetch still asks for the page around the read position.
       expect(mock.detailRequests[detailRequestCount]).toBe(
         "?unreadPage=true&mailbox=true",
       );
@@ -198,7 +181,6 @@ test.describe("new UI", () => {
         transcript.getByText("Transcript message 119 "),
       ).not.toBeInViewport();
 
-      // Leaving right after a scroll still saves the place.
       const reportCount = mock.reported.length;
       await transcript.hover();
       await page.mouse.wheel(0, 1);
@@ -210,9 +192,6 @@ test.describe("new UI", () => {
         .poll(() => mock.reported.slice(reportCount).at(-1) ?? 0)
         .toBeGreaterThanOrEqual(52);
 
-      // The composer pins the latest event. On a reopen, that can come while the
-      // cached copy waits for the fetch. The transcript then opens at the latest
-      // page, not at the read position.
       mock.eventCount = 200;
       mock.detailGate = new Promise((resolve) => {
         releaseDetail = resolve;
@@ -221,11 +200,10 @@ test.describe("new UI", () => {
       await expect(
         transcript.getByText("Transcript message 119 "),
       ).toBeInViewport();
-      // The held copy sits at its latest rows, which the reader has not read.
       const reportsBeforeHold = mock.reported.length;
       await page.clock.fastForward(1_000);
       expect(mock.reported.slice(reportsBeforeHold)).toEqual([]);
-      await page.getByLabel("Continue this conversation").focus();
+      await page.getByLabel("Continue this thread").focus();
       releaseDetail();
       await expect(
         transcript.getByText("Transcript message 199 "),
@@ -237,8 +215,7 @@ test.describe("new UI", () => {
     });
   });
 
-  test.describe("opens from a hover prefetch", () => {
-    // Fast-forward past the hover delay.
+  test.describe("opens from a prefetch", () => {
     test.use({ controlTimers: true });
     test("opens at new messages from a hover prefetch", async ({
       page,
@@ -255,24 +232,19 @@ test.describe("new UI", () => {
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
       const row = page.getByRole("link", { name: /Read position/ }).first();
 
-      // A pointer that moves across the row fetches nothing.
       await row.hover();
       await page.mouse.move(0, 0);
       await page.clock.fastForward(1_000);
       expect(mock.detailRequests).toEqual([]);
 
-      // A pointer that rests on the row fetches what the open would.
       await row.hover();
       await page.clock.fastForward(200);
       await expect
         .poll(() => mock.detailRequests)
         .toEqual(["?unreadPage=true&mailbox=true"]);
 
-      // The open uses the prefetch as its first fetch. It opens at the marker
-      // with no read of the page around the read position. It only checks for
-      // newer events.
       await openRow(row);
-      const transcript = page.getByLabel("Conversation transcript");
+      const transcript = page.getByLabel("Thread transcript");
       const marker = transcript.getByRole("separator", {
         name: "New messages",
       });
@@ -280,8 +252,6 @@ test.describe("new UI", () => {
       await expect(
         transcript.getByText("Transcript message 21 "),
       ).toBeInViewport();
-      // Seqs 21 to 119 are unread, and the page around the read position holds
-      // 21 to 40. So the count is a lower bound, from the loaded rows only.
       await expect(
         transcript.getByRole("button", { name: "Catch me up" }),
       ).toHaveAccessibleName("Catch me up, 20+ new messages");
@@ -290,6 +260,63 @@ test.describe("new UI", () => {
       expect(pageRequests.filter((query) => query.includes("around"))).toEqual(
         [],
       );
+    });
+
+    test.describe("on a touch phone", () => {
+      test.use({ hasTouch: true });
+      test("prefetches while a finger is on a row", async ({
+        page,
+        dashboard,
+      }) => {
+        await page.setViewportSize(mobile);
+        const mock = await mockReadPositionThread(page, {
+          eventCount: 120,
+          lastReadSeq: 20,
+        });
+        mock.pagedDetail = true;
+        mock.servesUnreadPage = true;
+        await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+        const row = page.getByRole("link", { name: /Read position/ }).first();
+        await expect(row).toBeVisible();
+        await page.clock.pauseAt(NOW_MS + test.info().timeout);
+        let touch: "cancelled" | "held" = "cancelled";
+        const readsByTouch: string[] = [];
+        page.on("request", (request) => {
+          if (
+            new URL(request.url()).pathname === `/api/threads/${mock.threadId}`
+          ) {
+            readsByTouch.push(touch);
+          }
+        });
+
+        const cancel = await holdTouch(page, row, { x: 8, y: 8 });
+        await cancel("touchCancel");
+        await page.clock.runFor(1_000);
+        await expect(row).toBeVisible();
+        expect(readsByTouch).toEqual([]);
+        touch = "held";
+
+        const prefetched = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname ===
+            `/api/threads/${mock.threadId}`,
+        );
+        const lift = await holdTouch(page, row, { x: 16, y: 16 });
+        await page.clock.runFor(100);
+        await prefetched;
+        expect(readsByTouch).toEqual(["held"]);
+        expect(mock.detailRequests).toEqual(["?unreadPage=true&mailbox=true"]);
+
+        await page.clock.resume();
+        await lift();
+        await expect(
+          page
+            .getByLabel("Thread transcript")
+            .getByRole("separator", { name: "New messages" }),
+        ).toBeInViewport();
+        await expect.poll(() => mock.detailRequests.length).toBe(2);
+        expect(mock.detailRequests[1]).toBe("?mailbox=true");
+      });
     });
   });
 
@@ -305,21 +332,17 @@ test.describe("new UI", () => {
     mock.pagedDetail = true;
     const pageRequests = recordPageRequests(page);
     await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(
       transcript.getByText("Transcript message 79 "),
     ).toBeInViewport();
-    // The earlier page loads above the reader and holds their place, so
-    // scroll up to its first row.
     await scrollTranscriptUntil(
       transcript,
       transcript.getByText("Transcript message 0 "),
       "up",
     );
 
-    // The earlier page stays cached. It is not the latest page, so the
-    // transcript still needs the newer pages after the read position.
-    await page.getByRole("link", { name: "Back to Conversations" }).click();
+    await page.getByRole("link", { name: "Back to Threads" }).click();
     mock.eventCount = 200;
     mock.newerGateAfter = 80;
     let releaseNewer = () => {};
@@ -336,14 +359,8 @@ test.describe("new UI", () => {
       0,
     );
 
-    // A send waits in the queue. The transcript does not end at the latest
-    // event yet, so the send has no place there. The send shows the latest
-    // page at once, without the newer pages. On mobile, the composer focus
-    // already shows it, so this part runs on desktop.
     await page.setViewportSize(desktop);
-    await page
-      .getByLabel("Continue this conversation")
-      .fill("Sent while behind");
+    await page.getByLabel("Continue this thread").fill("Sent while behind");
     await page.getByRole("button", { name: "Send" }).click();
     const pending = page.getByLabel("Pending messages");
     await expect(pending.getByText("Sent while behind")).toBeVisible();
@@ -353,8 +370,6 @@ test.describe("new UI", () => {
     await expect(
       transcript.getByRole("button", { name: "Load newer events" }),
     ).toHaveCount(0);
-    // Earlier pages fill the gap to the cached pages. Two loads that ask for
-    // the same page share one request.
     await expect.poll(() => pageRequests).toContain("?before=160");
     expect(new Set(pageRequests).size).toBe(pageRequests.length);
     releaseNewer();
@@ -371,7 +386,6 @@ test.describe("new UI", () => {
       lastReadSeq: 20,
     });
     mock.pagedDetail = true;
-    // Newer pages after the page around the read position never load.
     mock.newerGateAfter = 21;
     let releaseNewer = () => {};
     mock.newerGate = new Promise((resolve) => {
@@ -379,13 +393,11 @@ test.describe("new UI", () => {
     });
     const pageRequests = recordPageRequests(page);
     await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(
       transcript.getByRole("separator", { name: "New messages" }),
     ).toBeInViewport();
 
-    // The reader at the end of the loaded pages can still jump. The latest
-    // page is in the detail, so the jump shows it at once.
     await transcript.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
@@ -406,7 +418,6 @@ test.describe("new UI", () => {
       "?after=40&limit=119",
     ]);
 
-    // Earlier pages load above the latest page as the reader scrolls up.
     await transcript.evaluate((element) => {
       element.scrollTop = 0;
     });
@@ -434,7 +445,6 @@ test.describe("new UI", () => {
       lastProgressAt: generatedAt,
       lastSeenAt: generatedAt,
       startedAt: generatedAt,
-      // Active Conversations poll every 2s, so new events reach the page.
       status: "working",
       turnActive: true,
       surface: "internal",
@@ -532,8 +542,6 @@ test.describe("new UI", () => {
     const firstDetail = new Promise<void>((resolve) => {
       detailServed = resolve;
     });
-    // The dashboard core reads end after the detail, so the page mounts after
-    // the shell's detail fetch is done.
     await page.route("**/api/config", async (route) => {
       await firstDetail;
       await route.fallback();
@@ -560,31 +568,20 @@ test.describe("new UI", () => {
       },
     );
 
-    // On a direct load, the shell fetches the detail before the page mounts.
-    // The page uses that fetch and does not fetch again.
     await page.goto(`${dashboard.baseURL}/conversations/${threadId}`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const marker = transcript.getByRole("separator", { name: "New messages" });
     const firstUnread = transcript.getByText("Transcript message 21 ");
     await expect(marker).toBeInViewport();
     await expect(firstUnread).toBeInViewport();
-    // The first detail fetch brings the page around the read position: the
-    // last read events and the unread events after them, and the mailbox.
-    // Polls do not ask.
     expect(detailRequests[0]).toBe("?unreadPage=true&mailbox=true");
 
-    // The latest page waits below until the newer pages reach it, so the
-    // transcript has no gap. Newer pages load only when the reader scrolls to
-    // them, so the server reads nothing the reader does not reach.
     await expect(transcript.getByText("Show newer messages")).toBeAttached();
     await expect(
       transcript.getByText(`Transcript message ${latestSeq} `),
     ).toHaveCount(0);
     expect(cursors).toEqual([]);
 
-    // The read events before the marker come in the same page, so no earlier
-    // page loads above the reader. Rows mount near the viewport, so scroll up
-    // to them, but not near enough to the top to load an earlier page.
     await transcript.evaluate((element) => {
       element.scrollTop = 1_000;
     });
@@ -600,8 +597,6 @@ test.describe("new UI", () => {
       transcript.getByText("Loading newer messages…"),
     ).toBeAttached();
     releaseNewerPage();
-    // The page loads below the reader and does not pull them down, so the
-    // next page waits until they scroll to it.
     await expect(
       transcript.getByText("Transcript message 41 "),
     ).toBeInViewport();
@@ -614,11 +609,8 @@ test.describe("new UI", () => {
     );
     await expect(transcript.getByText("Show newer messages")).toHaveCount(0);
     await expect(marker).toHaveCount(1);
-    // The pages from the latest page back are never read.
     expect(cursors).not.toContain("before-100");
 
-    // New events push the joined events out of the latest page. They stay, so
-    // the latest events do not leave, and no newer page loads again.
     latestSeq = 141;
     await expect(
       transcript.getByText("Transcript message 141 "),
@@ -642,8 +634,6 @@ test.describe("new UI", () => {
       "?unreadPage=true&mailbox=true",
     );
 
-    // A poll that skips more than one page cannot join the newer pages, so
-    // the reader at the bottom goes to the latest page without a gap.
     latestSeq = 201;
     await expect(
       transcript.getByText("Transcript message 201 "),

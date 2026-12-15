@@ -4,21 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAllDocuments } from "yaml";
 
-/**
- * Baselines let a check fail only on new violations, so a baseline may only
- * shrink. Without this check, an agent that trips a check adds an entry and
- * the check passes. This check compares each baseline to the merge base with
- * `origin/main` and fails when a rule allows more violations than before.
- */
-
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
 const BASE_BRANCH = "origin/main";
 
-// A ratchet list is found by its name, so a new one is checked without an
-// edit here.
 const BASELINE_PATTERNS = [
   "scripts/*-baseline.{json,txt}",
   "scripts/*-exceptions.mjs",
@@ -26,23 +17,12 @@ const BASELINE_PATTERNS = [
   "packages/*/scripts/*-exceptions.mjs",
   "ast-grep/rules/*-baseline.yml",
 ];
-// Files that match a pattern but are allowed to grow.
 const GROWABLE = new Set([
-  // Approved system errors: a new system error adds an entry.
   "packages/junior/scripts/tool-error-classification-baseline.txt",
-  // Byte budgets, not a list of violations.
   "scripts/dashboard-bundle-size-baseline.json",
-  // Approved Inbox item fields: a field that a design change adds adds an
-  // entry. Review catches a field that no design line backs.
   "scripts/inbox-item-fields-baseline.json",
 ]);
 
-/**
- * Flatten a parsed baseline into a map from entry key to allowed count. A key
- * is the file path, then the rule name if the baseline has one, then any
- * detail, joined by tabs. An entry with an empty path and count 0 records that
- * a rule exists, so a rule with no entries left still counts as present.
- */
 export function baselineEntries(value) {
   const entries = new Map();
   const add = (key, count) =>
@@ -56,7 +36,6 @@ export function baselineEntries(value) {
     if (typeof item === "number") add([key], item);
     else if (typeof item === "string") add([key], 1);
     else {
-      // Nested baselines group files by rule. Put the path first.
       for (const [nested, count] of baselineEntries(item)) {
         const [filePath, ...detail] = nested.split("\t");
         add([filePath, key, ...detail], count);
@@ -66,12 +45,8 @@ export function baselineEntries(value) {
   return entries;
 }
 
-/** Parse baseline file source into entries, by file type. */
 export async function parseBaseline(filePath, source) {
   if (filePath.endsWith(".json")) return baselineEntries(JSON.parse(source));
-  // An ast-grep baseline: each rule's `ignores` lists the files it still
-  // allows, and its `metadata.baseline`, if any, counts the findings that
-  // each file keeps.
   if (filePath.endsWith(".yml")) {
     return baselineEntries(
       Object.fromEntries(
@@ -91,7 +66,6 @@ export async function parseBaseline(filePath, source) {
     const [value] = Object.values(module);
     return baselineEntries(value);
   }
-  // A text baseline has one entry per line. The whole line is the key.
   return baselineEntries(
     source
       .split("\n")
@@ -102,10 +76,6 @@ export async function parseBaseline(filePath, source) {
 
 const ruleOf = (key) => key.split("\t")[1] ?? "";
 
-/**
- * Total the entries per rule. A file that moves or splits keeps the same
- * total. Only a change that adds violations raises it.
- */
 function totalsByRule(entries) {
   const totals = new Map();
   for (const [key, count] of entries) {
@@ -114,16 +84,11 @@ function totalsByRule(entries) {
   return totals;
 }
 
-/**
- * Report each rule whose total is higher than at the base, with the entries
- * that are new or higher.
- */
 export function findGrowth(baseEntries, headEntries) {
   const baseTotals = totalsByRule(baseEntries);
   const growth = [];
   for (const [rule, count] of totalsByRule(headEntries)) {
     const allowed = baseTotals.get(rule);
-    // A rule that is new in this change adopts a new check.
     if (allowed === undefined || count <= allowed) continue;
     const entries = [...headEntries]
       .filter(
@@ -160,12 +125,10 @@ function readAtBase(base, filePath) {
   try {
     return git(["show", `${base}:${filePath}`], { stdio: "pipe" });
   } catch {
-    // A baseline that is new in this change has nothing to compare against.
     return undefined;
   }
 }
 
-/** Check that no baseline allows more violations than on the base branch. */
 export async function run() {
   const base = mergeBase();
   const errors = [];

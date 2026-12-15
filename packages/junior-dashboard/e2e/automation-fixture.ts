@@ -144,7 +144,6 @@ export const automationReport: { automations: AutomationSummary[] } = {
   ],
 };
 
-/** Serve the Automation collection and direct details from the same fixture. */
 export async function mockAutomationApis(page: Page) {
   await page.route(/\/api\/automations(?:\?.*)?$/, async (route) => {
     await route.fulfill({

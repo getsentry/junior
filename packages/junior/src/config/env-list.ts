@@ -1,10 +1,5 @@
-// Parsing for env vars that hold a list.
 import * as z from "zod";
 
-/**
- * Parse a list env var value: a JSON string array or comma-separated values.
- * Comma-separated entries are trimmed, and empty entries are dropped.
- */
 export function parseEnvList(
   name: string,
   rawValue: string | undefined,

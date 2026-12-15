@@ -5,7 +5,6 @@ import {
 } from "../schema/user-search";
 import { searchUsersForViewer } from "../user-search";
 
-/** Find Users to add to one Space or Conversation: the people picker. */
 export const searchUsersOperation = defineOperation({
   name: "searchUsers",
   description: "Find users to add to one conversation.",

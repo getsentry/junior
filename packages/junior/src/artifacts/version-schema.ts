@@ -1,14 +1,18 @@
-/** The REST shapes of the artifact version operations. */
 import * as z from "zod";
+import { ARTIFACT_PUBLISH_STATUSES } from "./types";
 
-/**
- * The saved versions of an artifact, newest first. `message` is the subject
- * of its commit, null on versions saved before it was. `url` serves the
- * version to the people who can read the dev preview's Thread.
- */
+export const artifactDraftPublishSchema = z.object({
+  error: z.string().nullable(),
+  status: z.enum(ARTIFACT_PUBLISH_STATUSES),
+  updatedAt: z.string().datetime(),
+});
+
 export const artifactVersionsSchema = z.object({
-  /** The viewer owns the artifact, so they can unpublish it. */
+  canPublish: z.boolean(),
   canUnpublish: z.boolean(),
+  draftBuildUrl: z.string().url().nullable(),
+  draftSavedAt: z.string().datetime().nullable(),
+  publish: artifactDraftPublishSchema.nullable(),
   versions: z.array(
     z.object({
       commitSha: z.string(),
@@ -20,7 +24,6 @@ export const artifactVersionsSchema = z.object({
   ),
 });
 
-/** The commit that an artifact publishes after a change, or null for none. */
 export const artifactPublishedSchema = z.object({
   publishedCommitSha: z.string().nullable(),
 });

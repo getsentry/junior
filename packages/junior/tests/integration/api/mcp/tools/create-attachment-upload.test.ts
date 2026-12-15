@@ -16,7 +16,6 @@ type Upload = {
   uploadId: string;
 };
 
-/** Write the file bytes to storage the way an MCP client does. */
 async function writeUpload({ target }: Upload): Promise<number> {
   const response = await fetch(target.url, {
     body: new Uint8Array(png),

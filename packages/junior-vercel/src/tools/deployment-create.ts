@@ -11,7 +11,6 @@ import {
   vercelRequest,
 } from "../tool-support/vercel-api.js";
 
-/** Start a Vercel deployment from a linked GitHub repository. */
 export const vercelDeploymentCreateTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -41,8 +40,6 @@ export const vercelDeploymentCreateTool = definePluginTool({
         .optional(),
     })
     .strict(),
-  // A deployment URL is public unless the project protects it, which the
-  // call does not show.
   guardian: async (input) => ({
     target: `Vercel project ${input.project} (${input.target ?? "preview"})`,
     audience: "world",
@@ -89,7 +86,6 @@ export const vercelDeploymentCreateTool = definePluginTool({
         {
           name: project.name,
           project: project.id,
-          // Vercel uses an omitted target for Preview, not "preview".
           target: input.target === "production" ? "production" : undefined,
           gitSource,
         },

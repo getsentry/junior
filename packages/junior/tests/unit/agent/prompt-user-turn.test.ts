@@ -102,7 +102,6 @@ describe("buildUserTurnText", () => {
   it("gives each Turn input its own content part, in order", () => {
     const input = buildPromptInput({
       instruction: {
-        // A batch has one Actor, so each person part has the same attributes.
         actor: { authorId: "U1", authorName: "Ada" },
         text: "joined",
         inputs: [

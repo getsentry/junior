@@ -133,7 +133,6 @@ describe("a person's stop of a child agent", () => {
         }
         expect(harness.runs).toHaveLength(when === "runs" ? 1 : 0);
 
-        // The parent runs the result as the agent that gave the work.
         expect(
           (
             await getThreadWorkState({
@@ -149,7 +148,7 @@ describe("a person's stop of a child agent", () => {
         ).toEqual([
           {
             authorId: resultAuthorId(parentMessage!.actor),
-            text: expect.stringContaining(`conversation_id="${taskId}"`),
+            text: expect.stringContaining(`thread_id="${taskId}"`),
           },
         ]);
         expect(
@@ -175,7 +174,6 @@ describe("a person's stop of a child agent", () => {
       vi.setSystemTime(1_800_000_001_000);
       await sendPersonMessage(testApp(), harness, threadId, "person-1");
       harness.onRun(async (run) => {
-        // The person's Turn has a saved record with the person's Actor.
         await commitRunInput(testApp(), run);
         vi.setSystemTime(1_800_000_002_000);
         await stopThread(testApp(), {
@@ -189,8 +187,6 @@ describe("a person's stop of a child agent", () => {
       await harness.drain(threadId);
 
       expect(harness.runs.at(-1)).toMatchObject({ source: { kind: "web" } });
-      // The parent runs the result as the Event system Actor, never as the
-      // person.
       expect(
         (
           await getThreadWorkState({
@@ -206,7 +202,7 @@ describe("a person's stop of a child agent", () => {
       ).toEqual([
         {
           authorId: resultAuthorId(EVENT_SYSTEM_ACTOR),
-          text: expect.stringContaining(`conversation_id="${threadId}"`),
+          text: expect.stringContaining(`thread_id="${threadId}"`),
         },
       ]);
     } finally {
@@ -246,7 +242,6 @@ describe("a person's stop of a child agent", () => {
     const harness = await createHarness(testApp());
     try {
       const taskId = await spawn(testApp(), harness, "call-1");
-      // The first stop fails when it appends its report to the parent.
       let failed = false;
       const failingParentMailbox = new Proxy(harness.state, {
         get(target, prop) {
@@ -295,7 +290,6 @@ describe("a person's stop of a child agent", () => {
     const harness = await createHarness(testApp());
     try {
       const taskId = await spawn(testApp(), harness, "call-1");
-      // The first delivery reports the stop, then fails before it saves it.
       let reported = false;
       let failed = false;
       const failingAfterReport = new Proxy(harness.state, {
@@ -337,7 +331,6 @@ describe("a person's stop of a child agent", () => {
       await expect(stop(failingAfterReport)).rejects.toThrow(
         "The child mailbox is unavailable.",
       );
-      // A worker takes the waiting task before the stop is redelivered.
       await startThreadWork(testApp(), {
         conversationId: taskId,
         conversationStore: harness.conversationStore,

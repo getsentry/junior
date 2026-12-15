@@ -2,23 +2,14 @@ import { type AppContext } from "@/app/context";
 import pg from "pg";
 import { onTestFinished } from "vitest";
 
-/** How many rows `seedDashboardScale` adds, by kind. */
 const SCALE = {
-  /** Private root Conversations of other people. */
   roots: 3_000,
-  /** People who own the seeded rows. The test viewer is none of them. */
   users: 40,
-  /** Private Spaces of other people, each with its Lead. */
   spaces: 20,
-  /** Top-level Threads of each Space, under its Lead. */
   spaceThreads: 25,
-  /** Levels of the deep tree, below its root. */
   treeDepth: 60,
-  /** Tasks under each level of the deep tree. */
   treeFanOut: 8,
-  /** Inbox items of each kind that a Conversation owns. */
   itemsPerKind: 300,
-  /** The first of each kind are open. The others are done. */
   openItemsPerKind: 75,
 } as const;
 
@@ -37,12 +28,6 @@ const SEEDED_TABLES = [
   "test_plugin_inbox_owners",
 ];
 
-/**
- * Remove the column statistics that `analyze` wrote. The shared setup
- * truncates the rows before the next test, but not their statistics, and
- * the plans of later tests would use them. It connects on its own, since
- * the test may have closed the product's database by now.
- */
 async function forgetStatistics(): Promise<void> {
   const client = new pg.Client({
     connectionString: process.env["DATABASE_URL"],
@@ -58,13 +43,6 @@ async function forgetStatistics(): Promise<void> {
   }
 }
 
-/**
- * Add rows of other people that the viewer's dashboard reads must skip:
- * private roots, Spaces, a deep tree, and Inbox items of each kind that a
- * Conversation owns. Then `analyze`, so a plan that reads them in full or
- * once per list row costs more than one through an index. The shared setup
- * truncates every table before each test, so each test seeds its own rows.
- */
 export async function seedDashboardScale(app: AppContext): Promise<void> {
   const db = app.sql;
   const scale = SCALE;
@@ -101,7 +79,6 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.roots, scale.users],
     );
 
-    // A chain of Threads under one root, with Tasks at each level.
     await db.execute(
       `insert into junior_conversations
         (conversation_id, root_conversation_id, parent_conversation_id, kind,
@@ -162,10 +139,6 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.spaces, scale.spaceThreads],
     );
 
-    // Items of each kind that a Conversation owns. A question has its row,
-    // a reply names its Conversation, a To-do names its list's Conversation
-    // and its id, and a test plugin item maps to its Conversation in the
-    // plugin's owner table. A question item's content is its question's.
     await db.execute(
       `insert into junior_questions
         (id, conversation_id, title, body, created_at, updated_at)

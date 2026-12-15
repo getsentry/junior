@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** Render a dashboard section heading row with optional controls. */
 export function SectionHeader(props: {
   actions?: ReactNode;
   children: ReactNode;

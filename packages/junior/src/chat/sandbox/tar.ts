@@ -1,12 +1,6 @@
-// Module overview: the small part of the tar format that the Docker archive
-// API needs. `packTar` writes regular files. `unpackFirstFile` reads the first
-// regular file from an archive that Docker returns.
-
 const BLOCK = 512;
 
-/** One regular file to write into a tar archive. */
 export interface TarFile {
-  /** Path inside the archive, without a leading `/`. */
   path: string;
   content: Uint8Array;
   mode: number;
@@ -67,7 +61,6 @@ function padding(size: number): Buffer {
   return Buffer.alloc(remainder === 0 ? 0 : BLOCK - remainder);
 }
 
-/** A PAX record such as `30 path=some/long/name\n`. */
 function paxRecord(key: string, value: string): Buffer {
   const body = ` ${key}=${value}\n`;
   let length = Buffer.byteLength(body);
@@ -76,29 +69,68 @@ function paxRecord(key: string, value: string): Buffer {
   return Buffer.from(`${length}${body}`);
 }
 
-/** Write regular files into one uncompressed tar archive. */
+function fileHeaders(file: Omit<TarFile, "content">, size: number): Buffer[] {
+  if (Buffer.byteLength(file.path) <= 99) {
+    return [header({ ...file, name: file.path, size, type: "0" })];
+  }
+  const pax = paxRecord("path", file.path);
+  return [
+    header({ ...file, name: "PaxHeader", size: pax.length, type: "x" }),
+    pax,
+    padding(pax.length),
+    header({ ...file, name: file.path.slice(-99), size, type: "0" }),
+  ];
+}
+
 export function packTar(files: TarFile[]): Buffer {
   const parts: Buffer[] = [];
   for (const file of files) {
     const content = Buffer.from(file.content);
-    let name = file.path;
-    if (Buffer.byteLength(name) > 99) {
-      const pax = paxRecord("path", name);
-      parts.push(
-        header({ ...file, name: "PaxHeader", size: pax.length, type: "x" }),
-        pax,
-        padding(pax.length),
-      );
-      name = name.slice(-99);
-    }
     parts.push(
-      header({ ...file, name, size: content.length, type: "0" }),
+      ...fileHeaders(file, content.length),
       content,
       padding(content.length),
     );
   }
   parts.push(Buffer.alloc(BLOCK * 2));
   return Buffer.concat(parts);
+}
+
+export interface TarFileStream extends Omit<TarFile, "content"> {
+  bytes: number;
+  content: ReadableStream<Uint8Array>;
+}
+
+export function tarFileStream(file: TarFileStream): ReadableStream<Uint8Array> {
+  let total = 0;
+  return file.content.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      start(controller) {
+        for (const part of fileHeaders(file, file.bytes)) {
+          controller.enqueue(part);
+        }
+      },
+      transform(chunk, controller) {
+        total += chunk.byteLength;
+        if (total > file.bytes) {
+          throw new Error(
+            `The file streamed more than the ${file.bytes} bytes it states.`,
+          );
+        }
+        controller.enqueue(chunk);
+      },
+      flush(controller) {
+        if (total !== file.bytes) {
+          throw new Error(
+            `The file streamed ${total} bytes, expected ${file.bytes}.`,
+          );
+        }
+        controller.enqueue(
+          Buffer.concat([padding(total), Buffer.alloc(BLOCK * 2)]),
+        );
+      },
+    }),
+  );
 }
 
 function readOctal(block: Buffer, offset: number, length: number): number {
@@ -110,7 +142,6 @@ function readOctal(block: Buffer, offset: number, length: number): number {
   return text ? Number.parseInt(text, 8) : 0;
 }
 
-/** Return the content of the first regular file in a tar archive. */
 export function unpackFirstFile(archive: Buffer): Buffer | null {
   let offset = 0;
   while (offset + BLOCK <= archive.length) {

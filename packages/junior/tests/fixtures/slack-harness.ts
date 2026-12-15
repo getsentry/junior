@@ -19,8 +19,6 @@ import {
   type CapturedSlackApiCall,
 } from "../msw/handlers/slack-api";
 
-// ── Helpers ──────────────────────────────────────────────────────────
-
 function parseChannelFromThreadId(slackThreadId: string): string | undefined {
   const parts = slackThreadId.split(":");
   if (parts.length === 3 && parts[0] === "slack" && parts[1]) return parts[1];
@@ -59,8 +57,6 @@ export function createTestDestination(
   };
 }
 
-// ── Test Author ──────────────────────────────────────────────────────
-
 const defaultAuthor: Author = {
   userId: "U-test",
   userName: "testuser",
@@ -73,8 +69,6 @@ export function createTestAuthor(overrides?: Partial<Author>): Author {
   return { ...defaultAuthor, ...overrides };
 }
 
-// ── Test Message ─────────────────────────────────────────────────────
-
 export interface SlackRawMessage {
   channel?: string;
   event_ts?: string;
@@ -83,7 +77,6 @@ export interface SlackRawMessage {
   [key: string]: unknown;
 }
 
-/** Create a Chat SDK message with fixed Slack data. */
 export function createTestMessage(args: {
   text?: string;
   id?: string;
@@ -220,14 +213,7 @@ function createPost(args: {
   return post;
 }
 
-// ── Fake Slack Adapter ───────────────────────────────────────────────
-
 export class FakeSlackAdapter extends SlackAdapter {
-  // Providing a bot user id opts this fixture into single-workspace install
-  // mode: runWithSlackInstallation requires defaultBotTokenProvider (and a
-  // resolved bot user id) before it runs worker-claimed Slack turns. Leaving
-  // it unset keeps the legacy behavior, including generic leading-mention
-  // stripping instead of exact bot-id stripping.
   constructor(options?: { botUserId?: string }) {
     super({
       signingSecret: "test-signing-secret",
@@ -285,8 +271,6 @@ export class FakeSlackAdapter extends SlackAdapter {
   }
 }
 
-// ── Test Thread ──────────────────────────────────────────────────────
-
 export interface TestSlackThread extends SlackThread {
   posts: unknown[];
   postKinds: Array<"stream" | "value">;
@@ -294,7 +278,6 @@ export interface TestSlackThread extends SlackThread {
   subscribeCalls: number;
   subscribed: boolean;
   threadTs?: string;
-  /** Load scratch from the same Junior adapter path production uses. */
   getState: () => Promise<Record<string, unknown>>;
 }
 
@@ -341,8 +324,6 @@ export async function createTestSlackThread(
 ): Promise<TestSlackThread> {
   const id = args.id ?? "slack:C0TEST:1700000000.000";
   const channelId = args.channelId ?? toAdapterChannelId(id) ?? id;
-  // Local cache for fixture seeding before the first adapter round-trip. Reads
-  // prefer the Junior adapter so production writes are visible to tests.
   let stateData: Record<string, unknown> = { ...(args.state ?? {}) };
   const posts: unknown[] = [];
   const postKinds: Array<"stream" | "value"> = [];
@@ -352,8 +333,6 @@ export async function createTestSlackThread(
   let seededThreadState = false;
   let seededChannelState = false;
 
-  // Include HTTP post attempts in request order with SDK-only notices. Tests
-  // that need cards, blocks, or delivery outcomes must inspect the MSW outbox.
   const recordedApiCalls = new Set<CapturedSlackApiCall>();
   const recordApiPosts = () => {
     for (const call of getCapturedSlackApiCalls("chat.postMessage")) {
@@ -373,9 +352,6 @@ export async function createTestSlackThread(
   const stubAdapter = new FakeSlackAdapter();
   const channelRef = args.channelStateRef ?? { value: {} };
 
-  // Constructor args own the fixture snapshot for this id. Always apply them so
-  // reused thread ids do not inherit leftover adapter scratch from a prior case.
-  // Empty constructor state means start clean.
   const seedThreadState = async (): Promise<void> => {
     if (seededThreadState) {
       return;
@@ -399,9 +375,6 @@ export async function createTestSlackThread(
     return stateData;
   };
 
-  // Channel ids are shared across threads. Only apply constructor channel state
-  // when the fixture explicitly seeded it. Never wipe adapter channel scratch
-  // from an empty default ref — production config writes may already live there.
   const seedChannelState = async (): Promise<void> => {
     if (seededChannelState) {
       return;
@@ -595,26 +568,19 @@ export async function createTestSlackThread(
     },
   };
 
-  // Production reads scratch via the Junior adapter, not thread.state. Await the
-  // seed so the first prepareTurnState sees constructor-provided state.
   await seedThreadState();
   await seedChannelState();
 
   return slackThread;
 }
 
-// ── Compile-time guards ──────────────────────────────────────────────
-// Ensure fakes stay in sync with the Chat SDK types. If the SDK adds a
-// required property, typecheck will fail here rather than silently at runtime.
 type AssertAssignable<_TSub extends TSuper, TSuper> = true;
 
 type _ThreadCheck = AssertAssignable<TestSlackThread, SlackThread>;
 
-// Prevent unused-type warnings
 const threadCheck: _ThreadCheck = true;
 void threadCheck;
 
-/** The text of a Slack post: a string, or a postable object's markdown. */
 export function toPostedText(value: unknown): string {
   if (typeof value === "string") {
     return value;

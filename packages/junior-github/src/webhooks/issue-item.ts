@@ -1,9 +1,3 @@
-/**
- * The Inbox item of an issue that Junior created, for its linked assignees.
- * `design/github.md` says when it opens and closes. Only Conversations that
- * the issue footer names are read as its owner, and core checks the owner
- * from every stored card, so an edited footer cannot move the item.
- */
 import {
   PluginInboxItemOwnerError,
   type PluginThreadAnnotations,
@@ -16,7 +10,6 @@ import { githubConversationIds } from "../conversation-footer.js";
 import { GITHUB_INBOX_SUBJECTS, issueSubject } from "../inbox-subjects.js";
 import { isBotLogin } from "./ownership.js";
 
-// A footer names a few Conversations, but a person can edit it.
 const FOOTER_READ_CONCURRENCY = 4;
 
 const ITEM_ACTIONS = new Set([
@@ -27,7 +20,6 @@ const ITEM_ACTIONS = new Set([
   "transferred",
   "unassigned",
 ]);
-// The issue leaves this repository, so its item closes.
 const GONE_ACTIONS = new Set(["deleted", "transferred"]);
 
 const login = z.object({ login: z.string().min(1) });
@@ -41,19 +33,13 @@ const issueEventSchema = z.object({
     html_url: z.string(),
     id: z.number().int().positive(),
     number: z.number().int().positive(),
-    // The issues API also sends pull requests, with this field set.
     pull_request: z.unknown().optional(),
     state: z.string(),
     user: login,
   }),
 });
 
-/** One change to the assignees or the state of an issue that Junior created. */
 export interface GitHubIssueItemEvent {
-  /**
-   * The assignees whom this event asks, who join the item: the one that it
-   * assigned, or on a reopen everyone still assigned.
-   */
   asked: string[];
   assignees: string[];
   conversationIds: string[];
@@ -63,10 +49,6 @@ export interface GitHubIssueItemEvent {
   url: string;
 }
 
-/**
- * Read an `issues` webhook that changes the item of an issue that Junior
- * created. Undefined for any other action or issue.
- */
 export function normalizeGitHubIssueItemEvent(args: {
   body: unknown;
   botEmail?: string | undefined;
@@ -97,11 +79,6 @@ export function normalizeGitHubIssueItemEvent(args: {
   };
 }
 
-/**
- * Return the Conversation that first saved the card of the issue, among
- * the ones that its footer names. Core reads the owner the same way, from
- * every stored card.
- */
 async function issueOwner(
   annotations: PluginThreadAnnotations,
   event: GitHubIssueItemEvent,
@@ -118,8 +95,6 @@ async function issueOwner(
       return card ? [{ conversationId, createdAt: card.createdAt }] : [];
     },
   );
-  // The earliest card wins, then the lowest id, as in core's owner query.
-  // ISO timestamps and ids compare by code unit, with no locale rules.
   let first: { conversationId: string; createdAt: string } | undefined;
   for (const card of saved.flat()) {
     if (
@@ -143,15 +118,12 @@ interface SyncArgs {
   inboxItems: PluginThreadInboxItems;
 }
 
-/** Show the item of an issue that Junior created, after an `issues` webhook. */
 export async function syncGitHubIssueItem(
   args: SyncArgs & { log?: Pick<PluginLogger, "warn"> | undefined },
 ): Promise<void> {
   try {
     await showIssueItem(args);
   } catch (error) {
-    // Core can load another copy of the plugin API, so its class can
-    // differ. The name stays the same.
     if (
       !(error instanceof PluginInboxItemOwnerError) &&
       !(error instanceof Error && error.name === "PluginInboxItemOwnerError")
@@ -166,8 +138,6 @@ export async function syncGitHubIssueItem(
 
 async function showIssueItem(args: SyncArgs): Promise<void> {
   const { event } = args;
-  // An issue that Junior created before it saved the issue id on its card
-  // has no owner, so it gets no item.
   const owner = await issueOwner(args.annotations, event);
   if (!owner) return;
   const items = args.inboxItems.forThread(owner);
@@ -196,7 +166,6 @@ async function showIssueItem(args: SyncArgs): Promise<void> {
   await items.upsert({
     assigneeIdentityIds,
     askedIdentityIds: event.asked.flatMap((person) => identityOf(person) ?? []),
-    // The URL stands alone, so the dashboard shows the issue as one card.
     body: `You are assigned to #${event.number}.\n\n${event.url}`,
     subject,
     waitsOnAssignees: true,

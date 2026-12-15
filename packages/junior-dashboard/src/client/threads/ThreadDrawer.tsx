@@ -25,25 +25,14 @@ import { useTranscriptSearchMatch } from "./transcriptSearch";
 import type { TranscriptViewMode } from "./transcriptRenderModel";
 import { formatMessageTimestamp, formatRelativeTime } from "../time";
 
-/** One Conversation to show, with what the page that opens it already knows. */
 export interface ThreadDrawerTarget {
-  /** Agent name, such as "planner". Shown beside the status. */
   agentName?: string;
   threadId: string;
-  /** Task title or agent name, shown before the child loads. */
   label?: string | undefined;
-  /** When the opener's work started, such as a run. Defaults to the
-   * Conversation start, which can be much earlier. */
   startedAt?: string;
-  /** Status from the opener, such as how a child agent or a run ended. */
   status?: string;
 }
 
-/**
- * Show a Conversation in a side drawer through the ordinary authorized
- * detail API. The opener names it with `icon` and the target, and can add
- * its own `details` under the status line.
- */
 export function ThreadDrawer(props: ThreadDrawerProps) {
   if (!props.target) return null;
   return <ThreadDrawerContent {...props} target={props.target} />;
@@ -53,8 +42,6 @@ type ThreadDrawerProps = {
   details?: ReactNode;
   icon: ReactNode;
   onClose: () => void;
-  /** Keep one drawer open while the target changes, such as when stepping
-   * through runs. By default each Conversation opens its own drawer. */
   openKey?: string;
   target: ThreadDrawerTarget | undefined;
 };
@@ -67,8 +54,6 @@ function ThreadDrawerContent(
   const [search, setSearch] = useState("");
   const searchMatch = useTranscriptSearchMatch(search);
   const [searchOpen, setSearchOpen] = useState(false);
-  // A new target starts with fresh search and view state, without remounting
-  // the drawer that shows it.
   const threadId = props.target.threadId;
   const [shownId, setShownId] = useState(threadId);
   if (shownId !== threadId) {
@@ -106,7 +91,6 @@ function ThreadDrawerContent(
   };
 
   const titleId = useId();
-  // On a phone, a sheet can stack on the sheet that opened it.
   const parentSheet = useParentSheet();
 
   return (
@@ -141,7 +125,6 @@ function ThreadDrawerContent(
         </>
       }
       closeLabel="Close transcript"
-      // The event log owns its row insets and sticky toolbar, like the page.
       flush={view === "raw"}
       header={
         <>
@@ -168,8 +151,6 @@ function ThreadDrawerContent(
       }
       onClose={props.onClose}
       openKey={props.openKey ?? threadId}
-      // Status and details span the header, not only the space beside the
-      // actions, so they stay on one line in a narrow drawer.
       subheader={
         <>
           <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-dashboard-text-muted">
@@ -196,13 +177,12 @@ function ThreadDrawerContent(
             <Link
               className="inline-flex w-fit items-center gap-1 font-medium text-dashboard-accent-text no-underline hover:underline"
               onClick={() => {
-                // The page shows the Conversation, so no sheet stays over it.
                 parentSheet?.closeAll();
                 props.onClose();
               }}
               to={threadPath(props.target.threadId)}
             >
-              Open conversation
+              Open thread
               <ExternalLink aria-hidden="true" size={12} strokeWidth={2} />
             </Link>
           </div>
@@ -221,11 +201,11 @@ function ThreadDrawerContent(
         >
           <CircleAlert aria-hidden="true" />
           <AlertTitle className="font-display text-base font-semibold leading-tight">
-            Conversation failed to load.
+            Thread failed to load.
           </AlertTitle>
           <AlertDescription className="leading-relaxed">
-            Could not load this conversation. Use Open conversation to view it
-            on its own page.
+            Could not load this thread. Use Open thread to view it on its own
+            page.
           </AlertDescription>
         </Alert>
       ) : detail ? (
@@ -243,7 +223,7 @@ function ThreadDrawerContent(
           view={view}
         />
       ) : (
-        <EmptyTelemetry>Conversation unavailable.</EmptyTelemetry>
+        <EmptyTelemetry>Thread unavailable.</EmptyTelemetry>
       )}
     </Drawer>
   );

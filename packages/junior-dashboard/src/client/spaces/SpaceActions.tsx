@@ -21,20 +21,12 @@ import { threadIdFromPath } from "../shell/inboxMobileHeader";
 import { useArchiveSpace, useLeaveSpace } from "./queries";
 import { spacePath } from "./spaceRoutes";
 
-// The form opens only after a click, so it loads with the first open
-// instead of with every page.
 const SpaceFormDialog = lazy(() =>
   import("./SpaceFormDialog").then((module) => ({
     default: module.SpaceFormDialog,
   })),
 );
 
-/**
- * A member's Space actions: edit, archive or restore the Space, or leave
- * it. The pane renders `rows` in a Space's menu, and a Lead's
- * Conversation menu calls the actions. The caller renders `dialogs` once.
- * Without a Space, the actions say that it has not loaded.
- */
 export function useSpaceActions(space: SpaceReport | undefined) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -44,8 +36,6 @@ export function useSpaceActions(space: SpaceReport | undefined) {
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const queryClient = useQueryClient();
-  // Whether the open page shows the Space or a Conversation in it. Read it
-  // before a leave, which drops the cached details of a private Space.
   const pageInSpace = (spaceId: string) => {
     if (pathname === spacePath(spaceId)) return true;
     const threadId = threadIdFromPath(pathname);
@@ -55,8 +45,6 @@ export function useSpaceActions(space: SpaceReport | undefined) {
         ?.space?.id === spaceId
     );
   };
-  // A Lead's menu acts on its Space, which can still be loading or fail to
-  // load. Say so instead of acting on the Conversation.
   const notLoaded = () => {
     toast.add({
       priority: "high",
@@ -64,8 +52,6 @@ export function useSpaceActions(space: SpaceReport | undefined) {
       type: "error",
     });
   };
-  // Leaving hides the menu, which drops `mutate` callbacks, so this waits
-  // on the promise. A private Space is not readable after the viewer leaves.
   const leave = () => {
     if (!space) return notLoaded();
     const leavesPage = space.visibility === "private" && pageInSpace(space.id);
@@ -84,9 +70,6 @@ export function useSpaceActions(space: SpaceReport | undefined) {
         }),
     );
   };
-  // An archive or restore writes every Conversation in the Space, which can
-  // take a while, so a toast shows until it is done. The Space's pane row
-  // unmounts when it archives, so this waits on the promise.
   const saveArchive = (target: SpaceReport, archived: boolean) => {
     const id = `space-archive:${target.id}`;
     toast.add({
@@ -109,7 +92,6 @@ export function useSpaceActions(space: SpaceReport | undefined) {
         }),
     );
   };
-  // Archiving asks first, because it stops every Conversation in the Space.
   const setArchived = (archived: boolean) => {
     if (!space) return notLoaded();
     if (archived) setConfirmArchive(true);
@@ -117,12 +99,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
   };
   const toggleArchive = () => setArchived(!space?.archivedAt);
   return {
-    /**
-     * Takes the state that the caller's row shows, so a stale row does not
-     * undo the latest change.
-     */
     archive: setArchived,
-    /** Open the form that edits the Space's name and instructions. */
     edit: () => (space ? setEditing(true) : notLoaded()),
     leave,
     pending: { archive: archive.isPending },
@@ -156,8 +133,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
             <AlertDialogContent>
               <AlertDialogTitle>Archive {space.name}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This stops and archives every conversation in the Space, for
-                everyone.
+                This stops and archives every thread in the Space, for everyone.
               </AlertDialogDescription>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>

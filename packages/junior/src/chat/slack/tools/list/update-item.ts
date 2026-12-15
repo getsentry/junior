@@ -49,7 +49,6 @@ export const slackListUpdateItemToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create a tool that updates an item in an explicit Slack list. */
 export function createSlackListUpdateItemTool(
   app: Pick<AppContext, "config">,
   state: ToolState,

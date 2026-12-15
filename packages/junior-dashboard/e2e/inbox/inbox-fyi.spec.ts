@@ -13,8 +13,6 @@ import { desktop, mobile, screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { mockFeedPage } from "../mock-reports";
 
-// A dashboard Conversation's reply notice. It stores a short preview; its
-// Turn's message holds the reply in full.
 const replyThreadId = "local:web:reply-notice-qa";
 const replyTurnId = "turn-reply-notice";
 const replyNotice = {
@@ -46,7 +44,6 @@ const replyText = [
   "I left the payments-v42 tag in place, so a fix can ship on top of it.",
 ].join("\n\n");
 
-/** Serve the reply notice's Turn, or fail its read. */
 async function mockReplyTurn(page: Page, options: { fail?: boolean } = {}) {
   const event = (seq: number, data: Record<string, unknown>) => ({
     createdAt: new Date(NOW_MS - (60 - seq) * 1000).toISOString(),
@@ -86,16 +83,12 @@ async function mockReplyTurn(page: Page, options: { fail?: boolean } = {}) {
 }
 
 test.describe("new UI", () => {
-  // A pull request card, and the notices that are FYI.
-
   const card = "Pull request: Pin the release train to payments 4.2";
 
   test("a pull request row and its card show the change as GitHub has it now", async ({
     dashboard,
     page,
   }) => {
-    // The release Conversation saved this change at 48 lines. Someone else
-    // pushed since, so GitHub has a bigger change that conflicts.
     await mockInboxItems(page, { open: [pinReview] });
     await page.route("**/api/objects?**", (route) =>
       route.fulfill({
@@ -136,7 +129,6 @@ test.describe("new UI", () => {
     ).not.toHaveAccessibleName(/48 lines added/);
     const asks = page.getByRole("region", { name: /: asks$/ });
     await expect(asks.getByText("Merge conflict")).toBeVisible();
-    // The head gives the size, so the card does not say it again.
     await expect(
       asks.getByRole("region", { name: card }).getByText(/lines added/),
     ).toHaveCount(0);
@@ -151,14 +143,10 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/inbox?item=${pinReview.id}`);
     const asks = page.getByRole("region", { name: /: asks$/ });
-    // The URL alone in the ask's text shows no card of its own: the one
-    // card names the change, its state and branch, and its description.
     const pull = asks.getByRole("region", { name: card });
     await expect(pull).toHaveCount(1);
     await expect(pull).toHaveAttribute("data-subject-card", "");
     await expect(pull).toContainText("getsentry/payments#91");
-    // The row's head names the change, so the card links by its reference
-    // and does not say its title again.
     await expect(
       pull.getByRole("link", { name: /getsentry\/payments#91/ }),
     ).toBeVisible();
@@ -167,17 +155,13 @@ test.describe("new UI", () => {
     ).toHaveCount(0);
     await expect(pull.getByText("open", { exact: true })).toBeVisible();
     await expect(pull).toContainText("release/pin-payments-4.2");
-    // The head gives the change's size, so the card does not say it again.
     await expect(rowHead(page, "Pin the release train")).toHaveAccessibleName(
       /48 lines added, 9 removed, 3 files changed/,
     );
     await expect(pull.getByText(/lines added/)).toHaveCount(0);
-    // The head says the state and #91, so the plugin's text that
-    // says the same shows in Slack only.
     await expect(asks.getByText("GitHub asks you to review #91.")).toHaveCount(
       0,
     );
-    // The description shows its first lines, and opens in full.
     const more = pull.getByRole("button", {
       name: "Show more of the description of Pin the release train to payments 4.2",
     });
@@ -194,10 +178,7 @@ test.describe("new UI", () => {
     ).toHaveAttribute("aria-expanded", "true");
     await expect(description).toContainText("Merge after the 4.2 deploy");
 
-    // The pull request's live card says that it conflicts: a quiet line on
-    // the review, not an item.
     await expect(asks.getByText("Merge conflict")).toBeVisible();
-    // The notice is a quiet line on the review, not a row or a card.
     await expect(
       page.locator("[data-code-change-state]", { hasText: "Checks failed" }),
     ).toHaveCount(0);
@@ -205,12 +186,10 @@ test.describe("new UI", () => {
     const checks = asks.locator("[data-folded-notice]");
     await expect(checks).toHaveText("Checks failed");
     await expect(page.getByRole("region", { name: card })).toHaveCount(1);
-    // The row's Dismiss closes the review only.
     await asks.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect
       .poll(() => actions.map((action) => action.id))
       .toEqual([pinReview.id]);
-    // The notice stays open, alone in the FYI list, with the same card.
     const fyi = page.getByRole("region", { name: "FYI" });
     await rowHead(fyi, "Pin the release train").click();
     const notice = fyi.getByRole("region", { name: /: asks$/ });
@@ -235,7 +214,6 @@ test.describe("new UI", () => {
     const actions = await mockInboxItems(page, {
       open: [pinReview, notice],
     });
-    // A link to the notice opens the review's row, which holds it.
     await page.goto(`${dashboard.baseURL}/inbox?item=${pinChecks.id}`);
     const asks = page.getByRole("region", { name: /: asks$/ });
     const checks = asks.getByRole("region", { name: pinChecks.title });
@@ -260,7 +238,6 @@ test.describe("new UI", () => {
     const asks = todo.getByRole("region", { name: /: asks$/ });
     await asks.getByRole("button", { name: "Snooze" }).click();
     await page.getByRole("button", { name: "3 hours" }).click();
-    // The row leaves To do, and its notice does not move to FYI.
     await expect(rowHead(todo, "Package release and self-update")).toHaveCount(
       0,
     );
@@ -280,7 +257,6 @@ test.describe("new UI", () => {
   }) => {
     await mockInboxItems(page, { open: [pinReview, releaseNotes] });
     await page.goto(`${dashboard.baseURL}/inbox?item=${pinReview.id}`);
-    // Its Conversation's row in To do holds the ask only.
     const todo = page.getByRole("region", { name: "To do" });
     await expect(todo.getByRole("region", { name: /: asks$/ })).toBeVisible();
     await expect(todo.getByText(releaseNotes.title)).toHaveCount(0);
@@ -290,12 +266,10 @@ test.describe("new UI", () => {
         .getByRole("navigation", { name: "Primary" })
         .getByRole("link", { name: "Inbox, 1 waiting" }),
     ).toBeVisible();
-    // The FYI list has it, and the Inbox stream does not repeat it.
     const fyi = page.getByRole("region", { name: "FYI" });
     await expect(rowHead(fyi, releaseNotes.title)).toBeVisible();
     await expect(page.getByText(releaseNotes.title)).toHaveCount(1);
 
-    // A link to it opens its FYI row, which has Dismiss and Snooze.
     await page.goto(`${dashboard.baseURL}/inbox?item=${releaseNotes.id}`);
     const row = fyi.locator('[data-inbox-row^="fyi:"]');
     await expect(row).toHaveAttribute("data-expanded", "true");
@@ -304,7 +278,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await row.getByRole("button", { name: "Snooze" }).click();
     await page.getByRole("button", { name: "3 hours" }).click();
-    // Only the notice sleeps, not the ask in its Conversation.
     await expect(fyi).toHaveCount(0);
     await expect(
       rowHead(todo, "Package release and self-update"),
@@ -322,7 +295,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // A notice asks nothing, so its request holds only related links.
     const notice = {
       ...digest,
       request: {
@@ -337,7 +309,6 @@ test.describe("new UI", () => {
     };
     await mockInboxItems(page, { open: [notice] });
     await page.goto(`${dashboard.baseURL}/inbox?item=${notice.id}`);
-    // The link opens its FYI row, which shows the links.
     const related = page
       .getByRole("region", { name: "FYI" })
       .getByRole("region", { name: "Related" });
@@ -352,7 +323,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // A pin keeps its Conversation in place. It does not keep its notices.
     await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       return route.fulfill({
@@ -367,7 +337,6 @@ test.describe("new UI", () => {
       });
     });
     await mockInboxItems(page, { open: [releaseNotes, digest] });
-    // Pinned shows the pinned notice only.
     await page.goto(`${dashboard.baseURL}/inbox?pinned=1`);
     const fyi = page.getByRole("region", { name: "FYI" });
     await expect(rowHead(fyi, releaseNotes.title)).toBeVisible();
@@ -388,13 +357,11 @@ test.describe("new UI", () => {
       const actions = await mockInboxItems(page, { open: [replyNotice] });
       await mockReplyTurn(page);
       await page.goto(`${dashboard.baseURL}/inbox?item=${replyNotice.id}`);
-      // A phone opens the linked row in a sheet.
       const card = page
         .getByRole(view === mobile ? "dialog" : "region", {
           name: view === mobile ? replyNotice.title : "FYI",
         })
         .getByRole("region", { name: replyNotice.title, exact: true });
-      // The reply from its Turn takes the place of the stored preview.
       await expect(card).toContainText("the error rate is flat.");
       await expect(card).not.toContainText(replyNotice.body);
       await expect(
@@ -404,11 +371,9 @@ test.describe("new UI", () => {
         name: `Expand ${replyNotice.title}`,
       });
       await expect(more).toHaveAttribute("aria-expanded", "false");
-      // The one Conversation link is the card's main action. It opens the
-      // reply.
-      const open = card.getByRole("link", { name: "Open conversation" });
+      const open = card.getByRole("link", { name: "Open thread" });
       await expect(open).toHaveCount(1);
-      await expect(open).toHaveText("Conversation");
+      await expect(open).toHaveText("Thread");
       await expect(open).toHaveAttribute(
         "href",
         `/conversations/${encodeURIComponent(replyThreadId)}?message=m-reply`,
@@ -420,7 +385,6 @@ test.describe("new UI", () => {
       });
       await more.click();
       await expect(card).toContainText("ship on top of it.");
-      // Dismiss is for a reply that the card said enough of.
       await card.getByRole("button", { name: "Dismiss", exact: true }).click();
       await expect
         .poll(() => actions.map((action) => action.id))
@@ -440,7 +404,7 @@ test.describe("new UI", () => {
       .getByRole("region", { name: replyNotice.title, exact: true });
     await expect(card).toContainText(replyNotice.body);
     await expect(
-      card.getByRole("link", { name: "Open conversation" }),
+      card.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent(replyThreadId)}?ask=${replyNotice.id}`,

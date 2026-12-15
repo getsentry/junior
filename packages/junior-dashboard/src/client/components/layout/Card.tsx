@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { cn, dashboardSurfaceRadiusClass } from "../../styles";
 
-/** Frame elevated dashboard content with the shared translucent surface. */
 export function Card(props: {
   "aria-current"?: "true";
   as?: "div" | "section";

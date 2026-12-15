@@ -14,9 +14,7 @@ export type PluginReportRecordSetType = NonNullable<
   PluginOperationalReport["recordSets"]
 >[number];
 
-/** Render one operational-report record set for system or profile surfaces. */
 export function PluginReportRecordSet(props: {
-  /** Embedded rows sit inside a parent card; standalone owns its own surface. */
   embedded?: boolean;
   recordSet: PluginReportRecordSetType;
 }) {

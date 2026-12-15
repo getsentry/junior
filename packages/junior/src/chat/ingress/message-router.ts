@@ -1,6 +1,5 @@
 import { Message } from "chat";
 
-/** Rebuild a Message onto a normalized Slack thread id. */
 export function withNormalizedSlackThreadId(
   message: Message,
   slackThreadId: string,
@@ -22,7 +21,6 @@ export function withNormalizedSlackThreadId(
   });
 }
 
-/** Derive canonical Slack thread IDs from the raw event payload. */
 export function normalizeIncomingSlackThreadId(
   slackThreadId: string,
   message: unknown,

@@ -2,13 +2,10 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
-// Small switches read fine. A lookup table this large reads better as data.
 const MIN_CASES = 8;
 
-// A key handler or a router with this many cases already reads as a table.
 const MIN_ACTION_CASES = 3;
 
-// More statements than this in a case are a procedure, not one action.
 const MAX_CASE_ACTIONS = 3;
 
 function returnsValue(statement: ESTree.Node): boolean {
@@ -23,7 +20,6 @@ function returnsValue(statement: ESTree.Node): boolean {
   );
 }
 
-// A case that returns a call to a plain function chooses which code runs.
 function dispatches(statement: ESTree.Node): boolean {
   return (
     statement.type === "ReturnStatement" &&
@@ -39,8 +35,6 @@ function caseStatements(item: ESTree.SwitchCase): ESTree.Node[] {
     : item.consequent;
 }
 
-// One expression, such as a call or an assignment. A guard without `else`
-// around one expression is still one action.
 function isAction(statement: ESTree.Node): boolean {
   if (statement.type === "ExpressionStatement") return true;
   if (statement.type !== "IfStatement" || statement.alternate) return false;
@@ -58,7 +52,6 @@ function isExit(statement: ESTree.Node): boolean {
   );
 }
 
-/** Count the actions of a case, or return undefined when it does more. */
 function caseActions(
   item: ESTree.SwitchCase,
   isLastCase: boolean,
@@ -66,7 +59,6 @@ function caseActions(
   const statements = caseStatements(item);
   const last = statements.at(-1);
   const exits = last !== undefined && isExit(last);
-  // A case that falls through into the next one shares that case's work.
   if (!exits && !isLastCase) return undefined;
   const actions = exits ? statements.slice(0, -1) : statements;
   if (actions.length > MAX_CASE_ACTIONS || !actions.every(isAction)) {
@@ -105,8 +97,6 @@ function resolveVariable(
   return undefined;
 }
 
-// A case that reads the switched value, or the object that holds it, can
-// rely on narrowing: a discriminated union field, or a `never` check.
 function casesReadSwitchedValue(
   sourceCode: SourceCode,
   node: ESTree.SwitchStatement,
@@ -122,22 +112,6 @@ function casesReadSwitchedValue(
   );
 }
 
-/**
- * Reject a switch that is a lookup table in disguise:
- *
- * - `valueSwitch`: `MIN_CASES` or more cases that only return a value.
- * - `actionSwitch`: `MIN_ACTION_CASES` or more cases that each run at most
- *   `MAX_CASE_ACTIONS` expressions (a call or an assignment, optionally
- *   behind an `if` with no `else`) and then `break` or `return`, or end the
- *   switch, when at least one case runs an expression and no case reads
- *   the switched value or its object. A case that falls through into the
- *   next one does not count as an action.
- *
- * A map checked with `satisfies` reads as data and still fails to compile
- * when a key is missing. Switches stay when a case calls a different function
- * per key, declares a variable, throws, loops, or branches, or reads the
- * switched value or its object, because that case can rely on narrowing.
- */
 export const noValueSwitchRule = defineRule({
   meta: {
     type: "suggestion",
@@ -155,7 +129,6 @@ export const noValueSwitchRule = defineRule({
   create(context) {
     return {
       SwitchStatement(node) {
-        // `default` often handles a key that the type does not know.
         const cases = node.cases.filter(
           (item) => item.test !== null && item.consequent.length > 0,
         );
@@ -169,8 +142,6 @@ export const noValueSwitchRule = defineRule({
           return;
         }
         if (cases.length < MIN_ACTION_CASES) return;
-        // Empty clauses after the last body run nothing, so it can end
-        // without `break`.
         const bodies = node.cases.filter((item) => item.consequent.length > 0);
         const actions = bodies.map((item) =>
           caseActions(item, item === bodies.at(-1)),

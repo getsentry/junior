@@ -1,7 +1,9 @@
 import type { PluginMcp, PluginMcpToolResult } from "@sentry/junior-plugin-api";
-import { bindPluginTools } from "@sentry/junior-testing/plugin-tool";
+import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it, vi } from "vitest";
 import { hexPlugin } from "../src";
+import type { hexGetThreadTool } from "../src/tools/get-thread";
+import type { hexRunQueryTool } from "../src/tools/run-query";
 
 const THREAD_ID = "01a25b1b-76c7-725e-ba9f-c5da7bcf6a0f";
 const THREAD_URL = `https://app.hex.tech/0198a057/thread/${THREAD_ID}`;
@@ -28,8 +30,16 @@ function fixture(...results: PluginMcpToolResult[]) {
   const callTool = vi.fn<PluginMcp["callTool"]>();
   for (const result of results) callTool.mockResolvedValueOnce(result);
   const mcp: PluginMcp = { callTool, prepare: async () => "ready" };
-  const tools = bindPluginTools(hexPlugin().hooks!.tools!(), { mcp } as never);
-  return { callTool, runQuery: tools["runQuery"]! };
+  const tools = hexPlugin().hooks!.tools!();
+  const ctx = { mcp } as never;
+  return {
+    callTool,
+    getThread: bindPluginTool(
+      tools["getThread"] as typeof hexGetThreadTool,
+      ctx,
+    ),
+    runQuery: bindPluginTool(tools["runQuery"] as typeof hexRunQueryTool, ctx),
+  };
 }
 
 describe("hex runQuery", () => {
@@ -164,5 +174,56 @@ describe("hex runQuery", () => {
         { toolCallId: "call-1" },
       ),
     ).rejects.toThrow("Hex continue_thread failed: Thread is still running.");
+  });
+});
+
+describe("hex getThread", () => {
+  it("reads a finished thread from its link in one call", async () => {
+    const { callTool, getThread } = fixture(
+      thread("IDLE", "[user]: Count orgs.", "[agent]: | orgs |\n| 3 |"),
+    );
+
+    await expect(
+      getThread.execute(
+        { thread: `${THREAD_URL}?view=notebook` },
+        { toolCallId: "call-1" },
+      ),
+    ).resolves.toEqual({
+      status: "complete",
+      thread_id: THREAD_ID,
+      url: THREAD_URL,
+      raw: "[user]: Count orgs.\n\n[agent]: | orgs |\n| 3 |",
+    });
+    expect(callTool.mock.calls.map(([call]) => call)).toEqual([
+      { name: "get_thread", arguments: { id: THREAD_ID } },
+    ]);
+  });
+
+  it("reports a thread that is still running without waiting", async () => {
+    const { callTool, getThread } = fixture(
+      thread("RUNNING", "[agent]: Looking."),
+    );
+
+    await expect(
+      getThread.execute({ thread: THREAD_ID }, { toolCallId: "call-1" }),
+    ).resolves.toEqual({
+      status: "running",
+      thread_id: THREAD_ID,
+      url: THREAD_URL,
+      raw: "[agent]: Looking.",
+    });
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a link that is not a Hex thread", async () => {
+    const { callTool, getThread } = fixture();
+
+    await expect(
+      getThread.execute(
+        { thread: "https://app.hex.tech/0198a057/app/abc" },
+        { toolCallId: "call-1" },
+      ),
+    ).rejects.toThrow("not a Hex thread link");
+    expect(callTool).not.toHaveBeenCalled();
   });
 });

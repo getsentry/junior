@@ -2,23 +2,16 @@ import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { connectedRedisState } from "@/chat/state/adapter";
 
-/**
- * A sorted set of pending timers: ids with their fire times. Claims move a
- * score forward, so a crashed heartbeat leaves work available after a short
- * lease. `batchSize` bounds one claim.
- */
 export interface TimerIndex {
   batchSize: number;
   key: string;
 }
 
-/** Pending timer Watches. */
 export const TIMER_WATCH_INDEX: TimerIndex = {
   batchSize: 25,
   key: "junior:watches:due",
 };
 
-/** How long a heartbeat's claim on a due timer lasts. */
 export const CLAIM_MS = 120_000;
 const entriesSchema = z.array(z.object({ id: z.string(), atMs: z.number() }));
 
@@ -27,7 +20,6 @@ type Operation =
   | { kind: "remove"; id: string }
   | { kind: "claim"; nowMs: number };
 
-/** Keep timer index operations atomic in Redis and the local memory adapter. */
 export async function updateTimerIndex(
   state: StateAdapter,
   index: TimerIndex,
@@ -66,7 +58,6 @@ export async function updateTimerIndex(
     ]);
   }
 
-  // Production uses the sorted set above. The local adapter has no sorted sets.
   const lock = await state.acquireLock(`${index.key}:lock`, 10_000);
   if (!lock) throw new Error("Could not acquire timer index lock");
   try {

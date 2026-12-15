@@ -1,6 +1,3 @@
-// Main's public Slack search runs with the action token of the mention that
-// started the Turn, on each engine, and is disabled without one. Junior
-// stores the token only as ciphertext.
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
@@ -20,7 +17,6 @@ const STOP_TS = "1712345.000300";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** The tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt) {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return [];
@@ -87,7 +83,6 @@ describe.each(ENGINES)(
         const [result] = toolResults(fixture.model.agentPrompts()[1]!);
         expect(result).toMatchObject({ is_error: false });
         expect(String(result?.["content"])).toContain("Project Gizmo shipped.");
-        // No tool result gives the model the token.
         expect(JSON.stringify(fixture.model.agentPrompts())).not.toContain(
           ACTION_TOKEN,
         );
@@ -127,7 +122,6 @@ describe.each(ENGINES)(
           actionToken: ACTION_TOKEN,
         });
         await step.requested;
-        // The person steers the running Turn with a new mention.
         await fixture.mention({
           text: "Only this week.",
           ts: NEXT_TS,
@@ -146,7 +140,6 @@ describe.each(ENGINES)(
   },
 );
 
-// Every value that the run writes to the state adapter, as JSON.
 function recordStateWrites(state: Fixture["state"]): string[] {
   const writes: string[] = [];
   for (const method of [
@@ -171,7 +164,6 @@ describe.each(ENGINES)(
   { timeout: 30_000 },
   (engine) => {
     it("stores the token of a mention and a thread message only as ciphertext", async () => {
-      // Core holds a thread message with no mention while it decides.
       const fixture = await createEngineFixture({
         engine,
         experimental: { "passive-routing": true },
@@ -198,8 +190,8 @@ describe.each(ENGINES)(
       expect(stored).toMatch(/jenc:v1:/);
       expect(stored).not.toContain(ACTION_TOKEN);
       expect(stored).not.toContain(NEXT_ACTION_TOKEN);
-      const conversationId = fixture.conversationId(THREAD_TS);
-      const events = JSON.stringify(await fixture.events(conversationId));
+      const threadId = fixture.conversationId(THREAD_TS);
+      const events = JSON.stringify(await fixture.events(threadId));
       expect(events).not.toContain(ACTION_TOKEN);
       expect(events).not.toContain(NEXT_ACTION_TOKEN);
     });
@@ -219,8 +211,8 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
       actionToken: ACTION_TOKEN,
     });
     await search.requested;
-    const conversationId = fixture.conversationId(THREAD_TS);
-    const [open] = await fixture.turnInputs(conversationId);
+    const threadId = fixture.conversationId(THREAD_TS);
+    const [open] = await fixture.turnInputs(threadId);
     expect(open?.payload["turnScoped"]).toEqual({
       slackActionToken: expect.stringMatching(/^jenc:v1:/),
     });
@@ -228,7 +220,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     search.release();
     await fixture.drain();
 
-    const [ended] = await fixture.turnInputs(conversationId);
+    const [ended] = await fixture.turnInputs(threadId);
     expect(ended?.payload).not.toHaveProperty("turnScoped");
   });
 
@@ -237,13 +229,11 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     fixture.model.reply("Done.");
     await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
     await fixture.drain();
-    const conversationId = fixture.conversationId(THREAD_TS);
-    // The queue keeps the next input's wake, so the input waits with no
-    // Turn when the stop arrives.
+    const threadId = fixture.conversationId(THREAD_TS);
     mswServer.use(
       http.post(/.*/, ({ request }) => {
         const key = request.headers.get("vqs-idempotency-key") ?? "";
-        if (!key.startsWith(`wake:${conversationId}:`)) return undefined;
+        if (!key.startsWith(`wake:${threadId}:`)) return undefined;
         return new HttpResponse(null, { status: 202 });
       }),
     );
@@ -254,7 +244,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
       threadTs: THREAD_TS,
       actionToken: ACTION_TOKEN,
     });
-    const waiting = (await fixture.turnInputs(conversationId))[1];
+    const waiting = (await fixture.turnInputs(threadId))[1];
     expect(waiting?.payload["turnScoped"]).toEqual({
       slackActionToken: expect.stringMatching(/^jenc:v1:/),
     });
@@ -265,7 +255,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     });
     await fixture.drain();
 
-    const inputs = await fixture.turnInputs(conversationId);
+    const inputs = await fixture.turnInputs(threadId);
     expect(inputs).toHaveLength(2);
     expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
     expect(fixture.model.agentRequests()).toBe(1);
@@ -281,8 +271,6 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     fixture.model.reply(reply, searchSlack, "Done.");
     await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
     await reply.requested;
-    // A mention sent after the stop joins the running Turn before the stop
-    // arrives, so the stop returns it to wait for the next Turn.
     await fixture.mention({
       text: "Find project gizmo.",
       ts: NEXT_TS,
@@ -318,8 +306,6 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     fixture.model.reply(failing, searchSlack, "Done.");
     await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
     await failing.requested;
-    // The mention joins the running Turn after its attempt began, so the
-    // failed Turn hands it back to wait for the next Turn.
     await fixture.mention({
       text: "Find project gizmo.",
       ts: NEXT_TS,
@@ -329,8 +315,8 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     failing.release();
     await fixture.drain();
 
-    const conversationId = fixture.conversationId(THREAD_TS);
-    const events = await fixture.events(conversationId);
+    const threadId = fixture.conversationId(THREAD_TS);
+    const events = await fixture.events(threadId);
     expect(events.filter((event) => event.type === "turn_failed")).toHaveLength(
       1,
     );
@@ -340,7 +326,7 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     ]);
     const [result] = toolResults(fixture.model.agentPrompts().at(-1)!);
     expect(String(result?.["content"])).toContain("Project Gizmo shipped.");
-    const inputs = await fixture.turnInputs(conversationId);
+    const inputs = await fixture.turnInputs(threadId);
     expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
   });
 
@@ -360,8 +346,6 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     });
     await fixture.drain();
 
-    // Core applies the stop in whole milliseconds, so placement drops a
-    // mention sent 1 µs after it.
     await fixture.mention({
       text: "Find project gizmo.",
       ts: NEXT_TS,
@@ -370,11 +354,11 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     });
     await fixture.drain();
 
-    const conversationId = fixture.conversationId(THREAD_TS);
-    const inputs = await fixture.turnInputs(conversationId);
+    const threadId = fixture.conversationId(THREAD_TS);
+    const inputs = await fixture.turnInputs(threadId);
     expect(inputs).toHaveLength(2);
     expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
-    const started = (await fixture.events(conversationId)).filter(
+    const started = (await fixture.events(threadId)).filter(
       (event) => event.type === "turn_started",
     );
     expect(started).toHaveLength(1);

@@ -1,4 +1,3 @@
-/** Report that a Workspace snapshot is not ready to use. */
 export class WorkspaceSnapshotNotReadyError extends Error {
   readonly workspaceName: string;
 
@@ -9,7 +8,6 @@ export class WorkspaceSnapshotNotReadyError extends Error {
   }
 }
 
-/** Return WorkspaceSnapshotNotReadyError from this error or its causes. */
 export function getWorkspaceSnapshotNotReadyError(
   error: unknown,
 ): WorkspaceSnapshotNotReadyError | undefined {
@@ -23,12 +21,10 @@ export function getWorkspaceSnapshotNotReadyError(
   return undefined;
 }
 
-/** True when this error or a cause is WorkspaceSnapshotNotReadyError. */
 export function isWorkspaceSnapshotNotReadyError(error: unknown): boolean {
   return getWorkspaceSnapshotNotReadyError(error) !== undefined;
 }
 
-/** User message when a Workspace sandbox is still preparing. */
 export function workspaceSnapshotNotReadyUserMessage(
   error: WorkspaceSnapshotNotReadyError,
 ): string {

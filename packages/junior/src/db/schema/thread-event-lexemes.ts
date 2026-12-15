@@ -11,12 +11,6 @@ import { juniorThreadEvents } from "./thread-events";
 import { timestamptz } from "./timestamps";
 import { tsvector } from "./tsvector";
 
-/**
- * Stored full-text lexemes of one searchable Conversation event, for keyword
- * search of the history of one Conversation. A derived index: a purge that
- * deletes the event deletes its row. Events are immutable, so a row never
- * changes.
- */
 export const juniorThreadEventLexemes = pgTable(
   "junior_conversation_event_lexemes",
   {
@@ -38,14 +32,10 @@ export const juniorThreadEventLexemes = pgTable(
         juniorThreadEvents.seq,
       ],
     }).onDelete("cascade"),
-    // A rare word, such as an id or a path, finds its events without a scan
-    // of every stored row of the Conversation.
     index("junior_conversation_event_lexemes_lexemes_idx").using(
       "gin",
       table.lexemes,
     ),
-    // Events with text. The embedding reads list them without reading each
-    // tsvector, which Postgres stores out of line when it is large.
     index("junior_conversation_event_lexemes_text_idx")
       .on(table.conversationId, table.seq)
       .where(sql`length(${table.lexemes}) > 0`),

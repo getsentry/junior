@@ -120,12 +120,12 @@ function locationLabel(row: {
 }): string {
   if (row.surface !== "slack")
     return surfaceLabel(row.surface as "api" | "internal" | "scheduler");
-  if (row.visibility !== "public") return "Private Conversation";
+  if (row.visibility !== "public") return "Private Thread";
   return (
     slackLocationLabel({
       channel: row.channel || undefined,
       channelName: row.channelName ?? undefined,
-    }) ?? "Conversation"
+    }) ?? "Thread"
   );
 }
 
@@ -147,12 +147,6 @@ function activityBuckets(
   );
 }
 
-/**
- * Sum one person's Turns into UTC day or hour buckets since `since`. A root
- * counts once in each bucket where the person ran a Turn in it. Its current
- * status counts only in the bucket of their last Turn in that root, so a
- * status change does not mark every past bucket.
- */
 function rootBucketRows(
   db: JuniorDatabase,
   args: {
@@ -162,11 +156,9 @@ function rootBucketRows(
   },
 ) {
   const metrics = juniorThreadMetrics;
-  // A literal, so the grouped and selected bucket expressions match.
   const unit = sql.raw(`'${args.unit}'`);
   const bucket = sql<Date>`date_trunc(${unit}, ${metrics.occurredAt} AT TIME ZONE 'UTC')`;
   const format = args.unit === "day" ? "YYYY-MM-DD" : 'YYYY-MM-DD"T"HH24';
-  // All of the person's Turns, so the last Turn of each root is known.
   const rootBuckets = db
     .select({
       bucket: bucket.as("bucket_start"),
@@ -198,7 +190,6 @@ function rootBucketRows(
     )
     .groupBy(bucket, threadRootId)
     .as("person_root_buckets");
-  // The window reads one row per bucket and root, not one per metric row.
   const buckets = db
     .select({
       bucket: rootBuckets.bucket,
@@ -238,7 +229,6 @@ function rootBucketRows(
     .groupBy(buckets.bucket);
 }
 
-/** Load one complete person profile while bounding only its recent-conversation list. */
 export async function readPeopleProfileFromSql(
   app: Pick<AppContext, "sql">,
   db: JuniorDatabase,
@@ -260,9 +250,6 @@ export async function readPeopleProfileFromSql(
   const hourWindow = trailingUtcHourWindow(nowMs, 7 * 24);
   const [totalsRows, dayRows, hourRows, locationRows, surfaceRows, recentRows] =
     await Promise.all([
-      // `roots` holds one person, but Postgres cannot see that through its
-      // grouping. Without the email match it plans one group, and one
-      // active-days subquery, for each user in the table.
       db
         .select(personTotalColumns(db, roots))
         .from(roots)
@@ -320,15 +307,15 @@ export async function readPeopleProfileFromSql(
       row,
     );
   }
-  const recentConversationIds = recentRows.map((row) => row.conversationId);
+  const recentThreadIds = recentRows.map((row) => row.conversationId);
   const [
     accessByConversation,
     metricsByRoot,
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
-    readThreadAccessFromSql(db, recentConversationIds, options.viewer),
-    readThreadTreeMetricsFromSql(db, recentConversationIds),
+    readThreadAccessFromSql(db, recentThreadIds, options.viewer),
+    readThreadTreeMetricsFromSql(db, recentThreadIds),
     readAutomationTitlesByThreadId(app, recentRows),
     readFirstHumanMessageTexts(db, recentRows),
   ]);

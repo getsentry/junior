@@ -1,13 +1,3 @@
-/**
- * Link cards for Sentry Explore charts: traces, logs, and metrics.
- *
- * A chart query covers the projects that its reader may see, so the
- * viewer's own Sentry account runs it, and Sentry decides access. The
- * result is cached per viewer and URL for a minute: `canView` runs the
- * query, and `resolve` draws the card from the same entry. Junior's org
- * read token only finds the org's region host. The card shows the series
- * shapes and names, never single events.
- */
 import { createHash } from "node:crypto";
 import {
   objectSummary,
@@ -27,7 +17,6 @@ import {
 import { sentryApi, sentryData } from "./api.js";
 import { sentryRegionOrigin } from "./region.js";
 
-// The same time as the card cache, so new data shows within a minute.
 const CHART_CACHE_TTL_MS = 60_000;
 const MAX_POINTS = 120;
 const MAX_SERIES = 5;
@@ -35,7 +24,6 @@ const MAX_SERIES = 5;
 type ChartFacts = Extract<ObjectFacts, { type: "chart" }>;
 type Series = ChartFacts["series"][number];
 
-/** What a chart card shows, read with the viewer's own token. */
 export interface SentryChart {
   display: ChartFacts["display"];
   displayType: string;
@@ -73,7 +61,6 @@ const UNIT_NAMES: Record<string, string> = {
   w: "week",
 };
 
-/** Name a time range the way Sentry's date picker does. */
 export function rangeLabel(range: {
   statsPeriod?: string;
   start?: string;
@@ -95,7 +82,6 @@ function text(value: string): string {
   return value.trim().slice(0, 160) || "(no value)";
 }
 
-/** Average neighbor buckets down to `size` points, so the shape stays. */
 export function downsample(points: number[], size: number): number[] {
   if (points.length <= size) return points;
   return Array.from({ length: size }, (_, index) => {
@@ -106,10 +92,6 @@ export function downsample(points: number[], size: number): number[] {
   });
 }
 
-/**
- * Keep the series within the facts limit: at most five, with three
- * significant digits, and fewer points until the facts fit.
- */
 function fitFacts(chart: SentryChart): ChartFacts | undefined {
   const series = chart.series
     .slice(0, MAX_SERIES)
@@ -136,8 +118,6 @@ function fitFacts(chart: SentryChart): ChartFacts | undefined {
   return undefined;
 }
 
-// With more than one aggregate, each group has one series per aggregate,
-// so the label names both.
 function groupLabel(
   series: z.infer<typeof timeseriesSchema>["timeSeries"][number],
   link: SentryExploreLink,
@@ -156,11 +136,6 @@ function groupLabel(
   return link.yAxes.length > 1 ? `${group} · ${series.yAxis}` : group;
 }
 
-/**
- * Run the Explore chart query with the viewer's token. Nothing when Sentry
- * refuses it: the viewer has no Sentry account, may not see a queried
- * project, or the URL holds a query that Sentry rejects.
- */
 export async function readExploreChart(
   ctx: ObjectLinkContext,
   origin: string,
@@ -217,9 +192,6 @@ export async function readExploreChart(
   };
 }
 
-// A bucket with no samples has no value, and that is not zero for an
-// average or a percentile. Draw across it from its neighbors instead. A
-// series with no values has no points.
 function fillGaps(values: Array<number | null>): number[] {
   const known = values.flatMap((value, index) =>
     value === null ? [] : [index],
@@ -237,12 +209,10 @@ function fillGaps(values: Array<number | null>): number[] {
   });
 }
 
-/** Hash a URL for a cache key or a card key. */
 export function urlHash(url: URL): string {
   return createHash("sha256").update(url.href).digest("hex");
 }
 
-/** Read the chart for this viewer, cached per viewer and URL. */
 async function viewerChart(
   ctx: ObjectLinkContext,
   url: URL,
@@ -266,7 +236,6 @@ async function canViewSentryChartLink(
   return (await viewerChart(ctx, url)) !== null;
 }
 
-/** Draw the chart card of a chart read from `url`. */
 export function chartCard(
   url: URL,
   chart: SentryChart,
@@ -279,7 +248,6 @@ export function chartCard(
     key: `chart:${urlHash(url).slice(0, 32)}`,
     label: chart.displayType,
     title: chart.title.slice(0, 512),
-    // A long Explore URL does not fit the card. The link itself still works.
     url: url.href.length <= 2048 ? url.href : null,
     displayType: chart.displayType,
     facts,
@@ -294,7 +262,6 @@ async function resolveSentryChartLink(
   return chart ? chartCard(url, chart) : undefined;
 }
 
-/** Sentry Explore charts, on sentry.io and customer domains. */
 export const sentryChartLinks: PluginObjectLinkDefinition = {
   canView: canViewSentryChartLink,
   filters: SENTRY_EXPLORE_LINK_FILTERS,

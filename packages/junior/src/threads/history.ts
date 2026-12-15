@@ -1,12 +1,3 @@
-/**
- * Durable conversation event history port.
- *
- * Events append under the conversation lease in stable sequence order.
- * Compaction replaces the active model history without rewriting prior
- * events. Unsupported stored events remain readable as opaque facts,
- * while malformed known events fail loudly. Provider-specific message fields
- * are validated by the Pi adapter when it restores model context.
- */
 import * as z from "zod";
 import type { ThreadStatusWrite } from "./sql/stored-status";
 import {
@@ -22,10 +13,6 @@ import {
   isAgentHistoryType,
 } from "@/core/history/rows";
 
-/**
- * Result of a history replacement. `historyVersion` is the new version when
- * replaced, or the current version that did not match when in conflict.
- */
 export type HistoryReplacementResult =
   | { status: "replaced"; historyVersion: number; seq: number }
   | { status: "conflict"; historyVersion: number };
@@ -38,8 +25,6 @@ const mcpProviderConnectedEventDataSchema = z
   })
   .strict();
 
-// A manual-only skill that `loadSkill` loaded. It stays loadable for the rest
-// of the Conversation, also after compaction drops the call.
 const skillLoadedEventDataSchema = z
   .object({
     type: z.literal("skill_loaded"),
@@ -47,8 +32,6 @@ const skillLoadedEventDataSchema = z
   })
   .strict();
 
-// Migration-only fact for connections recorded before credential ownership.
-// Readers keep it replayable, but writers cannot append it and restore ignores it.
 const unownedMcpProviderConnectedEventDataSchema = z
   .object({
     type: z.literal("mcp_provider_connected_unowned"),
@@ -61,7 +44,6 @@ export const authorizationKindSchema = z.union([
   z.literal("mcp"),
 ]);
 
-/** Provider authorization family recorded by conversation events. */
 export type AuthorizationKind = z.output<typeof authorizationKindSchema>;
 
 const authorizationRequestedEventDataSchema = z
@@ -75,8 +57,6 @@ const authorizationRequestedEventDataSchema = z
       z.literal("private_link_sent"),
       z.literal("private_link_reused"),
     ]),
-    // A core Turn's request names its Turn, the scope it asked for, when its
-    // link expires, and for MCP, the sign-in attempt that its link opens.
     turnId: z.string().min(1).optional(),
     scope: z.string().min(1).optional(),
     expiresAtMs: z.number().int().nonnegative().optional(),
@@ -110,11 +90,8 @@ const guardianActionReviewedEventDataSchema = z
     toolName: z.string().min(1),
     costUsd: z.number().finite().nonnegative().optional(),
     decision: z.enum(["allow", "ask", "deny"]),
-    /** Set on decisions recorded since Guardian names one rule. */
     rule: z.string().min(1).optional(),
-    /** Set on decisions recorded since the record keeps why. */
     reason: z.string().min(1).optional(),
-    // Older decisions also kept the reviewer's ratings.
     riskLevel: z.enum(["low", "medium", "high", "critical"]).optional(),
     userAuthorization: z.enum(["high", "medium", "low", "unknown"]).optional(),
   })
@@ -148,8 +125,6 @@ const messageHandledEventDataSchema = z
   })
   .strict();
 
-// Sets where loaded Message history starts, after trimming. The name is from
-// thread compaction. Its old rows also have summaries, which nothing reads.
 const messagesSummarizedEventDataSchema = z
   .object({
     type: z.literal("messages_summarized"),
@@ -169,7 +144,6 @@ const messagesSummarizedEventDataSchema = z
   })
   .strict();
 
-/** Product surface that owns a durable conversation turn. */
 export const threadTurnSurfaceSchema = z.enum([
   "slack",
   "api",
@@ -177,7 +151,6 @@ export const threadTurnSurfaceSchema = z.enum([
   "internal",
 ]);
 
-/** Where a failed turn stopped. */
 export const threadTurnFailureCodeSchema = z.enum([
   "agent_run_failed",
   "delivery_failed",
@@ -185,15 +158,10 @@ export const threadTurnFailureCodeSchema = z.enum([
   "persistence_failed",
 ]);
 
-/** Where a failed turn stopped. */
 export type ThreadTurnFailureCode = z.output<
   typeof threadTurnFailureCodeSchema
 >;
 
-/**
- * Why a failed turn stopped.
- * Values are fixed labels only. Do not store raw exception text.
- */
 export const threadTurnFailureReasonSchema = z.enum([
   "auth",
   "permission",
@@ -211,13 +179,10 @@ export const threadTurnFailureReasonSchema = z.enum([
   "tool_errors",
   "suppressed_output",
   "cut_off_output",
-  // A core Turn that hit its spend or tool-call limit.
   "execution_limit",
-  // A core Turn whose required action review could not run.
   "action_review_unavailable",
 ]);
 
-/** Why a failed turn stopped. */
 export type ThreadTurnFailureReason = z.output<
   typeof threadTurnFailureReasonSchema
 >;
@@ -228,7 +193,6 @@ const turnStartedEventDataSchema = z
     turnId: z.string().min(1),
     inputMessageIds: z.array(z.string().min(1)).min(1),
     surface: threadTurnSurfaceSchema,
-    /** Highest Message seq known when the Turn built its thread context. */
     threadContextThroughSeq: z.number().int().nonnegative().optional(),
   })
   .strict()
@@ -238,8 +202,6 @@ const turnStartedEventDataSchema = z
     "turn input message ids must be unique",
   );
 
-// The Turn router is retired. Stored routing rows stay in active history and
-// replay skips them. Nothing writes new ones.
 const legacyTurnRoutedEventDataSchema = z
   .object({
     type: z.literal("turn_routed"),
@@ -275,7 +237,6 @@ const structuredThreadEventDataSchema = z
   })
   .strict();
 
-/** Durable attachment metadata on host-owned delivery events. */
 const deliveredAttachmentSchema = z
   .object({
     id: z.string().min(1),
@@ -285,7 +246,6 @@ const deliveredAttachmentSchema = z
   })
   .strict();
 
-/** Host-owned transcript item for files delivered to humans this turn. */
 const attachmentsDeliveredEventDataSchema = z
   .object({
     type: z.literal("attachments_delivered"),
@@ -295,7 +255,6 @@ const attachmentsDeliveredEventDataSchema = z
   })
   .strict();
 
-/** Host-owned transcript item for a reply that a plugin tool posted. */
 const replyPostedEventDataSchema = z
   .object({
     type: z.literal("reply_posted"),
@@ -327,10 +286,6 @@ const turnFailedEventDataSchema = z
   })
   .strict();
 
-// Subagent histories are child conversations; the marker references the child by
-// its own conversation id rather than a polymorphic transcript locator.
-// `subagentInvocationId` is the stored key of the marker id. Stored history
-// keeps it, so the name stays.
 const subagentStartedEventDataSchema = z
   .object({
     type: z.literal("subagent_started"),
@@ -360,16 +315,11 @@ const subagentEndedEventDataSchema = z
   })
   .strict();
 
-// Model profiles are retired. Stored rows may still carry `modelProfile`.
 const legacyModelProfileSchema = z.string().min(1).optional();
 
-// Background compaction bookkeeping. A request marks the history that a
-// prepared summary covers. A later Turn swaps the summary in only when the
-// History version still matches. Neither event is model context.
 const compactionRequestedEventDataSchema = z
   .object({
     type: z.literal("compaction_requested"),
-    // Last event seq that the summary covers.
     markSeq: z.number().int().nonnegative(),
     historyVersion: z.number().int().nonnegative(),
     modelProfile: legacyModelProfileSchema,
@@ -379,7 +329,6 @@ const compactionRequestedEventDataSchema = z
 
 const compactionPreparedFields = compactionRequestedEventDataSchema.extend({
   type: z.literal("compaction_prepared"),
-  // Estimated cost of the summary requests, also when they failed.
   costUsd: z.number().finite().nonnegative().optional(),
 });
 
@@ -390,12 +339,10 @@ const compactionPreparedEventDataSchema = z.discriminatedUnion("outcome", [
   }),
   compactionPreparedFields.extend({
     outcome: z.literal("failed"),
-    // A fixed label only. Do not store raw exception text.
     errorType: z.string().min(1).max(64),
   }),
 ]);
 
-/** Prevent ordinary appends from bypassing history-replacement validation. */
 const appendableThreadEventDataSchema = z.union([
   messageEventDataSchema,
   messageUpdatedEventDataSchema,
@@ -421,7 +368,6 @@ const appendableThreadEventDataSchema = z.union([
   compactionPreparedEventDataSchema,
 ]);
 
-/** Strict event-data contract reused by the SQL row codec. */
 export const threadEventDataSchema = z.union([
   appendableThreadEventDataSchema,
   storedReplacementDataSchema,
@@ -430,12 +376,8 @@ export const threadEventDataSchema = z.union([
   unownedMcpProviderConnectedEventDataSchema,
 ]);
 
-/** One durable conversation event's validated data. */
 export type ThreadEventData = z.output<typeof threadEventDataSchema>;
 
-// This list distinguishes unsupported rows from corrupt known rows. Add every
-// canonical event type here with its data schema.
-/** Event type names recognized by current readers and observational queries. */
 export const KNOWN_THREAD_EVENT_TYPES = [
   "message",
   "message_updated",
@@ -469,7 +411,6 @@ export const KNOWN_THREAD_EVENT_TYPES = [
   "history_base",
 ] as const;
 
-/** One known durable conversation event type name. */
 export type KnownThreadEventType = (typeof KNOWN_THREAD_EVENT_TYPES)[number];
 
 const knownThreadEventTypeSchema = z.enum(KNOWN_THREAD_EVENT_TYPES);
@@ -492,10 +433,6 @@ const threadEventEnvelopeSchema = z
   })
   .strict();
 
-/**
- * Canonical ordered envelope for the durable conversation log.
- * `schemaVersion` is persisted with every physical event row.
- */
 export const threadEventSchema = z.union([
   threadEventEnvelopeSchema
     .extend({
@@ -511,10 +448,8 @@ export const threadEventSchema = z.union([
   }),
 ]);
 
-/** One versioned event read from the durable conversation log. */
 export type ThreadEvent = z.output<typeof threadEventSchema>;
 
-/** A decoded event that sets where readable Message history starts. */
 export type MessagesSummarizedEvent = Omit<
   Extract<ThreadEvent, { schemaVersion: 1 | 2 }>,
   "data"
@@ -522,7 +457,6 @@ export type MessagesSummarizedEvent = Omit<
   data: Extract<ThreadEventData, { type: "messages_summarized" }>;
 };
 
-/** Projection-ready message events paired with their authoritative boundary. */
 export interface MessageHistory {
   events: ThreadEvent[];
   historyFromSeq: number;
@@ -533,12 +467,6 @@ const storedThreadEventSchema = threadEventEnvelopeSchema.extend({
   payload: z.unknown(),
 });
 
-/**
- * Decode a physical event row without making old or future event types
- * unreadable. Unsupported rows stay opaque until an upgrade migration defines
- * their semantics; supported events remain strict so corrupt canonical
- * data cannot be mistaken for compatibility data.
- */
 export function decodeStoredThreadEvent(
   value: z.input<typeof storedThreadEventSchema>,
 ): ThreadEvent {
@@ -564,7 +492,6 @@ export function decodeStoredThreadEvent(
   });
 }
 
-/** Validate an append without permitting model-history replacement events. */
 export const newThreadEventSchema = z
   .object({
     data: appendableThreadEventDataSchema,
@@ -573,119 +500,68 @@ export const newThreadEventSchema = z
   })
   .strict();
 
-/** An event to append; the store assigns `seq` and current history version. */
 export type NewThreadEvent = z.output<typeof newThreadEventSchema>;
 
-/** Largest event `seq`: the column is a Postgres `integer`. */
 export const MAX_THREAD_EVENT_SEQ = 2_147_483_647;
 
-/** Bounded observational page over the durable conversation event log. */
 export interface ThreadEventQuery {
-  /** Exclusive lower bound on `seq`. */
   afterSeq?: number;
-  /** Exclusive upper bound on `seq`. */
   beforeSeq?: number | undefined;
-  /** Maximum events to return. */
   limit: number;
-  /** Optional event-type filter. Empty/undefined returns every type. */
   types?: readonly KnownThreadEventType[];
 }
 
-/** One page of raw conversation events plus pagination hints. */
 export interface ThreadEventPage {
   events: ThreadEvent[];
-  /** True when at least one older event exists before the returned page. */
   hasOlder: boolean;
-  /** True when at least one newer event exists after the returned page. */
   hasNewer: boolean;
 }
 
-/** Persist and read the canonical per-conversation event log. */
 export interface ThreadEventStore {
-  /**
-   * Append events atomically and return each event's sequence and history version.
-   * Archive clears only for human user activity, not every non-preserve write.
-   */
   append(
-    conversationId: string,
+    threadId: string,
     events: NewThreadEvent[],
     options?: {
       activity?: "preserve";
-      /** The status that these events set, written only when they are new. */
       status?: ThreadStatusWrite;
     },
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>>;
-  /**
-   * Replace active model history with a compaction event.
-   * With `expectedHistoryVersion`, write nothing and return a conflict when
-   * the current History version differs.
-   */
   replaceHistory(
-    conversationId: string,
+    threadId: string,
     replacement: CompactionReplacement,
     options?: { expectedHistoryVersion?: number },
   ): Promise<HistoryReplacementResult>;
-  /** One event selected by its retry-stable key across history versions. */
   loadByIdempotencyKey(
-    conversationId: string,
+    threadId: string,
     idempotencyKey: string,
   ): Promise<ThreadEvent | undefined>;
-  /** Latest matching structured event across history versions. */
   loadLatestStructuredEvent(
-    conversationId: string,
+    threadId: string,
     namespace: string,
     name: string,
   ): Promise<ThreadEvent | undefined>;
-  /** Latest durable instruction across history versions. */
-  loadLatestInstruction(
-    conversationId: string,
-  ): Promise<ThreadEvent | undefined>;
-  /** Current model-history version, or zero when no event exists. */
-  loadCurrentHistoryVersion(conversationId: string): Promise<number>;
-  /**
-   * Events of the current history version in `seq` order, with the source
-   * rows of a History base in it.
-   */
-  loadCurrentHistory(conversationId: string): Promise<ThreadEvent[]>;
-  /** Events after `afterSeq` across history versions in `seq` order. */
-  loadEventsAfter(
-    conversationId: string,
-    afterSeq: number,
-  ): Promise<ThreadEvent[]>;
-  /**
-   * Events in the history version containing `seq`, when it exists, with the
-   * source rows of a History base in it.
-   */
+  loadLatestInstruction(threadId: string): Promise<ThreadEvent | undefined>;
+  loadCurrentHistoryVersion(threadId: string): Promise<number>;
+  loadCurrentHistory(threadId: string): Promise<ThreadEvent[]>;
+  loadEventsAfter(threadId: string, afterSeq: number): Promise<ThreadEvent[]>;
   loadHistoryContaining(
-    conversationId: string,
+    threadId: string,
     seq: number,
     throughSeq?: number,
   ): Promise<ThreadEvent[] | undefined>;
-  /** Projection-ready message suffix, summary snapshot, and readable boundary. */
-  loadMessageHistory(conversationId: string): Promise<MessageHistory>;
-  /** All events across every history version in `seq` order. */
-  loadHistory(conversationId: string): Promise<ThreadEvent[]>;
-  /** Events of one type across every history version in `seq` order. */
+  loadMessageHistory(threadId: string): Promise<MessageHistory>;
+  loadHistory(threadId: string): Promise<ThreadEvent[]>;
   loadEventsOfType(
-    conversationId: string,
+    threadId: string,
     type: KnownThreadEventType,
   ): Promise<ThreadEvent[]>;
-  /** Newest event of any of the types, across every history version. */
   loadLatestEventOfTypes(
-    conversationId: string,
+    threadId: string,
     types: readonly KnownThreadEventType[],
   ): Promise<ThreadEvent | undefined>;
-  /** Events of the types in the current history version in `seq` order. */
   loadCurrentEventsOfTypes(
-    conversationId: string,
+    threadId: string,
     types: readonly KnownThreadEventType[],
   ): Promise<ThreadEvent[]>;
-  /**
-   * Bounded raw event page for observational/debug reads.
-   * Defaults to the newest matching events when neither bound is set.
-   */
-  query(
-    conversationId: string,
-    query: ThreadEventQuery,
-  ): Promise<ThreadEventPage>;
+  query(threadId: string, query: ThreadEventQuery): Promise<ThreadEventPage>;
 }

@@ -29,7 +29,6 @@ import {
 } from "@/automations/result";
 import { automationTaskSchema } from "@/automations/task";
 
-/** Model-facing shape of one event automation. */
 export const compactEventAutomationResultSchema = z
   .object({
     type: z.literal("event"),
@@ -56,7 +55,6 @@ export const compactEventAutomationResultSchema = z
   })
   .strict();
 
-/** Build the namespace, label, and events fields of an event trigger. */
 function eventTriggerSourceFields(catalog: EventCatalog) {
   const plugins = automationEventCatalog(catalog);
   return {
@@ -78,7 +76,6 @@ function eventTriggerSourceFields(catalog: EventCatalog) {
   };
 }
 
-/** Build the validated event trigger accepted by event-automation tools. */
 export function registeredEventAutomationTriggerSchema(catalog: EventCatalog) {
   return z
     .object({
@@ -95,11 +92,6 @@ export function registeredEventAutomationTriggerSchema(catalog: EventCatalog) {
     .strict();
 }
 
-/**
- * Filter changes of an update. A value sets the filter, and null removes it.
- * A filter that is left out keeps its saved value, so an update cannot make
- * a trigger broader by leaving out a filter.
- */
 const eventMatchChangesSchema = z
   .record(
     agentEventMatchSchema.keyType,
@@ -110,10 +102,6 @@ const eventMatchChangesSchema = z
     "Filter changes, from the match_fields of the namespace. A value sets the filter, null removes it, and a filter that is left out keeps its saved value. When the namespace changes, the saved filters are dropped.",
   );
 
-/**
- * Build the event trigger that the update tool accepts. Each field that is
- * left out keeps its saved value, so a filter change sends only the filter.
- */
 export function registeredEventAutomationTriggerChangesSchema(
   catalog: EventCatalog,
 ) {
@@ -139,11 +127,6 @@ export function registeredEventAutomationTriggerChangesSchema(
   });
 }
 
-/**
- * Apply filter changes to one saved filter object, such as `match` or
- * `exclude`, key by key. A change to another namespace starts from no
- * filters.
- */
 export function changedEventMatch(
   saved: EventMatch | undefined,
   sameNamespace: boolean,
@@ -157,12 +140,6 @@ export function changedEventMatch(
   return Object.keys(match).length > 0 ? match : undefined;
 }
 
-/**
- * Check a new event-automation trigger with the enabled plugins and return
- * it as it is saved. It names a resource type and an identifier, or neither.
- * The identifier gets its plugin's convention. Events and list values lose
- * repeats.
- */
 export function requireEventAutomationTrigger(
   catalog: EventCatalog,
   input: {
@@ -215,12 +192,6 @@ export function requireEventAutomationTrigger(
   };
 }
 
-/**
- * Describe a saved trigger with the enabled plugins. Its problems say why it
- * cannot work: a plugin can remove or rename a resource type, event, or filter
- * after the trigger was saved. Resource types with `automation: false` never
- * dispatch event automations.
- */
 export function describeEventAutomationTrigger(
   trigger: EventAutomation["trigger"],
   catalog: EventCatalog,
@@ -231,14 +202,12 @@ export function describeEventAutomationTrigger(
   );
 }
 
-/** Project an event automation into the bounded tool-result shape. */
 export function compactEventAutomation(
   app: Pick<AppContext, "config">,
   task: StoredEventAutomation,
   catalog: EventCatalog,
   isCreator: boolean,
 ) {
-  // Name filters as the agent writes them in match.
   const problems = registeredEventTriggerProblems(
     automationEventCatalog(catalog),
     task.trigger,
@@ -271,10 +240,9 @@ export function compactEventAutomation(
   });
 }
 
-/** Return the standard successful event-automation tool result. */
 export async function eventAutomationToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,
   isCreator: boolean,
@@ -282,7 +250,7 @@ export async function eventAutomationToolResult(
 ) {
   return saveAutomationCardResult(
     app,
-    conversationId,
+    threadId,
     compactEventAutomation(app, task, catalog, isCreator),
     { task: task.task, fallbackTitle: "Event automation" },
     action,

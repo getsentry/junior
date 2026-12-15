@@ -1,9 +1,3 @@
-/**
- * An Automation capability on one model-facing surface exists on the other
- * too ("the same work through the dashboard API, the MCP server, and the
- * agent tools" in `design/automations.md`). The API and MCP share each
- * operation, so this compares the MCP tools with the agent tools.
- */
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import type { JuniorApp } from "@/app";
@@ -19,11 +13,6 @@ import {
   withMcpClient,
 } from "../../../fixtures/mcp-http";
 
-/**
- * Tools on one surface only, and why. Add an entry only when the other
- * surface offers the same work another way, or when the gap is in
- * `design/automations.md`.
- */
 const MCP_ONLY: Record<string, string> = {
   getAutomation: "searchAutomations takes an automation ID.",
   setAutomationLifecycle: "updateAutomation sets `status`.",
@@ -31,7 +20,6 @@ const MCP_ONLY: Record<string, string> = {
 const AGENT_ONLY: Record<string, string> = {};
 
 async function mcpAutomationTools({ app }: JuniorApp): Promise<string[]> {
-  // An empty scope asks for every scope.
   const token = await connectMcpClient(app, MCP_TEST_VIEWER, "");
   const { tools } = await withMcpClient(app, token, (client) =>
     client.listTools(),

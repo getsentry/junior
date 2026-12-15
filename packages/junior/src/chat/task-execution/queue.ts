@@ -2,7 +2,6 @@ import * as z from "zod";
 
 export const THREAD_QUEUE_SCHEMA_VERSION = 2;
 
-/** Validate the v2 conversation work hint sent through Vercel Queue. */
 export const threadQueueMessageSchema = z
   .object({
     schemaVersion: z.literal(THREAD_QUEUE_SCHEMA_VERSION),
@@ -10,7 +9,6 @@ export const threadQueueMessageSchema = z
   })
   .strict();
 
-/** Conversation work hint accepted by the queue callback and worker. */
 export type ThreadQueueMessage = z.output<typeof threadQueueMessageSchema>;
 
 export type ThreadQueueMessageRejectReason =
@@ -35,7 +33,6 @@ export class ThreadQueueMessageRejectedError extends Error {
   }
 }
 
-/** Return whether an error means the queue message was permanently rejected. */
 export function isThreadQueueMessageRejectedError(
   error: unknown,
 ): error is ThreadQueueMessageRejectedError {
@@ -51,10 +48,6 @@ export interface ThreadQueueSendResult {
   messageId?: string;
 }
 
-/**
- * External transport for wake-up hints. Durable work stays in the mailbox;
- * transports only need to accept one hint and may return a provider message id.
- */
 export interface ThreadWorkQueue {
   send(
     message: ThreadQueueMessage,
@@ -62,11 +55,10 @@ export interface ThreadWorkQueue {
   ): Promise<ThreadQueueSendResult | void>;
 }
 
-/** Build the idempotency key of a wake that one worker event sends. */
 export function nudgeIdempotencyKey(
   reason: string,
-  conversationId: string,
+  threadId: string,
   nowMs: number,
 ): string {
-  return `${reason}:${conversationId}:${nowMs}`;
+  return `${reason}:${threadId}:${nowMs}`;
 }

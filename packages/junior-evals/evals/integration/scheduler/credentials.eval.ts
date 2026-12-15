@@ -102,8 +102,6 @@ describe("Scheduled Credentials", () => {
       }),
     );
 
-    // Anyone may edit a public automation; only the creator may enable
-    // creator credentials.
     expect(completedToolCalls("createAutomation", conversation)).toEqual([]);
     expect(completedToolCalls("deleteAutomation", conversation)).toEqual([]);
     expect(

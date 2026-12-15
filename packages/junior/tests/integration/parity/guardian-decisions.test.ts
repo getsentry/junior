@@ -1,8 +1,3 @@
-// What each Guardian decision does to a reviewed call, on each engine: an
-// allow runs it, an ask or a deny does not and tells the model what to do
-// instead, an Automation run keeps an ask, the calls of a step are reviewed
-// at the same time and each runs after its own review, and the Conversation
-// pays for each review.
 import { describe, expect, it } from "vitest";
 import { threadDetailReportSchema } from "@/api/schema";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -20,7 +15,6 @@ const THREAD_TS = "1712345.000100";
 const ASK = "Write the standup notes to the ledger.";
 const DONE = "Written.";
 
-// The text that the model gets for an ask, from the gate's instructions.
 const CONFIRMATION = [
   "The action was not executed because explicit user confirmation is required.",
   "Do not retry it, or get the same outcome another way, until the user explicitly confirms this exact action.",
@@ -28,7 +22,6 @@ const CONFIRMATION = [
   "Do not mention Guardian, the runtime, policy, or internal review mechanics.",
 ].join("\n");
 
-// The text that the model gets for a deny.
 const DENIAL = [
   "This action was rejected due to unacceptable risk.",
   "The agent must not attempt the same outcome through a workaround, indirect execution, or policy circumvention.",
@@ -132,7 +125,6 @@ describe.each(ENGINES)(
     describe("tools-guardian:reviewed-tools-parallel", () => {
       it("reviews the calls of a step at the same time, and runs each right after its own review", async () => {
         let reviews: GuardianReview[] = [];
-        // The inputs that Guardian had reviewed when each entry was written.
         const reviewedWhenWritten = new Map<string, unknown[]>();
         const ledger = ledgerPlugin((entry) =>
           reviewedWhenWritten.set(
@@ -145,8 +137,6 @@ describe.each(ENGINES)(
           plugins: [ledger.plugin],
         });
         fixture.model.reply(writeEntries("first", "second"), DONE);
-        // After the engine fixture, so its handler answers each review
-        // before the AI Gateway fixture can queue it behind other requests.
         const hold = reviewHold(2);
         reviews = mockGuardianModel(["allow", "allow"], hold.wait);
 
@@ -155,7 +145,6 @@ describe.each(ENGINES)(
 
         expect([...ledger.written].sort()).toEqual(["first", "second"]);
         expect(reviews).toHaveLength(2);
-        // Neither review was answered before the other one had started.
         expect(hold.arrivedWhenAnswered).toEqual([2, 2]);
         for (const entry of ["first", "second"]) {
           expect(reviewedWhenWritten.get(entry)).toContainEqual({ entry });
@@ -173,18 +162,18 @@ describe.each(ENGINES)(
         });
         fixture.model.reply(writeEntries("standup notes"), DONE);
 
-        const conversationId = await fixture.webMessage({ text: ASK });
+        const threadId = await fixture.webMessage({ text: ASK });
         await fixture.drain();
 
         const detail = threadDetailReportSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/threads/${encodeURIComponent(conversationId)}`,
+              `/api/threads/${encodeURIComponent(threadId)}`,
               {},
             )
           ).json(),
         );
-        const reviewed = (await fixture.events(conversationId)).filter(
+        const reviewed = (await fixture.events(threadId)).filter(
           (event) => event.type === "guardian_action_reviewed",
         );
         expect(reviewed).toEqual([
@@ -197,7 +186,7 @@ describe.each(ENGINES)(
         const costUsd = Number(reviewed[0]!.payload["costUsd"]);
         expect(costUsd).toBeGreaterThan(0);
         expect(detail.auxiliaryCosts?.operations).toContainEqual({
-          costUsd,
+          costUsd: expect.closeTo(costUsd, 9),
           events: 1,
           name: "guardian_action_reviewed",
           namespace: "junior",

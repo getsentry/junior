@@ -8,7 +8,6 @@ import { acquireEvalTunnel, releaseEvalTunnel } from "./eval-tunnel.mjs";
 const SLOTS = 96;
 const HOUR_MS = 60 * 60_000;
 
-/** An in-memory Cloudflare API and edge for one account and zone. */
 function fakeCloudflare({ records = true, routes = true } = {}) {
   let clock = Date.parse("2026-12-03T12:00:00Z");
   let nextId = 1;
@@ -45,7 +44,6 @@ function fakeCloudflare({ records = true, routes = true } = {}) {
     const url = new URL(input);
     const method = options.method ?? "GET";
     if (url.hostname !== "api.cloudflare.com") {
-      // The edge: a slot answers when its record points at a running tunnel.
       const record = state.records.find((entry) => entry.name === url.hostname);
       const tunnelId = record?.content.replace(".cfargotunnel.com", "");
       const live = routes && state.connectors.has(tunnelId);

@@ -46,8 +46,6 @@ import { createRecordingDelivery } from "../../../fixtures/recording-delivery";
 const testApp = useAppContext();
 
 describe("conversation stop API on the core Turn engine", () => {
-  // Core publishes each Turn message to Vercel Queues. The server keeps them
-  // with no consumer, so the Turns stay queued until the stop.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {
@@ -117,8 +115,6 @@ describe("conversation stop API on the core Turn engine", () => {
     });
     const fixture = await createThreadFixture(configured);
     const { actor, conversationStore, queue, state } = fixture;
-    // The queue server has no consumer, so the test runs each wake itself
-    // with the last message that core sent.
     const send = vi.spyOn(configured.queue, "send");
     onTestFinished(() => send.mockRestore());
     const created = await createAndEnqueueThread(
@@ -139,7 +135,6 @@ describe("conversation stop API on the core Turn engine", () => {
         subscription: { conversationId: created.threadId, id: "watch-1" },
         text,
       });
-    // This Event waits out its batching window when the stop comes.
     await appendAndEnqueueInboundMessage(configured, {
       message: event("checks-started-held", "The deploy check started."),
       queue,
@@ -186,8 +181,6 @@ describe("conversation stop API on the core Turn engine", () => {
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
-    // Main's readers tell them from person messages by the Event fields. The
-    // first message, which no Turn ran before the stop, ends cancelled.
     const history = await configured.stores.events.loadMessageHistory(
       created.threadId,
     );
@@ -227,7 +220,6 @@ describe("conversation stop API on the core Turn engine", () => {
         /was stopped when this input arrived.*The deploy check started\..*was stopped when this input arrived.*The subscribed check failed\./s,
       ),
     ]);
-    // Only the notes show them, not the skipped messages too.
     expect(requests[0]!.split("The subscribed check failed.")).toHaveLength(2);
     await expect(
       stoppedThreadMessageTexts(configured, created.threadId),
@@ -300,7 +292,6 @@ describe("conversation stop API on the core Turn engine", () => {
       },
       { conversationStore, queue, state },
     );
-    // The input waits for placement with no Turn, as a returned input does.
     await configured.sql
       .db()
       .update(juniorTurnInbox)
@@ -349,7 +340,6 @@ describe("conversation stop API on the core Turn engine", () => {
       },
       { conversationStore, queue, state },
     );
-    // The input waits for placement with no Turn, as a returned input does.
     await configured.sql
       .db()
       .update(juniorTurnInbox)
@@ -417,15 +407,11 @@ describe("conversation stop API on the core Turn engine", () => {
       .where(eq(juniorTurnInbox.conversationId, created.threadId))
       .orderBy(juniorTurnInbox.createdAt);
     const cutoffMs = first!.sentAt.getTime();
-    // The second input is sent after the cutoff, so the stop returns it.
     await configured.sql
       .db()
       .update(juniorTurnInbox)
       .set({ sentAt: new Date(cutoffMs + 1_000) })
       .where(eq(juniorTurnInbox.id, second!.id));
-    // The save comes before the resume, so a failed resume cannot release
-    // the stop's claim, and a retry does not apply the cutoff again. A save
-    // callback that throws shows the order: the stop stays.
     await expect(
       stopThreadTree(configured, [created.threadId], {
         onStopSaved: () => {
@@ -448,8 +434,6 @@ describe("conversation stop API on the core Turn engine", () => {
     });
     const fixture = await createThreadFixture(configured);
     const { actor, conversationStore, queue, state } = fixture;
-    // The queue server has no consumer, so the test runs the wake itself
-    // with the message that core sent.
     const send = vi.spyOn(configured.queue, "send");
     const created = await createAndEnqueueThread(
       configured,
@@ -469,7 +453,6 @@ describe("conversation stop API on the core Turn engine", () => {
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
       client: () => ({
-        // The step has claimed its input and shown it when the model runs.
         complete: async (request, signal) => {
           queued = await appendAndEnqueueWebMessage(
             configured,
@@ -521,9 +504,6 @@ describe("conversation stop API on the core Turn engine", () => {
     });
   });
 
-  // Core-only: a spawn that a stop cancelled is refused, so only an injected
-  // stop between the spawn's check and its create, and an injected fault
-  // that makes the wake throw, reach this path.
   it("stops a child agent that a stop's tree missed, also when its wake then throws", async () => {
     const configured = patchConfig(testApp(), {
       turnEngine: "core",
@@ -548,8 +528,6 @@ describe("conversation stop API on the core Turn engine", () => {
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, created.threadId));
     const stoppedAtMs = input!.sentAt.getTime();
-    // A stop that lands after the spawn's stop check and before it creates
-    // the child, so the stop's tree misses the child.
     const createChild = configured.stores.conversations.createChild;
     const create = vi
       .spyOn(configured.stores.conversations, "createChild")
@@ -563,7 +541,6 @@ describe("conversation stop API on the core Turn engine", () => {
       });
     onTestFinished(() => create.mockRestore());
     let childId = "";
-    // The step's tool spawns as `startAgent` does.
     const spawnTool = (turnId: string): ToolDefinition => ({
       name: "spawn",
       description: "Spawns a child agent.",
@@ -590,8 +567,6 @@ describe("conversation stop API on the core Turn engine", () => {
       client: () =>
         fakeModelClient([{ type: "toolCall", name: "spawn", arguments: {} }]),
       bot: configured.config.bot,
-      // Injected fault: the tools of the step that spawned fail to close,
-      // so the wake throws.
       tools: withStepClient(async (turn, ...rest) => ({
         ...(await staticTools([spawnTool(turn.turnId)])(turn, ...rest)),
         close: () => {
@@ -604,7 +579,6 @@ describe("conversation stop API on the core Turn engine", () => {
     const [, message] = send.mock.calls
       .filter(([topic]) => topic === TURN_WAKE_TOPIC)
       .at(-1)!;
-    // The Turn starts after its input's sent time.
     await new Promise((resolve) => setTimeout(resolve, 5));
     const step = wake.handler(message, {
       consumerGroup: "test",

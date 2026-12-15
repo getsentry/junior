@@ -18,7 +18,6 @@ import {
 
 const PREFIX = "https://junior.example.com/api/plugins/google";
 
-/** Plugin route context for a dashboard user. Core reads `isAdmin` from the stored user. */
 function session(
   email: string,
   isAdmin = email === ADMIN_EMAIL,
@@ -46,10 +45,8 @@ function setupRoutes(db: GoogleDb): PluginRouteApp {
   return app;
 }
 
-/** Start sign-in and return what the callback needs, like a browser would. */
 async function startSignIn(app: PluginRouteApp) {
   const response = await app.fetch(
-    // Junior strips the plugin prefix before calling plugin routes.
     new Request("https://junior.example.com/oauth/start"),
     session(ADMIN_EMAIL),
   );
@@ -122,7 +119,6 @@ describe("Google account setup", () => {
       expect(response.status).toBe(403);
       expect(await response.text()).toContain("junior admin grant");
     }
-    // An unverified email is refused even with the admin role.
     const unverified = await app.fetch(
       new Request("https://junior.example.com/oauth/start"),
       {

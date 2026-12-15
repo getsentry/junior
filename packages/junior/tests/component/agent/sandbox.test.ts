@@ -43,6 +43,7 @@ function options(
   overrides: Partial<AgentSandboxOptions> = {},
 ): AgentSandboxOptions {
   return {
+    actorCommandEnv: async () => ({}),
     skills: [],
     traceContext: {},
     prepareSandbox: vi.fn(),
@@ -144,8 +145,6 @@ describe("createAgentSandbox", () => {
 
     await bash(sandbox, "true");
 
-    // Each change, such as the new Sandbox and its tool session, goes to
-    // the run before it is persisted.
     expect(callOrder.length).toBeGreaterThan(0);
     expect(callOrder.join(",")).toMatch(/^run,durable(,run,durable)*$/);
     const session = await createSession.mock.results[0]!.value;

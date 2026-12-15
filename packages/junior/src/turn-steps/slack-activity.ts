@@ -1,8 +1,3 @@
-// Saves a Slack Turn's channel facts on its Conversation: the Location,
-// Destination and visibility that the prompt layout, the tools and the model
-// settings read, and its Slack Actor, which gives a new root its root Actor.
-// Main's Slack Turn saves them when it starts. Core intake takes no
-// Conversation lock, so the step saves them.
 import type { StateAdapter } from "chat";
 import { desc, eq } from "drizzle-orm";
 import { toStoredSlackActor } from "@/chat/actor";
@@ -14,11 +9,6 @@ import { turnInputPayloadSchema } from "./input-payload";
 import type { TurnContextDeps } from "./turn-context";
 import { inputSource } from "./input-source";
 
-/**
- * Saves the channel facts of the Turn's newest Slack input, as main's Slack
- * Turn saves its newest message's: earlier batched messages add only text.
- * It runs before each step, and a second run writes the same facts.
- */
 export async function recordSlackActivity(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
@@ -33,7 +23,6 @@ export async function recordSlackActivity(
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turn.turnId))
     .orderBy(desc(juniorTurnInbox.sentAt), desc(juniorTurnInbox.createdAt));
-  // Only Slack ingress writes `slackChannel`.
   const newest = rows
     .map((row) => {
       const payload = turnInputPayloadSchema.parse(row.payload);
@@ -51,9 +40,6 @@ export async function recordSlackActivity(
   if (!destination) throw new Error("Slack input has no Slack Destination");
   const { slackChannel } = newest;
   await app.stores.conversations.recordActivity({
-    // As main's Turn record (chat/task-execution/turn-cursor.ts
-    // recordThreadActivityMetadata): only the first Actor becomes the
-    // root Actor.
     ...(newest.actor.platform === "slack"
       ? { actor: toStoredSlackActor(newest.actor) }
       : undefined),
@@ -67,11 +53,6 @@ export async function recordSlackActivity(
   });
 }
 
-/**
- * Joins the Slack thread of each input that the step reads, so a reply with
- * no mention, such as `stop`, reaches Junior. Main's Slack Turn joins its
- * thread when it starts (chat/providers/slack/runtime.ts:766), not at intake.
- */
 export async function joinSlackThreads(
   state: StateAdapter,
   inputs: readonly Pick<UnreadInput, "source">[],

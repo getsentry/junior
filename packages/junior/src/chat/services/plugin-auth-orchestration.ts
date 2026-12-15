@@ -1,15 +1,3 @@
-/**
- * Plugin authorization pause orchestration.
- *
- * This module detects plugin credential failures from the sandbox egress layer
- * and maps them onto the same paused-run contract used by MCP auth. It owns
- * provider attribution, private-link delivery/reuse, event-log recording,
- * and credential cleanup.
- *
- * Auth failures are detected exclusively through the structured `auth_required`
- * signal emitted by the egress proxy — never inferred from bash command text,
- * stdout patterns, or exit codes.
- */
 import type { AppContext } from "@/app/context-types";
 import type { Actor, Destination, Source } from "@sentry/junior-plugin-api";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
@@ -66,24 +54,16 @@ export interface PluginAuthOrchestrationInput {
   recordPendingAuth?:
     | ((pendingAuth: ThreadPendingAuthState) => void | Promise<void>)
     | undefined;
-  /** When false, required auth hard-fails instead of pausing for an OAuth link. */
   interactiveAuthEnabled?: boolean;
   userTokenStore?: UserTokenStore;
   authorization?: OAuthAuthorization | undefined;
 }
 
 export interface PluginAuthOrchestration {
-  /**
-   * Inspect a sandbox tool result for an `auth_required` signal from the
-   * egress proxy. If one is present and an OAuth flow is available, parks the
-   * current run and sends the user an authorization link. No-ops when the
-   * result carries no auth signal.
-   */
   maybeHandleAuthSignal: (details: unknown) => Promise<void>;
   getPendingPause: () => PluginAuthorizationPauseError | undefined;
 }
 
-/** A sandbox egress auth signal, with its host failure message. */
 type PluginAuthRequiredSignal = {
   authorization?: {
     provider: string;
@@ -100,7 +80,6 @@ type PluginAuthRequiredSignal = {
   provider: string;
 };
 
-/** Normalize a sandbox egress auth signal and preserve host failure messages. */
 export function pluginAuthRequiredSignal(
   details: unknown,
 ): PluginAuthRequiredSignal | undefined {
@@ -123,11 +102,6 @@ export function pluginAuthRequiredSignal(
   };
 }
 
-/**
- * The provider and scope that a sign-in to fix `signal` is for, or the
- * failure when no sign-in can fix it: the credentials are unavailable, or the
- * signal names no OAuth flow.
- */
 export function pluginAuthTarget(
   app: Pick<AppContext, "catalog">,
   signal: PluginAuthRequiredSignal,
@@ -153,10 +127,6 @@ export function pluginAuthTarget(
   };
 }
 
-/**
- * The failure when this app has no OAuth config for `oauthProvider`, the
- * provider that `pluginAuthTarget` gave for `signal`.
- */
 export function unconfiguredOAuthFailure(
   app: Pick<AppContext, "catalog">,
   signal: PluginAuthRequiredSignal,
@@ -172,14 +142,10 @@ export function unconfiguredOAuthFailure(
   );
 }
 
-/** What the person sees when no private channel can take the sign-in link. */
 export function privateLinkFailedMessage(providerLabel: string): string {
   return `I need to connect your ${providerLabel} account first, but I wasn't able to send you a private authorization link. Please send me a direct message and try again.`;
 }
 
-/**
- * Start plugin OAuth from a sandbox egress auth signal and park the run.
- */
 export function createPluginAuthOrchestration(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: PluginAuthOrchestrationInput,
@@ -325,12 +291,6 @@ export function createPluginAuthOrchestration(
         throw unconfigured;
       }
 
-      // Do not unlink here. This signal can represent either missing credentials
-      // before lease issuance or an upstream 401 after credential injection. In
-      // the latter case the token may be valid and the 401 caused by a
-      // scope/org/permission mismatch unrelated to the stored credential.
-      // OAuth completion overwrites the stored token via userTokenStore.set(),
-      // so proactive deletion is unnecessary and destroys a working connection.
       await startAuthorizationPause(
         target.provider,
         target.scope ? { scope: target.scope } : undefined,

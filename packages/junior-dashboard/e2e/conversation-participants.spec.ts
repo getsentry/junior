@@ -4,14 +4,11 @@ import type { Locator } from "@playwright/test";
 import { mockThreadDetail } from "./mock-reports";
 import { expect, test } from "./test";
 
-// A public Conversation.
 const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
-// The viewer takes part, so the page shows its details.
 const PARTICIPANT_THREAD_ID = "slack:CQA123:1770003600.000200";
 
 const threadPath = (id: string) => `/conversations/${encodeURIComponent(id)}`;
 
-/** Type into the picker and wait until its search answers. */
 async function searchFor(scope: Locator, text: string) {
   await scope.getByRole("combobox").fill(text);
   await expect(
@@ -32,7 +29,7 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await page.goto(`${dashboard.baseURL}${threadPath(PUBLIC_THREAD_ID)}`);
   const details = page.getByRole("complementary", {
     exact: true,
-    name: "Conversation details",
+    name: "Thread details",
   });
   const trigger = details
     .getByRole("region", { name: "Participants" })
@@ -45,12 +42,10 @@ test("Invite adds the people that the picker finds to a public conversation", as
 
   await searchFor(participants, "nobody");
   await expect(participants.getByRole("status")).toHaveText("No people match.");
-  // Arrow keys move between people, and Enter chooses one.
   await searchFor(participants, "e");
   await expect(
     participants.getByRole("option", { name: /Avery Chen/ }),
   ).toHaveAttribute("aria-selected", "true");
-  // ArrowUp wraps to the last person.
   await search.press("ArrowUp");
   await expect(
     participants.getByRole("option", { name: /Morgan Lee/ }),
@@ -65,7 +60,6 @@ test("Invite adds the people that the picker finds to a public conversation", as
     target: participants,
     view: "desktop",
   });
-  // Choosing a person Invites them at once, and the list shows them.
   const invited = page.waitForResponse("**/api/threads/*/participants");
   await search.press("Enter");
   await invited;
@@ -73,14 +67,11 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await expect(search).toHaveValue("");
   await expect(search).toBeFocused();
 
-  // Escape clears the search.
   await searchFor(participants, "ave");
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await expect(participants.getByRole("option")).toHaveCount(0);
 
-  // Enter before new results arrive waits for them, and does not Invite the
-  // person highlighted in the last results.
   await searchFor(participants, "e");
   await expect(
     participants.getByRole("option", { name: /Avery Chen/ }),
@@ -95,7 +86,6 @@ test("Invite adds the people that the picker finds to a public conversation", as
   ]);
   await expect(search).toHaveValue("");
 
-  // Text typed while an Invite runs stays when it ends.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/threads/*/participants", async (route) => {
@@ -116,7 +106,6 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await expect(search).toHaveValue("ave");
   await search.press("Escape");
 
-  // A failed Invite keeps the search, with an error.
   await page.route("**/api/threads/*/participants", (route) =>
     route.fulfill({ status: 500 }),
   );
@@ -129,11 +118,9 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await failed;
   await expect(participants).toContainText("Could not add Avery Chen.");
   await expect(search).toHaveValue("ave");
-  // Escape clears the search and its error.
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await expect(participants).not.toContainText("Could not add");
-  // Escape in an empty search closes the dialog.
   await search.press("Escape");
   await expect(participants).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -145,10 +132,10 @@ test("the Participants sheet opens from a phone's details sheet", async ({
 }) => {
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${threadPath(PUBLIC_THREAD_ID)}`);
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await threadMenuRow(page, "Conversation details").click();
+  await page.getByRole("button", { name: "Thread menu" }).click();
+  await threadMenuRow(page, "Thread details").click();
   await page
-    .getByRole("dialog", { name: "Conversation details" })
+    .getByRole("dialog", { name: "Thread details" })
     .getByRole("region", { name: "Participants" })
     .getByRole("button", { name: /^Participants/ })
     .click();
@@ -164,7 +151,6 @@ test("the Participants sheet opens from a phone's details sheet", async ({
 });
 
 for (const [name, change] of [
-  // The API refuses Invite here, so the detail has no `canInvite`.
   ["Slack-backed private", { canInvite: undefined, visibility: "private" }],
   [
     "archived",
@@ -188,7 +174,7 @@ for (const [name, change] of [
     await page.setViewportSize(desktop);
     await page.goto(`${dashboard.baseURL}${threadPath(PARTICIPANT_THREAD_ID)}`);
     await page
-      .getByRole("complementary", { exact: true, name: "Conversation details" })
+      .getByRole("complementary", { exact: true, name: "Thread details" })
       .getByRole("region", { name: "Participants" })
       .getByRole("button", { name: /^Participants/ })
       .click();

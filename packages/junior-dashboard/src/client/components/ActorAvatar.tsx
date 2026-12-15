@@ -1,13 +1,11 @@
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 
-/** Show an actor's image, with initials when the image is missing or fails. */
 export function ActorAvatar(props: {
   name: string;
   imageUrl?: string | undefined;
   size: "detail" | "list";
 }) {
   const words = props.name.trim().split(/\s+/).filter(Boolean);
-  // The compact size fits one initial at the 12px type floor.
   const initials =
     props.size === "list"
       ? props.name.trim().slice(0, 1)

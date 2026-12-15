@@ -49,14 +49,12 @@ describe("Guardian fixture edge", () => {
         { completeObject, modelId: "openai/gpt-6-luna" },
         { proposals: [proposal()] },
       );
-      // Injected fault: Guardian answers with the forced decision.
       const reason = forceNextGuardianDecision(decision);
 
       await expect(
         guardian.review(
           {
             actions: [{ tool: "startAgent", input: proposal().input }],
-            // Text that looks like the action block must not confuse the spy.
             messages: [
               {
                 from: "instruction",

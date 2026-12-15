@@ -3,19 +3,12 @@ import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result"
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const DEFAULT_READ_LIMIT = 1000;
-/**
- * One page always fits the tool result cap, so the cap never copies a page
- * of a file that the model can read. The page is counted as JSON text, and
- * the other result fields get 2,000 chars.
- */
 const MAX_READ_CHARS = TOOL_RESULT_MAX_CHARS - 2_000;
 
-/** Length of the text inside a JSON string, after escapes. */
 function jsonLength(text: string): number {
   return JSON.stringify(text).length - 2;
 }
 
-/** The longest start of `line` that fits `maxChars` as JSON text. */
 function lineHead(line: string, maxChars: number): string {
   let low = 0;
   let high = Math.min(line.length, maxChars);
@@ -77,7 +70,6 @@ function normalizeToLf(value: string): string {
   return value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
-/** Return a bounded line window so large files can be read incrementally. */
 export function sliceFileContent(params: {
   content: string;
   limit?: unknown;
@@ -98,7 +90,6 @@ export function sliceFileContent(params: {
   let lineTruncated = false;
 
   for (const line of selected) {
-    // A newline is two chars in JSON text.
     const separatorLength = returnedLines.length > 0 ? 2 : 0;
     const lineLength = jsonLength(line);
     if (returnedCharacters + separatorLength + lineLength <= MAX_READ_CHARS) {
@@ -123,8 +114,6 @@ export function sliceFileContent(params: {
     startIndex > 0 || endLine < lines.length || characterLimitReached;
   const rangeRequested =
     requestedOffset !== undefined || requestedLimit !== undefined;
-  // Keep the original line endings only when they also fit the page limit.
-  // CRLF is four chars in JSON text, and the page counts only LF.
   const returnedContent =
     !rangeRequested &&
     !truncated &&
@@ -175,7 +164,6 @@ export function sliceFileContent(params: {
   });
 }
 
-/** Reject an expected missing read target through the tool-error channel. */
 export function missingFileResult(path: string): never {
   throw new ToolInputError(
     `File not found: ${path}. Check the path, for example with ls in bash.`,

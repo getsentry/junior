@@ -2,19 +2,12 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-/** True for a `sql` tagged template whose text reads a table. */
 function isTableStatement(node: ESTree.Node | undefined): boolean {
   if (node?.type !== "TaggedTemplateExpression") return false;
   if (node.tag.type !== "Identifier" || node.tag.name !== "sql") return false;
   return node.quasi.quasis.some((quasi) => /\bfrom\b/i.test(quasi.value.raw));
 }
 
-/**
- * Reject `<db>.execute(sql`...`)` statements that read a table. Builder
- * queries keep column types and follow schema renames. `sql` stays fine for
- * expressions inside a builder query, and for statements without a table,
- * such as advisory locks.
- */
 export const noRawSqlQueriesRule = defineRule({
   meta: {
     type: "problem",

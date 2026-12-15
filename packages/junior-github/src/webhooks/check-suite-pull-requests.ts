@@ -1,8 +1,3 @@
-/**
- * Pull request values that check suite events need for match filters. A
- * check suite payload has no draft state or author, so they come from the
- * cached pull request entry or the pull request API.
- */
 import pLimit from "p-limit";
 import type { PluginCache, PluginLogger } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -18,10 +13,8 @@ import {
 } from "../object-cache.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 
-// Pull requests that one check suite delivery loads at once.
 const PULL_REQUEST_LOAD_CONCURRENCY = 5;
 
-/** Match keys that need a pull request API load on check suite events. */
 export const CHECK_SUITE_PULL_REQUEST_MATCH_KEYS = new Set([
   "isDraft",
   "openerEmail",
@@ -29,18 +22,12 @@ export const CHECK_SUITE_PULL_REQUEST_MATCH_KEYS = new Set([
   "openerUsername",
 ]);
 
-/** Pull request values filled in when a match filter needs them. */
 export type GitHubCheckSuitePullRequestFacts = {
   openerEmail?: string;
   openerUsername?: string;
   isDraft?: boolean;
 };
 
-/**
- * The pull request values that active match filters need: only `draft`,
- * which the cached pull request entry can hold, or `all`. Undefined when no
- * filter needs one.
- */
 export function checkSuitePullRequestFactsNeed(
   matchKeys: Iterable<string>,
 ): "all" | "draft" | undefined {
@@ -52,7 +39,6 @@ export function checkSuitePullRequestFactsNeed(
   return need;
 }
 
-/** True when a GitHub API call failed with HTTP 404. */
 function isGitHubNotFoundError(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -62,7 +48,6 @@ function isGitHubNotFoundError(error: unknown): boolean {
   );
 }
 
-// Each field is optional on its own: a wrong field drops only that fact.
 const pullRequestFactsResponseSchema = z.object({
   draft: z.boolean().optional().catch(undefined),
   user: z
@@ -89,12 +74,6 @@ function pullRequestFactsFromResponse(
   return Object.keys(facts).length > 0 ? facts : undefined;
 }
 
-/**
- * Draft state of each pull request from its fresh cache entry. Every
- * `pull_request` webhook writes the entry (`webhooks/object-cache.ts`), so
- * only a pull request with no entry needs an API read. The entry TTL
- * bounds a value that a missed webhook left stale.
- */
 async function cachedDraftFacts(
   cache: PluginCache,
   repositoryFullName: string,
@@ -113,10 +92,6 @@ async function cachedDraftFacts(
   return facts;
 }
 
-/**
- * Load the match values of the check suite's pull requests. With `draft`,
- * the cached entries answer first, and only the rest read GitHub.
- */
 export async function loadCheckSuitePullRequestFacts(args: {
   appIdEnv: string;
   cache: PluginCache;
@@ -166,7 +141,6 @@ export async function loadCheckSuitePullRequestFacts(args: {
           const loadedFacts = pullRequestFactsFromResponse(response);
           return loadedFacts ? ([number, loadedFacts] as const) : undefined;
         } catch (error) {
-          // 404 is expected when the suite lists a stale PR number.
           if (!isGitHubNotFoundError(error)) {
             logFailOpenFailure(
               args.log,

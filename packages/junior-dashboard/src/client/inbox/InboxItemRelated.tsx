@@ -13,10 +13,6 @@ import { dashboardInlineLinkClass } from "../styles";
 import { useLinkedThreadTitles } from "./queries";
 import { inboxRowPath, inboxItemSubjectHref } from "./inboxItemFormat";
 
-/**
- * The list shows this many entries until the reader asks for the rest: two
- * full rows of its two columns.
- */
 const COLLAPSED_ENTRIES = 4;
 
 const iconClass =
@@ -63,8 +59,6 @@ function EntryList(props: { entries: Entry[] }) {
   );
 }
 
-// The objects API names a Conversation by its full dashboard URL, as a link
-// in message text does. Server rendering has no origin, so the path stays.
 function ThreadLink(props: { threadId: string; label: string }) {
   const path = useHref(threadPath(props.threadId));
   const origin = globalThis.location?.origin;
@@ -82,12 +76,6 @@ function Note(props: { text: string | undefined }) {
   ) : null;
 }
 
-/**
- * Show what is related to an Inbox item in one list: the links that the
- * agent added, then the other open items and Conversations on the same
- * subject or linked work. Each target shows once, with its first entry.
- * The reader can check them before acting.
- */
 export function InboxItemRelated(props: { item: InboxItemPayload }) {
   const { item } = props;
   const links = item.request?.related ?? [];
@@ -129,10 +117,7 @@ export function InboxItemRelated(props: { item: InboxItemPayload }) {
     ...relatedConversationIds.map((threadId, index) => ({
       key: `conversation:${threadId}`,
       node: (
-        <ThreadLink
-          threadId={threadId}
-          label={titles[index] ?? "Conversation"}
-        />
+        <ThreadLink threadId={threadId} label={titles[index] ?? "Thread"} />
       ),
     })),
   ];
@@ -142,8 +127,6 @@ export function InboxItemRelated(props: { item: InboxItemPayload }) {
     seen.add(entry.key);
     return true;
   });
-  // Links show as in the item's text, with a hover card for each object,
-  // and resolve in one request.
   return (
     <MessageObjectsProvider>
       <PreviewLinksProvider value>

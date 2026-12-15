@@ -299,18 +299,18 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U junior -d junior"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
       redis:
         image: redis:7-alpine
         ports:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
       # Keep in sync with the s3 service in compose.yaml.
       s3:
         image: versity/versitygw:v1.10.0
@@ -348,12 +348,24 @@ jobs:
           # A shard always runs the same files, so it keeps its own durations.
           key: vitest-integration-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: vitest-integration-results-${{ matrix.shard }}-
-      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT"
+      # Naming any reporter drops the defaults, so name them too.
+      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$REPORT"
         env:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
           MAX_WORKERS: ${{ matrix.max_workers }}
           TEST_TIMEOUT: ${{ matrix.test_timeout }}
+          REPORT: ${{ runner.temp }}/vitest-report.json
+      # packages/junior/scripts/integration-durations.mjs reads these to
+      # refresh the durations that the integration shards split by.
+      - name: Upload integration test report
+        if: matrix.suite == 'integration'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vitest-report-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/vitest-report.json
+          if-no-files-found: error
+          retention-days: 7
 
   eval-harness-tests:
     name: test / eval harness
@@ -374,9 +386,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U junior -d junior"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -410,18 +422,18 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U junior -d junior"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
       redis:
         image: redis:7-alpine
         ports:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -448,9 +460,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U junior -d junior"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -481,9 +493,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U junior -d junior"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -509,7 +521,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     # Keep a hard cap so install/test hangs fail fast.
     timeout-minutes: 15
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.full == 'true'
@@ -527,18 +539,18 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U junior -d junior"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
       redis:
         image: redis:7-alpine
         ports:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -548,10 +560,11 @@ jobs:
         env:
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_SHARD_TOTAL: ${{ strategy.job-total }}
-          # Playwright splits tests by count, in file order. The early
-          # files' tests run longer, so give the first shards fewer to
-          # balance run time. Playwright's own CI uses this variable.
-          PWTEST_SHARD_WEIGHTS: "28:34:38"
+          # Playwright splits tests by count, in file order. The tests'
+          # run times differ by file, so these shares of the tests give
+          # each shard about the same run time. Playwright's own CI uses
+          # this variable.
+          PWTEST_SHARD_WEIGHTS: "22:21:32:25"
         run: pnpm test:e2e:dashboard --shard="$PLAYWRIGHT_SHARD/$PLAYWRIGHT_SHARD_TOTAL"
       - name: Upload dashboard screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

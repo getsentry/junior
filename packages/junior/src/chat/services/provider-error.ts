@@ -1,10 +1,3 @@
-/**
- * Normalize failures at the model-provider boundary.
- *
- * Junior owns stable failure kinds, safe user copy, and telemetry fields. Pi
- * remains the source of truth for retrying assistant error messages.
- */
-
 export type ProviderErrorKind =
   | "auth"
   | "permission"
@@ -22,7 +15,6 @@ export type ProviderErrorKind =
 interface ProviderErrorOptions {
   kind?: ProviderErrorKind;
   modelId?: string;
-  /** Pi's decision for an assistant error; explicit terminal kinds still win. */
   retryable?: boolean;
 }
 
@@ -35,7 +27,6 @@ interface ProviderErrorDetails {
   status?: number | undefined;
 }
 
-/** Structured failure produced at an AI provider boundary. */
 export class ProviderError extends Error {
   readonly code = "provider_error";
   readonly kind: ProviderErrorKind;
@@ -80,9 +71,6 @@ const TIMEOUT_ERROR_CODES = new Set([
   "ESOCKETTIMEDOUT",
 ]);
 
-// Provider and SDK text changes without notice. These patterns only select
-// retry behavior and more specific user copy. An unmatched provider failure
-// stays a ProviderError and gets generic provider copy. Never show raw text.
 const CONTENT_POLICY_PATTERN =
   /\b(?:content|safety|usage)[ _-]?policy\b|\b(?:content|safety) (?:filter|violation)\b|\bmoderation (?:blocked|rejected|refused)\b/i;
 const QUOTA_PATTERN =
@@ -121,12 +109,10 @@ function providerMessage(error: unknown): string {
 
 const PROVIDER_ERROR_SUMMARY_MAX_CHARS = 240;
 
-/** Short provider-boundary text for telemetry. Drop trailing JSON bodies. */
 function summarizeProviderErrorMessage(message: string): string | undefined {
   const normalized = message.trim().replace(/\s+/g, " ");
   if (!normalized) return undefined;
 
-  // Gateway errors often look like `503 {"error":...}`. Keep the lead text.
   const jsonStart = normalized.indexOf("{");
   const summary = (
     jsonStart >= 0 ? normalized.slice(0, jsonStart) : normalized
@@ -150,8 +136,6 @@ function extractTransportKind(
       : undefined;
   if (code && TIMEOUT_ERROR_CODES.has(code)) return "timeout";
   if (code && NETWORK_ERROR_CODES.has(code)) return "network";
-  // AI Gateway reports a failed fetch as a 500 response error. Only its
-  // cause, the SDK call error, says that no response came back.
   if (depth > 0 && NETWORK_PATTERN.test(providerError.message)) {
     return "network";
   }
@@ -202,7 +186,6 @@ function extractRetryAfterMs(
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
-/** Classify stable provider signals without copying Pi's retry vocabulary. */
 function classifyProviderError(
   status: number | undefined,
   message: string,
@@ -231,10 +214,6 @@ function classifyProviderError(
   return "unknown";
 }
 
-/**
- * The AI SDK retries a call and then throws `AI_RetryError`. The error of
- * its last attempt has the status and the transport cause.
- */
 function lastAttemptError(error: unknown): unknown {
   return error instanceof Error &&
     error.name === "AI_RetryError" &&
@@ -243,7 +222,6 @@ function lastAttemptError(error: unknown): unknown {
     : error;
 }
 
-/** Normalize SDK, Gateway, and Pi failures into one provider error contract. */
 export function createProviderError(
   error: unknown,
   options: ProviderErrorOptions = {},
@@ -269,12 +247,8 @@ export function createProviderError(
   });
 }
 
-// Anthropic ends a refused stream with stop reason `refusal` or `sensitive`,
-// for example when its cyber safeguards flag a message. Pi maps both to an
-// error and keeps the provider reason in `rawStopReason`.
 const REFUSAL_STOP_REASONS = new Set(["refusal", "sensitive"]);
 
-/** Return whether the provider refused to answer a Pi assistant message. */
 export function isProviderRefusal(message: {
   rawStopReason?: string | undefined;
 }): boolean {
@@ -284,7 +258,6 @@ export function isProviderRefusal(message: {
   );
 }
 
-/** Normalize a failed Pi assistant message. A provider refusal is a content policy block. */
 export function createAssistantProviderError(
   message: { errorMessage?: string; rawStopReason?: string | undefined },
   options: ProviderErrorOptions = {},
@@ -295,12 +268,10 @@ export function createAssistantProviderError(
   });
 }
 
-/** Return whether a provider-boundary error should be retried. */
 export function isProviderRetryError(error: unknown): error is ProviderError {
   return error instanceof ProviderError && error.retryable;
 }
 
-/** Find the provider failure preserved inside a domain error cause chain. */
 export function findProviderError(error: unknown): ProviderError | undefined {
   const visited = new Set<unknown>();
   let current = error;
@@ -314,7 +285,6 @@ export function findProviderError(error: unknown): ProviderError | undefined {
   return undefined;
 }
 
-// AI Gateway model IDs start with the vendor, such as `openai/gpt-6-luna`.
 const PROVIDER_NAMES: Record<string, string> = {
   anthropic: "Anthropic",
   google: "Google",
@@ -322,11 +292,6 @@ const PROVIDER_NAMES: Record<string, string> = {
   xai: "xAI",
 };
 
-/**
- * Name the failing model for user copy, such as `OpenAI (gpt-6-luna)`. A
- * model that serves another step, such as action review, says so, because
- * the person did not pick it.
- */
 function providerSubject(
   modelId: string | undefined,
   purpose: string | undefined,
@@ -368,18 +333,12 @@ const PROVIDER_ERROR_MESSAGES = {
   unknown: (subject) => `${subject} returned an error. ${UPSTREAM}`,
 } satisfies Record<ProviderErrorKind, (subject: string) => string>;
 
-/** Whether `value` names a provider error kind, such as a stored one. */
 export function isProviderErrorKind(
   value: string | null,
 ): value is ProviderErrorKind {
   return value !== null && Object.hasOwn(PROVIDER_ERROR_MESSAGES, value);
 }
 
-/**
- * Return stable, sanitized copy suitable for a terminal user response. It
- * names the provider and model, and `purpose` names the step that the model
- * serves when it is not the agent model.
- */
 export function getProviderErrorUserMessage(
   error: ProviderError,
   options: { purpose?: string } = {},
@@ -392,7 +351,6 @@ export function getProviderErrorUserMessage(
   return PROVIDER_ERROR_MESSAGES[error.kind](subject);
 }
 
-/** Return safe structured fields for terminal failure telemetry. */
 export function getProviderErrorAttributes(
   error: ProviderError,
 ): Record<string, unknown> {

@@ -11,7 +11,6 @@ import { useSentryCapture } from "../../fixtures/sentry";
 
 const sentry = useSentryCapture();
 
-/** Capture a probe error and return the event that Sentry would send. */
 function capturedEvent() {
   Sentry.captureException(new Error("probe"));
   return sentry.events.at(-1);

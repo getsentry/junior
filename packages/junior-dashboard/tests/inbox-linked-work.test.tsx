@@ -5,7 +5,6 @@ import {
   WorkLine,
 } from "../src/client/inbox/InboxLinkedWork";
 
-// The visible text of rendered markup: its text nodes, in order.
 function text(markup: string): string {
   return [...markup.matchAll(/>([^<]+)</g)].map((match) => match[1]).join("");
 }
@@ -38,7 +37,6 @@ describe("linked work short names", () => {
         ]}
       />,
     );
-    // The chip shows the number; its title is its accessible name.
     expect(text(chips)).toBe("1 #1");
   });
 

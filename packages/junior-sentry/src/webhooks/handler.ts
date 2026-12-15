@@ -23,7 +23,6 @@ function parseJson(body: string): unknown {
   }
 }
 
-/** Create the public, signed Sentry event webhook route. */
 export function createSentryWebhookRoute(args: {
   events: EventPublisher;
   webhookSecret(): string | undefined;

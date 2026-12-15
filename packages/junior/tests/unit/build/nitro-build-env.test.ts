@@ -4,8 +4,6 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { setupJuniorNitro } from "@/build/nitro-setup";
 
-// `deps:check` checks that the build does not load `@/chat/config`.
-
 const tempDirs: string[] = [];
 
 afterEach(async () => {

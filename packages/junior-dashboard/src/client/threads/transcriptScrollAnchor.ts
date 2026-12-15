@@ -1,19 +1,5 @@
-/**
- * Keep the reader's place while transcript layout changes.
- *
- * Rows mark themselves with `data-scroll-anchor`. The anchor is the first row
- * that starts inside the viewport. When no row starts there, it is the row that
- * covers the viewport top. After a layout change, the scroll owner moves the
- * scroll position by the distance that the anchor moved. This covers earlier
- * pages, late images, and deferred rendering above the reader.
- *
- * Transcript content turns off browser scroll anchoring. Safari does not
- * support it, so one rule keeps every browser the same.
- */
-
 const SCROLL_ANCHOR_ATTRIBUTE = "data-scroll-anchor";
 
-/** A row and its offset from the viewport top when the reader last moved. */
 export type ScrollAnchor = {
   element: HTMLElement;
   key: string;
@@ -22,12 +8,6 @@ export type ScrollAnchor = {
 
 type VerticalBounds = { bottom: number; top: number };
 
-/**
- * Find the anchor row in rows that are in document order.
- *
- * Rows do not overlap, so a binary search finds the first row below the
- * viewport top with a few layout reads.
- */
 export function scrollAnchorIndex(
   count: number,
   rowAt: (index: number) => VerticalBounds,
@@ -46,7 +26,6 @@ export function scrollAnchorIndex(
   return low;
 }
 
-/** Record which row holds the reader's place inside `viewport`. */
 export function captureScrollAnchor(
   content: HTMLElement,
   viewport: VerticalBounds,
@@ -73,7 +52,6 @@ export function captureScrollAnchor(
   };
 }
 
-/** Hold the reader's place on `row`, such as a row that a jump showed. */
 export function captureRowAnchor(
   row: Element,
   viewport: VerticalBounds,
@@ -89,12 +67,6 @@ export function captureRowAnchor(
   };
 }
 
-/**
- * Measure how far the anchor moved since it was recorded.
- *
- * Returns `null` when the anchor row is gone, for example after a search
- * filter or view change. The caller then records a new anchor.
- */
 export function scrollAnchorShift(
   content: HTMLElement,
   viewport: VerticalBounds,

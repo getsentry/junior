@@ -27,7 +27,6 @@ function totals(days: GuardianMetricDay[]) {
   );
 }
 
-/** Show Guardian request volume, result mix, and estimated cost by bucket. */
 export function GuardianActivity(props: {
   bucketUnit?: TimeRangeBucketUnit;
   days: GuardianMetricDay[];

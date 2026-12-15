@@ -29,7 +29,6 @@ type WorkspaceEditorProps = {
   onSubmit(): void;
 };
 
-/** Edit one Workspace recipe without owning persistence. */
 export function WorkspaceEditor(props: WorkspaceEditorProps) {
   function updateRepo(key: string, patch: Partial<RepoDraft>) {
     props.onChange({

@@ -79,26 +79,22 @@ interface ThreadReadRow {
   destination: DestinationRow | null;
   actorIdentity: IdentityRow | null;
   actorUserDisplayName: string | null;
-  /** The Space of the tree root. Only a Space's root stores one. */
   treeSpaceId: string | null;
 }
 
-/** The Space of the row's tree, for `threadFromRow`. */
 const treeSpaceIdColumn = rootSpaceIdSql(juniorThreads);
 
-const CONVERSATION_MUTATION_LOCK_PREFIX = "junior_conversation";
+const THREAD_MUTATION_LOCK_PREFIX = "junior_conversation";
 
-/** Serialize one conversation's durable mutations inside a SQL transaction. */
 export async function withThreadMutationLock<T>(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  // The lock joins the transaction, so the callback needs no savepoint.
   return await executor.transaction(
     async () =>
       await executor.withLock(
-        `${CONVERSATION_MUTATION_LOCK_PREFIX}:${conversationId}`,
+        `${THREAD_MUTATION_LOCK_PREFIX}:${threadId}`,
         callback,
       ),
   );
@@ -114,18 +110,17 @@ function tenantId(value: string | undefined): string {
   return value ?? "";
 }
 
-/** Decode one SQL row and reject invalid durable conversation records. */
 function threadFromRow(readRow: ThreadReadRow): Thread {
   const row = readRow.conversation;
   const visibility = row.visibility ?? undefined;
   if (row.schemaVersion !== 1) {
-    throw new Error("Conversation record schema version is invalid");
+    throw new Error("Thread record schema version is invalid");
   }
   if (row.destination !== null && readRow.destination === null) {
-    throw new Error("Conversation legacy destination is not migrated");
+    throw new Error("Thread legacy destination is not migrated");
   }
   if (row.actor !== null && readRow.actorIdentity === null) {
-    throw new Error("Conversation legacy actor is not migrated");
+    throw new Error("Thread legacy actor is not migrated");
   }
   const destination = destinationFromRow(readRow.destination);
   const actor = actorFromIdentityRow(
@@ -133,14 +128,14 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     readRow.actorUserDisplayName,
   );
   if (readRow.destination !== null && !destination) {
-    throw new Error("Conversation record destination is invalid");
+    throw new Error("Thread record destination is invalid");
   }
   const source =
     row.source === undefined || row.source === null
       ? undefined
       : sourceFromValue(row.source);
   if (row.source !== undefined && row.source !== null && !source) {
-    throw new Error("Conversation record source is invalid");
+    throw new Error("Thread record source is invalid");
   }
   const sessionSource =
     row.sessionSource === undefined || row.sessionSource === null
@@ -151,7 +146,7 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     row.sessionSource !== null &&
     !sessionSource
   ) {
-    throw new Error("Conversation record session source is invalid");
+    throw new Error("Thread record session source is invalid");
   }
   const execution: ThreadExecution = {
     status: executionStatusFromValue(row.executionStatus),
@@ -166,7 +161,6 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     readRow.destination,
     sessionSource,
   );
-  // A Conversation is in the Space of its tree. Only its root stores it.
   const spaceId = row.spaceId ?? readRow.treeSpaceId;
 
   return {
@@ -240,7 +234,6 @@ function emptyThread(args: {
 
 export class SqlStore implements ThreadStore {
   private readonly executor: JuniorSqlDatabase;
-  /** The state whose identity cache Identity writes clear. */
   private readonly app: { state: StateAdapter };
 
   constructor(executor: JuniorSqlDatabase, state: StateAdapter) {
@@ -289,12 +282,12 @@ export class SqlStore implements ThreadStore {
           if (existing) {
             if (existing.parentConversationId !== args.parentConversationId) {
               throw new Error(
-                `Conversation parent changed for ${args.childConversationId}`,
+                `Thread parent changed for ${args.childConversationId}`,
               );
             }
             if (existing.kind !== args.kind) {
               throw new Error(
-                `Conversation kind changed for ${args.childConversationId}`,
+                `Thread kind changed for ${args.childConversationId}`,
               );
             }
             return;
@@ -304,11 +297,9 @@ export class SqlStore implements ThreadStore {
           );
           if (!parentRow) {
             throw new Error(
-              `Conversation parent is missing for ${args.childConversationId}`,
+              `Thread parent is missing for ${args.childConversationId}`,
             );
           }
-          // A child stores its parent's Destination row and Location, so it
-          // reads its Location from its own row, the same as a root.
           const { location } = threadFromRow(parentRow);
           const child: Thread = {
             ...emptyThread({
@@ -377,10 +368,6 @@ export class SqlStore implements ThreadStore {
           source: args.source,
           ...(sessionSource ? { sessionSource } : undefined),
         });
-      // Persist visibility only from the current event's live signal; the
-      // previously stored confirmation must not be replayed as a new signal.
-      // The stored Space is not resent, so a move that commits between the
-      // read above and this write is kept.
       const {
         sessionSource: _persistedSessionSource,
         spaceId: _persistedSpaceId,
@@ -424,13 +411,11 @@ export class SqlStore implements ThreadStore {
     visibility?: ThreadPrivacy;
   }): Promise<void> {
     if (args.metrics && !args.execution.runId) {
-      throw new Error("Conversation Run metrics require a Run id");
+      throw new Error("Thread Run metrics require a Run id");
     }
     await this.withConversationMutation(args.conversationId, async () => {
       const existingRow = await this.readConversationRow(args.conversationId);
       const existing = existingRow ? threadFromRow(existingRow) : undefined;
-      // Execution dual-write updates existing rows or creates roots that already
-      // carry a destination. It does not create roots without a destination.
       if (!existing && !args.destination) {
         return;
       }
@@ -439,9 +424,6 @@ export class SqlStore implements ThreadStore {
       const existingExecutionAt =
         existing?.execution.updatedAtMs ?? existing?.updatedAtMs ?? 0;
       const latestMetricRunId = existing?.executionMetrics?.runId;
-      // A Run with metric rows that no longer owns the latest metrics is older
-      // than the latest Run. Its terminal status must not replace the status
-      // of that newer Run.
       const olderRunFinished =
         args.metrics !== null &&
         args.execution.runId !== undefined &&
@@ -458,9 +440,6 @@ export class SqlStore implements ThreadStore {
       const execution = incomingIsFresh
         ? args.execution
         : (existing?.execution ?? args.execution);
-      // Root Actor and origin Source come from the saved Conversation, as in
-      // recordActivity. A later Turn, such as an event on a Conversation that
-      // the dashboard started, must not derive a system Actor from its Source.
       const actor = mergeActor(existing?.actor, args.actor);
       const source = existing?.source ?? args.source;
       await this.upsertConversation({
@@ -512,21 +491,19 @@ export class SqlStore implements ThreadStore {
     });
   }
   async failLostExecution(args: { conversationId: string }): Promise<void> {
-    const conversation = juniorThreads;
-    // One transaction, so a failed status write also leaves the execution
-    // active for the next heartbeat to retry.
+    const thread = juniorThreads;
     await this.executor.transaction(async () => {
       const db = this.executor.db();
       const failed = await db
-        .update(conversation)
+        .update(thread)
         .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
         .where(
           and(
-            eq(conversation.conversationId, args.conversationId),
-            mainExecutionIsActiveSql(conversation),
+            eq(thread.conversationId, args.conversationId),
+            mainExecutionIsActiveSql(thread),
           ),
         )
-        .returning({ conversationId: conversation.conversationId });
+        .returning({ conversationId: thread.conversationId });
       await setThreadStatus(
         db,
         failed.map((row) => row.conversationId),
@@ -559,8 +536,6 @@ export class SqlStore implements ThreadStore {
         eq(juniorIdentities.id, juniorThreads.actorIdentityId),
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-      // Only tree roots. Other children are left out of top-level listings
-      // and purge with their root on the root's visibility window.
       .where(topLevelThread())
       .orderBy(
         desc(juniorThreads.lastActivityAt),
@@ -568,11 +543,11 @@ export class SqlStore implements ThreadStore {
       )
       .limit(Math.max(0, args.limit ?? 10_000))
       .offset(Math.max(0, args.offset ?? 0));
-    const conversations: Thread[] = [];
+    const threads: Thread[] = [];
     for (const row of rows) {
-      conversations.push(threadFromRow(row));
+      threads.push(threadFromRow(row));
     }
-    return conversations;
+    return threads;
   }
 
   async getDestinationVisibility(args: {
@@ -631,7 +606,6 @@ export class SqlStore implements ThreadStore {
       return undefined;
     }
 
-    // Limit 2 so an ambiguous exact name fails closed instead of guessing.
     const rows = await this.executor
       .db()
       .select({
@@ -662,20 +636,15 @@ export class SqlStore implements ThreadStore {
     };
   }
 
-  /** Serialize all durable mutations for one conversation inside a SQL transaction. */
   private async withConversationMutation<T>(
-    conversationId: string,
+    threadId: string,
     callback: () => Promise<T>,
   ): Promise<T> {
-    return await withThreadMutationLock(
-      this.executor,
-      conversationId,
-      callback,
-    );
+    return await withThreadMutationLock(this.executor, threadId, callback);
   }
 
   private async readConversationRow(
-    conversationId: string,
+    threadId: string,
   ): Promise<ThreadReadRow | undefined> {
     const rows = await this.executor
       .db()
@@ -696,16 +665,13 @@ export class SqlStore implements ThreadStore {
         eq(juniorIdentities.id, juniorThreads.actorIdentityId),
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.conversationId, threadId));
     return rows[0];
   }
 
-  /** Upsert the conversation row while preserving previously discovered nullable metadata fields. */
   private async upsertConversation(args: {
     conversation: Thread;
-    /** A new child's Destination row, copied from its parent. */
     destinationId?: string | undefined;
-    /** The row as read under this write's mutation lock, if it exists. */
     stored?: ThreadReadRow | undefined;
   }): Promise<void> {
     const { conversation, stored } = args;
@@ -713,16 +679,13 @@ export class SqlStore implements ThreadStore {
       !kindAllowsParent(conversation.kind, !!conversation.parentConversationId)
     ) {
       throw new Error(
-        `Conversation ${conversation.conversationId} kind does not match its parent`,
+        `Thread ${conversation.conversationId} kind does not match its parent`,
       );
     }
-    // Root Conversations set Destination on first write. A Conversation with a
-    // parent can omit Destination. Later updates may omit Destination because
-    // onConflict keeps the existing destination_id.
     if (!conversation.parentConversationId && !conversation.destination) {
       if (!stored && !(await this.get(conversation))) {
         throw new Error(
-          `Conversation ${conversation.conversationId} requires a destination at create`,
+          `Thread ${conversation.conversationId} requires a destination at create`,
         );
       }
     }
@@ -743,9 +706,6 @@ export class SqlStore implements ThreadStore {
       stored?.destination,
     );
     const destinationId = upsertedDestination?.id ?? args.destinationId;
-    // A root takes the visibility of its Destination. A child copies its
-    // root's, under the root Destination lock that
-    // `fillMissingTreeVisibility` takes.
     const visibility = copiesRootVisibility(conversation)
       ? (
           await resolveRootVisibility(
@@ -766,27 +726,22 @@ export class SqlStore implements ThreadStore {
       conversation,
       stored?.conversation,
     );
-    const rootConversationId = conversation.parentConversationId
+    const rootThreadId = conversation.parentConversationId
       ? sql<string | null>`(
           select parent.root_conversation_id
           from junior_conversations parent
           where parent.conversation_id = ${conversation.parentConversationId}
         )`
       : conversation.conversationId;
-    // A Space root's children are its child agents, so each stores an agent
-    // config. A spawn writes its own config after this.
     const agentConfig = sql`(
       select case when parent.space_id is not null then '{}'::jsonb end
       from junior_conversations parent
       where parent.conversation_id = ${conversation.parentConversationId ?? null}
     )`;
-    // Only a Space's root stores its Space. Its tree reads it from the root.
     const spaceId = isTopLevel(conversation)
       ? (conversation.spaceId ?? null)
       : null;
     const db = this.executor.db();
-    // Reads the row as it was before this statement, so a root that first
-    // gets a visibility or an Actor here knows it.
     const prior = db.$with("prior_conversation").as(
       db
         .select({
@@ -834,19 +789,17 @@ export class SqlStore implements ThreadStore {
         parentConversationId: conversation.parentConversationId ?? null,
         kind: conversation.kind,
         agentConfig,
-        rootConversationId,
+        rootConversationId: rootThreadId,
         spaceId,
         visibility,
       })
       .onConflictDoUpdate({
         target: juniorThreads.conversationId,
         set: {
-          // Origin source is set-once so dashboard continues cannot rewrite a Slack root.
           source: sql`coalesce(${juniorThreads.source}, excluded.source)`,
           sessionSource: sql`coalesce(${juniorThreads.sessionSource}, excluded.source_json)`,
           location: sql`coalesce(excluded.location_json, ${juniorThreads.location})`,
           destinationId: sql`coalesce(excluded.destination_id, ${juniorThreads.destinationId})`,
-          // Keep the stored Identity. A human reply cannot replace a system root.
           actorIdentityId: sql`coalesce(${juniorThreads.actorIdentityId}, excluded.actor_identity_id)`,
           creatorIdentityId: sql`coalesce(excluded.creator_identity_id, ${juniorThreads.creatorIdentityId})`,
           credentialSubjectIdentityId: sql`coalesce(excluded.credential_subject_identity_id, ${juniorThreads.credentialSubjectIdentityId})`,
@@ -861,12 +814,8 @@ export class SqlStore implements ThreadStore {
           lastCheckpointAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_checkpoint_at, ${juniorThreads.lastCheckpointAt}) else ${juniorThreads.lastCheckpointAt} end`,
           lastEnqueuedAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_enqueued_at, ${juniorThreads.lastEnqueuedAt}) else ${juniorThreads.lastEnqueuedAt} end`,
           rootConversationId: sql`coalesce(${juniorThreads.rootConversationId}, excluded.root_conversation_id)`,
-          // Set once. This also fills a null kind left by an older deploy.
           kind: sql`coalesce(${juniorThreads.kind}, excluded.kind)`,
-          // Only a new Space root sends a Space.
           spaceId: sql`coalesce(${juniorThreads.spaceId}, excluded.space_id)`,
-          // A write fills a missing visibility and never changes a known
-          // one.
           visibility: sql`coalesce(${juniorThreads.visibility}, excluded.visibility)`,
           detailVersion: nextDetailVersion,
         },
@@ -884,7 +833,7 @@ export class SqlStore implements ThreadStore {
       });
     const row = rows[0];
     if (!row?.rootConversationId) {
-      throw new Error("Conversation parent is missing its persisted root");
+      throw new Error("Thread parent is missing its persisted root");
     }
     if (
       !copiesRootVisibility(conversation) &&
@@ -897,8 +846,6 @@ export class SqlStore implements ThreadStore {
         row.visibility,
       );
     }
-    // A conflict keeps the stored parent. A history append can create the row
-    // first under the event lock, so a new child can find a root row here.
     if (
       !keepsStoredParent(
         row.parentConversationId,
@@ -906,19 +853,14 @@ export class SqlStore implements ThreadStore {
       )
     ) {
       throw new Error(
-        `Conversation parent changed for ${conversation.conversationId}`,
+        `Thread parent changed for ${conversation.conversationId}`,
       );
     }
-    // Work that was not queued or running before is queued now.
     if (row.queuedWork) {
       await setThreadStatus(db, [conversation.conversationId], {
         status: "working",
       });
     }
-    // Work that ended with no Turn end leaves `working`: `failed` when its
-    // retries ran out, such as for a worker that was lost each time, else
-    // `idle`, such as for queued input that a stop dropped. A Turn's end
-    // sets its own status. After a flip, core's open work keeps `working`.
     if (
       row.endedWork &&
       !(await compat__coreWorkOpen(db, conversation.conversationId))
@@ -928,9 +870,6 @@ export class SqlStore implements ThreadStore {
         replaces: "working",
       });
     }
-    // The root Actor is a Participant before they author a message. Only the
-    // write that sets the Actor adds them, so a later Turn does not undo
-    // their Leave.
     if (
       row.actorIdentityId &&
       row.setActor &&
@@ -945,7 +884,6 @@ export class SqlStore implements ThreadStore {
   }
 }
 
-/** Create a SQL-backed conversation store. */
 export function createSqlStore(
   executor: JuniorSqlDatabase,
   state: StateAdapter,

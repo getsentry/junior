@@ -1,6 +1,3 @@
-// The image summaries of a Slack thread: when a Turn starts, the vision
-// model summarizes each thread image that has no summary yet, and the thread
-// context shows the summary.
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
@@ -25,7 +22,6 @@ const IMAGE_FILE = {
   url_private_download: IMAGE_URL,
 };
 
-/** Slack serves the chart image at the next file download. */
 async function serveChart(): Promise<void> {
   const png = await sharp({
     create: {
@@ -40,7 +36,6 @@ async function serveChart(): Promise<void> {
   queueSlackPrivateFileDownload({ body: new Blob([png]).stream() });
 }
 
-/** The thread context text of the agent model's request at `index`. */
 function threadContext(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   index: number,
@@ -53,7 +48,6 @@ function threadContext(
     .join("\n");
 }
 
-/** A mention starts a thread, and a reply with no mention has the chart. */
 async function postChartInThread(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ): Promise<void> {

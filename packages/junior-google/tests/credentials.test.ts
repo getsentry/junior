@@ -45,7 +45,6 @@ describe("Google egress policy", () => {
     ).rejects.toThrow("needs the file that requireEditableFile checked");
     expect(fetch).not.toHaveBeenCalled();
 
-    // The checked id must be the changed file id, not part of the path.
     const checked = newEditableFile({ fileId: "1DeCkIdAbCdEfGh" }, "Roadmap");
     const other = "1OtHeRfIlEiDxyz";
     for (const [operation, otherPath] of [
@@ -73,7 +72,6 @@ describe("Google egress policy", () => {
         ),
       ).rejects.toThrow("needs the file that requireEditableFile checked");
     }
-    // A hand-made file did not pass the requester check.
     await expect(
       edit({
         ref: { fileId: "1DeCkIdAbCdEfGh" },
@@ -88,14 +86,12 @@ describe("Google egress policy", () => {
   });
 
   it("gives the account only to declared plugin operations", () => {
-    // Sandbox commands carry no operation.
     expect(() =>
       grantFor({
         method: "GET",
         url: "https://www.googleapis.com/calendar/v3/calendars/primary/events",
       }),
     ).toThrow(EgressPolicyDenied);
-    // A declared operation cannot be reused for a different API path.
     expect(() =>
       grantFor({
         method: "POST",
@@ -103,7 +99,6 @@ describe("Google egress policy", () => {
         url: "https://www.googleapis.com/drive/v3/files",
       }),
     ).toThrow(EgressPolicyDenied);
-    // Each operation is bound to the host of its own Google API.
     expect(() =>
       grantFor({
         method: "GET",

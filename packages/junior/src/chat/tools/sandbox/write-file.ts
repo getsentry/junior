@@ -18,7 +18,6 @@ export const writeFileToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the sandbox full-file write tool definition exposed to the agent. */
 export function createWriteFileTool() {
   return zodTool({
     ...writeFileToolDefinition,

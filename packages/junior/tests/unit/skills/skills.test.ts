@@ -143,7 +143,6 @@ describe("skills", () => {
   });
 
   it("parses $skill inside Automation task input and Slack italics", () => {
-    // A scheduled run's text starts with the instruction inside its tag.
     expect(
       parseSkillInvocations(
         renderTaskInput({ instructions: "$weather-lookup San Francisco" }),
@@ -151,7 +150,6 @@ describe("skills", () => {
       ),
     ).toEqual(["weather-lookup"]);
     expect(parseSkillInvocations("costs US$brief", stubSkills)).toEqual([]);
-    // Slack italics wrap the reference in `_`.
     expect(parseSkillInvocations("run _$brief_ now", stubSkills)).toEqual([
       "brief",
     ]);
@@ -182,7 +180,6 @@ describe("skills", () => {
         { name: "home", description: "Home", skillPath: "/tmp/home" },
       ]),
     ).toEqual([]);
-    // A skill name at the start of a longer variable name is not a reference.
     expect(
       parseSkillInvocations("export $BRIEF_TOKEN and $SUM_API_KEY", stubSkills),
     ).toEqual([]);
@@ -228,7 +225,6 @@ describe("skills", () => {
       "sum",
       "weather-lookup",
     ]);
-    // References chain from a model-invocable or invoked skill.
     const chained = [
       { ...stubSkills[0]!, references: ["release"] },
       manual("release", ["signoff"]),
@@ -283,8 +279,6 @@ describe("skills", () => {
       "  allow_implicit_invocation: true",
     ]);
 
-    // A directory in place of the file cannot be read. The frontmatter
-    // decides, and the skill stays.
     await fs.mkdir(
       path.join(tempRoot, "codex-unreadable", "agents", "openai.yaml"),
       { recursive: true },

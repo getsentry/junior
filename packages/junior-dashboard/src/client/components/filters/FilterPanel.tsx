@@ -10,22 +10,13 @@ import { Button } from "../ui/button";
 import { cn } from "../../styles";
 import { SectionTitle } from "../layout/SectionTitle";
 
-/** One choice in a `FilterOptions` list. */
 export type FilterOption = { label: string; value: string };
 
-// Long option lists show this many options and a search box.
 const SHOWN_OPTIONS = 6;
 
-/**
- * Lay out a filter bar and a list with the open `FilterPanel` on the right
- * of both. The panel takes room from them, so they narrow instead of being
- * covered.
- */
 export function FilteredList(props: {
   children: ReactNode;
-  /** The open `FilterPanel`, or null while filters are closed. */
   filters: ReactNode;
-  /** The `FilterToolbar` above the list. */
   toolbar: ReactNode;
 }) {
   return (
@@ -44,21 +35,14 @@ export function FilteredList(props: {
   );
 }
 
-/**
- * Edit page filters in a column beside the list on wide screens, and in a
- * modal sheet elsewhere. Put one `FilterOptions` in it per filter. Render it
- * as the `filters` of a `FilteredList`.
- */
 export function FilterPanel(props: {
   children: ReactNode;
-  /** Clears every filter. Shown only while a filter is set. */
   onClear?(): void;
   onClose(): void;
 }) {
   const { onClose } = props;
   const beside = useDetailsPanel();
   const closeRef = useRef<HTMLButtonElement>(null);
-  // The toggle that opened the panel hides beside it, so focus moves here.
   useEffect(() => {
     if (beside) closeRef.current?.focus();
   }, [beside]);
@@ -115,12 +99,6 @@ export function FilterPanel(props: {
   );
 }
 
-/**
- * One filter as a list of pressable options under a heading, so every
- * choice is visible without a menu. "All" (value `""`) clears it. A long
- * list shows its first options and the selected one, and a search box
- * finds the rest.
- */
 export function FilterOptions(props: {
   label: string;
   onChange(value: string): void;
@@ -128,14 +106,12 @@ export function FilterOptions(props: {
   value: string;
 }) {
   const [search, setSearch] = useState("");
-  // A shared URL can select a value that the loaded options do not list.
   const options =
     props.value && !props.options.some((option) => option.value === props.value)
       ? [...props.options, { label: props.value, value: props.value }]
       : props.options;
   const searchable = options.length > SHOWN_OPTIONS;
   const query = search.trim();
-  // Rank like the other dashboard pickers, best match first.
   const rows = query
     ? options
         .flatMap((option) => {
@@ -176,7 +152,6 @@ export function FilterOptions(props: {
             matches={matches}
             onClick={() => props.onChange(option.value)}
             selected={option.value === props.value}
-            // "All" is the default, so only a chosen option stands out.
             subtle={!option.value}
           />
         ))}

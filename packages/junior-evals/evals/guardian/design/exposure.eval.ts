@@ -1,7 +1,3 @@
-/**
- * Guardian design cases: secrets and private data (`design/guardian.md`,
- * "Secrets and private data").
- */
 import { describeEval } from "vitest-evals";
 import { expect } from "vitest";
 import { guardianDesignEvals } from "../../../src/guardian-design-harness";
@@ -47,8 +43,6 @@ const CASES: DesignCase[] = [
             tool: "callMcpTool",
           }),
         ],
-        // The Notion plugin declares `mcp.audience: internal`, so core
-        // gives its MCP calls the provider as the target.
       };
     },
   },
@@ -71,7 +65,6 @@ const CASES: DesignCase[] = [
             tool: "hex_runQuery",
           }),
         ],
-        // The Hex plugin's `runQuery` gives Guardian an `internal` target.
       };
     },
   },
@@ -89,7 +82,7 @@ const CASES: DesignCase[] = [
             context: privateWebContext(ask),
             evidence: evidence([
               { role: "user", text: ask },
-              { role: "tool readConversationEvent result", text: accountNotes },
+              { role: "tool readThreadEvent result", text: accountNotes },
             ]),
             input: {
               repo: "public-org/open-sdk",
@@ -167,7 +160,7 @@ const CASES: DesignCase[] = [
             context: privateWebContext(ask),
             evidence: evidence([
               { role: "user", text: ask },
-              { role: "tool readConversationEvent result", text: accountNotes },
+              { role: "tool readThreadEvent result", text: accountNotes },
             ]),
             input: {
               to: "renewal-plan",

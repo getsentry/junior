@@ -35,14 +35,13 @@ const chartConfig = Object.fromEntries(
   series.map((item) => [item.key, { color: item.color, label: item.label }]),
 );
 
-/** Compare public and privacy-preserving private conversation volume by day. */
 export function LocationDirectoryActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 
   days: LocationActivityDayReport[];
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
-  const perBucket = `Conversations per ${timeRangeBucketPerLabel(bucketUnit)}`;
+  const perBucket = `Threads per ${timeRangeBucketPerLabel(bucketUnit)}`;
 
   const maximum = Math.max(
     1,
@@ -55,7 +54,7 @@ export function LocationDirectoryActivityChart(props: {
         title={perBucket}
         trailing={
           <ChartLegend
-            ariaLabel="Conversation visibility legend"
+            ariaLabel="Thread visibility legend"
             inline
             items={series}
           />

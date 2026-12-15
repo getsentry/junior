@@ -7,10 +7,9 @@ import {
 } from "@/db/schema";
 import { touchThreadDetail } from "./detail-version";
 
-/** Resolve the root conversation id that owns personal-feed membership. */
 export async function resolveRootThreadId(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   const [row] = await executor
     .db()
@@ -18,37 +17,25 @@ export async function resolveRootThreadId(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
-  return row?.rootConversationId ?? conversationId;
+  return row?.rootConversationId ?? threadId;
 }
 
-/** True when the root of this conversation is archived. */
 export async function rootThreadIsArchived(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const rootConversationId = await resolveRootThreadId(
-    executor,
-    conversationId,
-  );
+  const rootThreadId = await resolveRootThreadId(executor, threadId);
   const [row] = await executor
     .db()
     .select({ archivedAt: juniorThreads.archivedAt })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, rootConversationId))
+    .where(eq(juniorThreads.conversationId, rootThreadId))
     .limit(1);
   return Boolean(row?.archivedAt);
 }
 
-/**
- * Upsert one linked user as a participant on a root conversation, and
- * return whether they are one now. No-ops and returns false when the
- * identity is missing, unlinked, or not a user. `rejoin` ends a Leave:
- * the user addressed Junior again. With `message`, only a Slack
- * author is added: on the web and other surfaces a person joins explicitly,
- * so their Message only updates a row that they already have.
- */
 export async function recordThreadParticipant(
   executor: JuniorSqlDatabase,
   args: {
@@ -73,18 +60,12 @@ export async function recordThreadParticipant(
     return false;
   }
 
-  const rootConversationId = await resolveRootThreadId(
-    executor,
-    args.conversationId,
-  );
+  const rootThreadId = await resolveRootThreadId(executor, args.conversationId);
   const at = new Date(args.atMs);
   const set = {
     lastMessageAt: sql`greatest(${juniorThreadParticipants.lastMessageAt}, ${at})`,
     ...(args.rejoin ? { leftAt: null } : undefined),
   };
-  // Each caller bumps the Conversation in the same transaction: event appends
-  // carry the touch, and the root upsert sets `detailVersion`. The root needs
-  // no bump, because its detail version sums its subtree.
   if (args.message && identity.provider !== "slack") {
     // oxlint-disable-next-line junior/touch-conversation-detail -- callers bump in the same transaction.
     const updated = await executor
@@ -94,7 +75,7 @@ export async function recordThreadParticipant(
       .where(
         and(
           eq(juniorThreadParticipants.userId, identity.userId),
-          eq(juniorThreadParticipants.rootConversationId, rootConversationId),
+          eq(juniorThreadParticipants.rootConversationId, rootThreadId),
         ),
       )
       .returning({ userId: juniorThreadParticipants.userId });
@@ -106,7 +87,7 @@ export async function recordThreadParticipant(
     .insert(juniorThreadParticipants)
     .values({
       userId: identity.userId,
-      rootConversationId,
+      rootConversationId: rootThreadId,
       lastMessageAt: at,
     })
     .onConflictDoUpdate({
@@ -119,11 +100,6 @@ export async function recordThreadParticipant(
   return true;
 }
 
-/**
- * Add a User as a Participant of each root that their Identity started,
- * when that Identity gets its User after the roots exist. The root write
- * adds a Participant only for an Identity that already has a User.
- */
 export async function recordStartedThreadParticipants(
   executor: JuniorSqlDatabase,
   args: { identityId: string; userId: string },
@@ -162,7 +138,6 @@ export async function recordStartedThreadParticipants(
   );
 }
 
-/** Find which of the supplied root conversations include the linked user. */
 export async function rootThreadIdsForParticipant(
   executor: JuniorSqlDatabase,
   args: {

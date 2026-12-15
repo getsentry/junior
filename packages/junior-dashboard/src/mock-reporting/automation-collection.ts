@@ -5,7 +5,6 @@ import {
   type AutomationSummary,
 } from "@sentry/junior/api/schema";
 
-/** A list row, as the server sends it: no totals that read every run. */
 function listItem(automation: AutomationSummary): AutomationListItem {
   const {
     costUsd: _costUsd,
@@ -17,7 +16,6 @@ function listItem(automation: AutomationSummary): AutomationListItem {
   return item;
 }
 
-/** When the last run ended, or else when the Automation was created. */
 function activityAt(automation: AutomationSummary): string {
   return automation.lastRunAt ?? automation.createdAt;
 }
@@ -29,7 +27,6 @@ function destination(automation: AutomationSummary) {
   return `${automation.destination.teamId}:${automation.destination.channelId}`;
 }
 
-/** Apply web collection controls to local preview and browser fixtures. */
 export function mockAutomationCollection(
   report: { automations: AutomationSummary[] },
   params: URLSearchParams = new URLSearchParams(),
@@ -83,8 +80,6 @@ export function mockAutomationCollection(
               : b.createdAt.localeCompare(a.createdAt);
       return order || b.id.localeCompare(a.id);
     });
-  // The mock cursor is the offset of the next row. The real one is opaque
-  // too, so clients only pass it back.
   const cursorStart =
     input.sort === "activity" && input.cursor ? Number(input.cursor) : 0;
   const page =

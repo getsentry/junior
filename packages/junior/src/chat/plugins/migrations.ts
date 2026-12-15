@@ -8,7 +8,6 @@ import {
 } from "@/db/migrate";
 
 interface PluginMigrationRoot {
-  /** Absolute path to the plugin's Drizzle migrations directory. */
   dir: string;
   pluginName: string;
 }
@@ -60,7 +59,6 @@ async function legacyMigrationHashes(
   return new Set(rows.map((row) => row.checksum));
 }
 
-/** The migrations, from the first, whose SQL the legacy table records. */
 function adoptedMigrations(
   migrations: readonly MigrationMeta[],
   legacyHashes: ReadonlySet<string>,
@@ -109,7 +107,6 @@ CREATE TABLE IF NOT EXISTS ${table} (
   return await readMigrationRecords(args.executor, table);
 }
 
-/** Apply enabled plugins' packaged Drizzle migrations in plugin-name order. */
 export async function migratePluginSchemas(
   executor: JuniorSqlMigrationExecutor,
   roots: readonly PluginMigrationRoot[],

@@ -18,7 +18,6 @@ const chartConfig = {
   count: { color: "var(--color-emerald-300)", label: "Memories" },
 };
 
-/** Render memory creation as a timeline. */
 export function MemoryTimeline(props: {
   bucketUnit?: TimeRangeBucketUnit;
 

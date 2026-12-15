@@ -23,7 +23,6 @@ const FILENAME_RE =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(gif|jpg|png|webp)$/i;
 
 function publicImageKey(filename: string): string {
-  // Stored keys keep the prefix from before the rename.
   return `artifacts/${filename}`;
 }
 
@@ -39,16 +38,11 @@ function parsePublicImageFilename(filename: string): {
   };
 }
 
-/**
- * Where public images serve. URLs shared before the rename use the second
- * path, so it keeps serving.
- */
 export const PUBLIC_IMAGE_PATHS = [
   "/public/files/",
   "/public/artifacts/",
 ] as const;
 
-/** Parse a public image URL or filename into a content-addressed filename. */
 export function publicImageFilenameFromRef(ref: string): string | null {
   const trimmed = ref.trim();
   if (FILENAME_RE.test(trimmed)) {
@@ -88,10 +82,6 @@ function resolvePublicBaseUrl(publicBaseUrl: string): string {
   return baseUrl;
 }
 
-/**
- * Publish validated image bytes as a conversation-owned public image.
- * With `expiresAt`, the URL stops serving at that time.
- */
 export async function publishImage(args: {
   body: Buffer;
   conversationId: string;
@@ -103,7 +93,6 @@ export async function publishImage(args: {
 }): Promise<{
   bytes: number;
   contentType: string;
-  /** Null when the URL serves until unpublished. */
   expiresAt: Date | null;
   url: string;
 }> {
@@ -129,9 +118,6 @@ export async function publishImage(args: {
   const sha256 = createHash("sha256").update(args.body).digest("hex");
   const now = args.now ?? new Date();
 
-  // One public id per conversation+bytes for images that do not expire.
-  // An expiring image gets its own id, so no URL that serves longer ever
-  // shares its row. Other conversations get their own id.
   const [existing] = args.expiresAt
     ? []
     : await args.db
@@ -176,9 +162,7 @@ export async function publishImage(args: {
   const returning = { ext: juniorFiles.ext, id: juniorFiles.id };
   const [row] = args.expiresAt
     ? await args.db.db().insert(juniorFiles).values(values).returning(returning)
-    : // Unique on (conversation_id, sha256) among public rows that do not
-      // expire. Conflict keeps the existing public id.
-      await args.db
+    : await args.db
         .db()
         .insert(juniorFiles)
         .values(values)
@@ -193,8 +177,6 @@ export async function publishImage(args: {
             contentType,
             deleteRequestedAt: null,
             ext: extension,
-            // Keep the winning row's id/storage key. A raced put may leave an
-            // unused object; that is fine for mvp.
           },
         })
         .returning(returning);
@@ -211,10 +193,6 @@ export async function publishImage(args: {
   };
 }
 
-/**
- * Mark one public image unavailable for unauthenticated reads.
- * Only the owning conversation may unpublish it.
- */
 export async function unpublishImage(args: {
   conversationId: string;
   db: JuniorSqlDatabase;
@@ -256,7 +234,6 @@ export async function unpublishImage(args: {
   return { filename };
 }
 
-/** Open one public image by id when the row allows it. */
 export async function readPublicImage(args: {
   db: JuniorSqlDatabase;
   filename: string;
@@ -296,13 +273,10 @@ export async function readPublicImage(args: {
   return { body, contentType: row.contentType, expiresAt: row.expiresAt };
 }
 
-/** Build public response headers for one live public image. */
 export function publicImageHeaders(
   contentType: string,
   expiresAt: Date | null = null,
 ): Headers {
-  // Keep TTL short so unpublish can take effect, and no longer than the
-  // expiry so no cache serves the image after it. Do not mark immutable.
   const maxAge =
     expiresAt === null
       ? 300
@@ -317,7 +291,6 @@ export function publicImageHeaders(
   });
 }
 
-/** Build short-lived headers for missing or unpublished image responses. */
 export function unpublishedImageHeaders(): Headers {
   return new Headers({
     "cache-control": "private, no-store",

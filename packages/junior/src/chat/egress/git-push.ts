@@ -1,10 +1,3 @@
-/**
- * Git smart HTTP push reading for egress hooks.
- *
- * A `git-receive-pack` body starts with pkt-line ref update commands and a
- * flush packet, then the pack data. The host reads the commands, so a plugin
- * can judge a push without parsing the wire format.
- */
 import type {
   PluginGitPush,
   PluginGitPushUnreadableReason,
@@ -15,7 +8,6 @@ const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const ZERO_OBJECT_ID = /^0+$/;
 const PKT_LENGTH = /^[0-9a-f]{4}$/i;
 
-/** Match a Git push request. */
 export function isGitReceivePack(method: string, upstreamUrl: URL): boolean {
   return (
     method.toUpperCase() === "POST" &&
@@ -27,13 +19,6 @@ function unreadable(reason: PluginGitPushUnreadableReason): PluginGitPush {
   return { kind: "unreadable", reason };
 }
 
-/**
- * Read the ref update commands from a `git-receive-pack` body.
- *
- * The command list ends at the first flush packet, so push options and pack
- * data after it do not matter. A signed push nests its commands in a
- * certificate, so it is reported as unreadable.
- */
 export function readGitPush(body: ArrayBuffer | undefined): PluginGitPush {
   const bytes = new Uint8Array(body ?? new ArrayBuffer(0));
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -69,7 +54,6 @@ export function readGitPush(body: ArrayBuffer | undefined): PluginGitPush {
     if (line.startsWith("shallow ")) {
       continue;
     }
-    // Capabilities follow a NUL byte on the first command only.
     const command = line.split("\0", 1)[0]!;
     if (command === "push-cert") {
       return unreadable("signed");

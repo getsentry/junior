@@ -14,15 +14,9 @@ import { useVirtualRows } from "./virtualRows";
 const rowClass =
   "grid grid-cols-[12ch_minmax(0,1fr)] items-baseline gap-x-3 px-4 @min-[32rem]:grid-cols-[12ch_17ch_minmax(0,1fr)]";
 
-/**
- * Show every reporting event in sequence order, outside the transcript reducer.
- * Pass `onSelectedSeqChange` to own selection and render details beside the log.
- * Standalone transcripts keep a local selection and show an overlay.
- */
 export const ThreadEventLog = memo(function ConversationEventLog(props: {
   conversation: ThreadTranscript;
   onSelectedSeqChange?(seq: number | undefined): void;
-  /** The row that holds the reader's place, from the scroll owner. */
   scrollAnchorKey?: () => string | undefined;
   selectedSeq?: number | undefined;
 }) {
@@ -34,13 +28,10 @@ export const ThreadEventLog = memo(function ConversationEventLog(props: {
     : localSelectedSeq;
   const setSelectedSeq = props.onSelectedSeqChange ?? setLocalSelectedSeq;
   const listRef = useRef<HTMLOListElement>(null);
-  // Clicked rows are visible. Reveal links and keyboard selections after layout.
   const revealedSeqRef = useRef<number>(undefined);
   const events = conversation.events;
   const rows = useMemo(() => eventLogRows(events), [events]);
-  // Resolve the selection from current data so polling cannot leave stale details.
   const selected = events.find((event) => event.seq === selectedSeq);
-  // An arrow key can select a row that mounts only on the next render.
   const focusSeqRef = useRef<number>(undefined);
   const focusedSeqRef = useRef<number>(undefined);
   const indexBySeq = useMemo(
@@ -49,8 +40,6 @@ export const ThreadEventLog = memo(function ConversationEventLog(props: {
   );
   const indexOf = (seq: number | undefined) =>
     seq === undefined ? undefined : indexBySeq.get(seq);
-  // The open entry, the focused row, and the row that holds the reader's
-  // place stay mounted.
   const virtualizer = useVirtualRows({
     count: rows.length,
     defaultSize: (sizeClass) => (sizeClass === "metadata" ? 56 : 40),
@@ -84,13 +73,13 @@ export const ThreadEventLog = memo(function ConversationEventLog(props: {
   if (conversation.eventHistory.status === "expired") {
     return (
       <p className="text-sm text-dashboard-text-muted">
-        Event history expired for this conversation.
+        Event history expired for this thread.
       </p>
     );
   }
 
   return (
-    <section aria-label="Conversation event log" className="@container min-w-0">
+    <section aria-label="Thread event log" className="@container min-w-0">
       <div className="sticky top-0 z-10 bg-dashboard-bg">
         <div className="flex flex-wrap items-center gap-2 border-b border-dashboard-border px-4 py-2">
           <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-xs text-dashboard-text-muted @max-[28rem]:w-full @max-[28rem]:justify-between">
@@ -108,8 +97,6 @@ export const ThreadEventLog = memo(function ConversationEventLog(props: {
         <EventLogColumns />
       </div>
       <div className="font-mono text-xs">
-        {/* Only rows near the viewport mount. Each row is placed at its
-            measured offset, so the list keeps its full height. */}
         <ol
           aria-label="Events"
           className="relative m-0 list-none p-0"
@@ -170,9 +157,6 @@ export const ThreadEventLog = memo(function ConversationEventLog(props: {
                       rows[index + (keyEvent.key === "ArrowDown" ? 1 : -1)];
                     if (!next) return;
                     setSelectedSeq(next.event.seq);
-                    // Focus a mounted row now, so the next key press reaches
-                    // it. A row past the mounted range gets focus after it
-                    // mounts.
                     const nextButton =
                       listRef.current?.querySelector<HTMLButtonElement>(
                         `[data-event-seq="${next.event.seq}"] button`,
@@ -236,14 +220,12 @@ export const ThreadEventLog = memo(function ConversationEventLog(props: {
   );
 });
 
-/** Read the event seq from a `data-scroll-anchor` key. */
 function anchorSeq(key: string | undefined): number | undefined {
   return key?.startsWith("event:") ? Number(key.slice(6)) : undefined;
 }
 
 const loadingRowWidths = ["w-3/5", "w-2/5", "w-4/5", "w-1/2", "w-2/3", "w-1/3"];
 
-/** Match the event log toolbar, columns, and rows while the transcript loads. */
 export function ThreadEventLogLoading() {
   return (
     <section aria-busy="true" className="@container min-w-0">

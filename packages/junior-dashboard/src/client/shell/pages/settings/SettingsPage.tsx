@@ -58,10 +58,6 @@ type SettingsPageProps = {
   identity: DashboardIdentity;
 };
 
-/**
- * Show every Settings section on one page. The pane lists the sections and
- * links to each with its `#anchor`.
- */
 export function SettingsPage({ identity }: SettingsPageProps) {
   return (
     <SettingsPageLayout>
@@ -74,7 +70,6 @@ export function SettingsPage({ identity }: SettingsPageProps) {
   );
 }
 
-/** Let the signed-in user manage their dashboard profile. */
 function GeneralSettings({ identity }: SettingsPageProps) {
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(identity.user.name ?? "");
@@ -133,7 +128,7 @@ function GeneralSettings({ identity }: SettingsPageProps) {
               value={displayName}
             />
             <FieldDescription id="display-name-help">
-              Your display name is shown with your conversations and activity.
+              Your display name is shown with your threads and activity.
             </FieldDescription>
           </Field>
           <div className="mt-5 flex items-center gap-3">
@@ -160,7 +155,6 @@ function GeneralSettings({ identity }: SettingsPageProps) {
   );
 }
 
-/** Group the choices for how the dashboard looks and works. */
 function InterfaceSettings() {
   return (
     <SettingsSection
@@ -201,21 +195,20 @@ const startPositionOptions: {
   },
 ];
 
-/** Let the user choose where a Conversation opens on this browser. */
 function ThreadStartSetting() {
   const [startPosition, setStartPosition] = useThreadStartPosition();
   return (
     <SettingFrame
       anchor="open-conversations-at"
       frame="row"
-      title="Open conversations at"
+      title="Open threads at"
     >
       <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        {getDashboardAgentName()} keeps your place in each conversation on all
-        your devices.
+        {getDashboardAgentName()} keeps your place in each thread on all your
+        devices.
       </p>
       <RadioGroup<ThreadStartPosition>
-        aria-label="Open conversations at"
+        aria-label="Open threads at"
         className="grid gap-3"
         onValueChange={setStartPosition}
         value={startPosition}
@@ -242,10 +235,6 @@ function ThreadStartSetting() {
   );
 }
 
-/**
- * Let the user turn on keyboard autocorrect, and turn off live Markdown, in
- * the composer on this browser.
- */
 function MessageBoxSetting() {
   const [autocorrect, setAutocorrect] = useComposerAutocorrect();
   const [liveMarkdown, setLiveMarkdown] = useComposerLiveMarkdown();
@@ -286,10 +275,6 @@ function MessageBoxSetting() {
   );
 }
 
-/**
- * Let the user turn off the shortcuts that are one letter, such as N for New
- * conversation, on this browser.
- */
 function KeyboardShortcutsSetting() {
   const [enabled, setEnabled] = useSingleKeyShortcutsSetting();
   return (
@@ -311,7 +296,7 @@ function KeyboardShortcutsSetting() {
           </FieldLabel>
           <FieldDescription id="single-key-shortcuts-help">
             Press one letter when you are not typing, such as N for a new
-            conversation. Turn this off if you use speech input.
+            thread. Turn this off if you use speech input.
           </FieldDescription>
         </FieldContent>
       </Field>
@@ -319,7 +304,6 @@ function KeyboardShortcutsSetting() {
   );
 }
 
-/** Let the user hide the Inbox count in this browser's tab. */
 function InboxTabCountSetting() {
   const [showCount, setShowCount] = useInboxTabCountSetting();
   return (
@@ -344,7 +328,6 @@ function InboxTabCountSetting() {
   );
 }
 
-/** Let the user turn on the Inbox magnify on this browser. */
 function InboxMagnifySetting() {
   const [magnify, setMagnify] = useInboxMagnify();
   return (
@@ -370,10 +353,6 @@ function InboxMagnifySetting() {
   );
 }
 
-/**
- * Let the user save text that changes how the agent replies to them. The
- * server returns 404 when the app does not enable this experiment.
- */
 function CustomizationForm() {
   const queryClient = useQueryClient();
   const [text, setText] = useState("");

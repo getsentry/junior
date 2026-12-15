@@ -5,18 +5,12 @@ import { isValidTimeZone } from "@/automations/schedules/cadence";
 import type { NotificationSchedule } from "./schedule";
 import type { AppContext } from "@/app/context-types";
 
-/** Where the notification timezone came from. */
 export type NotificationTimezoneSource =
   | "manual"
   | "slack"
   | "saved"
   | "default";
 
-/**
- * Pick the timezone for a user's notification hours: the timezone saved in
- * the schedule, then the linked Slack profile, then the saved user timezone,
- * then the install default. A valid Slack timezone is saved on the user.
- */
 export async function resolveNotificationTimezone(
   app: Pick<AppContext, "config" | "slackUsers">,
   args: {

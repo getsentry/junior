@@ -4,11 +4,7 @@ import { fileURLToPath } from "node:url";
 import ts from "@typescript/typescript6";
 
 const TOOL_CONSTRUCTORS = new Set(["definePluginTool", "tool", "zodTool"]);
-// Static core definitions declare the annotations. A tool built from one gets
-// them from there.
 const DEFINITION_DECLARERS = new Set(["zodToolDefinition"]);
-// A file that never names one of these cannot hold a call that either check
-// reads, so the scan skips it before it parses.
 const CHECKED_CALL_NAME = new RegExp(
   `\\b(?:${[...TOOL_CONSTRUCTORS, ...DEFINITION_DECLARERS].join("|")})\\b`,
 );
@@ -37,8 +33,6 @@ function propertyName(property, sourceFile) {
   return property.name.getText(sourceFile);
 }
 
-// A static definition, such as `bashToolDefinition` or
-// `replyToolDefinition(target)`, by its name.
 function namesDefinition(expression, sourceFile) {
   return /definitions?\b/i.test(expression.getText(sourceFile));
 }
@@ -49,8 +43,6 @@ function annotationErrors(call, sourceFile, filePath) {
     1;
   const prefix = `${filePath}:${line}`;
   const definition = call.arguments[0];
-  // Only core `zodTool` tools are built from static definitions. Plugin tools
-  // declare everything inline in `definePluginTool`.
   const builtFromDefinition = call.expression.text === "zodTool";
   if (
     builtFromDefinition &&
@@ -90,8 +82,6 @@ function annotationErrors(call, sourceFile, filePath) {
 
   const values = new Map();
   for (const property of annotationsProperty.initializer.properties) {
-    // The `Operation` type requires every hint but openWorldHint, so a
-    // tool built from an operation spreads them and sets openWorldHint.
     if (
       ts.isSpreadAssignment(property) &&
       /\boperation\.annotations$/.test(property.expression.getText(sourceFile))
@@ -142,7 +132,6 @@ function annotationErrors(call, sourceFile, filePath) {
   return errors;
 }
 
-/** Check one source file for complete repo-owned tool annotations. */
 export function checkToolAnnotationSource(source, filePath = "tool.ts") {
   const sourceFile = ts.createSourceFile(
     filePath,
@@ -182,20 +171,11 @@ async function sourceFiles(directory) {
   return files;
 }
 
-// Model-facing fields that a static core tool takes from its registry
-// definition. Plugin tools are context-free, so `definePluginTool` keeps them
-// inline.
 const DEFINITION_FIELDS = new Set(["description", "inputSchema"]);
 const INLINE_DEFINITION_CONSTRUCTORS = new Set(["zodTool"]);
-// Built by each run from its planned tool exposure, after `createTools`.
-// Their descriptions list the tools of the run.
 const EXPOSURE_BUILT_TOOL_NAMES = ["codemode", "searchTools"];
 const REGISTRY_PATH = "packages/junior/src/chat/tool-support/registry.ts";
 
-/**
- * Read the run-built slot names from the source of the static tool registry
- * (`CORE_TOOLS` entries that are `RUN_BUILT` or set `runBuilt: true`).
- */
 export function runBuiltToolNames(registrySource) {
   const sourceFile = ts.createSourceFile(
     "registry.ts",
@@ -248,8 +228,6 @@ export function runBuiltToolNames(registrySource) {
   return names;
 }
 
-// The `@runBuilt <tool>` tag on the function or variable that builds the
-// tool.
 function runBuiltTag(node) {
   for (let current = node; current; current = current.parent) {
     for (const tag of ts.getJSDocTags(current)) {
@@ -264,11 +242,6 @@ function runBuiltTag(node) {
   return undefined;
 }
 
-/**
- * Check that tools take `description` and `inputSchema` from a static
- * definition. Only a factory tagged `@runBuilt <tool>`, for a tool that
- * each run builds, may write them inline.
- */
 export function checkToolDefinitionSource(
   source,
   filePath = "tool.ts",
@@ -318,7 +291,6 @@ export function checkToolDefinitionSource(
   return errors;
 }
 
-/** Check every repo package source file for complete tool annotations. */
 export async function checkRepoToolAnnotations(repoRoot) {
   const packagesRoot = path.join(repoRoot, "packages");
   const packageEntries = await fs.readdir(packagesRoot, {

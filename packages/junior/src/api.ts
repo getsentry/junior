@@ -63,17 +63,12 @@ export {
 export type { AppContext, ThreadWorkQueue, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
-/** Options that `createApp()` passes through the dashboard. */
 export interface JuniorApiOptions {
-  /** The app context that `createApp()` built. Routes read config from it. */
   app: AppContext;
-  /** Queue for accepted web input. Defaults to Vercel Queues. */
   conversationWorkQueue?: ThreadWorkQueue | undefined;
-  /** Keeps background work alive after a response. Defaults to Vercel's. */
   waitUntil?: WaitUntilFn | undefined;
 }
 
-/** Create Junior's production REST API for authenticated dashboard consumers. */
 export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
@@ -111,8 +106,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     queue,
     waitUntil,
   };
-  // The hand-written `GET /:threadId` would read `stats` as a Thread id, so
-  // this operation comes before it.
   serveOperation(app, getThreadStatsOperation, services);
   app.route(THREADS_API_PATH, createThreadRoutes(services));
   app.route(
@@ -135,8 +128,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route(PEOPLE_API_PATH, createPeopleRoutes(services));
-  // Hand-written routes come first, so a static hand-written path wins over
-  // an operation's `:param` path.
   for (const operation of operations) {
     if (operation === getThreadStatsOperation) continue;
     serveOperation(app, operation, services);

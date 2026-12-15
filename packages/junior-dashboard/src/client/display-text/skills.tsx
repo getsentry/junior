@@ -9,11 +9,6 @@ const InstalledSkills = createContext<ReadonlySet<string> | undefined>(
   undefined,
 );
 
-/**
- * Link each `$skill-name` of an installed skill in the text below. It loads
- * the skill list only when `text` has a reference, so most messages cost no
- * request.
- */
 export function SkillReferencesProvider(props: {
   children: ReactNode;
   text: string;
@@ -34,11 +29,6 @@ export function SkillReferencesProvider(props: {
   );
 }
 
-/**
- * Render one text run with search matches highlighted. Under a
- * `SkillReferencesProvider`, each `$name` of an installed skill is a
- * `SkillLink`. Other names stay text.
- */
 export function SkillReferenceText(props: { text: string }) {
   const skills = useContext(InstalledSkills);
   const references = skills
