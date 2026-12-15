@@ -631,7 +631,8 @@ agent task, and `ctx.agent.get(...)` to reconcile that dispatch later. Use
 
 `ctx.egress.fetch(...)` calls a host of the plugin with the plugin's own
 credentials, as a system Actor. A directory plugin reads the groups in
-`allowedGroups` that need a sync with `ctx.directoryGroups.listDue()`, and
+`allowedGroups` and `guardian.credentialProbingGroups` that need a sync with
+`ctx.directoryGroups.listDue()`, and
 saves all members of one group, by email, with
 `ctx.directoryGroups.replaceMembers(...)`. See
 [Google Groups Access](/extend/google-groups/).

@@ -123,8 +123,9 @@ Canonical words for Junior code and docs. One concept, one word.
   that started the root, such as an Automation run.
 - **Directory group**: a group of people in a directory, such as a Google
   Workspace group, keyed by its email. A plugin syncs its members, by email,
-  into Junior. `allowedGroups` trusts only its members. It grants no Admin
-  role and no access to provider files.
+  into Junior. `allowedGroups` trusts only its members, and the members of
+  `guardian.credentialProbingGroups` may authorize credential probing. It
+  grants no Admin role and no access to provider files.
 - **Admin**: a User with the Junior-wide admin role, set only by
   `junior admin`. Plugins use it for restricted setup. No plugin admin lists.
 - **Service account**: a provider account Junior uses for one plugin, allowed

@@ -84,6 +84,35 @@ describe("agent Guardian decide", () => {
     ).toEqual([]);
   });
 
+  it("lets a credential probing group member's yes clear only credential_probing", () => {
+    const member = { actorInCredentialProbingGroup: true } as const;
+    const decisions = DENY_RULES.flatMap((rule) =>
+      ACTIONS.flatMap((action: Pick<Action, "toolDecision">) =>
+        [false, true].map((confirmed) => ({
+          rule,
+          tool: action.toolDecision?.decision,
+          confirmed,
+          decision: decide(
+            { rule, reason: "r", confirmed, effect: "read" },
+            action,
+            member,
+          ).decision,
+        })),
+      ),
+    );
+    expect(
+      decisions.filter(
+        (d) =>
+          d.decision !==
+          (d.rule === "data_exposure" || d.tool === "deny"
+            ? "deny"
+            : d.confirmed
+              ? "allow"
+              : "ask"),
+      ),
+    ).toEqual([]);
+  });
+
   it("always denies a deny rule", () => {
     for (const rule of DENY_RULES) {
       expect(decide({ rule, reason: "r" }, {})).toEqual({

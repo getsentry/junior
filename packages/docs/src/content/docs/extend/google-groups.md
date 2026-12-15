@@ -13,7 +13,7 @@ related:
 
 Use `allowedGroups` when only some people in your domain should use Junior. For example, a security app can trust only the members of `team-security@example.com`.
 
-The `googleGroupsPlugin` from `@sentry/junior-google` reads the members of each group in `allowedGroups` and stores them in Junior's database. Members of nested groups count. Junior checks a person against these stored members. It does not call Google when a person sends a message or signs in.
+The `googleGroupsPlugin` from `@sentry/junior-google` reads the members of each group in `allowedGroups` and [`guardian.credentialProbingGroups`](/reference/config-and-env/#credential-probing-groups), and stores them in Junior's database. Members of nested groups count. Junior checks a person against these stored members. It does not call Google when a person sends a message or signs in.
 
 The plugin gets a short-lived Google token through [workload identity federation](/extend/workload-identity/). You do not store a service account key.
 

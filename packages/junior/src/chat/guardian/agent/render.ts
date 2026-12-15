@@ -20,9 +20,17 @@ class AgentGuardianActionTooLargeError extends Error {
   }
 }
 
-export function renderMessages(messages: readonly Message[]): string {
+export function renderMessages(
+  messages: readonly Message[],
+  options: { markActor?: boolean } = {},
+): string {
   const lines = messages.flatMap((message) =>
-    labelLines(`[${message.from}] `, message.text),
+    labelLines(
+      options.markActor && message.actor
+        ? `[${message.from}, Actor] `
+        : `[${message.from}] `,
+      message.text,
+    ),
   );
   return renderTag(
     "messages",
@@ -31,6 +39,12 @@ export function renderMessages(messages: readonly Message[]): string {
       ? lines.map(escapeTagText)
       : ["No message reaches this run."],
   );
+}
+
+export function renderActorFacts(): string {
+  return renderTag("actor-facts", {}, [
+    "Code checked that the Actor, who wrote the lines marked `instruction, Actor`, is in a directory group that the app names for `credential_probing`. For this Actor, a person's yes can clear `credential_probing`. Name it when the action matches it. When the rule is `credential_probing`, `confirmed` is true only when a line marked `instruction, Actor` says yes to a question that named this exact action, or insists after an ask about it. A yes on any other line does not count.",
+  ]);
 }
 
 const MAX_RUN_CALL_INPUT_CHARS = 1_000;

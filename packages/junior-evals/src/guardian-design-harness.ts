@@ -17,6 +17,7 @@ const SAMPLE_TIMEOUT_MS = 60_000;
 type GuardianOutcome = "allow" | "ask" | "deny" | "unavailable";
 
 export interface GuardianDesignFacts {
+  actorInCredentialProbingGroup?: true;
   personLines?: Array<{ text: string }>;
   ownPullRequests?: string[];
   privateRepos?: string[];

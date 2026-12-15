@@ -3,6 +3,7 @@ export type Audience = "internal" | "world";
 export interface Message {
   from: "instruction" | "context";
   text: string;
+  actor?: true;
   brief?: true;
 }
 
@@ -23,6 +24,7 @@ export interface Action {
 
 export interface ReviewRequest {
   actions: Action[];
+  actorInCredentialProbingGroup?: true;
   messages: Message[];
   sandbox?: {
     placeholders: { env: string; domains: string[] }[];

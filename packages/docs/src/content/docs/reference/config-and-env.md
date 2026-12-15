@@ -400,6 +400,28 @@ register a directory plugin, such as
 [Google Groups Access](/extend/google-groups/). A group does not make a person
 an Admin.
 
+## Credential probing groups
+
+Guardian denies an action that searches for, prints, or extracts
+credentials. `createApp({ guardian: { credentialProbingGroups } })` is a list
+of directory group emails whose members may authorize such an action:
+
+```ts
+const { app } = await createApp({
+  guardian: { credentialProbingGroups: ["team-security@example.com"] },
+});
+```
+
+For a member, the action asks instead of being denied. Only that member's own
+yes to that exact action lets it run. A yes from another person does not
+count. Junior checks the Actor of a Slack Turn against the group members that
+it stored from the last sync, like [allowed groups](#allowed-groups). Text that
+claims membership changes nothing. A Turn that an Event, an Automation, or
+another agent started gets no exception.
+
+Guardian still denies an action that sends secrets or private data to `world`.
+No setting changes that.
+
 ## Models
 
 Without overrides, Junior runs every agent Turn on Claude Opus 5.5 with high reasoning. Keep this default unless the app needs different behavior.

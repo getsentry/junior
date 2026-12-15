@@ -27,6 +27,7 @@ import {
   workloadIdentityRequests,
 } from "../msw/handlers/workload-identity";
 import { mswServer } from "../msw/server";
+import { findDirectoryGroupMembership } from "@/directory-groups/sql";
 
 const testApp = useAppContext();
 
@@ -66,7 +67,7 @@ describe("directory groups", () => {
     vi.unstubAllEnvs();
   });
 
-  async function startApp() {
+  async function startApp(guardian?: { credentialProbingGroups: string[] }) {
     const queue = createThreadWorkQueueTestAdapter();
     const slack = createSlackWebhookTestClient({
       signingSecret: "test-signing-secret",
@@ -76,6 +77,7 @@ describe("directory groups", () => {
       allowedDomains: ["example.com"],
       allowedGroups: [GROUP],
       conversationWorkQueue: () => queue,
+      guardian,
       experimental: SUITE_EXPERIMENTAL,
       plugins: defineJuniorPlugins([
         googleGroupsPlugin({
@@ -146,6 +148,24 @@ describe("directory groups", () => {
 
     await app.heartbeat();
     expect(cloudIdentityRequests()).toHaveLength(3);
+  });
+
+  it("syncs a credential probing group without trusting its members", async () => {
+    const probeGroup = "red-team@example.com";
+    setCloudIdentityGroup(GROUP, ["maya@example.com"]);
+    setCloudIdentityGroup(probeGroup, ["ana@example.com"]);
+    const app = await startApp({ credentialProbingGroups: [probeGroup] });
+
+    await app.heartbeat();
+
+    expect(
+      await findDirectoryGroupMembership(app.context.sql.db(), {
+        email: "ana@example.com",
+        groups: [probeGroup],
+        nowMs: Date.now(),
+      }),
+    ).toBe("member");
+    expect(await app.mention("UANA")).toBe(0);
   });
 
   it("trusts nobody when the last successful sync is older than two hours", async () => {

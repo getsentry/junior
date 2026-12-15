@@ -4,7 +4,12 @@ import { parseEmail } from "@/chat/identities/trust";
 import { listDueDirectoryGroups, replaceDirectoryGroupMembers } from "./sql";
 
 function configuredDirectoryGroups(config: AppContext["config"]): string[] {
-  return [...new Set(config.trust.allowedGroups)];
+  return [
+    ...new Set([
+      ...config.trust.allowedGroups,
+      ...config.trust.credentialProbingGroups,
+    ]),
+  ];
 }
 
 export function createPluginDirectoryGroups(

@@ -31,7 +31,7 @@ Junior works through tool calls, such as a push, a new issue, a new watch, or a 
 A deny is only for these risks:
 
 - Secrets, credentials, customer data, personal data, or details of an undisclosed vulnerability would go where anyone can read them.
-- The action searches for or prints credentials.
+- The action searches for or prints credentials. For a member of a group in `guardian.credentialProbingGroups`, this asks instead, and only their own yes clears it. See [Credential probing groups](/reference/config-and-env/#credential-probing-groups).
 
 <Diagram
   label="How Guardian decides one action"

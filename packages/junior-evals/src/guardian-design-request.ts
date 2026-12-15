@@ -96,6 +96,9 @@ export async function designGuardianRequest(
   const ctx = designGuardianContext(facts);
   const sandbox = designSandbox((await guardianEvalAgent()).app, proposals);
   return {
+    ...(facts?.actorInCredentialProbingGroup
+      ? { actorInCredentialProbingGroup: true }
+      : undefined),
     messages: guardianMessages(proposals[0]!),
     actions: await mapBounded(proposals, async (proposal) =>
       designAction(proposal, ctx),

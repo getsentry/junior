@@ -32,6 +32,7 @@ import {
   proposalTool,
   truncateMiddle,
 } from "@/chat/guardian/proposal-tool";
+import { actorInCredentialProbingGroup } from "@/chat/guardian/actor-groups";
 import { guardianMessages } from "@/chat/guardian/request";
 import {
   countReview,
@@ -582,10 +583,19 @@ export function createToolActionReview(options: {
     const reviewByGuardian = async (
       batch: readonly PreparedReview[],
     ): Promise<Review[]> => {
+      const proposal = batch[0]!.proposal;
       const request: ReviewRequest = {
         actions: batch.map((review) => review.action),
-        messages: guardianMessages(batch[0]!.proposal),
+        messages: guardianMessages(proposal),
       };
+      if (
+        await actorInCredentialProbingGroup(
+          options.context.app,
+          proposal.context,
+        )
+      ) {
+        request.actorInCredentialProbingGroup = true;
+      }
       if (request.actions.some((action) => action.tool === "bash")) {
         request.sandbox = sandboxFacts(
           options.context.plugins.registrations.map(

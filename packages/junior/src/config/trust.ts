@@ -6,6 +6,7 @@ export const trustSchema = z
     allowedBotUserIds: z.array(z.string()).default([]),
     allowedDomains: z.array(z.string()).optional(),
     allowedGroups: z.array(z.string()).default([]),
+    credentialProbingGroups: z.array(z.string()).default([]),
   })
   .prefault({});
 
@@ -29,5 +30,6 @@ export function deriveTrust(
         [],
     ),
     allowedGroups: normalizeList(trust.allowedGroups),
+    credentialProbingGroups: normalizeList(trust.credentialProbingGroups),
   };
 }

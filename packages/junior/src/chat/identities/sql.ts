@@ -326,6 +326,27 @@ export async function upsertLinkedIdentity(
   return await upsertIdentityRecord(app, executor, identity, userId, nowMs);
 }
 
+export async function findSlackUserPrimaryEmail(
+  executor: JuniorSqlDatabase,
+  args: { slackTeamId: string; slackUserId: string },
+): Promise<string | undefined> {
+  const rows = await executor
+    .db()
+    .select({ email: juniorUsers.primaryEmailNormalized })
+    .from(juniorIdentities)
+    .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
+    .where(
+      and(
+        eq(juniorIdentities.kind, "user"),
+        eq(juniorIdentities.provider, "slack"),
+        eq(juniorIdentities.providerTenantId, args.slackTeamId),
+        eq(juniorIdentities.providerSubjectId, args.slackUserId),
+      ),
+    )
+    .limit(1);
+  return rows[0]?.email;
+}
+
 export async function findUserByVerifiedEmails(
   executor: JuniorSqlDatabase,
   emails: readonly string[],

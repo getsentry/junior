@@ -162,6 +162,7 @@ export interface JuniorAppOptions extends BotModelConfig {
   build?: JuniorBuild;
   dashboard?: JuniorDashboardOptions;
   experimental?: ExperimentalFeaturesConfig;
+  guardian?: { credentialProbingGroups?: string[] };
   limits?: RuntimeLimits;
   memory?: MemoryOptions;
   slack?: {
@@ -270,6 +271,7 @@ function appConfigInput(
       allowedBotUserIds: options?.slack?.allowedBotUserIds,
       allowedDomains: options?.allowedDomains,
       allowedGroups: options?.allowedGroups,
+      credentialProbingGroups: options?.guardian?.credentialProbingGroups,
     },
     turnEngine: options?.turnEngine,
   };

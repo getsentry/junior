@@ -972,6 +972,7 @@ describe("createApp option groups", () => {
       allowedBotUserIds: [],
       allowedDomains: [],
       allowedGroups: [],
+      credentialProbingGroups: [],
     });
   });
 });

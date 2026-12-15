@@ -321,11 +321,11 @@ describe("tool action review", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]!.messages).toEqual([
       { from: "context", text: "[Older messages are not shown.]" },
-      { from: "instruction", text: "Draft the weekly report." },
+      { from: "instruction", text: "Draft the weekly report.", actor: true },
       { from: "context", text: "Generate report weekly now?" },
       { from: "instruction", text: "Also send it to me." },
       { from: "context", text: "Send it to them too?" },
-      { from: "instruction", text: "yes, go ahead" },
+      { from: "instruction", text: "yes, go ahead", actor: true },
     ]);
     expect(requests[0]!.actions).toEqual([
       {

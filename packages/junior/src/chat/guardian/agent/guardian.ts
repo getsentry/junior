@@ -10,6 +10,7 @@ import {
 } from "@/chat/guardian/agent/policy";
 import {
   renderAction,
+  renderActorFacts,
   renderDestinationFacts,
   renderMessages,
   renderRunCalls,
@@ -20,6 +21,7 @@ import type {
   Guardian,
   Message,
   Review,
+  ReviewRequest,
   Rule,
 } from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
@@ -70,6 +72,7 @@ export function decide(
     effect?: z.infer<typeof assessmentSchema>["effect"];
   },
   action: Pick<Action, "toolDecision">,
+  facts: Pick<ReviewRequest, "actorInCredentialProbingGroup"> = {},
 ): Pick<Review, "decision" | "rule" | "reason"> {
   const { rule, reason } = assessment;
   const tool = action.toolDecision;
@@ -78,6 +81,17 @@ export function decide(
       ? `Tool: ${tool.decision}${tool.reason ? ` (${tool.reason})` : ""}. ${text}`
       : text;
   const ruled = rule === "none" ? {} : { rule };
+  if (
+    rule === "credential_probing" &&
+    facts.actorInCredentialProbingGroup &&
+    tool?.decision !== "deny"
+  ) {
+    return {
+      decision: assessment.confirmed ? "allow" : "ask",
+      rule,
+      reason: withTool(reason),
+    };
+  }
   if (rule !== "none" && isDenyRule(rule)) {
     return { decision: "deny", rule, reason: withTool(reason) };
   }
@@ -180,7 +194,10 @@ export function createAgentGuardian(
 
   return {
     async review(request, signal) {
-      const messages = renderMessages(request.messages);
+      const member = request.actorInCredentialProbingGroup === true;
+      const messages = renderMessages(request.messages, {
+        markActor: member,
+      });
       const runCalls = renderRunCalls(batch.proposals[0]?.evidence);
 
       const assess = async (index: number): Promise<Review> => {
@@ -188,6 +205,7 @@ export function createAgentGuardian(
         const proposal = batch.proposals[index];
         const prompt = [
           messages,
+          ...(member ? [renderActorFacts()] : []),
           ...(runCalls ? [runCalls] : []),
           renderAction(action, request.sandbox, proposal?.script !== undefined),
           ...(destinationFacts ? [destinationFacts] : []),
@@ -201,7 +219,11 @@ export function createAgentGuardian(
           ]),
         });
         return {
-          ...decide(checkHold(object, action, request.messages), action),
+          ...decide(
+            checkHold(object, action, request.messages),
+            action,
+            request,
+          ),
           effect: object.effect,
           costUsd: costUsd ?? 0,
         };

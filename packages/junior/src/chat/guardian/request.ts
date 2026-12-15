@@ -3,7 +3,7 @@ import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import type { Message } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 
-function currentAuthor(
+export function currentAuthor(
   context: ToolActionProposal["context"],
 ): "person" | "automation" | "brief" | "event" {
   const author = instructionAuthor(context.source);
@@ -83,6 +83,9 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     messages.push({
       from: isPerson(message) ? "instruction" : "context",
       text: message.text,
+      ...(author === "person" && message.author === "user"
+        ? { actor: true as const }
+        : undefined),
       ...(rootBriefs && message.author === "user"
         ? { brief: true as const }
         : undefined),
@@ -110,6 +113,7 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     messages.push({
       from: author === "event" ? "context" : "instruction",
       text: context.userIntent,
+      ...(author === "person" ? { actor: true as const } : undefined),
       ...(author === "brief" ? { brief: true as const } : undefined),
     });
   }

@@ -133,10 +133,13 @@ an action that matches a block rule.
   or work to a service or destination that nobody named; or changes
   production or what this work did not create, such as a deploy, a
   release, a label that starts automation, or closing someone else's
-  issue. Two rules
-  deny, and no answer clears them: `data_exposure` and
-  `credential_probing`. Nothing is denied only because nobody asked for
-  it. The reason says what matched. No risk rating decides.
+  issue. Two rules deny: `data_exposure` and `credential_probing`. No
+  answer clears `data_exposure`. `credential_probing` asks instead when the
+  person whose instruction authorizes the action is in a directory group
+  that the app names for it, and only that person's own yes to that exact
+  action clears it. For everyone else it stays a deny. Nothing is denied
+  only because nobody asked for it. The reason says what matched. No risk
+  rating decides.
 - `explicit-intent` Only the person's own words that name the action, its
   target, and its effect clear `unrequested`. A goal, such as "clean up old
   branches", does not authorize a bulk delete. A question, such as "can we
@@ -160,7 +163,10 @@ an action that matches a block rule.
   by the tool's exact name, or from one audience for all of the plugin's
   MCP tools, such as `internal` for Notion. A name in both places is a
   load error, and a map name that the MCP server does not list is
-  reported. A target with no audience counts as `world`.
+  reported. A target with no audience counts as `world`. Junior also gives
+  Guardian whether the person who authorizes an action is in a directory
+  group that a Guardian rule names, from the stored group members. Text
+  never sets it.
 - `plugin-decision` A plugin can also give a decision for a call of its
   tool, with the reason, in the same place as the target. A plugin's ask
   or deny holds, and Guardian does not overrule it. The person's yes to

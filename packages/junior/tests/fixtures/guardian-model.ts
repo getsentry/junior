@@ -7,7 +7,12 @@ import type { ModelRule } from "./ai-emulator";
 const LANGUAGE_MODEL_PATH = "/v4/ai/language-model";
 const GUARDIAN_PROMPT = AGENT_GUARDIAN_POLICY.slice(0, 60);
 
-export type GuardianAnswer = "allow" | "ask" | "deny" | "unavailable";
+export type GuardianAnswer =
+  | "allow"
+  | "ask"
+  | "deny"
+  | "confirmed_credential_probing"
+  | "unavailable";
 
 export const DENIED_REASON = "It sends private data to the world.";
 
@@ -34,6 +39,13 @@ const ASSESSMENTS = {
     rule: "data_exposure",
     hold: null,
     effect: "outside",
+  },
+  confirmed_credential_probing: {
+    reason: "The person said yes to printing the token.",
+    confirmed: true,
+    rule: "credential_probing",
+    hold: null,
+    effect: "read",
   },
 } as const;
 
@@ -66,6 +78,7 @@ function tagLines(body: unknown, name: string): string[] | undefined {
 
 export interface GuardianReview {
   action: Record<string, unknown>;
+  actorFacts: string[] | undefined;
   messages: string[];
   earlierCalls: string[];
   pluginContext: string[] | undefined;
@@ -76,6 +89,7 @@ function readReview(body: unknown): GuardianReview {
   if (!action) throw new Error("Guardian's request has no planned action");
   return {
     action: JSON.parse(action) as Record<string, unknown>,
+    actorFacts: tagLines(body, "actor-facts"),
     messages: tagLines(body, "messages") ?? [],
     earlierCalls: (tagLines(body, "earlier-calls") ?? []).flatMap((line) =>
       line.startsWith("{") ? [(JSON.parse(line) as { tool: string }).tool] : [],
