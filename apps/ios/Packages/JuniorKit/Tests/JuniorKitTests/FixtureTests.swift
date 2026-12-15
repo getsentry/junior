@@ -59,6 +59,28 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(row.archivedAt == nil && row.channelName == nil && row.locationLabel == "Slack")
   }
 
+  @Test func decodesARESTInboxItem() throws {
+    let json = #"""
+      {"items":[{"id":"i1","kind":"action","status":"open","title":"Review","body":"Look","assignedToEveryone":false,
+      "assignees":[{"userId":"u1","email":"ada@example.com","displayName":"Ada"},{"userId":"u2","email":"bo@example.com"}],
+      "canAct":true,"canAnswer":true,"canTake":false,"needsViewer":true,"threadIds":["t1"],
+      "createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z",
+      "owner":{"id":"t1","kind":"conversation"},"visibility":"private",
+      "request":{"fields":[{"id":"f1","kind":"text","label":"Name"},{"id":"f2","kind":"text","label":"Why",
+      "description":"Say why"}]},
+      "subject":{"id":"s1","kind":"github:pull_request_review","url":"https://github.com/x/y/pull/1",
+      "object":{"title":"Fix it"}}}]}
+      """#
+    let decoder = JSONDecoder.junior
+    decoder.userInfo[.juniorBaseURL] = URL(string: "https://junior.example.com")!
+    let item = try #require(try decoder.decode(InboxItemList.self, from: Data(json.utf8)).items.first)
+    #expect(item.assignees == ["Ada", "bo@example.com"])
+    #expect(item.question == "Name\n\nSay why")
+    #expect(item.subject == InboxItem.Subject(id: "s1", title: "Fix it", url: "https://github.com/x/y/pull/1"))
+    #expect(item.conversationIds == ["t1"] && item.needsViewer)
+    #expect(item.url == "https://junior.example.com/inbox?item=i1")
+  }
+
   @Test func leadsLinkedWorkWithWorkThatCanNeedTheReader() throws {
     func link(_ json: String) throws -> LinkedWork {
       try JSONDecoder.junior.decode(LinkedWork.self, from: Data(json.utf8))

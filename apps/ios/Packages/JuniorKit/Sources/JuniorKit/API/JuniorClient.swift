@@ -60,6 +60,9 @@ public actor JuniorClient {
 
   public var isSignedIn: Bool { credentials != nil }
 
+  /// The API of the sign-in, or nil when signed out.
+  public var api: JuniorAPI? { credentials?.api }
+
   public func signIn(_ credentials: OAuthCredentials) {
     self.credentials = credentials
     store.save(credentials)
@@ -341,8 +344,10 @@ public actor JuniorClient {
   }
 
   private func decodeREST<Result: Decodable>(_ type: Result.Type, _ data: Data, tool: String) throws -> Result {
+    let decoder = JSONDecoder.junior
+    decoder.userInfo[.juniorBaseURL] = server.baseURL
     do {
-      return try JSONDecoder.junior.decode(type, from: data)
+      return try decoder.decode(type, from: data)
     } catch let error as DecodingError {
       Log.api.error("\(tool, privacy: .public) body: \(excerpt(data), privacy: .private)")
       throw JuniorAPIError.decoding("\(tool): \(describe(error))")

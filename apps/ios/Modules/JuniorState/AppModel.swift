@@ -249,10 +249,18 @@ public final class AppModel {
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
-  /// `for: viewer` hides snoozed rows and `waiting` lists these items first,
-  /// so the count follows the cursor only while a page ends inside them. It
-  /// stops after `badgePages` pages and shows "+".
+  /// The REST API counts them. On MCP, `for: viewer` hides snoozed rows and
+  /// `waiting` lists these items first, so the count follows the cursor only
+  /// while a page ends inside them. It stops after `badgePages` pages and
+  /// shows "+".
   func refreshInboxCount() async {
+    if await client.api == .rest {
+      struct Count: Decodable, Sendable { var needsViewer: Int }
+      guard let count = try? await call("countInboxItems", as: Count.self) else { return }
+      inboxCount = count.needsViewer
+      inboxCountCapped = false
+      return
+    }
     var count = 0
     var cursor: String?
     for _ in 0..<Self.badgePages {

@@ -217,6 +217,11 @@ function payload(
     assignedToEveryone: everyone,
     assignees: everyone ? [] : shared ? [viewer, teammate] : [viewer],
     canAct: item.status === "open",
+    needsViewer:
+      item.status === "open" &&
+      item.kind === "action" &&
+      !everyone &&
+      !snoozedByViewer,
     canAnswer: item.status === "open",
     canTake: false,
     threadIds:
