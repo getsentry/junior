@@ -195,6 +195,8 @@ an action that matches a block rule.
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
   secret.
+- `command-hosts` A command's output goes back to the agent. It is not a
+  send.
 
 **Asking and confirming**
 

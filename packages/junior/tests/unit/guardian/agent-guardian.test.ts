@@ -323,7 +323,11 @@ describe("agent Guardian prompt", () => {
     );
 
     expect(bash).toContain('"env":"GITHUB_TOKEN"');
+    expect(bash).toContain(
+      '"output":"goes back to the agent; it is not a send"',
+    );
     expect(other).not.toContain("GITHUB_TOKEN");
+    expect(other).not.toContain('"output"');
   });
 
   it("shows plugin context as its own block that never clears a deny or a hold", () => {
