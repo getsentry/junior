@@ -75,7 +75,7 @@ export function bindSandboxFileSystem(
 
 export interface SandboxFileStream {
   bytes: number;
-  content: ReadableStream<Uint8Array>;
+  open(): Promise<ReadableStream<Uint8Array>>;
   path: string;
 }
 
