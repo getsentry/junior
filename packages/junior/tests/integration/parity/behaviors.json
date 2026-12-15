@@ -3314,6 +3314,19 @@
     "note": "API path, no Turn."
   },
   {
+    "id": "delivery:detach-tool",
+    "domain": "delivery",
+    "area": "detach",
+    "behavior": "In a person's Turn, detachFromSlack detaches its Conversation from its Slack thread or attaches it again, with the dashboard's participant check and detach notice; a Conversation with no Slack thread gets a tool error.",
+    "sources": [
+      "packages/junior/src/threads/operations/update-thread.ts:updateThreadOperation",
+      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.detachFromSlack"
+    ],
+    "entryPoints": ["detachFromSlack tool"],
+    "mainCases": [],
+    "note": "Parity case: parity/delivery.test.ts:101, with shared asserts on both engines."
+  },
+  {
     "id": "delivery:detach-covers-children",
     "domain": "delivery",
     "area": "detach",
@@ -3408,7 +3421,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 420,
+        "line": 469,
         "name": "posts a reply once when the write after its post fails",
         "path": "switchable"
       },
@@ -3492,14 +3505,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 442,
+        "line": 491,
         "name": "posts and stores no failure notice for a timer Event whose run throws on each try",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 476,
+        "line": 525,
         "name": "stores no failure notice for a web message whose run throws on each try",
         "path": "switchable"
       }
@@ -3527,7 +3540,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 501,
+        "line": 550,
         "name": "names the provider in the failure notice of a model reply with no text",
         "path": "switchable"
       }
@@ -3583,7 +3596,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 583,
+        "line": 632,
         "name": "posts no failure reply when the channel is read-only",
         "path": "switchable"
       }
@@ -4309,7 +4322,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 612,
+        "line": 661,
         "name": "posts a reply whose send was lost once, after the heartbeat",
         "path": "switchable"
       }
@@ -4478,14 +4491,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 335,
+        "line": 384,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 353,
+        "line": 402,
         "name": "clears the status after the failure reply",
         "path": "switchable"
       },
@@ -4720,7 +4733,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 168,
+        "line": 217,
         "name": "replies to a top-level DM in the DM, with no status and no thread title",
         "path": "switchable"
       }
@@ -5035,7 +5048,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 630,
+        "line": 679,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -5074,7 +5087,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 99,
+        "line": 148,
         "name": "posts a reply after Slack rate-limits its first try",
         "path": "switchable"
       }
@@ -16238,7 +16251,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 135,
+        "line": 137,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
@@ -21354,7 +21367,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 335,
+        "line": 384,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       }

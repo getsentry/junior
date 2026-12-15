@@ -5,6 +5,7 @@ import { searchAutomationsOperation } from "@/automations/operations/search-auto
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
 import {
   getCacheHealthOperation,
   getCacheWarmingSavingsOperation,
@@ -372,6 +373,8 @@ const STATIC_TOOL_BINDERS = {
         ? undefined
         : "This conversation has no Slack channel or Space, so it has no configuration to change.",
     ),
+  detachFromSlack: (run) =>
+    createAgentOperationTool(updateThreadOperation, run.context),
   searchThreadEvents: (run) =>
     createSearchThreadEventsTool(
       run.context,
@@ -555,6 +558,10 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.settings
       ? undefined
       : "Only a person's request changes configuration.",
+  detachFromSlack: (turnTools) =>
+    turnTools.settings
+      ? undefined
+      : "Only a person's request detaches a conversation from Slack.",
   askUserQuestion: INBOX_LIMIT,
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,

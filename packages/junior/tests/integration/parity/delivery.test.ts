@@ -3,7 +3,10 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
 import { acceptedThreadMessageSchema } from "@/threads/schema/create";
-import { pauseThreadDelivery } from "@/threads/delivery-pause";
+import {
+  isThreadDeliveryPaused,
+  pauseThreadDelivery,
+} from "@/threads/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   queueSlackApiError,
@@ -92,6 +95,52 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         "I'll check the deploy in an hour.",
         "The deploy finished.",
       ]);
+    });
+  });
+
+  describe("delivery:detach-tool", () => {
+    it("detaches a Slack thread when the person asks, and a web conversation gets a tool error", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const detach = {
+        text: "",
+        toolCalls: [
+          {
+            name: "executeTool",
+            arguments: {
+              tool_name: "detachFromSlack",
+              arguments: { detached: true },
+            },
+          },
+        ],
+      };
+      fixture.model.reply(detach, "Detached.");
+      await fixture.mention({ text: "detach this from slack", ts: THREAD_TS });
+      await fixture.drain();
+      const threadId = fixture.conversationId(THREAD_TS);
+
+      fixture.model.reply("The deploy finished.");
+      await fixture.timerFires({
+        conversationId: threadId,
+        intent: "Check the deploy.",
+      });
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const posts = fixture.slackPosts(THREAD_TS);
+      expect(posts).toHaveLength(2);
+      expect(posts[0]).toContain("detached this conversation from Slack");
+      // The person's own Turn still replies in the thread.
+      expect(posts[1]).toBe("Detached.");
+      await expect(isThreadDeliveryPaused(testApp(), threadId)).resolves.toBe(
+        true,
+      );
+
+      fixture.model.reply(detach, "Done.");
+      await fixture.webMessage({ text: "detach this from slack" });
+      await fixture.drain();
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
+      ).toContain("Only a conversation with a Slack thread can detach.");
     });
   });
 

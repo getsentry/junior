@@ -18,6 +18,7 @@ import { searchAutomationsOperation } from "@/automations/operations/search-auto
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
 import {
   getCacheHealthOperation,
   getCacheWarmingSavingsOperation,
@@ -237,6 +238,10 @@ const CORE_TOOLS = {
   setConfiguration: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConfigurationToolDefinition,
+  },
+  detachFromSlack: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => agentOperationToolDefinition(updateThreadOperation),
   },
   searchThreadEvents: always(searchThreadEventsToolDefinition),
   readThreadEvent: always(readThreadEventToolDefinition),
