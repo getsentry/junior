@@ -9,6 +9,15 @@ import type { AcpBridge } from "./bridge";
 
 const DAEMON_START_WAIT_MS = 15_000;
 const DAEMON_START_RETRY_MS = 100;
+const SOCKET_LOCK_STALE_MS = 10_000;
+
+function errorCode(error: unknown): string | undefined {
+  return error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string"
+    ? error.code
+    : undefined;
+}
 
 export function nodeReadableStream(
   source: Readable,
@@ -45,6 +54,44 @@ async function listen(server: net.Server, socketPath: string): Promise<void> {
   });
 }
 
+async function isLive(socketPath: string): Promise<boolean> {
+  const socket = await connectSocket(socketPath);
+  socket?.destroy();
+  return Boolean(socket);
+}
+
+async function claimSocket(
+  server: net.Server,
+  socketPath: string,
+): Promise<boolean> {
+  try {
+    await listen(server, socketPath);
+    return true;
+  } catch (error) {
+    if (errorCode(error) !== "EADDRINUSE") throw error;
+  }
+  if (await isLive(socketPath)) return false;
+  const lockPath = `${socketPath}.lock`;
+  const lock = await fs.stat(lockPath).catch(() => undefined);
+  if (lock && Date.now() - lock.mtimeMs > SOCKET_LOCK_STALE_MS) {
+    await fs.rm(lockPath, { force: true, recursive: true });
+  }
+  try {
+    await fs.mkdir(lockPath);
+  } catch (error) {
+    if (errorCode(error) === "EEXIST") return false;
+    throw error;
+  }
+  try {
+    if (await isLive(socketPath)) return false;
+    await fs.rm(socketPath, { force: true });
+    await listen(server, socketPath);
+    return true;
+  } finally {
+    await fs.rm(lockPath, { force: true, recursive: true });
+  }
+}
+
 export async function runAcpDaemon(options: {
   bridge: AcpBridge;
   idleMs: number;
@@ -55,13 +102,6 @@ export async function runAcpDaemon(options: {
     recursive: true,
     mode: 0o700,
   });
-  const live = await connectSocket(options.socketPath);
-  if (live) {
-    live.destroy();
-    options.log("Another ACP daemon serves this URL");
-    return;
-  }
-  await fs.rm(options.socketPath, { force: true });
   let idleTimer: NodeJS.Timeout | undefined;
   let stop!: () => void;
   const stopped = new Promise<void>((resolve) => {
@@ -83,9 +123,12 @@ export async function runAcpDaemon(options: {
         scheduleIdleExit();
       });
   });
-  await listen(server, options.socketPath);
+  if (!(await claimSocket(server, options.socketPath))) {
+    options.log("Another ACP daemon serves this URL");
+    return;
+  }
   await fs.chmod(options.socketPath, 0o600);
-  options.log(`ACP daemon listening on ${options.socketPath}`);
+  options.log(`ACP daemon ${process.pid} listening on ${options.socketPath}`);
   scheduleIdleExit();
   await stopped;
   options.log("ACP daemon is idle; stopping");

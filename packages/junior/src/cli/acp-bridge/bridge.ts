@@ -108,10 +108,6 @@ function sessionIdOf(params: unknown): string | undefined {
   return parsed.success ? parsed.data.sessionId : undefined;
 }
 
-function idKey(id: acp.JsonRpcId): string {
-  return `${typeof id}:${String(id)}`;
-}
-
 function errorResponse(
   id: acp.JsonRpcId,
   error: acp.RequestError,
@@ -222,7 +218,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 90_000 };
   const idPrefix = `bridge-${randomUUID().slice(0, 8)}`;
-  const pending = new Map<string, Pending>();
+  const pending = new Map<acp.JsonRpcId, Pending>();
   const clients = new Set<Client>();
   const sessionOwners = new Map<string, Client>();
   const elicitationOwners = new Map<string, Client>();
@@ -313,7 +309,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   function handleElicitation(target: Remote, message: acp.AnyRequest): void {
     const parsed = forwardedElicitationSchema.safeParse(message.params);
     const origin = parsed.success
-      ? pending.get(idKey(parsed.data.requestId))?.origin
+      ? pending.get(parsed.data.requestId)?.origin
       : undefined;
     if (
       parsed.success &&
@@ -378,10 +374,9 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       for (const client of clients) client.send(message);
       return;
     }
-    const key = idKey(message.id);
-    const entry = pending.get(key);
+    const entry = pending.get(message.id);
     if (!entry) return;
-    pending.delete(key);
+    pending.delete(message.id);
     entry.resolve(message);
   }
 
@@ -566,13 +561,13 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       const entry: Pending = { remote: target, resolve };
       if (origin) entry.origin = origin;
       if (sessionId) entry.sessionId = sessionId;
-      pending.set(idKey(id), entry);
+      pending.set(id, entry);
     });
     try {
       await ensureStream(target, sessionId);
       await post(target, { ...message, id }, sessionId);
     } catch (error) {
-      pending.delete(idKey(id));
+      pending.delete(id);
       throw error;
     }
     const result = await response;

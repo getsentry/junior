@@ -340,8 +340,9 @@ The first command starts a background process for that URL. The background
 process keeps one signed-in connection and serves each command through a socket
 in `~/.config/junior`. Thus restarts and clients that start more than one
 command use the same connection. The background process stops after 12 hours
-with no commands. After you update Junior, stop it, and the next command starts
-the new version.
+with no commands. After you update Junior, stop it with `kill <pid>`. The line
+`ACP daemon <pid> listening` in `~/.config/junior/acp-bridge.log` gives the
+process ID. The next command starts the new version.
 
 When a request needs sign-in and the client supports URL elicitation, the client
 shows the sign-in request. When it does not, the command opens the sign-in page

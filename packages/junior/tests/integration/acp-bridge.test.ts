@@ -327,6 +327,34 @@ describe("ACP stdio bridge", () => {
     await expect(fs.access(socketPath)).rejects.toThrow("ENOENT");
   });
 
+  it("starts one daemon when several start at once over a stale socket file", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const dir = await tempDir();
+    const paths = acpUrlPaths(dir, ACP_TEST_URL);
+    await fs.writeFile(paths.socket, "");
+    const logs: string[] = [];
+    const daemons = Array.from({ length: 4 }, () =>
+      runAcpDaemon({
+        bridge: startBridge({
+          appContext,
+          email: fixture.actor.email,
+          fetch: cuttableFetch(app).fetch,
+          state: appContext.state,
+          store: createFileAcpConnectionStore(paths.connection),
+        }).bridge,
+        idleMs: 500,
+        log: (line) => logs.push(line),
+        socketPath: paths.socket,
+      }),
+    );
+    await Promise.all(daemons);
+
+    expect(logs.filter((line) => line.includes("listening"))).toHaveLength(1);
+    expect(
+      logs.filter((line) => line.includes("Another ACP daemon")),
+    ).toHaveLength(3);
+  });
+
   it("forwards sign-in to a client that supports URL elicitation and routes session messages", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const { bridge, signIns } = startBridge({

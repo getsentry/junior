@@ -69,19 +69,32 @@ export function createFileAcpConnectionStore(
     await fs.rename(temporaryPath, filePath);
   }
 
+  let queue = Promise.resolve();
+  function serial<T>(run: () => Promise<T>): Promise<T> {
+    const next = queue.then(run);
+    queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
   return {
-    load,
-    save,
-    renew: async (connectionId) => {
-      const stored = await load();
-      if (stored?.connectionId !== connectionId) return;
-      await save({ ...stored, expiresAtMs: connectionExpiry() });
-    },
-    remove: async (connectionId) => {
-      const stored = await load();
-      if (stored?.connectionId === connectionId) {
-        await fs.rm(filePath, { force: true });
-      }
-    },
+    load: async () => await serial(load),
+    save: async (connection) =>
+      await serial(async () => await save(connection)),
+    renew: async (connectionId) =>
+      await serial(async () => {
+        const stored = await load();
+        if (stored?.connectionId !== connectionId) return;
+        await save({ ...stored, expiresAtMs: connectionExpiry() });
+      }),
+    remove: async (connectionId) =>
+      await serial(async () => {
+        const stored = await load();
+        if (stored?.connectionId === connectionId) {
+          await fs.rm(filePath, { force: true });
+        }
+      }),
   };
 }

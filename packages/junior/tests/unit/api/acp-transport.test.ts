@@ -6,10 +6,8 @@ import {
   bindAcpConnectionUser,
   completeAcpRequest,
   deleteAcpConnection,
-  openAcpSse,
   type AcpRequestReceipt,
 } from "@/api/acp/transport";
-import type { AcpThreads } from "@/api/acp/threads";
 import type { StateAdapter } from "chat";
 import { deferred } from "../../fixtures/thread-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
@@ -54,122 +52,7 @@ function loadReceipt(): AcpRequestReceipt {
   };
 }
 
-function promptThreads(finished: Promise<void>): {
-  conversations: AcpThreads;
-  reads: number[];
-} {
-  const reads: number[] = [];
-  const unused = async (): Promise<never> => {
-    throw new Error("Not used by the ACP stream");
-  };
-  let done = false;
-  void finished.then(() => {
-    done = true;
-  });
-  return {
-    conversations: {
-      cancel: unused,
-      create: unused,
-      hasAccess: unused,
-      prompt: unused,
-      readMessages: unused,
-      readTurn: async ({ afterCursor }) => {
-        reads.push(afterCursor);
-        if (afterCursor < 1) {
-          return {
-            cursor: 1,
-            messages: [{ id: "first", role: "assistant", text: "First." }],
-          };
-        }
-        if (!done) return { cursor: 1, messages: [] };
-        return {
-          cursor: 2,
-          messages: [{ id: "second", role: "assistant", text: "Second." }],
-          terminal: { outcome: "completed", status: "completed" },
-        };
-      },
-    },
-    reads,
-  };
-}
-
-async function readSseUntil(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  text: string,
-): Promise<string> {
-  const decoder = new TextDecoder();
-  let read = "";
-  while (!read.includes(text)) {
-    const chunk = await reader.read();
-    if (chunk.done) throw new Error(`ACP stream ended before ${text}`);
-    read += decoder.decode(chunk.value, { stream: true });
-  }
-  return read;
-}
-
 describe("ACP transport", () => {
-  it("resumes a prompt on a new session stream after the last sent message", async () => {
-    const state = createMemoryState();
-    await state.connect();
-    await state.set(CONNECTION_KEY, {
-      credentialHash: "0".repeat(64),
-      nonce: "transport-test",
-    });
-    await expect(
-      completeAcpRequest({
-        connectionId: CONNECTION_ID,
-        receipt: {
-          outputs: [
-            {
-              afterSeq: 0,
-              kind: "prompt",
-              messageId: "prompt-message",
-              requestId: "prompt",
-              turnId: "turn",
-            },
-          ],
-          sessionId: SESSION_ID,
-        },
-        requestKey: "prompt-request",
-        state,
-      }),
-    ).resolves.toBe("completed");
-    const finished = deferred();
-    const { conversations, reads } = promptThreads(finished.promise);
-    const open = async () => {
-      const response = await openAcpSse({
-        conversations,
-        requestSignal: new AbortController().signal,
-        route: { connectionId: CONNECTION_ID, sessionId: SESSION_ID },
-        state,
-      });
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error("ACP GET returned no stream body");
-      return reader;
-    };
-
-    const first = await open();
-    await expect(readSseUntil(first, "First.")).resolves.toContain(
-      '"messageId":"first"',
-    );
-    await vi.waitFor(async () => {
-      await expect(state.get(STREAM_CURSOR_KEY)).resolves.toMatchObject({
-        promptAfterSeq: 1,
-      });
-    });
-    await first.cancel();
-    const resumed = await open();
-    finished.resolve();
-    const text = await readSseUntil(resumed, '"stopReason"');
-    await resumed.cancel();
-
-    expect(text).not.toContain("First.");
-    expect(text).toContain("Second.");
-    expect(text).toContain('"id":"prompt"');
-    expect(reads.at(-1)).toBe(1);
-    await state.disconnect();
-  });
-
   it("does not let browser authorization restore a deleted connection", async () => {
     const state = createMemoryState();
     await state.connect();

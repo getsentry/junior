@@ -860,13 +860,12 @@ function createSseBody(args: {
           for (const item of pending) {
             if (abort.signal.aborted) return;
             await retainLease();
+            const resumeAfterSeq =
+              item.id === cursor?.itemId ? cursor.promptAfterSeq : undefined;
             const promptAfterSeq =
-              item.output.kind !== "prompt"
-                ? undefined
-                : item.id === cursor?.itemId &&
-                    cursor.promptAfterSeq !== undefined
-                  ? cursor.promptAfterSeq
-                  : item.output.afterSeq;
+              item.output.kind === "prompt"
+                ? (resumeAfterSeq ?? item.output.afterSeq)
+                : undefined;
             cursor = { itemId: item.id };
             if (promptAfterSeq !== undefined) {
               cursor.promptAfterSeq = promptAfterSeq;
@@ -891,7 +890,7 @@ function createSseBody(args: {
                       signal: abort.signal,
                     })
                   : await streamPrompt({
-                      afterSeq: promptAfterSeq ?? item.output.afterSeq,
+                      afterSeq: resumeAfterSeq ?? item.output.afterSeq,
                       conversations: args.conversations,
                       connectionId: args.route.connectionId,
                       emit,
