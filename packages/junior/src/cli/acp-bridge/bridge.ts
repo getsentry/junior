@@ -17,7 +17,6 @@ const STREAM_ENDED_MESSAGE =
   "The remote ACP live stream closed before this reply finished. Hosted streams end after about 5 minutes. The Turn keeps running: load this session again to see the reply.";
 
 export type AcpBridgeOptions = {
-  client: acp.Stream;
   fetch?: typeof globalThis.fetch;
   log: (line: string) => void;
   signIn: AcpSignIn;
@@ -35,7 +34,19 @@ type Remote = {
   sessionStreams: Map<string, Promise<void>>;
 };
 
+export type AcpBridge = {
+  attach(client: acp.Stream): Promise<void>;
+  clientCount(): number;
+  close(): void;
+};
+
+type Client = {
+  handlesUrlElicitation: boolean;
+  send: (message: acp.AnyMessage) => void;
+};
+
 type Pending = {
+  client?: Client;
   clientId?: acp.JsonRpcId;
   remote: Remote;
   resolve: (response: acp.AnyResponse) => void;
@@ -45,6 +56,9 @@ type Pending = {
 const jsonRpcIdSchema = z.union([z.string(), z.number(), z.null()]);
 const objectSchema = z.record(z.string(), z.unknown());
 const sessionParamsSchema = z.object({ sessionId: z.string() });
+const sessionResultSchema = z.object({
+  result: z.object({ sessionId: z.string() }),
+});
 const authMethodsSchema = z.object({
   authMethods: z.array(z.object({ id: z.string() })).min(1),
 });
@@ -209,33 +223,24 @@ async function* readSse(
   }
 }
 
-export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
+export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   const fetchImpl = options.fetch ?? globalThis.fetch;
-  const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 90_000 };
+  const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 400_000 };
   const idPrefix = `bridge-${randomUUID().slice(0, 8)}`;
   const pending = new Map<string, Pending>();
-  const forwardedElicitations = new Set<string>();
-  const writer = options.client.writable.getWriter();
+  const clients = new Set<Client>();
+  const sessionOwners = new Map<string, Client>();
+  const elicitationOwners = new Map<string, Client>();
   let nextId = 0;
-  let clientWrites = Promise.resolve();
   let posts = Promise.resolve();
   let remote: Remote | undefined;
   let connecting: Promise<Remote> | undefined;
   let authenticating: Promise<acp.AnyResponse> | undefined;
-  let clientInitializeParams: Record<string, unknown> = {
+  let initializeParams: Record<string, unknown> = {
     protocolVersion: acp.PROTOCOL_VERSION,
     clientCapabilities: {},
   };
-  let clientHandlesUrlElicitation = false;
   let closed = false;
-
-  function sendToClient(message: acp.AnyMessage): void {
-    clientWrites = clientWrites
-      .then(async () => await writer.write(message))
-      .catch((error: unknown) => {
-        options.log(`Could not write to the ACP client: ${String(error)}`);
-      });
-  }
 
   function resolvePending(
     match: (entry: Pending) => boolean,
@@ -297,36 +302,52 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
     await run;
   }
 
+  function answerServerRequest(
+    target: Remote,
+    id: acp.JsonRpcId,
+    reply: { result: unknown } | { error: acp.RequestError },
+  ): void {
+    const message: acp.AnyMessage =
+      "result" in reply
+        ? { jsonrpc: "2.0", id, result: reply.result }
+        : errorResponse(id, reply.error);
+    void post(target, message).catch((error: unknown) => {
+      options.log(`Could not answer the remote ACP agent: ${String(error)}`);
+    });
+  }
+
   function handleElicitation(target: Remote, message: acp.AnyRequest): void {
     const parsed = forwardedElicitationSchema.safeParse(message.params);
-    const clientId = parsed.success
-      ? pending.get(idKey(parsed.data.requestId))?.clientId
+    const entry = parsed.success
+      ? pending.get(idKey(parsed.data.requestId))
       : undefined;
     if (
-      clientHandlesUrlElicitation &&
       parsed.success &&
-      clientId !== undefined
+      entry?.client?.handlesUrlElicitation &&
+      clients.has(entry.client) &&
+      entry.clientId !== undefined
     ) {
-      forwardedElicitations.add(parsed.data.elicitationId);
-      sendToClient({
+      elicitationOwners.set(parsed.data.elicitationId, entry.client);
+      entry.client.send({
         ...message,
-        params: { ...parsed.data, requestId: clientId },
+        params: { ...parsed.data, requestId: entry.clientId },
       });
       return;
     }
     void (async () => {
-      let result: acp.CreateElicitationResponse;
       try {
         await options.signIn(urlElicitationSchema.parse(message.params));
-        result = { action: "accept" };
+        return { action: "accept" } satisfies acp.CreateElicitationResponse;
       } catch (error) {
         options.log(`Sign-in failed: ${String(error)}`);
-        result = { action: "decline" };
+        return { action: "decline" } satisfies acp.CreateElicitationResponse;
       }
-      await post(target, { jsonrpc: "2.0", id: message.id, result });
-    })().catch((error: unknown) => {
-      options.log(`Could not answer sign-in: ${String(error)}`);
-    });
+    })().then((result) => answerServerRequest(target, message.id, { result }));
+  }
+
+  function ownerOf(message: acp.AnyRequest | acp.AnyNotification) {
+    const sessionId = sessionIdOf(message.params);
+    return sessionId ? sessionOwners.get(sessionId) : [...clients].at(-1);
   }
 
   function handleServerMessage(target: Remote, message: acp.AnyMessage): void {
@@ -335,20 +356,33 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
         handleElicitation(target, message);
         return;
       }
-      sendToClient(message);
+      const owner = ownerOf(message);
+      if (owner) {
+        owner.send(message);
+      } else {
+        answerServerRequest(target, message.id, {
+          error: acp.RequestError.internalError(
+            undefined,
+            "No ACP client is attached to this session",
+          ),
+        });
+      }
       return;
     }
     if ("method" in message) {
       if (message.method === acp.methods.client.elicitation.complete) {
         const parsed = elicitationCompleteSchema.safeParse(message.params);
-        if (
-          !parsed.success ||
-          !forwardedElicitations.delete(parsed.data.elicitationId)
-        ) {
-          return;
-        }
+        if (!parsed.success) return;
+        const owner = elicitationOwners.get(parsed.data.elicitationId);
+        elicitationOwners.delete(parsed.data.elicitationId);
+        owner?.send(message);
+        return;
       }
-      sendToClient(message);
+      if (sessionIdOf(message.params)) {
+        ownerOf(message)?.send(message);
+        return;
+      }
+      for (const client of clients) client.send(message);
       return;
     }
     const key = idKey(message.id);
@@ -390,6 +424,11 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
                 `stream unavailable (HTTP ${response?.status ?? "error"})`,
               );
               break;
+            }
+            if (attempt === 0) {
+              options.log(
+                `ACP stream returned HTTP ${response?.status ?? "error"}; retrying`,
+              );
             }
             await sleep(
               retry.delayMs * Math.min(2 ** attempt, 16),
@@ -455,9 +494,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
   }
 
   async function initializeFreshRemote(): Promise<Remote> {
-    const parsedParams = initializeParamsSchema.safeParse(
-      clientInitializeParams,
-    );
+    const parsedParams = initializeParamsSchema.safeParse(initializeParams);
     const capabilities = parsedParams.success
       ? (parsedParams.data.clientCapabilities ?? {})
       : {};
@@ -469,7 +506,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
         id: `${idPrefix}-initialize`,
         method: acp.methods.agent.initialize,
         params: {
-          ...clientInitializeParams,
+          ...initializeParams,
           clientCapabilities: {
             ...capabilities,
             elicitation: { ...capabilities.elicitation, url: {} },
@@ -508,7 +545,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
   }
 
   async function initializeRemote(): Promise<Remote> {
-    const stored = await options.store.claim(options.url);
+    const stored = await options.store.load(options.url);
     if (stored) {
       const target = createRemote(stored);
       try {
@@ -534,7 +571,7 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
 
   async function call(
     message: Omit<acp.AnyRequest, "id">,
-    clientId?: acp.JsonRpcId,
+    origin?: { client: Client; id: acp.JsonRpcId },
   ): Promise<acp.AnyResponse> {
     const target = await connect();
     nextId += 1;
@@ -542,7 +579,10 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
     const sessionId = sessionIdOf(message.params);
     const response = new Promise<acp.AnyResponse>((resolve) => {
       const entry: Pending = { remote: target, resolve };
-      if (clientId !== undefined) entry.clientId = clientId;
+      if (origin) {
+        entry.client = origin.client;
+        entry.clientId = origin.id;
+      }
       if (sessionId) entry.sessionId = sessionId;
       pending.set(idKey(id), entry);
     });
@@ -573,9 +613,10 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
   }
 
   async function callWithRecovery(
+    client: Client,
     message: acp.AnyRequest,
   ): Promise<acp.AnyResponse> {
-    const send = async () => await call(message, message.id);
+    const send = async () => await call(message, { client, id: message.id });
     const response = await send().catch(async (error: unknown) => {
       if (!isRemoteLost(error)) throw error;
       return await send();
@@ -590,13 +631,21 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
     return "error" in signedIn ? signedIn : await send();
   }
 
-  async function forwardRequest(message: acp.AnyRequest): Promise<void> {
+  async function forwardRequest(
+    client: Client,
+    message: acp.AnyRequest,
+  ): Promise<void> {
+    const sessionId = sessionIdOf(message.params);
+    if (sessionId) sessionOwners.set(sessionId, client);
     let response: acp.AnyResponse;
     try {
-      response = await callWithRecovery(message);
+      response = await callWithRecovery(client, message);
     } catch (error) {
       response = errorResponse(message.id, toRequestError(error));
     }
+    const created = sessionResultSchema.safeParse(response);
+    if (created.success)
+      sessionOwners.set(created.data.result.sessionId, client);
     if (
       message.method === acp.methods.agent.authenticate &&
       "result" in response &&
@@ -606,70 +655,106 @@ export async function runAcpBridge(options: AcpBridgeOptions): Promise<void> {
         .renew(options.url, remote.connectionId)
         .catch(() => undefined);
     }
-    sendToClient({ ...response, id: message.id });
+    client.send({ ...response, id: message.id });
   }
 
-  async function initialize(message: acp.AnyRequest): Promise<void> {
+  async function initialize(
+    client: Client,
+    message: acp.AnyRequest,
+  ): Promise<void> {
     const params = objectSchema.safeParse(message.params);
-    if (params.success) clientInitializeParams = params.data;
-    clientHandlesUrlElicitation = urlElicitationCapabilitySchema.safeParse(
-      clientInitializeParams,
-    ).success;
+    if (params.success) initializeParams = params.data;
+    client.handlesUrlElicitation =
+      urlElicitationCapabilitySchema.safeParse(initializeParams).success;
     try {
-      const target = await connect();
-      sendToClient({
-        jsonrpc: "2.0",
-        id: message.id,
-        result: target.initializeResult,
-      });
+      const cached =
+        remote?.initializeResult ??
+        (await options.store.load(options.url))?.initializeResult;
+      const result = cached ?? (await connect()).initializeResult;
+      client.send({ jsonrpc: "2.0", id: message.id, result });
+      if (cached) {
+        void connect().catch((error: unknown) => {
+          options.log(`Could not connect to remote ACP: ${String(error)}`);
+        });
+      }
     } catch (error) {
-      sendToClient(errorResponse(message.id, toRequestError(error)));
+      client.send(errorResponse(message.id, toRequestError(error)));
     }
   }
 
   async function forwardWithoutResponse(
     message: acp.AnyMessage,
-    sessionId?: string,
   ): Promise<void> {
     const target = await connect();
+    const sessionId =
+      "method" in message ? sessionIdOf(message.params) : undefined;
     await post(target, message, sessionId);
   }
 
-  function handleClientMessage(message: acp.AnyMessage): void {
+  function handleClientMessage(client: Client, message: acp.AnyMessage): void {
     if (isRequest(message)) {
       if (message.method === acp.methods.agent.initialize) {
-        void initialize(message);
+        void initialize(client, message);
         return;
       }
-      void forwardRequest(message);
+      void forwardRequest(client, message);
       return;
     }
-    const sessionId =
-      "method" in message ? sessionIdOf(message.params) : undefined;
-    void forwardWithoutResponse(message, sessionId).catch((error: unknown) => {
+    void forwardWithoutResponse(message).catch((error: unknown) => {
       options.log(`Could not forward a client message: ${String(error)}`);
     });
   }
 
-  const reader = options.client.readable.getReader();
-  try {
-    while (true) {
-      // oxlint-disable-next-line no-await-in-loop -- Client messages are handled in arrival order.
-      const next = await reader.read();
-      if (next.done) break;
-      handleClientMessage(next.value);
+  function detach(client: Client): void {
+    clients.delete(client);
+    for (const [key, owner] of sessionOwners) {
+      if (owner === client) sessionOwners.delete(key);
     }
-  } finally {
-    closed = true;
-    reader.releaseLock();
-    const target = remote;
-    target?.abort.abort();
-    if (target) {
-      await options.store
-        .release(options.url, target.connectionId)
-        .catch(() => undefined);
+    for (const [key, owner] of elicitationOwners) {
+      if (owner === client) elicitationOwners.delete(key);
     }
-    await clientWrites;
-    await writer.close().catch(() => undefined);
   }
+
+  async function attach(stream: acp.Stream): Promise<void> {
+    const writer = stream.writable.getWriter();
+    let writes = Promise.resolve();
+    const client: Client = {
+      handlesUrlElicitation: false,
+      send: (message) => {
+        if (!clients.has(client)) return;
+        writes = writes
+          .then(async () => await writer.write(message))
+          .catch((error: unknown) => {
+            options.log(`Could not write to the ACP client: ${String(error)}`);
+          });
+      },
+    };
+    clients.add(client);
+    const reader = stream.readable.getReader();
+    try {
+      while (true) {
+        // oxlint-disable-next-line no-await-in-loop -- Client messages are handled in arrival order.
+        const next = await reader.read();
+        if (next.done) break;
+        handleClientMessage(client, next.value);
+      }
+    } catch (error) {
+      options.log(`ACP client stream failed: ${String(error)}`);
+    } finally {
+      detach(client);
+      reader.releaseLock();
+      await writes;
+      await writer.close().catch(() => undefined);
+    }
+  }
+
+  return {
+    attach,
+    clientCount: () => clients.size,
+    close: () => {
+      closed = true;
+      remote?.abort.abort();
+      remote = undefined;
+    },
+  };
 }

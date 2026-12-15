@@ -1,13 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Writable } from "node:stream";
-import * as acp from "@agentclientprotocol/sdk";
-import { runAcpBridge } from "./acp-bridge/bridge";
+import type net from "node:net";
+import { createAcpBridge } from "./acp-bridge/bridge";
 import {
   createFileAcpConnectionStore,
   defaultAcpConfigDir,
 } from "./acp-bridge/connection-store";
+import {
+  acpDaemonSocketPath,
+  connectToAcpDaemon,
+  runAcpDaemon,
+  spawnAcpDaemon,
+} from "./acp-bridge/daemon";
 import { createDesktopSignIn } from "./acp-bridge/sign-in";
+
+const DAEMON_IDLE_MS = 60 * 60 * 1000;
 
 export const ACP_USAGE =
   "usage: junior acp --url <https://host/api/acp>\n       JUNIOR_ACP_URL=<url> junior acp";
@@ -37,18 +44,6 @@ export function parseAcpUrl(
   return parsed.href;
 }
 
-function stdinStream(): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      process.stdin.on("data", (chunk: Buffer) => {
-        controller.enqueue(new Uint8Array(chunk));
-      });
-      process.stdin.on("end", () => controller.close());
-      process.stdin.on("error", (error) => controller.error(error));
-    },
-  });
-}
-
 function createLog(configDir: string): (line: string) => void {
   fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
   const logPath = path.join(configDir, "acp-bridge.log");
@@ -59,6 +54,14 @@ function createLog(configDir: string): (line: string) => void {
       fs.appendFileSync(logPath, entry, { mode: 0o600 });
     } catch {}
   };
+}
+
+async function pipeStdio(socket: net.Socket): Promise<void> {
+  await new Promise<void>((resolve) => {
+    socket.once("close", () => resolve());
+    process.stdin.pipe(socket);
+    socket.pipe(process.stdout);
+  });
 }
 
 export async function runAcp(
@@ -72,12 +75,26 @@ export async function runAcp(
   }
   const configDir = defaultAcpConfigDir(env);
   const log = createLog(configDir);
-  await runAcpBridge({
-    client: acp.ndJsonStream(Writable.toWeb(process.stdout), stdinStream()),
+  const socketPath = acpDaemonSocketPath(configDir, url);
+  if (env["JUNIOR_ACP_DAEMON"] === "1") {
+    await runAcpDaemon({
+      bridge: createAcpBridge({
+        log,
+        signIn: createDesktopSignIn(log),
+        store: createFileAcpConnectionStore(configDir),
+        url,
+      }),
+      idleMs: DAEMON_IDLE_MS,
+      log,
+      socketPath,
+    });
+    return 0;
+  }
+  const socket = await connectToAcpDaemon({
     log,
-    signIn: createDesktopSignIn(log),
-    store: createFileAcpConnectionStore(configDir),
-    url,
+    socketPath,
+    startDaemon: () => spawnAcpDaemon(env),
   });
+  await pipeStdio(socket);
   return 0;
 }

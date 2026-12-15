@@ -13,7 +13,6 @@ const storedConnectionSchema = z.object({
   cookie: z.string().min(1),
   expiresAtMs: z.number().int(),
   initializeResult: z.record(z.string(), z.unknown()),
-  ownerPid: z.number().int().optional(),
 });
 
 const storeFileSchema = z.object({
@@ -24,10 +23,9 @@ const storeFileSchema = z.object({
 export type StoredAcpConnection = z.output<typeof storedConnectionSchema>;
 
 export interface AcpConnectionStore {
-  claim(url: string): Promise<StoredAcpConnection | undefined>;
+  load(url: string): Promise<StoredAcpConnection | undefined>;
   save(url: string, connection: StoredAcpConnection): Promise<void>;
   renew(url: string, connectionId: string): Promise<void>;
-  release(url: string, connectionId: string): Promise<void>;
   remove(url: string, connectionId: string): Promise<void>;
 }
 
@@ -49,16 +47,6 @@ function errorCode(error: unknown): string | undefined {
     typeof error.code === "string"
     ? error.code
     : undefined;
-}
-
-function processIsAlive(pid: number): boolean {
-  if (pid === process.pid) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return errorCode(error) === "EPERM";
-  }
 }
 
 export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
@@ -143,29 +131,15 @@ export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
   }
 
   return {
-    claim: async (url) =>
-      await update(url, (entries) => {
-        const index = entries.findIndex(
-          (entry) =>
-            entry.ownerPid === undefined || !processIsAlive(entry.ownerPid),
-        );
-        const entry = entries[index];
-        if (!entry) return { entries, value: undefined };
-        const claimed = { ...entry, ownerPid: process.pid };
-        return {
-          entries: entries.map((candidate, position) =>
-            position === index ? claimed : candidate,
-          ),
-          value: claimed,
-        };
-      }),
+    load: async (url) =>
+      await update(url, (entries) => ({ entries, value: entries.at(-1) })),
     save: async (url, connection) =>
       await update(url, (entries) => ({
         entries: [
           ...entries.filter(
             (entry) => entry.connectionId !== connection.connectionId,
           ),
-          { ...connection, ownerPid: process.pid },
+          connection,
         ],
         value: undefined,
       })),
@@ -176,15 +150,6 @@ export function createFileAcpConnectionStore(dir: string): AcpConnectionStore {
             ? { ...entry, expiresAtMs: connectionExpiry() }
             : entry,
         ),
-        value: undefined,
-      })),
-    release: async (url, connectionId) =>
-      await update(url, (entries) => ({
-        entries: entries.map((entry) => {
-          if (entry.connectionId !== connectionId) return entry;
-          const { ownerPid: _ownerPid, ...released } = entry;
-          return released;
-        }),
         value: undefined,
       })),
     remove: async (url, connectionId) =>

@@ -333,15 +333,22 @@ Providers, then ACP Registry. Set the ACP source to "Local command" and set the
 executable path to the command. In a checkout of this repository, use the
 absolute path of `packages/junior/scripts/junior-acp`.
 
+The first command starts a background process for that URL. The background
+process keeps one signed-in connection and serves each command through a socket
+in `~/.config/junior`. Thus restarts and clients that start more than one
+command use the same connection. The background process stops after one hour
+with no commands.
+
 When the client supports URL elicitation, the client shows the sign-in request.
 When it does not, the command opens the sign-in page in your browser and shows
 the verification code in a desktop notification. It also writes the code to
-stderr and to `~/.config/junior/acp-bridge.log`. The command keeps the signed-in
-connection in `~/.config/junior/acp-connections.json`, which only your user can
-read. A restart uses that connection again for up to 24 hours. When a live
-stream ends, the command opens it again. A prompt that was in progress when its
-stream ended returns an error. Its Turn continues, and `session/load` shows the
-reply.
+`~/.config/junior/acp-bridge.log`. The command keeps the signed-in connection in
+`~/.config/junior/acp-connections.json`, which only your user can read. The
+connection is valid for 24 hours. When a live stream ends, the command opens it
+again. A prompt that was in progress when its stream ended returns an error. Its
+Turn continues, and `session/load` shows the reply. After the background process
+stops, the hosted endpoint can refuse the stored connection for up to 5 minutes.
+The command waits for it.
 
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.
