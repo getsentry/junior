@@ -1,7 +1,3 @@
-// What an Automation run's answer does to the run, on both Turn engines:
-// a `reply` or a `noReply` completes it, a `reportBlocked` blocks it, its
-// post names the Automation, its post's thread continues the run, it
-// cannot change Automations, and a skill-mode run loads only its skill.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
@@ -48,8 +44,6 @@ const ASK_POST = {
 };
 const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
-// A Scheduled automation comes due and its run ends. The next heartbeat
-// records the settled dispatch on the run. Returns the Automation's id.
 async function runToEnd(fixture: Fixture): Promise<string> {
   const automationId = await fixture.scheduledRunDue("Post the weekly digest.");
   await fixture.drain();
@@ -62,7 +56,6 @@ const withObjectCards = z.object({
   meta: z.object({ objectCards: z.unknown() }),
 });
 
-// Each assistant Message in the history of each of its runs.
 async function runReplyMessages(fixture: Fixture, automationId: string) {
   const threads = await fixture.automationRunConversations(automationId);
   const events = (
@@ -75,7 +68,6 @@ async function runReplyMessages(fixture: Fixture, automationId: string) {
   );
 }
 
-// The text of each assistant Message in the history of each of its runs.
 async function runReplies(fixture: Fixture, automationId: string) {
   return (await runReplyMessages(fixture, automationId)).map(
     (message) => message["text"],
@@ -111,7 +103,6 @@ describe.each(ENGINES)(
             errorMessage: null,
           },
         ]);
-        // The dispatch settles once the run's answer is sent, with no retry.
         expect(fixture.coreQueueRetries()).toBe(0);
       });
     });
@@ -166,7 +157,6 @@ describe.each(ENGINES)(
             const [runConversationId] =
               await fixture.automationRunConversations(automationId);
 
-            // The run's post starts a thread; the Slack mock gives it this ts.
             fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
             await fixture.mention({
               text: "Can you add the numbers?",
@@ -213,7 +203,6 @@ describe.each(ENGINES)(
         const [runConversationId] =
           await fixture.automationRunConversations(automationId);
 
-        // Each post starts a thread; the Slack mock gives both this ts.
         fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
         await fixture.directMessage({
           text: "is it done?",
@@ -311,8 +300,6 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        // The failed try comes first on each engine. Main holds the
-        // second outcome until the first gets through; core does not.
         expect(
           fixture.slackMessages().map((message) => message.channel),
         ).toEqual(
@@ -398,8 +385,6 @@ describe.each(ENGINES)(
             text: expect.stringMatching(/^The weekly digest\./),
           },
         ]);
-        // The `reply` keeps the cards of the whole run, as main's
-        // (chat/providers/slack/turn.ts:836).
         const replies = await runReplyMessages(fixture, automationId);
         expect(
           replies.map((message) => ({
@@ -464,7 +449,6 @@ describe.each(ENGINES)(
         expect(toolResults(prompts[1])).toEqual([
           expect.stringMatching(/^Unknown skill: manual-digest\./),
         ]);
-        // The run's skill follows its task, with no `loadSkill` step.
         const texts = messageTexts(prompts[2]!);
         expect(texts.at(-2)).toContain(
           "Run the $manual-digest skill. The instructions below add context for this run.\n<instructions>Only cover getsentry/junior.</instructions>",
@@ -550,8 +534,6 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(await fixture.automationStatus(automationId)).toBe("blocked");
-        // One DM to the creator, also after another heartbeat, and nothing
-        // in the Automation's channel.
         expect(fixture.slackMessages().slice(1)).toEqual([
           {
             channel: expect.stringMatching(/^D/),
@@ -575,7 +557,6 @@ describe.each(ENGINES)(
     describe("product-features:inbox-automation-run-asks-creator", () => {
       it("asks the creator and completes the run, with the item on the run's Conversation", async () => {
         const fixture = await createEngineFixture({ engine });
-        // A mention gives the creator a User, so a default assignee has one.
         fixture.model.reply("Hi.");
         await fixture.mention({ text: "Hello.", ts: "hello" });
         await fixture.drain();

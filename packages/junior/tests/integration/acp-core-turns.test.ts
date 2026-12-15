@@ -29,7 +29,6 @@ const NO_DESTINATION: Delivery = {
 const testApp = useAppContext();
 
 describe("ACP prompts on the core Turn engine", () => {
-  // The queue server has no consumer, so the test runs the wake itself.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {
@@ -76,7 +75,6 @@ describe("ACP prompts on the core Turn engine", () => {
         turnId: prompt.turnId,
       });
 
-    // The input waits for placement, so it has no Turn yet.
     await expect(readTurn()).resolves.toEqual({
       cursor: prompt.afterCursor,
       messages: [],
@@ -108,10 +106,8 @@ describe("ACP prompts on the core Turn engine", () => {
         ),
       ],
     ]);
-    // Run each message that core sends, in order, as its consumer would.
     for (let sent = 0; sent < send.mock.calls.length; sent += 1) {
       const [topic, message] = send.mock.calls[sent]!;
-      // Only the steps after the Turn read it, and ACP reads none of them.
       if (topic === TURN_SETTLED_TOPIC) continue;
       await consumers.get(topic)!.handler(message, {
         consumerGroup: "test",
@@ -156,7 +152,6 @@ describe("ACP prompts on the core Turn engine", () => {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
 
-    // The stop comes before any wake places the input.
     await expect(
       threads.cancel({ conversationId: threadId, user }),
     ).resolves.toBe("cancelled");
@@ -203,8 +198,6 @@ describe("ACP prompts on the core Turn engine", () => {
     if (prompt.status !== "accepted") {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
-    // Placement gives the input a queued Turn, and the stop comes before
-    // any worker claims it.
     await placeInputs(
       engineCtx,
       threadId,

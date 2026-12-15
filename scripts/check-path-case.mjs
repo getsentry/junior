@@ -1,13 +1,7 @@
 import path from "node:path";
 
-// Imports name these files without an extension.
 const MODULE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".ts", ".tsx"]);
 
-/**
- * Report modules in one directory whose names differ only in case, such as
- * `PeoplePicker.tsx` and `peoplePicker.ts`. Imports omit the extension, so
- * on a case-insensitive file system an import of one can load the other.
- */
 export function checkPathCase(files) {
   const seen = new Map();
   const errors = [];
@@ -28,7 +22,6 @@ export function checkPathCase(files) {
   return errors;
 }
 
-/** Check every repo file. */
 export function run({ files }) {
   return checkPathCase(files);
 }

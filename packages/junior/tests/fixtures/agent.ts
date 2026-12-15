@@ -30,16 +30,9 @@ type AgentFixtureOptions = {
   previousTurns?: PreviousTurn[];
   responses?: string[];
   modelStream?: AgentRequestStreamFn;
-  /** Send the first prompt to this existing Thread. */
   conversationId?: string;
 };
 
-/**
- * Create an Agent fixture through the production Thread path.
- *
- * `previousTurns` runs before this function returns. This gives tests durable
- * agent history without bypassing Turn execution or SQL history.
- */
 export async function createAgent(
   base: AppContext,
   options: AgentFixtureOptions = {},
@@ -78,8 +71,10 @@ export async function createAgent(
     },
     async run(prompt) {
       turn += 1;
-      // TODO(dcramer): Remove this web start/continue choice when the shared
-      // Thread fixture can run consecutive prompts directly.
+      /*
+       * TODO(dcramer): Remove this web start/continue choice when the shared
+       * Thread fixture can run consecutive prompts directly.
+       */
       if (threadId) {
         await thread.continue({
           conversationId: threadId,

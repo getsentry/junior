@@ -21,25 +21,14 @@ import {
   juniorQuestions,
 } from "@/db/schema";
 
-// An item stores its owner, the Thread or Automation that its subject
-// names. `insertInboxItem` writes it once and checks it against
-// `subjectOwnerId`, and nothing changes it later. Reads join the stored
-// owner and its Destination (`joinInboxItemOwner`) and read its visibility
-// and tenant there, so they stay live.
-
 const item = juniorInboxItems;
 
 const annotations = juniorThreadAnnotations;
 
-// The Thread that first saved an object Annotation of the subject's
-// object, such as the one that created a GitHub issue. An attached link
-// does not make its Thread the owner.
-// `junior_thread_annotations_subject_idx` serves this lookup.
 function annotationOwner(kind: string): SQL {
   return sql`(select ${annotations.conversationId} from ${annotations} where ${annotations.subjectKind} = ${kind} and ${annotations.subjectId} = ${item.subjectId} and ${annotations.kind} = 'object' order by ${annotations.createdAt}, ${annotations.conversationId} limit 1)`;
 }
 
-/** SQL: the owner Thread of a plugin item, from the plugin's table. */
 function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
   return app.plugins.flatMap((plugin) =>
     (plugin.inboxSubjects ?? []).map((subject) => {
@@ -54,14 +43,10 @@ function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
   );
 }
 
-// The id of the Thread that owns a To-do's item.
 function todoItemOwnerThreadId(): SQL<string> {
   return sql<string>`regexp_replace(${item.subjectId}, ':[^:]*$', '')`;
 }
 
-// The owner that the subject names: the asking Thread of a question,
-// the Automation of an alert, or the Thread that a plugin's owner
-// table or Annotations name. Null for a subject whose owner row is gone.
 function subjectOwnerThreadId(
   app: Pick<AppContext, "plugins">,
 ): SQL<string | null> {
@@ -75,10 +60,6 @@ function subjectOwnerThreadId(
 
 const isAutomationAlert = sql`${item.ownerKind} = 'automation'`;
 
-/**
- * SQL: the id of the owner that the item's subject names. Only an insert
- * reads it, to check the owner that it stores.
- */
 export function subjectOwnerId(
   app: Pick<AppContext, "plugins">,
 ): SQL<string | null> {
@@ -87,21 +68,18 @@ export function subjectOwnerId(
   >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerThreadId(app)} end)`;
 }
 
-/** SQL: the id of the item's owner Thread, null for an Automation. */
 export function inboxItemOwnerThreadId(): SQL<string | null> {
   return sql<
     string | null
   >`(case when ${item.ownerKind} = 'conversation' then ${item.ownerId} end)`;
 }
 
-/** SQL: the Thread owns the item. */
 export function inboxItemOwnedByThread(
   threadId: SQL | AnyColumn | string,
 ): SQL {
   return and(eq(item.ownerKind, "conversation"), eq(item.ownerId, threadId))!;
 }
 
-/** SQL: one of these Threads owns the item. */
 export function inboxItemOwnedByThreads(threadIds: readonly string[]): SQL {
   return and(
     eq(item.ownerKind, "conversation"),
@@ -109,7 +87,6 @@ export function inboxItemOwnedByThreads(threadIds: readonly string[]): SQL {
   )!;
 }
 
-/** The owner Thread of the item, joined by `joinInboxItemOwner`. */
 export const inboxItemOwner = alias(juniorThreads, "inbox_item_owner");
 const ownerAutomation = alias(juniorAutomations, "inbox_item_owner_automation");
 const ownerDestination = alias(
@@ -117,12 +94,6 @@ const ownerDestination = alias(
   "inbox_item_owner_destination",
 );
 
-/**
- * Join the owner of each item of `query` and the owner's Destination: a
- * Thread's own Destination, which is its root's, or an Automation's
- * Slack channel. The access rules of the item read these joins, so every
- * query that checks them joins its owner here.
- */
 export function joinInboxItemOwner<T extends PgSelect>(query: T) {
   return query
     .leftJoin(
@@ -142,13 +113,6 @@ export function joinInboxItemOwner<T extends PgSelect>(query: T) {
     );
 }
 
-/**
- * SQL: the item is public. An Automation alert is as visible as its
- * channel. A Thread's item is public only while the Thread and
- * its Destination both are, so it never shows more than the Thread. A
- * To-do is its assignee's own, so it is always private. Reads the joins of
- * `joinInboxItemOwner`.
- */
 export function inboxItemIsPublic(): SQL {
   return and(
     ne(item.subjectKind, INBOX_SUBJECT_KINDS.todo),
@@ -157,15 +121,10 @@ export function inboxItemIsPublic(): SQL {
   )!;
 }
 
-/** SQL: the item is not public (`inboxItemIsPublic`). */
 export function inboxItemIsPrivate(): SQL {
   return sql`(${inboxItemIsPublic()}) is not true`;
 }
 
-/**
- * SQL: the item is public in one of these provider tenants. Reads the joins
- * of `joinInboxItemOwner`.
- */
 export function inboxItemPublicIn(tenants: readonly ProviderTenant[]): SQL {
   const inTenants =
     or(
@@ -179,26 +138,22 @@ export function inboxItemPublicIn(tenants: readonly ProviderTenant[]): SQL {
   return and(inboxItemIsPublic(), inTenants)!;
 }
 
-/** SQL: `public` when the item is public, else `private`. */
 export function inboxItemVisibility(): SQL<"public" | "private"> {
   return sql<
     "public" | "private"
   >`(case when ${inboxItemIsPublic()} then 'public' else 'private' end)`;
 }
 
-/** SQL: the provider of the owner's tenant, null when it has none. */
 export function inboxItemTenantProvider(): SQL<string | null> {
   return sql<
     string | null
   >`(case when ${ownerDestination.providerTenantId} <> '' then ${ownerDestination.provider} end)`;
 }
 
-/** SQL: the owner's provider tenant id, null when it has none. */
 export function inboxItemTenantId(): SQL<string | null> {
   return sql<string | null>`nullif(${ownerDestination.providerTenantId}, '')`;
 }
 
-/** An insert whose subject names another owner than the one given. */
 export class InboxItemOwnerMismatchError extends Error {
   constructor(message: string) {
     super(message);

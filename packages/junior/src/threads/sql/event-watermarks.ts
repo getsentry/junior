@@ -7,25 +7,13 @@ import {
   type ThreadSubtreeScope,
 } from "./subtree";
 
-/** How far one Thread's events go, for caches that sum events once. */
 export interface ThreadEventWatermark {
-  /** The selected Thread whose subtree has this Thread. */
   scopeConversationId: string;
   conversationId: string;
-  /** The last event seq, or null when the Thread has no events. */
   seq: number | null;
-  /**
-   * Creation time of the first event. A purged Thread can get new
-   * events under the same id, with seq starting again at 0. This time tells
-   * them apart.
-   */
   originMs: number | null;
 }
 
-/**
- * Read the event watermark of each selected Thread and each of its
- * child agents at any depth. Two primary key lookups per Thread.
- */
 export async function readSubtreeEventWatermarks(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
@@ -54,20 +42,12 @@ export async function readSubtreeEventWatermarks(
     );
 }
 
-/** Events after one watermark of a Thread, up to the next one. */
 export interface SeqRange {
   conversationId: string;
-  /** Exclusive. */
   fromSeq: number;
-  /** Inclusive. */
   toSeq: number;
 }
 
-/**
- * Arguments for `innerJoin` that keep only the events inside the seq range of
- * their Thread. The range is in the index condition, so a read touches
- * only the new events.
- */
 export function seqRangeJoin(ranges: readonly SeqRange[]): [SQL, SQL] {
   const rows = sql.join(
     ranges.map(

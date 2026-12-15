@@ -17,24 +17,16 @@ const DialogSheetContent = lazy(() =>
   loadDialogSheet().then((module) => ({ default: module.DialogSheetContent })),
 );
 
-// True when `DialogContent` renders as a phone sheet.
 const DialogSheet = createContext(false);
 
-/** Props of a dialog root. */
 export type DialogProps = Omit<
   DialogPrimitive.Root.Props,
   "handle" | "onOpenChange"
 > & {
-  /** The dialog and the drawer give different details. Read only `cancel`. */
   onOpenChange?(open: boolean, details: { cancel(): void }): void;
-  /** Keep a full-screen dialog, such as the image viewer, out of the sheet. */
   phoneFullScreen?: boolean;
 };
 
-/**
- * Own the open state and modal focus rules for a centered dialog. A phone
- * shows it as a bottom sheet, which a swipe down also closes.
- */
 function Dialog({ phoneFullScreen, ...props }: DialogProps) {
   const sheet =
     useMobileLayoutWhileOpen(Boolean(props.open)) && !phoneFullScreen;
@@ -51,28 +43,20 @@ function Dialog({ phoneFullScreen, ...props }: DialogProps) {
   );
 }
 
-/** Close the dialog through Base UI dismissal and focus handling. */
 function DialogClose(props: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-/** The body classes that the centered dialog and the phone sheet share. */
 export const DIALOG_BODY_CLASS = "grid gap-4 text-sm text-foreground";
 
-/** Props of a dialog's content. */
 export type DialogContentProps = Omit<
   DialogPrimitive.Popup.Props,
   "className" | "render"
 > & {
   className?: string;
-  /** On a phone, `full` is a fixed tall sheet. It fits its content by default. */
   phoneSize?: "content" | "full";
 };
 
-/**
- * Show a short task above the page. A phone shows it as a bottom sheet that
- * fits its content, with a close button, above the keyboard while it is open.
- */
 function DialogContent({
   children,
   className,
@@ -93,7 +77,6 @@ function DialogContent({
   }
   return (
     <DialogPrimitive.Portal data-slot="dialog-portal">
-      {/* Dim an open sheet too, so a dialog opened from it stands out. */}
       <DialogPrimitive.Backdrop
         forceRender
         data-slot="dialog-overlay"
@@ -115,7 +98,6 @@ function DialogContent({
   );
 }
 
-/** Name the dialog task. */
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
@@ -126,7 +108,6 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   );
 }
 
-/** Keep dialog actions together at the end of the dialog. */
 function DialogFooter({ className, ...props }: ComponentProps<"div">) {
   return (
     <div

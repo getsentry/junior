@@ -1,6 +1,3 @@
-// Who the automated-Turn limit holds, and who gets its Slack notice: a
-// child agent is held with no stop until its parent sends new work, and a
-// root whose Delivery is paused gets no notice.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { pauseThreadDelivery } from "@/threads/delivery-pause";
@@ -40,7 +37,6 @@ async function readHolds(threadId: string) {
   return row;
 }
 
-/** A timer of `conversationId` fires, and its Turn runs. */
 async function tick(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   threadId: string,
@@ -51,7 +47,6 @@ async function tick(
   await fixture.drain();
 }
 
-/** A root that started one child, which has run its task. */
 async function startChild(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,

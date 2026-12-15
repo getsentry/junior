@@ -17,8 +17,6 @@ import {
 const FIELD_BLOCK_ID_PREFIX = "field:";
 const OTHER_BLOCK_ID = "other";
 const VALUE_ACTION_ID = "value";
-// Slack allows 75 characters in option descriptions and 3,000 in context
-// text.
 const MAX_OPTION_DESCRIPTION_CHARS = 75;
 const MAX_NOTE_CHARS = 3_000;
 
@@ -32,9 +30,6 @@ function plainText(text: string) {
 
 const SUGGESTED_SUFFIX = " (suggested)";
 
-// Slack has no style for a radio button, checkbox, or text, so a
-// recommended option says so in words. Buttons use the primary style.
-// `maxChars` shortens the label, so the suffix stays visible.
 function optionLabel(
   option: { label: string; recommended?: boolean | undefined },
   maxChars = Number.POSITIVE_INFINITY,
@@ -50,11 +45,6 @@ function fieldDetail(field: UserInputField): string {
     : `${field.kind === "multi_choice" ? "pick any" : "pick one"}: ${field.options.map((option) => optionLabel(option)).join(", ")}`;
 }
 
-/**
- * The question and a short list of what to answer, in Slack markdown. A
- * request without a shared question shows each field's own question, so
- * each answer sits under its question.
- */
 export function slackUserInputText(
   app: Pick<AppContext, "config" | "plugins">,
   request: UserInputRequest,
@@ -103,12 +93,6 @@ function toOption(option: {
   };
 }
 
-/**
- * Render a request as a Slack modal form: one input for each field and one
- * optional notes input that goes with the answers. Every input is optional,
- * so a person can answer with free text only. `callbackId` and
- * `privateMetadata` tell the submit handler what the form answers.
- */
 export function buildSlackUserInputForm(
   request: UserInputRequest,
   form: { callbackId: string; privateMetadata: string },
@@ -116,8 +100,6 @@ export function buildSlackUserInputForm(
   const inputs: InputBlock[] = request.fields.map((field) => ({
     type: "input",
     block_id: `${FIELD_BLOCK_ID_PREFIX}${field.id}`,
-    // Slack shows a hint under the choices, so the question goes in the
-    // label, above them, as on the dashboard.
     label: plainText(
       field.description ? `${field.label}: ${field.description}` : field.label,
     ),
@@ -168,17 +150,12 @@ export function buildSlackUserInputForm(
   };
 }
 
-/** One input value in a Slack `view.state.values` payload. */
 export interface SlackViewStateValue {
   selected_option?: { value?: string } | null;
   selected_options?: Array<{ value?: string }> | null;
   value?: string | null;
 }
 
-/**
- * Turn the submitted values of a modal form into an answer. Unknown blocks
- * and values that do not match the request are dropped.
- */
 export function parseSlackUserInputSubmission(args: {
   request: UserInputRequest;
   requestId: string;
@@ -206,11 +183,6 @@ export function parseSlackUserInputSubmission(args: {
   });
 }
 
-/**
- * Write the note that replaces the controls of an answered request. One
- * clicked button shows as "@person chose *X*". A form answer lists each
- * field. `who` is Slack markdown, such as a mention.
- */
 export function slackUserInputAnswerNote(args: {
   answer: UserInputAnswer;
   request: UserInputRequest;

@@ -1,5 +1,3 @@
-// The tool catalog on each engine: searchTools finds catalog tools, and
-// executeTool runs one or fails with main's error that names the next call.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -14,7 +12,6 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-/** The result text of each call, in order, when a Turn makes the calls. */
 async function resultsOf(
   engine: Engine,
   ...calls: Array<ReturnType<typeof call>>

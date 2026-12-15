@@ -81,8 +81,6 @@ async function grantForGraphql(input: {
   });
 }
 
-// Send a GraphQL response with GitHub's rate limit headers through the
-// plugin's response hook, as egress does after each upstream request.
 async function respondToGraphql(input: {
   cache: PluginCache;
   conversationId?: string;
@@ -196,7 +194,6 @@ describe("GitHub GraphQL policy", () => {
       ),
     ],
     [
-      // `mutation ResolveReviewThread { resolveReviewThread: addComment(...) }`
       "an aliased mutation",
       single(
         operation("mutation", ["addComment"], { name: "ResolveReviewThread" }),
@@ -313,8 +310,6 @@ describe("GitHub GraphQL policy", () => {
     await expect(grantForGraphql({ graphql: issueRead })).rejects.toThrow(
       "Use github_getIssue",
     );
-    // An `issue` field without arguments, such as `IssueComment.issue`,
-    // reads no single issue by number.
     await expect(
       grantForGraphql({
         graphql: single(
@@ -352,8 +347,6 @@ describe("GitHub GraphQL policy", () => {
     it("denies a Conversation's queries once GitHub has charged its hourly budget", async () => {
       vi.useFakeTimers({ now: new Date("2026-11-25T10:15:00Z") });
       const cache = memoryCache();
-      // The first response in a window sets the baseline. The next one
-      // charges what `x-ratelimit-used` rose by.
       await respondToGraphql({
         cache,
         conversationId: "c1",
@@ -368,7 +361,6 @@ describe("GitHub GraphQL policy", () => {
         resetAtMs,
         used: 2_998,
       });
-      // A host call spends installation points, not the Thread's.
       await respondToGraphql({
         cache,
         conversationId: "c1",
@@ -413,7 +405,6 @@ describe("GitHub GraphQL policy", () => {
       await expect(send()).rejects.toThrow(
         "this Thread already has 2 Sandbox GraphQL requests in flight",
       );
-      // Host calls and other Threads do not wait on its slots.
       await expect(
         grantForGraphql({
           cache,
@@ -434,7 +425,6 @@ describe("GitHub GraphQL policy", () => {
       });
       await expect(send()).resolves.toMatchObject({ access: "read" });
       await expect(send()).rejects.toThrow("in flight");
-      // A slot that no response frees expires.
       vi.advanceTimersByTime(60_000);
       await expect(send()).resolves.toMatchObject({ access: "read" });
     });
@@ -452,7 +442,6 @@ describe("GitHub GraphQL policy", () => {
         });
       await respond(1_000);
       await respond(2_998);
-      // The later response above already counted these points.
       await respond(2_990);
 
       await expect(
@@ -477,8 +466,6 @@ describe("GitHub GraphQL policy", () => {
 
       await expect(send()).resolves.toMatchObject({ access: "read" });
       await expect(send()).resolves.toMatchObject({ access: "read" });
-      // Egress can send the request again after a 403, so the 403 cannot
-      // say which request ended.
       await respondToGraphql({
         cache,
         conversationId: "c1",

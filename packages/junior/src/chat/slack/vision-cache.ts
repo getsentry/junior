@@ -12,7 +12,6 @@ function visionCacheKey(threadId: string): string {
   return `vision-cache:v${VISION_CACHE_SCHEMA_VERSION}:${threadId}`;
 }
 
-// The cache is disposable: drop bad fields and entries instead of failing.
 const visionCacheSchema = z.object({
   schemaVersion: z.literal(VISION_CACHE_SCHEMA_VERSION),
   backfillCompletedAtMs: z.number().optional().catch(undefined),
@@ -43,7 +42,6 @@ function coerceVisionCache(value: unknown): ThreadVisionState {
   };
 }
 
-/** Load the disposable image-analysis cache for one conversation. */
 export async function loadThreadVisionCache(
   app: Pick<AppContext, "state">,
   threadId: string,
@@ -53,7 +51,6 @@ export async function loadThreadVisionCache(
   return coerceVisionCache(await state.get(visionCacheKey(threadId)));
 }
 
-/** Replace the disposable image-analysis cache with a bounded snapshot. */
 export async function persistThreadVisionCache(
   app: Pick<AppContext, "state">,
   threadId: string,

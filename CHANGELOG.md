@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.347.0
+
+### New Features ✨
+
+#### Guardian
+
+- Give Guardian the audience of each plugin's hosts for commands by @dcramer with @sentry-junior in [#5708](https://github.com/getsentry/junior/pull/5708)
+- Tell Guardian that a command's output is not a send by @dcramer with @sentry-junior in [#5723](https://github.com/getsentry/junior/pull/5723)
+
+#### Other
+
+- (artifacts) Build each edit of a previewed artifact as a draft build by @thomasjiangcy with @sentry-junior in [#5730](https://github.com/getsentry/junior/pull/5730)
+- (dashboard) Show the draft build in the artifact panel's edit mode by @sentry-junior in [#5731](https://github.com/getsentry/junior/pull/5731)
+
+### Bug Fixes 🐛
+
+- (github) Cache repository access for repos outside the App installation by @markatsentry with @sentry-junior in [#5717](https://github.com/getsentry/junior/pull/5717)
+
+### Documentation 📚
+
+- Rename policies/conversation-access.md to thread-access.md by @dcramer with @sentry-junior in [#5728](https://github.com/getsentry/junior/pull/5728)
+- Say Thread instead of Conversation in policies and repo skills by @sentry-junior in [#5727](https://github.com/getsentry/junior/pull/5727)
+
+### Internal Changes 🔧
+
+- (chat) Say Thread instead of Conversation in prompts and messages by @sentry-junior in [#5724](https://github.com/getsentry/junior/pull/5724)
+- Say Thread instead of Conversation in code comments by @sentry-junior in [#5725](https://github.com/getsentry/junior/pull/5725)
+
 ## 0.346.0
 
 ### New Features ✨

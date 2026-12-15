@@ -35,25 +35,15 @@ import {
   inboxItemTitleText,
 } from "./inboxItemFormat";
 
-/**
- * The card of one ask in an open row: its question, the message of the
- * Turn that asked it, its form, subject, and notices, with its own Snooze
- * and Dismiss.
- */
 export function InboxRowCard(props: {
   actions?: InboxCardActions;
-  /** The row's head shows the item's title. */
   headTitled: boolean;
   item: InboxItemPayload;
-  /** Notices about the item's subject (`foldNotices`). */
   notices: readonly InboxItemPayload[];
   onAction?(item: InboxItemPayload, body: InboxItemActionBody): Promise<void>;
-  /** The card's main action, first on its action line. */
   primaryAction?: ReactNode;
-  /** The row's own actions, such as Open, on the card's action line. */
   rowActions?: ReactNode;
   take?: string;
-  /** Why the viewer's snooze of the item woke. */
   wake?: InboxSnoozeWake | undefined;
 }) {
   const { actions, item, onAction } = props;
@@ -63,8 +53,6 @@ export function InboxRowCard(props: {
     (item.kind === "notice" || !inboxItemQuestion(item.request)) &&
     !(props.headTitled && legacyTextRepeatsHead(item, text));
   const kind = inboxItemKind(item);
-  // Next to a main action, Snooze and Dismiss show only their icons on a
-  // phone, so the line fits.
   const look = props.primaryAction ? "narrow" : undefined;
   const notices = props.notices.map((notice) => (
     <FoldedNotice
@@ -73,8 +61,6 @@ export function InboxRowCard(props: {
       onAction={onAction ? (body) => onAction(notice, body) : undefined}
     />
   ));
-  // The card's own Snooze and Dismiss act on this item only. The main
-  // action goes last, at the right end of the line.
   const cardActions =
     actions || props.rowActions ? (
       <>
@@ -99,24 +85,16 @@ export function InboxRowCard(props: {
       aria-label={inboxItemTitleText(item)}
       className={cn(
         "grid min-w-0 font-sans text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus",
-        // An item row's head names the item, so its one card is the row's
-        // detail, with no box of its own. A Thread row boxes each ask.
         props.headTitled
           ? "gap-3 rounded-md"
           : "gap-2 rounded-lg border border-dashboard-border bg-dashboard-surface-panel p-3",
       )}
       data-inbox-card={item.id}
       data-inbox-item
-      // Next moves focus here when the card before it leaves.
       tabIndex={-1}
     >
-      {/* An item row's head already names the ask, its kind, and the
-          sub-thread that added it. A Conversation row's head names the
-          Conversation, so each ask keeps them. */}
       {props.headTitled ? null : (
         <>
-          {/* Centered: the pill leads with its icon, so it has no text
-              baseline to share with the title. */}
           <div className="flex min-w-0 items-center gap-2">
             <Pill
               pill={{
@@ -148,15 +126,11 @@ export function InboxRowCard(props: {
                 className="shrink-0"
                 size={12}
               />
-              {/* The link is only as wide as its text, so it fades only
-                  when the text does not fit. */}
               <span className={fadeOverflowClass} ref={fadeWhenOverflowing}>
                 {item.addedByLabel}
               </span>
             </Link>
           ) : null}
-          {/* An item row's head says why it woke, so only a Conversation
-              row's card does. */}
           {props.wake ? (
             <p className="m-0 text-xs text-dashboard-text-muted">
               {wakeReasonText(props.wake)}
@@ -165,7 +139,6 @@ export function InboxRowCard(props: {
         </>
       )}
       <InboxItemObjects threadId={itemThreadId(item)}>
-        {/* A reply notice's body is a short preview of its Turn's reply. */}
         {showBody && item.subject.kind === "reply" ? (
           <ReplyNoticeText
             item={item}
@@ -181,13 +154,10 @@ export function InboxRowCard(props: {
             text={text}
           />
         ) : null}
-        {/* A question's row head and Related already link its subject. */}
         {item.subject.url && !inboxItemQuestion(item.request) ? (
           <InboxItemSubjectPreview
-            // The Thread that added the item keeps its subject card.
             threadId={itemThreadId(item)}
             subject={item.subject}
-            // An item row's head, or the card above it, names the subject.
             titled={!props.headTitled || !item.subject.object?.title}
           />
         ) : null}
@@ -197,9 +167,6 @@ export function InboxRowCard(props: {
       ) : null}
       <SubjectMergeConflict subject={item.subject} />
       {inboxItemQuestion(item.request) ? null : notices}
-      {/* In the Inbox, the card's own Snooze and Dismiss replace the plain
-          Dismiss, so they leave with motion. A card on its own, as in a
-          Conversation, keeps the plain one. */}
       <InboxItemActions
         context={<InboxItemTurnMessage item={item} />}
         dismiss={!cardActions}
@@ -208,8 +175,6 @@ export function InboxRowCard(props: {
         onAction={onAction ? (body) => onAction(item, body) : undefined}
         take={props.take ?? false}
       />
-      {/* A question comes right under the row's head, so its notices
-          follow its form. */}
       {inboxItemQuestion(item.request) ? notices : null}
     </section>
   );

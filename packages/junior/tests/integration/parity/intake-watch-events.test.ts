@@ -1,6 +1,3 @@
-// Watch Events: a provider Event that matches an active Watch becomes
-// automated input in the watching Thread, once per Event, with an
-// Event Message in its transcript.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
@@ -26,7 +23,6 @@ const eventBodySchema = z.object({
   environment: z.string(),
 });
 
-// A provider plugin whose route publishes a deploy Event, as a webhook does.
 const deployPlugin = defineJuniorPlugin({
   manifest: {
     name: "parity-watch-deploys",
@@ -59,7 +55,6 @@ const deployPlugin = defineJuniorPlugin({
   },
 });
 
-/** A Thread where the person asked Junior to watch the deploy. */
 async function watchingDeploy(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,

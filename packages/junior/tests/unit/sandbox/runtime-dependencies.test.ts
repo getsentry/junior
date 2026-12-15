@@ -19,7 +19,6 @@ import {
 
 const run = promisify(execFile);
 
-/** Serve `/flaky` as one 504 and then the file, and `/missing` as a 404. */
 async function startDownloadServer(): Promise<{ server: Server; url: string }> {
   let flakyRequests = 0;
   const server = createServer((request, response) => {

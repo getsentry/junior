@@ -6,7 +6,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import { cn } from "../styles";
 
-/** Text color for each object tone, such as a pull request's state. */
 export const objectToneClass = {
   neutral: "text-dashboard-text-muted",
   success: "text-emerald-500",
@@ -16,7 +15,6 @@ export const objectToneClass = {
   accent: "text-violet-400",
 } satisfies Record<ObjectTone, string>;
 
-/** Keep object identity visible at card, link, and compact badge sizes. */
 export function ObjectIcon(props: {
   objectType: ObjectType;
   status?: string | undefined;
@@ -24,7 +22,6 @@ export function ObjectIcon(props: {
   size?: number;
   decorative?: boolean;
   className?: string;
-  /** Draw this tone instead of the state's, when shape shows state. */
   tone?: ObjectTone | undefined;
 }) {
   const presentation = objectPresentation(props);

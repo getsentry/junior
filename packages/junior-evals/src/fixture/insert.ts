@@ -1,11 +1,3 @@
-/**
- * Setup data for tests that run the agent.
- *
- * Each kind of setup data has one insert function. It writes through the
- * product store function for that kind. Insert functions only write data:
- * they never run turns and they contain no assertions. Add one when a test
- * needs a new kind of setup data.
- */
 import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
@@ -40,36 +32,20 @@ import { fixtureId } from "./ids";
 import type { InboxItem, SlackAuthor } from "./inputs";
 import { DEFAULT_SLACK_AUTHOR, SLACK_TEAM_ID, slackAuthorEmail } from "./slack";
 
-/** A Slack channel that automations and mentions can target. */
 export interface SlackChannel {
   channelId: string;
   platform: "slack";
   teamId: string;
 }
 
-/**
- * A fixed Monday that weekly setup automations start on. A date from the
- * clock would change the model requests each day.
- */
 const FIXTURE_START_DATE = "2026-05-04";
 
-/**
- * The Slack timestamp of the setup message that stored a memory or created an
- * automation.
- */
 const FIXTURE_MESSAGE_TS = "1780000000.000100";
 
-/**
- * The time of the last memory that `insertMemory()` stored. Each memory gets
- * a later time than the one before. Memory search orders equal matches by
- * time and then by random id, so memories that a loop stores in the same
- * millisecond would come back in another order on each run.
- */
 let lastMemoryMs = 0;
 const nextMemoryMs = () =>
   (lastMemoryMs = Math.max(Date.now(), lastMemoryMs + 1));
 
-/** Return a new public Slack channel in the test workspace. */
 export function slackChannel(): SlackChannel {
   const suffix = fixtureId("channel", 9).toUpperCase();
   const destination = createSlackDestination({
@@ -82,7 +58,6 @@ export function slackChannel(): SlackChannel {
   return { ...destination, platform: "slack" };
 }
 
-/** Return the direct message channel of a Slack person in the test workspace. */
 export function slackDirectMessage(): SlackChannel {
   const suffix = fixtureId("direct-message", 9).toUpperCase();
   return {
@@ -101,7 +76,6 @@ function resolveAuthor(author: SlackAuthor | undefined) {
   };
 }
 
-/** Store the Slack person as Junior's identity for them. */
 async function insertSlackIdentity(
   app: AppContext,
   author: Required<SlackAuthor>,
@@ -118,11 +92,6 @@ async function insertSlackIdentity(
   });
 }
 
-/**
- * Link a GitHub account to a Slack person, as account linking does. Core
- * trusts an Event author by the account id that GitHub sends as
- * `sender.id`, never by login.
- */
 export async function insertLinkedGitHubIdentity(
   app: AppContext,
   args: {
@@ -143,12 +112,6 @@ export async function insertLinkedGitHubIdentity(
   });
 }
 
-/**
- * Store the Slack thread where a person created an automation. Like the live
- * Slack event of that thread, it records the channel as public. Automation
- * runs do not record channel visibility, so without it their Threads in
- * the channel are private.
- */
 async function insertCreationThread(
   app: AppContext,
   destination: SlackChannel,
@@ -169,26 +132,15 @@ async function insertCreationThread(
   return conversationId;
 }
 
-/**
- * Store a scheduled automation that a Slack person created. It is weekly and
- * next runs in a week unless `due` or `once` says otherwise.
- */
 export async function insertScheduledAutomation(
   app: AppContext,
   args: {
     createdBy?: SlackAuthor;
     credentialMode?: "creator" | "system";
     destination: SlackChannel;
-    /** Make the automation due, so the next `heartbeat()` runs it. */
     due?: boolean;
-    /** Run one time instead of every week. */
     once?: boolean;
-    /**
-     * Where a successful run sends its message. The default is `destination`.
-     * An empty list stores no outcomes, so a successful run posts nothing.
-     */
     sendTo?: SlackChannel[];
-    /** An instruction, or the task of a skill run. */
     task: string | AutomationTask;
   },
 ): Promise<{ id: string }> {
@@ -244,10 +196,6 @@ export async function insertScheduledAutomation(
   return { id };
 }
 
-/**
- * Store an event automation that a Slack person created. It posts its result
- * to `destination` when an event matches `trigger`.
- */
 export async function insertEventAutomation(
   app: AppContext,
   args: {
@@ -281,11 +229,6 @@ export async function insertEventAutomation(
   return { id };
 }
 
-/**
- * Store an open Inbox item that an earlier run added in a public thread of
- * `destination`. It is assigned to the Slack person `assignee`. With
- * `automationId`, later runs of that Automation can see and change it.
- */
 export async function insertInboxItem(
   app: AppContext,
   args: {
@@ -304,7 +247,6 @@ export async function insertInboxItem(
     throw new Error("insertInboxItem() needs an assignee with a User");
   }
   const conversationId = await insertCreationThread(app, args.destination);
-  // The item belongs to the Automation whose run owns its Thread.
   if (args.automationId) {
     await app.sql
       .db()
@@ -333,10 +275,6 @@ export async function insertInboxItem(
   return { id: item.id };
 }
 
-/**
- * Store an open Inbox item that an earlier Turn of a web Thread
- * added. It is assigned to the dashboard person `viewerEmail`.
- */
 export async function insertWebInboxItem(
   app: AppContext,
   args: {
@@ -367,11 +305,6 @@ export async function insertWebInboxItem(
   return { id: item.id };
 }
 
-/**
- * Store a watch on a Thread of the test. It lasts two weeks. A later
- * matching event, such as `conversation.continue(githubWebhook(...))`,
- * delivers to that Thread.
- */
 export async function insertWatch(
   app: AppContext,
   args: {
@@ -408,10 +341,6 @@ export async function insertWatch(
   return { id: watch.id };
 }
 
-/**
- * Add the Watch that the GitHub plugin adds after Junior opens a pull
- * request, with the default intent.
- */
 export async function insertGitHubPullRequestWatch(
   app: AppContext,
   args: {
@@ -431,17 +360,12 @@ export async function insertGitHubPullRequestWatch(
   });
 }
 
-/**
- * Store a memory that a Slack person asked for, as the memory plugin stores
- * it. The agent needs the memory plugin to recall it in later Threads.
- */
 export async function insertMemory(
   app: AppContext,
   args: {
     author?: SlackAuthor;
     content: string;
     kind?: "knowledge" | "preference" | "procedure";
-    /** What the memory is about. Defaults to the person. */
     subjectType?: "conversation" | "user";
   },
 ): Promise<{ id: string }> {
@@ -453,7 +377,6 @@ export async function insertMemory(
   const { channelId } = slackChannel();
   const messageTs = FIXTURE_MESSAGE_TS;
   const store = createMemoryStore(
-    // Junior and the plugin type the same Drizzle client with separate schemas.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
     app.sql.db() as unknown as MemoryDb,
     {
@@ -489,19 +412,12 @@ export async function insertMemory(
   return { id: memory.id };
 }
 
-/**
- * Store the OAuth credential that a Slack person has for a plugin.
- * Credentials are in the state store, which tests share, so the credential is
- * removed when the test finishes.
- */
 export async function insertCredential(
   app: AppContext,
   args: {
     accessToken: string;
     author?: SlackAuthor;
-    /** Store an access token that is expired, so its next use refreshes it. */
     expired?: boolean;
-    /** The plugin name, such as `sentry`. */
     provider: string;
     refreshToken: string;
     scope: string;
@@ -518,10 +434,6 @@ export async function insertCredential(
   onTestFinished(() => store.delete(userId, args.provider));
 }
 
-/**
- * Create an install-wide Workspace recipe. Workspaces are install-wide, so
- * the recipe is deleted when the test finishes.
- */
 export async function insertWorkspace(
   app: AppContext,
   args: {
@@ -535,11 +447,6 @@ export async function insertWorkspace(
   });
 }
 
-/**
- * Record an artifact with a fixed slug, as one made in an earlier
- * Thread. The product only reserves random slugs, which would change
- * the model requests of each run, so this writes the row itself.
- */
 export async function insertArtifact(
   app: AppContext,
   slug: string,

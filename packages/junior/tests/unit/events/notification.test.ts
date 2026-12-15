@@ -82,7 +82,6 @@ describe("timer Watch credential subject", () => {
         timerMessage("timer-2", "U123"),
       ]),
     ).toMatchObject({ userId: "U123", allowedWhen: "timer-watch" });
-    // A subject signed for another Watch does not transfer.
     expect(
       timerWatchCredentialSubject(testApp(), threadId, [
         timerMessage("timer-2", "U123", "timer-1"),
@@ -166,8 +165,6 @@ describe("event batch message meta", () => {
     });
   });
 
-  // A take and the later answer can share a Turn. Each keeps its own record,
-  // so the take does not read as the answer.
   it("records each Inbox item change of a batch, with no own Event", () => {
     expect(
       eventBatchMessageMeta([
@@ -183,8 +180,6 @@ describe("event batch message meta", () => {
     ).not.toHaveProperty("events");
   });
 
-  // Inbox item changes are not Watch Events: the heading counts what the task message
-  // counts, and keeps the shared label.
   it("keeps Inbox item changes out of the Watch Events of a mixed batch", () => {
     const meta = eventBatchMessageMeta([
       reviewItemChange(taken),
@@ -224,8 +219,6 @@ describe("event batch message meta", () => {
     expect(eventBatchMessageMeta([watchEvent(1)])).not.toHaveProperty("events");
   });
 
-  // An agent result has no task facts. The Watch Event stays the Message's own
-  // Event, whatever the order.
   it("prefers the Watch Event over another own input", () => {
     const agentResult = createEventInboundMessage({
       event: {

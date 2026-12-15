@@ -75,7 +75,6 @@ describe("conversation detail API", () => {
         },
       },
     ]);
-    // Turns routed before the Turn router was retired keep their router cost.
     await insertLegacyEvent(testApp(), threadId, {
       createdAtMs: 4,
       data: {
@@ -89,8 +88,6 @@ describe("conversation detail API", () => {
         type: "turn_routed",
       },
     });
-    // Background and active summaries are one compaction operation. The swap
-    // of a prepared summary makes no model call, so it adds no cost.
     await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 5,
@@ -207,8 +204,6 @@ describe("conversation detail API", () => {
     expect(idle).toMatchObject({ appended: true, events: [] });
     expect(idle.appendCursor).toBe(poll.appendCursor);
 
-    // A stored Slack file can attach to a message that the reader already
-    // has, so the poll gets the latest page again.
     await storeAttachment({
       conversationId: threadId,
       db: testApp().sql,
@@ -224,7 +219,6 @@ describe("conversation detail API", () => {
     expect(changed.appended).toBeUndefined();
     expect(seqs(changed)).toEqual([0, 1]);
 
-    // A reader more than a page behind gets the latest page.
     await appendMessage("third", 4);
     await appendMessage("fourth", 5);
     const behind = await read(`?limit=1&${after(changed.appendCursor)}`);
@@ -256,8 +250,6 @@ describe("conversation detail API", () => {
     const unchanged = await poll(firstEtag);
     expect(unchanged.status).toBe(304);
     expect(await unchanged.text()).toBe("");
-    // The mailbox changes apart from the version token, so a poll that asks
-    // for it gets the mailbox without the report.
     const withMailbox = await app.request(
       `http://localhost/api/threads/${threadId}?mailbox=true`,
       { headers: { [THREAD_DETAIL_VERSION_HEADER]: firstEtag } },
@@ -283,7 +275,6 @@ describe("conversation detail API", () => {
     expect(withChild.status).toBe(200);
     expect(childEtag).not.toBe(firstEtag);
 
-    // A child agent writes only its own row. The parent still revalidates.
     await testApp().stores.events.append(childThreadId, [
       {
         createdAtMs: 5,
@@ -312,8 +303,6 @@ describe("conversation detail API", () => {
     });
     expect((await poll(childChangedEtag)).status).toBe(200);
 
-    // A child's detail walks its subtree once, for the version token. Its
-    // tree reads join those members, so its totals still hold its own child.
     const grandchildThreadId = `${childThreadId}:grandchild`;
     await createChild(testApp(), {
       childConversationId: grandchildThreadId,
@@ -384,7 +373,6 @@ describe("conversation detail API", () => {
         },
       },
     ]);
-    // While generation runs, the title is the first line of the human message.
     await expect(readThreadDetail(testApp(), threadId)).resolves.toMatchObject({
       displayTitle: "Review this PR and check the failing tests",
     });
@@ -416,7 +404,6 @@ describe("conversation detail API", () => {
       title: "Mentions",
       visibility: "public",
     });
-    // The owner's User photo is their Slack photo.
     const [owner] = await testApp()
       .sql.db()
       .update(juniorIdentities)
@@ -437,7 +424,6 @@ describe("conversation detail API", () => {
     });
     await testApp().stores.events.append(threadId, [
       {
-        // Gives UNEW1234 a Junior identity with no name.
         createdAtMs: 2,
         data: {
           messageId: "user-1",
@@ -457,7 +443,6 @@ describe("conversation detail API", () => {
         },
       },
     ]);
-    // Another instance already asked Slack for USHARED1.
     await testApp().state.set(
       "slack-user-names:T123:USHARED1",
       { fullName: "Shared Person" },
@@ -478,15 +463,12 @@ describe("conversation detail API", () => {
     );
     expect(message).toMatchObject({
       mentions: [
-        // Known Junior users link to their People profile and show their
-        // photo.
         {
           avatarUrl: avatarPath(owner!.id),
           email: "owner@example.com",
           fullName: "Owner Person",
           slackUserId: "UOWNER1",
         },
-        // A user with no name in Junior gets one from Slack, but no link.
         {
           fullName: "New Person",
           slackUserId: "UNEW1234",
@@ -498,11 +480,9 @@ describe("conversation detail API", () => {
     expect(
       getCapturedSlackApiCalls("users.info").map((call) => call.params["user"]),
     ).toEqual(["UNEW1234"]);
-    // Other instances can now skip Slack for UNEW1234.
     expect(await testApp().state.get("slack-user-names:T123:UNEW1234")).toEqual(
       { fullName: "New Person", userName: "new.person" },
     );
-    // The summary uses the same lookup as transcript events.
     expect(detail?.summaryMentions).toEqual([
       {
         avatarUrl: avatarPath(owner!.id),
@@ -541,7 +521,6 @@ describe("conversation detail API", () => {
         ),
       )
       .returning({ id: juniorIdentities.id, userId: juniorIdentities.userId });
-    // The same person can send next from the web before history has it.
     await testApp()
       .sql.db()
       .insert(juniorIdentities)
@@ -571,7 +550,6 @@ describe("conversation detail API", () => {
     const detail = await readThreadDetail(testApp(), threadId, {
       viewer: await signedInViewer(testApp(), "owner@example.com"),
     });
-    // Messages name their author. The detail carries each author once.
     expect(detail?.events[0]?.data).toMatchObject({
       actorIdentityId: owner!.id,
     });
@@ -636,7 +614,6 @@ describe("conversation detail API", () => {
         },
         channelName: "project-updates",
         nowMs: 1,
-        // The run's own title is unset, as while title generation runs.
         source: "plugin",
         visibility: "public",
       });
@@ -687,7 +664,6 @@ describe("conversation detail API", () => {
         title: "Weekly project summary",
         updatedAtMs: nowMs,
       });
-      // Before a source Automation is linked, the API uses its generic run label.
       await expect(
         readThreadDetail(testApp(), threadId, {
           viewer: user!,
@@ -705,7 +681,6 @@ describe("conversation detail API", () => {
           viewer: user!,
         }),
       ).resolves.toMatchObject({
-        // The API names an untitled run after its source Automation.
         displayTitle: "Weekly project summary",
         sourceTask: {
           id: "sched_source_task",

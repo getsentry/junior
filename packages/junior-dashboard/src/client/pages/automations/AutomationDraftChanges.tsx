@@ -16,7 +16,6 @@ import {
   type AutomationScheduleDraft,
 } from "./automationDraft";
 
-/** In form order, so the list reads top to bottom like the form. */
 const CHANGE_LABELS: Record<keyof AutomationDraft, string> = {
   title: "Title",
   task: "Instruction",
@@ -26,10 +25,6 @@ const CHANGE_LABELS: Record<keyof AutomationDraft, string> = {
   credentialMode: "Credentials",
 };
 
-/**
- * List unsaved fields with the saved value, the new value, and an Undo.
- * It sits beside the form on wide screens and below it on small screens.
- */
 export function AutomationDraftChanges(props: {
   changes: DraftChanges;
   disabled: boolean;
@@ -99,7 +94,6 @@ export function AutomationDraftChanges(props: {
   );
 }
 
-/** The saved values in change form, including the saved schedule. */
 function savedValues(
   original: AutomationEdit,
 ): DraftChanges & { task: AutomationTask } {
@@ -109,7 +103,6 @@ function savedValues(
     : draft;
 }
 
-/** Name the part of the task that changed. */
 function taskChangeLabel(saved: AutomationTask, next: AutomationTask): string {
   if (saved.kind !== next.kind) return "What to run";
   if (saved.kind === "instruction" || next.kind === "instruction")
@@ -183,7 +176,6 @@ const FREQUENCY_UNITS = {
   yearly: "year",
 } as const;
 
-/** Describe a schedule draft. Saved and new values use the same words. */
 function scheduleDraftLabel(schedule: AutomationScheduleDraft): string {
   if (schedule.kind === "one_off") {
     return `Once on ${schedule.timing.date} at ${schedule.timing.time} (${schedule.timezone})`;

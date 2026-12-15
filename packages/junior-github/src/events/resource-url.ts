@@ -1,4 +1,3 @@
-/** Name the github.com page of one watched resource, when it has one. */
 export function gitHubResourceUrl(input: {
   identifier: string;
   resourceType: string;
@@ -22,10 +21,6 @@ const RESOURCE_PAGES = new Map([
   ["pull", "pull_request"],
 ]);
 
-/**
- * Name the watched resource of one github.com page: a repository, or a pull
- * request or issue and its subpages, such as `/pull/12/files`.
- */
 export function gitHubUrlResource(
   url: string,
 ): { identifier: string; resourceType: string } | undefined {

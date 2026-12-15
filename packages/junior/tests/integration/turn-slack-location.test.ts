@@ -25,7 +25,6 @@ describe.each(ENGINES)(
         location: { provider: "slack", threadTs: fixture.slackTs(THREAD_TS) },
         visibility: "public",
       });
-      // The model reads the message with no leading bot mention.
       const personMessages = (await fixture.events(threadId)).filter(
         (event) => event.type === "message" && event.payload["role"] === "user",
       );

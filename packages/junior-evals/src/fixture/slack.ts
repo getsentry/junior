@@ -1,11 +1,3 @@
-/**
- * Slack mock for the agent test fixture.
- *
- * Shared MSW handlers mock the Slack Web API. This module adds the parts a
- * Thread needs: the bot identity, unique reply timestamps, thread
- * history for `conversations.replies`, and profiles for `users.info`. It also
- * signs Events API webhooks and App Home actions for the app route.
- */
 import type { AppContext } from "@/app/context";
 import { createHash, createHmac } from "node:crypto";
 import { http, HttpResponse } from "msw";
@@ -32,7 +24,6 @@ export const DEFAULT_SLACK_AUTHOR = {
   userId: TEST_USER_ID,
   userName: "testuser",
 } as const satisfies Required<SlackAuthor>;
-/** The bot user of the other Slack app, which posts each `slackAppMessage()`. */
 export const SLACK_APP = {
   fullName: "Alerts",
   userId: "U0ALERTS",
@@ -40,29 +31,16 @@ export const SLACK_APP = {
 } as const satisfies Required<SlackAuthor>;
 export const SLACK_APP_BOT_ID = "B0ALERTS";
 
-/**
- * Content under a Slack message that is not in its text. Slack calls it an
- * attachment; it is not a file.
- */
 type SlackAttachment = Record<string, unknown>;
 
-/**
- * A forwarded message, as Slack sends it on the message of the person who
- * forwarded it.
- */
 export function forwardedMessage(text: string): SlackAttachment {
   return { is_share: true, text };
 }
 
-/**
- * The content of an app message. Apps such as alert tools post their content
- * in blocks under an empty message, so the message text does not have it.
- */
 export function appMessageContent(text: string): SlackAttachment {
   return { blocks: [{ type: "section", text: { type: "mrkdwn", text } }] };
 }
 
-/** An uploaded file, as Slack describes it in events and thread history. */
 export type SlackFile = {
   id: string;
   mimetype: string;
@@ -72,7 +50,6 @@ export type SlackFile = {
   url_private_download: string;
 };
 
-/** One message in a Slack thread, as `conversations.replies` returns it. */
 type SlackThreadMessage = {
   attachments?: SlackAttachment[];
   bot_id?: string;
@@ -83,12 +60,10 @@ type SlackThreadMessage = {
   user: string;
 };
 
-/** An app that answers HTTP requests, such as the one `createApp()` returns. */
 export interface RequestApp {
   request(path: string, init?: RequestInit): Response | Promise<Response>;
 }
 
-/** A thread reply that Junior posted through `chat.postMessage`. */
 export interface SlackPost {
   channel: string;
   text: string;
@@ -97,33 +72,20 @@ export interface SlackPost {
 }
 
 export interface SlackMock {
-  /** Add a file that a person uploaded. The mock serves its download. */
   addFile(file: FileInput): SlackFile;
-  /**
-   * Authorization links that a person saw in private, oldest first: the
-   * ephemeral messages to the person, and the messages in their direct
-   * message channel. A link in another channel is not private.
-   */
   authorizationLinks(person: {
     directMessageChannel?: string | undefined;
     userId: string;
   }): string[];
-  /** The Slack people of the test. */
   authors(): Required<SlackAuthor>[];
-  /** Add a message that people or Junior posted before the input. */
   addThreadMessage(
     channel: string,
     message: Omit<SlackThreadMessage, "ts"> & { ts?: string },
   ): string;
   newChannelId(channelType: "channel" | "im"): string;
-  /**
-   * The next Slack ts of the test, 1 µs after the last one, or `afterMs`
-   * milliseconds more.
-   */
   nextTs(afterMs?: number): string;
   posts(): SlackPost[];
   registerAuthor(author: SlackAuthor): Required<SlackAuthor>;
-  /** Called before the mock answers each `chat.postMessage`. */
   setReplyHook(hook: ((post: SlackPost) => Promise<void>) | undefined): void;
 }
 
@@ -143,10 +105,6 @@ async function readSlackParams(
   return Object.fromEntries(new URLSearchParams(await request.text()));
 }
 
-/**
- * The message body people see. Slack shows `blocks` instead of `text`, which
- * is a notification fallback that can repeat the footer.
- */
 function readPostBody(params: Record<string, string>): string {
   const blocks = params["blocks"]
     ? (JSON.parse(params["blocks"]) as Array<{
@@ -167,7 +125,6 @@ function readPostBody(params: Record<string, string>): string {
   return body || (params["text"] ?? "");
 }
 
-/** The URL of the Connect button in an authorization message. */
 function readAuthorizationUrl(
   params: Record<string, string>,
 ): string | undefined {
@@ -180,20 +137,12 @@ function readAuthorizationUrl(
     ?.accessory?.url;
 }
 
-/** The email `users.info` returns, which links the Slack person to Junior. */
 export function slackAuthorEmail(author: Required<SlackAuthor>): string {
   return `${author.userName}@example.com`;
 }
 
-/** The earliest second of a fixture Slack timestamp, in May 2026. */
 const SLACK_TS_EPOCH_SECONDS = 1_780_000_000;
 
-/**
- * The first second of the Slack timestamps of a test. It comes from the test
- * name, so a test has the same timestamps, channels, and Thread ids on
- * each run, and model replay sees the same requests. Different tests get
- * different seconds, so they do not share threads in shared state.
- */
 function slackBaseSeconds(testName: string): number {
   const hash = createHash("sha256").update(testName).digest();
   return SLACK_TS_EPOCH_SECONDS + (hash.readUInt32BE(0) % 10_000_000);
@@ -201,10 +150,6 @@ function slackBaseSeconds(testName: string): number {
 
 let rejectedReplies = 0;
 
-/**
- * Make Slack reject the next thread reply that Junior posts in this test, as
- * Slack does when Junior can no longer post in the channel.
- */
 export function rejectNextSlackReply(): void {
   rejectedReplies += 1;
   onTestFinished(() => {
@@ -212,10 +157,6 @@ export function rejectNextSlackReply(): void {
   });
 }
 
-/**
- * Install the fixture Slack handlers for the current test. `testName` makes
- * the timestamps and channel ids of the test the same on each run.
- */
 export function installSlackMock(testName: string): SlackMock {
   let tsSequence = 0;
   let channelSequence = 0;
@@ -225,7 +166,6 @@ export function installSlackMock(testName: string): SlackMock {
     [DEFAULT_SLACK_AUTHOR.userId, DEFAULT_SLACK_AUTHOR],
   ]);
   const posts: SlackPost[] = [];
-  // An ephemeral message has the person who saw it.
   const authorizationLinks: Array<{
     channel: string;
     url: string;
@@ -264,7 +204,6 @@ export function installSlackMock(testName: string): SlackMock {
       userName: author.userName,
       email: slackAuthorEmail(author),
     });
-    // Ingress accepts authors from the receiving workspace only.
     return HttpResponse.json({
       ...body,
       user: { ...body.user, team_id: SLACK_TEAM_ID },
@@ -297,7 +236,6 @@ export function installSlackMock(testName: string): SlackMock {
       if (authorizationUrl) {
         authorizationLinks.push({ channel, url: authorizationUrl });
       }
-      // A post at the channel top level is the root of its own thread.
       addThreadMessage(channel, {
         bot_id: "B_TEST_BOT",
         text: post.text,
@@ -354,7 +292,6 @@ export function installSlackMock(testName: string): SlackMock {
     http.get("https://slack.com/api/users.info", ({ request }) =>
       usersInfo(new URL(request.url).searchParams.get("user")),
     ),
-    // Read a copy, so the shared handler can answer for an unknown person.
     http.post("https://slack.com/api/users.info", async ({ request }) => {
       const params = await readSlackParams(request.clone());
       return usersInfo(params["user"] ?? null);
@@ -410,10 +347,6 @@ export function installSlackMock(testName: string): SlackMock {
   };
 }
 
-/**
- * Whether Slack delivers an input as `app_mention`. Direct messages arrive as
- * `message` events with `channel_type: "im"`, even when they name Junior.
- */
 export function isAppMention(
   input: { kind: string },
   channelType: "channel" | "im",
@@ -423,21 +356,11 @@ export function isAppMention(
 
 let eventSequence = 0;
 
-/**
- * Deliver one Slack message to the app route as Slack does. A channel mention
- * arrives as two signed events with the same `ts`: a `message` event, which
- * has the channel type, and an `app_mention` event, which has none. Slack does
- * not fix their order, and Junior stores the first one. The fixture sends
- * `app_mention` first, so each mention turn must learn the channel type from
- * Slack and not from the event. Both events have the forwarded message and
- * the uploaded files, and the `message` event has the `file_share` subtype.
- */
 export async function postSlackMessageEvent(
   appContext: AppContext,
   app: RequestApp,
   event: {
     attachments?: SlackAttachment[];
-    /** The bot id of the Slack app that posted the message. */
     botId?: string;
     channel: string;
     channelType: "channel" | "im";
@@ -471,10 +394,6 @@ export async function postSlackMessageEvent(
   });
 }
 
-/**
- * Tell Junior that a person opened a new chat with the Junior app, as Slack
- * does before the first message of an assistant thread.
- */
 export async function postSlackAssistantThreadStarted(
   appContext: AppContext,
   app: RequestApp,
@@ -492,7 +411,6 @@ export async function postSlackAssistantThreadStarted(
   });
 }
 
-/** Post one signed Slack Events API event to the app route. */
 async function postSlackEvent(
   appContext: AppContext,
   app: RequestApp,
@@ -515,7 +433,6 @@ async function postSlackEvent(
   );
 }
 
-/** Deliver one App Home "Unlink" click to the app route as Slack does. */
 export async function postSlackAppHomeUnlink(
   appContext: AppContext,
   app: RequestApp,
@@ -536,7 +453,6 @@ export async function postSlackAppHomeUnlink(
   );
 }
 
-/** Post one signed Slack request to the app route. */
 async function postSignedSlackRequest(
   appContext: AppContext,
   app: RequestApp,

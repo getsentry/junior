@@ -11,16 +11,9 @@ import {
 
 const publicDir = "dist/public";
 
-// The first paint sets Latin text in both faces. Other subsets load only
-// when a page shows their characters.
 const FIRST_PAINT_FONT =
   /^(?:inter|outfit)-latin-wght-normal-[A-Z0-9]{8}\.woff2$/;
 
-/**
- * Emit each imported image as a content-hashed file and replace the import
- * with its URL under the assets prefix. Rolldown's `asset` loader gives a
- * URL relative to the page, which breaks on nested routes.
- */
 function imageAssetPlugin(): Rolldown.Plugin {
   return {
     name: "junior-dashboard-image-assets",
@@ -39,16 +32,8 @@ function imageAssetPlugin(): Rolldown.Plugin {
   };
 }
 
-// Stands in for the editor chunk URL until the chunk has its file name.
 const EDITOR_CHUNK_URL = "__junior_composer_editor_chunk_url__";
 
-/**
- * Give the composer the URL of the editor's lazy chunk. A failed chunk load
- * names no URL in Safari, so the composer cannot learn it from the error,
- * and a retry needs the URL to make the import new. An emitted chunk would
- * count as a first-load entry and pull Lexical into the first load, so the
- * URL is written into the code once the chunk has its name.
- */
 function editorChunkUrlPlugin(): Rolldown.Plugin {
   const urlModule = path.resolve(
     "src/client/threads/composer-editor/editorChunkUrl.ts",
@@ -76,11 +61,6 @@ function editorChunkUrlPlugin(): Rolldown.Plugin {
   };
 }
 
-/**
- * Write the client manifest: the entry and every file it imports statically,
- * the stylesheet, and the first-paint fonts. The page shell preloads these
- * files, so the browser fetches them beside the entry instead of after it.
- */
 function clientManifestPlugin(): Rolldown.Plugin {
   return {
     name: "junior-dashboard-client-manifest",
@@ -99,7 +79,6 @@ function clientManifestPlugin(): Rolldown.Plugin {
           pending.push(item);
         }
       }
-      // tsup.styles.config.ts writes the stylesheet and fonts first.
       const files = readdirSync(publicDir);
       const stylesheet = files.find((file) =>
         DASHBOARD_STYLESHEET_NAME.test(file),
@@ -122,16 +101,8 @@ function clientManifestPlugin(): Rolldown.Plugin {
   };
 }
 
-// pnpm injects a copy of @sentry/junior under node_modules/.pnpm, so match
-// the package name anywhere in the path.
 const WORKSPACE_PACKAGE = /[\\/]@sentry[\\/]junior[\\/]/;
 
-// Run with `--config-loader unrun`: Node's own loader cannot resolve the
-// extensionless imports in ./src/public-assets.
-//
-// Rolldown, not esbuild: esbuild puts shared code in one chunk per set of
-// importing routes, so the first load had about 58 files, many under 1 KB.
-// Rolldown keeps code that the entry already loads in the entry.
 export default defineConfig({
   entry: {
     dashboard: "src/dashboard.ts",
@@ -141,44 +112,21 @@ export default defineConfig({
   tsconfig: "tsconfig.build.json",
   dts: false,
   outDir: publicDir,
-  // tsup.styles.config.ts already cleaned this folder.
   clean: false,
   minify: true,
-  // The browser cannot load bare imports, so bundle every dependency.
   deps: { alwaysBundle: [/.*/], onlyBundle: false },
-  // Fail the build when server-only code (Node builtins, @sentry/node) leaks
-  // into the browser bundle. Rolldown reports those imports as unresolved
-  // warnings, and the dashboard would fail only at runtime in the browser.
   failOnWarn: true,
   suppressWarnings: /module level directive "use client"/,
   alias: {
-    // pnpm injects a separate copy of the plugin API into @sentry/junior.
-    // Resolve every import to one copy, so the browser loads it once.
-    // unrun rewrites import.meta.resolve as a relative URL, so use require.
     "@sentry/junior-plugin-api": createRequire(import.meta.url).resolve(
       "@sentry/junior-plugin-api",
     ),
   },
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
-    // @sentry/core and @sentry/browser-utils ship one build that keeps its
-    // debug logging unless this flag is false.
     __SENTRY_DEBUG__: "false",
   },
   outputOptions: {
-    // Deploys change app code far more often than dependencies. Keep the
-    // third-party code that the first load needs out of the entry, so its
-    // files keep their hashes and stay cached across deploys. `$initial`
-    // limits each group to code that the entry imports statically, so lazy
-    // pages, grammars, and wasm stay lazy.
-    //
-    // App code imports single icons and Base UI components by name, so a
-    // new import adds modules to the chunk that holds them. Those packages
-    // get their own chunks, so a new import does not change `vendor`.
-    //
-    // Workspace packages are app code and change with each release, so they
-    // stay out of `vendor`. They need a group too: without one, routes that
-    // share them split into many small first-load chunks.
     codeSplitting: {
       groups: [
         {
@@ -213,8 +161,6 @@ export default defineConfig({
           priority: 1,
         },
         {
-          // Lowest priority: `vendor` takes zod first. Otherwise this group
-          // would pull it in as a dependency of @sentry/junior.
           name: "junior",
           test: WORKSPACE_PACKAGE,
           tags: ["$initial"],

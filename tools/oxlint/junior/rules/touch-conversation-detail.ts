@@ -2,8 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { Context, ESTree } from "@oxlint/plugins";
 
-// Tables that the Conversation detail report reads. Keep this list in sync
-// with `readThreadDetail`. The status reads Inbox items.
 const detailTables = new Set([
   "juniorAttachments",
   "juniorThreadAnnotations",
@@ -58,7 +56,6 @@ function enclosingFunction(node: ESTree.Node): ESTree.Node | null {
   return null;
 }
 
-/** Return each `.method(...)` call chained onto a query builder call. */
 function chainedCalls(
   call: ESTree.CallExpression,
 ): Array<{ name: string; call: ESTree.CallExpression }> {
@@ -106,10 +103,6 @@ function objectProperty(
   return undefined;
 }
 
-/**
- * Return the calls made on a builder, through its chain or through the
- * variable that holds it, as in `const insert = db.insert(t); insert.x()`.
- */
 function builderCalls(
   context: Context,
   call: ESTree.CallExpression,
@@ -135,7 +128,6 @@ function builderCalls(
   return calls;
 }
 
-/** Report whether a write is built on `db.with(threadDetailTouch(...))`. */
 function carriesTouchCte(call: ESTree.CallExpression): boolean {
   const builder =
     call.callee.type === "MemberExpression" ? call.callee.object : null;
@@ -151,11 +143,6 @@ function carriesTouchCte(call: ESTree.CallExpression): boolean {
   );
 }
 
-/**
- * A `juniorThreads` write that advances `detailVersion` itself needs no
- * separate touch. A plain insert creates a row whose version starts at zero,
- * and detail reads count the rows of a subtree.
- */
 function conversationWriteBumpsItself(
   context: Context,
   method: string,
@@ -179,7 +166,6 @@ function conversationWriteBumpsItself(
   return false;
 }
 
-/** Require each detail table write to advance the Conversation detail version. */
 export const touchConversationDetailRule = defineRule({
   meta: {
     type: "problem",

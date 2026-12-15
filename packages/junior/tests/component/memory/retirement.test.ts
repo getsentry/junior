@@ -72,7 +72,6 @@ function cosineEmbedding(cosine: number): number[] {
   return embedding;
 }
 
-/** Fake embedder: listed texts get their vector, others an unrelated one. */
 function testEmbedder(vectors: Record<string, number[]>) {
   return {
     model: "test-embedding-model",
@@ -88,7 +87,6 @@ function testEmbedder(vectors: Record<string, number[]>) {
   };
 }
 
-/** Fake memory model: one extraction response and one adjudication response. */
 function memoryModel(
   extraction: ExtractionResponse,
   adjudication: AdjudicationResponse = {
@@ -341,7 +339,6 @@ describe("automatic memory retirement", () => {
           signal: "contradicted",
         }),
       ]);
-      // A retry of the write that made the old memory does not bring it back.
       const retry = await createMemoryStore(
         fixture.db(),
         slackRuntime("1718800001.000000"),
@@ -396,13 +393,11 @@ describe("automatic memory retirement", () => {
       const emitted: PluginThreadEventValue[] = [];
       const { model } = memoryModel({
         contradictedMemories: [
-          // Assistant text is not evidence.
           {
             evidenceMessageIndices: [1],
             memoryRef: "m1",
             replacementIndex: null,
           },
-          // The run actor cannot retire another User's preference.
           {
             evidenceMessageIndices: [0],
             memoryRef: "m2",
@@ -470,8 +465,6 @@ describe("automatic memory retirement", () => {
         supersededIds: [old.id],
       };
 
-      // A plain statement of the current fact does not look across
-      // Threads, so the old memory stays.
       const plain = memoryModel(extraction(false), supersede);
       await processMemorySession(
         taskContext({

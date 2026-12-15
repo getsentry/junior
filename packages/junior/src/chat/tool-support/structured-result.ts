@@ -13,14 +13,11 @@ export const juniorToolBoundContinuationSchema =
     tool_name: z.string().min(1),
   });
 
-/** Shared optional fields for canonical Junior tool outputs. */
 export const juniorToolOutputSchema = z
   .object({
     target: z.string().min(1).optional(),
     truncated: z.boolean().optional(),
-    /** True when this attempt did not finish before its time budget. */
     timed_out: z.boolean().optional(),
-    /** True when the tool asked a person: the Turn waits on their answer. */
     awaits_answer: z.literal(true).optional(),
     continuation: juniorToolContinuationSchema.optional(),
   })
@@ -52,7 +49,6 @@ const continuationDetailsSchema = z.looseObject({
   continuation: z.looseObject({}),
 });
 
-/** Bind continuation metadata to the exposed runtime tool name. */
 export function injectContinuationToolName(
   details: unknown,
   toolName: string,
@@ -75,14 +71,6 @@ export interface JuniorTextToolOutputEnvelope<TDetails = unknown> {
   details: TDetails;
 }
 
-/**
- * Project one canonical tool output onto Pi's native result channels.
- *
- * This follows the Codex tool-result model: `details` remains the authoritative
- * typed value, while `content` is its model-facing serialization. Telemetry and
- * execution success or failure are separate runtime projections and must not be
- * embedded in the tool output.
- */
 export function makeStructuredToolOutput<TDetails>(
   details: TDetails,
 ): JuniorTextToolOutputEnvelope<TDetails>;

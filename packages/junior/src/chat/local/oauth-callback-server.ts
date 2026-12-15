@@ -15,12 +15,6 @@ import { syncLocalOAuthCredential } from "@/chat/local/credential-sync";
 const LOCAL_OAUTH_TIMEOUT_MS = 10 * 60 * 1000;
 const LOCAL_OAUTH_CALLBACK_TIMEOUT_MS = 60 * 1000;
 
-/**
- * Own one loopback callback listener and at most one active authorization.
- *
- * Call `beginAuthorization` before waiting. Success, cancellation, timeout,
- * and `close` all settle that wait exactly once.
- */
 interface LocalOAuthCallbackServer {
   beginAuthorization: (authorizationUrl: string) => void;
   cancelAuthorization: () => void;
@@ -50,7 +44,6 @@ function decodeProvider(value: string | undefined): string | undefined {
   }
 }
 
-/** Start the loopback callback that completes OAuth in the local CLI process. */
 export async function startLocalOAuthCallbackServer(
   app: Pick<
     AppContext,

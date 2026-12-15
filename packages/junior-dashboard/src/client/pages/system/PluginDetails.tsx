@@ -8,7 +8,6 @@ import { SkillLink } from "../../components/SkillLink";
 import type { SystemPlugin } from "./SystemPlugins";
 import { SectionTitle } from "../../components/layout/SectionTitle";
 
-/** Render non-reporting plugin metadata. */
 export function PluginDetails(props: { plugin: SystemPlugin }) {
   return (
     <section aria-labelledby={anchorTitleId("details")} className="grid gap-3">

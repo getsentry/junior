@@ -26,13 +26,6 @@ export interface PluginOAuthConfig {
   authorizeEndpoint: string;
   tokenEndpoint: string;
   scope?: string;
-  /**
-   * Set true when the provider returns an empty scope string even for authorized
-   * grants (e.g. GitHub App user-to-server tokens always return `scope: ""`
-   * regardless of what was requested). When enabled, an empty response scope
-   * uses the configured `scope` value instead of being treated as
-   * "no scopes granted".
-   */
   treatEmptyScopeAsUnreported?: boolean;
   authorizeParams?: Record<string, string>;
   tokenAuthMethod?: "body" | "basic";
@@ -47,7 +40,6 @@ export interface OAuthBearerCredentials {
   type: "oauth-bearer";
   domains: string[];
   apiHeaders?: Record<string, string>;
-  /** Env var of a host token, and the Sandbox placeholder's name. Optional with `oauth`. */
   authTokenEnv?: string;
   authTokenPlaceholder?: string;
 }
@@ -67,11 +59,9 @@ export interface PluginManifest {
   name: string;
   displayName: string;
   description: string;
-  /** Destination facts for action review. Only Guardian reads them. */
   reviewContext?: string;
   configKeys: string[];
   domains?: string[];
-  /** Who can read what Sandbox requests send to `domains`, for Guardian. */
   domainsAudience?: Audience;
   apiHeaders?: Record<string, string>;
   commandEnv?: Record<string, string>;
@@ -87,7 +77,6 @@ export interface PluginManifest {
     configKey: string;
     commandFlags?: string[];
   };
-  /** See `toolsSendNoCredential` in the plugin API manifest. */
   toolsSendNoCredential?: boolean;
 }
 
@@ -126,7 +115,6 @@ type PluginCredentialConfig = PluginCredentialConfigBase & {
   type?: "oauth-bearer";
 };
 
-/** Install-level changes applied to one plugin manifest before validation. */
 export interface PluginManifestConfig {
   displayName?: string;
   description?: string;
@@ -164,7 +152,6 @@ export interface PluginManifestConfig {
   toolsSendNoCredential?: boolean | null;
 }
 
-/** Install-level plugin package list and manifest override catalog. */
 export interface PluginCatalogConfig {
   inlineManifests?: InlinePluginManifestDefinition[] | undefined;
   packages?: string[];
@@ -183,7 +170,6 @@ export interface PluginDefinition {
 }
 
 export interface InlinePluginManifestDefinition {
-  /** Local manifest directory when the plugin does not come from a package. */
   dir?: string;
   manifest: PluginManifest;
   packageName?: string;

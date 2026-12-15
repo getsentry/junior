@@ -1,10 +1,3 @@
-/**
- * The read check for Google files.
- *
- * Junior's account can read every file shared with it, but anyone who can
- * talk to Junior could ask it to. So Junior reads a file only for a person
- * that Drive says can open it too. Link cards use the same check.
- */
 import { PluginToolInputError } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { emailDomain } from "../config";
@@ -23,13 +16,11 @@ import {
   type GoogleToolContext,
 } from "../google-api";
 
-/** The Drive fields that the read check needs. */
 interface CheckedFile {
   driveId?: string | undefined;
   id: string;
   name: string;
   owners?: { emailAddress?: string | undefined }[] | undefined;
-  /** Drive needs the key of an older file shared by link to list it. */
   resourceKey?: string | undefined;
 }
 
@@ -39,14 +30,8 @@ const fileIdsSchema = z.object({
   files: z.array(z.object({ id: z.string() })).default([]),
   nextPageToken: z.string().optional(),
 });
-// Many files can share a common name, such as "Untitled document". Stop
-// after this many pages.
 const MAX_LIST_PAGES = 5;
 
-/**
- * Return whether one Drive query, limited to files with this name, finds
- * the file. A rejected query or a file past the last page read counts as no.
- */
 async function queryFindsFile(
   ctx: DriveContext,
   file: CheckedFile,
@@ -83,11 +68,6 @@ async function queryFindsFile(
   return false;
 }
 
-/**
- * Return whether a person can open the file in Drive. The file names them,
- * anyone can open it, or anyone in their allowed domain can open it and that
- * domain owns it. Group shares do not name the person.
- */
 export async function personCanOpenFile(
   ctx: DriveContext,
   email: string,
@@ -96,8 +76,6 @@ export async function personCanOpenFile(
 ): Promise<boolean> {
   const person = email.toLowerCase();
   const domain = emailDomain(person);
-  // A shared-drive file has no owner, so only a share that names the person
-  // counts.
   const domainOwned =
     !!domain &&
     allowedDomains.includes(domain) &&
@@ -124,11 +102,6 @@ export async function personCanOpenFile(
   return checks.some(Boolean);
 }
 
-/**
- * Read the Drive metadata of a file that the requester can open, of any
- * type. Errors say nothing about the file, such as its title or type, until
- * the requester check passes.
- */
 export async function readRequesterFileMetadata(
   ctx: GoogleToolContext,
   ref: FileReference,
@@ -155,11 +128,6 @@ export async function readRequesterFileMetadata(
   return metadata;
 }
 
-/**
- * Read the Drive metadata of a file that the requester can open, and
- * require one of the given types. Every tool that reads a file's content or
- * comments starts here or at `readRequesterFileMetadata`.
- */
 export async function readRequesterFile(
   ctx: GoogleToolContext,
   ref: FileReference,

@@ -33,8 +33,6 @@ import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
-// Client builds: the one the page loaded, and one a later deploy serves.
-// Both run the same Junior version.
 const PAGE_BUILD = "dashboard-page0000.js";
 const NEW_BUILD = "dashboard-next0000.js";
 
@@ -240,11 +238,6 @@ describe("dashboard client API", () => {
     const client = new QueryClient();
     const options = threadDetailQueryOptions(ARCHIVED_THREAD_ID);
     const detailPath = `/api/threads/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
-    // The details panel and the transcript's questions read these beside
-    // the detail report. An Inbox list that
-    // shows an item of this Thread shows its subject from this
-    // detail, so it refreshes with it. The versions poll refreshes the other
-    // Inbox item reads.
     const inbox = inboxItemListQueryKey({ forViewer: true, sort: "waiting" });
     const otherInbox = inboxItemListQueryKey({ forViewer: true });
     const sideReads = [
@@ -260,7 +253,6 @@ describe("dashboard client API", () => {
     ];
     const listOf = (ownerId: string) => ({
       pageParams: [undefined],
-      // The API names the root of an owner that the viewer can see.
       pages: [
         {
           items: [
@@ -292,8 +284,6 @@ describe("dashboard client API", () => {
         false,
         false,
       ]);
-      // Each read brings the mailbox with the detail. An unchanged poll gets
-      // only the mailbox and keeps the cached detail.
       expect(reads).toEqual([
         [`${detailPath}?mailbox=true`, 200],
         [`${detailPath}?mailbox=true`, 200],
@@ -319,7 +309,6 @@ describe("dashboard client API", () => {
         false,
       ]);
 
-      // The detail endpoint must also reject a valid old validator after logout.
       signedIn = false;
       const denied = await app.fetch(
         new Request(`http://localhost${detailPath}`, {
@@ -341,7 +330,6 @@ describe("dashboard client API", () => {
     if (typeof interval !== "function") {
       throw new Error("Expected a dynamic polling interval");
     }
-    // A partial TanStack Query object holds only the fields the interval reads.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
     const query = {
       state: {
@@ -356,7 +344,6 @@ describe("dashboard client API", () => {
           lastProgressAt: generatedAt,
           lastSeenAt: generatedAt,
           startedAt: generatedAt,
-          // An open action item outranks the running Turn in `status`.
           status: "needs_input",
           surface: "slack",
           turnActive: true,
@@ -373,7 +360,6 @@ describe("dashboard client API", () => {
     expect(dashboardBuildDrift(NEW_BUILD)).toBe(true);
     expect(dashboardBuildDrift(PAGE_BUILD)).toBe(false);
     expect(dashboardBuildDrift()).toBe(false);
-    // A page from a server without a client build knows no build to compare.
     vi.stubGlobal("window", {});
     expect(dashboardBuildDrift(NEW_BUILD)).toBe(false);
   });

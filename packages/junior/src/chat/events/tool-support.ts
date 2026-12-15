@@ -1,6 +1,4 @@
-/** Default lifetime for temporary watches. */
 export const RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-/** Hard upper bound for temporary watches. */
 export const RESOURCE_SUBSCRIPTION_MAX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const STOP_WATCHING_TOOL_NAME = "stopWatchingResources";

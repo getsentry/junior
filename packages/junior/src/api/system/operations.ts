@@ -1,4 +1,3 @@
-/** Own the operations behind the System pages: skills, plugins, and stats. */
 import * as z from "zod";
 import {
   pluginOperationalReportFeedSchema,
@@ -18,7 +17,6 @@ import { type StatReport, statsReportSchema } from "../schema/stats";
 import { readStatsReport } from "../stats";
 import { agentSystemRead } from "./agent-tool";
 
-/** Read one skill with its SKILL.md body. */
 export const getSkillOperation = defineOperation({
   name: "getSkill",
   description: "Read one skill with its SKILL.md body, without frontmatter.",
@@ -33,7 +31,6 @@ export const getSkillOperation = defineOperation({
   api: { method: "GET", path: "/api/skills/:name" },
 });
 
-/** Read the operational reports of the loaded plugins. */
 export const getPluginReportsOperation = defineOperation({
   name: "getPluginReports",
   description: "Read the operational reports of the loaded plugins.",
@@ -57,7 +54,6 @@ const agentCounterSchema = z
   })
   .strict();
 
-// One entry per counter, not one per day, keeps 90 days in one tool result.
 function agentCounters(stats: readonly StatReport[]) {
   const counters = new Map<string, z.output<typeof agentCounterSchema>>();
   for (const { count, date, metric, name, namespace } of stats) {
@@ -78,7 +74,6 @@ function agentCounters(stats: readonly StatReport[]) {
     .map(([, counter]) => counter);
 }
 
-/** Read the named daily counters. */
 export const getStatsOperation = defineOperation({
   name: "getStats",
   description: "Read the named daily counters for the recent UTC days.",
@@ -108,7 +103,6 @@ export const getStatsOperation = defineOperation({
   },
 });
 
-/** The System operations, as REST and MCP see them. */
 export const systemOperations: readonly SignedInOperation[] = [
   getSkillOperation,
   getPluginReportsOperation,

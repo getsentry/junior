@@ -1,16 +1,7 @@
-/**
- * The `push` webhook part of merge conflict checks. It makes no GitHub API
- * calls, so a busy default branch costs one database read and a state
- * write.
- */
 import type { PluginCodeChanges, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { scheduleGitHubConflictCheck } from "./store.js";
 
-/**
- * Time from a push to its check. GitHub calculates mergeability after a
- * push, and pushes in this time share one check.
- */
 export const CONFLICT_CHECK_DELAY_MS = 2 * 60_000;
 
 const pushSchema = z.object({
@@ -22,11 +13,6 @@ const pushSchema = z.object({
   }),
 });
 
-/**
- * Schedule a check after a push to a repository's default branch. Stacked
- * pull requests do not need this, because Junior restacks them when it
- * pushes the branch below. Return whether a check waits.
- */
 export async function scheduleGitHubPushConflictCheck(args: {
   body: unknown;
   codeChanges: Pick<PluginCodeChanges, "list">;

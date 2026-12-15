@@ -25,41 +25,18 @@ import {
 } from "@/chat/sandbox/egress/tracing";
 import * as Sentry from "@/chat/sentry";
 
-// Module overview: run one sandbox egress request after its sandbox provider
-// has caught and authenticated it.
-//
-// Each sandbox provider owns how it catches sandbox traffic and how it proves
-// which sandbox VM sent a request. For example, `vercel.ts` in this folder
-// reads Vercel's forwarding headers and OIDC token. The provider then calls
-// `executeSandboxEgressRequest` with the VM id, the upstream URL, and the
-// signed credential token. This module checks provider ownership and the
-// credential context, then hands the request to the shared credentialed egress
-// engine.
-
-/**
- * Intercepts a verified sandbox HTTP request before live provider forwarding.
- *
- * The hook runs after the sandbox provider check, provider ownership, and
- * credential-context checks have succeeded.
- */
 export type SandboxEgressHttpInterceptor = CredentialedEgressHttpInterceptor;
 
-/** Runtime dependencies for running one verified sandbox egress request. */
 export interface SandboxEgressProxyDeps {
   fetch?: typeof fetch;
   interceptHttp?: SandboxEgressHttpInterceptor | undefined;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
 }
 
-/** One sandbox egress request that its sandbox provider has authenticated. */
 export interface SandboxEgressRequest {
-  /** The request from the sandbox. Its method, headers, and body go upstream. */
   request: Request;
-  /** The sandbox VM session id that the provider verified. */
   egressId: string;
-  /** The original upstream URL that the sandbox requested. */
   upstreamUrl: URL;
-  /** The signed credential token from the sandbox network policy. */
   credentialToken?: string | undefined;
 }
 
@@ -67,7 +44,6 @@ function jsonError(message: string, status: number): Response {
   return Response.json({ error: message }, { status });
 }
 
-/** Return log attributes that identify one sandbox egress request. */
 export function sandboxEgressAttributes(input: {
   egressId?: string;
   host?: string;
@@ -90,7 +66,6 @@ export function sandboxEgressAttributes(input: {
   };
 }
 
-/** Return log attributes for the proxy route and the upstream path. */
 export function sandboxEgressRoutingAttributes(
   request: Request,
   upstreamUrl?: URL,
@@ -114,11 +89,6 @@ export function sandboxEgressRoutingAttributes(
   return attributes;
 }
 
-/**
- * Name the Thread and the accountable person from the verified token.
- * Each proxy request is a new HTTP request with no run log context, so the
- * proxy binds the same fields that the run binds.
- */
 function sandboxEgressLogContext(
   context: SandboxEgressCredentialContext,
 ): LogContext {
@@ -130,7 +100,6 @@ function sandboxEgressLogContext(
   };
 }
 
-/** Continue inbound trace context only after sandbox egress verification succeeds. */
 function continueSandboxEgressTrace<T>(
   request: Request,
   upstreamHost: string,
@@ -166,11 +135,6 @@ function continueSandboxEgressTrace<T>(
   return Sentry.continueTrace({ sentryTrace, baggage }, run);
 }
 
-/**
- * Choose whether this request gets the plugin's credential. Only a request
- * that asks for one gets it, so Sandbox code does not act as the Actor only
- * because it calls a provider domain.
- */
 function credentialRequestInput(
   app: Pick<AppContext, "catalog">,
   provider: string,
@@ -190,18 +154,9 @@ function credentialRequestInput(
   ) {
     return {};
   }
-  // Narrowed by the placeholder check above.
   return { withoutCredential: credentialRequest };
 }
 
-/**
- * Run one sandbox egress request that its sandbox provider authenticated.
- *
- * This is the shared authorization boundary. It rejects upstream hosts that no
- * plugin owns, rejects signed credential contexts that do not match the
- * verified VM id, and only then asks the credentialed egress engine to issue
- * credentials and contact the upstream provider.
- */
 export async function executeSandboxEgressRequest(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: SandboxEgressRequest,
@@ -228,9 +183,6 @@ export async function executeSandboxEgressRequest(
     return jsonError("No provider owns forwarded host", 403);
   }
 
-  // The sandbox provider authenticates the VM session; Junior's signed
-  // credential context identifies which provider credentials may be issued
-  // lazily for that session.
   const credentialContext = parseSandboxEgressCredentialToken(
     app,
     input.credentialToken,
@@ -272,7 +224,6 @@ export async function executeSandboxEgressRequest(
         upstreamUrl,
         ...credentialRequestInput(app, provider, request),
       });
-      // The sandbox command reads this signal to ask the person to connect.
       if (result.authRequired) {
         await setSandboxEgressAuthRequiredSignal(
           app,

@@ -39,7 +39,6 @@ export interface CreateSlackRuntimeOptions {
   pausedTurns: PausedTurns;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  /** Keeps background work started by a turn alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
 

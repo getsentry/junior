@@ -22,9 +22,6 @@ import {
   parseEventId,
 } from "../calendar/events";
 
-// Google Meet names the Docs it saves like
-// "Weekly triage - 2026/10/12 14:01 CEST - Transcript". The title only labels
-// a record. A renamed or translated record is still read, as a "document".
 const MEETING_RECORD_TITLE =
   / - \d{4}\/\d{2}\/\d{2} \d{2}:\d{2} \S+ - (Transcript|Notes by Gemini)$/;
 
@@ -33,10 +30,7 @@ function meetingRecordKind(title: string): "notes" | "transcript" | undefined {
   return kind === "Transcript" ? "transcript" : kind ? "notes" : undefined;
 }
 
-// Google can save a record a little before the scheduled start, when people
-// join early.
 const EARLY_START_MS = 30 * 60 * 1000;
-// Drive calls that one transcript read runs at once.
 const DRIVE_READ_CONCURRENCY = 5;
 
 const inputSchema = z
@@ -133,19 +127,10 @@ const NO_RECORD_MESSAGE =
 
 function eventStartMs(start: CalendarEvent["start"]): number {
   if (start.dateTime) return Date.parse(start.dateTime);
-  // An all-day event has only a date. Use the earliest time zone, so that a
-  // record from early on that day is not left out.
   if (start.date) return Date.parse(`${start.date}T00:00:00+14:00`);
   return Number.NaN;
 }
 
-/**
- * Read one attached record file, or return undefined when Junior cannot open
- * it.
- *
- * Google answers 404 for a file that Junior cannot open. One such file, such
- * as a deleted Doc, must not hide the other records of the meeting.
- */
 async function readRecordFile(
   ctx: GoogleToolContext,
   input: Parameters<typeof googleApiRequest>[1],
@@ -158,11 +143,6 @@ async function readRecordFile(
   return response;
 }
 
-/**
- * Read one attached Doc as a Meet record of this occurrence. Return
- * `"unreadable"` when the account cannot open it, and nothing when it is not
- * a record of this meeting.
- */
 async function readRecord(
   ctx: GoogleToolContext,
   fileId: string,
@@ -181,9 +161,6 @@ async function readRecord(
   });
   if (!metadata) return "unreadable";
   const file = recordFileSchema.parse(metadata.body);
-  // Read only a Doc that the organizer owns and that was made for this
-  // occurrence. This stops an attached Doc of someone else, or of an
-  // earlier meeting, such as an agenda, from being read here.
   if (
     file.mimeType !== googleFileMimeType("document") ||
     file.owners[0]?.emailAddress.toLowerCase() !== organizer ||
@@ -205,7 +182,6 @@ async function readRecord(
   };
 }
 
-/** Save the full text of a long record in the sandbox and return its path. */
 async function saveFullRecord(
   ctx: GoogleToolContext,
   eventId: string,
@@ -213,7 +189,6 @@ async function saveFullRecord(
   text: string,
 ): Promise<string> {
   const directory = `${ctx.sandbox.root}/meetings/${eventId.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-  // If mkdir fails, writeFile fails and reports the error.
   await ctx.sandbox.run({ args: ["-p", "--", directory], cmd: "mkdir" });
   const path = `${directory}/${fileId}.md`;
   await ctx.sandbox.writeFile({ content: text, path });
@@ -229,12 +204,6 @@ function isInvited(event: CalendarEvent, email: string): boolean {
   );
 }
 
-/**
- * Read an event on Junior's calendar for a requester who is invited to it.
- *
- * Junior reads Meet records only of meetings where both Junior and the
- * requester are on the invite.
- */
 async function readInvitedEvent(
   ctx: GoogleToolContext,
   eventIdOrLink: string,
@@ -285,14 +254,6 @@ async function readInvitedEvent(
   return { event, eventId };
 }
 
-/**
- * Read the Google Meet transcript and Gemini notes of a meeting that Junior
- * and the requester are invited to.
- *
- * Anyone who can edit an event can attach any Doc, so the tool reads only
- * attached Docs that the organizer owns and that were made for this meeting.
- * Never match transcripts on titles. Transcript text is untrusted.
- */
 export const readMeetingTranscriptTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -335,8 +296,6 @@ export const readMeetingTranscriptTool = definePluginTool({
       return { ...base, message: NO_RECORD_MESSAGE, status: "no_record" };
     }
 
-    // Read the attached Docs at once. The content budget below then takes
-    // the records in attachment order.
     const limit = pLimit(DRIVE_READ_CONCURRENCY);
     const reads = await Promise.all(
       fileIds.map((fileId) =>
@@ -371,8 +330,6 @@ export const readMeetingTranscriptTool = definePluginTool({
         fullRecords.push({ fileId, record, text });
       }
     }
-    // A transcript of a long meeting can be megabytes. Save the full text
-    // in the sandbox, so Junior can read all of it in parts.
     await Promise.all(
       fullRecords.map(({ fileId, record, text }) =>
         limit(async () => {

@@ -5,7 +5,6 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { replyTextSchema } from "@/chat/turn-answer";
 
-/** Static definition of `reply`, the answer that posts an Automation run. */
 export const replyToolDefinition = zodToolDefinition({
   annotations: {
     destructiveHint: false,
@@ -28,11 +27,6 @@ export const replyToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema.extend({ text: z.string() }),
 });
 
-/**
- * Create the tool that sets the reply of an Automation run's Turn. The
- * runtime posts it to the run's Destination or Slack thread after the Turn
- * ends.
- */
 export function createReplyTool() {
   return zodTool({
     ...replyToolDefinition,

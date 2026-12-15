@@ -63,14 +63,6 @@ const outputSchema = pluginToolOutputSchema.extend({
   ...slidesOutputFields,
 });
 
-/**
- * Read one Google Doc, Sheet, or Slides file, whichever the link or file id
- * names.
- *
- * A Docs, Sheets, or Slides link names its type in the path, and the file
- * must have that type. A bare file id, or a Drive link, takes the type from
- * the file's Drive MIME type.
- */
 export const readGoogleFileTool = definePluginTool({
   annotations: {
     destructiveHint: false,

@@ -35,7 +35,6 @@ const chartConfig = Object.fromEntries(
   series.map((item) => [item.key, { color: item.color, label: item.label }]),
 );
 
-/** Compare public and privacy-preserving private conversation volume by day. */
 export function LocationDirectoryActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 

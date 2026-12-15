@@ -1,14 +1,9 @@
 import * as z from "zod";
 
-/** The most Threads that one versions read gives tokens for. */
 export const VERSIONS_THREAD_LIMIT = 50;
 
 export const versionsQuerySchema = z
   .object({
-    /**
-     * The Threads on screen, comma separated. Their tokens come back
-     * in `conversationDetails`.
-     */
     threadIds: z
       .string()
       .default("")
@@ -17,28 +12,11 @@ export const versionsQuerySchema = z
   })
   .strict();
 
-/**
- * Opaque change tokens for the dashboard reads that refresh by themselves.
- * A token changes when the read it covers can change. Compare a token only
- * with an earlier token of the same field.
- */
 export const versionsSchema = z
   .object({
-    /**
-     * Tree token of each requested Thread by id, the same value as
-     * its detail report's `THREAD_VERSION_HEADER`. A Thread
-     * that does not exist has no entry.
-     */
     threadDetails: z.record(z.string(), z.string().min(1)),
-    /**
-     * The viewer's Thread feed. It lists a short token for each
-     * feed-row input as `name:token`, separated by spaces, so the dashboard
-     * can record which inputs moved it.
-     */
     threads: z.string().min(1),
-    /** Open Inbox items that need the viewer. */
     inboxItems: z.string().min(1),
-    /** The viewer's rolling model spend. */
     spend: z.string().min(1),
   })
   .strict();

@@ -7,7 +7,6 @@ import {
   teamSchema,
 } from "../tool-support/vercel-api.js";
 
-/** Read a Vercel alias. */
 export const vercelAliasInspectTool = definePluginTool({
   annotations: {
     destructiveHint: false,

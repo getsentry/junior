@@ -9,12 +9,7 @@ import {
 } from "@/chat/tool-support/send-files";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
-/**
- * Store files in the active Thread, on a platform with no Location to
- * deliver them to.
- *
- * @runBuilt sendFiles
- */
+/** @runBuilt sendFiles */
 export function createSendFilesTool(
   app: Pick<AppContext, "stores">,
   state: ToolState,

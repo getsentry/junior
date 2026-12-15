@@ -7,13 +7,6 @@ import {
 import { useDocumentTitle } from "../../documentTitle";
 import { cn } from "../../styles";
 
-/**
- * Render a spacious analytics page heading with optional controls.
- *
- * Also names the browser tab after the page. Pass `documentTitle` when the tab
- * needs more context than the visible heading. Pass `navigation` to put page
- * links under the heading, with their underline on the header border.
- */
 export function PageHeader(props: {
   actions?: ReactNode;
   description?: ReactNode;

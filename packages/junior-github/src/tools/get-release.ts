@@ -85,7 +85,6 @@ function mapRelease(
   };
 }
 
-/** Read release metadata and expose its stable subscription identity. */
 export const gitHubGetReleaseTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -121,10 +120,7 @@ export const gitHubGetReleaseTool = definePluginTool({
           `GitHub release lookup failed with HTTP ${response.status}`,
         );
       }
-      // 404 keeps release null so the tag remains subscribable before publish.
     } else {
-      // Prefer GitHub's non-draft latest endpoint so authenticated tokens with
-      // push access cannot surface a draft as the current release.
       const response = await githubApi(ctx.egress, {
         operation: "github.release.latest",
         path: `${repoPath(repo)}/releases/latest`,
@@ -132,8 +128,6 @@ export const gitHubGetReleaseTool = definePluginTool({
       if (response.ok) {
         release = mapRelease(providerReleaseSchema.parse(response.body));
       } else if (response.status === 404) {
-        // Missing repo and "no published release yet" both 404. Keep the
-        // repository-wide source subscribable either way.
         release = null;
       } else {
         throw new Error(

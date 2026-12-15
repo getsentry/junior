@@ -62,8 +62,6 @@ describe("withSlackRetries", () => {
     });
 
     const outcome = withSlackRetries(task, 5).catch((error: unknown) => error);
-    // Two capped 10s pauses spend the 20s budget; the third failure is final
-    // even though attempts remain.
     await vi.advanceTimersByTimeAsync(20_000);
 
     await expect(outcome).resolves.toEqual(

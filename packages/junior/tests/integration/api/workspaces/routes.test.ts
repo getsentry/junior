@@ -208,7 +208,6 @@ describe("workspace admin API", () => {
     expect(profile).toBeTruthy();
     const state = testApp().state;
     await state.connect();
-    // Corrupt cache value makes getCachedSnapshot throw.
     await state.set(
       `junior:sandbox_snapshot_profile:v2:${profile!.hash}`,
       "not-json",
@@ -329,7 +328,6 @@ describe("workspace admin API", () => {
     const renamedDetail = await app.request(
       `http://localhost/api/workspaces/${created.id}`,
     );
-    // A size change keeps the ready snapshot.
     expect(workspaceSchema.parse(await renamedDetail.json())).toMatchObject({
       name: "snapshot-renamed",
       vcpus: 16,

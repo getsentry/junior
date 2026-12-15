@@ -28,9 +28,6 @@ const wire = {
   httpQueries: [] as string[],
 };
 
-// The WebSocket wire: the pg `Client` that the pool opens, with its
-// connection and queries answered in memory. pg overloads these methods, so
-// they replace the prototype's instead of overriding them in the class.
 class FakeClient extends Client {}
 Object.assign(FakeClient.prototype, {
   connect(this: FakeClient, callback: (error?: unknown) => void) {
@@ -92,12 +89,10 @@ describe("Neon pool overflow", () => {
     wire.connectError = undefined;
     wire.websocketQueries.length = 0;
     wire.httpQueries.length = 0;
-    // The driver sends HTTP queries to the regional API host.
     mswServer.use(
       http.post("https://api.test.aws.neon.tech/sql", async ({ request }) => {
         const body = (await request.json()) as { query: string };
         wire.httpQueries.push(body.query);
-        // The driver always asks for array rows and builds objects itself.
         return HttpResponse.json({
           command: "SELECT",
           rowCount: 1,
@@ -116,7 +111,6 @@ describe("Neon pool overflow", () => {
   });
 
   it("sends a burst wider than the idle clients over HTTP, then grows the pool", async () => {
-    // The first query opens the pool's only client, as before.
     await executor.query("select 'warm'");
     expect(wire.clientsOpened).toBe(1);
 
@@ -136,14 +130,11 @@ describe("Neon pool overflow", () => {
       "http",
       "http",
     ]);
-    // Both row modes map over HTTP.
     expect(wire.httpQueries).toEqual([
       "select $1::text",
       'select "thread_id" from "junior_threads"',
     ]);
 
-    // Each overflowed query opened a client in the background, so the next
-    // batch of the same width runs on WebSocket.
     await vi.waitFor(() => expect(wire.clientsReady).toBe(3));
     expect((await burst()).map((rows) => rows[0]?.transport)).toEqual([
       "websocket",
@@ -175,7 +166,6 @@ describe("Neon pool overflow", () => {
 
   it("keeps a failed background connect from failing queries", async () => {
     await executor.query("select 'warm'");
-    // A socket that closes during the handshake fails with a bare TypeError.
     wire.failNextConnect = true;
     wire.connectError = new ErrorEvent("error", {
       message: "",
@@ -206,7 +196,6 @@ describe("Neon pool overflow", () => {
     );
     expect(logged("error")).toEqual([]);
 
-    // The pool still serves queries, and the next overflow grows it again.
     await Promise.all([executor.query("select 3"), executor.query("select 4")]);
     await vi.waitFor(() => expect(wire.clientsReady).toBe(2));
     expect(wire.clientsOpened).toBe(3);
@@ -231,7 +220,6 @@ describe("Neon pool overflow", () => {
       }),
     ]);
     expect(logged("error")).toEqual([]);
-    // The pool replaces the failed client.
     await executor.query("select 1");
     expect(wire.clientsOpened).toBe(2);
   });
@@ -242,7 +230,6 @@ describe("Neon pool overflow", () => {
     await Promise.all([executor.query("select 1"), executor.query("select 2")]);
     await vi.waitFor(() => expect(wire.clientsReady).toBe(2));
 
-    // Clients that a burst opened stay open past one minute.
     const oneMinuteMs = 60_000;
     vi.advanceTimersByTime(oneMinuteMs);
     expect(wire.clientsClosed).toBe(0);
@@ -251,7 +238,6 @@ describe("Neon pool overflow", () => {
     expect(wire.clientsClosed).toBe(2);
     await vi.waitFor(() => expect(wire.clientsReady).toBe(3));
 
-    // The reopened client stays open past the next idle timeout.
     vi.advanceTimersByTime(POOL_IDLE_TIMEOUT_MS);
     await new Promise((resolve) => setImmediate(resolve));
     expect(wire.clientsClosed).toBe(2);
@@ -259,7 +245,6 @@ describe("Neon pool overflow", () => {
     expect(row?.transport).toBe("websocket");
     expect(wire.clientsOpened).toBe(3);
 
-    // Closing the pool removes the last client without opening another.
     const closing = executor;
     executor = createExecutor();
     await closing.close();
@@ -280,14 +265,12 @@ describe("Neon pool overflow", () => {
     await vi.waitFor(() => expect(wire.clientsOpened).toBe(3));
     await new Promise((resolve) => setImmediate(resolve));
     expect(wire.clientsOpened).toBe(3);
-    // The empty pool opens its next client inline.
     const [row] = await executor.query<{ transport: string }>("select 3");
     expect(row?.transport).toBe("websocket");
     expect(wire.clientsOpened).toBe(4);
   });
 
   it("uses a free client while pg-pool hands another one over", async () => {
-    // Open two idle clients. Queries under the migration lock never overflow.
     await executor.withMigrationLock("junior_migrations", async () => {
       await Promise.all([
         executor.execute("select 'warm 1'"),
@@ -297,8 +280,6 @@ describe("Neon pool overflow", () => {
     wire.websocketQueries.length = 0;
 
     const first = executor.query("select 'first'");
-    // pg-pool hands the first query its client on the next tick. This tick
-    // runs after that and before the first query resumes.
     const second = new Promise((resolve) => {
       process.nextTick(() => resolve(executor.query("select 'second'")));
     });
@@ -324,7 +305,6 @@ describe("Neon pool overflow", () => {
     });
     await vi.waitFor(() => expect(wire.websocketQueries).toContain("BEGIN"));
 
-    // The transaction holds the only client, so a query outside it overflows.
     await executor.db().execute(sql`select 'outside'`);
     finish();
 
@@ -345,7 +325,6 @@ describe("Neon pool overflow", () => {
 
   it("keeps migration queries on WebSocket while the lock holds a client", async () => {
     await executor.withMigrationLock("junior_migrations", async () => {
-      // The lock holds the only client, so a plain query would overflow.
       await executor.execute("CREATE INDEX CONCURRENTLY example ON t (c)");
     });
 

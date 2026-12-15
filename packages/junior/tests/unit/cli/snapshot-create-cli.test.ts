@@ -21,7 +21,6 @@ import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
 
 const sandboxCreateMock = vi.fn();
 
-// The Vercel Sandbox SDK is the edge. Snapshot resolution runs for real.
 function sandboxApp(input: TestAppContextInput) {
   return createTestAppContext({
     ...input,

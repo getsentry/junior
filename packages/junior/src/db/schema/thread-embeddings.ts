@@ -4,16 +4,10 @@ import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { embeddingVector } from "@/db/embeddings";
 
-/**
- * One embedding per Thread, for semantic search. Its text is the
- * Thread metadata. A derived index: the next metadata update replaces
- * the row.
- */
 export const juniorThreadEmbeddings = pgTable(
   "junior_thread_embeddings",
   {
     conversationId: text("thread_id").primaryKey(),
-    /** The `metadata_through_seq` of the embedded Thread metadata. */
     throughSeq: integer("through_seq"),
     provider: text("provider").notNull(),
     model: text("model").notNull(),

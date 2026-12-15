@@ -6,7 +6,6 @@ export type GoogleDb = PgAsyncDatabase<PgQueryResultHKT>;
 
 export type GoogleAccountRecord = typeof juniorGoogleAccounts.$inferSelect;
 
-/** Read the stored connection for one account email. */
 export async function getGoogleAccount(
   db: GoogleDb,
   accountEmail: string,
@@ -19,7 +18,6 @@ export async function getGoogleAccount(
   return row;
 }
 
-/** Create or replace the stored connection for one account email. */
 export async function saveGoogleAccount(
   db: GoogleDb,
   record: GoogleAccountRecord,
@@ -38,11 +36,6 @@ export async function saveGoogleAccount(
     });
 }
 
-/**
- * Remove a connection after Google rejects its refresh token.
- *
- * The token match keeps a concurrent reconnect from being deleted.
- */
 export async function deleteRejectedGoogleAccount(
   db: GoogleDb,
   record: Pick<GoogleAccountRecord, "accountEmail" | "refreshToken">,
@@ -57,7 +50,6 @@ export async function deleteRejectedGoogleAccount(
     );
 }
 
-/** Project a stored connection into admin-safe fields. Never includes tokens. */
 export function googleAccountStatus(record: GoogleAccountRecord) {
   return {
     accountEmail: record.accountEmail,

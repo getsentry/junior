@@ -3,19 +3,13 @@ import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "@dashboard/lib/utils";
 
-/** Own the chosen value and the open state of a list of options. */
 function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
   return <SelectPrimitive.Root {...props} />;
 }
 
-/**
- * The look of a select trigger, for a control that opens its own list, such
- * as a searchable one in a popover.
- */
 const selectTriggerClass =
   "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-dashboard-border-emphasis bg-dashboard-surface-panel pr-2 pl-2.5 font-sans text-xs font-medium whitespace-nowrap text-dashboard-text-muted transition-colors outline-none select-none md:h-8 hover:border-dashboard-border-interactive hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus disabled:cursor-not-allowed disabled:opacity-60 data-popup-open:text-dashboard-text [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
-/** Open the options from a compact control that shows the chosen value. */
 function SelectTrigger({
   className,
   children,
@@ -35,7 +29,6 @@ function SelectTrigger({
   );
 }
 
-/** Show the chosen value inside the trigger. */
 function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   return (
     <SelectPrimitive.Value
@@ -46,7 +39,6 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   );
 }
 
-/** Position the options next to the trigger on the popover surface. */
 function SelectContent({
   className,
   children,
@@ -79,7 +71,6 @@ function SelectContent({
   );
 }
 
-/** Offer one value, with an optional line that explains it. */
 function SelectItem({
   className,
   children,

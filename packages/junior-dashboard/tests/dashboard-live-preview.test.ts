@@ -11,8 +11,6 @@ import {
   it,
 } from "vitest";
 import { createDashboardApp } from "../src/app";
-// The wrapper belongs to the example app, so no Junior package ships it.
-// It runs here, against the real dashboard app.
 import { withLivePreview } from "../../../apps/example/live-preview";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
@@ -23,8 +21,6 @@ beforeEach(() => {
 
 const TOKEN = "jr_live_token";
 
-// A stand-in for the live deployment. It accepts only TOKEN, like a
-// personal token on a real deployment.
 let live: Server;
 let liveOrigin: string;
 const liveRequests: {
@@ -101,7 +97,6 @@ describe("dashboard live preview", () => {
     expect(liveRequests).toEqual([]);
     expect(html).toContain("Demo data.");
     expect(html).not.toContain("delete window.__JUNIOR_DASHBOARD_BOOTSTRAP__");
-    // Every bottom offset of the banner clears a home indicator.
     const offsets = [...html.matchAll(/bottom:([^;}]+)/g)].map(
       (match) => match[1],
     );
@@ -109,7 +104,6 @@ describe("dashboard live preview", () => {
     for (const offset of offsets) {
       expect(offset).toContain("env(safe-area-inset-bottom)");
     }
-    // Tall desktop windows raise it over the nav pane's two-row spend footer.
     expect(html).toContain(
       "@media (min-width:768px) and (min-height:45rem){#junior-preview-banner{bottom:calc(5.75rem + env(safe-area-inset-bottom))}}",
     );
@@ -164,7 +158,6 @@ describe("dashboard live preview", () => {
     expect(otherSite.headers.get("set-cookie")).toBeNull();
     expect(rejected.status).toBe(403);
     expect(rejected.headers.get("set-cookie")).toBeNull();
-    // The other site never reaches the live deployment.
     expect(
       liveRequests.map((request) => request.headers.authorization),
     ).toEqual(["Bearer wrong"]);
@@ -188,10 +181,8 @@ describe("dashboard live preview", () => {
 
     expect(await api.json()).toEqual({ url: "/api/threads?q=deploy" });
     expect(api.headers.get("set-cookie")).toBeNull();
-    // The live build differs on purpose, so the page must not see it.
     expect(api.headers.get("x-junior-dashboard-build")).toBeNull();
     expect(liveRequests[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
-    // Forward only the token, not the cookie that holds it.
     expect(liveRequests[0]?.headers.cookie).toBeUndefined();
     expect(liveRequests[0]?.headers["x-junior-detail-version"]).toBe("v1");
     expect(html).toContain("You are seeing a preview of");

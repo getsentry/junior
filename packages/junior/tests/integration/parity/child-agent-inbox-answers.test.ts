@@ -1,6 +1,3 @@
-// An Inbox answer to a question that a child Thread asked, on each
-// engine: a person's Turn in a Thread asks, and the answer starts a Turn in
-// that Thread, tied to the ask.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -37,7 +34,6 @@ describe.each(ENGINES)(
     describe("agent-teams:inbox-answer-to-asker", () => {
       it("gives a Thread the answer to its own question, tied to its ask", async () => {
         const fixture = await createEngineFixture({ engine });
-        // Later requests hold earlier texts, so the newest text routes first.
         fixture.model.replyIn(
           "PERSON-ASKS",
           calls({

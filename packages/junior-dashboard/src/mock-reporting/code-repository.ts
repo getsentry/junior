@@ -11,10 +11,6 @@ const MOCK_WORKSPACES: Record<string, CodeRepositoryReport["workspaces"]> = {
   "getsentry/junior": [{ id: "workspace-junior", name: "junior" }],
 };
 
-/**
- * Build one mock repository report from the mock Code overview. `state`
- * lists only the changes in that state.
- */
 export function readMockCodeRepository(
   repositoryId: string,
   state?: CodeChangeState,
@@ -31,7 +27,6 @@ export function readMockCodeRepository(
     changes.filter((change) => change.state === state).length;
   return {
     activityDays: overview.activityDays,
-    // The mock lists every change, so the counts match the list.
     changeCounts: {
       closed: countOf("closed"),
       merged: countOf("merged"),
@@ -59,7 +54,6 @@ export function readMockCodeRepository(
       ...(repository.medianCostUsd === undefined
         ? undefined
         : {
-            // Mock rows have no total cost; estimate it from the median.
             costUsd: repository.medianCostUsd * repository.created,
             medianCostUsd: repository.medianCostUsd,
           }),
@@ -73,10 +67,6 @@ export function readMockCodeRepository(
   };
 }
 
-/**
- * Keep mock conversations whose code change annotations name the repository.
- * The real API links conversations through recorded code changes.
- */
 export function filterMockThreadsByRepository(
   feed: ThreadFeed,
   repositoryId: string,

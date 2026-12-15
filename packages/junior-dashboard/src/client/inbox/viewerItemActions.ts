@@ -1,7 +1,3 @@
-// Every read that holds an item shows the viewer's actions on it from the
-// mutation cache, from the moment an action starts until the read has the
-// server's state. A failed action drops out, so each read rolls back with
-// nothing to undo.
 import { useCallback, useMemo } from "react";
 import { useMutationState } from "@tanstack/react-query";
 import type {
@@ -19,10 +15,7 @@ import {
   type InboxItemActionState,
 } from "./queries";
 
-/** The viewer's Inbox item actions, oldest first. */
 function useViewerItemActions(): readonly InboxItemActionState[] {
-  // `select` reads only the mutation, and the results share structure, so
-  // the list keeps its identity until an action changes.
   const actions = useMutationState({
     filters: { mutationKey: INBOX_ITEM_ACTION_KEY },
     select: inboxItemActionState,
@@ -33,7 +26,6 @@ function useViewerItemActions(): readonly InboxItemActionState[] {
   );
 }
 
-/** Whether reads show the action's item as closed. */
 function showsClosed(action: InboxItemActionState): boolean {
   if (action.status === "pending") return closesItem(action.body);
   return action.status === "success" && action.result?.item.status !== "open";
@@ -46,10 +38,6 @@ function lastActionOn(
   return actions.filter((action) => action.id === id).at(-1);
 }
 
-/**
- * The ids of the items that a viewer's action closes, while it runs and
- * after it succeeds. A list read can still hold them as open.
- */
 export function useClosedByViewerInboxItemIds(): ReadonlySet<string> {
   const actions = useViewerItemActions();
   return useMemo(
@@ -58,11 +46,6 @@ export function useClosedByViewerInboxItemIds(): ReadonlySet<string> {
   );
 }
 
-/**
- * Show an item as closed from the moment the viewer's action that closes it
- * starts: with the viewer's answer or dismiss while it runs, and as the
- * server returned it after it succeeds.
- */
 export function useClosingInboxItem(item: InboxItemPayload): InboxItemPayload {
   const actions = useViewerItemActions();
   const viewer = useDashboardCoreData().data?.me.user;
@@ -70,7 +53,6 @@ export function useClosingInboxItem(item: InboxItemPayload): InboxItemPayload {
   if (item.status !== "open" || !last || !showsClosed(last)) return item;
   if (last.result) return last.result.item;
   if (!viewer) return item;
-  // The dashboard shows a person by email and name, not by `userId`.
   const closer = {
     avatarUrl: viewer.avatarUrl || undefined,
     displayName: viewer.name?.trim() || undefined,
@@ -107,10 +89,6 @@ function closedQuestion(
   };
 }
 
-/**
- * Return a `select` for one Thread's questions read that shows each
- * question that a viewer's action closes as closed, until the read has it.
- */
 export function useClosingQuestions(threadId: string | undefined) {
   const actions = useViewerItemActions();
   const closing = useMemo(
@@ -140,11 +118,6 @@ export function useClosingQuestions(threadId: string | undefined) {
   );
 }
 
-/**
- * The viewer's last action on an item, when it failed: its error, and its
- * answer when it was one, so the form shows them again. The form leaves
- * while the action runs, so it cannot keep them itself.
- */
 export function useFailedInboxItemAction(id: string) {
   const last = lastActionOn(useViewerItemActions(), id);
   if (!last?.error) return undefined;
@@ -156,13 +129,6 @@ export function useFailedInboxItemAction(id: string) {
   };
 }
 
-/**
- * Whether an answer of the viewer starts a Turn in this Thread that
- * the snapshot does not show yet: the answer is in flight, the snapshot
- * started its mailbox read before the server answered, or the mailbox still
- * holds the answer. The server puts the answer in the mailbox before it
- * answers, and a Turn takes it out only after the Turn starts.
- */
 export function useAnswerAwaitsTurn(
   threadId: string,
   snapshot: Pick<ThreadSnapshot, "mailbox" | "mailboxReadAtMs"> | undefined,

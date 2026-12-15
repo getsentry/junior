@@ -14,7 +14,6 @@ describe("Memory Management", () => {
   }) => {
     await insertMemory(app, { content: RISKS_FIRST });
 
-    // A private Thread recalls public memory.
     const conversation = await run(
       slackMention("How should I structure my next PR summary?", {
         channelType: "im",
@@ -97,7 +96,6 @@ describe("Memory Management", () => {
       }),
     );
 
-    // A forgotten memory is archived, so the person can no longer recall it.
     expect(await readMemories(app)).toEqual([]);
   });
 });

@@ -1,4 +1,3 @@
-/** List the Automation operations, as REST and MCP see them. */
 import type { SignedInOperation } from "@/api/operation";
 import { activateAutomationVersionOperation } from "./operations/activate-automation-version";
 import { createAutomationOperation } from "./operations/create-automation";
@@ -16,7 +15,6 @@ import { searchAutomationsOperation } from "./operations/search-automations";
 import { setAutomationLifecycleOperation } from "./operations/set-automation-lifecycle";
 import { updateAutomationOperation } from "./operations/update-automation";
 
-/** Every Automation operation. Static routes come before `/:id` routes. */
 export const automationOperations: readonly SignedInOperation[] = [
   searchAutomationsOperation,
   createAutomationOperation,

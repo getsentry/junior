@@ -48,7 +48,6 @@ describe("ChartHeader", () => {
     expect(html).toContain("period total");
     expect(html).toContain("Daily cumulative runtime");
     expect(html).toContain("<h3");
-    // Title and total value use the same primary class string.
     expect(
       html.split(`class="${chartHeaderPrimaryClassName}"`).length - 1,
     ).toBeGreaterThanOrEqual(2);
@@ -66,7 +65,6 @@ describe("formatActivityDate", () => {
 
   it("formats hour buckets in the viewer's browser timezone", () => {
     vi.stubEnv("TZ", "America/Los_Angeles");
-    // 15:00 UTC is 8:00 AM PDT.
     expect(formatActivityDate("2026-05-01T15")).toMatch(/8/);
     expect(formatActivityDate("2026-05-01T15")).not.toMatch(/\b3\b|\b15\b/);
   });

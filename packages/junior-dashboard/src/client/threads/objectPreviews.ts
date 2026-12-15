@@ -3,7 +3,6 @@ import { createContext, useContext } from "react";
 
 type Annotation = NonNullable<ThreadDetailReport["annotations"]>[number];
 
-/** Preview images of an object, such as the screenshots of a code change. */
 type ObjectPreviews = NonNullable<Annotation["previewImages"]>;
 
 const NO_PREVIEWS: ObjectPreviews = [];
@@ -12,11 +11,6 @@ function objectKey(object: { key: string; plugin: string }): string {
   return `${object.plugin}\n${object.key}`;
 }
 
-/**
- * Index the preview images of the objects of a Thread. The server
- * reads them from each object's live card. Annotations come newest first,
- * so the newest one of an object wins.
- */
 export function objectPreviewsFromAnnotations(
   annotations: ThreadDetailReport["annotations"],
 ): ReadonlyMap<string, ObjectPreviews> {
@@ -30,15 +24,10 @@ export function objectPreviewsFromAnnotations(
   return previews;
 }
 
-/** Preview images of the objects of the Thread on screen. */
 export const ObjectPreviewsContext = createContext<
   ReadonlyMap<string, ObjectPreviews>
 >(new Map());
 
-/**
- * Return the preview images of one object. Each `src` is a Junior image
- * path, never the address of the image.
- */
 export function useObjectPreviews(object: {
   key: string;
   plugin: string;

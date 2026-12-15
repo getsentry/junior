@@ -13,7 +13,6 @@ node scripts/speech.mjs --profile
 Paid requests are not retried. Existing output files are never overwritten.
 No API key argument is accepted.`;
 
-/** Decode and check Gateway WAV audio before making it available for delivery. */
 export function decodeAudio(result) {
   if (
     typeof result.audio !== "string" ||
@@ -38,7 +37,6 @@ export function decodeAudio(result) {
   return audio;
 }
 
-/** Generate a single clip; style stays separate from the spoken text. */
 export async function generateSpeech(text, output, delivery = "playful") {
   if (!text.trim() || [...text].length > 5000) {
     throw new Error(
@@ -58,7 +56,6 @@ export async function generateSpeech(text, output, delivery = "playful") {
   const file = await open(path, "wx", 0o600);
   let completed = false;
   try {
-    // The plugin's host proxy supplies Authorization. Never read a key here.
     const response = await fetch(ENDPOINT, {
       method: "POST",
       redirect: "error",
@@ -92,10 +89,8 @@ export async function generateSpeech(text, output, delivery = "playful") {
     try {
       result = await response.json();
     } catch {
-      // JSON parse errors can quote provider response data. Keep it out of logs.
       throw new Error("Gateway did not return a valid speech response.");
     }
-    // Unsupported delivery options must not silently produce the wrong voice.
     if (Array.isArray(result.warnings) && result.warnings.length) {
       throw new Error(
         "Gateway returned speech warnings. Review model support before generating again.",
@@ -125,7 +120,6 @@ export async function generateSpeech(text, output, delivery = "playful") {
   }
 }
 
-/** Parse the bounded speech CLI, including the bundled sample and profile. */
 export async function run(args) {
   const { values } = parseArgs({
     args,

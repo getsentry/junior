@@ -8,14 +8,10 @@ import {
 import { test } from "@junior-evals/fixture/test";
 import { mockWebPages, mockWebSearchResults } from "@junior-evals/fixture/web";
 
-/** Calls of a tool that the model made itself, not in a script. */
 function directCalls(name: string, result: { toolCalls: ToolCall[] }): number {
   return result.toolCalls.filter((call) => call.name === name).length;
 }
 
-// The user never names codemode. These cases measure whether Junior picks a
-// script for calls that need no judgment between them, and calls tools
-// directly for one call or when a result decides the next call.
 describe("Code Mode Scripts", () => {
   test("when a request needs one call for each of many items, make the calls in one script", async ({
     run,
@@ -23,7 +19,6 @@ describe("Code Mode Scripts", () => {
     const urls = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"].map(
       (name) => `https://example.com/services/${name}`,
     );
-    // Each owner is only on its own page, so each page must be read.
     mockWebPages(
       Object.fromEntries(
         urls.map((url, index) => [
@@ -41,7 +36,6 @@ describe("Code Mode Scripts", () => {
     expect(completedToolCalls("codemode", conversation).length).toBeGreaterThan(
       0,
     );
-    // The script reads the pages, so few of them are direct calls.
     expect(directCalls("webFetch", conversation)).toBeLessThan(urls.length);
     expect(conversation.replies).toHaveLength(1);
   });
@@ -53,7 +47,6 @@ describe("Code Mode Scripts", () => {
       version,
       url: `https://example.com/acme-cli/releases/${version}`,
     }));
-    // The excerpts leave out the answer, so each page must be read.
     mockWebSearchResults(
       releases.map(({ version, url }) => ({
         title: `Acme CLI ${version} release notes`,
@@ -78,7 +71,6 @@ describe("Code Mode Scripts", () => {
     expect(completedToolCalls("codemode", conversation).length).toBeGreaterThan(
       0,
     );
-    // The script reads the pages, so few of them are direct calls.
     expect(directCalls("webFetch", conversation)).toBeLessThan(releases.length);
     expect(conversation.replies).toHaveLength(1);
   });
@@ -106,7 +98,6 @@ describe("Code Mode Scripts", () => {
     expect(completedToolCalls("codemode", conversation).length).toBeGreaterThan(
       0,
     );
-    // The script makes the lookups, so few of them are direct calls.
     expect(
       directCalls("webFetch", conversation) +
         directCalls("systemTime", conversation),
@@ -119,7 +110,6 @@ describe("Code Mode Scripts", () => {
   }) => {
     const index = "https://example.com/incidents";
     const reports = ["a41", "b07", "c93", "d58"].map((id) => `${index}/${id}`);
-    // Only the summary text tells which report fits. No keyword matches.
     const summaries = [
       "Login page slow after a CDN configuration change.",
       "Checkout requests timed out because the primary Postgres ran out of pooled connections.",

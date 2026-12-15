@@ -1,4 +1,3 @@
-// What the Thread API shows for a Turn that failed, on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { acceptedThreadMessageSchema } from "@/threads/schema/create";

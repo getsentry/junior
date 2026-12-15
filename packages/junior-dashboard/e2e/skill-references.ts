@@ -1,12 +1,7 @@
 import type { Page } from "@playwright/test";
 
-// The `::highlight()` name that paints skill references in the composer.
 const LINK_HIGHLIGHT = "skill-reference";
 
-/**
- * The text of each skill reference that the composer styles. A CSS
- * highlight paints them, so they have no element to find by role.
- */
 export async function styledSkillReferences(page: Page): Promise<string[]> {
   return page.evaluate((name) => {
     const highlight = CSS.highlights.get(name);
@@ -14,10 +9,6 @@ export async function styledSkillReferences(page: Page): Promise<string[]> {
   }, LINK_HIGHLIGHT);
 }
 
-/**
- * Click the middle of the styled `$name` in the composer with the mouse,
- * as a person does. The reference is text in the editor, not an element.
- */
 export async function clickSkillReference(
   page: Page,
   name: string,

@@ -1,10 +1,3 @@
-/**
- * Vimeo API calls and the shared shapes of the Vimeo tools.
- *
- * Every API call goes through plugin egress with one operation per tool.
- * Junior adds the service account's token on the host, so plugin code, the
- * sandbox, and the model never hold it.
- */
 import {
   PluginToolInputError,
   pluginToolOutputSchema,
@@ -13,12 +6,9 @@ import {
 import * as z from "zod";
 
 const API = "https://api.vimeo.com";
-/** Videos or folders per page of a listing. */
 export const PAGE_SIZE = 100;
-/** Most embed domains one video may have. */
 export const MAX_EMBED_DOMAINS = 10;
 
-/** One egress operation per tool. The service account serves only these. */
 export const VIMEO_OPERATIONS = {
   upload: "vimeo.upload",
   replaceFile: "vimeo.replace_file",
@@ -29,7 +19,6 @@ export const VIMEO_OPERATIONS = {
 } as const;
 type Operation = (typeof VIMEO_OPERATIONS)[keyof typeof VIMEO_OPERATIONS];
 
-/** Fields that the tools read from a Vimeo video. */
 export const VIDEO_FIELDS = [
   "uri",
   "name",
@@ -47,10 +36,7 @@ const HOSTNAME_RE =
   /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const VIDEO_ID_RE = /^\d{1,20}$/;
 const HASH_RE = /^[0-9a-f]{6,}$/i;
-// A team folder lives under the team owner: `/users/<owner>/projects/<id>`.
-// The API also calls folders `folders`.
 const FOLDER_URI_RE = /^\/users\/(\d{1,20})\/(?:projects|folders)\/(\d{1,20})$/;
-// The web link of the same folder: `https://vimeo.com/user/<owner>/folder/<id>`.
 const FOLDER_PATH_RE = /^\/user\/(\d{1,20})\/folders?\/(\d{1,20})\/?$/;
 const FOLDER_FORMS =
   "/users/<owner id>/projects/<folder id> or https://vimeo.com/user/<owner id>/folder/<folder id>";
@@ -73,19 +59,15 @@ const videoSchema = z
   })
   .passthrough();
 
-/** A Vimeo video as the tools read it. */
 export type Video = z.output<typeof videoSchema>;
 
-/** One page of videos in a folder. */
 export const folderPageSchema = z.object({
   data: z.array(videoSchema).max(PAGE_SIZE),
   paging: z.object({ next: z.string().nullish() }).nullish(),
 });
 
-/** Fields that the tools read from a Vimeo folder. */
 export const FOLDER_FIELDS = "uri,name,link,manage_link,user.name";
 
-/** One page of folders. */
 export const folderListSchema = z.object({
   data: z
     .array(
@@ -101,13 +83,11 @@ export const folderListSchema = z.object({
   paging: z.object({ next: z.string().nullish() }).nullish(),
 });
 
-/** Upload attempt for a new video or a new file version. */
 export const uploadAttemptSchema = z.object({
   uri: z.string().optional(),
   upload: z.object({ upload_link: z.string().url() }),
 });
 
-/** Result fields of one video. */
 export const videoFields = {
   video_id: z.string(),
   name: z.string().optional(),
@@ -122,28 +102,23 @@ export const videoFields = {
   duration_seconds: z.number().optional(),
   thumbnail_url: z.string().optional(),
 };
-/** Output of the tools that return one video. */
 export const videoOutputSchema = pluginToolOutputSchema.extend(videoFields);
 
-/** Numeric Vimeo video ID. */
 export const videoIdSchema = z
   .string()
   .trim()
   .regex(VIDEO_ID_RE, "Use the numeric Vimeo video ID")
   .describe("Numeric Vimeo video ID, such as the one vimeo_upload returned.");
 
-/** Bare hostname where a video may be embedded. */
 export const embedDomainSchema = z
   .string()
   .trim()
   .toLowerCase()
   .regex(HOSTNAME_RE, "Use a bare hostname, such as www.example.com");
 
-/** Sandbox path of a file that a tool reads. */
 export const sandboxPathSchema = (what: string) =>
   z.string().trim().min(1).describe(`Sandbox path of the ${what}.`);
 
-/** Owner and canonical URI of a Vimeo folder URI or web link, or undefined. */
 export function parseFolder(
   value: string,
 ): { owner: string; uri: string } | undefined {
@@ -162,7 +137,6 @@ function folderPathMatch(value: string): RegExpExecArray | null {
   return FOLDER_PATH_RE.exec(url.pathname);
 }
 
-/** A Vimeo folder that a tool call names. */
 export const folderSchema = z
   .string()
   .trim()
@@ -171,12 +145,10 @@ export const folderSchema = z
     `Vimeo folder, as ${FOLDER_FORMS}. vimeo_listFolders lists the folders the account can reach.`,
   );
 
-/** Validated install settings that every Vimeo tool reads. */
 export interface VimeoSettings {
   embedDomains: string[];
 }
 
-/** Embed domains from input, else the install's default domains. */
 export function resolveEmbedDomains(
   input: string[] | undefined,
   settings: VimeoSettings,
@@ -190,14 +162,11 @@ export function resolveEmbedDomains(
   return settings.embedDomains;
 }
 
-/** Vimeo API calls for one tool call. */
 export interface VimeoClient {
-  /** Call the Vimeo API and return its JSON body, or nothing for 204. */
   api(method: string, route: string, body?: unknown): Promise<unknown>;
   getVideo(id: string): Promise<Video>;
 }
 
-/** Reach the Vimeo API through plugin egress for one operation. */
 export function vimeoClient(
   egress: PluginEgress,
   operation: Operation,
@@ -262,7 +231,6 @@ function safeJson(text: string): unknown {
   }
 }
 
-/** Vimeo video ID from a URI such as `/videos/123`. */
 export function videoIdFromUri(uri: string): string {
   const id = uri.split("/").pop() ?? "";
   if (!VIDEO_ID_RE.test(id)) {
@@ -271,10 +239,6 @@ export function videoIdFromUri(uri: string): string {
   return id;
 }
 
-/**
- * Privacy hash of an unlisted video. Vimeo puts it in the `h` query param of
- * the player URL and in the last path segment of `vimeo.com/<id>/<hash>`.
- */
 function videoHash(video: Video, id: string): string | undefined {
   if (video.player_embed_url) {
     const h = new URL(video.player_embed_url).searchParams.get("h");
@@ -289,7 +253,6 @@ function videoHash(video: Video, id: string): string | undefined {
   return undefined;
 }
 
-/** Select the result fields of one video. */
 export function describeVideo(video: Video): z.input<typeof videoOutputSchema> {
   const id = videoIdFromUri(video.uri);
   const hash = videoHash(video, id);

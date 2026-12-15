@@ -1,7 +1,5 @@
 import { defineConfig } from "tsdown";
 
-// tsup still emits the server JavaScript. Its declaration bundler needs the
-// TypeScript 6 compiler API, so tsdown bundles the public types instead.
 export default defineConfig({
   entry: {
     index: "src/index.ts",

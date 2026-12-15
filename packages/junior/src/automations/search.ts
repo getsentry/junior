@@ -19,10 +19,8 @@ import { viewerAutomationCollection } from "./collection";
 import { collectionRowTitle } from "./read";
 import type { Viewer } from "@/api/viewer";
 
-// A pasted id names one Automation, so it outranks every word match.
 const EXACT_ID_WEIGHT = 4;
 
-/** An Automation that matches a search. */
 export type AutomationSearchMatch = {
   id: string;
   kind: "event" | "scheduled";
@@ -30,14 +28,6 @@ export type AutomationSearchMatch = {
   title: string;
 };
 
-/**
- * Find the Automations that the viewer owns or that are shared to them, as
- * the Automations list shows them and with its titles. A word of the title, task, or event
- * trigger starts with each word of the query, the title is close to the
- * query despite a typo, or the query holds the Automation's id. Best match
- * first. Reads the GIN indexes `junior_automations_search_idx` and
- * `junior_automations_title_trgm_idx`.
- */
 export async function searchAutomationsForViewer(
   app: Pick<AppContext, "sql">,
   viewer: Viewer,
@@ -46,9 +36,7 @@ export async function searchAutomationsForViewer(
 ): Promise<AutomationSearchMatch[]> {
   const db = app.sql.db();
   const collection = viewerAutomationCollection(app, viewer);
-  // The search columns are not in the collection, so match on the row.
   const automation = alias(juniorAutomations, "search_automation");
-  // The newest matches, before any is ranked.
   const candidates = db
     .select({
       activityAtMs: collection.activityAtMs,
@@ -109,7 +97,6 @@ export async function searchAutomationsForViewer(
   )
     .slice(0, limit)
     .flatMap((row) =>
-      // The collection leaves out deleted Automations.
       row.state === "deleted"
         ? []
         : [

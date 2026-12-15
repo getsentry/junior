@@ -1,15 +1,10 @@
 import { onTestFinished } from "vitest";
 import type { JuniorSqlExecutor } from "@/db/db";
 
-/**
- * Make the database refuse to save the first Thread event that matches
- * `condition`, an SQL test on the new row, until the test ends.
- */
 export async function failFirstEventInsert(
   sql: JuniorSqlExecutor,
   condition: string,
 ) {
-  // A sequence keeps its count when the failed insert rolls back.
   await sql.query(`create sequence fail_event_insert_count`);
   await sql.query(
     `create function fail_event_insert() returns trigger language plpgsql as $$ begin if nextval('fail_event_insert_count') = 1 then raise exception 'event write failed'; end if; return new; end $$`,

@@ -16,36 +16,23 @@ import { isForkable } from "./kind-behavior";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { TopLevelThreadKind } from "./store";
 
-/** Event key of the agent note that follows a fork's inherited history. */
 const FORK_NOTE_KEY = "fork:note";
 
-// What every fork at a reply tells the model before its own instructions.
 const FORK_NOTE =
   "This Thread is a fork: the earlier messages come from another Thread. Its Sandbox files, active work, approvals, credentials, Watches, Automations, and delivery location do not carry over, and earlier file paths and runtime context belong to it. Verify files in the current Sandbox before you use them.";
 
-/** An expected fork failure, such as a reply without saved history. */
 export class ThreadForkError extends Error {}
 
-/**
- * Fork a root Thread at one completed assistant reply: a new web root
- * that reads the source's history through it, through a History base, then
- * one note. It keeps any Turn's prompt, tools, and model, so it reads the
- * source's prompt cache. A retry with the same `conversationId` returns it.
- */
 export async function forkThreadAtReply(
   app: Pick<AppContext, "sql" | "stores">,
   input: {
     sourceConversationId: string;
-    /** The assistant reply that ends the inherited history. */
     messageId: string;
-    /** The id of the new fork. */
     conversationId: string;
     viewer: User;
     kind: TopLevelThreadKind;
     visibility: ThreadPrivacy;
-    /** Names the fork, before the source's title, such as `Quick question`. */
     titlePrefix: string;
-    /** What the model does in this fork, after the shared fork note. */
     instructions: string;
   },
 ): Promise<{ conversationId: string }> {
@@ -53,9 +40,6 @@ export async function forkThreadAtReply(
   const executor = app.sql;
   const events = app.stores.events;
   const store = app.stores.conversations;
-  // The source lock keeps the fork point stable against appends and
-  // compaction. Both locks share one transaction, so a fork row exists only
-  // with its complete history. A retry finds that row and returns it.
   return withThreadEventLock(executor, input.sourceConversationId, () =>
     withThreadEventLock(executor, conversationId, async () => {
       if (await store.get({ conversationId })) return { conversationId };
@@ -70,8 +54,6 @@ export async function forkThreadAtReply(
         throw new ThreadForkError("You cannot fork a child conversation.");
       }
 
-      // Delivery saves this key with the reply's agent message. Do not guess
-      // from timestamps: a fallback reply can have no agent history.
       const boundary =
         (await events.loadByIdempotencyKey(
           input.sourceConversationId,
@@ -97,7 +79,6 @@ export async function forkThreadAtReply(
         );
       }
 
-      // Use the history version at the fork point, even after a compaction.
       const projection = await loadTurnProjection(app, {
         conversationId: input.sourceConversationId,
         committedSeq: boundary.seq,
@@ -182,11 +163,6 @@ function hasUnfinishedToolCalls(messages: readonly PiMessage[]): boolean {
 
 const forkNote = alias(juniorThreadEvents, "fork_note");
 
-/**
- * SQL filter for event rows that a fork did not copy from its source. Forks
- * made before History bases copied the source rows before their note. Usage
- * and cost reports use it, so copied model calls count only in the source.
- */
 export function legacyNotCopiedByFork(): SQL {
   return sql`not exists (
     select 1 from ${juniorThreadEvents} as ${sql.identifier("fork_note")}

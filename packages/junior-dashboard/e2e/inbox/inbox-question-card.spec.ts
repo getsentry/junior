@@ -4,7 +4,6 @@ import { expect, test } from "../test";
 
 const ASK = "I need your go-ahead before I roll out to every region.";
 
-/** Whether `first` comes before `second` in the document. */
 async function precedes(first: Locator, second: Locator) {
   const handle = await second.elementHandle();
   return first.evaluate(
@@ -30,9 +29,7 @@ test.describe("new UI", () => {
           actions.push(request.postDataJSON());
         }
       });
-      // The mock's own question, which waits on the viewer.
       await page.goto(`${dashboard.baseURL}/inbox?view=inbox&item=qa-rollout`);
-      // A phone opens the linked row in a sheet.
       const row =
         view === mobile
           ? page.getByRole("dialog", {
@@ -50,8 +47,6 @@ test.describe("new UI", () => {
       expect(await precedes(message, question)).toBe(true);
       const hold = row.getByRole("button", { name: "Hold", exact: true });
       expect(await precedes(question, hold)).toBe(true);
-      // The row's head and Related link the subject, so no preview card
-      // repeats it.
       await expect(row.locator("[data-subject-card]")).toHaveCount(0);
       await expect(
         row
@@ -63,7 +58,6 @@ test.describe("new UI", () => {
         view: view.name,
       });
 
-      // A click picks; Send answers.
       await hold.click();
       await expect(hold).toHaveAttribute("aria-pressed", "true");
       expect(actions).toEqual([]);

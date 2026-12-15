@@ -196,7 +196,6 @@ describe("afterToolExecute plugin hooks", () => {
       /This action ran, but policy rejected its result\.[\s\S]*Reason: Eval edits need a person\./,
     );
 
-    // A failed Workspace lookup skips the checks and keeps the result.
     const { tool: unknownWorkspaceTool } = editTool(
       created.context,
       fakeSandbox(""),

@@ -297,7 +297,6 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
       skillName: "release",
     });
   };
-  // A row written before host facts had idempotency keys.
   await testApp().stores.events.append(threadId, [
     {
       createdAtMs: 1,
@@ -319,7 +318,6 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
       replacementHistory: [],
     },
   });
-  // A retried callback or resumed Turn records the same facts again.
   await recordHostFacts();
 
   await expect(
@@ -426,7 +424,6 @@ it("writes main's tool start each time, and a core Turn's once per call", async 
     recordToolStart(testApp(), { conversationId: threadId, turnId }, call);
   await mainStart();
   await mainStart();
-  // A retried core step records its calls again.
   await coreStart("turn-a");
   await coreStart("turn-a");
   await coreStart("turn-b");
@@ -497,7 +494,6 @@ describe("SQL conversation storage", () => {
       "mcp_provider_connected",
     ]);
 
-    // A writer that lost its lease and reuses seq 0 must fail on the PK.
     await expect(
       fixture.sql
         .db()
@@ -921,7 +917,6 @@ INSERT INTO junior_thread_events (
         THREAD_ID,
         new Date(1_000).toISOString(),
         JSON.stringify({ messageId: "m1", role: "user", text: "hello" }),
-        // Rows from thread compaction also have summaries.
         JSON.stringify({
           historyFromSeq: 2,
           compactions: [
@@ -970,7 +965,6 @@ INSERT INTO junior_thread_events (
       conversationId: THREAD_ID,
     });
 
-    // The next thread context delta needs Messages after the cursor.
     const cursor = thread.messages[99]!.seq;
     expect(
       await trimThreadMessages(
@@ -1034,7 +1028,6 @@ INSERT INTO junior_thread_events (
       },
     ]);
 
-    // Force a failure inside the replacement transaction after its writes.
     const failing: JuniorSqlDatabase = {
       db: () => fixture.sql.db(),
       withLock: (name, callback) =>
@@ -1262,7 +1255,6 @@ INSERT INTO junior_thread_events (
       return rows[0]!.lastActivityAt.getTime();
     }
 
-    // Seed an old activity clock; content writes must refresh the window.
     await seedThread(fixture, THREAD_ID);
     await fixture.sql
       .db()
@@ -1306,7 +1298,6 @@ INSERT INTO junior_thread_events (
     ]);
     expect(await lastActivityMs()).toBe(6_500);
 
-    // Event appends advance the clock too, and also never regress it.
     await events.append(THREAD_ID, [
       {
         data: userMessageEvent("newest"),

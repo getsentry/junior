@@ -37,7 +37,6 @@ if (!TEST_DATABASE_URL) {
 }
 
 describe("dashboard canonical event reporting", () => {
-  // The app built on the module copies that each test imports after the reset.
   let freshApp: AppContext;
   beforeEach(async () => {
     resetTestEnv({
@@ -175,7 +174,6 @@ describe("dashboard canonical event reporting", () => {
       "More private replacement context.",
     );
     expect(JSON.stringify(detail)).toContain("private-model-id");
-    // Stored handoff and Turn route events from retired releases are skipped.
     for (const retired of [
       "private-handoff-model-id",
       "private-routed-model-id",
@@ -214,7 +212,6 @@ describe("dashboard canonical event reporting", () => {
       role: "assistant",
       redacted: true,
     });
-    // Text-only calls retain diagnostics without exposing model-only text.
     expect(detail.events[1]).toMatchObject({
       seq: 1,
       data: { type: "assistant_message", parts: [] },
@@ -298,7 +295,6 @@ describe("dashboard canonical event reporting", () => {
     expect(rootParticipantSummary).toMatchObject({
       isPriority: expect.any(Boolean),
     });
-    // Feed-only Priority/work fields are absent on detail reports.
     expect(rootParticipantDetail).toMatchObject({
       threadId: rootParticipantSummary!.threadId,
       cumulativeDurationMs: rootParticipantSummary!.cumulativeDurationMs,
@@ -390,7 +386,6 @@ describe("dashboard canonical event reporting", () => {
     await freshApp.sql
       .db()
       .update(juniorThreads)
-      // The forged child has no visibility, which reads as private.
       .set({
         kind: "task",
         parentConversationId: cyclicChild,
@@ -496,7 +491,6 @@ describe("dashboard canonical event reporting", () => {
       parentConversationId: rootThreadId,
     });
     await appendVisibleHistory(testApp(), rootThreadId);
-    // The root and its child each made one call.
     expect((await requireDetail(testApp(), rootThreadId)).modelUsage).toEqual([
       {
         modelId: "openai/gpt-5",
@@ -518,7 +512,6 @@ describe("dashboard canonical event reporting", () => {
       expect(detail.modelUsage).toBeUndefined();
     }
 
-    // New events after a purge start the totals again.
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
     const laterMessage = {
       role: "assistant",

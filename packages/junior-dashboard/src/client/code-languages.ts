@@ -1,5 +1,3 @@
-// Keep the supported web languages explicit. Importing Shiki's bundle also
-// retains its theme registry. Each grammar below stays in an on-demand chunk.
 export const dashboardCodeLanguages = {
   "angular-html": () => import("shiki/langs/angular-html.mjs"),
   "angular-ts": () => import("shiki/langs/angular-ts.mjs"),

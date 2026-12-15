@@ -3,11 +3,6 @@ import type { ThreadTurnFailureCode } from "@/threads/history";
 
 export { buildDeterministicTurnId } from "@/chat/state/turn-id";
 
-// ---------------------------------------------------------------------------
-// Turn errors
-// ---------------------------------------------------------------------------
-
-/** Classified Slack turn failure carrying the owning Sentry capture outward. */
 export class ThreadTurnBoundaryError extends Error {
   readonly eventId?: string | undefined;
   readonly failureCode: ThreadTurnFailureCode;
@@ -29,18 +24,12 @@ export class ThreadTurnBoundaryError extends Error {
   }
 }
 
-/** Return a classified Slack boundary failure without erasing its cause. */
 export function getThreadTurnBoundaryError(
   error: unknown,
 ): ThreadTurnBoundaryError | undefined {
   return error instanceof ThreadTurnBoundaryError ? error : undefined;
 }
 
-/**
- * Queue-worker yield routing: respond.ts returns a suspended AgentRunOutcome
- * and the Slack executor raises this at the worker boundary so the lease owner
- * requeues the conversation.
- */
 export class CooperativeTurnYieldError extends Error {
   readonly code = "cooperative_turn_yield";
 
@@ -56,7 +45,6 @@ export function isCooperativeTurnYieldError(
   return error instanceof CooperativeTurnYieldError;
 }
 
-/** Error indicating durable turn input could not be committed by the worker owner. */
 export class TurnInputCommitLostError extends Error {
   readonly code = "turn_input_commit_lost";
 
@@ -66,14 +54,12 @@ export class TurnInputCommitLostError extends Error {
   }
 }
 
-/** Return whether an error means the durable worker lost input ownership. */
 export function isTurnInputCommitLostError(
   error: unknown,
 ): error is TurnInputCommitLostError {
   return error instanceof TurnInputCommitLostError;
 }
 
-/** Error indicating durable turn input should stay pending for a later worker. */
 export class TurnInputDeferredError extends Error {
   readonly code = "turn_input_deferred";
 
@@ -83,18 +69,12 @@ export class TurnInputDeferredError extends Error {
   }
 }
 
-/** Return whether an error means the durable worker should redeliver input later. */
 export function isTurnInputDeferredError(
   error: unknown,
 ): error is TurnInputDeferredError {
   return error instanceof TurnInputDeferredError;
 }
 
-// ---------------------------------------------------------------------------
-// Turn lifecycle mutations
-// ---------------------------------------------------------------------------
-
-/** Mark a turn as the active turn in conversation state. */
 export function startActiveTurn(args: {
   conversation: ThreadState;
   nextTurnId: string;
@@ -108,11 +88,6 @@ function clearActiveTurn(thread: ThreadState, sessionId?: string): void {
   }
 }
 
-/**
- * Close the active turn without marking a Pi session reusable for future
- * history. Use this for auth handoffs and recovery replies that end the live
- * turn but do not produce a completed Pi session.
- */
 export function markTurnClosed(args: {
   conversation: ThreadState;
   nowMs: number;
@@ -122,9 +97,6 @@ export function markTurnClosed(args: {
   args.conversation.processing.lastCompletedAtMs = args.nowMs;
 }
 
-/**
- * Mark a turn as completed after its assistant output has been handled.
- */
 export function markTurnCompleted(args: {
   conversation: ThreadState;
   nowMs: number;
@@ -134,11 +106,6 @@ export function markTurnCompleted(args: {
   args.conversation.processing.lastCompletedAtMs = args.nowMs;
 }
 
-/**
- * Mark a turn as failed when execution or final user-visible reply delivery
- * cannot be completed. If `sessionId` is provided, `activeTurnId` is only
- * cleared when it still matches the failing turn.
- */
 export function markTurnFailed(args: {
   conversation: ThreadState;
   nowMs: number;

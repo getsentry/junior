@@ -43,8 +43,6 @@ const pullRequestReviewEventSchema = z.object({
   repository: repositorySchema,
 });
 
-// Webhook actions that can change GitHub's review decision. They clear the
-// cached decision, and a patch reads it again.
 const REVIEW_ACTIONS = {
   pull_request: new Set(["review_requested", "review_request_removed"]),
   pull_request_review: new Set(["dismissed", "submitted"]),
@@ -71,21 +69,14 @@ const checkRunEventSchema = z.object({
   repository: repositorySchema,
 });
 
-// GitHub can redeliver a webhook for 3 days, so a deleted issue stays gone
-// that long.
 const GONE_TTL_MS = 3 * 24 * 60 * 60_000;
 
-// Marks a deleted issue in plugin state. Its write takes no lock, so it
-// stays when the entry write cannot wait for a card read and drops the
-// entry instead.
 function goneKey(key: string): string {
   return `gone:${key}`;
 }
 
 const objectIdSchema = z.object({ id: z.number().int().positive() });
 
-// The subject of the webhook's issue or pull request: GitHub's id, which
-// names the object in Annotations. The cache entry does not keep it.
 function webhookSubject(
   body: unknown,
   field: "issue" | "pull_request",
@@ -101,17 +92,14 @@ function webhookSubject(
   };
 }
 
-// Whether a cache write changes what a card shows.
 function sameValue(current: unknown, next: unknown): boolean {
   return JSON.stringify(current ?? null) === JSON.stringify(next ?? null);
 }
 
 interface RefreshArgs {
   body: unknown;
-  /** The App bot's commit email, which names its login. */
   botEmail?: string | undefined;
   cache: PluginCache;
-  /** Marks the Threads that annotate a changed object as changed. */
   objectChanged(subject: ObjectSubject): Promise<void>;
   nowMs: number;
   state: PluginState;
@@ -140,8 +128,6 @@ async function refreshPullRequest(
   await args.cache.update<GitHubPullRequestFields | null>(key, (current) => {
     const merged = mergeGitHubPullRequest(current, fields);
     patch = merged?.patch ?? false;
-    // A push or a new base hides the merge state of the old pair, so a
-    // conflict that the entry knew, such as from a card read, is marked too.
     conflicted =
       merged?.fields.state === "open" &&
       (payload.mergeable === false || (patch && current?.mergeable === false));
@@ -152,9 +138,7 @@ async function refreshPullRequest(
             ? withoutGitHubReview(merged.fields)
             : merged.fields,
         }
-      : // An older payload changes no fields, but its review change still
-        // makes the cached decision stale.
-        reviewChanged && current?.review !== undefined
+      : reviewChanged && current?.review !== undefined
         ? { ...GITHUB_PULL_REQUEST_CACHE, value: withoutGitHubReview(current) }
         : undefined;
     changed = Boolean(value) && !sameValue(current, value?.value);
@@ -168,10 +152,8 @@ async function refreshPullRequest(
       repositoryFullName: repository.full_name,
     });
   }
-  // GitHub names the head commit in each pull request webhook.
   const sha = payload.head?.sha;
   if (sha && (patch || reviewChanged)) {
-    // Junior pushes as the App, so the App's push is Junior's own.
     const juniorPush =
       action === "synchronize" && isBotLogin(sender?.login, args.botEmail);
     await startGitHubPullRequestPatch({
@@ -184,9 +166,6 @@ async function refreshPullRequest(
   }
 }
 
-// A check event carries no counts, so the checks of that head commit turn
-// pending until a patch counts them. A pull request with no entry gets a
-// patch that stores its card.
 async function refreshChecks(
   args: RefreshArgs,
   pulls: Array<{ key: string; subject?: ObjectSubject }>,
@@ -197,7 +176,6 @@ async function refreshChecks(
     let changed = false;
     // oxlint-disable-next-line no-await-in-loop -- A check event names one or a few pull requests.
     await args.cache.update<GitHubPullRequestFields | null>(key, (current) => {
-      // A patch stores the whole card of a pull request with no entry.
       if (current === undefined) {
         patch = true;
         return undefined;
@@ -257,14 +235,6 @@ function checkEventTarget(
   };
 }
 
-/**
- * Write the issue or pull request of an `issues` or `pull_request` webhook
- * into its cache entry, so the next card read needs no GitHub call. A
- * review webhook clears the review decision, and a check webhook marks the
- * checks pending. Both get a patch that reads them again, or stores a whole
- * card (`pull-request-patches.ts`). A write that changes an entry calls
- * `objectChanged`.
- */
 export async function refreshGitHubObjectCache(
   args: RefreshArgs & { eventName: string },
 ): Promise<void> {
@@ -317,16 +287,12 @@ export async function refreshGitHubObjectCache(
       repository.full_name,
       issue.number,
     );
-    // A moved issue redirects to its new repository. The payload is about
-    // the old one, so the next read follows the redirect again.
     const subject = webhookSubject(args.body, "issue");
     if (action === "transferred") {
       await args.cache.delete(key);
       if (subject) await args.objectChanged(subject);
       return;
     }
-    // A deleted issue is gone, as a read would find. A late delivery from
-    // before the delete must not bring it back.
     if (action === "deleted") {
       await args.state.set(goneKey(key), true, GONE_TTL_MS);
       await args.cache.update(key, () => ({ ttlMs: GONE_TTL_MS, value: null }));

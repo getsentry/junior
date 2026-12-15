@@ -5,11 +5,6 @@ import { recordSkippedThreadMessage } from "@/chat/runtime/thread-message";
 import { parseContent } from "@/chat/slack/message/content";
 import { coerceThreadState } from "@/chat/state/thread";
 
-/**
- * Save a Slack message that starts no Turn as a skipped Message, so later
- * Turns see it. A redelivery saves nothing new: the Message id is the
- * idempotency key.
- */
 export async function saveSkippedSlackMessage(
   app: Pick<AppContext, "stores">,
   args: {

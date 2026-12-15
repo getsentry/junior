@@ -17,7 +17,6 @@ const SECTIONS = [
 ];
 const JUNIOR_PACKAGE = /^@sentry\/junior(?:-.+)?$/;
 const STABLE_VERSION = /^\d+\.\d+\.\d+$/;
-// A prefilter for the agent, which still reads every release body.
 const CONFIG_HINT =
   /\b(?:config|plugins?|nitro|createApp|runtime|credentials|egress|example)\b/i;
 const EXPECTED_FILES = new Set([
@@ -56,7 +55,6 @@ function runOrThrow(command) {
   return result.output;
 }
 
-/** List the app's direct Junior dependencies with their section and pin. */
 export function juniorPackages(manifest) {
   return SECTIONS.flatMap(({ section }) =>
     Object.entries(manifest[section] ?? {})
@@ -70,7 +68,6 @@ function compareVersions(a, b) {
   return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 }
 
-/** Stable versions in `(from, to]`, oldest first. */
 export function versionsBetween(versions, from, to) {
   return versions
     .filter((v) => STABLE_VERSION.test(v))
@@ -78,11 +75,6 @@ export function versionsBetween(versions, from, to) {
     .sort(compareVersions);
 }
 
-/**
- * Pick the release body lines that mark a breaking change by syntax: the
- * `Breaking Changes` section that the release tool writes, a `type!:` title,
- * or a `BREAKING CHANGE` footer. Also pick config-relevant candidate lines.
- */
 export function scanReleaseBody(body) {
   const breaking = [];
   const configCandidates = [];
@@ -109,10 +101,6 @@ export function scanReleaseBody(body) {
   return { breaking, config_candidates: configCandidates };
 }
 
-/**
- * Add a `minimumReleaseAgeExclude` entry for each package that no exact entry
- * or `*` pattern covers. Returns the new text and the added names.
- */
 export function syncReleaseAgeExclude(text, names) {
   const lines = text.split("\n");
   const start = lines.findIndex((l) =>
@@ -201,7 +189,6 @@ function readManifest() {
   return JSON.parse(readFileSync("package.json", "utf8"));
 }
 
-/** Resolve the target and report what blocks an update to it. */
 export async function check(target) {
   const packages = juniorPackages(readManifest());
   const current = packages.find((p) => p.name === "@sentry/junior")?.version;
@@ -261,7 +248,6 @@ function switchToBranch(branch) {
   if (dirty.trim()) {
     throw new Error(`Package files have uncommitted changes:\n${dirty}`);
   }
-  // Reuse the branch of an earlier run, even one only on the remote.
   run(["git", "fetch", "origin", branch]);
   if (!run(["git", "switch", branch]).ok) {
     runOrThrow(["git", "switch", "-c", branch]);
@@ -272,7 +258,6 @@ function tail(output) {
   return output.trim().split("\n").slice(-40).join("\n");
 }
 
-/** Move every Junior dependency to `target` on the update branch and verify. */
 export async function apply(target) {
   const packages = juniorPackages(readManifest());
   const missing = await missingPackages(packages, target);

@@ -1,11 +1,3 @@
-/**
- * The searchable text of one Thread event: the words that a person or
- * the agent wrote, and the tool calls and results. Runtime context parts,
- * model reasoning, images, usage, and ids are not searchable text.
- *
- * One SQL expression reads the text for keyword search, embeddings, and
- * excerpts, so the three always see the same words.
- */
 import { sql, type SQL } from "drizzle-orm";
 import { juniorThreadEvents } from "@/db/schema";
 import { RUNTIME_CONTEXT_TEXT_STARTS } from "@/chat/pi/transcript";
@@ -15,8 +7,6 @@ const EXCERPT_CHARS = 400;
 const EXCERPT_LEAD_CHARS = 120;
 const MAX_EXCERPT_TERMS = 16;
 
-// Agent history stores the Pi message as a JSON string. Schema version 1 rows
-// store its fields in the payload. Each path selects one kind of part.
 const runtimeContextFilter = RUNTIME_CONTEXT_TEXT_STARTS.map(
   (start) => `!(@.text starts with ${JSON.stringify(start)})`,
 ).join(" && ");
@@ -28,7 +18,6 @@ const AGENT_HISTORY_TEXT_PATHS = [
   'lax $.content[*] ? (@.type == "toolCall").arguments.** ? (@.type() == "string" || @.type() == "number")',
 ];
 
-/** SQL condition: the row is an agent message that calls a tool. */
 export function callsToolSql(): SQL<boolean> {
   const { payload, type } = juniorThreadEvents;
   return sql<boolean>`(${type} = 'assistant_message' AND jsonb_path_exists(
@@ -37,10 +26,6 @@ export function callsToolSql(): SQL<boolean> {
   ))`;
 }
 
-/**
- * SQL expression for the searchable text of a `junior_thread_events`
- * row. Null for an event without searchable text.
- */
 export function eventSearchTextSql(): SQL<string | null> {
   const { payload, type } = juniorThreadEvents;
   const message = sql.raw("searchable_message.value");
@@ -60,7 +45,6 @@ export function eventSearchTextSql(): SQL<string | null> {
   END`;
 }
 
-/** Split a query into lowercase words for excerpts, with path parts too. */
 export function excerptTerms(query: string): string[] {
   const words = query
     .toLowerCase()
@@ -84,11 +68,6 @@ function countOccurrences(haystack: string, needle: string): number {
   return count;
 }
 
-/**
- * Return a short window of the text around the most specific query word:
- * the word that occurs least often, and the longest on a tie. Text without a
- * query word, such as a match by meaning, gives its start.
- */
 export function eventExcerpt(text: string, terms: readonly string[]): string {
   const lower = text.toLowerCase();
   const best = terms

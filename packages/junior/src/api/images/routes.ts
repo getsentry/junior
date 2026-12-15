@@ -9,11 +9,6 @@ import { imageParamsSchema, imageQuerySchema } from "../schema/image";
 import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 
-/**
- * Create the route that serves external images from Junior, so browsers
- * never load them from another host. The path has a signed id, never the
- * address of the image.
- */
 export function createImageRoutes(options: {
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
 }): Hono<JuniorApiEnv> {

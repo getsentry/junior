@@ -19,7 +19,6 @@ describe("daily reconcile of open pull requests", () => {
   const day = 24 * 60 * 60_000;
   let queries: number[][];
 
-  /** A pull request lifecycle as GitHub GraphQL returns it. */
   function lifecycle(number: number) {
     const closed = number === 946 || number === 949;
     const merged = number === 946;
@@ -57,7 +56,6 @@ describe("daily reconcile of open pull requests", () => {
       "1234+sentry-junior[bot]@users.noreply.github.com",
     );
     mswServer.use(
-      // GitHub finds a token's repositories by their current name or id.
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
         async ({ request }) => {
@@ -114,7 +112,6 @@ describe("daily reconcile of open pull requests", () => {
               ...Object.fromEntries(
                 numbers.map((number, index) => [
                   `pr${index}`,
-                  // GitHub deleted pull request 951.
                   number === 951 ? null : lifecycle(number),
                 ]),
               ),
@@ -137,7 +134,6 @@ describe("daily reconcile of open pull requests", () => {
 
   const defaultRepository = { name: "getsentry/junior", providerId: "1" };
 
-  /** The open Junior pull requests before each test, in one repository. */
   function seeded(repository: { name: string; providerId: string }) {
     return (
       [
@@ -145,7 +141,6 @@ describe("daily reconcile of open pull requests", () => {
         [947, now - 2 * day],
         [949, now - 2 * day],
         [951, now - 2 * day],
-        // Its close webhook can still arrive.
         [950, now - 60_000],
       ] as const
     ).map(([number, updatedAt]) => ({
@@ -159,7 +154,6 @@ describe("daily reconcile of open pull requests", () => {
     }));
   }
 
-  /** Move the seeded pull requests to another repository name or id. */
   function moveRepository(repository: { name: string; providerId: string }) {
     for (const change of seeded(repository)) fixture.codeIndex.seed(change);
   }
@@ -171,7 +165,6 @@ describe("daily reconcile of open pull requests", () => {
     vi.restoreAllMocks();
   });
 
-  /** Add a merge conflict notice for pull request 949. */
   async function noticeFor949(): Promise<void> {
     await fixture
       .db()
@@ -203,7 +196,6 @@ describe("daily reconcile of open pull requests", () => {
       ask: "Review requested",
       waitsOnAssignees: true,
     });
-    // A card read cached 949 while it was open.
     const cached949 = githubObjectCacheKey("pulls", "getsentry/junior", 949);
     await h.cache.update(cached949, () => ({
       value: {
@@ -215,8 +207,6 @@ describe("daily reconcile of open pull requests", () => {
       },
     }));
     await h.heartbeat(now);
-    // No webhook refreshed the cached card either, so the close does, and
-    // open pages read both cards again.
     expect(await h.cache.get(cached949)).toMatchObject({
       merged: false,
       state: "closed",
@@ -227,12 +217,10 @@ describe("daily reconcile of open pull requests", () => {
         { id: "9490", kind: "pull_request" },
       ]),
     );
-    // No webhook closes the ask after a missed close, so the close does.
     expect(h.closedNotices).toEqual([
       "merge_conflict:9490",
       "pull_request:9490",
     ]);
-    // The asks close in one write.
     expect(h.batches).toContainEqual({
       inboxItems: ["pull_request", "merge_conflict"].map((kind) => ({
         close: {
@@ -263,7 +251,6 @@ describe("daily reconcile of open pull requests", () => {
       [950, "open", undefined, ["slack:C1:1.0"]],
       [951, "open", undefined, ["slack:C1:1.0"]],
     ]);
-    // An open pull request keeps its state and gets its current title.
     expect(
       fixture.codeIndex.recorded
         .map((change) => [change.number, change.state, change.title])
@@ -273,13 +260,11 @@ describe("daily reconcile of open pull requests", () => {
       [947, "open", "Pull request 947"],
       [949, "closed", "Pull request 949"],
     ]);
-    // A merge or close changes no Annotation: cards read it live.
     expect(h.annotations).toEqual([]);
 
     vi.setSystemTime(now + 60_000);
     await h.heartbeat(now + 60_000);
     expect(queries).toHaveLength(1);
-    // The next day, the row that waited for its webhook is checked too.
     vi.setSystemTime(now + day);
     await h.heartbeat(now + day);
     expect(queries[1]?.sort()).toEqual([947, 950, 951]);
@@ -319,7 +304,6 @@ describe("daily reconcile of open pull requests", () => {
       ),
     ).toHaveLength(2);
 
-    // The late webhook has the same key, so a Watch gets the merge once.
     const merged = lifecycle(946);
     await h.deliver(
       signedRequest({
@@ -370,8 +354,6 @@ describe("daily reconcile of open pull requests", () => {
   });
 
   it("repairs stored repository names from GitHub once", async () => {
-    // A backfill kept the name from before the rename. GitHub no longer
-    // finds repository 3.
     moveRepository({ name: "getsentry/junior-old", providerId: "1" });
     fixture.codeIndex.seed({
       threadIds: [],
@@ -396,7 +378,6 @@ describe("daily reconcile of open pull requests", () => {
       );
 
     await h.heartbeat(now);
-    // The reconcile leaves pull request 950, whose webhook can still arrive.
     expect((await names())[950]).toBe("getsentry/junior-old");
     await h.runStartedTasks();
 

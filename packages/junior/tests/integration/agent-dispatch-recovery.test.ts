@@ -77,7 +77,6 @@ describe("agent dispatch recovery", () => {
       errorMessage: "Model provider quota exhausted",
       outcome: "failed",
     });
-    // A failed Automation run posts no internal error to its outcomes.
     expect(slackApiOutbox.messages()).toEqual([]);
     await expect(
       getDispatchRecord(testApp(), dispatch.id),
@@ -95,7 +94,6 @@ describe("agent dispatch recovery", () => {
       errorMessage: "Model provider quota exhausted",
     });
 
-    // A paused run whose resume fails ends the dispatch on that delivery.
     const unresumable = await createDispatch(testApp(), "resume-failure");
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
@@ -114,8 +112,6 @@ describe("agent dispatch recovery", () => {
       source: createWebSource(getDispatchThreadId(unresumable)),
       turnId: getDispatchTurnId(unresumable.id),
     });
-    // A thrown runtime error fails the turn without a dispatch outcome, so
-    // the next delivery runs it again.
     const interrupted = await createDispatch(testApp(), "thrown-error");
     runAgent.mockRejectedValueOnce(new Error("Sandbox setup failed"));
 
@@ -185,15 +181,12 @@ describe("agent dispatch recovery", () => {
       testApp(),
       createModelStream([
         { type: "toolCall", name: "systemTime", arguments: {} },
-        // The host deadline aborts this request, so the Turn pauses.
         { type: "text", text: "Timed out", waitFor: "abort" },
         {
           type: "toolCall",
           name: "reply",
           arguments: { text: "Resumed scheduled digest" },
         },
-        // The reply is final. The model must not be called again to replace
-        // it.
         {
           type: "toolCall",
           name: "reply",
@@ -225,11 +218,8 @@ describe("agent dispatch recovery", () => {
           await processThreadQueueMessage(testApp(), queue.takeMessage(), {
             queue,
             run,
-            // In the resumed slice, a yield is due after the `reply` result.
-            // No step follows it, so the Turn ends instead.
             softYieldAfterMs: deliveries === 2 ? 0 : undefined,
           }),
-        // The first slice gets only 2.5s of the host request.
         deliveries === 1 ? Date.now() - requestBudgetMs + 2_500 : Date.now(),
       );
     }
@@ -258,7 +248,6 @@ describe("agent dispatch recovery", () => {
     });
     expect(deliveries).toBe(2);
     expect(runAgent).toHaveBeenCalledTimes(2);
-    // The resumed Run keeps the dispatch authority and thread.
     const resumedRun = runAgent.mock.calls[1]?.[0];
     expect(resumedRun).toMatchObject({
       actor: dispatch.actor,
@@ -292,7 +281,6 @@ describe("agent dispatch recovery", () => {
 
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
     for (let tries = 1; tries <= THREAD_WORK_MAX_RETRIES; tries++) {
-      // Injected fault: the worker of this try is killed mid-run.
       await killWorker(queue.takeMessageFor(getDispatchThreadId(dispatch)));
       await runHeartbeatAfterLeasesExpire(testApp(), queue);
     }

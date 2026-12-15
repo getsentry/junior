@@ -39,7 +39,6 @@ describe("definePluginTool", () => {
       readOnlyHint: true,
     });
     const input = tool.prepareArguments?.({ query: "errors" });
-    // This `guardian` reads nothing, so it gets no context.
     const call = await tool.guardian?.(input!, {} as GuardianContext);
     expect(call?.target).toBe("search:errors");
   });

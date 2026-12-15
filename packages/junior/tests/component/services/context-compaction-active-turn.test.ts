@@ -259,7 +259,6 @@ describe("active-turn context compaction", () => {
       "<current-instruction>\nAlso run the focused test.\n</current-instruction>",
     );
     expect(textOf(result.piMessages![2]!)).toContain("No outstanding asks.");
-    // One snapshot of the open To-dos replaces them in summarized history.
     const summary = textOf(result.piMessages![2]!);
     expect(
       summary.split('<plugin-contribution plugin="todos"').length - 1,

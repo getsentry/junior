@@ -172,13 +172,11 @@ describe("public image route", () => {
     const other = await publish(expiresAt);
     expect(brief.expiresAt).toEqual(expiresAt);
     expect(permanent.expiresAt).toBeNull();
-    // The same bytes never share a row with a URL that serves longer.
     expect(new Set([permanent.url, brief.url, other.url]).size).toBe(3);
     expect((await publish()).url).toBe(permanent.url);
 
     const live = await get(brief.url);
     expect(live.status).toBe(200);
-    // No cache may serve the image past its expiry.
     const maxAge = Number(
       live.headers.get("cache-control")?.match(/max-age=(\d+)/)?.[1],
     );
@@ -195,7 +193,6 @@ describe("public image route", () => {
     expect(expired.headers.get("cache-control")).toBe("private, no-store");
     expect((await get(other.url)).status).toBe(200);
 
-    // Unpublishing an expiring URL leaves the URL that does not expire.
     await unpublishImage({
       conversationId: OWNER_THREAD_ID,
       db: sql.sql,

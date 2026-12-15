@@ -86,7 +86,6 @@ async function readDetail(app: ReturnType<typeof viewerApp>, threadId: string) {
   return threadDetailReportSchema.parse(await response.json());
 }
 
-/** Store the public channel that the dashboard picker lists. */
 async function publicChannelLocationId(
   fixture: ThreadFixture,
 ): Promise<string> {
@@ -109,7 +108,6 @@ async function publicChannelLocationId(
   return row.id;
 }
 
-/** Answer the Slack calls of one move to a channel that Junior must join. */
 function queueSlackMove() {
   queueSlackApiResponse("conversations.info", {
     body: threadsInfoOk({
@@ -172,13 +170,10 @@ describe("continue a dashboard conversation in Slack", () => {
       (await fixture.conversationStore.get({ conversationId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: THREAD_TS });
 
-    // The move is one-way and happens once.
     const again = await continueInSlack(app, conversationId, locationId);
     expect(again.status).toBe(409);
     expect(slackApiOutbox.messages()).toHaveLength(1);
 
-    // Queued and later dashboard messages carry the Slack Destination, so
-    // the worker does not write the dashboard Destination back.
     await appendAndEnqueueWebMessage(
       testApp(),
       {
@@ -198,7 +193,6 @@ describe("continue a dashboard conversation in Slack", () => {
       SLACK_DESTINATION,
     ]);
 
-    // A mention in the new thread reaches the same Thread.
     const slackAdapter = createSlackAdapterFixture();
     const before = fixture.queue.queuedMessages().length;
     const webhook = await handleSlackWebhookAndFlush({
@@ -290,7 +284,6 @@ describe("continue a dashboard conversation in Slack", () => {
     const locationId = await publicChannelLocationId(fixture);
     const app = viewerApp(fixture);
     queueSlackMove();
-    // The move lands after the send reads the dashboard Destination.
     let move: Response | undefined;
     const store = fixture.conversationStore;
     const threadStore: ThreadStore = Object.create(store);

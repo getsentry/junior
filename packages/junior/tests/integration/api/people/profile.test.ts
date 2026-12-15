@@ -136,8 +136,6 @@ describe("people profile API", () => {
           visibility: null,
         })
         .where(eq(juniorThreads.conversationId, ownerChildThreadId));
-      // Each Turn records its own Actor. The child participant's Turn is
-      // theirs, not the root owner's.
       const owner = { email: "owner@example.com", slackUserId: "U-owner" };
       const child = { email: "child@example.com", slackUserId: "U-child" };
       for (const [conversationId, actor, durationMs, totalTokens] of [
@@ -180,7 +178,6 @@ describe("people profile API", () => {
           }),
         ]),
       );
-      // Turns in a child count toward its root Thread, once.
       expect(rootReport).toMatchObject({
         locations: expect.arrayContaining([
           expect.objectContaining({ durationMs: 800, tokens: 8 }),
@@ -517,7 +514,6 @@ describe("people profile API", () => {
           updatedAt: now,
         }),
       );
-      // Each Thread has one Turn by the same Actor.
       const metrics = threads.flatMap(({ conversationId }) =>
         (
           [
@@ -547,8 +543,6 @@ describe("people profile API", () => {
           .values(metrics.slice(offset, offset + 1_000));
       }
 
-      // Other people, so a plan that groups by every user in the table costs
-      // its active-days subquery once for each of them.
       await fixture.sql
         .db()
         .insert(juniorUsers)
@@ -563,8 +557,6 @@ describe("people profile API", () => {
         );
       await fixture.sql.query("analyze");
 
-      // The seed Thread has no Turn, so it does not count.
-      // Aggregates in one round, then the recent rows' access and usage.
       const report = await expectSqlBudget(
         () =>
           readPeopleProfileFromSql(

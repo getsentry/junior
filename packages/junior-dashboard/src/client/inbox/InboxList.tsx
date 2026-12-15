@@ -85,18 +85,7 @@ function RowsLoading() {
   );
 }
 
-/**
- * The list of one Inbox sidebar entry, in the main area, like Google Inbox.
- * The Inbox leads with To do, the asks that wait on the viewer; it
- * collapses, and stays collapsed. Today, This week, and Earlier follow. A
- * click on a row opens its Thread here; Back brings the list back as
- * it was. `?item=` expands the row that holds that item once.
- */
-export function InboxList(props: {
-  error?: string;
-  /** On a phone the list has its own page, under the entries. */
-  phone?: boolean;
-}) {
+export function InboxList(props: { error?: string; phone?: boolean }) {
   const data = useInboxData();
   const ready = data.itemsLoaded && data.conversationsLoaded;
   const state = useInboxListState(ready);
@@ -137,8 +126,6 @@ export function InboxList(props: {
     state.toggle(key);
   };
   const focus = useInboxFocus(state.scroller, state.expandedKey);
-  // On a phone, an open row is a sheet: only the sheet closes it, and a row
-  // that leaves takes the reader back to the list.
   const mobile = useMobileLayout();
   useCollapseOutside(mobile ? "" : state.expandedKey, () =>
     toggle(state.expandedKey),
@@ -158,10 +145,6 @@ export function InboxList(props: {
     setExpandedKey: state.setExpandedKey,
   });
 
-  // `?type=` shows the Inbox asks of one type, and `?pinned=1` only the
-  // rows of the viewer's pins, in their places. The feed's first page holds
-  // every pin, so Pinned reads no more of it. `?state=` shows the
-  // Threads in one viewer state.
   const [params] = useSearchParams();
   const { conversationState, pinnedOnly, type } = listFiltersOf(
     params,
@@ -176,10 +159,7 @@ export function InboxList(props: {
             (!pinnedOnly || data.isPinned(item.rootThreadId)),
         )
       : { fyi: data.fyiRows, grabs: data.grabRows, todo: data.todoRows };
-  // While the pointer is on the list, a feed refresh moves no row under it.
   const [held, setHeld] = useState<RowPlaces>();
-  // Only Threads lists Threads. The Inbox holds what needs the
-  // viewer, and In flight in the pane holds what runs or is pinned.
   const latestStreamRows =
     view === "conversations"
       ? data.conversationRows.filter(
@@ -194,17 +174,9 @@ export function InboxList(props: {
       : [];
   const streamRows = heldRows(latestStreamRows, held);
 
-  // `?item=` names one item, as old Inbox links and notifications do. Its
-  // row expands, the list shows rows until it renders, and it scrolls into
-  // view. Only then does the link leave the URL.
   const navigate = useNavigate();
   const linkedId = params.get("item") ?? undefined;
-  // On a phone, a snooze link keeps `?snooze=` until the row is in view,
-  // also past a redirect to another entry, and the row opens no sheet over
-  // the snooze dialog.
   const snoozeLink = mobile && Boolean(params.get("snooze"));
-  // Done shows a linked closed item that is past its first page too. The
-  // list state keeps it, so a tab switch or a remount keeps its row.
   const [linkedItems, setLinkedItems] = useLinkedInboxItems();
   const linkedClosed = useInboxItemData(linkedItems.closed).data;
   const doneItems =
@@ -224,19 +196,13 @@ export function InboxList(props: {
     snoozed: data.snoozedRows,
     todo: data.todoRows,
   });
-  // A snoozed item is still open. Its link opens Snoozed, with its row.
   const linkedSnoozed = rowItemId ? data.snoozes.hidesItem(rowItemId) : false;
   const linkedLoaded =
     view === "done" ? Boolean(done.query.data) : ready && !linkedRowKey;
-  // An item that is not in this list may be closed, or past its first page.
   const linked = useInboxItemData(
     linkedId && !linkedRowKey && linkedLoaded ? linkedId : undefined,
   );
   const { includedExtra, includedId, includeItem } = data;
-  // In the Inbox, an ask that waits on someone else gets no row, so its
-  // link does not replace the item that an earlier link kept. It still
-  // joins a To do stack that another item keeps there. The kept item counts
-  // only when a loaded page holds it too, since the link replaces it.
   const linkedGetsRow =
     !linked.data ||
     view !== "inbox" ||
@@ -251,25 +217,19 @@ export function InboxList(props: {
             !(includedExtra && item.id === includedId) && itemNeedsViewer(item),
         ),
     );
-  // Stream rows show a page at a time, so a linked row can be past them.
   const linkedStreamIndex =
     linkedOpen && linkedRowKey?.startsWith("conversation:")
       ? streamRows.findIndex((row) => row.threadId === linkedOpen.rootThreadId)
       : -1;
   const { expandedKey, listPath, loaded, scroller, setExpandedKey, showMore } =
     state;
-  // The link's row stays centered after the link leaves the URL.
   const releaseLinkedRow = useRef<() => void>(undefined);
   useEffect(() => () => releaseLinkedRow.current?.(), []);
   useEffect(() => {
     if (!linkedId) return;
-    // The router moves the URL as soon as the reader leaves, before this
-    // list renders again. A link must not replace the place they picked.
     const current = new URLSearchParams(window.location.search).get("item");
     if (current !== linkedId) return;
     if (linkedRowKey) {
-      // A collapsed To do or FYI has no rows, so a link into it opens it
-      // first.
       if (linkedRowKey.startsWith("todo:") && todoCollapsed) {
         setTodoCollapsed(false);
         return;
@@ -286,14 +246,11 @@ export function InboxList(props: {
         setExpandedKey(linkedRowKey);
         return;
       }
-      // The skeleton has no rows yet.
       if (!ready) return;
       if (linkedStreamIndex >= loaded) {
         showMore();
         return;
       }
-      // The link leaves the URL only once its row is on screen. Until the
-      // row renders, a later render runs this again.
       const row = document.querySelector(
         `[data-inbox-row="${CSS.escape(linkedRowKey)}"]`,
       );
@@ -312,7 +269,6 @@ export function InboxList(props: {
           },
         );
       } else if (data.snoozedRead.settled) {
-        // Snoozed read every page without the row, so the link is stale.
         void navigate(listPath, { replace: true });
       }
       return;
@@ -324,14 +280,10 @@ export function InboxList(props: {
     }
     if (!linked.data) return;
     if (linked.data.status === "open") {
-      // Until Snoozed loads, an open item may still be snoozed. If it
-      // cannot load, the link cannot tell, so it opens no row.
       if (linkedSnoozed === undefined) {
         if (data.snoozes.failed) void navigate(listPath, { replace: true });
         return;
       }
-      // Past the loaded page, it joins the list, and its row expands on the
-      // next render. Snoozed or swept, it has no row to expand.
       if (linkedGetsRow && includedId !== linkedId) includeItem(linkedId);
       else void navigate(listPath, { replace: true });
     } else if (view === "done") {
@@ -382,7 +334,6 @@ export function InboxList(props: {
       scope={scope}
     />
   );
-  // Each card of a stack answers, dismisses, and snoozes by itself.
   const cardActions = inboxCardActions({
     act,
     leave,
@@ -392,7 +343,6 @@ export function InboxList(props: {
     snoozeKey,
   });
 
-  // The items of each row that this render shows, by row key.
   const rowItems = new Map<string, readonly InboxItemPayload[]>();
   const bundleRow = (
     row: InboxBundle,
@@ -400,16 +350,11 @@ export function InboxList(props: {
       conversation?: Thread;
       itemRow?: boolean;
       key?: string;
-      /** Rows that leave with this one, as its stack in To do. */
       passing?: ReadonlySet<string>;
-      /** The row is one item of a stack, under its title. */
       stacked?: boolean;
-      /** The row sits under a card that already names its subject. */
       subjectShown?: boolean;
-      /** A snoozed row wakes instead of snoozing. */
       snoozed?: boolean;
       take?: string;
-      /** The row is in To do. */
       todo?: boolean;
       time?: string;
     } = {},
@@ -422,32 +367,25 @@ export function InboxList(props: {
       ? codeChangeHead(row.newest, conversationOf(row.threadId))
       : undefined;
     const expanded = state.expandedKey === key;
-    // An opened item stops saying why it woke once its row closes.
     const wake = row.items.find(
       (item) =>
         item.status === "open" &&
         (expanded || !snoozes.wakeOpened(item)) &&
         item.wake,
     )?.wake;
-    // A row in Snoozed is one item, and says what ends its snooze.
     const snooze = options.snoozed ? row.newest.snoozedByViewer : undefined;
     const snoozeRow = options.snoozed
       ? undefined
       : (end: SnoozeEnd) => {
           setSnoozeKey(undefined);
-          // The snooze hides the row before it saves, and brings it back
-          // with a toast when the save fails.
           leave(key, () => void snoozes.snooze(row, end));
         };
     return (
       <InboxRow
         bundle={row}
         cardActions={cardActions(acted, options)}
-        // Threads rows keep their Pin and Archive.
         itemActions={view !== "conversations"}
         conversation={
-          // An item row is one item, with no Thread actions. A
-          // stack's title names its Thread.
           options.stacked || options.itemRow
             ? undefined
             : (options.conversation ?? conversationOf(row.threadId))
@@ -460,12 +398,9 @@ export function InboxList(props: {
         itemSubtitle={
           options.itemRow
             ? itemRowSubtitle(
-                // The code change head shows the subject's title.
                 options.subjectShown || head
                   ? { ...row.newest, subject: undefined }
                   : row.newest,
-                // A child's item names its sub-thread: under the stack's
-                // title, or after its root's title on its own.
                 options.stacked
                   ? row.newest.addedByLabel
                   : childOf(titleOf(row.threadId), row.newest),
@@ -506,9 +441,6 @@ export function InboxList(props: {
       />
     );
   };
-  // Each item shows its own row. A root Thread with more than one
-  // item shows them as a stack, under the root's title.
-  // A section counts its item rows, not its stacks.
   const rowCount = (
     bundles: readonly InboxBundle[],
     keyOf: (id: string) => string,
@@ -530,10 +462,7 @@ export function InboxList(props: {
     } = {},
   ) => {
     const stackKey = keyOf(row.key);
-    // Built here, so the list knows each row's items as it renders.
     const rows = stackRows(row, keyOf, options.todo);
-    // A lone item shows its own row: an item row is always one actionable
-    // item.
     if (rows.length === 1)
       return bundleRow(row, {
         ...options,
@@ -608,9 +537,6 @@ export function InboxList(props: {
       />
     );
   };
-  // Infinite scroll: stream rows render a page at a time as the end comes
-  // into view. When every loaded row shows, the next page of what the list
-  // reads loads: the feed, the open asks, or Done.
   const hidden = Math.max(0, streamRows.length - state.loaded);
   const pages: InboxFeedPages[] =
     view === "inbox"
@@ -624,12 +550,8 @@ export function InboxList(props: {
           : view === "done"
             ? [donePages]
             : [];
-  // To do pages its asks on its own until the server has no more, and shows
-  // its own Try again, so the stream does not repeat it.
   const todoMore = data.signedIn && data.itemPages.hasMore;
   const todoPaging = view === "inbox" && todoMore && !todoCollapsed;
-  // A failed page read stops only new reads. Rows already loaded still
-  // show as the reader scrolls, and Try again shows once they all do.
   const failed =
     hidden > 0
       ? []
@@ -641,7 +563,6 @@ export function InboxList(props: {
     hidden > 0 ||
     (failed.length === 0 && pages.some((source) => source.hasMore));
   const loadingMore = pages.some((source) => source.loadingMore);
-  // The trigger asks again whenever rows arrive or show.
   const progress = [
     view,
     state.loaded,
@@ -711,8 +632,6 @@ export function InboxList(props: {
       !todoMore &&
       inboxRows.todo.length + inboxRows.grabs.length + inboxRows.fyi.length ===
         0;
-    // A type's count adds the asks past the loaded pages, as All's does.
-    // Pinned counts the rows that it shows.
     const todoCount = pinnedOnly
       ? rowCount(inboxRows.todo, STACK_ROW_KEYS.todo, true)
       : data.todoCounts[type];
@@ -730,8 +649,6 @@ export function InboxList(props: {
             }
             collapsed={todoCollapsed}
             footer={todoEnd}
-            // The rows show without the server count, which may still load
-            // or have failed.
             count={
               todoCount || rowCount(inboxRows.todo, STACK_ROW_KEYS.todo, true)
             }
@@ -753,7 +670,6 @@ export function InboxList(props: {
             stackRow(row, STACK_ROW_KEYS.grabs, { take: "I'll take it" }),
           )}
         </InboxSection>
-        {/* Notices wait on no one: quiet rows, stacked, after the asks. */}
         <InboxSection
           action={sweepControl(inboxRows.fyi, "FYI")}
           collapsed={collapsed.has("fyi")}
@@ -767,8 +683,6 @@ export function InboxList(props: {
       </>
     );
   } else if (view === "conversations") {
-    // A state filter can match rows on pages not read yet, so the list
-    // keeps paging before it says that none match. Pinned reads no pages.
     body =
       streamRows.length === 0 &&
       !(conversationState !== "all" && !pinnedOnly && data.feed.hasMore) ? (
@@ -783,7 +697,6 @@ export function InboxList(props: {
         stream()
       );
   } else if (view === "done") {
-    // A failed first read has no rows to page, so it shows its own retry.
     body =
       done.query.isError && !done.query.data ? (
         <RetryRow
@@ -808,7 +721,6 @@ export function InboxList(props: {
         />
       );
   } else if (view === "snoozed") {
-    // A failed read keeps the rows already read, with a retry below them.
     const snoozedRetry = data.snoozedRead.failed ? (
       <RetryRow
         loading={data.snoozedRead.loading}
@@ -820,7 +732,6 @@ export function InboxList(props: {
     body =
       data.snoozedRows.length > 0 ? (
         <>
-          {/* Snoozed rows expand in place like the others, and wake there. */}
           <ul className="m-0 grid gap-2 p-0 pt-1" data-dock-list="">
             {data.snoozedRows.map((row) =>
               stackRow(row, STACK_ROW_KEYS.snoozed, { snoozed: true }),
@@ -868,7 +779,6 @@ export function InboxList(props: {
     releaseHeld: data.releaseHeld,
   });
 
-  // The Inbox has no heading; a bundle shows only its name.
   const heading = view === "inbox" ? undefined : INBOX_VIEW_LABELS[view];
   const headerBar = Boolean(heading && !props.phone);
   const filters = hasListFilters(view, data.signedIn) ? (
@@ -882,12 +792,7 @@ export function InboxList(props: {
       view={view}
     />
   ) : null;
-  // The filters sit in the top row: the phone header, or the desktop header
-  // of a list with a heading. The Inbox on a desktop has no heading, so its
-  // filters sit above the rows.
   const filterBar = props.phone || headerBar ? null : filters;
-  // The rows that come near the screen together read their cards in one
-  // request.
   return (
     <MessageObjectsProvider>
       <section
@@ -928,13 +833,9 @@ export function InboxList(props: {
               "mx-auto w-full max-w-6xl pb-16",
               props.phone ? "px-2 pt-1" : "pt-3",
             )}
-            // The dock grows cards near the pointer; this inset keeps them off
-            // the scroll area's edge.
             style={props.phone ? undefined : { paddingInline: DOCK_GUTTER }}
           >
             {filterBar ? (
-              // One right-aligned row, clear of the pane controls that float
-              // at the top left while the pane is collapsed.
               <div className="flex items-center justify-end gap-2 pb-2">
                 {filterBar}
               </div>

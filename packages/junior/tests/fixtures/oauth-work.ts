@@ -8,7 +8,6 @@ import {
   createSlackAdapterFixture,
 } from "./thread-work";
 
-/** Run callback wakes through production worker composition in route tests. */
 export function createOAuthWork(app: AppContext, agentRunner: AgentRunner) {
   const queue = createThreadWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();

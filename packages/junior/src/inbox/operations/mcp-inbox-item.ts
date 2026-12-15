@@ -1,4 +1,3 @@
-/** Own the MCP view of an Inbox item. */
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { type InboxItemPayload } from "@/inbox/schema";
@@ -7,7 +6,6 @@ import { userInputQuestionText } from "@/inbox/user-input-request";
 import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 
-/** MCP view of one Inbox item. Answers happen in Slack or the dashboard. */
 export const mcpInboxItemSchema = z
   .object({
     id: z.string(),
@@ -40,11 +38,6 @@ export const mcpInboxItemSchema = z
   })
   .strict();
 
-/**
- * Map an Inbox item payload to its MCP view for the viewer. A subject shows
- * only when it is a web link. `needsViewer` follows the Inbox badge
- * (`countInboxItems`): a snoozed item does not count until it wakes.
- */
 export function mcpInboxItem(
   app: Pick<AppContext, "config">,
   item: InboxItemPayload,

@@ -20,10 +20,8 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";
 import { NAV_PAGES } from "../../navPages";
 
 const WEEK_DAYS = 7;
-/** Open code changes shown before the reader expands the list. */
 const OPEN_LIMIT = 3;
 
-// Sums the last 7 UTC day buckets and the 7 before them.
 function rollingMerges(days: CodeActivityDay[]) {
   const recent = days.slice(-2 * WEEK_DAYS);
   const sum = (values: CodeActivityDay[]) =>
@@ -36,28 +34,19 @@ function rollingMerges(days: CodeActivityDay[]) {
   };
 }
 
-/**
- * Show the viewer's last 7 days under the home composer: merges, open code
- * changes, and Inbox items that wait on them. Counts only code changes that
- * Junior opened in Threads that the viewer started.
- */
 export function HomeSummary() {
   const email = useDashboardCoreData().data?.me.user.email;
   const code = useActorCodeData(email);
   const reviewCount = useInboxCountData(Boolean(email));
   if (!email) return null;
-  // Wait for both: a missing count would read as "all clear".
   if (code.isPending || reviewCount.isPending) return <HomeSummaryLoading />;
   if (!code.data) return null;
 
   const nowMs = Date.parse(code.data.generatedAt);
   const merges = rollingMerges(code.data.activityDays);
-  // Longest idle first: a PR that nobody touched needs a nudge, however old.
   const open = code.data.changes
     .filter((change) => change.state === "open")
     .sort((a, b) => lastActivity(a).localeCompare(lastActivity(b)));
-  // The listed changes stop at the report's limit. The summary counts every
-  // open change.
   const openCount = code.data.summary.open;
   const idleCount = code.data.summary.idle;
   const needsViewer = reviewCount.data?.needsViewer ?? 0;
@@ -170,7 +159,6 @@ function SummaryCard(props: {
   );
 }
 
-// A tone dot keeps the detail's count from reading as part of the big value.
 function StatusText(props: { children: ReactNode; tone: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
@@ -183,10 +171,6 @@ function StatusText(props: { children: ReactNode; tone: string }) {
   );
 }
 
-/**
- * Open code changes, longest idle first. The label row holds the only control, a
- * sort toggle, so the list has no table header. The last row expands it.
- */
 function OpenChangeList(props: {
   changes: CodeChangeSummaryReport[];
   nowMs: number;
@@ -237,9 +221,7 @@ function OpenChangeList(props: {
   );
 }
 
-// Fixed row height, so HomeSummaryLoading matches the list.
 const rowClass = "flex h-8 min-w-0 items-center justify-between gap-6";
-// List controls sit below the row text in contrast, so rows stay the focus.
 const quietButtonClass =
   "inline-flex h-4 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-xs font-normal leading-4 text-dashboard-text-faint hover:text-dashboard-text-muted focus-visible:text-dashboard-text-muted";
 
@@ -248,8 +230,6 @@ function OpenChangeRow(props: {
   nowMs: number;
 }) {
   const change = props.change;
-  // Changes recorded before titles were stored have none. The repository and
-  // number already show on the right, so don't repeat them here.
   const title = change.title ?? (
     <span className="text-dashboard-text-muted">Untitled</span>
   );
@@ -258,8 +238,6 @@ function OpenChangeRow(props: {
       <div className="flex min-w-0 items-center gap-2.5 font-sans text-sm text-dashboard-text">
         <SidebarAnnotationIcon decorative icon="git-pull-request" size={14} />
         {change.url ? (
-          // The PR icon marks the row, so the link has no outbound icon. It
-          // still opens GitHub in a new tab.
           <a
             className="flex min-w-0 text-inherit no-underline underline-offset-2 hover:underline"
             href={change.url}
@@ -278,7 +256,6 @@ function OpenChangeRow(props: {
       </div>
       <div className="flex shrink-0 items-center gap-4 font-sans text-xs text-dashboard-text-muted">
         <span className="hidden sm:inline">
-          {/* Tabular figures only on digits: they widen hyphens in names. */}
           {change.repository}{" "}
           <span className="tabular-nums">#{change.number}</span>
         </span>
@@ -290,7 +267,6 @@ function OpenChangeRow(props: {
   );
 }
 
-/** Same frame and row heights as the loaded summary with three open rows. */
 function HomeSummaryLoading() {
   return (
     <div aria-label="Loading your week" className="grid gap-8" role="status">

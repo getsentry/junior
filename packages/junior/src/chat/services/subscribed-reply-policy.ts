@@ -7,7 +7,6 @@ import {
 import type { AppContext } from "@/app/context-types";
 
 export interface SubscribedReplyPolicyDeps {
-  /** The Slack username to classify mentions of, and the model that decides. */
   bot: Pick<BotConfig, "decisionModelId" | "slackUserName">;
   completeDecision: Parameters<
     typeof decideSubscribedSlackThreadReply

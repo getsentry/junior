@@ -7,7 +7,6 @@ import {
 import { catchUpOnThread } from "../catch-up";
 import { threadIdInput } from "./inputs";
 
-/** Summarize a range of one Thread for the viewer. */
 export const catchUpOnThreadOperation = defineOperation({
   name: "catchUpOnThread",
   description:
@@ -16,7 +15,6 @@ export const catchUpOnThreadOperation = defineOperation({
   output: threadCatchUpSchema,
   annotations: { ...readAnnotations, idempotentHint: false },
   run: (viewer, { threadId: conversationId, ...range }, services) => {
-    // Count catch-up readers in Sentry.
     setSentryUser({ id: viewer.id });
     return catchUpOnThread(
       services.app,

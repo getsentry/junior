@@ -28,7 +28,6 @@ function resolveValue(
   return missing ? undefined : resolved;
 }
 
-/** Resolve sandbox command env declared by a plugin manifest. */
 export function resolvePluginCommandEnv(
   app: PluginEnvSource,
   manifest: PluginManifest,

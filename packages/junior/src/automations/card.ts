@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** Saved automation facts shown with a Message, not a live status view. */
 export const automationCardSchema = z
   .object({
     kind: z.literal("automation"),
@@ -15,7 +14,6 @@ export const automationCardSchema = z
 
 export type AutomationCard = z.output<typeof automationCardSchema>;
 
-/** Render saved card facts for text-only delivery and accessible fallbacks. */
 export function automationCardText(card: AutomationCard): string {
   return [
     card.title,
@@ -29,12 +27,6 @@ export function automationCardText(card: AutomationCard): string {
     .join("\n");
 }
 
-/**
- * Return the status and warning that the card and the Slack details of an
- * Automation show. The status is the saved status, except that an active
- * Automation whose trigger cannot work shows as unavailable. Only a block or
- * a trigger problem gives a warning, like Needs attention in `collection.ts`.
- */
 export function automationCardStatus(automation: {
   status: string;
   statusReason?: string | null | undefined;

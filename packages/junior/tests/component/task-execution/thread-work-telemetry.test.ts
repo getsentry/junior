@@ -48,7 +48,6 @@ useDatabase();
 
 const testApp = useAppContext();
 
-/** Reply "done" without running the agent. */
 const doneAgentRunner = {
   run: async (run: AgentRun) => {
     await deliverAssistantMessagesForTest(run, [{ text: "done" }]);
@@ -124,12 +123,10 @@ describe("conversation work telemetry", () => {
         send: async () => ({ messageId: "msg_1" }),
       },
     });
-    // Ingress binds Slack values to the same messaging attribute keys.
     await withLogContext({ platform: "slack", destinationName: "C123" }, () =>
       queue.send(threadQueueMessage()),
     );
 
-    // In-process consumption stamps queue send time from the clock.
     vi.useFakeTimers({ now: 4_250, toFake: ["Date"] });
     await consumeThreadQueueMessage(testApp(), threadQueueMessage(), {
       messageId: "msg_1",
@@ -177,7 +174,6 @@ describe("conversation work telemetry", () => {
     await state.connect();
     const queue = createThreadWorkQueueTestAdapter();
     const adapter = createSlackAdapterFixture();
-    // Each Slack webhook request starts its own trace.
     for (const ts of ["1712345.0001", "1712345.0002"]) {
       await Sentry.startNewTrace(() =>
         handleSlackWebhookAndFlush({
@@ -315,7 +311,6 @@ describe("conversation work telemetry", () => {
         saveTurnCheckpoint(testApp(), { ...checkpoint, mode: "running" }),
       ),
     );
-    // A later save from another trace, such as lost-worker recovery.
     await Sentry.startNewTrace(() =>
       saveTurnCheckpoint(testApp(), {
         maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,

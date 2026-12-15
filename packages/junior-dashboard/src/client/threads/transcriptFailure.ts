@@ -33,7 +33,6 @@ const FAILURE_CODE_TITLES = {
   agent_run_failed: "Internal error",
 } satisfies Record<ThreadTurnFailureCode, string>;
 
-/** Title for one failed turn in the transcript. */
 export function transcriptFailureTitle(
   failureCode: ThreadTurnFailureCode,
   failureReason?: ThreadTurnFailureReason,
@@ -81,7 +80,6 @@ function failureCodeDescriptions(agentName: string) {
   } satisfies Record<ThreadTurnFailureCode, string>;
 }
 
-/** Short description for one failed turn in the transcript. */
 export function transcriptFailureDescription(
   failureCode: ThreadTurnFailureCode,
   failureReason?: ThreadTurnFailureReason,
@@ -94,7 +92,6 @@ export function transcriptFailureDescription(
   return failureCodeDescriptions(agentName)[failureCode];
 }
 
-/** Search text for one failed turn in the transcript. */
 export function transcriptFailureSearchText(
   failureCode: ThreadTurnFailureCode,
   failureReason?: ThreadTurnFailureReason,

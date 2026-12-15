@@ -4,13 +4,6 @@ import type {
   ThreadWorkQueue,
 } from "@/chat/task-execution/queue";
 
-/**
- * Run local conversation work in this process and wait for every accepted wake.
- *
- * Wakes start on a later event-loop turn so their producer can persist the
- * accepted marker first. Idempotent, delayed, and follow-up wakes remain
- * tracked so CLI shutdown cannot abandon accepted child work.
- */
 export function createLocalThreadWork(
   processMessage: (message: ThreadQueueMessage) => Promise<void>,
 ) {

@@ -1,7 +1,3 @@
-// The queue message that wakes a Thread's Turn work. It holds only the
-// Thread id: the database owns the Turns, their order and their
-// attempts, so a wake sent twice or late runs no step twice. Each wake runs
-// in its own trace, which links to the span that published it.
 import * as z from "zod";
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import type { EngineContext } from "@/core/engine-context";
@@ -37,10 +33,6 @@ const wakeTopic = signedTopic<WakeMessage>({
   }),
 });
 
-/**
- * Sends a message that runs the Thread's next steps. `idempotencyKey`
- * drops a second send with the same key.
- */
 export async function publishWake(
   ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   threadId: string,
@@ -49,18 +41,11 @@ export async function publishWake(
   await wakeTopic.publish(ctx, { conversationId: threadId }, options);
 }
 
-/** Runs one wake inside the `queue.process` span. */
 export type RunWake = (
   message: { conversationId: string },
   metadata: QueueMessageMetadata,
 ) => Promise<void>;
 
-/**
- * Builds the queue consumer of wakes. It acknowledges a message with a bad or
- * expired signature and retries one that cannot be checked yet. `skip`
- * acknowledges a wake before that check. The host mounts the consumer on its
- * queue provider.
- */
 export function createWakeConsumer(
   ctx: Pick<
     EngineContext,

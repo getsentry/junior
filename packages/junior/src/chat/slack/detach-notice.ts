@@ -17,11 +17,6 @@ function detachNoticeText(
   return `${escapeSlackMrkdwnText(actorName)} detached this conversation from Slack. Updates continue in ${dashboard}. Mention me here to attach it again.`;
 }
 
-/**
- * Tell a Slack thread once that its Thread was detached, so people
- * there know replies stopped. Call it only when the detach changed state.
- * Run it inside the Slack installation of `location.teamId`.
- */
 export async function postSlackDetachNotice(
   app: Pick<AppContext, "config">,
   args: {
@@ -40,12 +35,6 @@ export async function postSlackDetachNotice(
   });
 }
 
-/**
- * Tell a Slack thread that its Thread moved into a Space. The move
- * drops the thread as its Location, so replies continue only on the web.
- * Call it only when the move changed state. Run it inside the Slack
- * installation of `location.teamId`.
- */
 export async function postSlackMovedNotice(
   app: Pick<AppContext, "config">,
   args: {

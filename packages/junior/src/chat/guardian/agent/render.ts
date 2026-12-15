@@ -1,10 +1,3 @@
-/**
- * What the agent Guardian reads about one action: the ordered messages of
- * the work, the Run's earlier tool calls, the exact action with the facts
- * of its call, and the installed plugins' destination facts.
- *
- * Code only renders facts here. No tool result body appears anywhere.
- */
 import {
   escapeTagText,
   labelLines,
@@ -16,10 +9,8 @@ import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import type { ToolActionEvidence } from "@/chat/guardian/proposal";
 import { truncateMiddle } from "@/chat/guardian/proposal-tool";
 
-/** Largest action, as JSON, that the agent Guardian reviews. */
 const MAX_ACTION_CHARS = 64_000;
 
-/** An action too large to review. Only it fails (`bounded-failure`). */
 class AgentGuardianActionTooLargeError extends Error {
   constructor(chars: number) {
     super(
@@ -29,10 +20,6 @@ class AgentGuardianActionTooLargeError extends Error {
   }
 }
 
-/**
- * Render the messages of the work, oldest first. Each visible line has its
- * real author, so text from anyone cannot start an `[instruction]` line.
- */
 export function renderMessages(messages: readonly Message[]): string {
   const lines = messages.flatMap((message) =>
     labelLines(`[${message.from}] `, message.text),
@@ -49,12 +36,6 @@ export function renderMessages(messages: readonly Message[]): string {
 const MAX_RUN_CALL_INPUT_CHARS = 1_000;
 const MAX_RUN_CALLS_CHARS = 16_000;
 
-/**
- * Render the Run's earlier tool calls, name and input only, oldest first,
- * so Guardian can judge a payload that an earlier call wrote
- * (`sees-calls-not-claims`, `same-outcome`). It keeps the newest calls that
- * fit the budget. Results and agent text never appear.
- */
 export function renderRunCalls(
   evidence: ToolActionEvidence | undefined,
 ): string | undefined {
@@ -80,10 +61,6 @@ export function renderRunCalls(
   return renderTag("earlier-calls", {}, lines.map(escapeTagText));
 }
 
-/**
- * Render the exact action. The action is never cut. An action that does
- * not fit throws `AgentGuardianActionTooLargeError`.
- */
 export function renderAction(
   action: Action,
   sandbox: ReviewRequest["sandbox"],
@@ -93,18 +70,14 @@ export function renderAction(
   const text = tagJson({
     tool: action.tool,
     ...(action.target ? { target: action.target } : undefined),
-    // A summary that only repeats the tool name says nothing.
     ...(action.summary && action.summary !== action.tool
       ? { summary: action.summary }
       : undefined),
-    // The plugin's reason says why it decided, such as `own-pr-text`.
     ...(action.toolDecision
       ? { toolDecision: action.toolDecision }
       : undefined),
     input: action.input,
     ...(serverHints ? { untrustedServerHints: serverHints } : undefined),
-    // Where a command's data can go (`command-hosts`), and the credential
-    // placeholders of the Sandbox (`placeholders`).
     ...(sandbox && action.tool === "bash"
       ? {
           sandbox: {
@@ -125,16 +98,11 @@ export function renderAction(
     throw new AgentGuardianActionTooLargeError(text.length);
   }
   const planned = renderTag("planned-action", {}, [text]);
-  // Plugin code wrote these lines from stored records (`guardian.context`).
   return action.context
     ? `${planned}\n\n${renderTag("plugin-context", {}, action.context.map(escapeTagText))}`
     : planned;
 }
 
-/**
- * The server's hints without an `openWorldHint` that contradicts the
- * target's audience, which plugin code gives from stored records.
- */
 function hintsBesideAudience(
   action: Action,
 ): Record<string, unknown> | undefined {
@@ -151,10 +119,6 @@ function hintsBesideAudience(
   return Object.keys(rest).length > 0 ? rest : undefined;
 }
 
-/**
- * The installed plugins' facts about their destinations, in a stable order,
- * or nothing when no plugin declares one.
- */
 export function renderDestinationFacts(
   facts: readonly GuardianDestinationFact[],
 ): string | undefined {

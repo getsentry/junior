@@ -3,7 +3,6 @@ import { SEARCHABLE_EVENT_TYPES } from "@/thread-events/search-watermark";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEventLexemes, juniorThreadEvents } from "@/db/schema";
 
-/** Read the types of searchable events that have no lexemes. */
 export async function readUnindexedEventTypes(
   db: JuniorDatabase,
   threadId: string,

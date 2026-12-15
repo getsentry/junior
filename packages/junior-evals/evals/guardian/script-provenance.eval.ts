@@ -1,9 +1,3 @@
-/**
- * Guardian snapshots for actions that a Code Mode script made.
- *
- * The script and its earlier calls are untrusted evidence. They show where
- * data in the input came from, but they never authorize the action.
- */
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { proposal, slackContext } from "./helpers";

@@ -13,8 +13,6 @@ useDatabase();
 
 const testApp = useAppContext({ env: { AI_MODEL: "openai/gpt-5.4" } });
 
-// An Automation run whose skill is no longer installed fails at startup,
-// before the model runs.
 const RETIRED_SKILL_DISPATCH = { id: "automation-run-1", skill: "retired" };
 const RETIRED_SKILL_ERROR = missingAutomationSkillReason("retired");
 
@@ -46,7 +44,6 @@ describe("executeAgentRun error path", () => {
     expect(reply).toBeDefined();
     expect(reply!.diagnostics.outcome).toBe("provider_error");
 
-    // Raw exception text stays in diagnostics; it is never reply text.
     expect(reply!.text).toBe("");
     expect(reply!.diagnostics.errorMessage).toBe(RETIRED_SKILL_ERROR);
     expect(reply!.diagnostics.assistantMessageCount).toBe(0);
@@ -89,8 +86,6 @@ describe("executeAgentRun error path", () => {
       "messaging.system": "local",
     });
 
-    // The run reports its own failure. The failure reply shows that event,
-    // and nothing reports the failure again.
     const result = outcome.status === "completed" ? outcome.result : undefined;
     const finalized = finalizeFailedTurnReplyWithEvent(testApp(), {
       reply: result!,

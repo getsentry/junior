@@ -60,7 +60,6 @@ async function runWithTimeout<T>(
   }
 }
 
-/** Run plugin heartbeat hooks with bounded per-invocation work. */
 async function runPluginHeartbeats(args: {
   app: AppContext;
   conversationWorkQueue: ThreadWorkQueue;
@@ -119,12 +118,6 @@ async function runPluginHeartbeats(args: {
   /* oxlint-enable no-await-in-loop */
 }
 
-/**
- * Repair bounded dispatch mailbox appends that crashed before enqueue.
- *
- * This index is only an ingress receipt; conversation work owns execution,
- * leases, retries, and continuation after the mailbox append succeeds.
- */
 export async function recoverPendingDispatchMailboxAppends(
   app: Pick<
     AppContext,
@@ -169,17 +162,13 @@ export async function recoverPendingDispatchMailboxAppends(
   /* oxlint-enable no-await-in-loop */
 }
 
-/** Run the core heartbeat phases. */
 export async function runHeartbeat(args: {
   app: AppContext;
   conversationWorkQueue?: ThreadWorkQueue | undefined;
   dispatchForIdentity: IdentityDispatcher;
-  /** The app's event publisher. */
   events: AppEventPublisher;
   nowMs: number;
-  /** Sends plugin tasks. */
   sendPluginTask: SendPluginTask;
-  /** Shows an Inbox item that a plugin heartbeat changed. */
   showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
   const queue =
@@ -195,7 +184,6 @@ export async function runHeartbeat(args: {
   });
   try {
     const settled = await settleStaleWorkingThreads(args.app.sql.db(), 100);
-    // Each one is a status write that some path missed.
     if (settled > 0) {
       logWarn("conversation.status.stale_working.settled", {
         "app.conversation.count": settled,
@@ -244,7 +232,6 @@ export async function runHeartbeat(args: {
   try {
     await runTimerWatchHeartbeat(args.app, { nowMs: args.nowMs, queue });
   } catch (error) {
-    // Timer claims expire for retry; a failure must not block plugin heartbeats.
     logException(error, "watches.timer.heartbeat.failed");
   }
   await runPluginHeartbeats({
@@ -257,7 +244,6 @@ export async function runHeartbeat(args: {
     showInboxItem: args.showInboxItem,
   });
   try {
-    // Last, so a long first run does not delay the work above.
     await backfillCacheWarmingGaps(args.app, { nowMs: args.nowMs });
   } catch (error) {
     logException(error, "cache_warming.backfill.failed");
@@ -266,21 +252,17 @@ export async function runHeartbeat(args: {
     await runThreadEmbeddingBackfill(
       args.app,
       createThreadEmbedder(args.app, {
-        // One batch embeds the metadata of many Threads, so no one
-        // Thread pays. The cost stays on the span.
         cost: { owner: "none" },
         modelId: args.app.config.bot.embeddingModelId,
         operation: "conversation_embedding",
       }),
     );
   } catch (error) {
-    // The claim expires, and a later heartbeat tries again.
     logException(error, "conversation_embeddings.backfill.failed");
   }
   try {
     await runLegacyUnlinkedOAuthTokenExpiry(args.app);
   } catch (error) {
-    // The cursor stays, and a later heartbeat continues.
     logException(error, "identities.legacy_unlinked_oauth_tokens.failed");
   }
 }

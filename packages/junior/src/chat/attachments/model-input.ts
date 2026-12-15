@@ -6,24 +6,11 @@ import { detectImageMediaType, isVisionImageMediaType } from "./media";
 import { readLiveAttachment } from "./store";
 import type { AttachmentStorage } from "./storage";
 
-/**
- * Most current-message images that Slack and web send to the model in the
- * prompt. Other files, and images past the cap, get a `loadAttachment` note.
- */
 export const MAX_MODEL_ATTACHMENTS = 3;
 
-/**
- * The images that a Turn has sent the model inline, so a Turn that resolves
- * its inputs' files in several calls keeps one MAX_MODEL_ATTACHMENTS cap.
- */
 export type ModelImageCount = { used: number };
-/** Largest file that Slack and web send to the model in the prompt. */
 export const MAX_MODEL_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
-/**
- * Render the name and type lines of an attachment tag. The person who
- * attached the file chose its name, so both are escaped.
- */
 export function attachmentFactLines(args: {
   filename?: string | undefined;
   mediaType: string;
@@ -34,7 +21,6 @@ export function attachmentFactLines(args: {
   ];
 }
 
-/** Tell the model how to read a stored file that the prompt does not carry. */
 export function buildStoredAttachmentPromptText(args: {
   attachmentId: string;
   filename?: string | undefined;
@@ -60,7 +46,6 @@ async function readStoredBytes(
     conversationId: args.conversationId,
     db: app.sql,
   });
-  // Only web uploads reach here, and a web upload is always stored.
   if (
     !record ||
     record.storageProvider !== args.storage.provider ||
@@ -77,12 +62,6 @@ async function readStoredBytes(
   return data;
 }
 
-/**
- * Build model input for the stored files of one web Message.
- *
- * Like Slack, the first images within the size limit go to the model as
- * images. Every other file gets a note that points to `loadAttachment`.
- */
 export async function loadInputAttachments(
   app: Pick<AppContext, "sql">,
   args: {
@@ -121,8 +100,6 @@ export async function loadInputAttachments(
         conversationId: args.conversationId,
         storage: args.storage,
       });
-      // The bytes set the type, as on Slack. Bytes that are not an image
-      // stay a stored file.
       const mediaType = detectImageMediaType(data);
       if (!mediaType) {
         return {

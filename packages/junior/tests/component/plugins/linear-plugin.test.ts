@@ -42,7 +42,6 @@ describe("Linear plugin package", () => {
       "/plugins/linear",
     );
 
-    // The host's own text reaches Guardian unchanged.
     expect(manifest.reviewContext).toBe(
       "Issues in the Linear team PY are public.",
     );
@@ -52,7 +51,6 @@ describe("Linear plugin package", () => {
     await expect(
       guardian("save_comment", { issueId: "WEB-12" }),
     ).resolves.toEqual({ target: "Linear team WEB", audience: "internal" });
-    // A team name or a UUID could be a public team.
     await expect(
       guardian("save_issue", { team: "Python SDK", title: "x" }),
     ).resolves.toEqual({ target: "Linear Python SDK", audience: "world" });
@@ -60,11 +58,9 @@ describe("Linear plugin package", () => {
       target: "Linear 6f1c-uuid",
       audience: "world",
     });
-    // A move gets the audience of the team it lands on.
     await expect(
       guardian("save_issue", { id: "WEB-12", team: "PY" }),
     ).resolves.toEqual({ target: "Linear team PY", audience: "world" });
-    // A read has no entry, so it keeps the manifest default.
     expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
   });
 

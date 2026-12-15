@@ -6,7 +6,6 @@ import {
 import { cancelThreadPendingMessagesForViewer } from "../cancel-pending-messages";
 import { threadIdInput } from "./inputs";
 
-/** Drop the messages that wait for the running Turn. The Turn continues. */
 export const cancelQueuedMessagesOperation = defineOperation({
   name: "cancelQueuedMessages",
   description:

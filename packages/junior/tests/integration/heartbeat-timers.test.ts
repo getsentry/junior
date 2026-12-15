@@ -36,7 +36,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Timer heartbeat coverage lives here because heartbeat.test.ts is at its file limit.
 afterEach(async () => {
   vi.restoreAllMocks();
 });
@@ -62,7 +61,6 @@ async function timerThread() {
   return { ...fixture, conversationId: threadId, tools };
 }
 
-// A Watch Turn serves the instruction that set it (`follows-instruction`).
 it("gives a timer Turn's Guardian the creator's lines and the intent", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
   const { actor, conversationStore, queue } =
@@ -78,7 +76,6 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
     nowMs: clock(),
   });
   const request = "watch the export deploy and tell me when it lands";
-  // The person's request, saved by the Turn that set the timer.
   await testApp().stores.events.append(threadId, [
     {
       createdAtMs: clock(),
@@ -191,7 +188,6 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
     execute(tools["stopWatchingResources"]!, { id: timer.id }),
   ).rejects.toThrow("already completed");
 
-  // A tool replay does not rearm a completed timer; the cancelled one stays quiet.
   clock.mockReturnValue(clock() + 120_000);
   expect(await execute(tools["watchTimer"]!, input, "timer-1")).toEqual(timer);
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
@@ -206,7 +202,6 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
   expect(await takeDueTimerWatches(testApp(), clock())).toEqual([]);
   await drain();
   expect(agentRuns).toHaveLength(1);
-  // The timer Turn stays system-acted but can use the creator's grants.
   expect(agentRuns[0]!.credentialContext).toEqual({
     actor: { platform: "system", name: "event" },
     subject: expect.objectContaining({
@@ -236,7 +231,6 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
   expect(await takeDueTimerWatches(testApp(), clock())).toMatchObject([
     { id: timer.id },
   ]);
-  // A second heartbeat cannot claim work while its lease is live.
   expect(await takeDueTimerWatches(testApp(), clock())).toEqual([]);
   clock.mockReturnValue(clock() + 120_000);
   queue.rejectSends();
@@ -312,9 +306,6 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
     )?.execution.pendingMessages,
   ).toHaveLength(1);
 
-  // While the root is stopped, an event that already arrived, a later one,
-  // and one of a watch set after the stop are saved to the transcript and
-  // start no Turn. The watches stay as they are.
   await stopThread(testApp(), { conversationId, queue });
   await expect(getThreadStoppedAtMs(testApp(), conversationId)).resolves.toBe(
     clock(),
@@ -339,8 +330,6 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   expect(saved).toContain("Check after the stop.");
   await expect(fixture.status(conversationId)).resolves.toBe("stopped");
 
-  // A person's message ends the stop. Its Turn reads the held Events, and
-  // the next timer starts a Turn.
   await fixture.continue({
     conversationId,
     idempotencyKey: "after-stop",
@@ -348,7 +337,6 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   });
   await drain();
   expect(agentRuns).toHaveLength(1);
-  // The held Events are Turn input, before the person's message.
   const { context: threadContext, inputs } = agentRuns[0]!.instruction;
   expect(threadContext).toBeUndefined();
   expect(inputs?.map((input) => input.kind)).toEqual([
@@ -399,8 +387,6 @@ it("keeps a root stopped when the stop drops queued input", async () => {
     });
   await deployWatch();
 
-  // The stop drops a person's message that is still queued. That message
-  // does not end the stop.
   await fixture.continue({
     conversationId,
     idempotencyKey: "before-stop",
@@ -421,8 +407,6 @@ it("keeps a root stopped when the stop drops queued input", async () => {
     expect.stringContaining("Check the deployment."),
   ]);
 
-  // A watch re-created on the same resource after the stop is held too.
-  // Each held Event is saved when it arrives, so it forms no batch.
   const recreated = await deployWatch();
   await enqueueEventNotification(testApp(), {
     event: {
@@ -450,7 +434,6 @@ it("keeps a root stopped when the stop drops queued input", async () => {
 
 it("saves a stopped child's timers until a person writes to its root", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  // The root needs a Destination for its child, so start it with a message.
   const fixture = await timerThread();
   const { agentRuns, conversationStore, drain, queue, state } = fixture;
   const { conversationId } = await fixture.start({
@@ -487,8 +470,6 @@ it("saves a stopped child's timers until a person writes to its root", async () 
     "child-timer-3",
   );
 
-  // A person's stop of the root also stops the child, so its timer is
-  // saved to its transcript and starts no Turn.
   clock.mockReturnValue(clock() + 1_000);
   await stopThread(testApp(), { conversationId, queue });
   await drain();
@@ -504,8 +485,6 @@ it("saves a stopped child's timers until a person writes to its root", async () 
     await stoppedThreadMessageTexts(testApp(), child.childConversationId),
   ).toEqual([expect.stringContaining("Check soon.")]);
 
-  // A person's message to the root ends the stop of the child too, so its
-  // next timer starts the child.
   clock.mockReturnValue(clock() + 1_000);
   await fixture.continue({
     conversationId,
@@ -526,8 +505,6 @@ it("saves a stopped child's timers until a person writes to its root", async () 
       .map((run) => run.source.kind),
   ).toEqual(["event"]);
 
-  // A person's stop of only the child stays in effect when a person writes
-  // to the root, because the root itself was not stopped.
   await stopThread(testApp(), {
     conversationId: child.childConversationId,
     queue,
@@ -557,8 +534,6 @@ it("saves a stopped child's timers until a person writes to its root", async () 
     expect.stringContaining("Check much later."),
   ]);
 
-  // New work from its parent ends the stop of the child, so its next timer
-  // starts it.
   await execute(
     childTools["watchTimer"]!,
     { after_ms: 600_000, intent: "Check after the parent's message." },
@@ -607,8 +582,6 @@ it("holds a timer that arrives while a stop of its root runs", async () => {
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
   clock.mockReturnValue(clock() + 120_000);
 
-  // The stop and the delivery of the timer Event race. The Event is held
-  // either way: saved once, with nothing left to run.
   await Promise.all([
     stopThread(testApp(), { conversationId, queue }),
     drain(),
@@ -651,8 +624,6 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   const [running, waiting] = await pending();
   expect(running && waiting).toBeTruthy();
 
-  // A worker starts an attempt with the first timer, then a person stops
-  // the root before that Turn saves its input.
   const lease = await startThreadWork(testApp(), {
     conversationId,
     state,
@@ -668,14 +639,11 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   ).resolves.toEqual({ status: "claimed" });
   await stopThread(testApp(), { conversationId, queue });
 
-  // The Turn saves the running timer. The stop holds only the waiting one.
   expect(await pending()).toEqual([running]);
   await expect(
     stoppedThreadMessageTexts(testApp(), conversationId),
   ).resolves.toEqual([expect.stringContaining("Check again.")]);
 
-  // The attempt ends without saving its timer. The next worker holds it and
-  // starts no Turn.
   await releaseThreadWork(testApp(), {
     conversationId,
     leaseToken: lease.leaseToken,
