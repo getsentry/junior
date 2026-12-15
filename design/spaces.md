@@ -72,8 +72,7 @@ Only these sit on top of the tree:
   to every Thread in it. They resolve in this order: an explicit target
   in the request, the Space, the Slack channel, then the install-wide
   defaults.
-- Moves: `moveConversationToSpace`, `setConversationSpaceRoot`, and
-  `listSpaces`.
+- Moves: `updateThread`, `createSpace`, `removeSpace`, and `listSpaces`.
 
 **Access**
 
