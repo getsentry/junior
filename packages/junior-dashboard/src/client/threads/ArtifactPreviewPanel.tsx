@@ -31,11 +31,13 @@ import {
 } from "../components/ui/alert-dialog";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
+import { cn } from "../styles";
 import { formatRelativeTime } from "../time";
 import { ArtifactHistoryMenu } from "./ArtifactHistoryMenu";
 import { useArtifactComments } from "./artifactComments";
 import { useArtifactVersions } from "./artifactVersions";
 import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
+import { useFrameSwap } from "./useFrameSwap";
 
 export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
 
@@ -114,6 +116,21 @@ export function ArtifactPreviewPanel(props: {
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [running, frameKey, frameHref, frameOrigin]);
+  const shownFrameRef = useRef<HTMLIFrameElement>(null);
+  const newestFrame =
+    running && url && frameKey && !blocked
+      ? {
+          key: frameKey,
+          origin: url.origin,
+          src: artifactOpenPath(url.host, `${url.pathname}${url.search}`),
+        }
+      : undefined;
+  const frames = useFrameSwap({
+    frameRef,
+    newest: newestFrame,
+    shownRef: shownFrameRef,
+    swap: editing && Boolean(draftBuildUrl),
+  });
   const connect = comments?.connect;
   useEffect(() => {
     if (!running || !frameRef.current || !connect || !frameOrigin) {
@@ -330,13 +347,31 @@ export function ArtifactPreviewPanel(props: {
               title="Open the preview in a new tab"
             />
           ) : (
-            <iframe
-              className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
-              key={frameKey}
-              ref={frameRef}
-              src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
-              title={props.card.title}
-            />
+            <div className="relative h-full min-h-[60dvh]">
+              {frames.frames.map(({ frame, role }) => (
+                <iframe
+                  aria-hidden={role === "shown" ? undefined : true}
+                  className={cn(
+                    FRAME_CLASS,
+                    role !== "shown" && "pointer-events-none z-10 opacity-0",
+                    role === "leaving" &&
+                      "motion-safe:transition-opacity motion-safe:duration-150",
+                  )}
+                  inert={role === "shown" ? undefined : true}
+                  key={frame.key}
+                  onLoad={() => frames.loaded(frame.key)}
+                  ref={
+                    frame.key === newestFrame?.key
+                      ? frameRef
+                      : role === "shown"
+                        ? shownFrameRef
+                        : undefined
+                  }
+                  src={frame.src}
+                  title={role === "shown" ? props.card.title : undefined}
+                />
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -374,6 +409,9 @@ export function ArtifactPreviewPanel(props: {
     </DetailsPanel>
   );
 }
+
+const FRAME_CLASS =
+  "absolute inset-0 block h-full w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none";
 
 type ArtifactVersionsState = ReturnType<typeof useArtifactVersions>;
 
