@@ -13,6 +13,7 @@ const SESSION_HEADER = "Acp-Session-Id";
 const DEFAULT_AUTH_METHOD_ID = "junior";
 const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
 const REMOTE_LOST = "AcpRemoteLost";
+const STORED_STREAM_WAIT_MS = 5_000;
 const STREAM_ENDED_MESSAGE =
   "The remote ACP live stream closed before this reply finished. Hosted streams end after about 5 minutes. The Turn keeps running: load this session again to see the reply.";
 
@@ -220,7 +221,7 @@ async function* readSse(
 
 export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   const fetchImpl = options.fetch ?? globalThis.fetch;
-  const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 400_000 };
+  const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 90_000 };
   const idPrefix = `bridge-${randomUUID().slice(0, 8)}`;
   const pending = new Map<string, Pending>();
   const clients = new Set<Client>();
@@ -383,7 +384,11 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     entry.resolve(message);
   }
 
-  function openStream(target: Remote, sessionId?: string): Promise<void> {
+  function openStream(
+    target: Remote,
+    sessionId?: string,
+    firstOpenWaitMs = retry.maxWaitMs,
+  ): Promise<void> {
     return new Promise<void>((resolveOpen, rejectOpen) => {
       let opened = false;
       void (async () => {
@@ -409,7 +414,8 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
           }
           if (!response?.ok || !response.body) {
             await response?.body?.cancel();
-            if (Date.now() - windowStartedAt > retry.maxWaitMs) {
+            const waitMs = opened ? retry.maxWaitMs : firstOpenWaitMs;
+            if (Date.now() - windowStartedAt > waitMs) {
               loseRemote(
                 target,
                 `stream unavailable (HTTP ${response?.status ?? "error"})`,
@@ -533,7 +539,11 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     if (stored) {
       const target = createRemote(stored);
       try {
-        await openStream(target);
+        await openStream(
+          target,
+          undefined,
+          Math.min(STORED_STREAM_WAIT_MS, retry.maxWaitMs),
+        );
         return target;
       } catch {}
     }

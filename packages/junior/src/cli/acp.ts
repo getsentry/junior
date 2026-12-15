@@ -14,7 +14,7 @@ import {
 } from "./acp-bridge/daemon";
 import { createDesktopSignIn } from "./acp-bridge/sign-in";
 
-const DAEMON_IDLE_MS = 60 * 60 * 1000;
+const DAEMON_IDLE_MS = 12 * 60 * 60 * 1000;
 
 export const ACP_USAGE =
   "usage: junior acp --url <https://host/api/acp>\n       JUNIOR_ACP_URL=<url> junior acp";

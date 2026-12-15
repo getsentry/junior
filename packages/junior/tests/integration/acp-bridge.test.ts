@@ -401,6 +401,42 @@ describe("ACP stdio bridge", () => {
     expect(second.signIns).toHaveLength(0);
   });
 
+  it("opens a fresh connection when another process holds the stored one", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const store = await tempConnectionStore();
+    const start = () =>
+      startBridge({
+        appContext,
+        email: fixture.actor.email,
+        fetch: cuttableFetch(app).fetch,
+        state: appContext.state,
+        store,
+      });
+    const holder = start();
+    const held = attachClient(holder.bridge);
+    await acp
+      .client({ name: "holding-client" })
+      .connectWith(
+        acp.ndJsonStream(held.input, held.output),
+        async (context) => {
+          await initializeWithoutElicitation(context);
+          return await newSession(context);
+        },
+      );
+
+    const other = start();
+    const session = await withBridgeClient(other.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      return await newSession(context);
+    });
+    held.end();
+    await held.attached;
+
+    expect(session).toMatch(/^local:acp:/);
+    expect(holder.signIns).toHaveLength(1);
+    expect(other.signIns).toHaveLength(1);
+  });
+
   it("reconnects ended streams and fails only the prompt whose stream ended", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const transport = cuttableFetch(app);
